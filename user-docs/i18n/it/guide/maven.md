@@ -109,7 +109,7 @@ palette.
 **Ripeti ultima esecuzione** non ha un tasto predefinito in nessuna mappatura dei tasti. La mappatura IntelliJ associa la
 finestra Output a `Alt+Shift+B` (`⌥⇧B`), come fa IntelliJ IDEA; le altre
 mappature non associano nulla per impostazione predefinita, e qualsiasi comando `maven.*` può essere associato
-in [Mappe dei tasti e scorciatoie](/docs/keymaps).
+in [Mappature tasti e scorciatoie](/docs/keymaps).
 
 ## La console Output
 

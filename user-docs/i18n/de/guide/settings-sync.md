@@ -191,6 +191,6 @@ Wenn sich zwei Editora-Prozesse einen Konfigurationsordner teilen (siehe
 
 - [Snippets & Vorlagen](/docs/snippets-templates) und
   [Konfiguration](/docs/configuration) beschreiben die Dateien, die synchronisiert werden.
-- [Tastaturbelegung & Tastenkürzel](/docs/keymaps) beschreibt, wie man einen Befehl neu belegt.
+- [Tastenbelegungen & Tastenkürzel](/docs/keymaps) beschreibt, wie man einen Befehl neu belegt.
 - **Konfiguration exportieren…** erstellt ein einmaliges Archiv des gesamten
   Konfigurationsordners; siehe [Exportieren und zurücksetzen](/docs/configuration#export-and-reset).

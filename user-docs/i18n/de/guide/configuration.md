@@ -606,7 +606,7 @@ Kopie zurück, sofern die an ihrer Stelle verbliebene Datei noch nur Standardwer
 
 ## Mehr
 
-- Tastenbelegungen und Neubelegen: [Tastaturbelegung & Tastenkürzel](/docs/keymaps).
+- Tastenbelegungen und Neubelegen: [Tastenbelegungen & Tastenkürzel](/docs/keymaps).
 - Designs, Schriften und Zoom: [Designs & Schriften](/docs/themes-fonts).
 - Snippets und Vorlagen: [Snippets & Vorlagen](/docs/snippets-templates).
 - Dieselben Snippets, Abkürzungen, Vorlagen, dasselbe Wörterbuch und dieselben Tastenkürzel auf

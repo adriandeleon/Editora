@@ -26,8 +26,8 @@ Een Lua-bestand heeft geen ▶ en geen Bestand uitvoeren. Voer een script uit on
 
 ## Debuggen
 
-**Debuggen: Starten / Hervatten** (`debug.start`: `C-c C-d d` in de Emacs-sneltoetsenset,
-F5 in de sneltoetsensets van VS Code, CUA en Sublime Text, Shift+F9 (⌃D op macOS) in de sneltoetsenset van IntelliJ IDEA) op een `.lua`-script
+**Debuggen: Starten / Hervatten** (`debug.start`: `C-c C-d d` in het Emacs-sneltoetsenschema,
+F5 in de sneltoetsenschema's van VS Code, CUA en Sublime Text, Shift+F9 (⌃D op macOS) in het sneltoetsenschema van IntelliJ IDEA) op een `.lua`-script
 debugt het, in zijn map, met de argumenten die zijn ingesteld met **Bestand: Uitvoeren met argumenten…**:
 
 - **Breakpoints**, met voorwaarden.

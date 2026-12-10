@@ -225,7 +225,7 @@ hat kein Menü Werkzeuge, dort finden Sie sie also in der Palette.
 | Das Programm `gpg` festlegen | `crypto.setGpgPath` |
 | Eine Verschlüsselungseinstellung aus der Palette ändern | `crypto.changeSetting` |
 
-Keiner hat eine Standardtaste; legen Sie eine unter [Tastaturbelegung & Tastenkürzel](/docs/keymaps/) fest.
+Keiner hat eine Standardtaste; legen Sie eine unter [Tastenbelegungen & Tastenkürzel](/docs/keymaps/) fest.
 
 ### Ein Teil eines Texts
 

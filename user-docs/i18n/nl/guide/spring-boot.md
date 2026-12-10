@@ -16,7 +16,7 @@ sleutels van die bibliotheek.
 De rest van een Spring Boot-project is Java, Maven en Gradle: zie [Java](/docs/java)
 voor de taalserver, uitvoeren en debuggen (*Debuggen via buildtool* voert
 `spring-boot:run` of `bootRun` uit), en [Maven](/docs/maven) en
-[Build-tools](/docs/build-tools) voor de build.
+[Buildtools](/docs/build-tools) voor de build.
 
 ## Een Spring Boot-project maken
 
@@ -114,7 +114,7 @@ Boot: Initializr-URL instellen…**).
 ### De eigen Initializr van je bedrijf
 
 Als je bedrijf een eigen Spring Initializr heeft, met eigen starters en
-standaardwaarden, stel dan het adres ervan in bij **Instellingen → Build-tools → Maven → Spring
+standaardwaarden, stel dan het adres ervan in bij **Instellingen → Buildtools → Maven → Spring
 Initializr-URL** (of voer **Spring Boot: Initializr-URL instellen…** uit in het
 opdrachtpalet), bijvoorbeeld `https://start.example.com`. Het volgende Nieuw Spring Boot-project
 leest dan die Initializr, maakt het project ermee, en noemt hem
@@ -149,7 +149,7 @@ waar het was: `.properties` alleen met kleuring, `.yml` op de YAML-server.
 Dat geldt ook voor een Spring Boot-bestand zolang de Spring Boot-server niet is geïnstalleerd of
 is uitgeschakeld.
 
-Het bestand houdt zijn eigen kleuring, invouwing en Structuur. Alleen de
+Het bestand houdt zijn eigen kleuring, vouwen en Structuur. Alleen de
 taalserver verandert: een Spring Boot-`.yml` wordt bediend door de Spring Boot-server
 in plaats van de YAML-server, zoals in VS Code.
 
@@ -337,10 +337,10 @@ anders.
   **Request Mappings**, **Configuration classes**, **Controllers**,
   **Services**, **Repositories** en de andere Spring-stereotypes, die elk
   hun klassen en methoden tonen, met een pictogram per soort. Request Mappings opent
-  uitgeklapt, elke mapping met een badge voor de HTTP-methode.
+  uitgevouwen, elke mapping met een badge voor de HTTP-methode.
 - **Filter** (boven de boom) beperkt de rijen tot die waarvan de tekst bevat
   wat je typt, met de rijen die ze bevatten. Maak het leeg om de boom terug te krijgen
-  zoals je hem had ingevouwen.
+  zoals je hem had samengevouwen.
 - **Dubbelklik** op een rij, of druk op **Enter** erop, om de broncode op die
   regel te openen.
 - Op een request mapping (een rij zoals `@/orders -- GET`) voegt **Nieuw HTTP-verzoek**
@@ -377,7 +377,7 @@ anders.
   je die kunt vervangen.
 - **Vernieuwen** (de pijl in de werkbalk), of **Spring Boot: structuur vernieuwen**
   (`springBoot.refresh`), vraagt de server opnieuw om het tabblad waarop je bent. Je hebt het zelden nodig: als je een Java-bestand opslaat, vraagt het
-  venster het zelf opnieuw, en houdt het de boom zoals je hem achterliet (invouwing,
+  venster het zelf opnieuw, en houdt het de boom zoals je hem achterliet (vouwen,
   selectie, scrollpositie) totdat de nieuwe structuur binnenkomt.
 
 Het venster toont het project van het bestand dat je open hebt (een module, in een

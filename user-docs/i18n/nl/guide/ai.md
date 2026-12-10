@@ -261,8 +261,8 @@ de negende, de [Editora-agent](#editora-agent), is ingebouwd.
   Hij vervangt niets wat je al bent gaan schrijven. Een prompt die niet kon
   worden verstuurd (de map wordt niet vertrouwd, of de agent staat uit), komt op dezelfde
   manier terug.
-- De prompt volgt de bewerkingstoetsen van je sneltoetsenset, zoals andere prompts: met de
-  sneltoetsenset Emacs C-a, C-e, C-f, C-b, M-f, M-b, C-d, C-k, M-d, C-y en de rest.
+- De prompt volgt de bewerkingstoetsen van je sneltoetsenschema, zoals andere prompts: met het
+  sneltoetsenschema Emacs C-a, C-e, C-f, C-b, M-f, M-b, C-d, C-k, M-d, C-y en de rest.
   C-n en C-p bewegen in de lijst van @ en / en lopen door de prompts die je verstuurde, zoals Down
   en Up; C-g sluit de lijst; C-y plakt bestanden of een plaatje zoals Ctrl+V dat doet.
 - Een prompt die wordt verstuurd terwijl een beurt loopt, wacht als chip **Hierna:** en wordt verstuurd als
@@ -526,7 +526,7 @@ De kolom verschijnt vanzelf als het paneel breed is, zoals in de
 De nieuwste 40 chats worden bewaard.
 
 **Agent: Volgende chat** en **Agent: Vorige chat** (`Ctrl+Shift+]` en
-`Ctrl+Shift+[`, `Cmd` op een Mac; `Ctrl+Alt+Shift+]` en `[` in de sneltoetsenset Sublime
+`Ctrl+Shift+[`, `Cmd` op een Mac; `Ctrl+Alt+Shift+]` en `[` in het sneltoetsenschema Sublime
 op Linux en Windows, waar de kortere toetsen vouwen) openen de chat eronder of erboven
 in de lijst, of de kolom nu zichtbaar is of niet. Een worktree-chat brengt zijn venster
 naar voren, en de volgende stap gaat van daaruit verder.

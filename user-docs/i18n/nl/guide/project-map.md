@@ -47,15 +47,15 @@ Het canvas is volledig met het toetsenbord te bedienen.
 | `Alt+Page Up` / `Alt+Page Down` | In een declaratiekaart: de vorige / volgende declaratie van het bestand tonen. In een bestandskaart: de cursor naar de declaratie ervoor / erna verplaatsen |
 | `Ctrl+Right` / `Ctrl+Left` (`⌘` op macOS) | Terwijl een route speelt: de volgende / vorige halte |
 | Menutoets of `Shift+F10` | In een gefocuste kaart: het menu ervan openen bij de cursor (zie [Code lezen in een kaart](/docs/project-map-code#reading-code-in-a-card)) |
-| `Alt+7` (Emacs- en IntelliJ-sneltoetsensets; `⌘7` in IntelliJ op macOS) | In een gefocuste kaart: de kolom Structuur ervan openen en erin gaan, of terug naar de kaart |
-| `F12` / `Shift+F12` (CUA- en VS Code-sneltoetsensets) | In een gefocuste kaart, of op een declaratierij: Ga naar definitie / Gebruik zoeken, beantwoord als kaarten op de kaart |
+| `Alt+7` (Emacs- en IntelliJ-sneltoetsenschema's; `⌘7` in IntelliJ op macOS) | In een gefocuste kaart: de kolom Structuur ervan openen en erin gaan, of terug naar de kaart |
+| `F12` / `Shift+F12` (CUA- en VS Code-sneltoetsenschema's) | In een gefocuste kaart, of op een declaratierij: Ga naar definitie / Gebruik zoeken, beantwoord als kaarten op de kaart |
 | `Ctrl+Shift`+pijltoetsen | Het toetsenbord naar de dichtstbijzijnde kaart in die richting verplaatsen, vanuit een kaart of vanuit de geselecteerde rij |
 | Toets voor Recente bestanden (`Ctrl+E` in IntelliJ, `Ctrl+R` in VS Code) | Op naam naar een andere geopende kaart wisselen |
 | `F7` / `Shift+F7` | De volgende / vorige wijziging in de kaart Wijzigingen |
 | `Escape` | In een kaart: eerst de zoekbalk sluiten, dan de kaart. Op de kaart: een spelende route beëindigen, geopende kaarten sluiten (geen vastgezette), dan de zoekopdracht wissen (je plek blijft; `Alt+Left` gaat terug naar daarvoor), en dan terug naar het editorvenster |
 
-Deze toetsen bereiken de kaart in elke sneltoetsenset zolang die de focus heeft,
-inclusief de toetscombinaties die een sneltoetsenset aan iets anders koppelt, zoals `Ctrl+N` of `Ctrl+0`. `Tab`
+Deze toetsen bereiken de kaart in elk sneltoetsenschema zolang die de focus heeft,
+inclusief de toetscombinaties die een sneltoetsenschema aan iets anders koppelt, zoals `Ctrl+N` of `Ctrl+0`. `Tab`
 gaat alleen tussen bedieningselementen die je kunt zien.
 
 **Elke rij en knop van de kaart is een opdracht.** De opties en items van het
@@ -68,7 +68,7 @@ opdracht *Projectkaart:* (`projectMap.toggleFollowDebugger`,
 `projectMap.showSymbolGraph`, `projectMap.cardPin`, …).
 
 - Voer ze uit vanuit het opdrachtpalet, of geef ze toetsen onder Instellingen →
-  Sneltoetsen; een menurij toont haar toets.
+  Sneltoetsenschema's; een menurij toont haar toets.
 - Elke opdracht werkt op waar het toetsenbord van de kaart is: de geselecteerde
   rij, de kaart, de plek in een kaart.
 - Werksets, routes, de plekken van de broodkruimel en de geopende kaarten kies je
@@ -212,7 +212,7 @@ Het **optiemenu (⋯)** bevat, in drie groepen:
 - **Actief bestand tonen**, **Projectoverzicht**, **Projectdependencies**,
   **Codemetrieken van project**, **Wijzigingen beoordelen**, **Geopende kaarten**,
   **Kaarten opruimen**, **Kaarten verzamelen**, **Alles samenvouwen**,
-  **Worksets ▸** en **Routes ▸**;
+  **Werksets ▸** en **Routes ▸**;
 - **Afdrukken…**, **PDF…** en **Exporteren ▸**.
 
 Huidige zoom behouden, Focus op nieuwe kolom, Enkele klik opent bestanden,
@@ -320,7 +320,7 @@ rand van het venster slepen en er later naartoe terug pannen.
   ze, de laatst gebruikte eerst; klik op een markering of kies er een om die
   kaart weer in beeld te brengen met het toetsenbord erin.
 - **Kaart wisselen…**, het eerste item in dat menu, of de toets voor Recente
-  bestanden getypt op de kaart (`Ctrl+E` in de IntelliJ-sneltoetsenset, `Ctrl+R` in die van VS Code), toont de geopende kaarten
+  bestanden getypt op de kaart (`Ctrl+E` in het IntelliJ-sneltoetsenschema, `Ctrl+R` in dat van VS Code), toont de geopende kaarten
   op naam, beginnend bij de kaart waarin je hiervoor was: typ om te filteren, `Enter` om
   erheen te gaan.
 - `Ctrl+Shift`+pijltoetsen verplaatsen het toetsenbord naar de dichtstbijzijnde
@@ -456,7 +456,7 @@ waarin je ze bezocht.
 
 - Een reeks pijltoetsen is één stap, dus Terug gaat naar waar de reeks begon.
 - Dezelfde geschiedenis beantwoordt de knoppen, `Alt+Left` / `Alt+Right` op de kaart,
-  en Terug en Vooruit van je sneltoetsenset (`nav.back`, `nav.forward`) getypt waar
+  en Terug en Vooruit van je sneltoetsenschema (`nav.back`, `nav.forward`) getypt waar
   dan ook in het Kaartvenster, ook in een kaart; ze verplaatsen nooit de editor.
 - Een kaart komt terug met haar cursor waar je die liet, en een die je intussen
   hebt gesloten, opent weer op die regel.

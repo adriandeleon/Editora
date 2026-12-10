@@ -126,7 +126,7 @@ past haar opnieuw aan.
   vanaf die rij; een klik erop in de kolom van de kaart brengt haar terug. Een
   vastgezette kaart blijft waar ze is, en alleen haar verbindingslijn verplaatst.
 - Vanaf het toetsenbord opent de toets van het toolvenster Structuur (`Alt+7` in de
-  Emacs- en IntelliJ-sneltoetsensets, `⌘7` in IntelliJ op macOS) of **Kaart** ▸
+  Emacs- en IntelliJ-sneltoetsenschema's, `⌘7` in IntelliJ op macOS) of **Kaart** ▸
   **De structuur van dit voorbeeld tonen** in het menu van de kaart de kolom en zet
   het toetsenbord erin; dezelfde toets gaat terug naar de kaart. De pijltoetsen en
   `C-n`, `C-p`, `C-f` en `C-b` bewegen in de kolom, haar rechtermuisknopmenu is dat
@@ -146,7 +146,7 @@ dat doet; elk volgt zijn instelling van de editor.
   declaratiekaart markeert de eigen regels van het bestand.
 - **Breakpoints.** Klik in de breakpointkolom om een breakpoint te zetten of te
   verwijderen, of het bestand nu in een tabblad open is of niet; een lopende
-  debugsessie hoort het meteen. *Projectkaart: Breakpoint in kaart aan- of uitzetten*
+  debugsessie hoort het meteen. *Projectkaart: Breakpoint in kaart in-/uitschakelen*
   (`projectMap.cardToggleBreakpoint`) en *Uitvoeren vanuit margeknop van kaart*
   (`projectMap.cardRun`) doen hetzelfde op de regel van de cursor.
 - **Problemen.** Terwijl er een taalserver voor het bestand draait, onderstreept een
@@ -154,34 +154,34 @@ dat doet; elk volgt zijn instelling van de editor.
   statusregel ze; een declaratiekaart toont alleen die van haar declaratie. Laat de
   muis op de tekst rusten om de problemen daar te zien en, op een naam, de
   documentatie ervan.
-- **Bewegen.** De toetsen van je sneltoetsenset verplaatsen de cursor van de kaart,
+- **Bewegen.** De toetsen van je sneltoetsenschema verplaatsen de cursor van de kaart,
   nooit die van de editor. Ga naar regel (`nav.goToLine`) opent een kleine balk onder
   de titel van de kaart, genummerd zoals het bestand zijn regels nummert, zodat een
   declaratiekaart de regelnummers van haar bestand houdt; het bijpassende haakje en
   Begin / Einde van defun werken ook.
 - **Samenvouwen.** Een kaart vouwt samen zoals de editor, om meer van een bestand te
-  tonen: de marge heeft de punthaken van de editor (▾ open, ▸ ingevouwen; klik op een
-  ervan om het blok in of uit te vouwen), en de toetsen Samenvouwen aan/uit,
-  Samenvouwen, Uitvouwen, Alles samenvouwen en Alles uitvouwen van je sneltoetsenset
+  tonen: de marge heeft de punthaken van de editor (▾ open, ▸ samengevouwen; klik op een
+  ervan om het blok in of uit te vouwen), en de toetsen Samenvouwen in-/uitschakelen,
+  Samenvouwen, Uitvouwen, Alles samenvouwen en Alles uitvouwen van je sneltoetsenschema
   werken op de kaart (`view.toggleFold`, `view.fold`, `view.unfold`,
-  `view.foldAll`, `view.unfoldAll`). **Lichamen invouwen** (het kaartmenu, of Alles
-  samenvouwen) vouwt de lichamen in — de methoden van een klasse, de functies van een
+  `view.foldAll`, `view.unfoldAll`). **Lichamen samenvouwen** (het kaartmenu, of Alles
+  samenvouwen) vouwt de lichamen samen — de methoden van een klasse, de functies van een
   script — en houdt de declaratie eromheen open, zodat de vorm van de code overblijft;
-  **Alles uitvouwen** opent ze weer. Een stop van de debugger in een ingevouwen
+  **Alles uitvouwen** opent ze weer. Een stop van de debugger in een samengevouwen
   lichaam opent die vouw.
 - **Springen.** In een bestandskaart verplaatsen `Alt+Page Up` / `Alt+Page Down` de
   cursor naar de declaratie ervoor of erna. Volgend probleem en Vorig probleem
   (`lsp.nextProblem`, `lsp.previousProblem`) lopen door de problemen van de kaart.
   Als de cursor op een naam staat, worden de andere gebruiken ervan in de kaart
   gemarkeerd.
-- **Kopiëren.** De toetsen Kopiëren en Alles selecteren van je sneltoetsenset (`M-w` en `C-x h` in
+- **Kopiëren.** De toetsen Kopiëren en Alles selecteren van je sneltoetsenschema (`M-w` en `C-x h` in
   Emacs, Ctrl+C en Ctrl+A (⌘C, ⌘A) in de andere) werken in een kaart. **Kopiëren** in het menu van de kaart
   kopieert de selectie, of de hele tekst (**Alles kopiëren**) als er niets is geselecteerd.
 
 **Het rechtermuisknopmenu van de kaart** heeft, op volgorde:
 
 - Kopiëren, Alles selecteren, **Zoeken in kaart…** en **Ga naar regel…**, dan
-  **Lichamen invouwen** en **Alles uitvouwen** als de tekst van de kaart kan worden
+  **Lichamen samenvouwen** en **Alles uitvouwen** als de tekst van de kaart kan worden
   samengevouwen (een declaratiekaart zet **Beperkt openen** vooraan);
 - de codevragen: **Ga naar definitie** en **Verwijzingen als kaarten tonen**, een
   submenu **Navigeren** ▸ (Ga naar declaratie, Ga naar typedefinitie, Implementaties
@@ -205,7 +205,7 @@ kaarten ernaast, zonder de kaart te verlaten: Ga naar definitie (en Definitie
 bekijken), Ga naar declaratie, Ga naar typedefinitie, Ga naar implementatie, Ga naar
 supermethode, Gebruiken zoeken, Aanroephiërarchie en Typehiërarchie.
 
-- **Vraag** door de toetsen van je sneltoetsenset in een kaart te typen
+- **Vraag** door de toetsen van je sneltoetsenschema in een kaart te typen
   (`lsp.gotoDefinition`, `lsp.findReferences` en de rest), vanuit het menu van een
   kaart of een declaratierij, of door met `Ctrl` op een naam te klikken (`⌘`+klik op
   macOS). Met een declaratierij geselecteerd vragen dezelfde toetsen naar die declaratie.

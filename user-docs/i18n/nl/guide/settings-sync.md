@@ -23,24 +23,24 @@ Elk van de vijf heeft een eigen schakelaar onder **Wat te synchroniseren**, zoda
 je er een kunt weglaten.
 
 Verder wordt niets gesynchroniseerd. Je andere voorkeuren in `settings.json`
-(waaronder welke sneltoetsenset je gebruikt), macro's, thema's, plug-ins en de
+(waaronder welk sneltoetsenschema je gebruikt), macro's, thema's, plug-ins en de
 sessiestatus blijven op de computer waarop ze zijn gemaakt. De kaart **Wat te
 synchroniseren** zegt dat ook.
 
 ### Sneltoetsen
 
 **Sneltoetsen** synchroniseert de sneltoetsen die je hebt gewijzigd op de
-[pagina Sneltoetsen](/docs/keymaps#rebinding-commands): elke nieuwe toewijzing,
+[pagina Sneltoetsenschema's](/docs/keymaps#rebinding-commands): elke nieuwe toewijzing,
 elke sneltoets die je hebt verwijderd en elke herstelactie. Het omvat de
-wijzigingen die je in **elke sneltoetsenset** hebt gemaakt: Editora houdt één
-verzameling per sneltoetsenset bij voor elk systeem, dus een toetscombinatie die
+wijzigingen die je in **elk sneltoetsenschema** hebt gemaakt: Editora houdt één
+verzameling per sneltoetsenschema bij voor elk systeem, dus een toetscombinatie die
 je op een Mac wijzigt, wordt ook op Linux en Windows gewijzigd (Ctrl op het ene
-is Cmd op het andere in de sneltoetsensets met een macOS-vorm). Een
+is Cmd op het andere in de sneltoetsenschema's met een macOS-vorm). Een
 `keybindings.json` van deze versie wordt niet gelezen door een oudere Editora.
 
-Welke sneltoetsenset een computer gebruikt, is de eigen keuze van die computer en
-wordt niet gesynchroniseerd. Een computer die een andere sneltoetsenset gebruikt,
-houdt bijvoorbeeld je wijzigingen aan de Emacs-sneltoetsenset bij en gebruikt ze
+Welk sneltoetsenschema een computer gebruikt, is de eigen keuze van die computer en
+wordt niet gesynchroniseerd. Een computer die een ander sneltoetsenschema gebruikt,
+houdt bijvoorbeeld je wijzigingen aan het Emacs-sneltoetsenschema bij en gebruikt ze
 wanneer je hem overschakelt naar Emacs.
 
 Een sneltoets voor een macro, een externe tool of een uitvoerconfiguratie wordt
@@ -85,7 +85,7 @@ reden blijft daar staan tot je de repository bewerkt, het opnieuw probeert of de
 verbinding verbreekt.
 
 Herhaal dezelfde stappen op elke andere computer, met dezelfde URL.
-**Loskoppelen** stopt het synchroniseren op deze computer en laat de repository
+**Verbinding verbreken** stopt het synchroniseren op deze computer en laat de repository
 en je lokale bestanden zoals ze zijn.
 
 ## Wanneer er wordt gesynchroniseerd
@@ -95,7 +95,7 @@ Met **Automatisch synchroniseren** aan synchroniseert Editora:
 - een paar seconden na het opstarten,
 - ongeveer een halve minuut nadat je een fragment, een afkorting, een sjabloon,
   het woordenboek of een sneltoets wijzigt (een nieuwe toewijzing, een
-  herstelactie of een wissel van sneltoetsenset), en
+  herstelactie of een wissel van sneltoetsenschema), en
 - met het interval dat op de pagina is ingesteld (standaard 15 minuten), zolang
   een venster van Editora de focus heeft.
 
@@ -215,7 +215,7 @@ eerste.
 - [Fragmenten en sjablonen](/docs/snippets-templates) en
   [Configuratie](/docs/configuration) beschrijven de bestanden die worden
   gesynchroniseerd.
-- [Sneltoetsensets en sneltoetsen](/docs/keymaps) beschrijft hoe je een opdracht
+- [Sneltoetsenschema's en sneltoetsen](/docs/keymaps) beschrijft hoe je een opdracht
   een andere sneltoets geeft.
 - **Configuratie exporteren…** maakt een eenmalig archief van de hele
   configuratiemap; zie [Exporteren en terugzetten](/docs/configuration#export-and-reset).

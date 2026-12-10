@@ -169,7 +169,7 @@ und einen Abschnitt darüber, wann Editora für Sie wahrscheinlich die falsche W
 Ja. Unter **Einstellungen → Tastenbelegungen** können Sie zwischen Emacs (Standard), CUA,
 Sublime Text, VS Code und IntelliJ IDEA wechseln und jeden Befehl mit dem eingebauten Editor neu
 belegen. Änderungen gelten sofort und werden in `settings.json` gespeichert. Siehe
-[Tastaturbelegung & Tastenkürzel](/docs/keymaps).
+[Tastenbelegungen & Tastenkürzel](/docs/keymaps).
 
 ## Sind Plug-ins sicher?
 

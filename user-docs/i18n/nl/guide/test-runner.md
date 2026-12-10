@@ -4,11 +4,11 @@ description: "Tests uitvoeren en debuggen vanuit de marge of het venster Testres
 source: 4c66ff6da0f9
 ---
 
-Onderdeel van [Build-tools](/docs/build-tools).
+Onderdeel van [Buildtools](/docs/build-tools).
 
 Het uitvoeren van de **test**-taak van een buildtool, vanuit de takenboom, het palet
 (`test.run`) of een margepictogram, wordt onderschept en getoond in een eigen toolvenster **Testresultaten**
-(`M-g e` in de Emacs-sneltoetsenset) in plaats van alleen als ruwe consoletekst. Hetzelfde
+(`M-g e` in het Emacs-sneltoetsenschema) in plaats van alleen als ruwe consoletekst. Hetzelfde
 ene proces draait nog steeds, en de ruwe uitvoer stroomt nog steeds naar de Uitvoer-console.
 
 Het venster toont een statuskop met aantallen geslaagd / mislukt / overgeslagen, een voortgangsbalk
@@ -203,7 +203,7 @@ voor JUnit; **Laatste opnieuw uitvoeren** in het venster Uitvoeren herhaalt de t
 [Debugging](/docs/debugging). Met de testrunner uitgeschakeld draaien Python-tests
 nog steeds, alleen in de Uitvoeren-console.
 
-Zet de hele functie aan of uit onder **Instellingen → Build-tools**
+Zet de hele functie aan of uit onder **Instellingen → Buildtools**
 (`view.toggleTestRunner`). Ze staat uit in de [Eenvoudige UI-modus](/docs/workspace).
 
 ## Codedekking
@@ -280,6 +280,6 @@ een andere run.
   machine staat.
 - **Dekking uitgeschakeld:** de opdracht vraagt je die eerst aan te zetten.
 
-Zet dekking uit onder **Instellingen → Build-tools → Codedekking tonen**, of met
-**Dekking: Dekking aan/uit** (`coverage.toggle`). Dekking heeft een open
+Zet dekking uit onder **Instellingen → Buildtools → Codedekking tonen**, of met
+**Dekking: Dekking in-/uitschakelen** (`coverage.toggle`). Dekking heeft een open
 project nodig, en een rapport dat ergens anders is opgeslagen, wordt niet gevonden.

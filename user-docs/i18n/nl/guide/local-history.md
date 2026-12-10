@@ -60,13 +60,13 @@ het terugzetten van een oudere rij). Als je naar een tabblad zonder bestand
 gaat, zoals een diff of een terminal, gaat het venster opzij, en het komt terug
 bij het volgende tabblad met een lokaal bestand.
 
-| Actie | Opdracht | Emacs-toets | Andere sneltoetsensets |
+| Actie | Opdracht | Emacs-toets | Andere sneltoetsenschema's |
 | --- | --- | --- | --- |
 | Lokale geschiedenis tonen of verbergen | `tool.fileHistory` | `M-g l` | CUA, Sublime Text, VS Code, IntelliJ: Alt+Shift+H (⌃⌘H op macOS) |
 | De geschiedenis van het huidige bestand tonen (blijft open) | `history.showActiveFile` | (palet) | — |
 | Label plaatsen | `history.putLabel` | (palet) | — |
 | Recente wijzigingen | `history.recentChanges` | (palet) | — |
-| Lokale geschiedenis in- of uitschakelen | `view.toggleLocalHistory` | (palet) | — |
+| Lokale geschiedenis in-/uitschakelen | `view.toggleLocalHistory` | (palet) | — |
 
 ![Het toolvenster Lokale geschiedenis naast een Java-bestand: de revisies van het bestand, de nieuwste eerst, onder kopjes per dag, elk met de tijd en de reden, en de geselecteerde als diff naast elkaar met de huidige tekst, met Terugzetten](/screenshots/features/local-file-history.png "Lokale geschiedenis: elke keer opslaan en automatisch opslaan van het bestand, elk op één diff afstand.")
 

@@ -6,7 +6,7 @@ source: 645205c73e42
 
 Bestanden die eindigen op `.html`, `.htm` en `.xhtml` openen als HTML. Het meeste van wat deze
 pagina beschrijft, werkt meteen: kleuring, tags bewerken, commentaar,
-invouwen, Structuur, spellingcontrole, fragmenten, links volgen, markupcontroles
+vouwen, Structuur, spellingcontrole, fragmenten, links volgen, markupcontroles
 en Document opmaken hebben niets geïnstalleerd nodig. De
 [HTML-taalserver](/docs/html-language-server) voegt aanvulling, hover,
 problemen in ingebedde CSS en JavaScript, en een eigen formatter toe. Het
@@ -30,7 +30,7 @@ Een `.txt`-bestand blijft platte tekst.
   `:if={…}`, met `<.component>`-tags.
 - Handlebars-bestanden (`.hbs`, `.handlebars`) heten **Handlebars**.
 
-Beide krijgen de HTML-kleuren, tags automatisch sluiten en hernoemen, invouwen, Structuur,
+Beide krijgen de HTML-kleuren, tags automatisch sluiten en hernoemen, vouwen, Structuur,
 spellingcontrole, de HTML-fragmenten en `<!-- -->`-commentaar (een regel sjablooncode
 krijgt het eigen commentaar van de engine; zie
 [Commentaar en inspringing](#comments-and-indentation)). De HTML-taalserver
@@ -92,7 +92,7 @@ en *Beeld: Tag automatisch hernoemen in-/uitschakelen* (`view.toggleAutoRenameTa
 
 ## Commentaar en inspringing
 
-**Bewerken: Commentaar aan/uit** (`edit.toggleComment`; `M-;` in de Emacs-sneltoetsenset,
+**Bewerken: Commentaar in-/uitschakelen** (`edit.toggleComment`; `M-;` in het Emacs-sneltoetsenschema,
 Ctrl+/ in de andere, ⌘/ op macOS) gebruikt de syntaxis van de plek waar de selectie staat:
 
 - `<!-- -->` in de markup,
@@ -172,14 +172,14 @@ dat doet, door tot 100.000 tekens terug te lezen: een lang inline script houdt d
 accoladeregels helemaal tot onderaan, en een string in een script die `'<style>'`
 of `'<pre>'` bevat, beëindigt het niet, omdat alleen `</script>` dat doet.
 
-## Invouwen en Structuur
+## Vouwen en Structuur
 
-Elementen die over meerdere regels lopen, kunnen worden ingevouwen. Zonder de taalserver vouwt Editora
+Elementen die over meerdere regels lopen, kunnen worden samengevouwen. Zonder de taalserver vouwt Editora
 ze zelf in: tagnamen komen overeen ongeacht hoofd- of kleine letters (`<DIV>`…`</div>`), lege
 elementen openen niets, en de inhoud van `<script>` en `<style>` wordt overgeslagen,
-zodat een script met `a < b` de invouwingen eronder niet breekt. Als de server
-draait, worden zijn invouwbereiken gebruikt (zie
-[Invouwen en selectie](/docs/lsp-editing#folding-and-selection)).
+zodat een script met `a < b` de vouwgebieden eronder niet breekt. Als de server
+draait, worden zijn vouwbereiken gebruikt (zie
+[Vouwen en selectie](/docs/lsp-editing#folding-and-selection)).
 
 **Structuur** geeft een overzicht van de pagina:
 
@@ -253,8 +253,8 @@ uit.
 
 ## Links volgen
 
-**Ga naar definitie** (`lsp.gotoDefinition`: `M-.` in de Emacs-sneltoetsenset, F12 in
-de sneltoetsensets van VS Code, CUA en Sublime, Ctrl+B in die van IntelliJ) of **Ctrl/Cmd-klik**
+**Ga naar definitie** (`lsp.gotoDefinition`: `M-.` in het Emacs-sneltoetsenschema, F12 in
+de sneltoetsenschema's van VS Code, CUA en Sublime, Ctrl+B in dat van IntelliJ) of **Ctrl/Cmd-klik**
 op een `href`, `src`, `poster`, `action` of vergelijkbaar attribuut opent het bestand dat het
 noemt. Dit werkt met of zonder de HTML-taalserver, en met LSP uit.
 
@@ -372,8 +372,8 @@ Die richting leest de geïndexeerde pagina's van het project, dus ze heeft de
 
 ## Opmaak
 
-**Document opmaken** (`lsp.formatDocument`: `C-c l f` in de Emacs-sneltoetsenset,
-Shift+Alt+F in de sneltoetsensets van VS Code, CUA en Sublime, Ctrl+Alt+L in die van IntelliJ)
+**Document opmaken** (`lsp.formatDocument`: `C-c l f` in het Emacs-sneltoetsenschema,
+Shift+Alt+F in de sneltoetsenschema's van VS Code, CUA en Sublime, Ctrl+Alt+L in dat van IntelliJ)
 maakt een HTML-bestand op, met of zonder de taalserver.
 
 **Met de server** wordt zijn formatter gebruikt, met de instellingen op de

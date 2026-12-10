@@ -7,7 +7,7 @@ source: ec6f2e534037
 Editora leest het [`.editorconfig`](https://editorconfig.org) van een project, zodat je
 bestanden de conventies van het project volgen zonder dat je per bestand hoeft te
 prutsen. Het staat **standaard aan**; zet het aan of uit in **Instellingen → Editor →
-Inspringing** of met *Beeld: EditorConfig-ondersteuning omschakelen*.
+Inspringing** of met *Beeld: EditorConfig-ondersteuning in-/uitschakelen*.
 
 ## Hoe de instellingen worden bepaald
 

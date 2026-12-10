@@ -70,7 +70,7 @@ tekst. Dezelfde acties werken vanuit het palet op de geselecteerde treffer:
 
 | Actie | Opdracht | Emacs-toets |
 | --- | --- | --- |
-| Het toolvenster TODO aan/uit | `tool.todo` | `M-g o` |
+| Het toolvenster TODO in-/uitschakelen | `tool.todo` | `M-g o` |
 | De scan vernieuwen | `todo.refresh` | (palet) |
 | Een patroon toevoegen | `todo.addPattern` | (palet) |
 | Volgende / vorige TODO | `todo.next` / `todo.previous` | `M-g ]` / `M-g [` |

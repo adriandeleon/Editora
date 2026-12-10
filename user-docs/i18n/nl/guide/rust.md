@@ -21,7 +21,7 @@ workspace één server.
 
 ## Uitvoeren
 
-**Bestand uitvoeren** (`file.run`: `C-c r` in de Emacs-sneltoetsenset, Ctrl+Shift+B (⌘⇧B op macOS) in VS Code) voert een Rust-bestand uit dat
+**Bestand uitvoeren** (`file.run`: `C-c r` in het Emacs-sneltoetsenschema, Ctrl+Shift+B (⌘⇧B op macOS) in VS Code) voert een Rust-bestand uit dat
 een `fn main` heeft, vanuit zijn Cargo-package, de dichtstbijzijnde `Cargo.toml` erboven. Een
 bestand buiten een package draait niet; de statusregel zegt dat. Editora slaat de
 bewerkte Rust-bestanden van het package op, voert `cargo build` uit (`cargo build --example name`
@@ -53,8 +53,8 @@ Rust wordt gedebugd met [CodeLLDB](https://github.com/vadimcn/codelldb), LLDB
 met de formatters van Rust, zoals VS Code het debugt met rust-analyzer. Een Rust-bestand wordt
 gedebugd vanuit zijn Cargo-package, de dichtstbijzijnde `Cargo.toml` erboven; buiten een
 package zegt Debuggen dat. **Debuggen: Starten / Hervatten** (`debug.start`:
-`C-c C-d d` in de Emacs-sneltoetsenset, F5 in de sneltoetsensets van VS Code, CUA en Sublime Text,
-Shift+F9 (⌃D op macOS) in de sneltoetsenset van IntelliJ IDEA), of **Bestand debuggen** in het rechtermuisknopmenu van de editor, debugt, afhankelijk
+`C-c C-d d` in het Emacs-sneltoetsenschema, F5 in de sneltoetsenschema's van VS Code, CUA en Sublime Text,
+Shift+F9 (⌃D op macOS) in het sneltoetsenschema van IntelliJ IDEA), of **Bestand debuggen** in het rechtermuisknopmenu van de editor, debugt, afhankelijk
 van waar de cursor staat:
 
 - in een `#[test]`-functie (of `#[tokio::test]` en dergelijke): die test alleen,

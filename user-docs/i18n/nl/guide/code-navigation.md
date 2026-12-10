@@ -127,7 +127,7 @@ uit) of een bestand dat in de modus voor grote bestanden is geopend.
 **Vastgezet scrollen** zet de koppen van de omringende scopes vast boven het zichtbare gebied, zodat je diep
 in een lange methode nog steeds de klasse, de methode en het blok ziet waar je
 in zit. Klikken op een vastgezette rij springt naar die kop. De koppen zijn de
-blokken die kunnen worden ingevouwen, dus in Python komen ze uit de inspringing en is er geen
+blokken die kunnen worden samengevouwen, dus in Python komen ze uit de inspringing en is er geen
 taalserver nodig.
 
 Twee regels zorgen dat het niet in de weg zit:
@@ -164,7 +164,7 @@ Heeft een [taalserver](/docs/lsp) voor het bestand nodig.
 
 ## Naar definitie gaan in een splitsing
 
-**LSP: Naar definitie gaan in splitsing** (`lsp.gotoDefinitionInSplit`) zet de
+**LSP: Ga naar definitie in splitsing** (`lsp.gotoDefinitionInSplit`) zet de
 definitie in een nieuwe [editorgroep](/docs/workspace-layout#editor-groups-two-files-at-once) en laat de
 oorsprong waar hij was, zodat de aanroep en het aangeroepene samen op het scherm staan.
 
@@ -193,8 +193,8 @@ anders keek. Een bestand met niet-opgeslagen wijzigingen wordt ook nooit hergebr
 **Ga naar: Gerelateerd bestand** (`nav.relatedFile`) koppelt een bestand aan zijn tegenhanger: een
 test en de klasse die hij test, een header en de implementatie ervan, een component en de
 stylesheet ervan. Het werkt in beide richtingen, en vanuit een test wordt eerst de geteste klasse
-aangeboden. Het staat in het menu **Navigeren**, op `C-c S-t` in de Emacs-sneltoetsenset
-en Ctrl+Shift+T in de IntelliJ-sneltoetsenset.
+aangeboden. Het staat in het menu **Navigeren**, op `C-c S-t` in het Emacs-sneltoetsenschema
+en Ctrl+Shift+T in het IntelliJ-sneltoetsenschema.
 
 | Van | Biedt aan |
 | --- | --- |
@@ -248,9 +248,9 @@ Drie dingen werken hier samen, en elk ervan is beschreven waar het thuishoort:
 - [**Bladwijzers**](/docs/bookmarks-notes) markeren plekken waar je bewust naar wilt
   terugkeren, en een **geheugensteun** maakt van een bladwijzer één toetscombinatie.
 
-Elke sneltoetsenset koppelt Terug en Vooruit; bladwijzers hebben alleen standaardcombinaties in de
-Emacs-sneltoetsenset. Definitie bekijken is gekoppeld in de
-[IntelliJ-sneltoetsenset](/docs/keymaps#java-chords) (`Ctrl+Shift+I`) en de VS Code-sneltoetsenset
+Elk sneltoetsenschema koppelt Terug en Vooruit; bladwijzers hebben alleen standaardcombinaties in het
+Emacs-sneltoetsenschema. Definitie bekijken is gekoppeld in het
+[IntelliJ-sneltoetsenschema](/docs/keymaps#java-chords) (`Ctrl+Shift+I`) en het VS Code-sneltoetsenschema
 (`Alt+F12`), en Gerelateerd bestand in IntelliJ (`Ctrl+Shift+T`) en Emacs
-(`C-c S-t`). Ga naar symbool in project, Recente locaties en Naar definitie gaan in
-splitsing hebben geen standaardcombinatie. Koppel de opdrachten die je gebruikt via **Instellingen → Sneltoetsen**.
+(`C-c S-t`). Ga naar symbool in project, Recente locaties en Ga naar definitie in
+splitsing hebben geen standaardcombinatie. Koppel de opdrachten die je gebruikt via **Instellingen → Sneltoetsenschema's**.

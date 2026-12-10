@@ -25,7 +25,7 @@ Eén installatie levert de CSS-, JSON- en HTML-servers. **Installeren** op de ba
 gebruikt en hoe een oudere kopie wordt bijgewerkt, staat onder
 [Installeren](/docs/html-language-server#installing-it) op de HTML-pagina. De CSS- en JSON-servers
 draaien op dezelfde Node.js als de HTML-server: de versie die is gekozen op de
-**Node.js**-kaart onder **Instellingen → Build-tools**, anders `node` op je `PATH`,
+**Node.js**-kaart onder **Instellingen → Buildtools**, anders `node` op je `PATH`,
 nooit de `.nvmrc` van een project.
 
 De CSS-server tekent een klein kleurstaal voor elke kleur. Klik op het staal, of

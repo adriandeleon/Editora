@@ -4,7 +4,7 @@ description: "Dart en Flutter: code-intelligentie van de analysis server van Dar
 source: 204f9d1a622f
 ---
 
-Editora kent Dart: syntaxiskleuring, commentaar, inspringen en invouwen, het
+Editora kent Dart: syntaxiskleuring, commentaar, inspringen en samenvouwen, het
 paneel Structuur en Ga naar symbool, fragmenten, een sjabloon voor Nieuw bestand en een eigen
 bestandspictogram. De rest komt van de Dart SDK, of die in Flutter: installeer
 een van beide en zet `dart` (en `flutter`, voor Flutter-apps) op je `PATH`.
@@ -29,7 +29,7 @@ zolang de map er een heeft
 ## Uitvoeren
 
 Een Dart-bestand met een `main` op het hoogste niveau heeft een ▶ op die regel. **Bestand uitvoeren**
-(`file.run`: `C-c r` in de Emacs-sneltoetsenset, Ctrl+Shift+B (⌘⇧B op macOS) in VS Code) voert het uit:
+(`file.run`: `C-c r` in het Emacs-sneltoetsenschema, Ctrl+Shift+B (⌘⇧B op macOS) in VS Code) voert het uit:
 
 - een gewoon Dart-programma met `dart run`, in de map van zijn package (of de eigen map
   van het bestand buiten een package);
@@ -53,8 +53,8 @@ bestand.
 
 ## Debuggen
 
-**Debuggen: Starten / Hervatten** (`debug.start`: `C-c C-d d` in de Emacs-sneltoetsenset,
-F5 in de sneltoetsensets van VS Code, CUA en Sublime Text, Shift+F9 (⌃D op macOS) in de sneltoetsenset van IntelliJ IDEA) of **Bestand debuggen** debugt een
+**Debuggen: Starten / Hervatten** (`debug.start`: `C-c C-d d` in het Emacs-sneltoetsenschema,
+F5 in de sneltoetsenschema's van VS Code, CUA en Sublime Text, Shift+F9 (⌃D op macOS) in het sneltoetsenschema van IntelliJ IDEA) of **Bestand debuggen** debugt een
 Dart-bestand op de eigen debugger van de SDK: `dart debug_adapter` voor een Dart-programma,
 `flutter debug_adapter` voor een bestand van een Flutter-app, op hetzelfde apparaat als Bestand
 uitvoeren.

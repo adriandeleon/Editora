@@ -41,12 +41,12 @@ hem voor je installeren: klik op **Installeren** op de banner die verschijnt als
 [de releases van tinymist](https://github.com/Myriad-Dreamin/tinymist/releases) op
 je `PATH`.
 
-## Structuur en invouwen
+## Structuur en vouwen
 
-Een `.typ`-bestand **vouwt in en maakt een overzicht per sectie**. Koppen (`=`, `==`, …) sturen
+Een `.typ`-bestand **vouwt samen en maakt een overzicht per sectie**. Koppen (`=`, `==`, …) sturen
 beide, dus het venster Structuur leest als de eigen inhoudsopgave van het document en
-een sectie klapt in als één geheel. Invouwen bij haakjes van `#align` / `#table` werkt er
-nog steeds naast, en een lange ingesloten listing klapt in bij zijn ` ``` `-afbakening,
+een sectie vouwt samen als één geheel. Vouwen bij haakjes van `#align` / `#table` werkt er
+nog steeds naast, en een lange ingesloten listing vouwt samen bij zijn ` ``` `-afbakening,
 meestal precies het ding dat je het liefst uit de weg hebt.
 
 Bindingen van `#let` en `#show` komen in het overzicht in documentvolgorde, elk genest
@@ -64,7 +64,7 @@ Drie vormen worden weggelaten:
 De parser moet een sectiemarkering onderscheiden van elke andere `=` in een Typst-bestand
 (een toewijzing in `#let x = 1`, een gelijkheid binnen wiskunde, een lijn van `=`-tekens)
 en van alles wat binnen een raw-blok, een regelcommentaar of een van de
-geneste blokcommentaren van Typst staat. Invouwen en het overzicht delen één
+geneste blokcommentaren van Typst staat. Vouwen en het overzicht delen één
 parser, dus de twee kunnen het nooit oneens zijn over waar een sectie begint.
 
 ## Exporteren

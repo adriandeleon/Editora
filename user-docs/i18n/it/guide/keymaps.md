@@ -1,5 +1,5 @@
 ---
-title: Mappe dei tasti e scorciatoie
+title: Mappature tasti e scorciatoie
 description: "Passa da una all'altra delle cinque mappature dei tasti incluse e riassegna qualsiasi comando."
 source: 9460edf453f0
 ---

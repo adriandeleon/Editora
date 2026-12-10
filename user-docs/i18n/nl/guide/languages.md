@@ -126,7 +126,7 @@ voorbeeld met commentaar:
 - `extensions` en `fileNames` zijn de bestanden die in de taal openen. De jouwe winnen
   van die van Editora, dus `"extensions": ["conf"]` op een nginx-grammatica verplaatst
   `.conf`-bestanden van INI naar die grammatica.
-- `lineComment` en `blockComment` zijn wat **Commentaar aan/uit** schrijft.
+- `lineComment` en `blockComment` zijn wat **Commentaar in-/uitschakelen** schrijft.
 - `indentation` is `braces` (de standaard: Enter springt in na `{`, en blokken
   vouwen op hun accolades), `indent` (Enter houdt de inspringing van de regel, en een
   regel vouwt de regels die eronder zijn ingesprongen), of `none`.
@@ -221,7 +221,7 @@ het die heeft. Scala 2-code met accolades vouwt op zijn accolades, en een
 oudere `.cljx`), EDN-data (`.edn`, inclusief `deps.edn` en `bb.edn`),
 Babashka-scripts (`.bb`) en project.clj van Leiningen.
 
-- Commentaar aan/uit gebruikt `;;`.
+- Commentaar in-/uitschakelen gebruikt `;;`.
 - Enter en Tab springen in zoals Clojure wordt geschreven: de argumenten van een aanroep staan
   onder het eerste argument, de body van een definitie- of bindingsvorm (`defn`,
   `let`, `when`, `ns`, `with-…` en dergelijke) staat twee spaties ingesprongen, en de
@@ -324,7 +324,7 @@ De andere bestanden van een Python-project openen ook met een formaat:
   `constraints.txt`, bestanden die eindigen op `.pip`, en elk `.txt`- of `.in`-bestand in een
   map `requirements`). Pakketnamen, extras, versiespecificaties,
   omgevingsmarkeringen, de opties `-r`, `-c` en `-e` en URL's worden gekleurd,
-  Commentaar aan/uit gebruikt `#`, en alleen commentaar wordt op spelling gecontroleerd.
+  Commentaar in-/uitschakelen gebruikt `#`, en alleen commentaar wordt op spelling gecontroleerd.
 - **TOML:** `Pipfile`, `poetry.lock`, `uv.lock` en `pdm.lock`.
 - **JSON:** `Pipfile.lock` en Jupyter-notebooks (`.ipynb`). Een notebook opent als
   zijn JSON-tekst, en het voorbeeld toont de cellen en uitvoer; zie
@@ -362,7 +362,7 @@ Zonder [taalserver](/docs/lsp):
   families `.mts` / `.mjs` / `.d.mts` en `.cts` / `.cjs` / `.d.cts`). Een
   `.tsx`-bestand hoort bij de `.jsx` met dezelfde naam. Zie
   [Gerelateerd bestand openen](/docs/code-navigation#go-to-related-file).
-- **Bewerken.** Commentaar aan/uit schrijft `{/* … */}` in JSX-markup, en Enter na
+- **Bewerken.** Commentaar in-/uitschakelen schrijft `{/* … */}` in JSX-markup, en Enter na
   een openingstag springt één niveau in (zie
   [Bewerken](/docs/editing#auto-indent)). Een nieuw bestand springt in met 2 spaties.
 - **Spellingcontrole** leest de tekst tussen JSX-tags en ook commentaar en
@@ -395,7 +395,7 @@ sluit **Esc** of `C-g` hem.
 De codepop-up is in IntelliJ-stijl: pictogrammen per soort (klasse, methode, sleutelwoord,
 fragment, enzovoort), de overeenkomende tekens gemarkeerd, verouderde items doorgestreept,
 en een **documentatiepop-up** naast de lijst. De documentatiepop-up verschijnt
-automatisch en wordt omgeschakeld met `C-q` (*Bewerken: Aanvuldocumentatie omschakelen*).
+automatisch en wordt omgeschakeld met `C-q` (*Bewerken: Aanvuldocumentatie in-/uitschakelen*).
 Hij wordt breder voor een lange signatuur, en smaller naast de lijst waar het scherm
 krap is.
 
@@ -459,7 +459,7 @@ bestand vanaf het toetsenbord kunt doorwerken.
 | Het persoonlijke woordenboek opnieuw laden | `spell.reloadDictionary` | (palet) |
 
 **Woord bij cursor corrigeren** opent een lijst met suggesties om te filteren en uit te kiezen.
-De andere sneltoetsensets koppelen de navigatietoetsen: in **CUA** gaan `F7` en `Shift+F7` naar
+De andere sneltoetsenschema's koppelen de navigatietoetsen: in **CUA** gaan `F7` en `Shift+F7` naar
 de volgende en vorige spelfout; in **Sublime Text** schakelt `F6` de spellingcontrole om
 en gaan `Ctrl+F6` / `Ctrl+Shift+F6` naar de volgende en vorige spelfout.
 

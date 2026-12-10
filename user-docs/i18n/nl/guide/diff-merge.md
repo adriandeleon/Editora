@@ -15,7 +15,7 @@ achtergronden per regel, nadruk op woorden binnen een regel, wijzigingslinten
 tussen bij elkaar horende hunks, en een overzicht van het hele document langs de
 rechterrand.
 
-![Een diff van Themes.java naast elkaar, HEAD links en de werkmap rechts, met één gemarkeerde gewijzigde regel, nadruk op woordniveau daarbinnen, en de ongewijzigde regels ingeklapt](/screenshots/features/diff-merge.png "De diffviewer naast elkaar, met de ongewijzigde regels weggevouwen.")
+![Een diff van Themes.java naast elkaar, HEAD links en de werkmap rechts, met één gemarkeerde gewijzigde regel, nadruk op woordniveau daarbinnen, en de ongewijzigde regels samengevouwen](/screenshots/features/diff-merge.png "De diffviewer naast elkaar, met de ongewijzigde regels weggevouwen.")
 
 | Vergelijken | Opdracht | Emacs-toets |
 | --- | --- | --- |
@@ -30,8 +30,8 @@ rechterrand.
 | Alle niet-gestagede en ongevolgde wijzigingen | `diff.reviewUnstaged` | (palet / venster Commit) |
 | Een `.patch`/`.diff` openen in de viewer | `diff.openPatchFile` | (palet) |
 
-De andere sneltoetsensets binden standaard geen van deze; het
-[sneltoetsenoverzicht](/keybindings) toont elke sneltoetsenset.
+De andere sneltoetsenschema's binden standaard geen van deze; het
+[sneltoetsenoverzicht](/keybindings) toont elk sneltoetsenschema.
 
 Wanneer een bestand open is, wordt de live (mogelijk niet opgeslagen) tekst als
 werkkant gebruikt. Een verenigd `.patch`/`.diff`-bestand opent als één
@@ -45,7 +45,7 @@ waarbij de geselecteerde wijziging, de scrollposities, de kant met de focus en
 de scheiding van de bestandslijst behouden blijven.
 
 De vergelijkingsknoppen kunnen witruimte of hoofdletters negeren, slimme
-regeluitlijning gebruiken, ongewijzigde context inklappen, lange regels laten
+regeluitlijning gebruiken, ongewijzigde context samenvouwen, lange regels laten
 teruglopen, de indeling wisselen, de kanten omwisselen en een patch exporteren.
 Binaire en zeer grote invoer valt terug op veilige metadata of begrensde
 regelvergelijkingen in plaats van als gewone tekst te worden gedecodeerd of
@@ -59,7 +59,7 @@ zich bevindt:
 | Actie | Opdracht |
 | --- | --- |
 | Witruimte exact, getrimd of helemaal niet vergelijken | `diff.cycleWhitespace` |
-| De ongewijzigde regels inklappen of tonen | `diff.toggleCollapseContext` |
+| De ongewijzigde regels samenvouwen of tonen | `diff.toggleCollapseContext` |
 | Lange regels laten teruglopen | `diff.toggleWrapLines` |
 | De gewijzigde woorden binnen gewijzigde regels markeren | `diff.toggleWordHighlight` |
 | Volgend / vorig bestand van een patch- of mapreview | `diff.nextFile` / `diff.previousFile` |

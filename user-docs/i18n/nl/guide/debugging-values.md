@@ -20,7 +20,7 @@ en stopt daar, tenzij een breakpoint onderweg het eerder stopt.
 breakpoint of logpoint onderweg stopt het, in geen enkel bestand. Exception-breakpoints
 stoppen het programma nog wel. De breakpoints zijn terug bij de volgende stop, waar
 die ook is: de regel van de cursor, een exceptie, of Pauzeren. De toetsen zijn `C-c C-d S-u` in
-de sneltoetsenset van Emacs en Ctrl+Alt+F9 (⌥⌘F9 op macOS) in de sneltoetsenset van IntelliJ IDEA;
+het sneltoetsenschema van Emacs en Ctrl+Alt+F9 (⌥⌘F9 op macOS) in het sneltoetsenschema van IntelliJ IDEA;
 het staat ook in **Uitvoeren ▸ Stappen** en, terwijl het programma gepauzeerd is, in het
 rechtsklikmenu van de editor.
 
@@ -167,7 +167,7 @@ een subklasse van het type van de variabele kan zijn, in je eigen code of in die
 wordt aangeboden waar de taalserver van het bestand een type op naam kan vinden.
 
 Elk van deze rijen is ook een opdracht die op de geselecteerde rij werkt, zodat er
-een toets aan kan worden gegeven onder Instellingen → Sneltoetsen: **Debuggen: Geselecteerde waarde kopiëren**
+een toets aan kan worden gegeven onder Instellingen → Sneltoetsenschema's: **Debuggen: Geselecteerde waarde kopiëren**
 (`debug.copySelectedValue`), **Debuggen: Geselecteerde naam kopiëren**
 (`debug.copySelectedName`), **Debuggen: Geselecteerde variabele als expressie kopiëren**
 (`debug.copySelectedExpression`), **Debuggen: Geselecteerde aan watch-expressies toevoegen…**
@@ -268,7 +268,7 @@ die bij elke stop kunt volgen (`debug.watchEvaluated`). **Debuggen: Evalueerveld
 
 #### Het venster Evalueren
 
-**Debuggen: Expressie evalueren** (`debug.evaluate`: Alt+F8 in de sneltoetsenset van IntelliJ IDEA,
+**Debuggen: Expressie evalueren** (`debug.evaluate`: Alt+F8 in het sneltoetsenschema van IntelliJ IDEA,
 `C-c C-d x` in Emacs, en in het rechtsklikmenu van de editor terwijl het
 programma gepauzeerd is) opent een venster **Evalueren**. Het opent met de selectie,
 of de expressie bij de cursor, klaar om te evalueren of te overschrijven. Het venster
@@ -294,7 +294,7 @@ Om in plaats daarvan in het evaluatieveld in Variabelen te typen, gebruik je
 Het evaluatieveld en het veld van het venster Evalueren zijn kleine code-editors:
 
 - Ze worden **gekleurd** in de taal waarin het programma is gestopt.
-- Ze nemen de bewegings- en bewerkingstoetsen van je **sneltoetsenset** over. In de sneltoetsenset van Emacs
+- Ze nemen de bewegings- en bewerkingstoetsen van je **sneltoetsenschema** over. In het sneltoetsenschema van Emacs
   zijn dat `C-a` en `C-e`, `M-f` en `M-b`, `C-d`, `C-k`, `M-d`, `M-DEL`,
   `C-w`, `M-w` en `C-y`, en `C-/` om ongedaan te maken.
 - **Aanvullen** toont wat de debugger kan aanvullen: druk op Ctrl+Space, of
@@ -505,7 +505,7 @@ naar een ander verwijzen.
 
 **Weergeven als ▸ JSON**, **Weergeven als ▸ XML** en **Weergeven als ▸ Tekst**, in het
 rechtsklikmenu van een rij in Variabelen, een watch of een evaluatieresultaat die een
-string bevat, openen de hele tekst van de string in een alleen-lezen tabblad, zodat je die kunt invouwen,
+string bevat, openen de hele tekst van de string in een alleen-lezen tabblad, zodat je die kunt samenvouwen,
 doorzoeken en kopiëren. JSON en XML worden opgemaakt en gekleurd; Tekst opent hem zoals
 hij is. Het tabblad wordt naar de rij genoemd, zoals *order (JSON)*. Een string die
 geen geldige JSON of XML is, opent als tekst, en de statusregel zegt waarom, zoals

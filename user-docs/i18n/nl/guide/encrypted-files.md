@@ -235,7 +235,7 @@ Eenvoudige UI-modus heeft geen menu Tools, dus daar staan ze in het palet.
 | Het programma `gpg` instellen | `crypto.setGpgPath` |
 | Een versleutelingsinstelling wijzigen vanuit het palet | `crypto.changeSetting` |
 
-Geen ervan heeft een standaardtoets; koppel er een in [Sneltoetsensets en sneltoetsen](/docs/keymaps/).
+Geen ervan heeft een standaardtoets; koppel er een in [Sneltoetsenschema's en sneltoetsen](/docs/keymaps/).
 
 ### Een deel van een tekst
 

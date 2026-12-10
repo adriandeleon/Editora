@@ -191,6 +191,6 @@ Quando due processi di Editora condividono una cartella di configurazione (vedi
 
 - [Snippet e modelli](/docs/snippets-templates) e
   [Configurazione](/docs/configuration) descrivono i file che vengono sincronizzati.
-- [Mappe dei tasti e scorciatoie](/docs/keymaps) descrive come riassegnare un comando.
+- [Mappature tasti e scorciatoie](/docs/keymaps) descrive come riassegnare un comando.
 - **Esporta configurazione…** crea un archivio una tantum dell'intera cartella
   di configurazione; vedi [Esportazione e ripristino](/docs/configuration#export-and-reset).

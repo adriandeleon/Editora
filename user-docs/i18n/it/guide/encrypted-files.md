@@ -225,7 +225,7 @@ non ha il menu Strumenti, quindi lì si trovano nella palette.
 | Imposta il programma `gpg` | `crypto.setGpgPath` |
 | Cambia un'impostazione di crittografia dalla palette | `crypto.changeSetting` |
 
-Nessuno ha un tasto predefinito; assegnane uno in [Mappe dei tasti e scorciatoie](/docs/keymaps/).
+Nessuno ha un tasto predefinito; assegnane uno in [Mappature tasti e scorciatoie](/docs/keymaps/).
 
 ### Parte di un testo
 

@@ -153,11 +153,11 @@ De meegeleverde Java-fragmenten dekken:
 `ifnotnull`, `fori`, `forr`, `foreach`, `while`, `dowhile`, `try_catch`,
 `try_finally`, `try_resources` of `synchronized`, en de regels worden de body
 van het blok, opnieuw ingesprongen zodat ze passen. **Code ▸ Omringen met…**
-(`snippets.surround`; Ctrl+Alt+T, ⌥⌘T op macOS, in de IntelliJ-sneltoetsenset) toont
+(`snippets.surround`; Ctrl+Alt+T, ⌥⌘T op macOS, in het IntelliJ-sneltoetsenschema) toont
 alleen de fragmenten die een selectie omringen; zonder selectie omringt het de
 huidige regel, en een selectie over meerdere regels omringt de hele regels die
 ze raakt. Esc geeft je de cursor en selectie terug die je had. **Fragment:
-Invoegen…** (Ctrl+J, ⌘J op macOS, in de IntelliJ-sneltoetsenset) biedt dezelfde
+Invoegen…** (Ctrl+J, ⌘J op macOS, in het IntelliJ-sneltoetsenschema) biedt dezelfde
 fragmenten tussen alle andere aan, en zonder selectie worden ze gewoon
 uitgevouwen. Elk fragment dat
 `$TM_SELECTED_TEXT` gebruikt, omringt een selectie op dezelfde manier: een

@@ -26,7 +26,7 @@ spiega come, con i numeri.
   manciata di tasti che lo rendono veloce.
 - **[Configurazione](/docs/configuration)**: la cartella di configurazione, `settings.json`,
   e come vengono salvati le preferenze e lo stato della sessione.
-- **[Mappe dei tasti e scorciatoie](/docs/keymaps)**: cambia mappatura dei tasti o riassegna qualsiasi cosa.
+- **[Mappature tasti e scorciatoie](/docs/keymaps)**: cambia mappatura dei tasti o riassegna qualsiasi cosa.
 
 ## Per area
 
@@ -34,8 +34,8 @@ Seguono i gruppi della barra laterale.
 
 Per iniziare:
 
-- **[Per iniziare](/docs/getting-started)**, **[Mappe dei tasti e
-  scorciatoie](/docs/keymaps)** e **[Configurazione](/docs/configuration)**,
+- **[Per iniziare](/docs/getting-started)**, **[Mappature tasti
+e scorciatoie](/docs/keymaps)** e **[Configurazione](/docs/configuration)**,
   elencate sopra sotto *Da dove cominciare*.
 
 Modifica:

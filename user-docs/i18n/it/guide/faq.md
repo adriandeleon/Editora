@@ -183,7 +183,7 @@ forte, e una sezione su quando Editora è probabilmente la scelta sbagliata per 
 Sì. In **Impostazioni → Mappature tasti** puoi passare tra Emacs (predefinita), CUA,
 Sublime Text, VS Code e IntelliJ IDEA, e riassegnare qualsiasi comando con
 l'editor integrato. Le modifiche si applicano subito e vengono salvate in
-`settings.json`. Vedi [Mappe dei tasti e scorciatoie](/docs/keymaps).
+`settings.json`. Vedi [Mappature tasti e scorciatoie](/docs/keymaps).
 
 ## I plugin sono sicuri?
 

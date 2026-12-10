@@ -606,7 +606,7 @@ quella copia, purché il file lasciato al suo posto contenga ancora solo valori 
 
 ## Altro
 
-- Mappature dei tasti e riassegnazione: [Mappe dei tasti e scorciatoie](/docs/keymaps).
+- Mappature dei tasti e riassegnazione: [Mappature tasti e scorciatoie](/docs/keymaps).
 - Temi, caratteri e zoom: [Temi e caratteri](/docs/themes-fonts).
 - Snippet e modelli: [Snippet e modelli](/docs/snippets-templates).
 - Gli stessi snippet, abbreviazioni, modelli, dizionario e scorciatoie su

@@ -1,5 +1,5 @@
 ---
-title: Build-tools
+title: Buildtools
 description: "Maven, npm, Cargo, Go, Gradle, sbt, Mill, Scala CLI, de Clojure CLI, Leiningen en Babashka krijgen elk een takentoolvenster in IntelliJ-stijl dat naar een gedeelde Uitvoer-console streamt."
 source: 3e07b8f857c6
 ---
@@ -83,7 +83,7 @@ in de plaats. Bekijk of trek vertrouwen in onder
 gevraagd: `go build` voert nooit code van een module uit, en `go run` en `go test`
 voeren die uit omdat dat de taak is die je hebt gekozen.
 
-Kies de JDK die voor Maven wordt gebruikt onder **Instellingen → Build-tools → Standaard-JDK**.
+Kies de JDK die voor Maven wordt gebruikt onder **Instellingen → Buildtools → Standaard-JDK**.
 De keuzelijst vindt geïnstalleerde JDK's op de standaardlocaties van het platform en via SDKMAN, asdf, mise, Jabba en installaties die door JetBrains worden beheerd;
 **Systeemstandaard** blijft `JAVA_HOME` / `PATH` gebruiken. De keuze levert zowel
 `JAVA_HOME` als het bijbehorende `java`-programma aan Maven-taken, het bepalen van het Maven-classpath,
@@ -150,16 +150,16 @@ grijs.
 | Installaties van jkit upgraden | `jkit upgrade` (nieuwste build van elke geïnstalleerde versie) |
 | jkit-installaties tonen… / Standaard van jkit instellen… / Installatie van jkit verwijderen… | `jkit list`, `jkit use --global`, `jkit remove` |
 | Oudere jkit-builds verwijderen… | `jkit prune` |
-| jkit-instellingen… / Standaard JDK- of GraalVM-leverancier van jkit instellen… / Wisselen van jkit bij cd aan- of uitzetten | `jkit config` |
+| jkit-instellingen… / Standaard JDK- of GraalVM-leverancier van jkit instellen… / Wisselen van jkit bij cd in-/uitschakelen | `jkit config` |
 | jkit-setup (en netwerk) controleren | `jkit doctor` |
 | jkit aan mijn shell toevoegen… | `jkit hook --install` |
 | jkit bijwerken | `jkit self-update` |
 
-**Instellingen → Build-tools → jkit** stelt het jkit-programma in (leeg vindt `jkit` in
+**Instellingen → Buildtools → jkit** stelt het jkit-programma in (leeg vindt `jkit` in
 `PATH`), toont of het is gevonden, en linkt naar **jkit-instellingen…** en
 **Setup controleren**. De eigen instellingen van jkit (de standaardleveranciers, wisselen bij `cd`)
 staan in `~/.jkit/config.toml` van jkit; een waarde die door een omgevingsvariabele is ingesteld,
-wint daar en wordt getoond maar kan niet worden gewijzigd. De sectie Build-tools van
+wint daar en wordt getoond maar kan niet worden gewijzigd. De sectie Buildtools van
 [Doctor](/docs/doctor) heeft een jkit-rij met het eerste probleem dat `jkit doctor` vindt.
 Editora heeft jkit 0.4.0 of nieuwer nodig voor zijn instellingen en **jkit bijwerken**; een oudere
 jkit meldt dat.
@@ -180,7 +180,7 @@ omgeving die binnenin worden gevonden. De wrapper die daar draait, is de POSIX-`
 `./gradlew`, ook als Editora zelf op Windows draait.
 
 Detectie parseert het markeringsbestand rechtstreeks, zonder shell-aanroep en zonder nieuwe
-dependency, dus het is direct en offline. Zet elke tool aan of uit onder **Instellingen → Build-tools**.
+dependency, dus het is direct en offline. Zet elke tool aan of uit onder **Instellingen → Buildtools**.
 
 De kaart van elke tool daar heeft een veld **Opdracht overschrijven** met **Bladeren…** en een
 regel **Gedetecteerd** voor het programma dat een run gebruikt als het project geen wrapper heeft:
@@ -189,7 +189,7 @@ de overschrijving, of anders de eigen opdracht van de tool. Bijvoorbeeld *mvn: g
 de regel toont dat hij niet is gevonden. Daaronder zegt **Project** of het project van het
 actieve bestand de tool gebruikt en, voor Maven en Gradle, welk programma een
 build ervan echt uitvoert: *./mvnw (vertrouwd)*, *./mvnw (nog niet vertrouwd)*, *mvn
-in PATH*, of de overschrijving. De sectie Build-tools van [Doctor](/docs/doctor)
+in PATH*, of de overschrijving. De sectie Buildtools van [Doctor](/docs/doctor)
 zegt hetzelfde. De opdrachtrij is grijs zolang die tool is uitgeschakeld.
 
 Dezelfde pagina heeft **Bouwen vóór Uitvoeren en Debuggen** (aan): in een Maven- of Gradle-project
@@ -258,7 +258,7 @@ Stoppen** (`npm.stop`), **Pakketscripts: Laatste opnieuw uitvoeren** (`npm.rerun
 in-/uitschakelen** (`view.toggleNpmSupport`) zet het venster, de actiepop-up
 en het Uitvoer-tabblad ervan aan of uit.
 
-De kaart **Node.js** in **Instellingen → Build-tools**, net
+De kaart **Node.js** in **Instellingen → Buildtools**, net
 boven de npm-kaart, heeft het veld **Node.js**: de Node.js voor Uitvoeren, npm-scripts,
 Debuggen, de taalservers en HTTP-scripts. Leeg gelaten gebruikt Editora `node`
 in je `PATH`. De `.nvmrc` of `.node-version` van een project wint van het veld

@@ -258,7 +258,7 @@ Bestanden die je zelf opent, waar ze ook staan, kunnen door de agent worden gele
 zoals elke andere open buffer, met één uitzondering: `edit_buffer` en
 `save_buffer` weigeren een buffer waarvan het bestand in de
 [configuratiemap](/docs/configuration) van Editora staat, in versiebeheermetadata zoals
-`.git/`, of in de eigen map `.editora/` van een project. Instellingen, sneltoetsensets, plug-ins
+`.git/`, of in de eigen map `.editora/` van een project. Instellingen, sneltoetsenschema's, plug-ins
 en Git-hooks kunnen de editor of Git opdrachten laten uitvoeren, en de
 `.editora/` van een project bevat de taalserveropdrachten, gedeelde uitvoerconfiguraties en
 reviews ervan, die Editora uitvoert bij je volgende herstart of uitvoering; daarom wordt geen ervan
@@ -272,7 +272,7 @@ Plug-ins aanzetten en installeren zijn jouw beslissingen, nooit die van een agen
 en een map vertrouwen ook. `execute_command` weigert elke opdracht waarvan de id
 vertrouwen noemt (zoals `workspace.trustFolder` en
 `lsp.trustProjectSettings`) en laat ze weg uit `list_commands`.
-`execute_command` weigert **Beeld: Plug-ins omschakelen** (`view.togglePlugins`) en
+`execute_command` weigert **Beeld: Plug-ins in-/uitschakelen** (`view.togglePlugins`) en
 elke opdracht **Plug-ins:**: zoeken en installeren (`plugins.browse`,
 `plugins.installFromDisk`), de vereiste van een ondertekend register
 (`plugins.toggleRequireSignature`) en het adres van het register
@@ -375,7 +375,7 @@ map op als **Config folder**.
 
 Claude Code kan ook verbinding maken met een editor zoals zijn plug-ins voor VS Code en JetBrains
 dat doen. **Instellingen → MCP-server → Claude Code laten verbinden als met een IDE**
-(of **Claude Code: IDE-verbinding aan- of uitzetten**) zet dit voor elk venster aan,
+(of **Claude Code: IDE-verbinding in-/uitschakelen**) zet dit voor elk venster aan,
 samen met de schakelaar van de MCP-server:
 
 - Het venster schrijft een lockbestand in `~/.claude/ide` (`$CLAUDE_CONFIG_DIR/ide`

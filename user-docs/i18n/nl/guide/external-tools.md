@@ -56,7 +56,7 @@ van vervangt.
 ## Uitvoeren
 
 Elke tool die je definieert, wordt een eigen opdracht in het palet (te koppelen aan een toets in
-[Instellingen → Sneltoetsen](/docs/keymaps)). Er is ook **Externe tools: Uitvoeren…**
+[Instellingen → Sneltoetsenschema's](/docs/keymaps)). Er is ook **Externe tools: Uitvoeren…**
 (`externalTool.run`, een kiezer) en **Laatste opnieuw uitvoeren** (`externalTool.rerunLast`).
 Tools draaien buiten de UI-thread, een tool die na 2 minuten nog draait, wordt gestopt,
 en console-uitvoer verschijnt in het

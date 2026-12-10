@@ -16,22 +16,22 @@ PowerShell krijgt code-intelligentie en debugging van PowerShell Editor Services
 <a id="code-intelligence"></a>PSES is de [taalserver](/docs/lsp) van PowerShell: diagnostiek van
 PSScriptAnalyzer (een alias in een script, een ongebruikte variabele), aanvulling,
 hover, ga naar definitie, verwijzingen, hernoemen, opmaak, documentsymbolen en
-invouwen. Een lege **Opdracht voor PowerShell-server** onder **Instellingen → LSP** start
+vouwen. Een lege **Opdracht voor PowerShell-server** onder **Instellingen → LSP** start
 PSES vanaf de plek waar de debugger hem vindt, op `pwsh`; stel een eigen opdracht in om
 hem op een andere manier te starten.
 
 ## Uitvoeren
 
 Een `.ps1`-script heeft een ▶ op zijn eerste regel. **Bestand uitvoeren** (`file.run`: `C-c r`
-in de Emacs-sneltoetsenset, Ctrl+Shift+B (⌘⇧B op macOS) in VS Code) voert het uit met
+in het Emacs-sneltoetsenschema, Ctrl+Shift+B (⌘⇧B op macOS) in VS Code) voert het uit met
 `pwsh -NoLogo -NoProfile -File`, in zijn map, met de argumenten die zijn ingesteld met
 **Bestand: Uitvoeren met argumenten…**. Op Windows zonder `pwsh` voert de
 `powershell` van Windows PowerShell het uit. Een module (`.psm1`) of databestand (`.psd1`) heeft geen ▶.
 
 ## Debuggen
 
-**Debuggen: Starten / Hervatten** (`debug.start`: `C-c C-d d` in de Emacs-sneltoetsenset,
-F5 in de sneltoetsensets van VS Code, CUA en Sublime Text, Shift+F9 (⌃D op macOS) in de sneltoetsenset van IntelliJ IDEA) op een `.ps1` debugt het op PSES,
+**Debuggen: Starten / Hervatten** (`debug.start`: `C-c C-d d` in het Emacs-sneltoetsenschema,
+F5 in de sneltoetsenschema's van VS Code, CUA en Sublime Text, Shift+F9 (⌃D op macOS) in het sneltoetsenschema van IntelliJ IDEA) op een `.ps1` debugt het op PSES,
 in zijn map, met zijn argumenten:
 
 - **Breakpoints**, met voorwaarden, aantallen hits en logberichten, en

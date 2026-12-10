@@ -1,5 +1,5 @@
 ---
-title: Tastaturbelegung & Tastenkürzel
+title: Tastenbelegungen & Tastenkürzel
 description: "Zwischen fünf eingebauten Tastenbelegungen wechseln und jeden Befehl neu belegen."
 source: 9460edf453f0
 ---

@@ -168,7 +168,7 @@ Selecteer tekst in een Markdown-bestand en er verschijnt een kleine opmaakbalk b
 selectie met vet, cursief, doorhalen, inline code, link, lijsten met opsommingstekens,
 genummerde lijsten en takenlijsten, citaatblok, tabel invoegen, en een kiezer voor het kopniveau.
 De balk toont het huidige kopniveau en welke stijlen actief zijn, en de
-tooltips noemen de sneltoets van elke opdracht als de sneltoetsenset er een heeft. Dezelfde
+tooltips noemen de sneltoets van elke opdracht als het sneltoetsenschema er een heeft. Dezelfde
 acties zijn opdrachten met de toetscombinaties van Emacs `markdown-mode`:
 
 ![Een Markdown-bestand met drie geselecteerde woorden en de opmaakbalk erboven: vet, cursief, doorhalen, code, link, lijsten met opsommingstekens, genummerde lijsten en takenlijsten, citaatblok, tabel, en een kiezer voor het kopniveau met Normaal](/screenshots/docs/markdown-format-bar.png "Selecteer tekst en de opmaakbalk verschijnt erboven.")

@@ -13,7 +13,7 @@ bestanden, de voorbeeld- en diagramtools (`mmdc`, `maid`, Graphviz, PlantUML, de
 Typst CLI), elke ingeschakelde taalserver, het Python-opmaakprogramma, ShellCheck en
 shfmt, ESLint, Prettier en Biome van een JavaScript-project, elke debugadapter
 die Editora ondersteunt, de interpreters voor Uitvoeren (met een JDK 25-controle voor Java, en de Python-interpreter en Node.js die Uitvoeren,
-Debuggen en de taalservers delen), de Node.js voor HTTP-scripts, de build-tools,
+Debuggen en de taalservers delen), de Node.js voor HTTP-scripts, de buildtools,
 de AI-provider en -agent, de container-engine (en WSL op Windows),
 opslaan met verhoogde rechten, browsers, de vereisten van het ingebouwde installatieprogramma, of het venster
 op de GPU tekent ([Grafische weergave](/docs/troubleshooting#the-whole-window-lags-menus-scrolling-typing)),
@@ -25,7 +25,7 @@ die tools op dit moment doen en wat ze kosten, open je
 [Activiteit](/docs/activity). **Rapport kopiëren** zet het hele rapport op het klembord, klaar om
 in een bugrapport te plakken.
 
-![Het tabblad Doctor, gescrold naar Build-tools: Maven, npm, Cargo, de Go-toolchain, Clojure CLI, Leiningen en jkit 0.4.0 OK en nog vijf niet geïnstalleerd; AI en agents uitgeschakeld met Inschakelen; de andere secties elk ingeklapt tot één regel OK](/screenshots/docs/doctor.png "Doctor zet wat aandacht nodig heeft bovenaan en klapt de secties in waar alles OK is.")
+![Het tabblad Doctor, gescrold naar Buildtools: Maven, npm, Cargo, de Go-toolchain, Clojure CLI, Leiningen en jkit 0.4.0 OK en nog vijf niet geïnstalleerd; AI en agents uitgeschakeld met Inschakelen; de andere secties elk ingeklapt tot één regel OK](/screenshots/docs/doctor.png "Doctor zet wat aandacht nodig heeft bovenaan en klapt de secties in waar alles OK is.")
 
 ## Het rapport lezen
 
@@ -98,9 +98,9 @@ YAML, Bash, Pyright…) als servers die Node.js nodig hebben, niet alleen JavaSc
 Wanneer het ontbreekt en een ervan het nodig heeft, noemt de tip die server, of,
 wanneer meerdere het nodig hebben, noemt hij ze en zegt dat het Node.js-scripts zijn, en zegt hij dat je
 Node.js moet installeren of er een moet kiezen op de kaart **Node.js** onder **Instellingen →
-Build-tools**. De eigen rij van een server die niet zonder Node.js kan starten, zegt
+Buildtools**. De eigen rij van een server die niet zonder Node.js kan starten, zegt
 hetzelfde: installeer Node.js (of start Editora waar het in `PATH` staat), of kies er een
-in Instellingen → Build-tools → Node.js, en klik dan op **Server opnieuw starten**.
+in Instellingen → Buildtools → Node.js, en klik dan op **Server opnieuw starten**.
 
 De rij **TypeScript / JavaScript** toont de TypeScript die de server draait en
 waar die staat. Hij waarschuwt wanneer die TypeScript versie 6 of nieuwer is: TypeScript 6 laat

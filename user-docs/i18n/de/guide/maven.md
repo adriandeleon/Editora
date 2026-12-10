@@ -109,7 +109,7 @@ Palette.
 **Letzte Ausführung wiederholen** hat in keiner Tastenbelegung eine Standardtaste. Die IntelliJ-Belegung legt das
 Ausgabefenster auf `Alt+Shift+B` (`⌥⇧B`), wie IntelliJ IDEA es tut; die anderen
 Belegungen binden standardmäßig nichts, und jeder `maven.*`-Befehl lässt sich
-unter [Tastaturbelegung & Tastenkürzel](/docs/keymaps) binden.
+unter [Tastenbelegungen & Tastenkürzel](/docs/keymaps) binden.
 
 ## Die Ausgabekonsole
 

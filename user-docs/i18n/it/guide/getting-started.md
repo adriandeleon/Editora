@@ -278,7 +278,7 @@ La pagina mostra anche la mappatura dei tasti e il tema in uso; fai clic su uno 
 Editora parte con la mappatura Emacs, quindi le scorciatoie si leggono come `C-x C-f`
 (Ctrl+X, poi Ctrl+F) e `M-x` (Alt+X). Se preferisci, scegli lì la mappatura VS Code, IntelliJ, Sublime
 o CUA, e ogni scorciatoia mostrata passa alla notazione della tua
-piattaforma. Vedi [Mappe dei tasti e scorciatoie](/docs/keymaps).
+piattaforma. Vedi [Mappature tasti e scorciatoie](/docs/keymaps).
 
 Avviare di nuovo Editora mentre è in esecuzione non apre un secondo editor:
 l'avvio passa a quello già aperto. E se l'editor si arresta senza
@@ -292,7 +292,7 @@ Editora include cinque mappature dei tasti: **Emacs** (la predefinita), **CUA**,
 avvio. Per cambiarla in seguito: apri le Impostazioni (l'ingranaggio nella barra degli strumenti,
 o "Impostazioni" nella palette), vai a **Mappature tasti** e scegline una. Il cambio è
 immediato, e ogni scorciatoia mostrata in menu, tooltip e palette si adegua.
-Vedi [Mappe dei tasti e scorciatoie](/docs/keymaps).
+Vedi [Mappature tasti e scorciatoie](/docs/keymaps).
 
 ### Leggere la notazione dei tasti
 
@@ -357,7 +357,7 @@ menu è quella del sistema, e lì una riga è soltanto disattivata.)
   sistema, una coppia ad alto contrasto si legge con un rapporto di 7:1 o migliore, e altri temi e
   cinque caratteri inclusi sono nei selettori. Vedi [Temi e caratteri](/docs/themes-fonts).
 - **Mappatura dei tasti**: cambia mappatura al volo in **Impostazioni → Mappature tasti**, o riassegna
-  singoli comandi. Vedi [Mappe dei tasti e scorciatoie](/docs/keymaps).
+  singoli comandi. Vedi [Mappature tasti e scorciatoie](/docs/keymaps).
 - **Progetti**: attivi per impostazione predefinita. *Progetto: Apri cartella…* (`C-x C-p` nella mappatura
   Emacs) apre una cartella come area di lavoro, ognuna nella propria finestra, e **Nuovo
   progetto da modello** ne crea uno da zero. Vedi

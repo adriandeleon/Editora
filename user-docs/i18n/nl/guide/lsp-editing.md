@@ -8,7 +8,7 @@ Wat een [taalserver](/docs/lsp) toevoegt voor het wijzigen van code.
 
 ## De code wijzigen
 
-| Functie | Opdracht | Emacs-toets | Andere sneltoetsensets |
+| Functie | Opdracht | Emacs-toets | Andere sneltoetsenschema's |
 | --- | --- | --- | --- |
 | Codeacties / snelle oplossingen | `lsp.codeActions` | `C-c l a` | CUA, Sublime Text, VS Code: Ctrl+.; IntelliJ: Alt+Enter, Ctrl+. |
 | Genereren (Java) | `lsp.generate` | `C-c l g` | IntelliJ: Alt+Insert |
@@ -37,9 +37,9 @@ alleen op de kronkellijn. Typen verkleint de lijst tot titels die bevatten wat j
 bewerkingen
 terugkomen via `workspace/applyEdit`. Een bewerking van het geopende bestand is één
 ongedaan-maakstap; een die andere bestanden wijzigt, wordt toegepast en opgeslagen als één
-[refactoring](/docs/java#java-refactorings-that-ask-a-question), en samen ongedaan gemaakt. `Ctrl-.` / `Cmd-.` is gekoppeld in de sneltoetsensets VS Code, CUA, Sublime en IntelliJ,
-en `C-c l a` in de Emacs-sneltoetsenset; de opdracht staat in het palet en
-het rechtermuisknopmenu in elke sneltoetsenset.
+[refactoring](/docs/java#java-refactorings-that-ask-a-question), en samen ongedaan gemaakt. `Ctrl-.` / `Cmd-.` is gekoppeld in de sneltoetsenschema's VS Code, CUA, Sublime en IntelliJ,
+en `C-c l a` in het Emacs-sneltoetsenschema; de opdracht staat in het palet en
+het rechtermuisknopmenu in elk sneltoetsenschema.
 
 **Imports organiseren** werkt zoals de server van het bestand het doet: het eigen
 verzoek van jdtls, de organize-imports-opdracht van Pyright, of de organize-imports-codeactie
@@ -60,10 +60,10 @@ de bestanden terug te zetten.
 ![Shelf.java met de cursor op een regel waarvan het type fout is en de lijst met codeacties open bij de cursor: twee rijen Repareren, Change type of label to double en Change type of total to String, dan een rij Hulp, Add final modifier for label, elk in woorden gelabeld](/screenshots/docs/lsp-code-actions.png "Codeacties openen bij de cursor: eerst oplossingen, dan hulpacties en refactorings.")
 
 **Codegeneratie voor Java** heeft een eigen lijst, **Genereren…** (`lsp.generate`,
-Alt+Insert in de IntelliJ-sneltoetsenset): **Generate toString()**, **Generate
+Alt+Insert in het IntelliJ-sneltoetsenschema): **Generate toString()**, **Generate
 hashCode() and equals()**, **Generate Constructors**, **Generate Getters and
 Setters**, **Generate Delegate Methods** en **Methoden overschrijven/implementeren…**
-(`lsp.overrideMethods`, Ctrl+O in de IntelliJ-sneltoetsenset). Voor Java worden ze niet
+(`lsp.overrideMethods`, Ctrl+O in het IntelliJ-sneltoetsenschema). Voor Java worden ze niet
 herhaald in de lijst met snelle oplossingen. Elk opent een lijst met selectievakjes zodat je kiest welke
 velden of methoden je opneemt, met Space om aan of uit te vinken en Enter om te genereren;
 hashCode() and equals() begint met elk veld aangevinkt, en Enter zonder iets
@@ -131,8 +131,8 @@ vooraf hoort wanneer iets niet hernoemd kan worden. Een publieke Java-klasse her
 **verplaatst ook haar `.java`-bestand**, en het tabblad, de sessiestatus en de taalserver volgen allemaal
 naar het nieuwe pad. Een `.java`-bestand of een packagemap hernoemen in de
 **Project**-boom hernoemt ook de klasse of het package, zodat verwijzingen,
-`package`-regels en imports meegaan. `F2` is gekoppeld in de sneltoetsensets VS Code, CUA en
-Sublime, `Shift+F6` in de IntelliJ-sneltoetsenset, en `C-c l r` in de Emacs-sneltoetsenset.
+`package`-regels en imports meegaan. `F2` is gekoppeld in de sneltoetsenschema's VS Code, CUA en
+Sublime, `Shift+F6` in het IntelliJ-sneltoetsenschema, en `C-c l r` in het Emacs-sneltoetsenschema.
 
 ![De prompt Symbool hernoemen boven Shelf.java: een veld Nieuwe naam, vooraf ingevuld met discountFor, het symbool onder de cursor, met de knoppen Annuleren en OK](/screenshots/docs/lsp-rename.png "Symbool hernoemen: de prompt is vooraf ingevuld, en de server heeft de plek al gecontroleerd.")
 
@@ -161,7 +161,7 @@ de inspringing van de huidige regel recht volgens de conventie van de server.
 C en C++, shellscripts via shfmt, TOML, YAML, XML, HTML, CSS, JSON, Lua, Dart, C#, Terraform en de
 andere. De opmaak en je opslag zijn één stap voor Ongedaan maken, en het bestand wordt opnieuw opgeslagen met de opmaak. Automatisch opslaan
 maakt nooit op, en typen terwijl de server antwoordt, laat de opmaak vallen in plaats van op te slaan wat je typte.
-**LSP: Opmaken bij opslaan voor deze taal aan/uit** (`lsp.toggleFormatOnSaveForLanguage`) laat de taal van het actieve
+**LSP: Opmaken bij opslaan voor deze taal in-/uitschakelen** (`lsp.toggleFormatOnSaveForLanguage`) laat de taal van het actieve
 bestand weg, of neemt haar weer op; de weggelaten talen zijn de instelling *Talen die niet worden opgemaakt bij
 opslaan* (`lspFormatOnSaveOff` in `settings.json`), die het palet ook bewerkt. Java,
 JavaScript en TypeScript, en Python hebben hun eigen opmaken bij opslaan, op hun kaarten, waar deze instelling

@@ -48,7 +48,7 @@ Ongedaan maken en Opslaan. Zie
 zelf bij elke keer opslaan vastlegt, zijn een aparte functie:
 [Lokale geschiedenis](/docs/local-history).
 
-| Actie | Opdracht | Emacs-toets | Andere sneltoetsensets |
+| Actie | Opdracht | Emacs-toets | Andere sneltoetsenschema's |
 | --- | --- | --- | --- |
 | Committen (het venster Commit openen) | `git.commit` | `C-x v v` | VS Code: Ctrl+Shift+G |
 | Van branch wisselen (keuzelijst) | `git.switchBranch` | `C-x v b s` | IntelliJ: Ctrl+Shift+\` |
@@ -59,15 +59,15 @@ zelf bij elke keer opslaan vastlegt, zijn een aparte functie:
 | Volgende / vorige wijziging in het bestand | `git.nextChange` / `git.previousChange` | `C-x v ]` / `C-x v [` | VS Code: Alt+F5 / Alt+Shift+F5; IntelliJ: Ctrl+Alt+Shift+Down / Ctrl+Alt+Shift+Up |
 | Git-log | `tool.gitLog` | `C-x v S-l` | IntelliJ: Alt+9 |
 | Git-geschiedenis tonen (de commits van het actieve bestand) | `git.fileHistory` | `C-x v l` | CUA, Sublime Text, VS Code, IntelliJ: Ctrl+Alt+Shift+H |
-| Blame-annotaties aan/uit | `git.toggleBlame` | `C-x v g` | — |
+| Blame-annotaties in-/uitschakelen | `git.toggleBlame` | `C-x v g` | — |
 | Een repository klonen | `git.clone` | (palet) | — |
 | Een repository in een map maken | `git.init` | (palet) | — |
 | Vernieuwen | `git.refresh` | (palet) | — |
 
-De kolom **Emacs-toets** is de standaard Emacs-sneltoetsenset; **Andere sneltoetsensets** geeft
-de toetsen die de sneltoetsensets CUA, Sublime Text, VS Code en IntelliJ IDEA koppelen (— waar
+De kolom **Emacs-toets** is het standaard Emacs-sneltoetsenschema; **Andere sneltoetsenschema's** geeft
+de toetsen die de sneltoetsenschema's CUA, Sublime Text, VS Code en IntelliJ IDEA koppelen (— waar
 geen enkele dat doet). Op macOS gebruiken die meestal ⌘ voor Ctrl; de
-[sneltoetsenreferentie](/keybindings) toont elke sneltoetsenset.
+[sneltoetsenreferentie](/keybindings) toont elk sneltoetsenschema.
 
 Het menu **Git** houdt de dagelijkse acties op het hoogste niveau (Commit, Commit en
 push, Push, Pull, Fetch, Van branch wisselen, Git-log, en Doorgaan / Overslaan /
@@ -226,7 +226,7 @@ Pulls met rebase en merge nemen niet-gecommitte wijzigingen mee met `--autostash
 en melden wat ermee is gebeurd; als het terugzetten ervan conflicten geeft, blijven
 ze in de stash en verschijnen de conflicten in het venster Commit.
 
-| Actie | Opdracht | Emacs-toets | Andere sneltoetsensets |
+| Actie | Opdracht | Emacs-toets | Andere sneltoetsenschema's |
 | --- | --- | --- | --- |
 | De huidige branch pushen | `git.push` | `C-x v S-p` | IntelliJ: Ctrl+Shift+K |
 | Naar een andere remote of onder een andere branchnaam pushen | `git.pushTo` | (palet) | — |
@@ -279,7 +279,7 @@ De keuzelijst voor branches heeft een zoekveld boven drie secties: **Acties** (N
 branch, Pull, Fetch, Push en dergelijke), dan **Lokaal**, de lokale branches met de
 huidige eerst, dan **Remote**, de remote branches, gegroepeerd per remote als er
 meerdere zijn. Hij opent met de huidige branch geselecteerd (met een detached HEAD,
-of met **Lokaal** ingeklapt, is er niets geselecteerd dat Enter zou uitvoeren).
+of met **Lokaal** samengevouwen, is er niets geselecteerd dat Enter zou uitvoeren).
 Klikken op een rij checkt de branch uit. Een remote branch kiezen wisselt naar een
 lokale branch die hem volgt, hoe die branch ook heet (die met dezelfde naam
 eerst). Een branch die in een andere [worktree](#remotes-and-worktrees) is
@@ -292,12 +292,12 @@ branch. De knop `⋯` van een rij, een
 rechtsklik of de Menu-toets opent de acties ervan; dezelfde acties staan in het
 palet en onder **Git ▸ Branches**.
 
-Elke sectie klapt in tot haar kop: klik op de kop, of selecteer hem en druk op
-Enter, ← of →. Een ingeklapte kop toont hoeveel rijen hij verbergt, en de keuze
+Elke sectie vouwt samen tot haar kop: klik op de kop, of selecteer hem en druk op
+Enter, ← of →. Een samengevouwen kop toont hoeveel rijen hij verbergt, en de keuze
 wordt met de werkruimte onthouden. Typen in het zoekveld doorzoekt elke sectie,
-ingeklapt of niet.
+samengevouwen of niet.
 
-![De pop-up Branches boven een Java-bestand: een zoekveld, een sectie Acties met Nieuwe branch, Project bijwerken (Pull), Fetch, Push, Wijzigingen stashen, Unstash en Commit met hun toetsen, dan Lokaal met master aangevinkt en de upstream origin/master, en Remote met origin/master](/screenshots/docs/git-branches.png "De pop-up voor branches: eerst acties, dan lokale en remote branches, elke sectie inklapbaar.")
+![De pop-up Branches boven een Java-bestand: een zoekveld, een sectie Acties met Nieuwe branch, Project bijwerken (Pull), Fetch, Push, Wijzigingen stashen, Unstash en Commit met hun toetsen, dan Lokaal met master aangevinkt en de upstream origin/master, en Remote met origin/master](/screenshots/docs/git-branches.png "De pop-up voor branches: eerst acties, dan lokale en remote branches, elke sectie samenvouwbaar.")
 
 | Actie | Opdracht |
 | --- | --- |
@@ -417,7 +417,7 @@ een lichtgewicht tag. Een tag verwijderen haalt hem alleen lokaal weg.
 De markeringen in de marge zijn ook de manier om aan één wijziging tegelijk te
 werken, vergeleken met HEAD.
 
-| Actie | Opdracht | Emacs-toets | Andere sneltoetsensets |
+| Actie | Opdracht | Emacs-toets | Andere sneltoetsenschema's |
 | --- | --- | --- | --- |
 | Naar de volgende / vorige wijziging gaan | `git.nextChange` / `git.previousChange` | `C-x v ]` / `C-x v [` | VS Code: Alt+F5 / Alt+Shift+F5; IntelliJ: Ctrl+Alt+Shift+Down / Ctrl+Alt+Shift+Up |
 | De wijziging bij de cursor bekijken | `git.peekChange` | (palet) | — |
@@ -473,7 +473,7 @@ bereikt (`git.log.loadMore` doet hetzelfde vanaf het toetsenbord).
 ### Git-geschiedenis van één bestand
 
 **Git-geschiedenis tonen** (`git.fileHistory`; `C-x v l`, of Ctrl+Alt+Shift+H in de
-andere sneltoetsensets, ⌃⇧⌘H op macOS) toont de commits die het actieve bestand hebben gewijzigd, in het
+andere sneltoetsenschema's, ⌃⇧⌘H op macOS) toont de commits die het actieve bestand hebben gewijzigd, in het
 toolvenster Git-log onder een chip **Git-geschiedenis: naam**. Het staat ook in het
 menu van een tabblad, in de projectboom en in **Git ▸ Geschiedenis en blame**.
 

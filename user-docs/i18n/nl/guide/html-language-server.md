@@ -40,7 +40,7 @@ nodig. De banner zegt wat Installeren doet voordat je klikt:
 > vscode-langservers-extracted 4.10.0 toe met npm (vereist Node.js) in de
 > eigen map van Editora; dat ene pakket levert de HTML-, CSS- en JSON-servers.
 
-Als er een Node.js is gekozen op de **Node.js**-kaart onder **Instellingen → Build-tools**
+Als er een Node.js is gekozen op de **Node.js**-kaart onder **Instellingen → Buildtools**
 en daarnaast npm staat, gebruikt Installeren die npm, dus het werkt met
 niets op je `PATH`; anders gebruikt het de npm op je `PATH`. Als geen van beide
 wordt gevonden, zegt de banner dat voordat je klikt: npm *is niet op het PATH gevonden en ook niet
@@ -67,7 +67,7 @@ Met de HTML-, CSS- en JSON-opdrachten leeg gelaten in Instellingen → LSP draai
 eerst zijn eigen kopie, daarna een op je `PATH`. Een opdracht die je instelt, wint altijd;
 een opdracht die alleen de standaardtekst is
 (`vscode-html-language-server --stdio`) telt als leeg. De server draait op de
-Node.js die is gekozen op de **Node.js**-kaart onder **Instellingen → Build-tools**, anders
+Node.js die is gekozen op de **Node.js**-kaart onder **Instellingen → Buildtools**, anders
 `node` op je `PATH`. De `.nvmrc` of `.node-version` van een project verandert
 dat niet, dus een oude Node.js die voor het project is vastgezet, kan de server niet breken.
 

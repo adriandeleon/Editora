@@ -16,7 +16,7 @@ taalservers uit staan (Instellingen → LSP), vraagt het eerste XML-bestand dat 
 of je ze wilt inschakelen, één keer per venster.
 
 Naast `.xml`, `.xsd`, `.xsl` en de andere gebruikelijke extensies openen deze XML-dialecten
-als XML, met kleuring, invouwen, commentaar en de taalserver:
+als XML, met kleuring, vouwen, commentaar en de taalserver:
 DTD's en hun entiteit- en modulebestanden (`.dtd`, `.ent`, `.mod`),
 RELAX NG (`.rng`), XSL-FO (`.fo`), XSpec, Schematron (`.sch`), MSBuild- en
 NuGet-bestanden (`.csproj`, `.vbproj`, `.fsproj`, `.props`, `.targets`, `.nuspec`),
@@ -171,7 +171,7 @@ wijziging bereikt de draaiende server zonder herstart.
   de tekst van elk element.
 - De instellingen **Attributen**, **Lege elementen** en **Spatie vóór />** werken,
   net als Afbreken, alleen via de server.
-- **Limiet voor structuurelementen** beperkt hoeveel elementen Structuur en invouwen
+- **Limiet voor structuurelementen** beperkt hoeveel elementen Structuur en vouwen
   voor één bestand tonen, met of zonder de server. Wanneer een bestand de limiet bereikt, noemt de statusregel
   deze instelling. Open het bestand opnieuw om een nieuwe limiet toe te passen.
 
@@ -263,7 +263,7 @@ versie, een ontbrekende module), en refactorings zoals *Extract as new property*
 Elk ander XML-bestand houdt de snelle native lemminx, en de
 [XML-instellingen](#xml-settings) gelden voor beide.
 
-Hij draait op de **Standaard-JDK** die is gekozen onder Instellingen → Build-tools (anders de `java` in je `PATH`), zowel voor Installeren… als voor de
+Hij draait op de **Standaard-JDK** die is gekozen onder Instellingen → Buildtools (anders de `java` in je `PATH`), zowel voor Installeren… als voor de
 server zelf. Zijn root is de buitenste pom van een aaneengesloten keten, dus een
 reactor met meerdere modules wordt door één JVM bediend: in het geopende project, geopend zonder
 project, en voor een Maven-project naast het geopende. De statusbalk zegt

@@ -15,28 +15,28 @@ Bewerk veel plaatsen tegelijk, zoals in VS Code.
 ![Shelf.java met elk voorkomen van Item tegelijk geselecteerd: elk voorkomen gemarkeerd met een eigen cursor, door de voorbeeldlijst heen en in de methoden eronder](/screenshots/docs/multiple-cursors.png "Alle voorkomens selecteren maakt van elke Item in het bestand een cursor.")
 
 - **Voeg een cursor toe bij het volgende voorkomen** van de selectie
-  (`edit.addCaretNextOccurrence`: `Ctrl+D` in de sneltoetsensets VS Code en Sublime,
+  (`edit.addCaretNextOccurrence`: `Ctrl+D` in de sneltoetsenschema's VS Code en Sublime,
   `⌘D` op macOS; `Alt+J` in IntelliJ, `Ctrl+G` op macOS), of **boven** /
   **onder** de huidige regel (`edit.addCaretAbove` / `Below`: `Ctrl+Alt+Up` /
-  `Down` in de sneltoetsensets VS Code en Sublime, `⌥⌘↑` / `⌥⌘↓` op macOS). De
-  sneltoetsensets Emacs en CUA laten deze aan het palet over.
-- **Alle voorkomens selecteren** (`edit.selectAllOccurrences`: `Ctrl+Shift+L` in de
-  sneltoetsenset VS Code, `Alt+F3` in Sublime, `Ctrl+Cmd+G` in Sublime op macOS) maakt van
+  `Down` in de sneltoetsenschema's VS Code en Sublime, `⌥⌘↑` / `⌥⌘↓` op macOS). De
+  sneltoetsenschema's Emacs en CUA laten deze aan het palet over.
+- **Alle voorkomens selecteren** (`edit.selectAllOccurrences`: `Ctrl+Shift+L` in het
+  sneltoetsenschema VS Code, `Alt+F3` in Sublime, `Ctrl+Cmd+G` in Sublime op macOS) maakt van
   elk voorkomen van de selectie, of van het woord onder de cursor, in één keer een cursor.
   De vergelijking is letterlijk en hoofdlettergevoelig.
-- **Voorkomen overslaan** (`edit.skipOccurrence`: `Ctrl+K Ctrl+D` in de sneltoetsensets
+- **Voorkomen overslaan** (`edit.skipOccurrence`: `Ctrl+K Ctrl+D` in de sneltoetsenschema's
   VS Code en Sublime) verplaatst de nieuwste selectie naar het volgende voorkomen in plaats
   van er een toe te voegen, zodat je een treffer die je niet wilt kunt overslaan. Het gaat
   verder vanaf het begin en slaat voorkomens over die andere cursors al bezetten.
 - **Laatst toegevoegde cursor verwijderen** (`edit.undoLastCaret`: `Ctrl+U` in de
-  sneltoetsensets VS Code en Sublime, `Alt+Shift+J` in IntelliJ) neemt de cursor terug die
+  sneltoetsenschema's VS Code en Sublime, `Alt+Shift+J` in IntelliJ) neemt de cursor terug die
   je het laatst hebt toegevoegd, en daarna die ervoor. De hoofdcursor wordt nooit verwijderd.
 - **Selectie splitsen in regels** (`edit.splitSelectionIntoLines`:
-  `Ctrl+Shift+L` in de sneltoetsenset Sublime, en in het menu Bewerken) maakt van een selectie
+  `Ctrl+Shift+L` in het sneltoetsenschema Sublime, en in het menu Bewerken) maakt van een selectie
   één selectie per regel die ze beslaat, elk met het geselecteerde deel van die regel.
   Een selectie die precies aan het begin van een regel eindigt, laat die regel weg.
 - **Cursors toevoegen aan regeleinden** (`edit.addCaretsToLineEnds`: `Shift+Alt+I` in de
-  sneltoetsensets VS Code en CUA, `Alt+Shift+G` in IntelliJ) zet een kale cursor aan het
+  sneltoetsenschema's VS Code en CUA, `Alt+Shift+G` in IntelliJ) zet een kale cursor aan het
   einde van elke geselecteerde regel, klaar om aan alle regels iets toe te voegen.
 - Vanuit de zoekbalk doet **Alt+Enter** (`find.selectAllMatches`) hetzelfde voor
   elke overeenkomst met de huidige zoekopdracht en sluit de balk, dus de schakelaars voor
@@ -51,8 +51,8 @@ Bewerk veel plaatsen tegelijk, zoals in VS Code.
   automatisch gesloten, en een getypt sluithaakje wordt niet teruggezet naar de inspringing
   van zijn blok. Breng ze terug tot één cursor (**Esc**) om ze weer te hebben.
 
-Op macOS gebruiken de sneltoetsensets VS Code en Sublime `Cmd` waar hier `Ctrl` staat
-(`Cmd+D`, `Cmd+K Cmd+D`, `Cmd+U`, `Cmd+Shift+L`). De Emacs-sneltoetsenset laat al
+Op macOS gebruiken de sneltoetsenschema's VS Code en Sublime `Cmd` waar hier `Ctrl` staat
+(`Cmd+D`, `Cmd+K Cmd+D`, `Cmd+U`, `Cmd+Shift+L`). Het Emacs-sneltoetsenschema laat al
 deze opdrachten aan het palet over.
 
 Bewegingstoetsen worden ook doorgegeven: `C-f`, `C-b`, `C-n`, `C-p`, `C-a`, `C-e`, `M-f` en
@@ -228,7 +228,7 @@ In een HTML-starttag voegt het typen van `=` na een attribuutnaam de aanhalingst
 die zijn gekozen bij **Aanhalingstekens na een getypte of aangevulde =** (Instellingen → Editor →
 Bewerken); zie [aanhalingstekens voor attributen](/docs/html#editing-tags).
 
-**Ga naar: Bijbehorend haakje** (`nav.matchingBracket`, `Ctrl+Shift+\` in de sneltoetsenset
+**Ga naar: Bijbehorend haakje** (`nav.matchingBracket`, `Ctrl+Shift+\` in het sneltoetsenschema
 VS Code) laat de cursor springen naar het haakje dat hoort bij het haakje ernaast; druk er
 nog eens op om terug te springen. **Bewerken: Selecteren tot haakje** selecteert alles tussen
 een paar, beide haakjes inbegrepen. De vergelijking is gebaseerd op tekst, net als de markering,
@@ -253,10 +253,10 @@ Standaard aan. Zet het uit met **Haakjesparen inkleuren** (Instellingen → Edit
 **Bewerken: Selectie uitbreiden** laat de selectie naar buiten groeien door syntactische niveaus:
 woord, dan de omringende haakjes of string, de regel, de omringende definitie,
 de alinea, het hele document. **Bewerken: Selectie verkleinen** loopt dezelfde stappen
-terug. `Shift+Alt+Right` / `Left` in de sneltoetsensets VS Code, CUA en Sublime
+terug. `Shift+Alt+Right` / `Left` in de sneltoetsenschema's VS Code, CUA en Sublime
 (`Ctrl+Cmd+Shift+Right` / `Left` op macOS); `Ctrl+W` / `Ctrl+Shift+W` in
-de sneltoetsenset IntelliJ (`Option+Up` / `Down` op macOS); overal te vinden via het palet,
-en zonder toets in de Emacs-sneltoetsenset.
+het sneltoetsenschema IntelliJ (`Option+Up` / `Down` op macOS); overal te vinden via het palet,
+en zonder toets in het Emacs-sneltoetsenschema.
 
 Waar een [taalserver](/docs/lsp-editing#folding-and-selection) draait, komt de ladder
 uit de eigen ontleding van de server, dus houdt hij rekening met strings en commentaar. Zonder
@@ -272,7 +272,7 @@ de rest, behoudt de inspringing, en zet het commentaar weer uit wanneer de tekst
 commentaar is. Wanneer meerdere regels commentaar worden, komt elke markering in één kolom,
 op de inspringing van de minst ingesprongen regel, zodat de markeringen netjes onder elkaar staan.
 
-**Bewerken: Commentaar aan/uit** (`edit.toggleComment`, ook in het menu Bewerken en als
+**Bewerken: Commentaar in-/uitschakelen** (`edit.toggleComment`, ook in het menu Bewerken en als
 **Commentaar in-/uitschakelen** in het rechtsklikmenu van de editor) is dezelfde actie.
 Twee soorten regels in een script blijven ongemoeid, en de statusbalk zegt waarom:
 
@@ -304,7 +304,7 @@ haalt het weg. Een selectie van opmaak over meerdere regels wordt omsloten door 
 
 ## Kleine bewerkingen
 
-| Bewerking | Opdracht | Emacs-toets | Andere sneltoetsensets |
+| Bewerking | Opdracht | Emacs-toets | Andere sneltoetsenschema's |
 | --- | --- | --- | --- |
 | Tekens omwisselen | `edit.transposeChars` | `C-t` | — |
 | Woorden omwisselen | `edit.transposeWords` | `M-t` | — |
@@ -327,10 +327,10 @@ haalt het weg. Een selectie van opmaak over meerdere regels wordt omsloten door 
 | Uitlijnen met regexp | `edit.alignRegexp` | (palet) | — |
 | Kopiëren met syntaxiskleuring | `edit.copyWithHighlighting` | (palet) | — |
 
-De kolom **Emacs-toets** is de standaard Emacs-sneltoetsenset; **Andere sneltoetsensets** geeft
-de toetsen die de sneltoetsensets CUA, Sublime Text, VS Code en IntelliJ IDEA koppelen (— waar
+De kolom **Emacs-toets** is het standaard Emacs-sneltoetsenschema; **Andere sneltoetsenschema's** geeft
+de toetsen die de sneltoetsenschema's CUA, Sublime Text, VS Code en IntelliJ IDEA koppelen (— waar
 geen enkele dat doet). Op macOS gebruiken die meestal ⌘ voor Ctrl; de
-[sneltoetsenreferentie](/keybindings) toont elke sneltoetsenset.
+[sneltoetsenreferentie](/keybindings) toont elk sneltoetsenschema.
 
 Opvullen breekt een alinea opnieuw af op de opvulkolom (standaard 70), waarbij een eventueel
 commentaar- of citaatvoorvoegsel op elke afgebroken regel wordt herhaald. **Automatisch opvullen**
@@ -393,11 +393,11 @@ als meerdere cursors zijn uitgeschakeld.
 | Regel selecteren | `Ctrl+L` | (palet) | (palet) |
 | Regels laten inspringen / Inspringing verminderen | `Ctrl+]` / `Ctrl+[` | (palet) | (palet) |
 
-Op macOS neemt `Cmd` de plaats in van `Ctrl` in de sneltoetsensets VS Code, Sublime en CUA,
-behalve bij Regel verwijderen in Sublime, dat `Ctrl+Shift+K` blijft. De macOS-sneltoetsenset
+Op macOS neemt `Cmd` de plaats in van `Ctrl` in de sneltoetsenschema's VS Code, Sublime en CUA,
+behalve bij Regel verwijderen in Sublime, dat `Ctrl+Shift+K` blijft. Het macOS-sneltoetsenschema
 IntelliJ gebruikt `Shift+Enter`, `Option+Cmd+Enter`, `Cmd+Shift+Enter` en
 `Cmd+Backspace`. CUA
-laat Regel selecteren zonder toets omdat `Cmd+L` op macOS Ga naar regel is. De Emacs-sneltoetsenset
+laat Regel selecteren zonder toets omdat `Cmd+L` op macOS Ga naar regel is. Het Emacs-sneltoetsenschema
 laat de regelopdrachten aan het palet over.
 
 Een **rechtsklik buiten de selectie** verplaatst de cursor naar de klik en laat extra
@@ -408,7 +408,7 @@ een selectie laat die ongemoeid.
 **Navigatie per subwoord** verplaatst en verwijdert per deel van camelCase en snake_case:
 stappen door `getUserName` landt op `get`, `User`, `Name`, en acroniemen worden
 correct gesplitst (`HTMLParser` geeft `HTML` en `Parser`). Deze hebben geen standaardtoets, dus
-koppel ze via Instellingen → Sneltoetsen als je `Ctrl+Alt+←/→` van VS Code wilt.
+koppel ze via Instellingen → Sneltoetsenschema's als je `Ctrl+Alt+←/→` van VS Code wilt.
 
 **Inspringing omzetten** herschrijft de witruimte *aan het begin van regels* in het hele
 bestand tussen tabs en spaties. Uitlijning binnen een regel en de inhoud van strings blijven
@@ -458,7 +458,7 @@ fragmenttrigger die op dezelfde plek is getypt, houdt Tab voor zichzelf.
 
 ## Het bewerkingsmodel van Emacs
 
-Naast de sneltoetsenset implementeert Editora de concepten waar een Emacs-gebruiker naar grijpt.
+Naast het sneltoetsenschema implementeert Editora de concepten waar een Emacs-gebruiker naar grijpt.
 Zie [Emacs-erfgoed](/features/emacs-heritage) voor de volledige rondleiding.
 
 | Functie | Toetsen |
@@ -508,7 +508,7 @@ het bestand; rijen buiten het gebied zijn gedempt, en met de modus uit verbreedt
 de weergave en gaat erheen. In Markdown beperkt de schakelaar een kop tot zijn
 sectie. Hij is uitgeschakeld voor een bestand dat niet kan worden beperkt, en verborgen in de Eenvoudige
 UI-modus. Vanaf het toetsenbord schakelt `f` hem om zolang het overzicht de focus heeft, en de
-opdracht `structure.narrowFold` kan in elke sneltoetsenset worden gekoppeld. De schakelaar volgt
+opdracht `structure.narrowFold` kan in elk sneltoetsenschema worden gekoppeld. De schakelaar volgt
 de buffer: amber verlicht wanneer het venster de beperking instelde, onverlicht met een amberkleurige rand
 wanneer een toetscombinatie zoals `C-x n n` dat deed (een klik beperkt dan in plaats daarvan tot het blok).
 Verbreden op welke manier ook — de badge, de balk, `C-x n w` — beëindigt de
@@ -537,20 +537,20 @@ Springen opent het bestand van de positie als het gesloten is, en een opgeslagen
 bewerkingen in haar bestand zolang dat bestand open is. Een niet-opgeslagen buffer heeft geen positie om
 op te slaan. *Bewerken: Registers tonen* toont ze allemaal in een kiezer, en er een kiezen voegt
 de tekst ervan in of springt naar de positie ervan. Registers bestaan zolang de sessie duurt, één set per
-venster. Alleen de Emacs-sneltoetsenset koppelt ze aan toetsen, maar elke registeropdracht staat in het
+venster. Alleen het Emacs-sneltoetsenschema koppelt ze aan toetsen, maar elke registeropdracht staat in het
 palet.
 
 **Query-replace** stopt bij elke overeenkomst en wacht: `y` of Spatie vervangt, `n` of
 Backspace slaat over, `!` vervangt alle overige, `.` vervangt deze en stopt, en
-`q`, Enter of Escape stopt ermee. De regexp-modus vult groepsverwijzingen als `$1` in. In de
-Emacs-sneltoetsenset voert `M-%` query-replace uit in plaats van de vervangmodus van de zoekbalk
-te openen; de andere sneltoetsensets blijven ongewijzigd.
+`q`, Enter of Escape stopt ermee. De regexp-modus vult groepsverwijzingen als `$1` in. In het
+Emacs-sneltoetsenschema voert `M-%` query-replace uit in plaats van de vervangmodus van de zoekbalk
+te openen; de andere sneltoetsenschema's blijven ongewijzigd.
 
 Het **voorvoegselargument `C-u`** geeft de volgende opdracht een aantal: `C-u 5 C-n` gaat
 vijf regels omlaag, `C-u 3 C-k` knipt er drie, `C-u 40 -` voegt veertig streepjes in. Een kale
 `C-u` is 4 en herhalen vermenigvuldigt met vier, cijfers erna vormen dat getal,
 en `C-g` annuleert een half getypt argument. `C-u C-SPC` wordt speciaal behandeld als
-mark terughalen. Alleen de Emacs-sneltoetsenset koppelt `C-u`.
+mark terughalen. Alleen het Emacs-sneltoetsenschema koppelt `C-u`.
 
 Sommige delen van Emacs zijn niet overgenomen:
 
@@ -589,7 +589,7 @@ getal op die regel; met een selectie het eerste getal erin. Ze begrijpen
 negatieve getallen (`x = -1`, terwijl `a-1` een aftrekking is), behouden voorloopnullen (`007`
 wordt `008`), behouden de hoofdletters en breedte van een hexadecimaal getal (`0x0f` wordt
 `0x10`), en kunnen getallen van elke grootte aan. `C-u 10 C-c =` verhoogt met tien. De
-grafische sneltoetsensets laten ze aan het palet over.
+grafische sneltoetsenschema's laten ze aan het palet over.
 
 De opdrachten voor **coderen en decoderen** herschrijven de geselecteerde tekst, bij elke selectie
 tegelijk, als één stap voor ongedaan maken. Ze hebben een selectie nodig. Als een decodering
@@ -686,7 +686,7 @@ voor deze taal instellen…* (`editor.setLanguageRulers`) die van de taal van he
 waarbij een leeg antwoord teruggaat naar de globale linialen. Een
 `.editorconfig` kan de eerste liniaal verplaatsen of ze allemaal verbergen; zie
 [Linialen en max_line_length](/docs/editorconfig#rulers-and-max_line_length).
-*Beeld: Linialen aan/uit* (`view.toggleColumnRuler`) toont of verbergt ze.
+*Beeld: Linialen in-/uitschakelen* (`view.toggleColumnRuler`) toont of verbergt ze.
 
 **Inspringlijnen** zijn vage verticale lijnen op elk inspringniveau, doorgetrokken
 over lege regels en overgeslagen bij samengevouwen regels, in een kleur die het
@@ -696,7 +696,7 @@ of worden uitgezet en wanneer het lettertype verandert, en ze valt op de tabstop
 van een bestand dat met tabs inspringt en op de spaties van een proportioneel lettertype. Wanneer je
 zijwaarts scrolt, wordt een lijn waarvan de kolom onder de regelnummers is verdwenen, verborgen. Ze
 staan standaard aan; zet ze uit in Instellingen → Editor of met *Beeld: Inspringlijnen
-aan/uit* (`view.toggleIndentGuides`). Ze zijn verborgen in de Zenmodus, de Eenvoudige
+in-/uitschakelen* (`view.toggleIndentGuides`). Ze zijn verborgen in de Zenmodus, de Eenvoudige
 UI en de modus voor grote bestanden.
 
 ### Regelafbreking

@@ -297,12 +297,12 @@ dus een bereik verbergt ze.
 
 In een log lopen **Volgend probleem** en **Vorig probleem** door de regels op
 waarschuwingsniveau of hoger, omdat een log geen taalserver heeft die problemen meldt.
-De toetsen zijn F8 en Shift+F8, F2 en Shift+F2 in de IntelliJ-sneltoetsensets, en
+De toetsen zijn F8 en Shift+F8, F2 en Shift+F2 in de IntelliJ-sneltoetsenschema's, en
 `M-g M-n` en `M-g M-p` in Emacs.
 
 | Actie | Opdracht | Standaardtoets |
 | --- | --- | --- |
-| Volgen aan/uit (tail -f) | `log.toggleFollow` | Ctrl+Alt+Shift+L (macOS: ⌥⌘⇧L; Emacs: `C-c C-l t`) |
+| Volgen in-/uitschakelen (tail -f) | `log.toggleFollow` | Ctrl+Alt+Shift+L (macOS: ⌥⌘⇧L; Emacs: `C-c C-l t`) |
 | Focus op het filterveld | `log.focusFilter` | Ctrl+Alt+Shift+F (macOS: ⌥⌘⇧F; Emacs: `C-c C-l f`) |
 | Filteren op niveau | `log.setLevelFilter` | |
 | Filteren op patroon | `log.setRegexFilter` | |

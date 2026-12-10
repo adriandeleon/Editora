@@ -20,7 +20,7 @@ bestand in de editor.
 shell als er nog geen draait. Wanneer de Terminal open is maar het toetsenbord
 ergens anders is, zet het het toetsenbord in de terminal; voer het uit vanuit de
 terminal om het venster te verbergen. De shells van een verborgen Terminal blijven
-draaien, en de volgende keer dat je het omschakelt, komen ze terug. Het menu
+draaien, en de volgende keer dat je het weer opent, komen ze terug. Het menu
 Venster heeft **Terminal** en **Nieuwe terminal**, en het menu Bestand heeft
 **Terminal hier openen**.
 
@@ -40,7 +40,7 @@ Venster heeft **Terminal** en **Nieuwe terminal**, en het menu Bestand heeft
 Ctrl+\` is ook op macOS de Control-toets, zoals in VS Code. Voer de opdrachten
 gemarkeerd met (palet) uit vanuit het opdrachtpalet, dat ook vanuit een terminal
 werkt (zie [Toetsen](#keys)). Binnen een terminal hebben Zoeken, tabbladen wisselen
-en tabbladen verplaatsen ook eigen toetsen, in elke sneltoetsenset dezelfde: zie
+en tabbladen verplaatsen ook eigen toetsen, in elk sneltoetsenschema dezelfde: zie
 [De eigen toetsen van de terminal](#the-terminals-own-keys). De **+** aan de
 rechterkant van de tabbladstrook opent ook nog een terminal.
 
@@ -245,7 +245,7 @@ Zolang een terminal focus heeft, gaan toetsen naar de shell, niet naar Editora:
 - **Escape** bereikt vim, less en andere programma's op volledig scherm.
   **Shift+Escape** (`terminal.focusEditor`) is hoe je terugkomt in de editor zonder
   de Terminal te sluiten.
-- Toetsreeksen horen bij de shell: in de Emacs-sneltoetsenset zijn `C-x` en de
+- Toetsreeksen horen bij de shell: in het Emacs-sneltoetsenschema zijn `C-x` en de
   reeksen `M-g …` binnen de terminal van Emacs of readline, niet van Editora.
 
 Maar een paar opdrachten bereiken Editora nog vanuit een terminal. Standaard zijn
@@ -259,19 +259,19 @@ dat:
 
 Zelfs die bereiken Editora alleen via een toets waar een shell niets mee doet, zoals
 een Ctrl+Shift- of Alt+Shift-combinatie, Ctrl+\`, of Alt+F12. Een toets die een
-shell gebruikt, gaat naar de shell, wat de sneltoetsenset er ook aan koppelt: een
+shell gebruikt, gaat naar de shell, wat het sneltoetsenschema er ook aan koppelt: een
 gewone Ctrl+letter, Ctrl+cijfer, Alt+letter of Alt+cijfer, en elke toets zonder Ctrl
 of Alt, F-toetsen inbegrepen. Dus Ctrl+K van IntelliJ, Ctrl+B en F1 van VS Code,
-`M-1` … `M-9` van de Emacs-sneltoetsenset
+`M-1` … `M-9` van het Emacs-sneltoetsenschema
 en de toolvensters op Alt+1 … Alt+9 van IntelliJ gaan naar de shell. Een opdracht
 komt alleen door wanneer de sneltoets één enkele toetscombinatie is.
 
 Van de opdrachten op de lijst komen twee soorten door op elke toets:
 
 - de eigen opdrachten van de Terminal (`tool.terminal` en `terminal.*`), zodat er
-  altijd een uitweg is: `M-0` in de Emacs-sneltoetsenset en Shift+Escape in elke
-  sneltoetsenset werken vanuit een terminal;
-- `M-x` van de Emacs-sneltoetsenset, dat het opdrachtpalet opent vanuit een terminal.
+  altijd een uitweg is: `M-0` in het Emacs-sneltoetsenschema en Shift+Escape in elk
+  sneltoetsenschema werken vanuit een terminal;
+- `M-x` van het Emacs-sneltoetsenschema, dat het opdrachtpalet opent vanuit een terminal.
 
 Op macOS bereikt elke ⌘-sneltoets Editora ook, in de lijst of niet, omdat een shell
 niets met ⌘ doet. De eigen ⌘-toetsen van de terminal, hieronder, blijven bij de
@@ -280,14 +280,14 @@ terminal.
 Wijzig de lijst in **Instellingen → Terminal → Opdrachten die Editora bereiken**:
 items gescheiden door komma's, waarbij een item een opdracht-id is, of eindigt op `.*`
 om elke opdracht te dekken die daarmee begint. Een item kan ook een toets zijn,
-geschreven zoals de sneltoetsensets van Editora die schrijven, zoals `M-1`: die toets
+geschreven zoals de sneltoetsenschema's van Editora die schrijven, zoals `M-1`: die toets
 bereikt Editora dan, aan welke opdracht hij ook is gekoppeld. Elke andere toets
 blijft bij de shell. Wijzigingen gelden voor open terminals.
 
 ### De eigen toetsen van de terminal
 
-Deze horen bij de terminal zelf, in elke sneltoetsenset, en bereiken noch de shell
-noch de sneltoetsenset van Editora:
+Deze horen bij de terminal zelf, in elk sneltoetsenschema, en bereiken noch de shell
+noch het sneltoetsenschema van Editora:
 
 | Actie | Linux en Windows | macOS |
 | --- | --- | --- |

@@ -8,11 +8,11 @@ Wat een [taalserver](/docs/lsp) toevoegt om je weg door code te vinden en haar t
 
 ## Navigatie
 
-| Functie | Opdracht | Emacs-toets | Andere sneltoetsensets |
+| Functie | Opdracht | Emacs-toets | Andere sneltoetsenschema's |
 | --- | --- | --- | --- |
 | Ga naar definitie | `lsp.gotoDefinition` | `M-.` | CUA, Sublime Text, VS Code: F12; IntelliJ: Ctrl+B |
 | Definitie bekijken | `lsp.peekDefinition` | (palet) | VS Code: Alt+F12; IntelliJ: Ctrl+Shift+I |
-| Naar definitie gaan in een splitsing | `lsp.gotoDefinitionInSplit` | (palet) | — |
+| Ga naar definitie in splitsing | `lsp.gotoDefinitionInSplit` | (palet) | — |
 | Ga naar implementatie | `lsp.gotoImplementation` | `C-c l i` | VS Code: Ctrl+F12; IntelliJ: Ctrl+Alt+B |
 | Ga naar typedefinitie | `lsp.gotoTypeDefinition` | `C-c l d` | IntelliJ: Ctrl+Shift+B |
 | Ga naar declaratie | `lsp.gotoDeclaration` | (palet) | — |
@@ -23,10 +23,10 @@ Wat een [taalserver](/docs/lsp) toevoegt om je weg door code te vinden en haar t
 | Volgend / vorig probleem | `lsp.nextProblem`, `lsp.previousProblem` | `M-g M-n`, `M-g M-p` | CUA, Sublime Text, VS Code: F8; IntelliJ: F2 |
 | Probleem bij cursor tonen | `lsp.problemAtCaret` | `C-c l e` | IntelliJ: Ctrl+F1 |
 
-De kolom **Emacs-toets** is de standaard Emacs-sneltoetsenset; **Andere sneltoetsensets** geeft
-de toetscombinaties die de sneltoetsensets CUA, Sublime Text, VS Code en IntelliJ IDEA koppelen (— waar
+De kolom **Emacs-toets** is het standaard Emacs-sneltoetsenschema; **Andere sneltoetsenschema's** geeft
+de toetscombinaties die de sneltoetsenschema's CUA, Sublime Text, VS Code en IntelliJ IDEA koppelen (— waar
 geen enkele dat doet). Op macOS gebruiken die meestal ⌘ voor Ctrl; het
-[sneltoetsenoverzicht](/keybindings) toont elke sneltoetsenset.
+[sneltoetsenoverzicht](/keybindings) toont elk sneltoetsenschema.
 
 ![Shelf.java met de cursor op discountFor en het toolvenster Verwijzingen eronder: 2 verwijzingen naar discountFor in 2 bestanden, één in Shelf.java op 48:41 met de regel, en één in ShelfTest.java](/screenshots/docs/lsp-references.png "Verwijzingen zoeken in een Java-project, gegroepeerd per bestand.")
 
@@ -93,7 +93,7 @@ vraag.
 
 **Definitie bekijken** toont de definitie boven de editor in plaats van je erheen
 te brengen, en laat je plek, scrollpositie en aantal tabbladen waar ze waren; Enter
-maakt er de echte sprong van. **Naar definitie gaan in een splitsing** zet de definitie in
+maakt er de echte sprong van. **Ga naar definitie in splitsing** zet de definitie in
 een nieuwe editorgroep naast de code die ernaar verwees. Beide worden behandeld in
 [Codenavigatie](/docs/code-navigation).
 
@@ -118,12 +118,12 @@ dubbelklikken springt naar elk item, ook een uit de JDK of een bibliotheek.
 vorige fout van het bestand, met terugspringen aan het einde (de waarschuwingen als het geen fouten heeft), en zeggen
 wat het is; **Probleem bij cursor tonen** noemt het probleem onder de cursor, of het
 ergste op die regel. In een logbestand stappen ze in plaats daarvan door de waarschuwingen en fouten
-(zie [de logviewer](/docs/log-viewer)). De sneltoetsensets CUA en Sublime
+(zie [de logviewer](/docs/log-viewer)). De sneltoetsenschema's CUA en Sublime
 koppelen ze aan F8 en Shift+F8, zoals VS Code.
 
 ## De code lezen
 
-| Functie | Opdracht | Emacs-toets | Andere sneltoetsensets |
+| Functie | Opdracht | Emacs-toets | Andere sneltoetsenschema's |
 | --- | --- | --- | --- |
 | Documentatie bij hover | `lsp.hover` | `C-c h` | VS Code: Ctrl+K Ctrl+I; IntelliJ: Ctrl+Q |
 | Signatuurhulp | `lsp.signatureHelp` | `C-c l s` (ook automatisch) | VS Code: Ctrl+Shift+Space; IntelliJ: Ctrl+P |
@@ -133,7 +133,7 @@ koppelen ze aan F8 en Shift+F8, zoals VS Code.
 **Documentatie bij hover** opent in een pop-up bij de cursor. Lange documentatie, zoals de
 manpagina die bash-language-server toont voor een opdracht als `ls`, scrollt binnen een
 pop-up die niet hoger is dan een deel van het venster. **Page Down** en **Page Up** scrollen
-hem vanaf het toetsenbord (en `C-v` / `M-v` in de Emacs-sneltoetsenset); Escape sluit hem. Een
+hem vanaf het toetsenbord (en `C-v` / `M-v` in het Emacs-sneltoetsenschema); Escape sluit hem. Een
 manpagina krijgt zijn volle 80 kolommen.
 
 ![Een hover-pop-up boven discountFor in Shelf.java met de signatuur Discount com.example.shelf.Pricing.discountFor(Item item), de Javadoc en de parameter](/screenshots/docs/lsp-hover.png "Documentatie bij hover: de signatuur en Javadoc bij de cursor.")
@@ -213,7 +213,7 @@ codepaneel smaller is dan 520 pixels. Als de cursor rust op een regel waar de
 server **een fout kan oplossen**, verschijnt er een rode **gloeilamp** met een `!` in de
 marge; een amberkleurige markeert andere snelle acties, de oplossingen voor een waarschuwing inbegrepen.
 Klik erop voor de lijst die **Codeacties** (`C-c l a` in Emacs, `Ctrl+.` in de
-andere sneltoetsensets, ook `Alt+Enter` in IntelliJ) toont, voor zijn eigen regel.
+andere sneltoetsenschema's, ook `Alt+Enter` in IntelliJ) toont, voor zijn eigen regel.
 Refactorings, bronacties en Add Javadoc, die een server bijna
 overal aanbiedt, laten geen lamp branden, en de lamp verdwijnt zodra je zijn regel bewerkt. In een
 splitsing verschijnt hij alleen in de weergave waarin je typt; een tabblad waar je naar terugkeert, houdt
@@ -262,7 +262,7 @@ de aanvulling voor ongedaan maken en opnieuw; een antwoord dat niet meer op de n
 weggegooid in plaats van nieuwere tekst aan te raken.
 
 **Slimme typeaanvulling** (Bewerken → Slimme typeaanvulling; Ctrl+Shift+Space in de
-IntelliJ-sneltoetsensets) opent de lijst met alleen wat past bij het type dat de code
+IntelliJ-sneltoetsenschema's) opent de lijst met alleen wat past bij het type dat de code
 bij de cursor verwacht, en de statusbalk noemt dat type. Editora leest het type uit:
 
 - een declaratie (`String s = `);
@@ -299,8 +299,8 @@ bestand tot je haar accepteert: opslaan, ongedaan maken en de problemen worden n
 | Haar wegklikken | — | Escape |
 | Haar volgende woord accepteren | `edit.inlineCompletion.acceptWord` | Ctrl+Right (macOS: Option+Right) |
 | Volgende / vorige suggestie | `edit.inlineCompletion.next` / `.previous` | Alt+] / Alt+[ |
-| Nu vragen | `edit.inlineCompletion` | VS Code-sneltoetsensets: Alt+\ |
-| Ze aan- of uitzetten | `view.toggleInlineCompletion` | (palet) |
+| Nu vragen | `edit.inlineCompletion` | VS Code-sneltoetsenschema's: Alt+\ |
+| Ze in-/uitschakelen | `view.toggleInlineCompletion` | (palet) |
 
 Tab accepteert alleen zolang er een suggestie zichtbaar is; anders springt het in, vouwt het een
 fragment uit of neemt het de rij van de aanvullijst zoals voorheen. Met de aanvullijst
