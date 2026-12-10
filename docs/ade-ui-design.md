@@ -108,7 +108,7 @@ pane chords, because the IDE panels already use them (TABS-13 allows that).
 
 | Command | Chord (CUA) | In the ADE |
 |---|---|---|
-| `agent.newSession` | Ctrl+Shift+U | New session dialog. The plan's Ctrl+N is dropped: it is `file.new` (CUA), Go to Symbol (IntelliJ) and `nav.lineDown` (Emacs). |
+| `agent.newSession` | Ctrl+Shift+N or Ctrl+Shift+U (IntelliJ Ctrl+Alt+J or Ctrl+Shift+U; macOS ⇧⌘U) | New session dialog. The plan's Ctrl+N is dropped: it is `file.new` (CUA), Go to Symbol (IntelliJ) and `nav.lineDown` (Emacs). On Linux, GTK's input method takes Ctrl+Shift+U in a text field (the composer) for Unicode entry, so the non-Mac keymaps add Ctrl+Shift+N (IntelliJ: Ctrl+Alt+J, as Ctrl+Shift+N is its Go to File), listed first so menus show it (Linux re-check 2026-12-10, N4). |
 | `agent.focusChat` | Ctrl+Shift+J | Focus the composer |
 | `agent.toggleChats` | Ctrl+Shift+. | Show or hide the sessions sidebar |
 | `agent.previousChat` / `agent.nextChat` | Ctrl+Shift+[ / ] (Sublime Ctrl+Alt+Shift+[ / ]) | Previous / next session |

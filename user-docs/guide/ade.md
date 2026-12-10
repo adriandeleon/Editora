@@ -119,8 +119,10 @@ in.
 
 ### Starting one
 
-Press **New session** in the sidebar, or `Ctrl+Shift+U` (**Agent: New
-Session**). The dialog asks for:
+Press **New session** in the sidebar, or `Ctrl+Shift+N` (**Agent: New
+Session**; `Ctrl+Alt+J` in the IntelliJ IDEA keymap, `⇧⌘U` on a Mac).
+`Ctrl+Shift+U` works too, except in a text field on Linux, where the input
+method takes it for typing a Unicode character. The dialog asks for:
 
 - **Project folder**: the ADE's project, your open IDE projects and the
   folders of recent chats are offered; **Browse…** picks another. Leave it
@@ -626,7 +628,7 @@ Sublime Text keymaps match CUA except where noted.
 | Action | Command | CUA | Mac | Emacs |
 | --- | --- | --- | --- | --- |
 | Open the ADE / Show IDE window | `window.openAde` | `Ctrl+Alt+A` | `⌥⌘A` | `C-x 5 a` |
-| New session | `agent.newSession` | `Ctrl+Shift+U` | `⇧⌘U` | `C-S-u` |
+| New session | `agent.newSession` | `Ctrl+Shift+N` or `Ctrl+Shift+U` (IntelliJ IDEA: `Ctrl+Alt+J`) | `⇧⌘U` | `C-S-n` or `C-S-u` |
 | Focus the composer | `agent.focusChat` | `Ctrl+Shift+J` | `⇧⌘J` | `C-S-j` |
 | Show or hide the sidebar | `agent.toggleChats` | `Ctrl+Shift+.` | `⇧⌘.` | `C-S-.` |
 | Previous / next chat | `agent.previousChat`, `agent.nextChat` | `Ctrl+Shift+[` / `]` | `⇧⌘[` / `]` | `C-S-[` / `]` |

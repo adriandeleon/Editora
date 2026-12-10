@@ -188,7 +188,10 @@ visible rows, because the newest row's Working/Stopped state follows the turn. `
 
 The Diff pane shows what the shown chat changed. The IDE's scope switch (`ReviewScopeBar`, the segments of the AI
 Agent panel's review) has the pane's top row to itself, so all four segments are drawn whole at the default pane
-width (M6 smoke S4). The row under it holds the turn box, the summary, **Send Comments** and Refresh. Branch and
+width (M6 smoke S4). Where the segments do not fit (the split view holds the pane at its 280 px minimum), the switch
+is one menu button instead, which says the scope shown and lists the scopes offered (Linux re-check 2026-12-10, N3);
+it goes back to the segments once they fit. The row under it holds the turn box, the summary, **Send Comments** and
+Refresh. Branch and
 Uncommitted show only when the chat has them; Since review and Last turn are always there, grayed until the chat has
 a turn:
 
@@ -499,7 +502,7 @@ The rule: **a pane that is not visible does no work per event.**
 | `TranscriptModelTest` | One `PlanRun` per turn, `arrived` kept and `updated` moved, empty plans ignored, the bound, `clear()` |
 | `AcpJsonTest` | A plan entry's `priority` is parsed, and is empty (never null) when absent |
 | `AdeDiffPaneFxTest` | Agent changes per file and hunk, with turns; Alt+↓/↑ wrap and Enter opens the line; K keeps one hunk and leaves the other; U undoes one hunk in the file and the echo's Undo puts it back; a hunk the file no longer has is not undone; a worktree's branch first, K folds a hunk; a hidden pane listens to nothing and reads nothing, a shown one reads as turns end |
-| `AdeDiffPaneFxTest` (item 3, 7) | The scope switch offers Branch, Uncommitted, Since review and Last turn with its turn box, and each reads its own changes; R marks a file reviewed in the record, folds its hunks, and a change makes it unreviewed and drops the mark; a mark in the record shows when the chat is shown again; S sends every open comment as one prompt grouped by file and line, marks them sent not resolved; a reply makes a comment wait again; a send the window refuses marks nothing; the Branch scope asks to leave out what its base has (S12); the toolbar is drawn whole at the default pane width (S4); every control, row mark included, has an accessible name (P3) |
+| `AdeDiffPaneFxTest` (item 3, 7) | The scope switch offers Branch, Uncommitted, Since review and Last turn with its turn box, and each reads its own changes; R marks a file reviewed in the record, folds its hunks, and a change makes it unreviewed and drops the mark; a mark in the record shows when the chat is shown again; S sends every open comment as one prompt grouped by file and line, marks them sent not resolved; a reply makes a comment wait again; a send the window refuses marks nothing; the Branch scope asks to leave out what its base has (S12); the toolbar is drawn whole at the default pane width (S4), and at the 280 px minimum the switch is one menu button (N3); every control, row mark included, has an accessible name (P3) |
 | `AdeReviewedTest` | Fingerprints ignore line ends; keys relative to the chat's folder; a mark holds while the text is the one marked |
 | `AdeReviewCommentsTest` | Only open comments on the folder's files wait, until sent as they are; several comments make one prompt grouped by file and ordered by line |
 | `AdeWorktreeSessionsFxTest` | In the real window: the Diff pane sends review comments through the composer, the transcript shows them, and reviewed files are kept in the catalog |
