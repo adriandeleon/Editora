@@ -74,6 +74,12 @@ final class AdeTasksPane implements AdePane, TranscriptView {
         return root;
     }
 
+    /** An unopened chat's preview has no run to show: no session is open (M6 Windows smoke W4). */
+    @Override
+    public void followChat(@Nullable Context chat) {
+        follow(chat == null || chat.preview() ? null : chat.transcript());
+    }
+
     @Override
     public void follow(@Nullable TranscriptModel next) {
         TranscriptModel old = model;

@@ -152,6 +152,9 @@ final class AdeSessionList extends VBox {
      */
     private @Nullable String hiddenSelection;
 
+    /** The New session button. */
+    private final Button add = new Button(tr("ade.session.new.button"));
+
     AdeSessionList(Actions actions, @Nullable String newSessionChord) {
         this.actions = actions;
         getStyleClass().add("ade-session-list");
@@ -162,13 +165,8 @@ final class AdeSessionList extends VBox {
         heading.getStyleClass().add("ade-column-title");
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        Button add = new Button(tr("ade.session.new.button"));
         add.getStyleClass().addAll("flat", "ade-new-session");
-        String tip = newSessionChord == null
-                ? tr("command.agent.newSession")
-                : tr("ade.session.new.tooltip", newSessionChord);
-        ControlNames.tip(add, tip);
-        add.setAccessibleText(tip);
+        setNewSessionChord(newSessionChord);
         add.setOnAction(e -> actions.newSession());
         // An icon, its meaning in the tooltip and accessible name: "By status" beside "Sessions" and "New session"
         // cut all three short at the sidebar's default width (M6 check S4).
@@ -281,6 +279,16 @@ final class AdeSessionList extends VBox {
     /** How the list groups its chats. */
     Sort sort() {
         return sort;
+    }
+
+    /**
+     * The New session button's tooltip and accessible name say {@code chord}, or none; set again on a keymap change
+     * (TBAR-03, M6 Pauta check P15).
+     */
+    void setNewSessionChord(@Nullable String chord) {
+        String tip = chord == null ? tr("command.agent.newSession") : tr("ade.session.new.tooltip", chord);
+        ControlNames.tip(add, tip);
+        add.setAccessibleText(tip);
     }
 
     /** The sort button says how the list is grouped now; its tooltip and name say what a press does. */

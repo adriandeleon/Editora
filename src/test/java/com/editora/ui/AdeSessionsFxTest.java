@@ -463,7 +463,10 @@ class AdeSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             AdeSessions sessions = (AdeSessions) fx.windowManager.ade().content();
             sessions.send("meant for the old chat #echo");
-            assertEquals("meant for the old chat #echo", sessions.composer().text(), "the prompt is kept");
+            // Kept as that chat's draft: its preview shows now, with no composer, and the next chat shown gets none
+            // of it (M6 smoke S1).
+            assertEquals("meant for the old chat #echo", sessions.draftOf(id), "the prompt is kept");
+            assertEquals("", sessions.composer().text());
             assertNull(sessions.chat(id), "the chat is no longer shown from the IDE window");
         });
         assertFalse(

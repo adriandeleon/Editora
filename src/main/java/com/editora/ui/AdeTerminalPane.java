@@ -53,6 +53,15 @@ final class AdeTerminalPane extends AdeFolderPane {
         enter();
     }
 
+    /**
+     * An unopened chat's preview gets no terminal: no session is open. One started there would end once another chat
+     * shows, as the pane keeps only the live chats' folders' terminals (M6 Windows smoke W4).
+     */
+    @Override
+    public void followChat(@Nullable Context chat) {
+        follow(chat == null || chat.preview() ? null : chat.transcript(), chat == null ? null : chat.folder());
+    }
+
     @Override
     void leave() {
         show(placeholder); // the terminal leaves the scene and stays for the chat

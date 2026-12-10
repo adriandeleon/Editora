@@ -576,6 +576,73 @@ class AdeWorktreeSessionsFxTest {
         }
     }
 
+    /**
+     * M6 Windows smoke W4: beside an unopened chat's preview, which names its folder, Files, Run / Test and Problems
+     * said no session was open. They show that folder now; the Terminal pane starts no shell for a preview (one would
+     * end once another chat shows) and says no session is open.
+     */
+    @Test
+    void anUnopenedChatsPreviewGivesTheFolderPanesItsFolder() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord r = SessionRecord.create("claude", project.toString(), "preview", System.currentTimeMillis());
+        FxTestSupport.runOnFx(() -> {
+            sessions.catalog().add(r);
+            sessions.show(r);
+            assertNull(sessions.chat(r.id()), "a preview: nothing runs");
+            Path expected = project.toAbsolutePath().normalize();
+            for (String id : List.of("files", "runTest", "problems")) {
+                sessions.sidePanes().show(id);
+                AdePane pane = sessions.sidePanes().pane(id);
+                assertNotNull(pane, id);
+                Path folder = FxTestSupport.field(pane, "folder");
+                assertEquals(expected, folder, id + " shows the preview's folder");
+            }
+            sessions.sidePanes().show("terminal");
+            AdePane terminal = sessions.sidePanes().pane("terminal");
+            assertNotNull(terminal);
+            assertNull(FxTestSupport.field(terminal, "folder"), "no terminal for a preview");
+            assertEquals(tr("ade.folderPane.noSession"), ((AdeFolderPane) terminal).emptyText());
+        });
+    }
+
+    /**
+     * M6 Windows smoke W3: the header showed the turn's {@code +1} while the Diff pane still said the worktree had no
+     * change, for seconds. The pane read again only on transcript events; a write that lands after the turn's last one
+     * (or comes with none: a terminal agent's, an MCP edit) reached the header only. Now the pane hears the chat's
+     * writes too.
+     */
+    @Test
+    void aWriteThatComesAfterTheTurnsEventsStillReachesTheDiffPane() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord r = startInWorktree(sessions, "#echo", "late");
+        Path tree = Path.of(r.worktreeFolder());
+        AdeChat chat = FxTestSupport.callOnFx(() -> sessions.chat(r.id()));
+        assertNotNull(chat);
+        Await.until(() -> onFx(() -> !chat.transcript().busy()), "the turn ended");
+        FxTestSupport.runOnFx(() -> sessions.sidePanes().show("diff"));
+        AdeDiffPane pane =
+                FxTestSupport.callOnFx(() -> (AdeDiffPane) sessions.sidePanes().pane("diff"));
+        assertNotNull(pane);
+        Await.until(
+                () -> onFx(() -> !pane.busy().get()
+                        && !pane.settling()
+                        && pane.placeholderText().equals(tr("ade.diff.branchClean"))),
+                "the branch read as clean");
+
+        Path late = tree.resolve("late.txt");
+        AgentSession session = chat.session;
+        assertNotNull(session);
+        AgentChangeSets changes = session.changes();
+        assertNotNull(changes);
+        changes.beforeTerminalWrite("Claude Code", "terminal-1", late, null); // no transcript event comes with it
+        Files.writeString(late, "late\n", StandardCharsets.UTF_8);
+        Await.until(
+                () -> onFx(() -> pane.rows().stream()
+                        .anyMatch(row -> row instanceof AdeDiffPane.FileRow f
+                                && f.file().getFileName().toString().equals("late.txt"))),
+                "late.txt listed without a click");
+    }
+
     @Test
     void theDiffPaneSendsReviewCommentsThroughTheComposerAndKeepsReviewedFilesInTheCatalog() throws Exception {
         AdeSessions sessions = openAde();
