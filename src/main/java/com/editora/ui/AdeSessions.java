@@ -176,16 +176,13 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     /** The chat a hand off is moving, by record id: it takes no prompt until it has moved. */
     private @Nullable String handingOff;
 
-    private final AdePrHost prHost;
-    /** The shown chat's branch and pull request: the PR pane's and the banner's. */
+    /** The shown chat's pull request: the watch, the banner, Open PR, Fix checks, archive on merge. */
+    private final AdeSessionPr pr;
+    /** The shown chat's branch and pull request: the PR pane's and the banner's ({@code pr.watch}). */
     final AdePrWatch prWatch;
 
-    private final AdePrBanner prBanner;
+    /** Open PR ({@code pr.open}). */
     final AdeOpenPr openPr;
-    /** Chats archived here because their pull request merged: an Undo keeps them out for the window's life. */
-    private final Set<String> autoArchived = new HashSet<>();
-    /** A chat whose pull request merged while a turn ran: archived when the turn ends. */
-    private @Nullable String mergedWhileBusy;
 
     private final ReadOnlyStringWrapper title = new ReadOnlyStringWrapper("");
     private AdeController.Echo echo = new AdeController.Echo() {
@@ -246,13 +243,12 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                 new AdeChatActions(chats, sides, panes, owner::localHistory, refills, unsent, chatActionsHost());
         panes.setPlanComments(chatActions::commentOnPlan);
         Function<WindowManager, AdePrHost> fake = prHostForTest;
-        this.prHost = fake != null ? fake.apply(windows) : new AdePrServices(windows, shared::getSettings);
-        this.prWatch = new AdePrWatch(prHost, this::windowFocused, prEvents());
-        this.openPr = new AdeOpenPr(prHost, () -> echo, () -> window, keymap, this::update, prWatch::refresh);
-        this.prBanner = new AdePrBanner(this::fixChecks, this::showPrPane);
-        prBanner.listen(prWatch);
-        panes.prParts(prWatch, prHost, snap -> openPr.open(snap.record(), snap.folder()));
-        focused.top.getChildren().add(prBanner); // under the header: the pull request and its checks
+        AdePrHost prHost = fake != null ? fake.apply(windows) : new AdePrServices(windows, shared::getSettings);
+        this.pr = new AdeSessionPr(
+                prHost, shared, keymap, chats, sides, panes, () -> attention.windowFocused.getAsBoolean(), prHost());
+        this.prWatch = pr.watch;
+        this.openPr = pr.open;
+        focused.top.getChildren().add(pr.banner); // under the header: the pull request and its checks
         this.worktrees.uses = worktreeUses();
         for (BorderPane side : List.of(focused.center, parked.center)) {
             side.getStyleClass().add("ade-center");
@@ -288,11 +284,6 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     /** What works out which chats are ready to merge (tests). */
     AdeReadyToMerge readyToMerge() {
         return readyToMerge;
-    }
-
-    /** Whether the window has the focus: a pull-request poll that comes due without it waits (AdePrWatch). */
-    private boolean windowFocused() {
-        return attention.windowFocused.getAsBoolean(); // the notifications' too, so a test's replacement reaches both
     }
 
     /** The window's overlay layer: the Rewind command's picker is a card in it. */
@@ -424,11 +415,8 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         registry.register(Command.of(PUSH, () -> wayBack(AdeWaysBack.Kind.PUSH)));
         registry.register(Command.of(HAND_OFF_TO_WORKTREE, () -> handOff(true)));
         registry.register(Command.of(HAND_OFF_TO_PROJECT, () -> handOff(false)));
-        registry.register(Command.of(OPEN_PR, () -> {
-            AdePrWatch.Snapshot s = prWatch.now();
-            openPr.open(s.record(), s.folder());
-        }));
-        registry.register(Command.of(FIX_CHECKS, this::fixChecks));
+        registry.register(Command.of(OPEN_PR, pr::openShown));
+        registry.register(Command.of(FIX_CHECKS, pr::fixChecks));
         registry.register(Command.of(REFRESH_PR, prWatch::refresh));
         cardCommand(registry, IMPLEMENT_PLAN, t -> t.turnCards().implement());
         cardCommand(registry, APPROVE_PLAN, t -> t.turnCards().approveOnly());
@@ -620,9 +608,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         panes.dispose();
         paneServices.dispose();
         readyToMerge.dispose();
-        prBanner.dispose();
-        prWatch.dispose();
-        prHost.dispose();
+        pr.dispose();
         unfollowBusy();
         // Forgotten before their agents stop: a session's dispose reports its activity, which must not find the chat
         // and mark it working again after the idle below (ADE review 2026-12, M1).
@@ -920,7 +906,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                 side.setBusy(busy.busy());
                 if (!busy.busy()) {
                     sideHeader.refresh(); // the turn ended: its branch may have moved
-                    turnEnded(chat); // either side's: a merge seen during its turn archives it now
+                    pr.turnEnded(chat); // either side's: a merge seen during its turn archives it now
                 }
             } else if (event instanceof TranscriptEvent.PermissionSettled settled && settled.optionId() != null) {
                 // After the model's broadcast: moving on detaches this very view.
@@ -1943,101 +1929,66 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         panes.chatsChanged();
     }
 
-    // --- the pull request ----------------------------------------------------------------------------------------
+    // --- the pull request (AdeSessionPr) ---------------------------------------------------------------------------
 
-    private AdePrWatch.Events prEvents() {
-        return new AdePrWatch.Events() {
-            @Override
-            public void adopt(SessionRecord record, int number, com.editora.github.Forge forge) {
-                update(record.id(), r -> r.prNumber() == 0 ? r.withPullRequest(number, forge.id()) : r);
-            }
-
-            @Override
-            public void merged(SessionRecord record) {
-                archiveOnMerge(record);
-            }
-        };
-    }
-
-    /**
-     * The chat's pull request merged: the chat is archived, with Undo, as Archive does, but its worktree is left as it
-     * is (removing it stays its own action). A chat whose turn still runs is archived when the turn ends. An Undo keeps
-     * the chat out of this for the rest of the window's life.
-     */
+    /** The chat's pull request merged: archived, with Undo (tests; {@link AdeSessionPr#archiveOnMerge}). */
     void archiveOnMerge(SessionRecord record) {
-        if (record.archived() || autoArchived.contains(record.id()) || catalog == null) {
-            return;
-        }
-        AdeChat chat = chats.get(record.id());
-        if (chat != null && chat.transcript().busy()) {
-            mergedWhileBusy = record.id();
-            return;
-        }
-        autoArchived.add(record.id()); // asked once: a No below keeps it for the window's life too
-        if (!mayEndTerminalsOf(record.id(), tr("ade.terminals.archiveHeader"), tr("ade.terminals.archiveAction"))) {
-            return; // a program in its Terminal pane still runs (round 2, K1)
-        }
-        letGo(record);
-        shared.sessionCatalog(c -> c.archive(record.id(), true));
-        Runnable undo = () -> shared.sessionCatalog(c -> c.archive(record.id(), false));
-        String mark = AdePr.mark(prWatch.now().forge(), record.prNumber());
-        echo.sayWithAction(tr("ade.pr.archivedOnMerge", titleOf(record), mark), tr("ade.undo"), undo);
-    }
-
-    /** The shown chat's turn ended: its branch may have moved, and a merge seen during the turn archives it now. */
-    private void turnEnded(AdeChat chat) {
-        if (chat.id.equals(mergedWhileBusy)) {
-            mergedWhileBusy = null;
-            record(chat.id).ifPresent(this::archiveOnMerge);
-            return;
-        }
-        prWatch.refresh();
-    }
-
-    /**
-     * Fix checks: the names of the shown chat's failing checks and the end of their log, as the forge gives it, drafted
-     * as a prompt in the composer. It is never sent: the user reads it, edits it and sends it.
-     */
-    void fixChecks() {
-        AdePrWatch.Snapshot s = prWatch.now();
-        com.editora.github.PrViewParser.PrDetail pr = s.status().pr();
-        com.editora.github.Forge forge = s.forge();
-        Path folder = s.folder();
-        if (pr == null || forge == null || folder == null) {
-            echo.say(tr("ade.pr.fix.noPr"));
-            return;
-        }
-        List<com.editora.github.ChecksParser.CheckRun> failing = s.status().failing();
-        if (failing.isEmpty()) {
-            echo.say(tr("ade.pr.fix.noneFailing"));
-            return;
-        }
-        String id = sides.focused.shownId;
-        echo.say(tr("ade.pr.fix.reading"));
-        prHost.failedLog(folder, forge, failing, log -> {
-            AdeComposer side = id == null ? null : composerOf(id); // the focus may have moved to the other side
-            if (side == null) {
-                return; // the chat is not shown now: no composer is this one's
-            }
-            side.draft(AdePr.fixChecksPrompt(forge, pr.number(), failing, log));
-            if (side == sides.focused.composer) {
-                side.focusInput();
-            }
-            echo.say(tr("ade.pr.fix.drafted"));
-        });
-    }
-
-    /** Shows the PR pane through the window's own command. */
-    private void showPrPane() {
-        CommandRegistry r = registry;
-        if (r != null && !"pr".equals(panes.shown())) {
-            r.run(AdeController.paneCommand("pr"));
-        }
+        pr.archiveOnMerge(record);
     }
 
     /** The banner over the transcript (tests). */
     AdePrBanner prBanner() {
-        return prBanner;
+        return pr.banner;
+    }
+
+    /** What the pull request asks of the window. */
+    private AdeSessionPr.Host prHost() {
+        return new AdeSessionPr.Host() {
+            @Override
+            public AdeController.Echo echo() {
+                return echo;
+            }
+
+            @Override
+            public @Nullable Window window() {
+                return window;
+            }
+
+            @Override
+            public @Nullable CommandRegistry registry() {
+                return registry;
+            }
+
+            @Override
+            public Optional<SessionRecord> record(String id) {
+                return AdeSessions.this.record(id);
+            }
+
+            @Override
+            public void update(String id, UnaryOperator<SessionRecord> change) {
+                AdeSessions.this.update(id, change);
+            }
+
+            @Override
+            public boolean catalogOpen() {
+                return catalog != null;
+            }
+
+            @Override
+            public boolean mayEndTerminalsOf(String id, String header, String action) {
+                return AdeSessions.this.mayEndTerminalsOf(id, header, action);
+            }
+
+            @Override
+            public void letGo(SessionRecord record) {
+                AdeSessions.this.letGo(record);
+            }
+
+            @Override
+            public @Nullable AdeComposer composerOf(String id) {
+                return AdeSessions.this.composerOf(id);
+            }
+        };
     }
 
     /** Deletes a chat for good, after asking; a live one's agent ends first. */
@@ -2352,9 +2303,9 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         String id = sides.focused.shownId;
         SessionRecord r = id == null ? null : record(id).orElse(null);
         AdeChat chat = id == null ? null : chats.get(id);
-        if (prBanner.getParent() != sides.focused.top) { // the one PR banner goes under the focused side's header
-            sides.parked.top.getChildren().remove(prBanner);
-            sides.focused.top.getChildren().add(prBanner);
+        if (pr.banner.getParent() != sides.focused.top) { // the one PR banner goes under the focused side's header
+            sides.parked.top.getChildren().remove(pr.banner);
+            sides.focused.top.getChildren().add(pr.banner);
         }
         if (chat != null && r != null && sides.focused.view != null) {
             AdePane.Context context = chat.context(r);

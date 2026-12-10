@@ -598,7 +598,7 @@ pull request is not asked again.
 
 ### Archived when merged
 
-When the watch sees the shown chat's pull request merged, `AdeSessions.archiveOnMerge` archives the chat with Undo in
+When the watch sees the shown chat's pull request merged, `AdeSessionPr.archiveOnMerge` archives the chat with Undo in
 the echo area, as Archive does, but **leaves its worktree alone**: removing it is not offered and stays its own
 action. A chat whose turn still runs is archived when the turn ends. A chat brought back after it was archived this
 way is not archived again for the rest of the window's life.
