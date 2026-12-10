@@ -62,10 +62,11 @@ jobs:
         with:
           distribution: liberica
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            **/pom.xml
-            .mvn/maven.config
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: dist
 
       # No virtual display on Linux: AOT training then skips (aot_build.java degrades gracefully), which this
       # check does not need. macOS and Windows runners have a display and train as a release would.
@@ -142,10 +143,11 @@ jobs:
         with:
           distribution: liberica
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            **/pom.xml
-            .mvn/maven.config
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: dist
 
       - name: Build the MSI (-Pdist)
         shell: bash

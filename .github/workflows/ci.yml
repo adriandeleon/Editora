@@ -47,16 +47,19 @@ jobs:
       # isolated here so a newer-JDK compatibility lane (JDK 27, disabled for now) can exercise the
       # application itself.
       #
-      # Its Maven cache holds only Spotless, so it has a key of its own (the poms alone). The jobs that build
-      # and test hash .mvn/maven.config too: a cache is saved once per key, by the first job to finish, and
-      # this one finishes first. Sharing the key, it saved 20 MB of the 77 MB the test jobs need, and every
-      # Linux test job then fetched the rest from Maven Central on every run.
+      # Its Maven cache holds only Spotless, so it is a kind of its own (`format`): a cache is saved once per key,
+      # by the first job to finish, and this one finishes first. Sharing the test jobs' key, it saved 20 MB of
+      # the 77 MB they need, and every Linux test job then fetched the rest from Maven Central on every run.
       - name: Set up JDK 25
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: format
 
       - name: Check formatting
         run: ./mvnw -B --no-transfer-progress spotless:check
@@ -95,10 +98,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            **/pom.xml
-            .mvn/maven.config
+
+      # Every Maven job restores ~/.m2 through .github/actions/maven-cache, which falls back to the newest cache
+      # when the poms change and saves only on master. setup-java's own cache restored an exact key or nothing:
+      # each pom change, and every pull request against feat/ade, started all ten jobs here with an empty ~/.m2
+      # at once, and Maven Central answered 429 (2026-12-09/10, four failed runs in a day).
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: suite
 
       # Tests guarded by a tool on the PATH skip, they do not fail, when the tool is missing. ripgrep
       # backs Find and Replace in Files; without it those tests would be silently skipped here.
@@ -214,10 +222,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            **/pom.xml
-            .mvn/maven.config
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: suite
+          save: 'false'
 
       # Into target/: surefire-reports/ from all six shards (one file per test class, so they do not
       # collide) and jacoco-shard-N.exec from each.
@@ -301,8 +311,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-read-only: true
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: suite
+          save: 'false'
 
       - name: Decide whether the check applies
         id: applies
@@ -339,9 +353,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          # No Maven here (the scripts run on the source launcher): read the Format job's cache, never save one.
-          cache: maven
-          cache-read-only: true
+
+      # No Maven here (the scripts run on the source launcher): read the Format job's cache, never save one.
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: format
+          save: 'false'
 
       - name: Check shell syntax
         run: |
