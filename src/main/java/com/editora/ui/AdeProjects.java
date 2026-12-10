@@ -125,7 +125,7 @@ final class AdeProjects {
     }
 
     /** {@code path} as compared: case folded where the file system ignores case. */
-    private static String key(Path path) {
+    static String key(Path path) {
         String s = path.toString();
         return Os.isWindows() || Os.isMac() ? s.toLowerCase(Locale.ROOT) : s;
     }

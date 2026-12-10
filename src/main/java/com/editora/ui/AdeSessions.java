@@ -223,7 +223,14 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     @Nullable
     Function<List<Path>, Optional<AdeNewSessionDialog.Request>> askNewSession;
 
+    /** What the New session dialog was last offered, its Project combo's entries and choice (tests). */
+    AdeNewSessionDialog.@Nullable Places lastPlaces;
+
+    /** The ADE window's project, from {@code --project} or the IDE window that opened it; null for none. */
+    private final Supplier<@Nullable Path> windowProject;
+
     AdeSessions(WindowManager windows, SharedConfig shared, KeymapManager keymap, Supplier<@Nullable Path> project) {
+        this.windowProject = project;
         this.windows = windows;
         this.shared = shared;
         this.keymap = keymap;
@@ -818,9 +825,70 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         action.accept(g);
     }
 
-    /** New session in {@code group}'s project or folder: its +, its menu's New Session Here, the command. */
+    /**
+     * New session in {@code group}'s project or folder, the focus in First prompt: its +, its menu's New Session Here,
+     * the command.
+     */
     void newSessionIn(AdeSessionList.Group group) {
-        newSession();
+        newSession(places(group, true));
+    }
+
+    /**
+     * What the New session dialog's Project combo offers (docs/ade-projects.md, section 3): the IDE's projects and the
+     * other folders in the sidebar's order, then the folders an IDE window has open that are neither, then no project.
+     * Chosen: {@code from}'s, else the focused sidebar row's, else the shown chat's project or folder, else the window's
+     * project, else the first project.
+     */
+    AdeNewSessionDialog.Places places(AdeSessionList.@Nullable Group from, boolean toPrompt) {
+        List<AdeNewSessionDialog.Choice> choices = new ArrayList<>();
+        for (AdeSessionList.Group g : list.headings()) {
+            choices.add(new AdeNewSessionDialog.Choice(
+                    g.name(), Path.of(g.folder()), g.kind() == AdeSessionList.Kind.PROJECT));
+        }
+        List<Path> suggested = suggestedFolders();
+        for (Path f : suggested) {
+            if (choices.stream().noneMatch(c -> c.is(f))) {
+                choices.add(AdeNewSessionDialog.Choice.folder(f));
+            }
+        }
+        AdeNewSessionDialog.Choice none = AdeNewSessionDialog.Choice.none();
+        choices.add(none);
+        AdeNewSessionDialog.Choice chosen = choiceFor(choices, from);
+        if (chosen == null) {
+            chosen = choiceFor(choices, list.focusedGroup());
+        }
+        String shown = sides.focused.shownId;
+        if (chosen == null && shown != null) {
+            chosen = record(shown).map(r -> choiceFor(choices, list.groupOf(r))).orElse(null);
+        }
+        Path ours = windowProject.get();
+        if (chosen == null && ours != null) {
+            chosen = choices.stream().filter(c -> c.is(ours)).findFirst().orElse(null);
+        }
+        if (chosen == null) {
+            chosen = choices.stream()
+                    .filter(AdeNewSessionDialog.Choice::project)
+                    .findFirst()
+                    .orElse(choices.getFirst());
+        }
+        return new AdeNewSessionDialog.Places(choices, chosen, toPrompt);
+    }
+
+    /** The combo's entry for {@code group}'s project or folder; null for none, or a heading that is neither. */
+    private static AdeNewSessionDialog.@Nullable Choice choiceFor(
+            List<AdeNewSessionDialog.Choice> choices, AdeSessionList.@Nullable Group group) {
+        if (group == null) {
+            return null;
+        }
+        return switch (group.kind()) {
+            case NO_PROJECT ->
+                choices.stream().filter(c -> c.folder() == null).findFirst().orElse(null);
+            case PROJECT, FOLDER -> {
+                Path f = Path.of(group.folder());
+                yield choices.stream().filter(c -> c.is(f)).findFirst().orElse(null);
+            }
+            default -> null;
+        };
     }
 
     /** Opens {@code group}'s project or folder in an IDE window (the window on it, opened when none is). */
@@ -1290,19 +1358,30 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         return out;
     }
 
-    /** {@code agent.newSession}: asks for a folder, an agent and a first prompt, then starts the chat. */
+    /**
+     * {@code agent.newSession}: asks for a project, an agent and a first prompt, then starts the chat. From a heading
+     * the list has the keys on, the dialog opens on its project with the keys in First prompt.
+     */
     void newSession() {
         if (catalog == null) {
             echo.say(tr("ade.catalog.opening"));
             return;
         }
-        List<Path> folders = suggestedFolders();
+        newSession(places(null, list.headingFocused()));
+    }
+
+    private void newSession(AdeNewSessionDialog.Places places) {
+        if (catalog == null) {
+            echo.say(tr("ade.catalog.opening"));
+            return;
+        }
+        lastPlaces = places;
         Function<List<Path>, Optional<AdeNewSessionDialog.Request>> asked = askNewSession;
         Optional<AdeNewSessionDialog.Request> request = asked != null
-                ? asked.apply(folders)
+                ? asked.apply(places.folders())
                 : AdeNewSessionDialog.ask(
                         window,
-                        folders,
+                        places,
                         AcpAgentRegistry.from(shared.getSettings().getAgentClient()),
                         folder -> AdeWorktreeChoice.remembered(records, folder));
         request.ifPresent(this::start);

@@ -190,7 +190,7 @@ class AdeNewSessionDialogLayoutFxTest {
                 }
                 // W2: Browse… keeps its word ("B…" at 100 % on Windows).
                 for (Node n : form.grid.lookupAll(".button")) {
-                    if (n instanceof Button b && b.getText().equals(Messages.tr("ade.newSession.browse"))) {
+                    if (n instanceof Button b && b.getText().equals(Messages.tr("ade.newSession.otherFolder"))) {
                         Text text = (Text) b.lookup(".text");
                         out.add(b.getText() + " -> " + (text == null ? "" : text.getText()));
                     }
@@ -214,7 +214,9 @@ class AdeNewSessionDialogLayoutFxTest {
             }
         });
         assertFalse(drawn.isEmpty(), "the row has its labels");
-        assertTrue(drawn.stream().anyMatch(l -> l.startsWith(Messages.tr("ade.newSession.browse"))), "Browse… seen");
+        assertTrue(
+                drawn.stream().anyMatch(l -> l.startsWith(Messages.tr("ade.newSession.otherFolder"))),
+                "Other folder… seen");
         for (String line : drawn) {
             String[] parts = line.split(" -> ", -1);
             assertEquals(parts[0], parts[1], "drawn whole: " + line);

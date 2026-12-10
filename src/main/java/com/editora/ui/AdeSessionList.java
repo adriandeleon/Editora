@@ -561,10 +561,33 @@ final class AdeSessionList extends VBox {
         return row instanceof Item item ? groupOf(item.record()) : null;
     }
 
-    /** Whether the keyboard's row is a heading: New session from it puts the keys in First prompt. */
+    /**
+     * Whether the list has the keys on a project's or folder's heading: New session from it puts the keys in First
+     * prompt.
+     */
     boolean headingFocused() {
         int at = list.getFocusModel().getFocusedIndex();
-        return at >= 0 && at < list.getItems().size() && list.getItems().get(at) instanceof Group;
+        return list.isFocused()
+                && at >= 0
+                && at < list.getItems().size()
+                && list.getItems().get(at) instanceof Group g
+                && g.kind().folds
+                && g.kind() != Kind.ALL_PROJECTS;
+    }
+
+    /**
+     * Every project's and folder's heading in the sidebar's order, as if none were folded and All projects open, no
+     * filter typed: the New session dialog's Project combo lists them so (docs/ade-projects.md, section 3). One tree
+     * build, per dialog opened.
+     */
+    List<Group> headings() {
+        List<Group> out = new ArrayList<>();
+        for (Row row : tree(placed, null, false, asking, Set.of(), true)) {
+            if (row instanceof Group g && (g.kind() == Kind.PROJECT || g.kind() == Kind.FOLDER)) {
+                out.add(g);
+            }
+        }
+        return out;
     }
 
     /** The heading chat {@code r} is listed under in the project tree (its count and fold not filled in). */

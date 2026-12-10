@@ -1,0 +1,309 @@
+package com.editora.ui;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.Callable;
+
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.ListCell;
+
+import com.editora.ade.AdeController;
+import com.editora.agent.FakeAcpAgent;
+import com.editora.config.Project;
+import com.editora.session.SessionRecord;
+import com.editora.testkit.Await;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The IDE's projects in the ADE window (docs/ade-projects.md): a project with no chats in the sidebar and New session
+ * started on it from its heading, the dialog's default project, a rename in the IDE seen without a relaunch.
+ */
+@Tag("fx")
+class AdeProjectsFxTest {
+
+    @TempDir
+    Path dir;
+
+    private FxWindowFixture fx;
+    private Path project;
+
+    @BeforeAll
+    static void boot() throws Exception {
+        FxTestSupport.bootToolkit();
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        Dialogs.answerWith(null);
+        if (fx != null) {
+            FxTestSupport.runOnFx(() -> {
+                AdeController ade = fx.windowManager.ade();
+                if (ade != null) {
+                    ade.saveForQuit();
+                    ade.stage().close();
+                }
+            });
+            fx.dispose();
+        }
+    }
+
+    private void start() throws Exception {
+        project = Files.createDirectories(dir.resolve("project"));
+        fx = FxWindowFixture.create(dir.resolve("config"), shared -> {
+            var s = shared.getSettings();
+            s.setKeymap("cua");
+            s.setAiEnabled(true);
+            s.setAgentSupport(true);
+            s.setAgentCommand(FakeAcpAgent.commandLine("ok"));
+            shared.getTrustStore().trust(project);
+        });
+    }
+
+    /** Opens the ADE on the project and waits for its chats to be listed. */
+    private AdeSessions openAde() throws Exception {
+        FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
+        Await.until(
+                () -> onFx(() -> {
+                    AdeController ade = fx.windowManager.ade();
+                    return ade != null
+                            && ade.isBuilt()
+                            && ade.content() instanceof AdeSessions s
+                            && s.catalog() != null;
+                }),
+                "the ADE window built and its session list read");
+        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.windowManager.ade().content());
+    }
+
+    private static boolean onFx(Callable<Boolean> check) {
+        try {
+            return FxTestSupport.callOnFx(check);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** An IDE project at {@code dir/name}. FX thread. */
+    private Project ideProject(String name) {
+        try {
+            Path root = Files.createDirectories(dir.resolve(name));
+            return fx.shared.projects().createOrGet(name, root);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    /** Adds a chat in {@code folder} to the catalog, as another window would. FX thread. */
+    private static SessionRecord chatIn(AdeSessions sessions, Path folder, String title, long updatedAt) {
+        SessionRecord r = SessionRecord.create("claude", folder.toString(), title, updatedAt);
+        sessions.catalog().add(r);
+        return r;
+    }
+
+    private static AdeSessionList.@Nullable Group heading(AdeSessions sessions, String name) {
+        return sessions.list().rows().stream()
+                .filter(r -> r instanceof AdeSessionList.Group g && g.name().equals(name))
+                .map(r -> (AdeSessionList.Group) r)
+                .findFirst()
+                .orElse(null);
+    }
+
+    /** The drawn row of {@code group}. FX thread, the list laid out. */
+    private static ListCell<?> cellOf(AdeSessions sessions, AdeSessionList.Group group) {
+        sessions.list().applyCss();
+        sessions.list().layout();
+        for (Node n : sessions.list().lookupAll(".list-cell")) {
+            if (n instanceof ListCell<?> cell
+                    && cell.getItem() instanceof AdeSessionList.Group g
+                    && g.key().equals(group.key())) {
+                return cell;
+            }
+        }
+        throw new AssertionError("no row drawn for " + group.name());
+    }
+
+    /** What the next New session dialog is asked for, answered with Cancel. FX thread. */
+    private static List<List<Path>> cancelNewSession(AdeSessions sessions) {
+        List<List<Path>> asked = new ArrayList<>();
+        sessions.askNewSession = folders -> {
+            asked.add(folders);
+            return Optional.empty();
+        };
+        return asked;
+    }
+
+    @Test
+    void aProjectWithNoChatsWaitsUnderAllProjectsAndItsPlusStartsASessionOnIt() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        FxTestSupport.runOnFx(() -> {
+            Project quiet = ideProject("quiet");
+            AdeSessionList.Group all = allProjects(sessions);
+            assertNotNull(all, "decision 1: a project with no chat and no window waits under All projects");
+            assertTrue(all.collapsed(), "folded at first");
+            sessions.list().toggle(all);
+            AdeSessionList.Group heading = heading(sessions, "quiet");
+            assertNotNull(heading, "All projects opened lists it");
+            assertEquals(quiet.id(), heading.projectId());
+
+            List<List<Path>> asked = cancelNewSession(sessions);
+            Button plus = (Button) cellOf(sessions, heading).lookup(".ade-group-new");
+            assertNotNull(plus, "the heading's +");
+            plus.fire();
+            assertEquals(1, asked.size(), "the + opens New session");
+            assertEquals(quiet.rootPath(), asked.getFirst().getFirst(), "on that project");
+            AdeNewSessionDialog.Places places = sessions.lastPlaces;
+            assertNotNull(places);
+            assertEquals("quiet", places.chosen().name());
+            assertTrue(places.chosen().project());
+            assertTrue(places.toPrompt(), "the keys go to First prompt");
+        });
+    }
+
+    private static AdeSessionList.@Nullable Group allProjects(AdeSessions sessions) {
+        return sessions.list().rows().stream()
+                .filter(r -> r instanceof AdeSessionList.Group g && g.kind() == AdeSessionList.Kind.ALL_PROJECTS)
+                .map(r -> (AdeSessionList.Group) r)
+                .findFirst()
+                .orElse(null);
+    }
+
+    @Test
+    void newSessionOffersTheProjectsInTheSidebarsOrderAndChoosesTheFocusedRowsThenTheShownChats() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        long now = System.currentTimeMillis();
+        Path scratch = Files.createDirectories(dir.resolve("scratch"));
+        FxTestSupport.runOnFx(() -> {
+            Project alpha = ideProject("alpha");
+            Project beta = ideProject("beta");
+            chatIn(sessions, alpha.rootPath().resolve("sub"), "in alpha", now - 60_000);
+            chatIn(sessions, beta.rootPath(), "in beta", now);
+            chatIn(sessions, scratch, "in scratch", now - 120_000);
+        });
+        Await.until(
+                () -> onFx(() -> heading(sessions, "alpha") != null && heading(sessions, "beta") != null), "listed");
+        FxTestSupport.runOnFx(() -> {
+            cancelNewSession(sessions);
+            AdeSessionList.Group beta = heading(sessions, "beta");
+            assertTrue(sessions.list().selectGroup(beta.key()));
+            sessions.newSession();
+            AdeNewSessionDialog.Places places = sessions.lastPlaces;
+            List<String> names = places.choices().stream()
+                    .map(AdeNewSessionDialog.Choice::name)
+                    .toList();
+            assertEquals("beta", names.get(0), "the sidebar's order: the newest activity first");
+            assertEquals("alpha", names.get(1));
+            assertEquals(
+                    AdeSessionList.folderLabel(scratch.toString()),
+                    names.get(2),
+                    "the other folders after the projects: " + names);
+            assertEquals(AdeNewSessionDialog.Choice.none().name(), names.getLast(), "no project last: " + names);
+            assertEquals("beta", places.chosen().name(), "the focused heading's project");
+
+            SessionRecord inAlpha = sessions.catalog().list().stream()
+                    .filter(r -> r.title().equals("in alpha"))
+                    .findFirst()
+                    .orElseThrow();
+            assertTrue(sessions.list().select(inAlpha.id()));
+            sessions.newSession();
+            assertEquals("alpha", sessions.lastPlaces.chosen().name(), "a chat's row: its project, from a subfolder");
+            assertFalse(sessions.lastPlaces.toPrompt(), "the keys go to Project when not started from a heading");
+        });
+    }
+
+    @Test
+    void aRenameInTheIdeRenamesTheHeadingWithoutARelaunch() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        long now = System.currentTimeMillis();
+        FxTestSupport.runOnFx(() -> {
+            Project p = ideProject("before");
+            chatIn(sessions, p.rootPath(), "work", now);
+        });
+        Await.until(() -> onFx(() -> heading(sessions, "before") != null), "listed");
+        FxTestSupport.runOnFx(() -> {
+            Project p = fx.shared.projects().list().stream()
+                    .filter(x -> x.name().equals("before"))
+                    .findFirst()
+                    .orElseThrow();
+            int placings = sessions.list().placings();
+            assertTrue(fx.shared.projects().rename(p.id(), "after"));
+            assertNotNull(heading(sessions, "after"), "the heading follows the IDE's name at once");
+            assertEquals(null, heading(sessions, "before"));
+            assertEquals(placings + 1, sessions.list().placings(), "the chats placed once for the change");
+        });
+    }
+
+    /**
+     * docs/ade-projects.md, section 3: the Project combo shows a project's name and says its path; Other folder… picks
+     * a project the combo lists by its folder, or adds the folder; a project whose folder is gone holds Start.
+     */
+    @Test
+    void theProjectComboNamesProjectsSaysTheirPathAndOtherFolderAddsOne() throws Exception {
+        Path editora = Files.createDirectories(dir.resolve("editora"));
+        Path loose = Files.createDirectories(dir.resolve("loose"));
+        Path gone = dir.resolve("gone");
+        FxTestSupport.runOnFx(() -> {
+            AdeNewSessionDialog.Choice ours = new AdeNewSessionDialog.Choice("Editora", editora, true);
+            AdeNewSessionDialog.Choice missing = new AdeNewSessionDialog.Choice("Gone", gone, true);
+            AdeNewSessionDialog.Form form = new AdeNewSessionDialog.Form(
+                    new AdeNewSessionDialog.Places(List.of(ours, missing), ours, true),
+                    com.editora.agent.AcpAgentRegistry.AgentDef.CLAUDE,
+                    f -> AdeWorktreeChoice.Remembered.DEFAULT,
+                    () -> null);
+            assertEquals(
+                    List.of("Editora", "Gone", AdeNewSessionDialog.Choice.none().name()),
+                    form.folder.getItems().stream()
+                            .map(AdeNewSessionDialog.Choice::name)
+                            .toList(),
+                    "no project is always offered, last");
+            assertEquals("Editora", form.folder.getConverter().toString(form.folder.getValue()));
+            String where = com.editora.config.PathDisplay.collapseHome(editora.toString());
+            assertEquals(
+                    com.editora.i18n.Messages.tr("ade.newSession.projectNamed", "Editora", where),
+                    form.folder.getAccessibleText());
+            assertEquals(where, com.editora.editor.ControlNames.tipText(form.folder));
+            assertEquals(form.prompt, form.firstFocus(), "opened from a heading: the keys in First prompt");
+            assertEquals(editora, form.request().folder());
+
+            form.chooseFolder = w -> editora.toFile();
+            form.browse.fire();
+            assertEquals(ours, form.folder.getValue(), "a project's folder picks the project");
+            assertEquals(3, form.folder.getItems().size());
+            form.chooseFolder = w -> loose.toFile();
+            form.browse.fire();
+            assertEquals(
+                    AdeSessionList.folderLabel(loose.toString()),
+                    form.folder.getValue().name());
+            assertEquals(4, form.folder.getItems().size(), "a new folder joins the list");
+            assertEquals(
+                    AdeNewSessionDialog.Choice.none().name(),
+                    form.folder.getItems().getLast().name(),
+                    "before no project");
+            assertEquals(loose, form.request().folder());
+            form.chooseFolder = w -> null;
+            form.browse.fire();
+            assertEquals(loose, form.request().folder(), "cancelled: the choice stays");
+
+            form.folder.setValue(missing);
+            assertTrue(form.notAFolder.isVisible(), "a project whose folder is gone says so, and Start waits");
+            form.folder.setValue(form.folder.getItems().getLast());
+            assertFalse(form.notAFolder.isVisible());
+            assertEquals(null, form.request().folder(), "no project: a private folder");
+        });
+    }
+}
