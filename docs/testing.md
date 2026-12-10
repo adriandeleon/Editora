@@ -68,8 +68,9 @@ requests merged before 29 November 2026 the median changed 147 such lines and 5 
 feature still goes in one pull request; one that size is simply the one nobody reads closely unless asked to.
 
 Only adl adds the label. `.claude/settings.json` denies the `gh` commands that would add it, and
-[AGENTS.md](../AGENTS.md) says an agent never does. The check blocks a merge only while it is one of `master`'s
-required checks (the ruleset names it `Risk review`).
+[AGENTS.md](../AGENTS.md) says an agent never does. The check blocks a merge because it is one of `master`'s
+required checks (the ruleset names it `Risk review`). It became one on 10 December 2026, after a pull request
+with auto-merge armed merged on the other two checks while it was still red.
 
 The globs are java.nio `PathMatcher` globs from the repository root (`*` stays in a directory, `**` crosses them),
 and a `!` line takes paths back out: `ConfigSchema.java`, whose version every new setting bumps, is out. The script
@@ -495,7 +496,8 @@ packaging files as text.
 
 CI runs in two tiers. **`ci.yml`** is the fast lane, about ten minutes: formatting, the whole suite on
 Linux (six shards, coverage floors) and the scripts' own tests. It runs on every pull request and every
-push to `master`, and the two checks `master` requires come from it. **`full-tests.yml`** holds the rest:
+push to `master`, and two of the three checks `master` requires come from it (the third, `Risk review`, is
+`risk-review.yml`'s; see [risk review](#risk-review)). **`full-tests.yml`** holds the rest:
 the pure suite (`-DexcludedGroups=fx`) on `windows-latest` and `macos-15`, the FX suite (`-Dgroups=fx`) on
 `macos-15` in three shards, the FX classes tagged `windows-fx` (`-Dgroups=windows-fx`) on `windows-latest`,
 the probes against real tools (JDT LS and java-debug, the TypeScript
@@ -540,8 +542,8 @@ the [guard tests](#guard-tests) (`mvn test -Dgroups=guard`), not the whole suite
 in about ten minutes, and several sessions share this machine.
 
 **Do not wait for a run.** Open the pull request and go on to the next task, in a new worktree; look at
-the checks when a step of that task is done. `master` requires `Build & Test (JDK 25)` and
-`Format (JDK 25)` but not an up-to-date branch, so a pull request with auto-merge armed
+the checks when a step of that task is done. `master` requires `Build & Test (JDK 25)`,
+`Format (JDK 25)` and `Risk review` but not an up-to-date branch, so a pull request with auto-merge armed
 (`gh pr merge <number> --merge --auto`) merges by itself when they pass. In the week to 12 November 2026 a
 pull request took 1.7 runs on average, about 23 minutes of CI, and 35 of 188 pull-request runs failed.
 
