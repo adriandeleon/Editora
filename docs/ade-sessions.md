@@ -12,7 +12,8 @@ and `AgentCoordinator` are package-private there.
 | --- | --- |
 | `AdeSessions` | The window's content (`AdeController.Content`): the chats, the catalog, the commands; wires the rest |
 | `AdeChat` | One chat the window holds: run here (`AdeChatPlace`) or by an IDE window; its record helpers |
-| `AdeSessionList` | The sidebar: chats grouped by lifecycle or by project folder, a filter, the archived view |
+| `AdeSessionList` | The sidebar: the IDE's projects with their chats, Needs you, Other folders, a filter, the archived view |
+| `AdeProjects` | Which IDE project a chat belongs to: the longest project root holding its folder, real paths compared |
 | `AdeReadyToMerge` | Which done chats are ready to merge: git asked off the FX thread, once per chat state |
 | `AdeComposer` | The prompt box under the transcript: Send, Stop, the agent's name |
 | `AdeNewSessionDialog` | New session: folder, agent, first prompt |
@@ -88,29 +89,46 @@ Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the s
 
 ## The sidebar
 
-- Two groupings (decision 8 in [ade-plan.md](ade-plan.md)), switched by the sort icon by the heading (its tooltip and
-  accessible name say the grouping and what a press does; a text button cut the header short, M6 check S4) or
-  `ade.toggleSort`, and kept in the settings (`adeSidebarSort`, every ADE window and the next launch):
-  - **By project**, the default (adl, 2026-12-09): one heading per project folder, the folder used last first. A
-    value the setting does not know reads as project.
-  - **By status**: **Needs you**, **Working**, **Ready to merge**, **Done**, in that order, each heading shown only
-    when it has chats (`AdeSessionList.lifecycleOf`). Needs you is NEEDS_YOU and FAILED (a failed turn wants a look
-    too); Done is DONE and IDLE. A chat whose folder's trust question is open counts as Needs you, and its row
-    shows ! (`AdeSessionList.setAsking`, M6 check S9): the question is a modal dialog, so the mark is the list's,
-    never written to the catalog.
-- **Ready to merge** is derived, not a status: DONE plus a worktree branch with commits its base does not have
+- The IDE's projects are the tree ([ade-projects.md](ade-projects.md), all four of its decisions taken). Top to
+  bottom (`AdeSessionList.tree`):
+  - **Needs you (n)**: every chat waiting on you or failed, from every project, each row naming its project. It never
+    folds, so a folded project never hides a waiting chat. A chat whose folder's trust question is open counts as
+    waiting, and its row shows ! (`AdeSessionList.setAsking`, M6 check S9): the question is a modal dialog, so the
+    mark is the list's, never written to the catalog.
+  - **The projects in use**: those with chats here or an IDE window open on them, the newest activity first (an open
+    one first at equal activity). A heading is a chevron, the IDE's name for the project, its count (Needs you's
+    chats too) and a **+** shown on hover or focus that starts a session there.
+  - **All projects (N)**: the IDE's other projects, by name; folded until opened (decision 1).
+  - **Other folders**: a heading per folder that is no IDE project, with **Add as project** (decision 2: the ADE
+    never adds one unasked). A project removed in the IDE leaves its chats here, nothing archived (decision 4).
+  - **No project**: the chats with no folder.
+- `AdeProjects.Matcher` maps a chat to the project whose root holds its folder (its worktree's when it has one), the
+  longest root winning, compared as real paths, case-folded on Windows and macOS; a remote root takes nothing. It is
+  built once per project-list change and resolves each folder once; the chats are placed once per catalog or
+  project-list change (`AdeSessionList.placings`), never per row or frame. `ProjectManager.addListener` tells the
+  sidebar (and every IDE window's project menus) of an add, a remove or a rename.
+- A heading folds by its chevron, a double-click, Left and Right (Left on a chat goes to its heading), Enter, its menu
+  or **Session: Collapse or Expand Project**; the folds and All projects' state are kept in `ade-state.json`
+  (`collapsedGroups`, `allProjectsOpen`). Up and Down stop at chats, and at a heading that is folded or has no chat,
+  the only way to it. A heading's accessible text says its name, count and whether it is folded. Its menu: **New
+  Session Here**, **Open in IDE**, **Add as Project** (an Other folders heading), **Collapse** or **Expand**, each a
+  command row.
+- The By status grouping and its sort button went (decision 3 of [ade-projects.md](ade-projects.md)); Needs you does
+  its job. `adeSidebarSort` stays in `settings.json`'s shape, and any value reads as the project tree.
+- **Ready to merge** is the row's glyph (↑) and spoken status, derived, not a status: DONE plus a worktree branch with commits its base does not have
   (`git rev-list --count <branch> --not <base>`, `AdeWorktrees.unmerged`). `AdeReadyToMerge` asks git off the FX
   thread for each done, unarchived chat with a worktree, branch and base, and remembers what it asked about (folder,
   branch, base, `updatedAt`): a chat is asked again only when its record changes (a turn ends), or when the window
   comes back to the front at most every 30 s (a merge made elsewhere). Never per frame, never per row.
 - In a group, pinned chats come first, then the newest.
 - Each row shows the title and a status glyph. Each state has its own glyph, so the state does not rely on colour
-  alone: ◌ working, ! needs you, ✓ done, ⊗ failed, none when idle. A second line shows Pinned, the branch, the age
+  alone: ◌ working, ! needs you, ✓ done, ↑ ready to merge, ⊗ failed, none when idle. A second line shows Pinned, the branch, the age
   and the agent. An unread chat is bold, and its accessible text says "unread" (`ade.session.accessibleUnread`, M6
   check P6, Pauta ACC-02); pinned is said with the second line.
 - Typing a character in the list moves it and the focus to the filter (KEY_TYPED, so each key lands once; on
   KEY_PRESSED the first key came out twice, M6 check S14).
-- The filter matches the title, folder or branch, in any case. Typing a letter in the list moves to the filter.
+- The filter matches the title, folder, branch or project name, in any case; a project whose name matches shows all
+  its chats, a typed filter opens every fold, and it searches All projects too. Typing a letter in the list moves to the filter.
   A chat the filter (or the archived view) hides stays shown in the middle column, and is selected again when the
   list shows it. Only a chat that leaves the catalog clears the middle column.
 - **Show archived** swaps the list to the archived chats.
@@ -118,6 +136,16 @@ Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the s
   headings. The context menu has the same actions plus Pin and Mark unread.
 - Tab into the list puts the keyboard on the first chat, not a heading. From the keyboard the focused row is
   outlined; the selection alone does not show that the list has focus.
+
+**New session** asks for a **Project**: the IDE's projects by name in the sidebar's order, the other folders, then
+none (a private folder); **Other folder…** picks another, and a project whose folder is gone holds Start. It opens
+on the project of the row the sidebar has the keys on, else the shown chat's, else the window's, else the first; from
+a heading (its **+**, New Session Here, or the New session chord there) the keys start in First prompt.
+
+**Window ▸ Open ADE** and `editora --ade --project X` open the ADE on that project: its heading unfolded, the chat
+shown kept when it is the project's, else its newest chat selected, else its heading (`AdeSessions.openOnProject`,
+after the catalog's first listing). The IDE's Chats column heading says **N in ADE** for the window's project; the
+link does the same.
 
 Selecting a chat never starts an agent. A chat with no live session shows its title and an **Open** button. Open
 (or Enter) resumes it with `AgentSession.resume`. The folder's trust prompt comes first, as in the IDE. An agent
@@ -438,7 +466,8 @@ Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh) and **Plan and Tur
 | `ade.toggleUnread`, `ade.togglePin`, `ade.archiveSession` | Ctrl+Alt+U, Ctrl+Alt+Shift+P, Ctrl+Alt+Shift+A |
 | `help.keyboardShortcuts` | The keymap's Toggle Comment key (Ctrl+/, ⌘/, Emacs `M-;`); no `C-h b`, since the pickers keep `C-h` for their docs key |
 | `ade.toggleSplit` | `Ctrl+Alt+\` (`⌘⌥\`, Emacs `C-M-\`) |
-| `ade.deleteSession`, `ade.toggleSort`, `ade.showArchived` | None |
+| `ade.newSessionHere`, `ade.openGroupInIde`, `ade.toggleGroup`, `ade.addAsProject` | None; the sidebar heading's menu and keys |
+| `ade.deleteSession`, `ade.showArchived` | None |
 | `ade.session.review`, `ade.session.openInIde` | None |
 | `ade.session.merge`, `ade.session.cherryPick`, `ade.session.push` | None |
 | `ade.session.handOffToWorktree`, `ade.session.handOffToProject` | None |
@@ -491,11 +520,19 @@ row of the list's right-click menu is tagged with the command that does the same
   released over the cap as another starts; a released chat resumed by a prompt, which is then sent, and by Open.
 - `AdeIdleAgentsTest`: the delay, the delay counted from when the last view went, busy/pending/shown/stopped never
   released, LRU over the cap, the in-process agent not counted, the cap passed rather than releasing a busy chat.
-- `AdeSessionListFxTest`: grouping by project and by lifecycle (Ready to merge included), pinned first, the filter,
-  the archived view, glyphs, the second line, the sort button and the setting's values; M6 checks: a chat asking for
-  trust under Needs you (S9), "unread" in a row's accessible text (P6), type-to-filter typed through the list with
-  each key once (S14). `AdePautaChromeFxTest.theSidebarHeaderFitsItsDefaultWidth`: the header in a real ADE window,
-  nothing cut short, the sort toggle an icon with a name (S4). `AdeSessionsFxTest`: the untrusted-folder test checks
+- `AdeSessionListTest`: the tree's order and counts (projects in use, All projects, Other folders, No project), Needs
+  you while a project is folded, pinned first, the filter on project names, the archived view, a removed project's
+  chats, the Up/Down stops, and the 50-project / 500-chat timing guard (`PERF-BUDGET ade_sidebar.tree_50x500_us`).
+  `AdeProjectsTest`: the mapping (exact root, subfolder, symlinks, missing folder, worktree, nested roots, remote).
+  `AdeSidebarProjectsFxTest`: folds from the keyboard, a folded heading as a stop, Tab to the first chat, a heading's
+  accessible text, its + and its menu's command rows. `AdeProjectsFxTest`: a project with no chats and its +, New
+  session's Project combo and its default, a rename seen at once, Add as Project, a removed project, Open ADE on a
+  project. `ProjectManagerListenerTest`: add, remove, rename and unsubscribe heard once.
+- `AdeSessionListFxTest`: Other folders with no IDE project, pinned first, the filter, the archived view, glyphs
+  (Ready to merge's too), the second line; M6 checks: a chat asking for trust under Needs you (S9), "unread" in a
+  row's accessible text (P6), type-to-filter typed through the list with each key once (S14).
+  `AdePautaChromeFxTest.theSidebarHeaderFitsItsDefaultWidth`: the header in a real ADE window, nothing cut short (S4);
+  its name sweep covers a project's and a folder's heading and their buttons. `AdeSessionsFxTest`: the untrusted-folder test checks
   the chat shows as waiting on you while the trust question is open (S9).
 - `AdeReadyToMergeFxTest`: a done worktree chat with unmerged commits is ready; git asked once per state, again on a
   record change or a refresh after 30 s; a git failure is not ready. `AdeWorktreesTest`: `unmerged` on a real

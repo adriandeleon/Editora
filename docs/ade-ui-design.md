@@ -29,7 +29,8 @@ The dark versions are on the canvas's Dark page, at the same places.
 
 ## Layout
 
-The window has three columns: the sessions sidebar (260 px), the transcript (fluid, 640 px minimum), and one
+The window has three columns: the sessions sidebar (260 px; the IDE's projects as headings, each with its sessions,
+under a Needs you group, see [ade-projects.md](ade-projects.md)), the transcript (fluid, 640 px minimum), and one
 side pane (420–560 px) next to a stripe of 8 pane buttons. The header bar carries the menu (WIN-03), the
 session's title, the waiting count, and Show IDE window. The status bar's left side is the echo area (WIN-16).
 
@@ -41,6 +42,7 @@ session's title, the waiting count, and Show IDE window. The status bar's left s
 | Waiting on you | `!` in a circle | amber | Amber means "not durable yet" (ICON-18). Nothing is applied until you answer. |
 | Done | ✓ | muted grey | Green means only "verified" (ICON-18). A finished turn is not proof of anything. |
 | Failed | ⊗ | danger (red) | An error. |
+| Ready to merge | ↑ | violet | Done, with commits its base lacks; not green, which means verified. |
 
 **This changes the plan:** the plan doc says blue for done and green for ready. Blue is diff-modified in
 the kit, and ICON-18 forbids green as decoration. Each state also has its own shape, so colour is never the
@@ -235,8 +237,9 @@ for every Editora change still hold too.
    ([ade-transcript.md](ade-transcript.md), The task list and the wrap-up card).
 2. **Group the sidebar by project or by state?** **Settled 2026-12-09 by adl: by project.** Waiting sessions come
    first in their group and show in the header count, and Ctrl+Alt+W jumps to them. The status grouping the
-   comparison suggested ("Needs you" on top, then Working, Ready to merge, and Done) stays one click away: the
-   sidebar's sort button switches to it (PR #2206), and by project is the default.
+   comparison suggested ("Needs you" on top, then Working, Ready to merge, and Done) was one click away (PR #2206)
+   until the IDE's projects became the sidebar's tree ([ade-projects.md](ade-projects.md), 2026-12-10): it went, a
+   Needs you group stays over the projects, and Ready to merge is the row's glyph.
 3. **Permission scope.** The card offers the agent's options (once, this session, deny). The comparison
    suggests also offering Always and a command-prefix rule. That needs agent support beyond ACP's option kinds.
 4. **⌘⌥W on macOS** is "Close all windows" in many Mac apps. Editora binds nothing there today. If that matters,

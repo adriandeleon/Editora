@@ -99,8 +99,8 @@ design is in [ade-ui-design.md](ade-ui-design.md).
 
 Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08:
 
-- **Sidebar.** Grouped by project; sorted by status, it groups sessions as Needs you, Working, Ready to merge and
-  Done (decision 8). One key jumps to the next session waiting on you; after you answer one, focus moves to the next.
+- **Sidebar.** The IDE's projects, each with its sessions, under a Needs you group; Ready to merge is a row's glyph
+  (decision 8, as [ade-projects.md](ade-projects.md) changed it). One key jumps to the next session waiting on you; after you answer one, focus moves to the next.
 - **Session header.** Project, base branch → worktree branch, +N −M, a Review button and the PR state. Clicking the
   branch opens the worktree in the IDE. On a worktree session it holds the ways back: Merge into base, Cherry-pick,
   Push, Open PR.
@@ -158,6 +158,7 @@ Each milestone lands as one or more PRs against `feat/ade`.
 | M4 Side panes | Diff, Plan, Tasks, Terminal, Files, Problems, Run/Test; links open the IDE. Pane host, stripe, `tool.ade*` commands, Plan, Tasks, Diff and the folder panes: [ade-side-panes.md](ade-side-panes.md) | A fix-a-bug loop done from the ADE, reviewed in the IDE | Merged: Plan + Tasks (#2177); Diff pane (Keep/Undo per hunk, K/U/Alt+↓↑/Enter) with M5's worktrees (#2189); Terminal, Files, Run / Test and Problems (#2190) |
 | M5 Parallel + attention | Worktree per session, status, badges, notifications, split view, wrap-up, idle release, LSP caps ([ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md)). Worktree per session and per-chat change sets: [ade-worktrees.md](ade-worktrees.md) | Five sessions on two projects; memory measured | Worktree per session (New session switch with name and base, remembered per project; failure paths; removal asks first) and per-chat change sets in one PR with the Diff pane; memory measured; LSP caps (heavy-server slots, cold-index queue) merged (#2191); attention, badges and notifications merged (#2206); split view (`Ctrl+Alt+\`) and idle release (10-minute delay, cap of 6 live external agents) merged (#2207) ([ade-sessions.md](ade-sessions.md)) |
 | M6 Ship | PR pane, user guide, [`docs/subsystems/ade.md`](subsystems/ade.md), ADR superseding "no second shell" ([0022](decisions/0022-ade-window-profile.md)), translations, website | Pauta audit clean; Linux/macOS/Windows smoke green | Merged: ADR and subsystem doc (#2187); PR pane with Open PR, the PR and checks banner and archive on merge (#2200, [ade-side-panes.md](ade-side-panes.md#the-pr-pane)); user guide (#2198). Pauta audit and Linux and Windows smoke run 2026-12-09; their fixes in #2204, #2205, #2206, #2207, #2219, #2232, #2243 and, after the `AdeSessions` split (#2244), the post-split PR. Left: macOS smoke, translations (native review) and website |
+| Projects in the sidebar | The IDE's projects as the sidebar's tree, sessions under each, Needs you on top, All projects, Other folders with Add as Project; New session's Project combo; "N in ADE" and Open ADE on the window's project; By status dropped ([ade-projects.md](ade-projects.md)) | A project with no chats shows and starts a session; a rename seen at once; 50 projects / 500 chats within a frame | PR against `feat/ade` (2026-12-10) |
 
 Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08 (item numbers are its ranks):
 
@@ -214,6 +215,8 @@ level, gated on `apiVersion`).
 8. Sidebar lifecycle groups (2026-12-08, from the UX comparison): keep the status enum and derive "Ready to merge"
    from `DONE` plus unmerged commits. Sorted by status, the sidebar groups sessions as Needs you, Working, Ready to
    merge and Done; otherwise by project. Project is the default (adl, 2026-12-09); status is one click away.
+   **Updated 2026-12-10** ([ade-projects.md](ade-projects.md), its decision 3): the status grouping went. The sidebar
+   is the IDE's projects with a Needs you group on top, and Ready to merge shows as the row's glyph.
 
 The [UX comparison](ade-ux-comparison-2026-12.md) reversed none of 1–7 and sharpened four:
 
