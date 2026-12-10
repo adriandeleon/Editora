@@ -343,6 +343,10 @@ public final class TerminalView extends Region {
         setAccessibleRoleDescription(tr("toolwindow.terminal"));
 
         addEventFilter(MouseEvent.MOUSE_PRESSED, this::onMousePressed);
+        // A press here is the terminal's, as a text field's is its own. Left to bubble, it reached the tab pane the
+        // view sits in (the Terminal tool window's tabs), whose behaviour requests focus for itself on every press
+        // and so took the keyboard straight back from the view.
+        addEventHandler(MouseEvent.MOUSE_PRESSED, MouseEvent::consume);
         addEventFilter(MouseEvent.MOUSE_DRAGGED, this::onMouseDragged);
         addEventFilter(MouseEvent.MOUSE_RELEASED, this::onMouseReleased);
         addEventFilter(MouseEvent.MOUSE_MOVED, this::onMouseMoved);
