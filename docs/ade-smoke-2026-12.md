@@ -54,6 +54,10 @@ the split's width changes, until the user drags a divider, after the skin's own 
 width listener, the side columns kept their narrow widths once the split had been laid out narrow; the test widened
 the window before that layout, so it passed most of the time). Test:
 `AdeWindowFxTest.theSideColumnsKeepTheirWidthsWhenTheSplitIsFirstLaidOutNarrower`.
+`AdeWindowFxTest.theSideColumnsKeepTheirWidthsWhenTheWindowWasNarrowerThanTheirMinimums` covers a window narrower
+than the columns' minimums, where the skin sets every column from its minimum (before: sidebar 160, pane 280 once
+wide). A "pane 402" failure of the first test on 2026-12-09 ran on a branch cut before this fix (`7acb39b22`), where
+the transcript had no minimum width: laid out at 700 the pane was 402, and it stayed 402 at 1280.
 
 | Before | After |
 | --- | --- |
