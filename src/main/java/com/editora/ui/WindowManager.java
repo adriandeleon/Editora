@@ -2034,7 +2034,8 @@ public class WindowManager {
      */
     Runnable lastWindowClosed = Platform::exit;
 
-    private AdeWindows adeWindows() {
+    /** The ADE window holder, made on first use; package-private for tests. */
+    AdeWindows adeWindows() {
         AdeWindows a = adeWindows;
         if (a == null) {
             a = new AdeWindows(this, shared, keymap);
@@ -2218,7 +2219,7 @@ public class WindowManager {
         for (Holder holder : windows) {
             AgentCoordinator coordinator = holder.controller().agentCoordinator;
             AgentSession session = coordinator.session();
-            if (acpSessionId.equals(session.sessionId()) && session.isLive()) {
+            if (session.runsOrStarts(acpSessionId)) { // starting counts: a second agent must not start (A2)
                 return coordinator;
             }
         }
@@ -2237,7 +2238,7 @@ public class WindowManager {
                 continue;
             }
             AgentSession session = holder.controller().agentCoordinator.session();
-            if (acpSessionId.equals(session.sessionId()) && session.isLive()) {
+            if (session.runsOrStarts(acpSessionId)) {
                 focus(holder.stage);
                 return true;
             }
@@ -2281,6 +2282,10 @@ public class WindowManager {
         if (target != null) {
             target.controller().registry.run("app.quit");
             return;
+        }
+        AdeWindows a = adeWindows;
+        if (a != null && !a.mayQuit()) {
+            return; // the ADE's turns or terminals were kept running (round 2, K1)
         }
         saveAdeForQuit();
         Platform.exit();
@@ -2333,11 +2338,15 @@ public class WindowManager {
         return ideWindows == 0 && !adeOpen && !idePending;
     }
 
-    /** Every window's terminals that are running something, for the quit question. */
+    /** Every window's terminals that are running something, the ADE's side panes' too, for the quit question. */
     List<String> busyTerminals() {
         List<String> busy = new ArrayList<>();
         for (Holder h : windows) {
             busy.addAll(h.controller().terminalCoordinator.busyTerminals());
+        }
+        AdeWindows a = adeWindows;
+        if (a != null) {
+            busy.addAll(a.busyTerminals()); // the ADE's side-pane terminals end with the quit too (round 2, K1)
         }
         return busy;
     }
@@ -2353,6 +2362,10 @@ public class WindowManager {
         if (target != null) {
             target.controller().registry.run(commandId);
         } else if ("app.quit".equals(commandId)) {
+            AdeWindows a = adeWindows;
+            if (a != null && !a.mayQuit()) {
+                return;
+            }
             saveAdeForQuit();
             Platform.exit();
         }

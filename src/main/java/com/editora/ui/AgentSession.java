@@ -154,6 +154,9 @@ final class AgentSession implements AcpClient.Host {
     /** The slash commands the agent offers. FX thread. */
     private List<AcpJson.AvailableCommand> agentCommands = List.of();
 
+    /** The agent session a resume under way reopens; null when none is. FX thread. */
+    private @Nullable String resuming;
+
     /** Whether a reopened chat's transcript is being replayed: its prompts are shown then. FX thread. */
     private boolean replaying;
 
@@ -219,6 +222,15 @@ final class AgentSession implements AcpClient.Host {
     boolean isLive() {
         AcpClient c = client;
         return c != null && c.isAlive() && sessionId != null;
+    }
+
+    /**
+     * Whether this session runs agent session {@code acpSessionId} live, or is starting it: a resume of it is under
+     * way, spawning, initializing or loading, when {@link #isLive} is still false. Another window must not resume it
+     * meanwhile: two agents on one session (ADE review 2026-12 round 2, A2). FX thread.
+     */
+    boolean runsOrStarts(String acpSessionId) {
+        return acpSessionId.equals(resuming) || acpSessionId.equals(sessionId) && isLive();
     }
 
     /** The folder the live session runs in, or null without one. */
@@ -523,26 +535,51 @@ final class AgentSession implements AcpClient.Host {
      * the failure or null; it does not run for a resume given up for a later choice. FX thread.
      */
     void resume(AgentSessionHistory.Entry entry, Consumer<@Nullable Throwable> done) {
+        resume(entry, false, done);
+    }
+
+    /**
+     * As {@link #resume(AgentSessionHistory.Entry, Consumer)}; with {@code keepShown}, what the transcript shows stays
+     * unless the agent replays the chat ({@code session/load}): an ADE chat whose agent was released while idle keeps
+     * its turns on screen, even with an agent that only reopens a session (docs/ade-sessions.md, "Idle release").
+     */
+    void resume(AgentSessionHistory.Entry entry, boolean keepShown, Consumer<@Nullable Throwable> done) {
         // A chat with no folder is stored with a blank one (a private folder is not kept). Path.of("") would be the
         // app's own working directory, often the home folder, with no trust asked: it resumes in a new private
         // folder instead (ADE review 2026-12, R1).
         Path cwd = entry.cwd().isBlank() ? null : Path.of(entry.cwd());
         dispose();
-        transcript.clear();
-        transcript.add(new TranscriptEvent.Title(entry.label()));
+        resuming = entry.sessionId();
+        if (!keepShown) {
+            transcript.clear();
+            transcript.add(new TranscriptEvent.Title(entry.label()));
+        }
         busy(true);
         replaying = true;
         List<AcpJson.McpServer> tools = ops.editoraTools();
         // A session that ran in a private folder resumes in a new one: that folder went with it. The catalog keeps
         // such a chat with no folder (""), which is not the current directory.
         boolean privateFolder = cwd == null || isPrivateFolder(cwd);
-        openSession(
-                        privateFolder ? null : cwd,
-                        (fresh, folder) -> fresh.resumeSession(entry.sessionId(), folder, tools))
+        openSession(privateFolder ? null : cwd, (fresh, folder) -> {
+                    if (keepShown && fresh.loadsSessions()) {
+                        // The replay that follows is the chat: it replaces what was kept, in inbox order. Its prompts
+                        // take the turn numbers they had, which this session's rewind book knows them by.
+                        post((Runnable) () -> {
+                            transcript.clear();
+                            transcript.restartTurns();
+                            transcript.add(new TranscriptEvent.Title(entry.label()));
+                        });
+                    }
+                    return fresh.resumeSession(entry.sessionId(), folder, tools);
+                })
                 .whenComplete((sid, error) -> post((Runnable) () -> {
                     replaying = false; // after the replayed updates, which the inbox applies first
+                    boolean abandoned = error != null && rootCause(error) instanceof AgentCoordinator.Abandoned;
+                    if (!abandoned) {
+                        resuming = null; // live now, or failed (an abandoned one's dispose already cleared it)
+                    }
                     busy(false);
-                    if (error != null && rootCause(error) instanceof AgentCoordinator.Abandoned) {
+                    if (abandoned) {
                         return; // a later choice replaced it: the session that is current now stays
                     }
                     if (error != null) {
@@ -1314,6 +1351,7 @@ final class AgentSession implements AcpClient.Host {
      */
     void dispose() {
         agentCommands = List.of();
+        resuming = null;
         place.activity(this, null, false);
         generation.incrementAndGet();
         // What the old agent wrote and no drain has applied yet goes with it: a drain already scheduled would add the

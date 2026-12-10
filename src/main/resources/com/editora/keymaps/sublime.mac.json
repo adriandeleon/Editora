@@ -112,6 +112,7 @@
   "M-Cmd-u": "ade.toggleUnread",
   "M-Cmd-S-p": "ade.togglePin",
   "M-Cmd-S-a": "ade.archiveSession",
+  "M-Cmd-\\": "ade.toggleSplit",
   "Cmd-1": "ade.goToSession1",
   "Cmd-2": "ade.goToSession2",
   "Cmd-3": "ade.goToSession3",

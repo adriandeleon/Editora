@@ -59,6 +59,7 @@ class AdeSidePanesFxTest {
 
     @AfterEach
     void tearDown() throws Exception {
+        Confirm.answerWith(null);
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
                 AdeController ade = fx.windowManager.ade();
@@ -348,6 +349,68 @@ class AdeSidePanesFxTest {
                     })),
                     tool + " opens in the IDE window on the folder");
         }
+    }
+
+    /**
+     * ADE review 2026-12 round 2, K1: a program running in the Terminal pane was ended with no question when the
+     * window closed or quit, or when its chat (the only one in that folder) was archived or deleted.
+     */
+    @Test
+    void aBusyPaneTerminalIsAskedAboutBeforeTheWindowOrItsChatEndsIt() throws Exception {
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "look");
+        Await.until(() -> onFx(() -> !sessions.chat(id).transcript().busy()), "the first turn ended");
+        FxTestSupport.runOnFx(() -> ade().registry().run("tool.adeTerminal"));
+        AdeTerminalPane terminal = FxTestSupport.callOnFx(
+                () -> (AdeTerminalPane) sessions.sidePanes().pane("terminal"));
+        Await.until(
+                () -> onFx(() -> terminal.shownTerminal() != null
+                        && terminal.shownTerminal().activeView() != null),
+                "a shell starts in the chat's folder");
+        Path folder = project.toAbsolutePath().normalize();
+        com.editora.terminal.FakeConnector program = new com.editora.terminal.FakeConnector();
+        // A shell just started can still run its rc files' children: busy for a moment, as in the IDE.
+        Await.until(() -> onFx(() -> sessions.busyTerminals().isEmpty()), "an idle shell asks nothing");
+        FxTestSupport.callOnFx(() -> {
+            return terminal.terminals().get(folder).runProgram("Build", null, (c, r) -> program, code -> {});
+        });
+        List<Confirm.Question> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        Confirm.answerWith(q -> {
+            asked.add(q);
+            return !q.title().equals(tr("terminal.close.title"));
+        });
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(List.of("Build (Build)"), sessions.busyTerminals());
+            assertTrue(fx.windowManager.busyTerminals().contains("Build (Build)"), "the IDE's quit question lists it");
+            assertFalse(sessions.mayClose(), "closing the window asks first");
+            assertFalse(fx.windowManager.adeWindows().mayQuit(), "so does a quit with only the ADE open");
+            sessions.list().select(id);
+            ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+            assertFalse(sessions.catalog().find(id).orElseThrow().archived(), "archive asks first");
+            sessions.delete(sessions.catalog().find(id).orElseThrow());
+            assertTrue(sessions.catalog().find(id).isPresent(), "so does delete");
+            assertFalse(program.wasClosed(), "the program still runs");
+        });
+        assertTrue(
+                asked.stream().anyMatch(q -> String.valueOf(q.message()).contains("Build (Build)")),
+                "the question names what runs: " + asked);
+        // Merge rehearsal 2026-12-09 (#2200 × #2207): archiving a chat because its pull request merged ended the
+        // terminal without the question.
+        int before = asked.size();
+        FxTestSupport.runOnFx(() -> {
+            sessions.archiveOnMerge(sessions.catalog().find(id).orElseThrow());
+            assertNotNull(sessions.chat(id), "archive on merge asks first, and No keeps the chat");
+            assertFalse(program.wasClosed(), "the program still runs");
+        });
+        assertEquals(before + 1, asked.size(), "archive on merge asked: " + asked);
+
+        Confirm.answerWith(q -> true);
+        FxTestSupport.runOnFx(() -> {
+            sessions.list().select(id);
+            ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+        });
+        Await.until(() -> sessions.catalog().find(id).orElseThrow().archived(), "archived once agreed");
+        Await.until(program::wasClosed, "the program ends with its folder's last chat");
     }
 
     /** Starts a chat in the project through the New session command; returns its record id. */

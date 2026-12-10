@@ -129,10 +129,33 @@ public final class AdeController {
         }
 
         /**
-         * Where in the centre column the region cycle enters (the transcript, past the session header over it); null
-         * for the column's first control.
+         * The middle column's regions in the region cycle, in order (ACC-06): the transcript column and the task list
+         * pinned over it, or, with the split view open, each side followed by its own task list. Hidden or null ones are
+         * skipped.
          */
-        default @Nullable Region centerEntry() {
+        default List<@Nullable Region> centerRegions() {
+            List<@Nullable Region> out = new ArrayList<>();
+            out.add(center());
+            out.add(taskCard());
+            return out;
+        }
+
+        /** The part of the middle column the keyboard goes back to: with the split view open, the focused side. */
+        default Region focusedCenter() {
+            return center();
+        }
+
+        /** Puts what the content keeps in {@code ade-state.json} (the split view) into {@code state}. */
+        default void saveState(AdeWindowState state) {}
+
+        /** Shows what {@code state} kept of the content (the split view), as the window is built. */
+        default void restoreState(AdeWindowState state) {}
+
+        /**
+         * Where in region {@code target} of {@link #centerRegions} the region cycle enters: a side's transcript, past
+         * the session header over it; null for the region's first control.
+         */
+        default @Nullable Region centerEntry(Region target) {
             return null;
         }
 
@@ -273,6 +296,9 @@ public final class AdeController {
     private @Nullable SplitPane columns;
     private @Nullable Region sidebar;
     private @Nullable Region sidePane;
+    /** The middle column: the content's centre. */
+    private @Nullable Region center;
+
     private @Nullable Panes panes;
     /**
      * Whether the user has dragged a divider. Until then the side columns are set from the saved widths whenever the
@@ -375,6 +401,7 @@ public final class AdeController {
         this.content = filled;
         registerCommands();
         filled.register(registry, echoArea());
+        filled.restoreState(read);
         MenuChords.setChords(keymap::displayChords); // an ADE-only launch has no IDE window to set it
 
         Region sessions = filled.sidebar();
@@ -408,7 +435,12 @@ public final class AdeController {
                 dividerMoved = true;
             }
         });
+        // The middle column asking for more room (the split view opened) takes it from the side columns.
+        transcript
+                .minWidthProperty()
+                .addListener((o, was, now) -> centerMinChanged(was.doubleValue(), now.doubleValue()));
         this.columns = split;
+        this.center = transcript;
         this.sidebar = sessions;
         this.sidePane = pane;
         this.panes = sides;
@@ -486,6 +518,7 @@ public final class AdeController {
         });
         stage.show();
         built = true;
+        hidePaneWithoutRoom(); // a split view restored before the window had a width
         applyDividers();
         host.shown(this);
     }
@@ -496,16 +529,77 @@ public final class AdeController {
         if (split == null || split.getWidth() <= 0) {
             return;
         }
-        double size = split.getWidth()
+        Region middle = center;
+        double centerMin = middle == null ? 0 : Math.max(0, middle.minWidth(-1));
+        split.setDividerPositions(dividers(contentWidth(split), dividerWidth(split), state, centerMin));
+    }
+
+    /** {@code split}'s width inside its insets. */
+    private static double contentWidth(SplitPane split) {
+        return split.getWidth()
                 - split.getInsets().getLeft()
                 - split.getInsets().getRight();
+    }
+
+    /** The width of {@code split}'s dividers; 0 when it has none. */
+    private static double dividerWidth(SplitPane split) {
         Node divider = split.lookup(".split-pane-divider");
-        double dividerWidth = 0;
         if (divider instanceof Region r) {
             r.applyCss(); // a divider the skin has just made (the sidebar shown again) has no padding yet
-            dividerWidth = r.prefWidth(-1);
+            return r.prefWidth(-1);
         }
-        split.setDividerPositions(dividers(size, dividerWidth, state));
+        return 0;
+    }
+
+    /**
+     * Hides the side pane, saying so, when the middle column's minimum width does not fit beside it even with the
+     * side columns at their minimum widths: the split view opened in a narrow window (M6 smoke S2). The pane's
+     * stripe button shows it again.
+     */
+    private void hidePaneWithoutRoom() {
+        SplitPane split = columns;
+        Region column = sidePane;
+        Region middle = center;
+        Panes sides = panes;
+        if (split == null
+                || column == null
+                || middle == null
+                || sides == null
+                || split.getWidth() <= 0
+                || !split.getItems().contains(column)) {
+            return;
+        }
+        double divider = dividerWidth(split);
+        double needed = Math.max(0, middle.minWidth(-1)) + UiZoom.px(AdeWindowState.MIN_PANE_WIDTH) + divider;
+        if (inColumns(sidebar)) {
+            needed += UiZoom.px(AdeWindowState.MIN_SIDEBAR_WIDTH) + divider;
+        }
+        if (needed <= contentWidth(split)) {
+            return;
+        }
+        boolean focused = contains(column, focusOwner());
+        split.getItems().remove(column);
+        state.paneVisible = false;
+        sides.show(null);
+        Content filled = content;
+        if (focused && filled != null) {
+            focusInto(filled.focusedCenter(), filled.taskCard());
+        }
+        say(tr("ade.split.paneHidden"));
+    }
+
+    /**
+     * The middle column's minimum width went from {@code was} to {@code now}: the side columns are set again, so it
+     * gets that room (M6 smoke S2). Growing, the widths shown now are kept first, so the columns go back to them when
+     * it shrinks again.
+     */
+    private void centerMinChanged(double was, double now) {
+        if (now > was) {
+            state.sidebarWidth = shownWidth(sidebar, state.sidebarWidth);
+            state.paneWidth = shownWidth(sidePane, state.paneWidth);
+            hidePaneWithoutRoom();
+        }
+        applyDividers();
     }
 
     /**
@@ -514,10 +608,31 @@ public final class AdeController {
      * centre goes (JavaFX's SplitPane), so the column before it ends half a divider earlier. Pure.
      */
     static double[] dividers(double size, double divider, AdeWindowState s) {
+        return dividers(size, divider, s, 0);
+    }
+
+    /**
+     * As {@link #dividers(double, double, AdeWindowState)}, leaving the middle column at least {@code centerMin}
+     * wide: the side pane narrows first, then the sidebar, neither below its minimum width (M6 smoke S2). Pure.
+     */
+    static double[] dividers(double size, double divider, AdeWindowState s, double centerMin) {
         double w = Math.max(1, size);
         double half = Math.max(0, divider) / 2;
-        double left = s.sidebarVisible ? Math.min(0.45, (UiZoom.px(s.sidebarWidth) + half) / w) : 0;
-        double right = Math.min(0.95, Math.max(left + 0.1, 1 - (UiZoom.px(s.paneWidth) + half) / w));
+        double sidebarWidth = s.sidebarVisible ? UiZoom.px(s.sidebarWidth) : 0;
+        double paneWidth = s.paneVisible ? UiZoom.px(s.paneWidth) : 0;
+        int dividers = (s.sidebarVisible ? 1 : 0) + (s.paneVisible ? 1 : 0);
+        double missing =
+                centerMin <= 0 ? 0 : centerMin + sidebarWidth + paneWidth + dividers * Math.max(0, divider) - w;
+        if (missing > 0 && s.paneVisible) {
+            double give = Math.max(0, Math.min(missing, paneWidth - UiZoom.px(AdeWindowState.MIN_PANE_WIDTH)));
+            paneWidth -= give;
+            missing -= give;
+        }
+        if (missing > 0 && s.sidebarVisible) {
+            sidebarWidth -= Math.max(0, Math.min(missing, sidebarWidth - UiZoom.px(AdeWindowState.MIN_SIDEBAR_WIDTH)));
+        }
+        double left = s.sidebarVisible ? Math.min(0.45, (sidebarWidth + half) / w) : 0;
+        double right = Math.min(0.95, Math.max(left + 0.1, 1 - (paneWidth + half) / w));
         if (s.sidebarVisible && s.paneVisible) {
             return new double[] {left, right};
         }
@@ -892,6 +1007,10 @@ public final class AdeController {
         }
         s.sidebarWidth = shownWidth(sidebar, state.sidebarWidth);
         s.paneWidth = shownWidth(sidePane, state.paneWidth);
+        Content filled = content;
+        if (filled != null) {
+            filled.saveState(s);
+        }
         return s.sanitize();
     }
 
@@ -1030,6 +1149,11 @@ public final class AdeController {
         return inColumns(sidebar);
     }
 
+    /** The side pane's width now, unzoomed; its kept width while it is hidden (tests). */
+    public double paneWidthNow() {
+        return shownWidth(sidePane, state.paneWidth);
+    }
+
     /** Whether {@code column} is one of the split's columns now (a hidden one is out of the split). */
     private boolean inColumns(@Nullable Region column) {
         SplitPane split = columns;
@@ -1060,7 +1184,7 @@ public final class AdeController {
             applyDividers();
             Content filled = content;
             if (focused && filled != null) {
-                focusInto(filled.center(), filled.taskCard());
+                focusInto(filled.focusedCenter(), filled.taskCard());
             }
             return;
         }
@@ -1081,17 +1205,27 @@ public final class AdeController {
 
     /**
      * Moves the focus to the next ({@code step} 1) or previous (-1) region of the window — the sessions sidebar, the
-     * transcript column, the task list pinned over the transcript, the side pane — skipping hidden ones and wrapping
-     * (ACC-06).
+     * transcript column and the task list pinned over it (with the split view open, each side and its task list), the
+     * side pane — skipping hidden ones and wrapping (ACC-06).
      */
     void cycleRegion(int step) {
         List<Region> regions = new ArrayList<>();
-        Region box = content == null ? null : content.taskCard();
-        for (Region r : new Region[] {sidebar, content == null ? null : content.center(), box, sidePane}) {
-            if (r != null
-                    && r.isVisible()
-                    && (r != box || r.isManaged())
-                    && (r != sidebar && r != sidePane || inColumns(r))) {
+        List<@Nullable Region> middle = content == null ? List.of() : content.centerRegions();
+        // A side's task list is inside it: moving to the side itself skips the list, its own region.
+        java.util.Map<Region, Region> cardOf = new java.util.HashMap<>();
+        for (int i = 0; i + 1 < middle.size(); i += 2) {
+            Region side = middle.get(i);
+            Region card = middle.get(i + 1);
+            if (side != null && card != null) {
+                cardOf.put(side, card);
+            }
+        }
+        List<@Nullable Region> candidates = new ArrayList<>();
+        candidates.add(sidebar);
+        candidates.addAll(middle);
+        candidates.add(sidePane);
+        for (@Nullable Region r : candidates) {
+            if (r != null && r.isVisible() && r.isManaged() && (r != sidebar && r != sidePane || inColumns(r))) {
                 regions.add(r);
             }
         }
@@ -1107,13 +1241,13 @@ public final class AdeController {
         }
         int next = at < 0 ? 0 : Math.floorMod(at + step, regions.size());
         Region target = regions.get(next);
-        Region entry = content == null || target != content.center() ? null : content.centerEntry();
+        Region entry = content == null ? null : content.centerEntry(target);
         if (target == sidePane && panes != null) {
             panes.focus();
         } else if (entry != null && entry.isVisible()) {
-            focusInto(entry, box);
+            focusInto(entry, cardOf.get(target));
         } else {
-            focusInto(target, target == box ? null : box);
+            focusInto(target, cardOf.get(target));
         }
     }
 

@@ -333,7 +333,8 @@ A terminal in the shown chat's folder. It is the IDE's own Terminal tool window 
 - **One per folder, kept while a chat lives there.** The pane keeps a `TerminalPanel` per folder. Switching to another
   chat shows that folder's terminal; switching back finds the first shell as it was. When a chat is archived or
   deleted, `AdeSessions` calls `AdePanes.chatsChanged()`, and the pane ends the shells of every folder no live chat
-  works in (`retain`). Closing the window ends them all.
+  works in (`retain`). Closing the window ends them all. Before any of these ends a program still running, the window
+  asks, as the IDE does (`AdePanes.busyTerminals`; see [ade-sessions.md](ade-sessions.md), Closing and archiving).
 - **Shells.** `TerminalCoordinator.shellIn` is the IDE's shell start with the window's parts handed in. A folder on
   another machine (SSH, a container, WSL) gets its shell there, as in the IDE. A local folder gets the login shell,
   with the shell-integration scripts when Settings has them on. The font, cursor, scrollback, theme and the other
@@ -495,7 +496,7 @@ The rule: **a pane that is not visible does no work per event.**
 | `AdePrFxTest` | The pane with no pull request (branch, pushed or not, Open PR) and with one (title, state, checks, comments; Enter opens the comment's line; Open in IDE); a hidden pane does not listen; the poll runs only while the chat is shown and the window focused, and a due poll waits for the focus; no forge asked for a chat with nothing to ask; a merge said once; an agent-opened pull request adopted; the banner and its Fix checks; Open PR asks first, pushes, creates and writes the record; Cancel does nothing; each failure path (no remote, no forge, forge off, no client, no sign-in, nothing to offer, no branch, push failed, create failed, already has one); the app's host on a real repository with no client run; the rendered rows (each check's shape, resolved and outdated comments), the selection kept over a redraw, Copy on a check, and the note for each obstacle (no folder, no remote, a git error, a failed lookup); the real Open PR dialog (the draft, the push line, no title means no button) |
 | `AdePrServicesFxTest` | The app's host against a `gh` stand-in script: ready, signed out, no client; the branch's pull request with its checks and threads; another number read by number; no pull request; a failed lookup; the failing run's log; create |
 | `AdePrSessionsFxTest` | In the real window: the banner over the transcript; Fix checks drafts the prompt with the log in the composer and sends nothing; Open PR from the command writes the number and forge on the catalog record; a merged pull request archives its chat and leaves its worktree, never asking to remove it; a chat brought back is not archived again; a merge seen during a turn archives the chat when the turn ends |
-| `AdeSidePanesFxTest` | In the real window: the Files pane follows the chat's folder, the region cycle reaches it, and Enter opens the file in the IDE window on the folder; the app's pane host starts a real shell in the chat's folder and opens each Open in IDE target (Terminal, Test Results, Problems, Project) in the IDE window on it |
+| `AdeSidePanesFxTest` | In the real window: the Files pane follows the chat's folder, the region cycle reaches it, and Enter opens the file in the IDE window on the folder; the app's pane host starts a real shell in the chat's folder and opens each Open in IDE target (Terminal, Test Results, Problems, Project) in the IDE window on it; a program running in the Terminal pane is asked about before the window closes, Quit, or its chat's archive or delete ends it |
 
 Line coverage of the new ui classes from these tests: `AdePanes` 98 %, `AdePlanPane` 98 %, `AdeTasksPane` 98 %, above
 the 89 % that the `ui` floor needs ([ade-sessions.md](ade-sessions.md)).
@@ -608,7 +609,6 @@ way is not archived again for the rest of the window's life.
   only while the chat is shown. An Undo of the archive-on-merge is kept for the window's life only, not in the record.
 - The Terminal pane's settings are read when its terminal is made: a change in Settings reaches the next terminal, not
   a running one.
-- Closing the ADE window does not ask about programs still running in a pane's terminal, as the IDE does for its own.
 - With an IDE window open on the folder, Run / Test and Problems show only the windowless runs and diagnostics, and say
   where the rest is. Showing the window's own results here is a follow-up.
 - Run / Test shows the windowless test runs only. Runs of a program (Run configurations) have no windowless tracker

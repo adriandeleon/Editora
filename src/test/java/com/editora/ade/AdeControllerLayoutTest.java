@@ -44,6 +44,21 @@ class AdeControllerLayoutTest {
     }
 
     @Test
+    void aMiddleColumnThatNeedsRoomNarrowsThePaneThenTheSidebar() {
+        AdeWindowState s = new AdeWindowState(); // sidebar 260, pane 480
+        // 1280 wide, the split view's 728: the pane gives 200 of its 480, down to 280 (M6 smoke S2).
+        double[] at = AdeController.dividers(1280, 4, s, 728);
+        assertEquals(260, at[0] * 1280 - 2, 1e-6, "the sidebar keeps its width");
+        assertEquals(284, 1280 - (at[1] * 1280 + 2), 1e-6, "the pane gives what the middle needs");
+        // 1000 wide: the pane is at its minimum, and the sidebar gives the rest, down to its own.
+        at = AdeController.dividers(1000, 4, s, 728);
+        assertEquals(AdeWindowState.MIN_PANE_WIDTH, 1000 - (at[1] * 1000 + 2), 1e-6);
+        assertEquals(AdeWindowState.MIN_SIDEBAR_WIDTH, at[0] * 1000 - 2, 1e-6);
+        // Room enough: nothing moves.
+        assertArrayEquals(AdeController.dividers(2000, 4, s), AdeController.dividers(2000, 4, s, 728), EPS);
+    }
+
+    @Test
     void aWindowLargerThanItsScreenIsShrunkAndMovedOnto() {
         Rectangle2D screen = new Rectangle2D(0, 0, 1600, 1000);
         // 1100 × 700 at 150 % UI zoom, saved at (50, 40): 1650 × 1050 would spill off the right and bottom.

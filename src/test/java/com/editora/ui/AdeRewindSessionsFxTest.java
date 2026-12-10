@@ -271,6 +271,51 @@ class AdeRewindSessionsFxTest {
     }
 
     @Test
+    void aChatRewoundOnTheSplitViewsOtherSideGetsItsPromptThereAndKeepsIt() throws Exception {
+        AdeSessions sessions = openAde();
+        Path a = project.resolve("a.txt");
+        Files.writeString(a, "a before\n", StandardCharsets.UTF_8);
+        String first = "#write " + a;
+        FxTestSupport.runOnFx(() -> {
+            sessions.askNewSession = folders ->
+                    Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, first));
+            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+        });
+        String chatA = FxTestSupport.callOnFx(sessions::shownId);
+        Await.until(() -> holds(a, "written by the agent\n"), "turn 1 wrote a");
+        awaitDone(sessions, chatA, 1);
+        FxTestSupport.runOnFx(() -> {
+            sessions.askNewSession = folders ->
+                    Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, ""));
+            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+        });
+        Await.until(() -> onFx(() -> !chatA.equals(sessions.shownId())), "chat B shown");
+        String chatB = FxTestSupport.callOnFx(sessions::shownId);
+        AdeComposer[] sideOfA = new AdeComposer[1];
+        FxTestSupport.runOnFx(() -> {
+            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // left: B; right: empty, focused
+            sessions.show(sessions.catalog().find(chatA).orElseThrow());
+            sideOfA[0] = sessions.composer();
+            sessions.focusSide(sessions.split().left()); // B's side focused, A on the other
+            assertEquals(chatB, sessions.shownId());
+        });
+        Confirm.answerWith(q -> true);
+        FxTestSupport.runOnFx(() -> sessions.rewind(sessions.chat(chatA), 1));
+        Await.until(
+                () -> onFx(() -> first.equals(sideOfA[0].text())),
+                "the prompt is back in the composer of A's side, not the focused one");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals("", sessions.composer().text(), "B's composer has none of it");
+            sessions.focusSide(sessions.split().right()); // A's side
+            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // closes B's side
+            sessions.show(sessions.catalog().find(chatB).orElseThrow());
+            assertEquals("", sessions.composer().text(), "A's rewound prompt does not go along to B");
+            sessions.show(sessions.catalog().find(chatA).orElseThrow());
+            assertEquals(first, sessions.composer().text(), "it stayed with A");
+        });
+    }
+
+    @Test
     void aWorkingChatRefusesToRewind() throws Exception {
         AdeSessions sessions = openAde();
         FxTestSupport.runOnFx(() -> {

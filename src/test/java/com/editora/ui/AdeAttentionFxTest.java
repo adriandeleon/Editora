@@ -279,4 +279,30 @@ class AdeAttentionFxTest {
         FxTestSupport.drainFx();
         assertEquals(2, posted.size(), posted.toString());
     }
+
+    /** A chat on the split view's other side is one you look at too: no "not viewing" notice for it. */
+    @Test
+    void aSessionOnTheSplitViewsOtherSideIsLookedAt() throws Exception {
+        AdeSessions sessions = openAde(s -> s.setAdeNotifyNeedsYou(Settings.ADE_NOTIFY_NOT_VIEWING));
+        String asking = startChat(sessions, "Asking #echo");
+        awaitStatus(sessions, asking, SessionRecord.Status.DONE);
+        String other = startChat(sessions, "Other #echo");
+        awaitStatus(sessions, other, SessionRecord.Status.DONE);
+        FxTestSupport.runOnFx(() -> {
+            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // other on the left, the right focused
+            assertTrue(sessions.list().select(asking));
+        });
+        FxTestSupport.drainFx();
+        posted.clear();
+        FxTestSupport.runOnFx(() -> {
+            sessions.composer().setText("Ask #planask");
+            sessions.composer().submit();
+            sessions.focusSide(sessions.split().left()); // the asking chat stays on screen, on the other side
+            assertEquals(asking, sessions.otherShownId());
+        });
+        awaitStatus(sessions, asking, SessionRecord.Status.NEEDS_YOU);
+        FxTestSupport.drainFx();
+        assertEquals(asking, FxTestSupport.callOnFx(sessions::otherShownId), "still on the other side");
+        assertTrue(posted.isEmpty(), "it is on screen, on the other side: " + posted);
+    }
 }

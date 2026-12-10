@@ -51,6 +51,51 @@ class SessionCatalogTest {
                 "0123456789abcdef0123456789abcdef01234567");
     }
 
+    /**
+     * ADE review 2026-12 round 2, L5: {@code list()} took the lock a write holds through its fsync, so the ADE's FX
+     * thread could wait on the disk. It gives the list as it now is, write or not.
+     */
+    @Test
+    void listNeverWaitsForAWriteUnderWay() throws Exception {
+        java.util.concurrent.CountDownLatch writing = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        DelegatingFileOperations slowDisk = new DelegatingFileOperations() {
+            private void slow() {
+                writing.countDown();
+                try {
+                    release.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+
+            @Override
+            public void write(Path path, byte[] content) throws IOException {
+                slow();
+                super.write(path, content);
+            }
+
+            @Override
+            public void writeNew(Path path, byte[] content) throws IOException {
+                slow();
+                super.writeNew(path, content);
+            }
+        };
+        SessionCatalog catalog = new SessionCatalog(config, slowDisk, e -> {});
+        Thread writer = new Thread(() -> catalog.add(full("a")), "slow-catalog-write");
+        writer.start();
+        try {
+            assertTrue(writing.await(10, java.util.concurrent.TimeUnit.SECONDS), "the write reached the disk");
+            List<SessionRecord> listed = java.util.concurrent.CompletableFuture.supplyAsync(catalog::list)
+                    .get(2, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(List.of("a"), listed.stream().map(SessionRecord::id).toList(), "the change shows at once");
+        } finally {
+            release.countDown();
+            writer.join(10_000);
+        }
+        assertEquals(1, new SessionCatalog(config).list().size(), "and it is on disk once the write ends");
+    }
+
     @Test
     void everyFieldSurvivesAReload() {
         SessionCatalog catalog = new SessionCatalog(config);

@@ -240,6 +240,16 @@ public final class TranscriptModel {
     }
 
     /**
+     * The chat is played again from its first prompt into this model, after a {@link #clear} (an ADE chat whose agent
+     * was released while idle, resumed by an agent that replays it): its prompts are numbered from 1 again, as they
+     * were, so Rewind to here still finds what each one changed (merge rehearsal 2026-12-09). Not for a clear that
+     * starts another chat: the count survives that, so turns never repeat within one session's rewind book.
+     */
+    public void restartTurns() {
+        turn = 0;
+    }
+
+    /**
      * The agent's last reply of the newest turn: the last reply entry after the newest prompt, or null when it has
      * none. Walks back from the end, so it reads only the newest turn's entries.
      */

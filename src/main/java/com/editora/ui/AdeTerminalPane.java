@@ -165,6 +165,27 @@ final class AdeTerminalPane extends AdeFolderPane {
         }
     }
 
+    /** How long a question waits for terminals on other machines to say whether they are busy. */
+    private static final java.time.Duration BUSY_REMOTE_WAIT = java.time.Duration.ofSeconds(2);
+
+    /**
+     * What the terminals of the folders outside {@code keep} (every folder for null) are running, "title (program)"
+     * each: what ending them would end. Empty when Settings does not ask before ending a busy terminal (ADE review
+     * 2026-12 round 2, K1).
+     */
+    java.util.List<String> busyTabs(@Nullable Set<Path> keep) {
+        if (terminals.isEmpty() || !host.terminalConfig().confirmClose()) {
+            return java.util.List.of();
+        }
+        java.util.List<String> busy = new java.util.ArrayList<>();
+        for (Map.Entry<Path, TerminalPanel> e : terminals.entrySet()) {
+            if (keep == null || !keep.contains(e.getKey())) {
+                busy.addAll(e.getValue().busyTabs(BUSY_REMOTE_WAIT));
+            }
+        }
+        return busy;
+    }
+
     /** The terminals kept, by folder (tests). */
     Map<Path, TerminalPanel> terminals() {
         return terminals;

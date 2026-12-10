@@ -98,6 +98,8 @@ open.
   **Window → Toggle Chats List** (`Ctrl+Shift+.`) hides or shows it.
 - **The transcript** in the middle shows the open chat, with the
   [session header](#the-session-header) over it and the composer under it.
+  With the [split view](#two-sessions-side-by-side) open, it shows two chats
+  side by side, each with its own header.
 - **The side pane** on the right shows one pane at a time, chosen from the
   stripe of buttons at the window's right edge.
 - **The header** carries the menus (File, Session, View, Window), the title,
@@ -177,7 +179,8 @@ itself; turn that off in **Settings → AI Agent → ADE sessions**. `Ctrl+1` to
 The ADE posts a desktop notification when a chat it runs waits on you,
 finishes its turn, or fails. In **Settings → AI Agent → ADE sessions** each of
 the three has its own choice: **Never**, **When I am not looking at it** (the
-default: the ADE window is not in front, or shows another chat) or **Always**.
+default: the ADE window is not in front, or shows another chat; a chat on
+either side of the split view counts as shown) or **Always**.
 A chat an IDE window runs notifies from that window, as the AI Agent panel
 always has.
 
@@ -194,6 +197,52 @@ earlier conversation comes back depends on the agent.
 
 **Agent: Next Chat** and **Agent: Previous Chat** (`Ctrl+Shift+]` and
 `Ctrl+Shift+[`) move through the list.
+
+### Idle sessions
+
+A chat's agent is a program running on your computer, and several of them use
+a lot of memory. So when nobody has used a chat for ten minutes — no turn
+running, no permission card waiting, and it is not on screen — Editora stops
+its agent. The chat keeps its transcript and its place in the sidebar, and its
+state does not change: an idle chat is not a failed one. The transcript says
+that the agent was stopped.
+
+Opening the chat (**Open**, or Enter in the list) or sending it a prompt
+resumes it. While it resumes, the agent's name under the composer says
+*resuming…* and so does the status bar; a prompt you sent is sent once the
+agent is back.
+
+Editora also keeps at most six agents running at once in an ADE window. When
+another one starts, the chat used longest ago that is idle and not on screen
+gives up its agent first. A chat that is working or waiting on you is never
+stopped, so more than six can run while they are busy. The Editora Agent runs
+inside Editora and does not count.
+
+### Two sessions side by side
+
+**Session: Toggle Split View** opens a second side in the middle column,
+beside the chat you have open. Each side has its own transcript, its own end
+box and its own composer, so you can watch one agent work while you answer the
+other.
+
+- One side is focused: a strip over it shows a filled dot, says
+  *(focused)* and has a heavier top edge. The other side's strip shows a hollow
+  dot.
+- Clicking in a side, or moving the keyboard into it, focuses it.
+- Selecting a chat in the sidebar shows it on the focused side, and the side
+  pane follows the focused side's chat.
+- A chat shows on one side only: choosing the chat the other side shows moves
+  the focus there instead.
+- `Alt+PgDn` and `Alt+PgUp` (`C-x o` and `C-x O` in Emacs) visit both sides.
+- **Session: Toggle Split View** again closes the side that is not focused.
+
+Each side keeps room for its transcript and its composer: opening the split
+narrows the side pane, and in a narrow window hides it (its stripe button
+shows it again). Closing the split gives the pane its width back.
+
+The ADE remembers the split, the chats on each side and where the divider is,
+and opens with them the next time. With the split closed, it opens with the
+chat you had open.
 
 ### Renaming, pinning, archiving, deleting
 
@@ -507,7 +556,10 @@ A terminal in the chat's folder: the IDE's own terminal, with its tabs, **+**
 for another shell, find, links and settings. Each folder keeps its terminal
 while a chat works there, so switching chats and back finds your shell as you
 left it; the shells end when no chat works in that folder any more, or when
-the window closes. A folder on another machine (SSH, WSL, a container) gets its
+the window closes. When a program still runs in one, Editora asks first,
+before closing the window, quitting, or archiving or deleting the last chat in
+that folder, as it does for the IDE's terminals (Settings → Terminal → **Ask
+before closing a terminal that is running a program**). A folder on another machine (SSH, WSL, a container) gets its
 shell there. `Alt+PgDn` or `Shift+Esc` leaves the terminal. **Open in IDE**
 shows the IDE window's own Terminal on that folder.
 
@@ -590,6 +642,7 @@ Sublime Text keymaps match CUA except where noted.
 | Mark read or unread | `ade.toggleUnread` | `Ctrl+Alt+U` | `⌥⌘U` | `C-M-u` |
 | Pin or unpin | `ade.togglePin` | `Ctrl+Alt+Shift+P` | `⌥⇧⌘P` | `C-M-S-p` |
 | Archive | `ade.archiveSession` | `Ctrl+Alt+Shift+A` | `⌥⇧⌘A` | `C-M-S-a` |
+| Open or close the split view | `ade.toggleSplit` | `Ctrl+Alt+\` | `⌥⌘\` | `C-M-\` |
 
 In the Sublime Text keymap on Linux and Windows, previous and next chat are
 `Ctrl+Alt+Shift+[` and `]`. The IntelliJ IDEA keymap's palette is

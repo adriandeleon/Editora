@@ -98,7 +98,7 @@ class AdeWindowStateTest {
     }
 
     @Test
-    void aVersionOneFileReadsWithTheStatusBarShownAndIsWrittenAsVersionTwo() throws Exception {
+    void aVersionOneFileReadsWithTheStatusBarShownAndIsWrittenAsTheCurrentVersion() throws Exception {
         Files.writeString(dir.resolve("ade-state.json"), """
                 {"schemaVersion": 1, "width": 1400, "height": 900}
                 """);
@@ -114,8 +114,59 @@ class AdeWindowStateTest {
             assertTrue(manager.shared().shutdown());
         }
         String written = Files.readString(dir.resolve("ade-state.json"));
-        assertTrue(written.contains("\"schemaVersion\" : 2"), written);
+        assertTrue(written.contains("\"schemaVersion\" : 3"), written);
         assertTrue(written.contains("\"statusBarVisible\" : false"), written);
+    }
+
+    @Test
+    void aVersionTwoFileReadsAsOneChatAndKeepsTheSplitOnceWritten() throws Exception {
+        Files.writeString(dir.resolve("ade-state.json"), """
+                {"schemaVersion": 2, "width": 1400, "height": 900, "statusBarVisible": false}
+                """);
+        ConfigManager manager = new ConfigManager(dir);
+        try {
+            manager.load();
+            AdeWindowState read = manager.shared().readAdeState();
+            assertFalse(read.split, "absent in a v2 file: one chat, as before the split view");
+            assertEquals(java.util.List.of("", ""), read.splitChats);
+            assertEquals(AdeWindowState.DEFAULT_SPLIT_DIVIDER, read.splitDivider);
+            assertFalse(read.statusBarVisible, "what v2 kept stays");
+            read.split = true;
+            read.splitChats = java.util.List.of("a", "b");
+            read.splitFocus = 1;
+            read.splitDivider = 0.4;
+            manager.shared().saveAdeState(read);
+        } finally {
+            assertTrue(manager.shared().shutdown());
+        }
+        ConfigManager again = new ConfigManager(dir);
+        try {
+            again.load();
+            AdeWindowState read = again.shared().readAdeState();
+            assertTrue(read.split);
+            assertEquals(java.util.List.of("a", "b"), read.splitChats);
+            assertEquals(1, read.splitFocus);
+            assertEquals(0.4, read.splitDivider, 1e-9);
+        } finally {
+            again.shared().shutdown();
+        }
+    }
+
+    @Test
+    void aHandEditedSplitIsClamped() {
+        AdeWindowState s = new AdeWindowState();
+        s.splitDivider = 2;
+        s.splitChats = java.util.List.of("same", "same", "extra");
+        s.splitFocus = 7;
+        s.sanitize();
+        assertEquals(AdeWindowState.MAX_SPLIT_DIVIDER, s.splitDivider);
+        assertEquals(java.util.List.of("same", ""), s.splitChats, "two sides, one chat on one side only");
+        assertEquals(0, s.splitFocus);
+        s.splitChats = java.util.List.of();
+        s.splitDivider = Double.NaN;
+        s.sanitize();
+        assertEquals(java.util.List.of("", ""), s.splitChats);
+        assertEquals(AdeWindowState.DEFAULT_SPLIT_DIVIDER, s.splitDivider);
     }
 
     @Test
