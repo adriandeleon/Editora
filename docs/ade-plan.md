@@ -246,5 +246,8 @@ The [UX comparison](ade-ux-comparison-2026-12.md) reversed none of 1–7 and sha
   New session from a project; decisions taken 2026-12-10.
 - [ade-smoke-2026-12.md](ade-smoke-2026-12.md) — the first Linux / Windows smoke test of the ADE (toward M6's
   "smoke green"): results per platform, the fixes, and the open findings.
+- [ade-full-review-2026-12-10.md](ade-full-review-2026-12-10.md) — full review at `98617fa82`: a feature matrix
+  against Claude Code Desktop, Codex, VS Code Copilot, JetBrains AI Assistant / Junie and Air, a UX walk with
+  screenshots, a code review, and a fix plan in PR-sized batches.
 
 The companion files arrive in their own PRs against `feat/ade`; a link resolves once that PR merges.
