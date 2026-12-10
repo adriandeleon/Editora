@@ -65,7 +65,7 @@ Leisten und Menüs der Karten Änderungen, Verlauf, Abhängigkeiten, Code-Metrik
 haben jeweils einen *Projektkarte:*-Befehl (`projectMap.toggleFollowDebugger`,
 `projectMap.showSymbolGraph`, `projectMap.cardPin`, …).
 
-- Führen Sie sie aus der Befehlspalette aus oder weisen Sie ihnen unter Einstellungen → Tastenkürzel
+- Führen Sie sie aus der Befehlspalette aus oder weisen Sie ihnen unter Einstellungen → Tastenbelegungen
   Tasten zu; eine Menüzeile zeigt ihre Taste.
 - Jeder wirkt auf das, worauf die Tastatur der Projektkarte gerade steht: die ausgewählte Zeile, die Karte, die
   Stelle in einer Karte.

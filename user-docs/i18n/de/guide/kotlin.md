@@ -24,7 +24,7 @@ teilen sich einen Server. In einem Ordner, dem Sie nicht vertraut haben, wartet 
 bis Sie ihm vertrauen, da der Import den Build ausführt (siehe
 [Server, die den Build eines Projekts laden](/docs/lsp#servers-that-load-a-projects-build)).
 Sobald der Import fertig ist (einige Sekunden bei einem kleinen
-Projekt, länger, wenn Gradle zum ersten Mal seine Plugins lädt), meldet er
+Projekt, länger, wenn Gradle zum ersten Mal seine Plug-ins lädt), meldet er
 Compilerfehler und -warnungen und bietet Vervollständigung, Hover, Gehe zur Definition,
 Referenzen, Umbenennen, die Gliederung, Formatierung und Code-Aktionen.
 

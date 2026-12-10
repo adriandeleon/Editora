@@ -28,7 +28,7 @@ Rechner, auf dem sie entstanden sind. Die Karte **Was synchronisiert wird** sagt
 ### Tastenkürzel
 
 **Tastenkürzel** synchronisiert die Tastenbelegungen, die Sie auf der
-[Seite Tastenkürzel](/docs/keymaps#rebinding-commands) geändert haben: jede Neubelegung, jedes Tastenkürzel,
+[Seite Tastenbelegungen](/docs/keymaps#rebinding-commands) geändert haben: jede Neubelegung, jedes Tastenkürzel,
 das Sie entfernt haben, und jedes Zurücksetzen. Es umfasst die Änderungen, die Sie in **jeder
 Tastenbelegung** vorgenommen haben: Editora führt für jede Tastenbelegung einen Satz für alle Systeme, sodass ein
 Tastenkürzel, das Sie auf einem Mac ändern, auch unter Linux und Windows geändert ist (Ctrl auf dem einen ist Cmd auf dem

@@ -114,7 +114,7 @@ verschachtelten Klassen liegen, ist genauso markiert.
 **Test an Cursorposition debuggen** (`test.debugAtCaret`) und das Kontextmenü der Testergebnisse
 starten die ausgewählte JUnit-Methode oder -Klasse über Maven oder Gradle mit angehaltener JVM
 und hängen dann automatisch den Java-Debugger von Editora an. Dafür ist derselbe
-Java-Debug-Adapter nötig wie für gewöhnliches Java-Debugging. Unter Maven wählt Editora vor dem Start einen
+Java-Debug-Adapter nötig wie für gewöhnliches Java-Debuggen. Unter Maven wählt Editora vor dem Start einen
 freien Loopback-Port, übergibt ihn in `-Dmaven.surefire.debug`
 und hängt sich an, sobald die geforkte JVM darauf lauscht, denn Surefire 3 gibt
 das JDWP-Banner „Listening for transport“ erst aus, nachdem der Test gelaufen ist. Während es
@@ -263,7 +263,7 @@ einem anderen Lauf beschäftigt ist.
 | Build-Werkzeug | Wie | Bericht |
 |---|---|---|
 | Maven | JaCoCo, voll ausgeschrieben um `test` herum (`-Dmaven.test.failure.ignore=true org.jacoco:jacoco-maven-plugin:0.8.16:prepare-agent test …:report`) | `target/site/jacoco/jacoco.xml` |
-| Gradle (7 oder neuer) | JaCoCo, angewendet durch ein Init-Skript, das Editora in seinen Konfigurationsordner schreibt, für jedes Projekt mit dem Java-Plugin | `build/reports/jacoco/test/jacocoTestReport.xml` |
+| Gradle (7 oder neuer) | JaCoCo, angewendet durch ein Init-Skript, das Editora in seinen Konfigurationsordner schreibt, für jedes Projekt mit dem Java-Plug-in | `build/reports/jacoco/test/jacocoTestReport.xml` |
 | Go | `go test ./... -coverprofile=coverage.out` | `coverage.out` |
 | npm | `npm run test -- --coverage`, was Jest versteht | `coverage/lcov.info` |
 

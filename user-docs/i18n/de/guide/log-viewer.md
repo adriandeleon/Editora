@@ -27,7 +27,7 @@ also die neuesten Zeilen. Jede andere `.gz`-Datei öffnet sich ebenfalls entpack
 Folgen ist für ein komprimiertes Log nicht verfügbar, da es nicht mehr wächst. Archive
 aus mehreren Dateien (`.tar.gz`, `.zip`) öffnen sich nicht auf diese Weise.
 
-Eine Klartextdatei, deren Name es nicht entscheidet, etwa `server.out`,
+Eine reine Textdatei, deren Name es nicht entscheidet, etwa `server.out`,
 `worker.err` oder eine Datei ohne Endung (wie die meisten in `/var/log`), wird
 am Inhalt geprüft: Sie öffnet sich als Log, wenn genug ihrer ersten Zeilen ein Level tragen oder
 mit einem Zeitstempel beginnen.
@@ -211,7 +211,7 @@ Eintrags, sodass eine Exception sichtbar bleibt, wenn Sie auf `WARN` und höher 
 
 Muster ignorieren Groß-/Kleinschreibung, außer wenn **Aa** eingeschaltet ist. Ist ein Muster kein gültiger regulärer
 Ausdruck, bekommt das Feld einen bernsteinfarbenen Rahmen, und sein Tooltip sagt, dass es als
-Klartext verglichen wird. Um mehrere Dinge anzuzeigen oder auszublenden, fassen Sie sie mit `|` in einem Muster
+reiner Text verglichen wird. Um mehrere Dinge anzuzeigen oder auszublenden, fassen Sie sie mit `|` in einem Muster
 zusammen: `timeout|refused`.
 
 Während ein Filter Einträge nach einem Muster anzeigt, werden seine Treffer in den

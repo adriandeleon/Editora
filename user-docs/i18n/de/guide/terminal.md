@@ -453,7 +453,7 @@ Textfarbe des Editors dahinter und davor. Ein Designwechsel färbt
 offene Terminals sofort neu.
 
 Um dem Terminal eigene Farben zu geben, wählen Sie ein Schema unter **Einstellungen →
-Terminal → Farbschema**. **Editor-Thema**, die Standardeinstellung, ist das Verhalten oben. Die
+Terminal → Farbschema**. **Editor-Design**, die Standardeinstellung, ist das Verhalten oben. Die
 anderen Optionen sind feste Terminal-Farbschemata, aufgelistet unter den Überschriften **Hell** und
 **Dunkel**:
 
@@ -509,7 +509,7 @@ läuft** aus.
 | Shell-Integration | An | Startet bash und zsh mit der [Shell-Integration](#shell-integration) von Editora. |
 | Vorausanzeige beim Tippen | An | Zeigt Getipptes, bevor eine langsame Shell es zurückgibt; siehe [Tippen über eine langsame Verbindung](#typing-over-a-slow-connection). |
 | „Terminal hier öffnen“ verwendet das Systemterminal | Aus | Aus: [Terminal hier öffnen](#open-terminal-here) öffnet einen Tab im Werkzeugfenster Terminal. An: Es startet die Terminalanwendung Ihres Systems. |
-| Farbschema | Editor-Thema | Die Farben des Terminals. Editor-Thema folgt dem Editor-Design; jede andere Wahl ist ein festes Farbschema. Siehe [Farben und Schrift](#colors-and-font). |
+| Farbschema | Editor-Design | Die Farben des Terminals. Editor-Design folgt dem Design des Editors; jede andere Wahl ist ein festes Farbschema. Siehe [Farben und Schrift](#colors-and-font). |
 | Textgröße | 0 | Die Textgröße des Terminals, 6 bis 72. 0 verwendet die Größe des Editors. |
 | Cursor | Block | Block, Unterstrich oder Strich. |
 | Beim Glockenzeichen aufblinken | An | Lässt das Terminal aufblinken, wenn ein Programm die Glocke ertönen lässt, und markiert seinen Tab, wenn er nicht zu sehen ist. |

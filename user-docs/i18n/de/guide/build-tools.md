@@ -28,7 +28,7 @@ den Kompilierschritt ab, bevor der erste Test meldet.
 
 | Werkzeug | Marker | Aktionen |
 | --- | --- | --- |
-| Maven | `pom.xml` | Lifecycle-Phasen, Profile (drei Zustände: aus, `-P`, `-P!id`, mit der Bedingung, die jedes aktiviert), die gebundenen Ziele jedes Plugins und seine vollständige Zielliste, ein Schalter *Reactor* in einem Modul, ein Abschnitt *Projekte*, wenn die Build-Dateien unterhalb der Wurzel liegen, und *Benutzerdefiniert ausführen…* |
+| Maven | `pom.xml` | Lifecycle-Phasen, Profile (drei Zustände: aus, `-P`, `-P!id`, mit der Bedingung, die jedes aktiviert), die gebundenen Ziele jedes Plug-ins und seine vollständige Zielliste, ein Schalter *Reactor* in einem Modul, ein Abschnitt *Projekte*, wenn die Build-Dateien unterhalb der Wurzel liegen, und *Benutzerdefiniert ausführen…* |
 | npm (das Fenster **Paket-Skripte**) | `package.json` | Ein Eintrag pro Name in `scripts`, dazu `install` / `ci` |
 | Cargo | `Cargo.toml` | Standard-Unterbefehle, die Targets `[[bin]]` / `[[example]]` und ein Schalter `--release` |
 | Go | `go.mod` / `go.work` | Standard-Unterbefehle über das ganze Modul |
@@ -51,18 +51,18 @@ Weile dauert. Ein `package.json`-Projekt verwendet seinen eigenen Paketmanager
 [npm und andere Paketmanager](#npm-and-other-package-managers).
 
 Ein Build führt Code aus, den das Repository mitbringt, mit Ihren Rechten, und zwar über die
-gewählte Aufgabe hinaus: ein mitgeliefertes `./mvnw`, `./gradlew` oder `./mill`, die Plugins des POMs
+gewählte Aufgabe hinaus: ein mitgeliefertes `./mvnw`, `./gradlew` oder `./mill`, die Plug-ins des POMs
 und die Dateien unter `.mvn/`, jedes Gradle-Build-Skript, sbts `build.sbt` und
 `project/` und Mills `build.mill` (Scala, das der Build kompiliert und ausführt),
-Leiningens `project.clj` und seine Plugins, `:init` und
+Leiningens `project.clj` und seine Plug-ins, `:init` und
 `:depends` einer Babashka-Aufgabe, die JVM-Optionen, die ein `deps.edn`-Alias hinzufügt (etwa ein `-javaagent`),
-Cargos `build.rs`-Skripte und prozedurale Makros, die Makros und Compiler-Plugins,
+Cargos `build.rs`-Skripte und prozedurale Makros, die Makros und Compiler-Plug-ins,
 die ein Scala-CLI-Kompiliervorgang ausführt, sowie npms `pre`- und `post`-Skripte, Install-Hooks
 und ein yarn, das das Repository über `yarnPath` in `.yarnrc.yml` mitbringt. Deshalb
 fragt der **erste Build jeder Art** in einem Ordner, dem Sie nicht vertraut haben, einmal nach,
 egal ob er den Starter des Repositorys oder Ihr eigenes `mvn`, `sbt`,
 `mill`, `lein`, `cargo` oder `npm` ausführen würde. Die Abfrage **Workspace-Vertrauen** listet auf, was sie
-gefunden hat: das Starterskript, die Plugin-Koordinaten des POMs (die ersten acht, dann
+gefunden hat: das Starterskript, die Plug-in-Koordinaten des POMs (die ersten acht, dann
 „und *n* weitere“), die `.mvn/`-Dateien, die Gradle-Build-Skripte, die Build-Dateien von sbt und Mill
 samt einem `mill-build/`-Meta-Build, die Optionsdateien der Starter
 (`.jvmopts`, `.sbtopts`, `.mill-jvm-opts`, `.lein-classpath`), die Einstellungen von Cargo und
@@ -218,7 +218,7 @@ die Abhängigkeiten herunterladen (`clojure -P`), den Abhängigkeitsbaum und die
 und den Classpath ausgeben.
 
 Eine `project.clj` bekommt ein Fenster **Leiningen** mit den gängigen `lein`-Aufgaben. Eine
-`project.clj` ist Clojure-Code, deshalb werden ihre Aliasse und die Aufgaben ihrer Plugins nicht
+`project.clj` ist Clojure-Code, deshalb werden ihre Aliasse und die Aufgaben ihrer Plug-ins nicht
 gelesen; führen Sie sie mit *Benutzerdefiniert ausführen…* aus.
 
 Eine `bb.edn` bekommt ein Fenster **Babashka** mit einem Eintrag pro Aufgabe in ihren `:tasks`,
@@ -264,7 +264,7 @@ Debuggen, die Sprachserver und HTTP-Skripte. Bleibt es leer, verwendet Editora `
 in Ihrem `PATH`. Eine `.nvmrc` oder `.node-version` des Projekts hat Vorrang vor dem Feld,
 wenn nvm diese Version hat (siehe
 [Welches Node.js läuft](/docs/javascript-typescript#running)). Die Karte lässt sich bearbeiten,
-während das JavaScript-Debugging ausgeschaltet ist.
+während das JavaScript-Debuggen ausgeschaltet ist.
 
 Die npm-Karte auf derselben Seite nennt den Manager,
 den das aktive Projekt verwendet, und warum, zum Beispiel *pnpm (pnpm-lock.yaml)*. Ihr
@@ -302,5 +302,5 @@ können.
 
 ## Mehr zu Builds
 
-- [Maven](/docs/maven): das Maven-Werkzeugfenster: was der Baum liest, Profile, Module, jedes Plugin-Ziel, das Build-Menü und die Ausgabekonsole, neue Maven-Projekte und das Aktualisieren von Versionen.
+- [Maven](/docs/maven): das Maven-Werkzeugfenster: was der Baum liest, Profile, Module, jedes Plug-in-Ziel, das Build-Menü und die Ausgabekonsole, neue Maven-Projekte und das Aktualisieren von Versionen.
 - [Test-Runner](/docs/test-runner): Tests aus der Randspalte oder dem Fenster Testergebnisse ausführen und debuggen, mit Live-Ergebnissen, dem erneuten Ausführen von Fehlschlägen und Frameworks für Java, Python, JavaScript, Go, Rust und mehr.

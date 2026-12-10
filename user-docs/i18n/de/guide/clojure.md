@@ -51,7 +51,7 @@ Klassenpfad finden kann. Ein Namespace außerhalb von `src` wird für den Lauf h
 sowohl einer `deps.edn` als auch einer `project.clj` läuft mit der Clojure CLI.
 
 Ein Lauf in einem Projektordner lädt die eigene Datei des Projekts, die eigenen Code
-ausführen kann: Leiningen wertet `project.clj` und seine Plugins aus, ein Alias in `deps.edn`
+ausführen kann: Leiningen wertet `project.clj` und seine Plug-ins aus, ein Alias in `deps.edn`
 kann JVM-Optionen wie ein `-javaagent` hinzufügen, und Babashka liest `bb.edn`. Daher
 fragen Ausführen und Debuggen auf einer Datei eines solchen Projekts zuerst, ob Sie
 [dem Ordner vertrauen](/docs/trusted-folders), wie es das

@@ -272,8 +272,8 @@ am Ende von [Debuggen](#debugging) beschrieben.
 ## Debuggen
 
 Debuggen Sie eine Python-Datei mit **Debuggen: Starten / Fortsetzen** (`debug.start`:
-`C-c C-d d` in der Emacs-Tastaturbelegung, F5 in den Tastaturbelegungen VS Code, CUA und Sublime Text,
-Shift+F9 (⌃D unter macOS) in der Tastaturbelegung IntelliJ IDEA) oder mit
+`C-c C-d d` in der Emacs-Tastenbelegung, F5 in den Tastenbelegungen VS Code, CUA und Sublime Text,
+Shift+F9 (⌃D unter macOS) in der Tastenbelegung IntelliJ IDEA) oder mit
 **Datei debuggen** im Kontextmenü des Editors, neben **Datei ausführen**. Das
 Programm läuft so, wie [Ausführen](#running) es ausführt: unter demselben
 Interpreter (der virtuellen Umgebung des Projekts, dem für das Projekt gewählten

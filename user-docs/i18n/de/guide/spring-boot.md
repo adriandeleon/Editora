@@ -73,7 +73,7 @@ Werkzeugfenster Spring Boot) fügt dem Projekt, in dem Sie sich befinden, Starte
 2. Es fragt Spring Initializr nach den Startern der Spring-Boot-Version des Projekts,
    gelesen aus dem Build: die Version von `spring-boot-starter-parent` oder
    `spring-boot-dependencies` in einem POM oder die Version des
-   Plugins `org.springframework.boot` in einem Gradle-Build. Nennt die
+   Plug-ins `org.springframework.boot` in einem Gradle-Build. Nennt die
    Build-Datei sie nicht, kommt die Version aus dem, was der Build
    erbt: den Eltern-POMs eines Moduls (und ihren Properties) oder beim Gradle-Unterprojekt
    dem Root-Build, dem `pluginManagement` von `settings.gradle`, dem
@@ -92,7 +92,7 @@ Werkzeugfenster Spring Boot) fügt dem Projekt, in dem Sie sich befinden, Starte
    (Scope, `optional` für einen Annotationsprozessor wie Lombok, die
    Version, wenn Spring Boot sie nicht verwaltet), mit der BOM, die er braucht (ein
    `dependencyManagement`-Import in einem POM, ein `mavenBom` in Gradle oder eine
-   `platform`-Abhängigkeit, wenn der Build das Dependency-Management-Plugin von Spring
+   `platform`-Abhängigkeit, wenn der Build das Dependency-Management-Plug-in von Spring
    nicht anwendet), und jedem Repository, in dem er veröffentlicht ist. Ein
    Annotationsprozessor kommt außerdem in die `annotationProcessorPaths` eines POM,
    da JDK 23 keinen Prozessor ausführt, der nur im Klassenpfad liegt: hinzugefügt zu
@@ -139,7 +139,7 @@ Eine Datei geht an den Spring-Boot-Server, wenn beides zutrifft:
 - Sie gehört zu einem Spring-Boot-Projekt: Eine `pom.xml`, `build.gradle` oder
   `build.gradle.kts` in ihrem Ordner oder einem Ordner darüber (bis zum
   Stamm des Repositorys) verwendet Spring Boot als Eltern-POM, als BOM, über einen Starter oder über sein
-  Gradle-Plugin. Ein Modul, dessen Spring-Boot-Eltern-POM im Build
+  Gradle-Plug-in. Ein Modul, dessen Spring-Boot-Eltern-POM im Build
   darüber deklariert ist, zählt auch, ebenso ein Gradle-Build, der Spring Boot aus einem
   Versionskatalog bezieht (`alias(libs.plugins.spring.boot)` oder
   `libs.spring.boot.starter.web`, aus `gradle/libs.versions.toml`).
@@ -245,7 +245,7 @@ Ohne diese Prüfung wird nichts angewendet. Das Angebot folgt dem Text des POM: 
 es den neuesten Patch nennt, zeigt die Zeile nichts mehr. Angeboten werden nur Patch-Releases
 (eine neue Minor- oder Major-Version braucht mehr als eine Versionsänderung), und
 nur für Maven-Projekte; für andere Versionen listet **Maven: Abhängigkeits- und
-Plugin-Versionen aktualisieren…** auf, was neuer ist.
+Plug-in-Versionen aktualisieren…** auf, was neuer ist.
 
 ## Eine Spring-Boot-App ausführen
 

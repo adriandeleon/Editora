@@ -144,7 +144,7 @@ eigenen Funktions- und Variablennamen des Skripts an, und nach `$` oder `${` nur
 Mit eingeschaltetem [Bash-Server](/docs/shell#language-server) kommt die Vervollständigung
 vom Server, und die Shell-Snippets von Editora bleiben in der Liste.
 
-Shell-Blöcke lassen sich auch [falten](/docs/navigation#folding): Funktionen (ab der Zeile
+Shell-Blöcke lassen sich auch [einklappen](/docs/navigation#folding): Funktionen (ab der Zeile
 mit ihrem Namen), `{ }`-Gruppen, `if … fi`, Schleifen, `case … esac` und jeder case-Eintrag,
 mehrzeilige `( )` und `$( )` sowie Here-Dokumente. Sticky Scroll heftet dieselben
 Blöcke an. Ein Doppelklick erfasst ein Shell-Wort mit Bindestrichen als Ganzes, etwa
@@ -199,10 +199,10 @@ oder `class` um den Cursor ein, mit seinen Dekoratoren, wie es der python-mode v
 **Gehe zu: Anfang der Definition** und **Gehe zu: Ende der Definition** (`C-M-a`, `C-M-e`) verwenden dieselbe
 Regel.
 
-Python-Blöcke lassen sich nach Einrückung [falten](/docs/navigation#folding), mit oder ohne
-Sprachserver. Eine Anweisung, die auf `:` endet, faltet über ihren Rumpf, und eine
+Python-Blöcke lassen sich nach Einrückung [einklappen](/docs/navigation#folding), mit oder ohne
+Sprachserver. Eine Anweisung, die auf `:` endet, wird über ihren Rumpf eingeklappt, und eine
 Anweisung, die über mehrere Zeilen geht (ein umbrochener Aufruf, eine mehrzeilige Liste oder ein Dict, ein
-Docstring), faltet über ihre eigenen Zeilen. Ein Kommentar auf der eigenen Ebene des Blocks beendet
+Docstring), wird über ihre eigenen Zeilen eingeklappt. Ein Kommentar auf der eigenen Ebene des Blocks beendet
 ihn nicht. Sticky Scroll heftet dieselben Blöcke an.
 
 ## Klammern und Anführungszeichen
@@ -317,7 +317,7 @@ entfernt es. Eine mehrzeilige Auswahl von Markup wird in ein einziges
 | Zeilen einrücken / ausrücken | `edit.indentLines` / `edit.outdentLines` | (Palette) | Sublime Text, VS Code: Ctrl+] / Ctrl+[ |
 | Zeilen neu einrücken | `edit.reindentLines` | (Palette) | Vim-Modus: `=` |
 | Alles auswählen | `edit.selectAll` | `C-x h` | CUA, Sublime Text, VS Code, IntelliJ: Ctrl+A |
-| Absatz auffüllen | `edit.fillParagraph` | `M-q` | — |
+| Absatz umbrechen | `edit.fillParagraph` | `M-q` | — |
 | Füllspalte festlegen | `edit.setFillColumn` | (Palette) | — |
 | Teilwort vorwärts / rückwärts | `nav.subwordForward` / `Backward` | (Palette) | — |
 | Teilwort vorwärts / rückwärts löschen | `edit.deleteSubword…` | (Palette) | — |
@@ -331,12 +331,12 @@ die Kürzel, die die Tastenbelegungen CUA, Sublime Text, VS Code und IntelliJ ID
 keine es tut). Unter macOS verwenden diese meist ⌘ statt Ctrl; die
 [Tastenkürzel-Referenz](/keybindings) listet jede Tastenbelegung auf.
 
-Auffüllen bricht einen Absatz neu an der Füllspalte um (standardmäßig 70) und wiederholt jedes
+Absatz umbrechen bricht einen Absatz neu an der Füllspalte um (standardmäßig 70) und wiederholt jedes
 Kommentar- oder Zitatpräfix in jeder umbrochenen Zeile. **Auto-Umbruch**
 (`view.toggleAutoFill`, standardmäßig aus) tut das beim Tippen und bricht die Zeile um,
 wenn sie die Füllspalte überschreitet. Er gilt nur für Fließtext, bricht also nie Code um, und
-jede umbrochene Zeile behält die Einrückung des Absatzes. In Programmiersprachen füllen Absatz
-auffüllen und Bereich auffüllen **nur Kommentare** (Zeilenkommentare und Blockkommentare,
+jede umbrochene Zeile behält die Einrückung des Absatzes. In Programmiersprachen wirken Absatz
+umbrechen und Bereich umbrechen **nur auf Kommentare** (Zeilenkommentare und Blockkommentare,
 die eine Zeile beginnen); sie verbinden nie Code-Anweisungen.
 
 Zeile nach oben/unten verschieben und Zeile duplizieren wirken auf **jede Zeile einer Auswahl**, nicht
@@ -406,7 +406,7 @@ einer Auswahl lässt diese unverändert.
 Die **Teilwort-Navigation** bewegt und löscht nach camelCase- und snake_case-Teilen:
 Das Durchschreiten von `getUserName` landet auf `get`, `User`, `Name`, und Akronyme werden
 korrekt getrennt (`HTMLParser` ergibt `HTML` und `Parser`). Diese haben keine Standardtaste, also
-belegen Sie sie unter Einstellungen → Tastenkürzel, wenn Sie `Ctrl+Alt+←/→` von VS Code möchten.
+belegen Sie sie unter Einstellungen → Tastenbelegungen, wenn Sie `Ctrl+Alt+←/→` von VS Code möchten.
 
 **Einrückung umwandeln** schreibt den *führenden* Leerraum der ganzen Datei zwischen
 Tabs und Leerzeichen um. Ausrichtung innerhalb einer Zeile und der Inhalt von Zeichenketten bleiben unberührt, und
@@ -686,7 +686,7 @@ wobei eine leere Antwort zu den globalen Linealen zurückkehrt. Eine
 *Ansicht: Lineale umschalten* (`view.toggleColumnRuler`) blendet sie ein oder aus.
 
 **Einrückungslinien** sind feine senkrechte Linien auf jeder Einrückungsebene, durch
-leere Zeilen fortgeführt und über gefaltete Zeilen hinweg ausgelassen, in einer Farbe, die dem
+leere Zeilen fortgeführt und über eingeklappte Zeilen hinweg ausgelassen, in einer Farbe, die dem
 Design folgt. Jede Linie steht auf der Spalte, an der der Text ihrer Ebene beginnt, gemessen
 am Text, wie er gesetzt ist: Sie folgt dem Text, wenn die Zeilennummern breiter
 werden oder ausgeschaltet sind und wenn sich die Schrift ändert, und sie fällt auf die Tabstopps

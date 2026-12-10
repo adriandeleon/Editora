@@ -1,6 +1,6 @@
 ---
 title: Maven
-description: "Das Maven-Werkzeugfenster: was der Baum liest, Profile, Module, jedes Plugin-Ziel, das Build-Menü und die Ausgabekonsole, neue Maven-Projekte und das Aktualisieren von Versionen."
+description: "Das Maven-Werkzeugfenster: was der Baum liest, Profile, Module, jedes Plug-in-Ziel, das Build-Menü und die Ausgabekonsole, neue Maven-Projekte und das Aktualisieren von Versionen."
 source: 44eb6b318416
 ---
 
@@ -14,15 +14,15 @@ Der Baum wird aus der nächstgelegenen `pom.xml` gebaut, **zusammengeführt mit 
 die daneben auf der Festplatte liegt**. Ihr wird über `<relativePath>` gefolgt (Mavens
 Standard `../pom.xml`), solange die Datei im geöffneten Projekt liegt und ihre
 Koordinaten die sind, die das Kind nennt. Im üblichen Aufbau mit mehreren Modulen werden
-Profile, Plugins und `<pluginManagement>` einmal im Parent deklariert. Der Baum eines Moduls
-trägt also die Profile und Plugins seines Parents, ein
-`pluginManagement`-Eintrag bekommt eine Zielgruppe mit dem Titel *(verwaltet)*, und eine Plugin-Version,
+Profile, Plug-ins und `<pluginManagement>` einmal im Parent deklariert. Der Baum eines Moduls
+trägt also die Profile und Plug-ins seines Parents, ein
+`pluginManagement`-Eintrag bekommt eine Zielgruppe mit dem Titel *(verwaltet)*, und eine Plug-in-Version,
 die als `${property}` geschrieben ist, wird über die zusammengeführten Properties aufgelöst. So wird
 die Zielliste aus der Version gelesen, die der Build ausführt. Es ist kein
 effektives POM: Nichts wird aus einem Repository gelesen, und ein Parent, der nicht
 unter dem Projekt auf der Festplatte liegt, trägt nichts bei.
 
-Eine gebundene Ausführung mit eigener ID läuft als `prefix:goal@id`. Ein Plugin,
+Eine gebundene Ausführung mit eigener ID läuft als `prefix:goal@id`. Ein Plug-in,
 das zweimal gebunden ist, führt also die gewählte Ausführung aus, nicht beide. Ein POM, das sich nicht parsen lässt,
 behält den Abschnitt **Lifecycle**, sodass `clean` oder `compile` weiterhin laufen, und zeigt
 den Parse-Fehler unter dem Baum mit einem Link **pom.xml öffnen**. **Ausführen** in der
@@ -52,30 +52,30 @@ bis Sie zu einer Datei eines anderen wechseln; das aktuelle ist als
 *(aktuell)* markiert. Die Erkennung geht nie über den geöffneten Ordner hinaus nach oben. Ein Projekt,
 das innerhalb eines Moduls geöffnet wurde, baut also nie das POM darüber.
 
-## Jedes Ziel, das ein Plugin anbietet
+## Jedes Ziel, das ein Plug-in anbietet
 
 Eine wörtliche Lesart der `pom.xml` kann nur ein Ziel zeigen, das in einer ausdrücklichen
-`<execution>` steht. Ein Plugin, das für den **direkten Aufruf** deklariert ist, etwa
+`<execution>` steht. Ein Plug-in, das für den **direkten Aufruf** deklariert ist, etwa
 javafx-maven-plugin, spring-boot-maven-plugin oder exec-maven-plugin, trägt nur
 `<configuration>` und keine Ausführungen. Diese Lesart gibt ihm also keine Zeile, und
 `javafx:run` wäre nur erreichbar, indem man es in *Benutzerdefiniert ausführen…* eintippt.
 
-Jedes Plugin bekommt deshalb einen **eingeklappten Abschnitt mit jedem Ziel, das es anbietet**,
-gelesen aus dem eigenen Deskriptor des Plugins, mit der Beschreibung jedes Ziels (ohne
+Jedes Plug-in bekommt deshalb einen **eingeklappten Abschnitt mit jedem Ziel, das es anbietet**,
+gelesen aus dem eigenen Deskriptor des Plug-ins, mit der Beschreibung jedes Ziels (ohne
 Javadoc-Markup) als Tooltip. Weil die Ziele aus dem
 Deskriptor kommen und nicht aus einer eingebauten Tabelle bekannter Ziele, deckt der Abschnitt
-alle Plugins ab, die in Ihrem POM stehen. Der Tooltip der Gruppe nennt die gelesene Version;
+alle Plug-ins ab, die in Ihrem POM stehen. Der Tooltip der Gruppe nennt die gelesene Version;
 legt das POM keine Version fest, die Editora lesen kann, sagt er, dass die Ziele
 die der neuesten installierten Version sind und der Build eine andere ausführen kann.
 
-Der flache Abschnitt *Plug-ins* und diese Gruppen pro Plugin überschneiden sich gewollt und
+Der flache Abschnitt *Plug-ins* und diese Gruppen pro Plug-in überschneiden sich gewollt und
 beantworten verschiedene Fragen: Der flache sagt, *was dieser Build ausführt* (mit der
-Phase und der Ausführungs-ID im Tooltip), eine Gruppe sagt, *was dieses Plugin ausführen kann*.
+Phase und der Ausführungs-ID im Tooltip), eine Gruppe sagt, *was dieses Plug-in ausführen kann*.
 
 Gelesen wird **nur Ihr lokales Repository, nie das Netzwerk**. Das Öffnen eines Projekts
-lädt also nie etwas herunter, und ein Plugin, das Sie nicht heruntergeladen haben, trägt
+lädt also nie etwas herunter, und ein Plug-in, das Sie nicht heruntergeladen haben, trägt
 nichts bei. Die Ergebnisse werden zwischengespeichert, da die Erkennung bei jedem Speichern und
-Tab-Wechsel neu läuft. Ein Ziel eines Plugins, das nur innerhalb eines Profils deklariert ist, wird nicht
+Tab-Wechsel neu läuft. Ein Ziel eines Plug-ins, das nur innerhalb eines Profils deklariert ist, wird nicht
 aufgeführt, auch wenn dieses Profil angehakt ist.
 
 ## Ein Modul von seiner Reactor-Wurzel aus bauen
@@ -106,7 +106,7 @@ Das Untermenü **Ausführen ▸ Build** enthält *Aktionen anzeigen*, *Benutzerd
 *Letzte Ausführung wiederholen*, *Stoppen* und *pom.xml aktualisieren*, danach die Werkzeugfenster Maven und Ausgabe.
 So sind sie auch über das Menü erreichbar, nicht nur über die Leiste und die
 Palette.
-**Letzte Ausführung wiederholen** hat in keiner Tastaturbelegung eine Standardtaste. Die IntelliJ-Belegung legt das
+**Letzte Ausführung wiederholen** hat in keiner Tastenbelegung eine Standardtaste. Die IntelliJ-Belegung legt das
 Ausgabefenster auf `Alt+Shift+B` (`⌥⇧B`), wie IntelliJ IDEA es tut; die anderen
 Belegungen binden standardmäßig nichts, und jeder `maven.*`-Befehl lässt sich
 unter [Tastaturbelegung & Tastenkürzel](/docs/keymaps) binden.
@@ -146,7 +146,7 @@ Zeichen und sagt oben, wenn sie ältere Ausgabe verworfen hat.
 
 Ein Untermenü **Maven** erscheint überall, wo ein POM zur Hand ist: auf einer `pom.xml` im
 Kontextmenü des Editors und auf einem Ordner oder einer `pom.xml`-Zeile im
-Projektbaum. Es enthält **Abhängigkeits- und Plugin-Versionen aktualisieren…**, **Aktionen anzeigen** und **Benutzerdefiniertes Ziel ausführen…**, und
+Projektbaum. Es enthält **Abhängigkeits- und Plug-in-Versionen aktualisieren…**, **Aktionen anzeigen** und **Benutzerdefiniertes Ziel ausführen…**, und
 jeder Eintrag wirkt auf das POM, auf dem es geöffnet wurde: Klicken Sie mit der rechten Maustaste auf `moduleB/pom.xml` (oder seinen
 Ordner), lesen, listen und führen sie dieses Modul aus, nicht das, in dem der aktive Editor-Tab
 liegt. Ist dieser Ordner nicht der des aktiven Tabs, nennt ihn die Statuszeile.
@@ -199,7 +199,7 @@ aus Group- und Artifact-ID in Kleinbuchstaben abgeleitet, so wie IntelliJ es mac
 Der Ordner darf existieren, wenn er leer ist; ein Ordner mit Dateien darin wird abgelehnt. Ein
 eingeklappter Abschnitt **Erweitert** nimmt die Projekt-`<url>`, das Java-Release
 (beim Quickstart-Archetyp wird es als dessen eigene
-`javaCompilerVersion` übergeben) und die unten beschriebene Option **Abhängigkeiten und Plugins auf die neuesten
+`javaCompilerVersion` übergeben) und die unten beschriebene Option **Abhängigkeiten und Plug-ins auf die neuesten
 Versionen aktualisieren** entgegen. Sobald der Archetyp in Ihrem lokalen
 Repository liegt, listet ein Abschnitt **Archetyp-Properties** die Properties auf, die der
 Archetyp deklariert (etwa eine JavaFX- oder JUnit-Version), mit ihren Standardwerten; ein
@@ -217,13 +217,13 @@ Modul davon, statt als zweites Projekt geöffnet zu werden.
 
 ## Die Versionen in einem bestehenden Projekt aktualisieren
 
-**`maven.updateVersions`** prüft die Abhängigkeiten und Plugins der nächstgelegenen `pom.xml`
+**`maven.updateVersions`** prüft die Abhängigkeiten und Plug-ins der nächstgelegenen `pom.xml`
 gegen Maven Central und **zeigt, was sich ändern würde, bevor irgendetwas
 geschrieben wird**. Die Abfragen laufen parallel in einer Hintergrundaufgabe; sie stoppen beim
 ersten Verbindungsfehler (*Maven Central ist nicht erreichbar.*), und wenn Sie
 den Befehl erneut ausführen, während eine Prüfung läuft, wird die erste abgebrochen. Der
 Dialog zeigt **ein Kontrollkästchen pro Zeile**, aktuell → neueste, gruppiert unter
-**Abhängigkeiten**, **BOM-Importe**, **Plugins**, **Parent** und **Properties**;
+**Abhängigkeiten**, **BOM-Importe**, **Plug-ins**, **Parent** und **Properties**;
 ein Sprung der führenden Zahl (JUnit 5 → 6) trägt die Markierung **Major**, und ein BOM-Import
 hat eine eigene Gruppe, weil seine Anhebung alles neu versioniert, was er verwaltet.
 Entfernen Sie den Haken bei den Zeilen, die Sie nicht wollen, oder lehnen Sie den ganzen Dialog ab. Nichts wird
@@ -248,11 +248,11 @@ Es gibt drei Grenzen:
   Property in diesem POM deklariert ist und **nur aus `<version>`-Elementen** referenziert
   wird, bietet der Dialog die Property selbst unter **Properties** an, sodass
   die moderne Art des Festlegens abgedeckt ist. Eine Property, die auch anderswo verwendet wird (eine
-  Plugin-Konfiguration, ein Ressourcenfilter), bleibt unberührt, ebenso ein Name, den die
+  Plug-in-Konfiguration, ein Ressourcenfilter), bleibt unberührt, ebenso ein Name, den die
   eigenen `<properties>` des POMs nicht deklarieren, etwa `${project.version}`.
 
 Die Fußzeile des Dialogs zählt, was nicht geprüft wurde und warum: *3 Versionen wurden nicht
-geprüft: 2 über Properties, 1 geerbt*. Eine Abhängigkeit oder ein Plugin ohne eigene
+geprüft: 2 über Properties, 1 geerbt*. Eine Abhängigkeit oder ein Plug-in ohne eigene
 `<version>` ist *geerbt*: Die Version kommt aus einem Parent oder einem
 BOM, und eine eigene zu schreiben würde ändern, wie sie aufgelöst wird. In einem Modul bietet der Dialog
 die **Version des Parents** als Zeile an sowie eine Schaltfläche **Stattdessen die Parent-pom.xml prüfen**,
@@ -262,7 +262,7 @@ Artefakt wird unabhängig aufgelöst, sodass eine Koordinate, die in Central feh
 nur diese Version unverändert lässt, statt den Rest scheitern zu lassen.
 
 Dieselbe Option wird schon vorab angeboten, wenn Sie
-[ein neues Projekt generieren](#new-maven-project): Die Option **Abhängigkeiten und Plugins auf die neuesten Versionen aktualisieren**
+[ein neues Projekt generieren](#new-maven-project): Die Option **Abhängigkeiten und Plug-ins auf die neuesten Versionen aktualisieren**
 des Assistenten löst beide über denselben Weg zu Maven Central und denselben Stabilitätsfilter auf, sodass ein brandneues Projekt nie
 mit einem Meilenstein oder einer Beta beginnt, und der Status meldet beide Zahlen (*Versionen
-aktualisiert: 3 Abhängigkeiten, 2 Plugins*).
+aktualisiert: 3 Abhängigkeiten, 2 Plug-ins*).

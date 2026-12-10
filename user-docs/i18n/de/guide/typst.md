@@ -43,7 +43,7 @@ Ihrem `PATH`.
 
 ## Struktur und Falten
 
-Eine `.typ`-Datei **faltet und gliedert nach Abschnitten**. Überschriften (`=`, `==`, …) steuern
+Eine `.typ`-Datei **lässt sich nach Abschnitten einklappen und gliedern**. Überschriften (`=`, `==`, …) steuern
 beides, sodass sich das Fenster Struktur wie das eigene Inhaltsverzeichnis des Dokuments liest und
 ein Abschnitt sich wie eines einklappt. Das Falten an Klammern von `#align` / `#table` funktioniert
 weiterhin daneben, und ein langes eingebettetes Listing klappt an seinem ` ``` `-Zaun ein,

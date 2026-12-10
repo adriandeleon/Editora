@@ -291,7 +291,7 @@ normal geschlossen zu werden, bietet Ihnen der nächste Start Ihre ungespeichert
 Editora bringt fünf Tastenbelegungen mit: **Emacs** (die Vorgabe), **CUA**, **Sublime Text**,
 **VS Code** und **IntelliJ IDEA**. Die Willkommensseite fragt beim ersten
 Start, welche. Um sie später zu ändern: Öffnen Sie die Einstellungen (das Zahnrad in der Symbolleiste
-oder „Einstellungen“ in der Palette), gehen Sie zu **Tastenkürzel** und wählen Sie eine aus. Die Änderung
+oder „Einstellungen“ in der Palette), gehen Sie zu **Tastenbelegungen** und wählen Sie eine aus. Die Änderung
 wirkt sofort, und jedes Tastenkürzel, das in Menüs, Tooltips und der Palette angezeigt wird, folgt ihr.
 Siehe [Tastaturbelegung & Tastenkürzel](/docs/keymaps).
 
@@ -357,7 +357,7 @@ die des Systems, und eine Zeile dort ist nur deaktiviert.)
   sind das Standardpaar. **System** folgt der Hell- oder Dunkel-Einstellung Ihres
   Systems, ein High-Contrast-Paar erreicht ein Kontrastverhältnis von 7:1 oder besser, und weitere Designs und
   fünf mitgelieferte Schriften finden Sie in den Auswahllisten. Siehe [Designs & Schriften](/docs/themes-fonts).
-- **Tastenbelegung**: Wechseln Sie die Tastenbelegung sofort unter **Einstellungen → Tastenkürzel**, oder belegen Sie
+- **Tastenbelegung**: Wechseln Sie die Tastenbelegung sofort unter **Einstellungen → Tastenbelegungen**, oder belegen Sie
   einzelne Befehle neu. Siehe [Tastaturbelegung & Tastenkürzel](/docs/keymaps).
 - **Projekte**: standardmäßig an. *Projekt: Ordner öffnen…* (`C-x C-p` in der Emacs-Tastenbelegung)
   öffnet einen Ordner als Arbeitsbereich, jeden in einem eigenen Fenster, und **Neues

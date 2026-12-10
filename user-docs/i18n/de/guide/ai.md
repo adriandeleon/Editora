@@ -211,7 +211,7 @@ der neunte, der [Editora-Agent](#editora-agent), ist eingebaut.
   angelegt werden kann.
 - Antworten erscheinen, während sie gestreamt werden. Entfernte Bilder in einer Antwort werden nicht geladen; stattdessen
   werden Alternativtext und URL gezeigt.
-- Jeder Prompt beginnt einen Zug, markiert mit **Du**, darunter die Datei und Zeile, die der Editor
+- Jeder Prompt beginnt einen Zug, markiert mit **Sie**, darunter die Datei und Zeile, die der Editor
   mitgeschickt hat.
 - Jeder Werkzeugaufruf des Agenten ist eine einzeilige Karte: ein Symbol für seine Art
   (Lesen, Suchen, Bearbeiten, Ausführen, Abrufen), sein Titel und sein Status, der sich ändert,
@@ -286,7 +286,7 @@ der neunte, der [Editora-Agent](#editora-agent), ist eingebaut.
   Read Foo.java*); sie wird bernsteinfarben, während der Agent auf Ihre Antwort wartet.
   Klicken Sie darauf, um das Panel anzuzeigen.
 - Der Agent lässt sich dort fragen, wo das Problem ist: **Mit KI-Agent beheben** an einer
-  Zeile des Fensters Probleme, **Agent: Problem an der Einfügemarke beheben**
+  Zeile des Fensters Probleme, **Agent: Problem am Cursor beheben**
   (`agent.fixProblemAtCaret`) im Editor und **KI-Agent zu diesem
   Fehlschlag fragen** an einem fehlgeschlagenen Test in den Testergebnissen (es sendet den Fehlschlag und den
   Stacktrace). Das Panel öffnet sich, und der Prompt wird gesendet oder wartet auf den
@@ -529,7 +529,7 @@ Die neuesten 40 Chats werden behalten.
 
 **Agent: Nächster Chat** und **Agent: Vorheriger Chat** (`Ctrl+Shift+]` und
 `Ctrl+Shift+[`, `Cmd` auf einem Mac; `Ctrl+Alt+Shift+]` und `[` in der Tastenbelegung Sublime
-unter Linux und Windows, wo die kürzeren Tasten falten) öffnen den Chat darunter oder darüber
+unter Linux und Windows, wo die kürzeren Tasten einklappen) öffnen den Chat darunter oder darüber
 in der Liste, ob die Spalte angezeigt wird oder nicht. Ein Worktree-Chat holt sein Fenster
 nach vorn, und der nächste Schritt geht von dort aus weiter.
 
@@ -553,7 +553,7 @@ Fenster des Worktrees weiter, mit seinem ganzen Verlauf. Dieses Fenster beginnt 
 funktioniert für Chats des Editora-Agenten, zwischen Zügen, wenn jede geöffnete Datei gespeichert ist.
 
 Die Spalte Chats des Hauptfensters listet diese Chats ebenfalls auf, jeden mit seinem Branch und
-damit, ob sein Agent **arbeitet** oder **wartet auf dich** (eine Frage, die er gestellt hat).
+damit, ob sein Agent **arbeitet** oder **wartet auf Sie** (eine Frage, die er gestellt hat).
 Ein Klick auf einen holt sein Fenster nach vorn (oder öffnet es und öffnet den Chat wieder). Das
 Menü eines Worktree-Chats ergänzt:
 
@@ -583,7 +583,7 @@ Zeile des Chats: seinem Modus, wie voll sein Kontext ist und was er verbraucht h
 
 Der Chat ist eine zentrierte Spalte: oben sein Titel, das Gespräch und der
 Prompt mit Modus und Modell darunter. Schritte, die nur schauen (eine Datei lesen,
-eine Suche), falten sich zu einer unauffälligen Zeile zusammen, die Sie öffnen können. Eine Änderung des Agenten
+eine Suche), klappen sich zu einer unauffälligen Zeile zusammen, die Sie öffnen können. Eine Änderung des Agenten
 erscheint geöffnet, mit ihren ersten geänderten Zeilen und **Diff neben dem Chat öffnen**; sie
 schließt sich wieder, wenn Ihr nächster Prompt beginnt. **Agent: Jeden Schritt zeigen** öffnet
 jede unauffällige Zeile, jede Werkzeugausgabe und jeden Gedanken des Chats, wenn Sie genau sehen

@@ -148,7 +148,7 @@ Eine globale Kopie oder eine aus dem `PATH` wird nie verwendet.
   aus einer Prüfung, die älter als Ihre letzte Änderung ist, wird abgelehnt mit *Die Datei hat sich geändert,
   seit ESLint sie geprüft hat*; versuchen Sie es einen Moment später noch einmal.
 
-ESLint lädt die Konfiguration und die Plugins des Projekts, die Code sind, daher
+ESLint lädt die Konfiguration und die Plug-ins des Projekts, die Code sind, daher
 läuft es nur in einem [vertrauenswürdigen Ordner](/docs/trusted-folders). In einem
 nicht vertrauenswürdigen sagt die erste JavaScript- oder TypeScript-Datei des Projekts das
 einmal pro Fenster, mit **Ordner vertrauen** und **Nicht jetzt**. Ein Projekt mit einer

@@ -40,11 +40,11 @@ Umschalter mit drei Modi erscheint außerdem oben rechts in jeder Datei mit Vors
 
 Eine `pom.xml` erscheint in der Vorschau als **Übersicht** statt als allgemeiner XML-Baum, der
 jede Abhängigkeit über vier verschachtelte Zeilen verteilt. Sie sehen Koordinaten, Eltern-POM,
-URL und SCM, dann Module, Abhängigkeiten, verwaltete Abhängigkeiten, Plugins, verwaltete
-Plugins, Reporting-Plugins, Repositories, Eigenschaften und die eigenen Einträge jedes Profils.
+URL und SCM, dann Module, Abhängigkeiten, verwaltete Abhängigkeiten, Plug-ins, verwaltete
+Plug-ins, Reporting-Plug-ins, Repositories, Eigenschaften und die eigenen Einträge jedes Profils.
 Der Artefaktname und seine Version stehen in ausgerichteten Spalten, sodass sich die Versionen
 in einer Spalte von oben nach unten lesen lassen, und ein Name wird in einer schmalen geteilten Ansicht nie mitten im Wort
-umbrochen. Eine Repository-Zeile ist mit *Plugin-Repository* gekennzeichnet, wo sie eines ist, und mit
+umbrochen. Eine Repository-Zeile ist mit *Plug-in-Repository* gekennzeichnet, wo sie eines ist, und mit
 *nicht Maven Central*, wo ihre URL woandershin zeigt. Die Zeile eines Profils sagt, wann
 Maven es aktiviert (*aktiv wenn: jdk [17,), property env.CI*), neben seiner
 Kennzeichnung *standardmäßig aktiv*.
@@ -87,7 +87,7 @@ schaltet die Übersicht ganz aus.
 Poms haben außerdem ein [Maven-Untermenü](/docs/maven#the-maven-submenu) in ihrem
 Kontextmenü.
 
-![Eine pom.xml im Vorschaumodus: der Artefaktname shelf-debug-demo und seine Koordinaten, dann Abhängigkeiten mit junit-jupiter 5.13.4 im Scope test, Plugins mit ihren Versionen in einer Spalte und Eigenschaften mit ihren Werten, unter einem Zeilenfilter](/screenshots/docs/pom-preview.png "Die Übersichtsvorschau einer pom.xml: Versionen in einer Spalte lesbar.")
+![Eine pom.xml im Vorschaumodus: der Artefaktname shelf-debug-demo und seine Koordinaten, dann Abhängigkeiten mit junit-jupiter 5.13.4 im Scope test, Plug-ins mit ihren Versionen in einer Spalte und Eigenschaften mit ihren Werten, unter einem Zeilenfilter](/screenshots/docs/pom-preview.png "Die Übersichtsvorschau einer pom.xml: Versionen in einer Spalte lesbar.")
 
 ## Konfigurationsdateien, in Klartext übersetzt
 

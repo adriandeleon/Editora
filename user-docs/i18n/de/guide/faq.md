@@ -153,7 +153,7 @@ Query-Replace, `C-u`-Präfixargumente. Wenn das Ihr Muskelgedächtnis ist, ist d
 schon da, und [Emacs-Erbe](/features/emacs-heritage) listet, was übernommen wurde und was
 bewusst nicht.
 
-Wenn nicht, wählen Sie unter **Einstellungen → Tastenkürzel** CUA, Sublime Text, VS Code oder
+Wenn nicht, wählen Sie unter **Einstellungen → Tastenbelegungen** CUA, Sublime Text, VS Code oder
 IntelliJ IDEA, und Sie werden nie einer `C-x`-Tastenfolge begegnen. Es gibt kein Elisp, und jeder
 Befehl lässt sich in der Palette nach Namen finden, statt dass Sie ihn im Voraus kennen müssten.
 Für modales Bearbeiten schalten Sie den [Vim-Modus](/docs/vim) ein.
@@ -166,7 +166,7 @@ und einen Abschnitt darüber, wann Editora für Sie wahrscheinlich die falsche W
 
 ## Kann ich Tasten neu belegen oder eine andere Tastenbelegung verwenden?
 
-Ja. Unter **Einstellungen → Tastenkürzel** können Sie zwischen Emacs (Standard), CUA,
+Ja. Unter **Einstellungen → Tastenbelegungen** können Sie zwischen Emacs (Standard), CUA,
 Sublime Text, VS Code und IntelliJ IDEA wechseln und jeden Befehl mit dem eingebauten Editor neu
 belegen. Änderungen gelten sofort und werden in `settings.json` gespeichert. Siehe
 [Tastaturbelegung & Tastenkürzel](/docs/keymaps).

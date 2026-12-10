@@ -9,7 +9,7 @@ ganz Ihnen.
 
 ## Die fünf Tastenbelegungen
 
-Editora bringt fünf vollständige Tastenbelegungen mit, auswählbar unter **Einstellungen → Tastenkürzel** oder mit
+Editora bringt fünf vollständige Tastenbelegungen mit, auswählbar unter **Einstellungen → Tastenbelegungen** oder mit
 `keymap.select`:
 
 - **Emacs** (Vorgabe)
@@ -211,7 +211,7 @@ Seite [Tastenkürzel](/keybindings) listet sie alle auf.
 
 ## Befehle neu belegen
 
-Die Seite **Einstellungen → Tastenkürzel** listet jeden Befehl mit seinem aktuellen Kürzel auf.
+Die Seite **Einstellungen → Tastenbelegungen** listet jeden Befehl mit seinem aktuellen Kürzel auf.
 **Hilfe → Tastenkürzel** (`help.keyboardShortcuts`, *Tastenkürzel*
 in der Palette) öffnet sie von überall. Klicken Sie auf eine Zeile, oder gehen Sie mit den
 Pfeiltasten zu ihr und drücken Sie Enter, um ihre Schaltflächen anzuzeigen:
@@ -234,7 +234,7 @@ den Befehl überall ausführen, wo Sie tippen, daher lehnt Editora sie ab und bi
 Ctrl, Alt oder einen anderen Modifikator hinzuzufügen. Kollidiert ein neues Kürzel mit bestehenden
 Belegungen, listet Editora sie auf und fragt, bevor es das Kürzel belegt.
 
-![Die Einstellungen auf der Seite „Tastenkürzel“: das Menü der Tastenbelegung auf Emacs gestellt, darunter eine filterbare Liste aller Befehle mit ihrem Kürzel oder „Nicht zugewiesen“](/screenshots/docs/settings-keymaps.png "Einstellungen → Tastenkürzel: Wählen Sie eine Tastenbelegung, und belegen Sie dann jeden Befehl in der Liste darunter neu.")
+![Die Einstellungen auf der Seite „Tastenbelegungen“: das Menü der Tastenbelegung auf Emacs gestellt, darunter eine filterbare Liste aller Befehle mit ihrem Kürzel oder „Nicht zugewiesen“](/screenshots/docs/settings-keymaps.png "Einstellungen → Tastenbelegungen: Wählen Sie eine Tastenbelegung, und belegen Sie dann jeden Befehl in der Liste darunter neu.")
 
 Das Feld **Befehle filtern…** findet jedes Wort, das Sie tippen, in beliebiger Reihenfolge, daher
 findet `save file` den Befehl **Datei: Speichern**. Sie können auch ein Kürzel in beliebiger Schreibweise tippen:
@@ -273,5 +273,5 @@ seine eigene Sache.
 
 Der [Vim-Modus](/docs/vim) (Alpha) ist keine sechste Tastenbelegung, sondern eine Ebene über der, die Sie
 wählen: Vim nimmt sich die Tasten, die es braucht, und die Kürzel der Tastenbelegung erledigen alles andere.
-**Einstellungen → Tastenkürzel → Vim** schaltet ihn ein und legt fest, welche Control-Tasten an Vim
+**Einstellungen → Tastenbelegungen → Vim** schaltet ihn ein und legt fest, welche Control-Tasten an Vim
 und welche an die Tastenbelegung gehen.

@@ -21,7 +21,7 @@ ist keine.
 Umbenennen und Formatierung. Seine Karte ist **Dart** unter **Einstellungen → LSP**;
 ein leerer Befehl startet das `dart` in Ihrem `PATH`.
 
-Eine `analysis_options.yaml` kann Analyzer-Plugins nennen, die der Server ausführt, daher
+Eine `analysis_options.yaml` kann Analyzer-Plug-ins nennen, die der Server ausführt, daher
 wartet der Server in einem Ordner, dem Sie nicht [vertraut](/docs/trusted-folders) haben,
 solange der Ordner eine solche Datei hat
 (siehe [Server, die den Build eines Projekts laden](/docs/lsp#servers-that-load-a-projects-build)).
@@ -29,7 +29,7 @@ solange der Ordner eine solche Datei hat
 ## Ausführen
 
 Eine Dart-Datei mit einem `main` auf oberster Ebene hat ein ▶ in dieser Zeile. **Datei ausführen**
-(`file.run`: `C-c r` in der Emacs-Tastaturbelegung, Ctrl+Shift+B (⌘⇧B unter macOS) in VS Code) führt sie aus:
+(`file.run`: `C-c r` in der Emacs-Tastenbelegung, Ctrl+Shift+B (⌘⇧B unter macOS) in VS Code) führt sie aus:
 
 - ein reines Dart-Programm mit `dart run`, im Ordner seines Pakets (oder im
   eigenen Ordner der Datei außerhalb eines Pakets);
@@ -53,8 +53,8 @@ Datei.
 
 ## Debuggen
 
-**Debuggen: Starten / Fortsetzen** (`debug.start`: `C-c C-d d` in der Emacs-Tastaturbelegung,
-F5 in den Tastaturbelegungen VS Code, CUA und Sublime Text, Shift+F9 (⌃D unter macOS) in der Tastaturbelegung IntelliJ IDEA) oder **Datei debuggen** debuggt eine
+**Debuggen: Starten / Fortsetzen** (`debug.start`: `C-c C-d d` in der Emacs-Tastenbelegung,
+F5 in den Tastenbelegungen VS Code, CUA und Sublime Text, Shift+F9 (⌃D unter macOS) in der Tastenbelegung IntelliJ IDEA) oder **Datei debuggen** debuggt eine
 Dart-Datei mit dem eigenen Debugger des SDK: `dart debug_adapter` für ein Dart-Programm,
 `flutter debug_adapter` für eine Datei einer Flutter-App, auf demselben Gerät wie Datei
 ausführen.

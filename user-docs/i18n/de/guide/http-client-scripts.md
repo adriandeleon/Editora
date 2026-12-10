@@ -151,7 +151,7 @@ schrittweisen Ausführung jeder JavaScript-Sitzung. Wenn Sie fortsetzen, geht di
 - Setzen Sie Haltepunkte in den Zeilen eines Blocks `{% %}` in der `.http`-Datei selbst
   oder in einer Skriptdatei `./check.js`. Anderswo in einer `.http`-Datei gibt es
   nichts, wo angehalten werden könnte, daher wird dort kein Haltepunkt gesetzt.
-- Es braucht JavaScript-Debugging, wie bei einer `.js`-Datei:
+- Es braucht die JavaScript-Debug-Unterstützung, wie bei einer `.js`-Datei:
   [installieren Sie vscode-js-debug](/docs/debugging-adapters#installing-adapters), und lassen Sie
   **Debuggen (DAP) aktivieren** unter **Einstellungen → Debuggen** an (standardmäßig ist es an).
 - Ein pausiertes Skript wird nicht durch das Zeitlimit für Skripte gestoppt. Hat sich der Debugger

@@ -14,7 +14,7 @@ installiert ihn für Sie; siehe [Sprachserver](/docs/lsp#servers-are-auto-detect
 
 ## Ausführen
 
-**Datei ausführen** (`file.run`: `C-c r` in der Emacs-Tastaturbelegung, Ctrl+Shift+B (⌘⇧B unter macOS) in VS Code) auf einer C- oder C++-Datei mit
+**Datei ausführen** (`file.run`: `C-c r` in der Emacs-Tastenbelegung, Ctrl+Shift+B (⌘⇧B unter macOS) in VS Code) auf einer C- oder C++-Datei mit
 einem `main` baut das Programm so, wie [Datei debuggen](#debugging) es baut (CMake, Make
 oder die Datei allein), mit derselben Vertrauensfrage, und führt es dann im Fenster **Ausführen**
 mit den Argumenten aus, die mit **Datei: Mit Argumenten ausführen…**
@@ -57,8 +57,8 @@ CTest wird nicht ausgeführt: Das Testprogramm läuft direkt.
 
 C und C++ werden mit demselben [CodeLLDB](/docs/rust#debugging) wie Rust debuggt oder
 mit GDB, wenn Sie es wählen. **Debuggen: Starten / Fortsetzen** (`debug.start`:
-`C-c C-d d` in der Emacs-Tastaturbelegung, F5 in den Tastaturbelegungen VS Code, CUA und Sublime Text,
-Shift+F9 (⌃D unter macOS) in der Tastaturbelegung IntelliJ IDEA) oder **Datei debuggen** im Kontextmenü des Editors baut das Programm
+`C-c C-d d` in der Emacs-Tastenbelegung, F5 in den Tastenbelegungen VS Code, CUA und Sublime Text,
+Shift+F9 (⌃D unter macOS) in der Tastenbelegung IntelliJ IDEA) oder **Datei debuggen** im Kontextmenü des Editors baut das Programm
 zuerst, in der Debug-Konsole, nachdem Editora die bearbeiteten C- und C++-Dateien des Projekts
 gespeichert hat:
 
