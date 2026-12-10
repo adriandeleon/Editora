@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 
 import javafx.application.Platform;
 
-import com.editora.AppInfo;
+import com.editora.base.AppInfo;
 import com.editora.io.PathContainment;
 import com.editora.perf.OffFx;
 import com.editora.web.AppDocs;

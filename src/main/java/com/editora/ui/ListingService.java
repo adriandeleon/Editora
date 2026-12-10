@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 

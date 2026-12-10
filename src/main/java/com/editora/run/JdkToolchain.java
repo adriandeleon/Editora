@@ -6,7 +6,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.perf.Looked;
 import org.jspecify.annotations.Nullable;
 

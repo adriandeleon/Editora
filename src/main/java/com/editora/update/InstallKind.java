@@ -7,7 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -83,7 +83,7 @@ public enum InstallKind {
                     appPath,
                     System.getenv("APPIMAGE"),
                     System.getProperty("sun.java.command"),
-                    com.editora.AppInfo.isSnapshot(),
+                    com.editora.base.AppInfo.isSnapshot(),
                     home,
                     mac
                             && (Files.isDirectory(Path.of("/opt/homebrew/Caskroom", LINUX_PACKAGE))

@@ -13,7 +13,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 

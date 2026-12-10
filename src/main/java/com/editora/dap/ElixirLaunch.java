@@ -5,7 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.run.ElixirRun;
 
 /**

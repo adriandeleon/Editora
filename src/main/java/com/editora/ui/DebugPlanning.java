@@ -15,7 +15,7 @@ import java.util.function.Function;
 
 import javafx.application.Platform;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.build.BuildTool;
 import com.editora.build.NpmPackageManager;
 import com.editora.config.RunConfiguration;

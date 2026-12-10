@@ -45,7 +45,7 @@ import java.util.zip.GZIPInputStream;
 
 import javafx.application.Platform;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.i18n.Messages;
 import com.editora.install.InstallCatalog.Prereq;

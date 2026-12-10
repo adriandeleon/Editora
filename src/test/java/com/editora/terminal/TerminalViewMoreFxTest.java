@@ -26,7 +26,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.testkit.Await;
 import com.jediterm.terminal.emulator.mouse.MouseMode;
 import org.junit.jupiter.api.AfterEach;

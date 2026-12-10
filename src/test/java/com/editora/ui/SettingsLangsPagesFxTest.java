@@ -17,8 +17,8 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 
-import com.editora.AppInfo;
 import com.editora.ai.AiProvider;
+import com.editora.base.AppInfo;
 import com.editora.build.BuildTool;
 import com.editora.config.ApiKeyVault;
 import com.editora.install.InstallCatalog;

@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.dap.InstalledAdapter;
 import com.editora.dap.PowerShellLaunch;
 import com.editora.lsp.LspServerRegistry;

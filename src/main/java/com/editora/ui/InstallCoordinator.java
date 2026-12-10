@@ -18,7 +18,7 @@ import java.util.stream.Collectors;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.config.Settings;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugAdapterLocator;

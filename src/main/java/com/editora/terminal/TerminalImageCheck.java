@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.process.ProcessRunner;
 import com.jediterm.terminal.CursorShape;
 import com.jediterm.terminal.ProcessTtyConnector;

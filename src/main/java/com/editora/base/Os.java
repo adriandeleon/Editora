@@ -1,4 +1,4 @@
-package com.editora;
+package com.editora.base;
 
 import java.util.Locale;
 

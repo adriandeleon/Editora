@@ -942,7 +942,7 @@ class CommandSweepFxTest {
                     : run.split("\\s+", 2)[0];
             String name = program.substring(Math.max(program.lastIndexOf('/'), program.lastIndexOf('\\')) + 1);
             String named = name + run.substring(program.length()); // the command with its program's bare name
-            // A snapshot build asks git which commit and branch it was built from (AppInfo.gitCommitAsync /
+            // A snapshot build asks git which commit and branch it was built from (BuildCheckout.gitCommitAsync /
             // gitBranchAsync, for About), in its own code-source folder: a read-only question about Editora
             // itself, like a version probe. It runs once per JVM, so it shows only when this class runs first.
             if (named.matches("git(\\.exe)? rev-parse (--short|--abbrev-ref) HEAD")) {

@@ -209,6 +209,7 @@ What every tab of the strip gets, whatever it shows, comes from `MainController.
 | `git/` `diff/` | Native-CLI git, the diff/merge viewer. |
 | `search/` `todo/` `snippet/` `template/` `completion/` `pdf/` `print/` `mermaid/` `web/` `macro/` `externaltool/` `logviewer/` `editorconfig/` `vfs/` `plugin/` `run/` | Feature packages, each largely self-contained and wired in `MainController`. |
 | `http` (library) | The `.http` engine (`com.editora.http`: parsing, environments, variables, scripts, checks, request execution, `editora http`) is the editora-http library, vendored in `m2-repo/` and shared with Arana ([dependencies](dependencies.md#editora-http--the-http-engine-shared-with-arana-m2-repo)); the HTTP Client's UI is `ui/Http*` and `editor/http/`. |
+| `base/` | The bottom of the package graph: `Os` (the one reader of `os.name`), `AppInfo` (name, version, build time, the site's addresses) and `PautaConformance`. Depends on no other package but `perf`; everything may use it. The root package holds only start-up (`App`, `StartupPrep`, `Launcher`, `MacOpenFiles`), and nothing depends on it. |
 | `process/` | `ProcessRunner` (the only place a subprocess is spawned) + `ProcessRegistry` (lifecycle of spawned servers). `ExecTarget` is where a command runs: `ExecTargets.forPath(dir)` answers the local machine for a local (or no) directory and the registered remote engine's target otherwise; `ProcessRunner` dispatches on its working directory. The SFTP engine (`vfs/RemoteFileSystems`) registers an `SshExecTarget` per open connection, which runs each command on an exec channel of that connection's session and can forward a port; it is consulted only while `Settings.remoteExecution` is on (the default) and the user has agreed for that host; features gate on `ui/RemoteExec.runsFor` (see [remote](subsystems/remote.md)). `PosixShell` builds the single command line a POSIX host is sent; a `RemoteProcess` is a `Process` without a local pid or `ProcessHandle`. |
 | `collab/` | Live collaboration's toolkit-free core (in progress; `editor/collab/` puts it in a buffer; Collaborate: Share and Join over the network, or Mirror into New Window in one process): `TextOp` (the edit as retain/insert/delete, with transform, compose and invert), `CollabHost` (orders every edit) and `CollabClient` (a guest's in-flight and buffered edits), `Selection` (remote carets carried through edits), `LocalUndo` (one's own undo, rebased past others' edits), the wire messages (`CollabMessage`, `CollabCodec`), the session endpoints over a link (`HostEndpoint`, `GuestEndpoint`, `CollabLink`, `InMemoryLink`, `DocumentPort`), a shared project over one connection per guest (`LinkMux` — a channel per document —, `SessionMessage`, `HostShare`, `GuestShare`, `Resumable`), and what opens a connection (`Frames`, `Handshake`, `Invite`, `InviteBook`). `collab/net/` is the network: TLS with an in-memory pinned certificate (`TlsIdentity`), framed socket links (`StreamLink`), the host's server and admission (`CollabServer`, `HostSession`), the guest's connector and reconnects (`CollabConnector`, `GuestSession`); SSH keys reach it only through `KeySigner`/`KeyVerifier` (`vfs/SshIdentities` provides them). `ui/CollabCoordinator` is the window's Share/Share Project/Join/Admit/status/Follow; `ui/CollabHosting` and `ui/CollabJoined` a window's shared and joined sessions, `ui/CollabShareRules` what of a project guests may see, `ui/CollabPanel` the Collaboration tool window, `ui/CollabLanguage` a shared file's language features answered for guests by the host's server (a guest's copy is an `lsp/RemoteDocument` to the editor), `ui/CollabRelay` a session through an SSH host both people log in to (SSH port forwarding both ways). Depends on nothing in Editora. See the [plan](live-collaboration-plan-2026-12-02.md). |
 | `toolchain/` | A project's JDK, Maven, Gradle, sbt and GraalVM: jkit's and SDKMAN's installs read from their folders (`JkitInstalls`, `SdkmanInstalls`); the project's pins as jkit reads them (`ProjectFiles`: `jkit status --json` when jkit is installed, else `.sdkmanrc` via `SdkmanRc`) and `.editora/settings.json` `toolchain` requests, matched to the installs (`ProjectToolchain`, `ToolRequest`); and every `jkit` command driven through its `--json` output (`JkitCli`: install, upgrade, use, remove, status, env, pin, unpin, sync, doctor, prune, config, self-update). `ui/ProjectScope` resolves it per window off the FX thread; `ui/ToolchainCommands` is the commands, `ui/JkitSettingsDialog` jkit's own settings. |
@@ -221,7 +222,7 @@ Features *mostly* reach the editor through injected hooks, and every feature wit
 state or I/O does (LSP, DAP, Git, search, AI, the linters' services, …). The known exceptions are
 compile-time references from `editor` to:
 
-- shared foundations — `config`, `i18n`, `editops`, `editorconfig`, `text`, `completion`, `snippet`,
+- shared foundations — `base`, `config`, `i18n`, `editops`, `editorconfig`, `text`, `completion`, `snippet`,
   `markdown`, `structured`;
 - pure, toolkit-free parsers and detectors that `EditorBuffer` calls for the gutter Run/Test markers
   and the per-format previews — `run`, `test`, `maven`, `http`, `macro`, `csv`, `logviewer`, `cron`,
@@ -238,10 +239,13 @@ The rest of the package graph has one rule: no new dependency may close a cycle 
 packages. [`ArchitectureTest`](../src/test/java/com/editora/ArchitectureTest.java) reads the compiled
 classes with [ArchUnit](https://www.archunit.org/) and checks every edge that lies on a cycle against
 [`package-cycle-edges.txt`](../src/test/resources/com/editora/package-cycle-edges.txt), which records
-today's tangle (288 edges across 62 packages in December 2026) so that it can only shrink. Most of
-it runs through the root package: the start-up classes there (`App`, `StartupPrep`) reach 16
-packages, while `Os` and `AppInfo`, in the same package, are used from 27. Without the root package the tangle
-is 36 packages, plus `pdf` ↔ `print`. When a change removes an edge, delete its line.
+today's tangle so that it can only shrink: 129 edges across 38 packages in December 2026, one tangle
+of 36 packages plus `pdf` ↔ `print`. It started at 288 edges across 62 packages, most of them through the
+root package, where the start-up classes (`App`, `StartupPrep`) reach 16 packages while `Os` and
+`AppInfo` were used from 27. Those two now live in `base/`, which depends on nothing above it, and
+nothing depends on the root package any more, so `ui` is off every cycle. `process` still is, through
+`process` → `run` (`ConfiguredCommand` tokenizes with `run.ProgramArgs`). When a change removes an edge,
+delete its line.
 
 ```mermaid
 flowchart TD

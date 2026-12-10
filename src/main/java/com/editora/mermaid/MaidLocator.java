@@ -11,7 +11,7 @@ import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.process.ProcessRunner;
 import com.editora.run.ProgramArgs;
 import org.jspecify.annotations.Nullable;

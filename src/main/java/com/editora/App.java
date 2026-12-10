@@ -30,6 +30,9 @@ import javafx.scene.Scene;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
+import com.editora.base.AppInfo;
+import com.editora.base.Os;
+import com.editora.base.PautaConformance;
 import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;
 import com.editora.config.Project;
@@ -51,6 +54,7 @@ import com.editora.perf.Startup;
 import com.editora.plugin.PluginManager;
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRegistry;
+import com.editora.process.Relaunch;
 import com.editora.report.ReportCommand;
 import com.editora.secrets.SecretStore;
 import com.editora.secrets.SecretStores;

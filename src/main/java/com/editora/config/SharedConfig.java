@@ -38,7 +38,7 @@ import java.util.stream.Stream;
 
 import javafx.application.Platform;
 
-import com.editora.AppInfo;
+import com.editora.base.AppInfo;
 import com.editora.config.migration.ConfigLoadProblem;
 import com.editora.config.migration.ConfigMigrations;
 import com.editora.config.migration.ConfigSchema;

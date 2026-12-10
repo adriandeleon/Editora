@@ -2,7 +2,7 @@ package com.editora.editor;
 
 import javafx.scene.input.KeyEvent;
 
-import com.editora.Os;
+import com.editora.base.Os;
 
 /**
  * Whether a {@code KEY_TYPED} event is text the editor will insert — RichTextFX's own rule

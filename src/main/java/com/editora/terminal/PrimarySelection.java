@@ -15,7 +15,7 @@ import java.util.function.Function;
 
 import javafx.application.Platform;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 

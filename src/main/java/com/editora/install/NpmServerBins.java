@@ -4,7 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.lsp.LspServerRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.run.NodeRuntimes;

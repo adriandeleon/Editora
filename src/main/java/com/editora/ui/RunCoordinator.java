@@ -25,7 +25,7 @@ import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.scene.control.MenuItem;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.build.BuildExecutable;
 import com.editora.build.BuildTool;
 import com.editora.build.GradleHostClasspath;

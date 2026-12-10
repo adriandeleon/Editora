@@ -20,7 +20,7 @@ import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.stage.Window;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.build.BuildActionsProvider;
 import com.editora.build.BuildService;
 import com.editora.build.BuildTool;

@@ -14,10 +14,11 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.Tab;
 import javafx.stage.Window;
 
-import com.editora.AppInfo;
+import com.editora.base.AppInfo;
 import com.editora.command.Command;
 import com.editora.dap.DapManager;
 import com.editora.editor.EditorBuffer;
+import com.editora.git.BuildCheckout;
 import com.editora.vfs.Vfs;
 
 import static com.editora.i18n.Messages.tr;
@@ -332,7 +333,7 @@ final class PanelCommands {
         mc.registry.register(Command.of("help.homepage", () -> mc.openExternalUrl(AppInfo.HOMEPAGE)));
         mc.registry.register(Command.of("help.releases", () -> mc.openExternalUrl(AppInfo.RELEASES_PAGE)));
         mc.registry.register(Command.of("help.copyAboutDetails", () -> {
-            AboutDialog.copyDetails(mc.config.isDev() ? AppInfo.gitCommit() : "", mc.config.getSettingsFile());
+            AboutDialog.copyDetails(mc.config.isDev() ? BuildCheckout.gitCommit() : "", mc.config.getSettingsFile());
             mc.setStatus(tr("about.copied"));
         }));
         // Alt+click's Quick Evaluate, at the caret; the format bar's heading level, asked as a list.
