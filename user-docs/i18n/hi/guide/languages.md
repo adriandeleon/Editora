@@ -160,7 +160,7 @@ Editora के किसी ग्रामर का है, उसे अस�
   और zsh, dash, ksh, mksh, ash और Bats के लिए भी यही, साथ ही Python (और
   PyPy), Node, Deno, Bun, Ruby, PHP, Lua, Groovy और PowerShell इंटरप्रेटर,
   और `kotlin`, `scala`, `scala-cli` (`#!/usr/bin/env -S scala-cli shebang`),
-  `clojure`, `clj` और Babashka का `bb`। वर्शन या बिल्ड प्रत्यय अनदेखा किया जाता है
+  `clojure`, `clj` और Babashka का `bb`। संस्करण या बिल्ड प्रत्यय अनदेखा किया जाता है
   (`python3.12`, free-threaded `python3.14t` और `python3-dbg` Python हैं),
   और `ipython`, `graalpy`, `micropython` और `pythonw` भी Python हैं।
   Python रनर भी गिना जाता है: `#!/usr/bin/env -S uv run --script` (inline
@@ -231,12 +231,12 @@ literal को स्ट्रिंग की शुरुआत नहीं �
   character literal (`\(`) और regex (`#"…"`) के अंदर के ब्रैकेट छोड़ दिए जाते हैं।
 - `'` या backtick टाइप करने से केवल वही अक्षर डलता है: वे Clojure के
   quote हैं, स्ट्रिंग की सीमा नहीं।
-- संरचना पैनल नेमस्पेस और सबसे ऊपरी स्तर के `def`, `defn`,
-  `defmacro`, `defmulti`, `deftest`, `defprotocol` और `defrecord` फ़ॉर्म सूचीबद्ध करता है,
+- संरचना टूल विंडो नेमस्पेस और सबसे ऊपरी स्तर के `def`, `defn`,
+  `defmacro`, `defmulti`, `deftest`, `defprotocol` और `defrecord` फ़ॉर्म सूचीबद्ध करती है,
   फ़ंक्शन के नाम के बगल में उसके पैरामीटर vector के साथ।
 
 दोनों भाषाओं में स्निपेट, फ़ाइल आइकन, लैंग्वेज सर्वर के बिना
-[सिंबल पर जाएँ](/docs/code-navigation), और प्रोजेक्ट ट्री के **नया ▸** मेन्यू में प्रविष्टियाँ हैं:
+[सिंबल पर जाएँ](/docs/code-navigation), और प्रोजेक्ट ट्री के **नया ▸** मेनू में प्रविष्टियाँ हैं:
 भाषाएँ के नीचे **Scala** और **Clojure**, स्क्रिप्ट के नीचे **Scala CLI** और **Babashka**।
 
 ### शेल स्क्रिप्ट
@@ -321,7 +321,7 @@ Python प्रोजेक्ट की दूसरी फ़ाइलें 
 - **pip requirements:** `requirements.txt` और उसके रूप
   (`requirements-dev.txt`, `dev-requirements.txt`, `requirements.in`,
   `constraints.txt`, `.pip` पर खत्म होने वाली फ़ाइलें, और किसी
-  `requirements` फ़ोल्डर में कोई भी `.txt` या `.in` फ़ाइल)। पैकेज नाम, extras, वर्शन specifier,
+  `requirements` फ़ोल्डर में कोई भी `.txt` या `.in` फ़ाइल)। पैकेज नाम, extras, संस्करण specifier,
   environment marker, `-r`, `-c` और `-e` विकल्प और URL रंगे जाते हैं,
   टिप्पणी टॉगल करें `#` का उपयोग करता है, और केवल टिप्पणियों की वर्तनी जाँची जाती है।
 - **TOML:** `Pipfile`, `poetry.lock`, `uv.lock` और `pdm.lock`।
@@ -442,7 +442,7 @@ Editora बंद होने तक हर खुली फ़ाइल मे
 
 ### वर्तनी जाँच कमांड
 
-राइट-क्लिक मेन्यू की हर चीज़ एक कमांड भी है, ताकि आप
+राइट-क्लिक मेनू की हर चीज़ एक कमांड भी है, ताकि आप
 कीबोर्ड से पूरी फ़ाइल पर काम कर सकें।
 
 | एक्शन | कमांड | Emacs कुंजी |

@@ -63,8 +63,8 @@ Use these exact words for page titles, link text that names a guide page, and si
 | html-live-preview | HTML live preview | HTML लाइव पूर्वावलोकन |
 | html | HTML | HTML |
 | http-client | HTTP client | HTTP क्लाइंट |
-| http-client-responses | Running requests & responses | अनुरोध चलाना और प्रतिक्रियाएँ |
-| http-client-scripts | HTTP tests & response handlers | HTTP टेस्ट और प्रतिक्रिया हैंडलर |
+| http-client-responses | Running requests & responses | अनुरोध चलाना और रिस्पॉन्स |
+| http-client-scripts | HTTP tests & response handlers | HTTP टेस्ट और रिस्पॉन्स हैंडलर |
 | introduction | Introduction | परिचय |
 | java | Java | Java |
 | javascript-typescript | JavaScript & TypeScript | JavaScript & TypeScript |
