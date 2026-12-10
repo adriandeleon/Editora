@@ -3,8 +3,10 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 
+import com.editora.config.HistoryRevision;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.crypto.EncryptionState;
 import com.editora.testkit.Await;
@@ -77,18 +79,30 @@ class McpReadToolsFxTest {
         assertTrue(closed.getMessage().startsWith("No open buffer"), closed.getMessage());
     }
 
+    /**
+     * The first save of a file in a session keeps two revisions, each recorded off the FX thread: the text it
+     * replaced (BASELINE) and the text it wrote (SAVE). The test used to wait for the first one only and then
+     * asked for the revision past the end, which the second one could fill meanwhile, so nothing was thrown.
+     * It now waits for both.
+     */
     @Test
     void localHistoryListsTheSavesAndReadsARevision() throws Exception {
         EditorBuffer b = open("kept.txt", "one\n");
         String path = b.getPath().toString();
         FxTestSupport.runOnFx(() -> b.getArea().replaceText("two\n"));
         FxTestSupport.runOnFx(() -> fx.controller.registry.run("file.save"));
-        Await.until(() -> !fx.controller.localHistory(path).isEmpty(), "a revision was kept");
+        Await.until(() -> fx.controller.localHistory(path).size() >= 2, "the baseline and the save were kept");
         var revisions = fx.controller.localHistory(path);
+        assertEquals(2, revisions.size(), revisions::toString);
         assertEquals(0, revisions.get(0).index());
-        String newest = fx.controller.localHistoryText(path, 0);
-        assertTrue(newest.equals("two\n") || newest.equals("one\n"), newest);
-        assertThrows(IllegalStateException.class, () -> fx.controller.localHistoryText(path, revisions.size()));
+        assertEquals(1, revisions.get(1).index());
+        assertEquals(
+                Set.of(HistoryCoordinator.REASON_BASELINE, HistoryRevision.REASON_SAVE),
+                Set.of(revisions.get(0).reason(), revisions.get(1).reason()));
+        assertEquals(
+                Set.of("one\n", "two\n"),
+                Set.of(fx.controller.localHistoryText(path, 0), fx.controller.localHistoryText(path, 1)));
+        assertThrows(IllegalStateException.class, () -> fx.controller.localHistoryText(path, 2));
     }
     /**
      * MCP review 2026-11-29, findings 7 and 8: {@code todo_scan} gave an encrypted buffer's decrypted lines, and the
