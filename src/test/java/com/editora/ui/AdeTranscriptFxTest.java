@@ -29,6 +29,7 @@ import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -413,6 +414,62 @@ class AdeTranscriptFxTest {
         });
         assertTrue(names.controls > 8, "the walk found the cards' controls: " + names.controls);
         assertEquals(java.util.Map.of(), names.unnamed(), "every control has an accessible name (ACC-01)");
+    }
+
+    /**
+     * M6 audit P4 (MENU-05): replies, thoughts, tool cards and failures have a right-click menu too, not only prompts.
+     * Its Copy row copies that card's text; a prompt's menu has Copy after Rewind to here. The command
+     * {@code ade.transcript.copyLastReply} does a reply's Copy from the keyboard and the palette.
+     */
+    @Test
+    void everyCardWithTextHasARightClickMenuThatCopiesIt() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        AdeTranscript view = shown(model);
+        FxTestSupport.runOnFx(() -> {
+            model.add(new TranscriptEvent.UserPrompt("Fix the build", null, false));
+            model.add(new TranscriptEvent.Thought("The test is flaky"));
+            model.add(new TranscriptEvent.ToolCall(call("t1", "Read Main.java", "completed")));
+            model.add(new TranscriptEvent.AgentText("It is **fixed** now."));
+            model.add(new TranscriptEvent.Failure("The agent stopped.", null));
+        });
+        awaitBuilt(view);
+        FxTestSupport.runOnFx(() -> {
+            view.applyCss();
+            view.layout();
+            java.util.Map<Class<?>, String> copied = new java.util.LinkedHashMap<>();
+            for (AdeTranscriptEntry e : view.entries()) {
+                if (e.copyText() == null) {
+                    continue; // the wrap-up card: its rows are buttons and commands of their own
+                }
+                Node card = e.node;
+                assertNotNull(card);
+                javafx.geometry.Bounds b = card.localToScreen(card.getBoundsInLocal());
+                card.fireEvent(new javafx.scene.input.ContextMenuEvent(
+                        javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+                        2,
+                        2,
+                        b.getMinX() + 2,
+                        b.getMinY() + 2,
+                        false,
+                        null));
+                javafx.scene.control.ContextMenu menu = showingMenu();
+                assertNotNull(menu, "a right-click on the " + e.getClass().getSimpleName() + " card opens its menu");
+                javafx.scene.control.MenuItem copy = menu.getItems().getLast();
+                assertEquals("Copy", copy.getText(), e.getClass().getSimpleName());
+                javafx.scene.input.Clipboard.getSystemClipboard().clear();
+                copy.fire();
+                menu.hide();
+                copied.put(
+                        e.getClass(),
+                        javafx.scene.input.Clipboard.getSystemClipboard().getString());
+            }
+            assertEquals("Fix the build", copied.get(AdeTranscriptEntry.Prompt.class));
+            assertEquals("The test is flaky", copied.get(AdeTranscriptEntry.Thought.class));
+            assertEquals("Read Main.java", copied.get(AdeTranscriptEntry.Tool.class));
+            assertEquals("It is **fixed** now.", copied.get(AdeTranscriptEntry.Reply.class), "the Markdown");
+            assertEquals("The agent stopped.", copied.get(AdeTranscriptEntry.Failure.class));
+            assertEquals(5, copied.size(), "each kind of card was right-clicked: " + copied.keySet());
+        });
     }
 
     /** The context menu showing, if any. */

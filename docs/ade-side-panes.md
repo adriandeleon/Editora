@@ -73,7 +73,14 @@ The stripe sits at the window's right edge, outside the split, so it stays when 
 - is named by the pane's title plus its command's chord when the keymap has one, as tooltip and accessible text
   (TBAR-01, TBAR-12);
 - stays out of Tab (TBAR-02);
-- runs the pane's command through the window's registry, so a press does exactly what the command does.
+- runs the pane's command through the window's registry, so a press does exactly what the command does;
+- has a right-click menu (TBAR-12) with one row, the same command: Show while the pane is hidden, Hide while it
+  shows;
+- carries a small spinner (TABS-22) while its pane has work under way: the Diff pane while it reads the changes
+  (it says Reading the changes… while its list is empty), Run / Test while a run is going. A pane says so through
+  `AdePane.busy()`; the other panes are never busy.
+
+The names, chords and the column heading are built again when the keymap changes (`AdeController.settingsApplied`).
 
 Window ▸ Side Panes lists the same eight commands, each row titled with its pane's name (TBAR-08, MENU-01). The Command Palette is not in the ADE yet.
 
@@ -135,7 +142,7 @@ panel's plan box.
 - **Comments go to the agent.** Under the tasks, a field takes a comment on the plan; **Send to agent** (or
   Ctrl+Enter, Cmd+Enter on macOS) sends it to the shown chat's agent as a prompt: "A comment on your plan: …", or,
   with a task selected, "A comment on the task "Fix the bug" of your plan: …". While a turn runs the comment is held
-  and sent as the turn ends (`AdeSessions.sendAfterTurn`), and the pane says "Sends when the agent's turn ends". Send
+  and sent as the turn ends (`AdeChatActions.sendAfterTurn`), and the pane says "Sends when the agent's turn ends". Send
   is disabled with nothing written or no chat shown. `AdePanes.setPlanComments` is where comments go; `AdeSessions`
   sets it.
 
@@ -598,7 +605,7 @@ pull request is not asked again.
 
 ### Archived when merged
 
-When the watch sees the shown chat's pull request merged, `AdeSessions.archiveOnMerge` archives the chat with Undo in
+When the watch sees the shown chat's pull request merged, `AdeSessionPr.archiveOnMerge` archives the chat with Undo in
 the echo area, as Archive does, but **leaves its worktree alone**: removing it is not offered and stays its own
 action. A chat whose turn still runs is archived when the turn ends. A chat brought back after it was archived this
 way is not archived again for the rest of the window's life.
@@ -617,5 +624,4 @@ way is not archived again for the rest of the window's life.
 - In the Diff pane: adding a review comment from a hunk (comments are added in the IDE). Kept branch hunks, and
   which comments were sent, are not stored: a new window counts every open comment again.
 - Default chords for `tool.ade*`, with the other ADE-only commands (see The stripe and the menu).
-- A stripe spinner while a pane has work under way (TABS-22). Plan and Tasks have none.
 - Clicking a task to jump to where the agent worked on it. ACP plan entries carry no location.

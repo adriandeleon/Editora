@@ -44,6 +44,12 @@ final class AdeWorktreeChoice {
     /** The control: the switch, the name and the base in one row. */
     final HBox row;
 
+    /**
+     * What an empty name and base mean, under the row while the switch is on. Placeholders in the fields were cut to
+     * "Optional: named fron…" and "The branc…" at the dialog's width (M6 Windows smoke W2).
+     */
+    final Label hint = new Label(tr("ade.newSession.worktreeHint"));
+
     private final Function<Path, Remembered> remembered;
     private @Nullable Path folder;
 
@@ -52,11 +58,11 @@ final class AdeWorktreeChoice {
         this.remembered = remembered;
         worktree.setSelected(true);
         worktree.setAccessibleText(tr("ade.newSession.worktree"));
-        branch.setPromptText(tr("ade.newSession.branchHint"));
         branch.setAccessibleText(tr("ade.newSession.branch"));
+        branch.setAccessibleHelp(tr("ade.newSession.worktreeHint"));
         branch.disableProperty().bind(worktree.selectedProperty().not());
-        base.setPromptText(tr("ade.newSession.baseHint"));
         base.setAccessibleText(tr("ade.newSession.base"));
+        base.setAccessibleHelp(tr("ade.newSession.worktreeHint"));
         base.disableProperty().bind(worktree.selectedProperty().not());
         UiZoom.prefWidth(base, 120);
         Label prefix = new Label(AgentWorktrees.BRANCH_PREFIX);
@@ -69,6 +75,10 @@ final class AdeWorktreeChoice {
         row = UiZoom.spacing(new HBox(worktree, prefix, branch, from, base), 6);
         row.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(branch, Priority.ALWAYS);
+        hint.getStyleClass().add("ade-placeholder");
+        hint.setWrapText(true);
+        hint.visibleProperty().bind(row.visibleProperty().and(worktree.selectedProperty()));
+        hint.managedProperty().bind(hint.visibleProperty());
     }
 
     /**

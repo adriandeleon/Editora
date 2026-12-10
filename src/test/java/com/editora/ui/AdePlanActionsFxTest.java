@@ -265,7 +265,7 @@ class AdePlanActionsFxTest {
         String id = startChat(sessions, "Plan a fix #plan");
         awaitState(sessions, AdeTurnCards.State.PLAN);
         FxTestSupport.runOnFx(() -> {
-            AdeSessions.Chat chat = sessions.chat(id);
+            AdeChat chat = sessions.chat(id);
             TranscriptModel model = chat.transcript();
             model.add(new TranscriptEvent.Busy(true));
             sessions.sendAfterTurn(chat, "Held for later");

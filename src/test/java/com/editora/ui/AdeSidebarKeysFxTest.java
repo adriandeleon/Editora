@@ -302,6 +302,58 @@ class AdeSidebarKeysFxTest {
         });
     }
     /**
+     * M6 audit P8 (MENU-12): Delete in an archived chat's row menu reads as dangerous. Archive, which Undo brings back,
+     * deletes nothing, so it does not.
+     */
+    @Test
+    void deleteInTheRowMenuIsStyledAsDangerous() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionList sidebar = new AdeSessionList(new Recorded(), null);
+            ListView<AdeSessionList.Row> list = FxTestSupport.field(sidebar, "list");
+            CheckBox archived = FxTestSupport.field(sidebar, "archived");
+            javafx.stage.Stage stage = new javafx.stage.Stage();
+            try {
+                stage.setScene(new javafx.scene.Scene(sidebar, 300, 400));
+                stage.show();
+                sidebar.setRecords(List.of(chat("/src/alpha", "live", 1)));
+                sidebar.move(1);
+                ContextMenu menu = list.getContextMenu();
+                openMenu(list);
+                for (MenuItem item : menu.getItems()) {
+                    assertFalse(item.getStyleClass().contains("danger"), "nothing here deletes: " + item.getText());
+                }
+                menu.hide();
+
+                sidebar.setRecords(List.of(chat("/src/alpha", "gone", 1).withArchived(true)));
+                archived.setSelected(true);
+                sidebar.move(1);
+                openMenu(list);
+                MenuItem delete = menu.getItems().stream()
+                        .filter(i -> AdeSessions.DELETE_SESSION.equals(MenuChords.commandOf(i)))
+                        .findFirst()
+                        .orElseThrow();
+                assertTrue(delete.getStyleClass().contains("danger"), "Delete reads as dangerous");
+                menu.hide();
+            } finally {
+                stage.hide();
+            }
+        });
+    }
+
+    /** The Menu key on the list: the selected row's menu is filled and shown. */
+    private static void openMenu(ListView<?> list) {
+        javafx.geometry.Bounds whole = list.localToScreen(list.getBoundsInLocal());
+        list.fireEvent(new javafx.scene.input.ContextMenuEvent(
+                javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+                10,
+                10,
+                whole.getMinX() + 10,
+                whole.getMinY() + 10,
+                true,
+                null));
+    }
+
+    /**
      * MENU-05 and MENU-09 (Pauta 6.2.0): a right-click opens a row's menu, and the Menu key and Shift+F10 open the
      * selected row's menu under that row, not in the middle of the list.
      */

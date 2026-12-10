@@ -64,6 +64,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows errors in red and warnings in amber and opens a Message Log; View has the interface zoom and Toggle Status
   Bar; and a session row's right-click menu opens, also from the Menu key or Shift+F10
   ([docs/ade-pauta-audit-2026-12.md](docs/ade-pauta-audit-2026-12.md)).
+  Every transcript card with text has a right-click **Copy**, and **Session: Copy Last Reply** copies the last reply.
+  A side pane's stripe button has a right-click Show / Hide row and a spinner while the Diff pane reads the changes or
+  a test run is going. In the New session dialog's first prompt, Enter starts the chat and Shift+Enter adds a line.
   The sidebar groups sessions by project; its sort button switches to grouping by status (**Needs you**, **Working**,
   **Ready to merge**, **Done**) and remembers the choice; Ready to merge is a finished session whose worktree branch has
   commits its base lacks. **Go to Next Session Needing You** (Ctrl+Alt+W, ⌥⌘W on macOS) jumps to the next session
@@ -134,6 +137,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   once need about 1.8 GB less. A machine with 32 GB of memory can now keep five heavy language servers running
   instead of four. Your own collector or heap ratio in the server command or `JDK_JAVA_OPTIONS` still wins
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
+- **Refactor: the ADE's `AdeSessions` (3,568 → 2,366 lines) is split** into package-private classes that each own
+  one area, with no behaviour change: `AdeChat` (a chat), `AdeChatSide` and `AdeSides` (the split view),
+  `AdeEmptyStates`, `AdeIdleRelease`, `AdeChatOwner` (what a chat asks of the window), `AdeAttention` (next
+  waiting, Ctrl+1…9, notifications), `AdeChatActions` (Rewind, the recap, the plan actions), `AdeSessionPr` and
+  `AdeHeaderActions` (the ways back and Hand off) ([docs/ade-sessions.md](docs/ade-sessions.md)).
 
 ### Fixed
 

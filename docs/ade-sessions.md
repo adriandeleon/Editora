@@ -10,15 +10,25 @@ and `AgentCoordinator` are package-private there.
 
 | Class | What it is |
 | --- | --- |
-| `AdeSessions` | The window's content (`AdeController.Content`): the chats, the catalog wiring, the commands |
+| `AdeSessions` | The window's content (`AdeController.Content`): the chats, the catalog, the commands; wires the rest |
+| `AdeChat` | One chat the window holds: run here (`AdeChatPlace`) or by an IDE window; its record helpers |
 | `AdeSessionList` | The sidebar: chats grouped by lifecycle or by project folder, a filter, the archived view |
 | `AdeReadyToMerge` | Which done chats are ready to merge: git asked off the FX thread, once per chat state |
 | `AdeComposer` | The prompt box under the transcript: Send, Stop, the agent's name |
 | `AdeNewSessionDialog` | New session: folder, agent, first prompt |
 | `AdeSessionHeader` | The line over the transcript: project, base → branch, +N −M, Review, the ways back |
 | `AdeChatPlace` | `AgentSession.Place` for a chat with no IDE window |
+| `AdeChatOwner` | What each chat asks of the window (`AdeChatPlace.Owner`); its `Events` go back to `AdeSessions` |
 | `AdeSplitView` | The middle column: one side, or two side by side, with the focused side marked |
+| `AdeEmptyStates` | The middle column with no transcript: a chat not open here, no chat, the keymap question |
+| `AdeChatSide` | One side of the middle column and the chat it shows: the focused one, or the parked one beside it |
+| `AdeSides` | The middle column's two sides: which is focused, the swap, which side shows a chat, the saved split |
 | `AdeIdleAgents` | Which chats let go of their agent: the idle delay and the cap on live external agents (pure, own clock) |
+| `AdeIdleRelease` | The idle release itself: the timer, the chats it released, and releasing them per `AdeIdleAgents` |
+| `AdeAttention` | Getting you to the chat that needs you: next waiting, auto-advance, Ctrl+1…9, notifications |
+| `AdeChatActions` | What a chat's transcript asks: Rewind to here, the recap's buttons, the plan actions |
+| `AdeSessionPr` | The shown chat's pull request: the watch, banner, Open PR, Fix checks, archive on merge |
+| `AdeHeaderActions` | The session header's commands: Review, Open in IDE, the ways back, Hand off, and why not |
 | `AdeHistoryRecorder` | Local History for an agent's writes to closed files, with no IDE window |
 
 `AdeController` (in `com.editora.ade`) only knows the `Content` interface, which has the sidebar, the centre
@@ -137,7 +147,7 @@ project-folder session. Each row is tagged with its command (MENU-05). The ways 
 is not a pass, ICON-18): "Merged into main", "Squashed into main" or "Cherry-picked onto main".
 
 A row that cannot act now is grayed with the reason (KBD-04): the none-open, no-worktree, turn-running, wrong-way,
-agent-cannot-move and already-under-way refusals come from one place, `AdeSessions.headerReason`. The Branch menu
+agent-cannot-move and already-under-way refusals come from one place, `AdeHeaderActions.reason`. The Branch menu
 asks it as it opens (`RowReasons.set`); the window's Session menu and the command palette ask it through
 `Content.unavailable`, the same sentence-giving hook the transcript cards' commands use, which `AdeChrome.menus` hands
 to the menu bar (`MainMenuBar.setMoreReasons`). A grayed Session row chosen anyway says "command: reason" in the echo
@@ -245,14 +255,15 @@ with the composer under it.
 which gives it `Ctrl+Alt+\`, `⌘⌥\` and `C-M-\`.
 
 - Each side is a `BorderPane` with its own `AdeTranscript` (so its own end box), its own `AdeComposer` and its own
-  session header (`Side.header`, in its `Side.top` box); the header and its box swap with the focus like the rest.
+  session header (`AdeChatSide.header`, in its `top` box); the header and its box swap with the focus like the rest.
   The header's change-set and way-back refreshes go to the side showing the chat (`headerOf`), a side's turn end
   refreshes its own header, and a catalog change refreshes both.
-- One side is focused. `AdeSessions` keeps the focused side's chat in the fields every command reads (`center`,
-  `composer`, `view`, `shownId`) and the other side's in `parked`; focusing the other side swaps the two
-  (`swapSides`). So Send, Stop, Allow, the plan actions and the sidebar act on the focused side without knowing
-  there are two. `onParked` runs a change on the other side (archiving the chat it shows, a closed IDE window, the
-  restore) and gives the fields back.
+- One side is focused. Each side is an `AdeChatSide` (its region, composer, header, transcript and chat).
+  `AdeSides` holds the focused one in `focused`, which every command reads, and the other in `parked`; focusing
+  the other side swaps the two references (`AdeSides.focus`). So Send, Stop, Allow, the plan actions and the sidebar
+  act on the focused side without knowing there are two. `onParked` runs a change on the other side (archiving the
+  chat it shows, a closed IDE window, the restore) and swaps back. Never keep a side in a local across a focus
+  change.
 - A side takes the focus when anything in it takes the keyboard focus or is clicked (`AdeSplitView`). The sidebar's
   selection follows: it selects the focused side's chat, or nothing for an empty side, so a catalog change to the
   other side's chat never refills the focused one.
@@ -264,7 +275,7 @@ which gives it `Ctrl+Alt+\`, `⌘⌥\` and `C-M-\`.
 - Text that comes back to a chat later (a prompt a failed resume gives back, a plan comment its chat could not take,
   Fix checks' draft once the log arrives) goes to the composer of the side showing that chat (`composerOf`), not to
   the focused one: the focus may have moved meanwhile (merge rehearsal 2026-12-09, clash 14). So does a rewound
-  prompt: each side keeps which chat's rewound prompt its composer holds (`Side.refillOf`), so it stays with that
+  prompt: each side keeps which chat's rewound prompt its composer holds (`AdeChatSide.refillOf`), so it stays with that
   chat when the side shows another (M6 smoke S1).
 - A chat shows on one side only. Asking for the other side's chat moves the focus there and says so in the echo
   area (`ade.split.otherSide`).
@@ -328,7 +339,9 @@ servers' idle eviction (`SessionTable`) is per server and per window.
 It adds a catalog record, makes the chat, and sends the prompt if there is one. A blank folder makes a chat in a
 private folder, as the IDE does. A typed path that is not a folder is named under the box, and Start waits until it
 is a folder or blank. The window's project is read when the dialog opens, so a refocus on another project offers
-that one first.
+that one first. In the first prompt, Enter or Ctrl+Enter starts the chat (when Start is enabled) and Shift+Enter
+adds a line. With the worktree switch on, a line under the name and base fields says the name may be left empty (it comes
+from the first prompt) and the base too (the branch checked out); the fields have no placeholders.
 
 ## First launch
 

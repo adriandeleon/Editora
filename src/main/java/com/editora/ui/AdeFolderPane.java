@@ -57,6 +57,7 @@ abstract class AdeFolderPane implements AdePane {
         where.setMinWidth(0);
         HBox.setHgrow(where, Priority.ALWAYS);
         openInIde.setText(tr("ade.folderPane.openInIde"));
+        openInIde.setMinWidth(Region.USE_PREF_SIZE); // the folder name gives up the room, not the button (W4)
         openInIde.getStyleClass().addAll("flat", "ade-folder-pane-open");
         ControlNames.tip(openInIde, openTip);
         openInIde.setAccessibleText(openTip);
@@ -149,9 +150,11 @@ abstract class AdeFolderPane implements AdePane {
         String name = f == null
                 ? ""
                 : f.getFileName() == null ? f.toString() : f.getFileName().toString();
-        where.setText(f == null ? tr("ade.folderPane.noFolder") : name);
+        // No folder: the head says nothing and the pane's body says why (no session, or no folder). The head said "This
+        // chat has no folder." over "No session is open…" (M6 smoke S15).
+        where.setText(f == null ? "" : name);
         ControlNames.tip(where, f == null ? null : f.toString());
-        where.setAccessibleText(f == null ? tr("ade.folderPane.noFolder") : tr("ade.folderPane.where", f.toString()));
+        where.setAccessibleText(f == null ? emptyText() : tr("ade.folderPane.where", f.toString()));
         openInIde.setDisable(f == null);
     }
 

@@ -425,7 +425,7 @@ class AdeSessionHeaderFxTest {
         assertEquals("", git(project, "stash", "list").strip());
         Await.until(
                 () -> onFx(() -> {
-                    AdeSessions.Chat chat = sessions.chat(r.id());
+                    AdeChat chat = sessions.chat(r.id());
                     return chat != null && chat.place != null && tree.equals(chat.place.folder());
                 }),
                 "the chat goes on in the worktree");
@@ -453,7 +453,7 @@ class AdeSessionHeaderFxTest {
         assertEquals("b\n", Files.readString(project.resolve("b.txt")));
         Await.until(
                 () -> onFx(() -> {
-                    AdeSessions.Chat chat = sessions.chat(r.id());
+                    AdeChat chat = sessions.chat(r.id());
                     return chat != null && chat.place != null && project.equals(chat.place.folder());
                 }),
                 "the chat goes on in the project folder");
@@ -484,7 +484,7 @@ class AdeSessionHeaderFxTest {
         Files.writeString(project.resolve("a.txt"), "one\nmine\n");
         List<Long> sentDuring = new ArrayList<>();
         FxTestSupport.runOnFx(() -> sessions.waysBack.answer = words -> {
-            AdeSessions.Chat chat = sessions.chat(r.id());
+            AdeChat chat = sessions.chat(r.id());
             sessions.sendAfterTurn(chat, "too soon"); // a recap reply button, pressed while the hand off runs
             sentDuring.add(chat.transcript().entries().stream()
                     .filter(e -> e instanceof TranscriptEvent.UserPrompt p
@@ -516,7 +516,7 @@ class AdeSessionHeaderFxTest {
         Await.until(
                 () -> onFx(() -> {
                     SessionRecord now = recordOf(sessions, r.id());
-                    AdeSessions.Chat chat = sessions.chat(r.id());
+                    AdeChat chat = sessions.chat(r.id());
                     return now.worktreeFolder() != null
                             && chat != null
                             && chat.place != null

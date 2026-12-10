@@ -15,6 +15,9 @@ import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 import javafx.animation.PauseTransition;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.value.ObservableBooleanValue;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -206,6 +209,12 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     private final ListView<Row> list = new ListView<>();
     private final Label placeholder = new Label();
     private final PauseTransition settle = new PauseTransition(SETTLE);
+    /**
+     * Whether a reading is under way: from a turn's end (or a Git scope's reading) until the rows show. The stripe
+     * badges it (TABS-22), and an empty list says it is reading instead of the last reading's "no change" (M6 Windows
+     * smoke W3, where a reading took seconds after the turn's change card).
+     */
+    private final BooleanProperty reading = new SimpleBooleanProperty(this, "reading");
 
     private @Nullable Context chat;
     private @Nullable Scope current;
@@ -285,7 +294,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 list,
                 () -> selectedHunk() != null,
                 RowMenus.row(KEEP_HUNK, Icons.check(), this::keepSelected),
-                RowMenus.row(UNDO_HUNK, Icons.undo(), this::undoSelected),
+                ListRowCommands.danger(RowMenus.row(UNDO_HUNK, Icons.undo(), this::undoSelected)),
                 RowMenus.row(MARK_REVIEWED, Icons.check(), this::toggleReviewed),
                 RowMenus.row(SEND_COMMENTS, null, this::sendComments),
                 RowMenus.row(OPEN_IN_IDE, Icons.openInTab(), this::openSelected));
@@ -343,6 +352,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         }
         settle.stop();
         generation++; // a reading of the chat left behind is dropped
+        reading.set(false);
         chat = next;
         SessionRecord seeded = next == null ? null : next.record();
         if (seeded != null) {
@@ -372,6 +382,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             case TranscriptEvent.Busy b -> {
                 if (!b.busy()) {
                     settle.playFromStart();
+                    startReading(); // the turn's files are read next
                 }
             }
             case TranscriptEvent.ToolCall _, TranscriptEvent.TurnSummary _, TranscriptEvent.Cleared _ ->
@@ -515,6 +526,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                     : GitService.ChangesBase.HEAD;
             AgentSession reader = c.session();
             Set<String> kept = Set.copyOf(keptBranch.getOrDefault(chatKey(c), Set.of()));
+            startReading();
             host.changes(folder, against, result -> {
                 if (asked != generation) {
                     return;
@@ -738,7 +750,21 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         };
     }
 
+    /** A reading is under way: the stripe badges it, and an empty list says so rather than its last "no change". */
+    private void startReading() {
+        reading.set(true);
+        if (list.getItems().isEmpty()) {
+            placeholder.setText(tr("ade.diff.reading"));
+        }
+    }
+
+    @Override
+    public ObservableBooleanValue busy() {
+        return reading;
+    }
+
     private void show(List<Row> rows, String empty, String head) {
+        reading.set(false);
         Row selected = list.getSelectionModel().getSelectedItem();
         int at = list.getSelectionModel().getSelectedIndex();
         list.getItems().setAll(rows);

@@ -113,6 +113,14 @@ final class AgentSession implements AcpClient.Host {
 
         /** {@code session}'s agent ended (Stop, archive, a new agent): what the place held for it can go. FX thread. */
         default void ended(AgentSession session) {}
+
+        /**
+         * The status line while a permission question waits: where to answer it. An IDE window's is its AI Agent
+         * panel; a place without one says where its own question shows.
+         */
+        default String permissionWaiting() {
+            return tr("status.agent.permissionWaiting");
+        }
     }
 
     private final Place place;
@@ -1313,10 +1321,10 @@ final class AgentSession implements AcpClient.Host {
                     place.activity(this, tr("statusbar.agent.working"), false);
                 }
                 if (transcript.pendingPermissions() == 0) {
-                    host.setStatus(null); // "answer in the AI Agent panel" is answered (AGENTUI-11)
+                    host.setStatus(null); // "answer in …" is answered (AGENTUI-11)
                 }
             });
-            host.setStatus(tr("status.agent.permissionWaiting"));
+            host.setStatus(place.permissionWaiting());
             place.activity(this, tr("statusbar.agent.waiting"), true);
         });
         return f;
