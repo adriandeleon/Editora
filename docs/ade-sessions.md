@@ -91,7 +91,8 @@ Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the s
 
 - The IDE's projects are the tree ([ade-projects.md](ade-projects.md), all four of its decisions taken). Top to
   bottom (`AdeSessionList.tree`):
-  - **Needs you (n)**: every chat waiting on you or failed, from every project, each row naming its project. It never
+  - **Needs you (n)**: every chat waiting on you, or failed and still unread (once shown, a failed chat lists under its
+    project with its ⊗), from every project, each row naming its project. It never
     folds, so a folded project never hides a waiting chat. A chat whose folder's trust question is open counts as
     waiting, and its row shows ! (`AdeSessionList.setAsking`, M6 check S9): the question is a modal dialog, so the
     mark is the list's, never written to the catalog.

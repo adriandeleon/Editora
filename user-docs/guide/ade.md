@@ -155,8 +155,11 @@ The sidebar shows your IDE projects, the same list as the IDE's project
 switcher, each with its chats. From the top:
 
 - **Needs you**: every chat waiting on your answer, on a folder you have not
-  trusted yet, or failed, from any project, each naming its project. It is
-  always open, so a folded project never hides a chat that needs you.
+  trusted yet, or failed and not looked at yet, from any project, each naming
+  its project. It is always open, so a folded project never hides a chat that
+  needs you. Once you have opened a failed chat, it goes back under its
+  project with its ⊗. Projects on a remote host are not listed: the ADE runs
+  its chats on this computer.
 - **Your projects in use**: those with chats, or with an IDE window open; the
   one used last comes first. A project's heading shows its name, how many chats
   it has, and a **+** that starts a new session in it.
