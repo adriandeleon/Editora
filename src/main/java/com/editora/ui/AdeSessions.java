@@ -1231,7 +1231,14 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         // This side's, which stays with it when the focus moves to the other side.
         AdeComposer side = sides.focused.composer;
         AdeSessionHeader sideHeader = sides.focused.header; // and its header
+        // attach replays what the chat kept (answered requests, the last Busy): showChat sets the composer and the
+        // choices itself, so only live events act (ADE full review 2026-12-10, T1: a replayed settle moved on to
+        // another waiting chat; T2: a replayed Busy(false) read git and the PR for the chat being left).
+        boolean[] replaying = {true};
         TranscriptView follow = event -> {
+            if (replaying[0]) {
+                return;
+            }
             if (event instanceof TranscriptEvent.Busy busy) {
                 side.setBusy(busy.busy());
                 if (!busy.busy()) {
@@ -1247,7 +1254,11 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                 Platform.runLater(() -> attention.answered(chat));
             }
         };
-        model.attach(follow);
+        try {
+            model.attach(follow);
+        } finally {
+            replaying[0] = false;
+        }
         sides.focused.busyUnfollow = () -> model.detach(follow);
     }
 
