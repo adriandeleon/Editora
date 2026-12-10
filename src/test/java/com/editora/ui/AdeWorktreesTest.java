@@ -326,6 +326,31 @@ class AdeWorktreesTest {
         assertEquals(-1, AdeWorktrees.unmerged(AdeWorktrees.SYSTEM, dir.resolve("none"), "agent/x", "main"));
     }
 
+    /**
+     * Linux re-check 2026-12-10 (N1): a branch squashed into its base keeps commits the base lacks as such; past the
+     * head that went back, only later commits count.
+     */
+    @Test
+    void unmergedLeavesOutWhatWentBackBySquash(@TempDir Path dir) throws Exception {
+        Path repo = repo(dir);
+        git(repo, "checkout", "-q", "-b", "agent/x");
+        Files.writeString(repo.resolve("b.txt"), "b\n");
+        git(repo, "add", "b.txt");
+        git(repo, "commit", "-q", "-m", "second");
+        String head = git(repo, "rev-parse", "HEAD").strip();
+        git(repo, "checkout", "-q", "main");
+        git(repo, "merge", "-q", "--squash", "agent/x");
+        git(repo, "commit", "-q", "-m", "squashed");
+        assertEquals(1, AdeWorktrees.unmerged(AdeWorktrees.SYSTEM, repo, "agent/x", "main"), "as such, not merged");
+        assertEquals(0, AdeWorktrees.unmerged(AdeWorktrees.SYSTEM, repo, "agent/x", "main", head), "squashed");
+        git(repo, "checkout", "-q", "agent/x");
+        Files.writeString(repo.resolve("c.txt"), "c\n");
+        git(repo, "add", "c.txt");
+        git(repo, "commit", "-q", "-m", "after");
+        assertEquals(1, AdeWorktrees.unmerged(AdeWorktrees.SYSTEM, repo, "agent/x", "main", head), "after the squash");
+        assertEquals(-1, AdeWorktrees.unmerged(AdeWorktrees.SYSTEM, repo, "agent/x", "main", "--all"), "an option");
+    }
+
     /** A repository at {@code dir/repo} on {@code main} with one commit of {@code a.txt}. */
     private static Path repo(Path dir) throws Exception {
         Path repo = Files.createDirectories(dir.resolve("repo"));
