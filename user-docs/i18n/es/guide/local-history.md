@@ -111,7 +111,7 @@ Reproduce más partes del Historial local de IntelliJ:
   sobrescribirse, y un archivo abierto en cualquier ventana se restaura en su pestaña de esa ventana.
   La vista sigue abierta, sin perder tu posición, mientras restauras varios archivos, y el menú de
   la fila de un archivo tiene *Eliminar historial…* para ese archivo concreto
-  (`localHistory.purgeSelectedFile`). *Historial local: volver al historial del archivo*
+  (`localHistory.purgeSelectedFile`). *Historial local: Volver al historial del archivo*
   (`history.backToFile`) sale de ella. Al eliminar un archivo de texto de hasta 5 MB en
   Editora se toma antes una instantánea, lo hayas abierto o no, así que una eliminación
   accidental se puede recuperar.
@@ -120,8 +120,8 @@ Reproduce más partes del Historial local de IntelliJ:
   historial del original, de todas las ventanas, en cuanto se registra su primer guardado
   (el original conserva el suyo). La copia comparte el contenido almacenado, así que no añade
   nada al tamaño del proyecto.
-- **Eliminar el historial definitivamente**: *Historial local: eliminar el historial del archivo
-  actual…* (`localHistory.purgeFile`) e *Historial local: eliminar el historial del
+- **Eliminar el historial definitivamente**: *Historial local: Eliminar el historial del archivo
+  actual…* (`localHistory.purgeFile`) e *Historial local: Eliminar el historial del
   proyecto…* (`localHistory.purgeProject`) quitan las instantáneas de forma permanente, de los
   registros de todas las ventanas, tras una confirmación que indica cuántas instantáneas
   se van. Cuando una copia de Guardar como comparte algunas de las instantáneas de un archivo, la pregunta

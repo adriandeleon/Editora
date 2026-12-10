@@ -21,7 +21,7 @@ exista depende de cómo hayas hecho la instalación:
 | **Linux `.AppImage`** | El propio archivo `.AppImage`; no se añade nada a tu `PATH` |
 | **macOS `.dmg`** | El lanzador propio de la aplicación instalada; no se añade ningún comando `editora` a tu `PATH` |
 | **macOS, cask de Homebrew** | Lo mismo que el `.dmg`: la aplicación va a Aplicaciones y no se añade ningún comando `editora` a tu `PATH` |
-| **Windows `.msi`** | `editora` en tu `PATH`: el instalador añade la carpeta de Editora a él (y la quita al desinstalar). Para lo que se imprime en la terminal, usa `editora-cli` (ver más abajo) |
+| **Windows `.msi`** | `editora` en tu `PATH`: el instalador añade la carpeta de Editora a él (y la quita al desinstalar). Para lo que se imprime en el terminal, usa `editora-cli` (ver más abajo) |
 | **Fat jar** | `java -jar Editora-<version>-<platform>.jar` (necesita JDK 25) |
 
 En Linux, `bin/editora` es un pequeño script que inicia la aplicación
@@ -34,10 +34,10 @@ comando `editora` y la AppImage arrancan a través de él; la entrada de menú d
 Donde no haya comando `editora`, sustituye el lanzador en los ejemplos.
 
 En Windows, `Editora.exe` es un programa de ventana: abre archivos desde
-cualquier terminal, pero todo lo que imprime se pierde y la terminal no lo
+cualquier terminal, pero todo lo que imprime se pierde y el terminal no lo
 espera. A su lado hay un lanzador de consola, **`editora-cli.exe`**, para los
 comandos que imprimen: `editora-cli --version`, `editora-cli --help` y
-`editora-cli http api.http` escriben en la terminal y devuelven su código de
+`editora-cli http api.http` escriben en el terminal y devuelven su código de
 salida.
 
 ## Opciones
@@ -200,7 +200,7 @@ desfasado.
 
 Los archivos que están dentro de la carpeta de un proyecto **abierto en una
 ventana** van a esa ventana, igual que con `code FILE` o `idea FILE`: ejecutar `editora
-src/App.java` desde una terminal en tu proyecto lo abre junto a los
+src/App.java` desde un terminal en tu proyecto lo abre junto a los
 demás archivos del proyecto, con su build, sus configuraciones de ejecución y su
 confianza, en lugar de en una ventana sin proyecto.
 

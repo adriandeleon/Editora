@@ -69,7 +69,7 @@ cada um, um comando *Mapa do projeto:* (`projectMap.toggleFollowDebugger`,
 `projectMap.showSymbolGraph`, `projectMap.cardPin`, …).
 
 - Execute-os pela Paleta de comandos, ou dê-lhes teclas em Configurações →
-  Atalhos de teclado; uma linha de menu mostra a sua tecla.
+  Mapas de teclas; uma linha de menu mostra a sua tecla.
 - Cada um age sobre o ponto onde está o teclado do mapa: a linha selecionada, o
   cartão, o lugar dentro de um cartão.
 - Vistas de trabalho, percursos, os lugares da trilha de navegação e os cartões
@@ -404,13 +404,13 @@ você digita.
   para restringir um nome de arquivo comum; várias palavras precisam todas
   corresponder ao caminho. Termine a consulta com `/` para encontrar só pastas.
 - Comece com **`#`** para encontrar só arquivos, ou com **`@`** para encontrar declarações
-  (`@NewScheduler`), como em [Procurar em todo o lado](/docs/navigation#search-everywhere).
+  (`@NewScheduler`), como em [Pesquisar em todos os lugares](/docs/navigation#search-everywhere).
   Uma declaração é mostrada na coluna Estrutura do seu arquivo.
 - Comece com **`%`** para encontrar **texto nos arquivos** (`%needle`) em vez dos
   nomes. Os arquivos que o contêm se destacam no mapa, e cada passo pelas
   linhas encontradas abre o cartão da declaração que contém a linha, com o texto
   selecionado. O passo seguinte substitui esse cartão, a menos que você o mantenha com
-  `Ctrl+Enter`, o mova ou o fixe. Localizar nos arquivos (`search.inFiles`) digitado
+  `Ctrl+Enter`, o mova ou o fixe. Localizar em arquivos (`search.inFiles`) digitado
   na janela do mapa inicia a mesma pesquisa, e **Localizar na pasta…** em uma
   pasta do mapa a inicia limitada a essa pasta; a linha de status dá o nome da
   pasta pesquisada.
@@ -447,7 +447,7 @@ Há limites que mantêm uma pesquisa ampla legível:
   200.000 arquivos, 64 níveis de profundidade), e a faixa então mostra
   *parcial*.
 - Quando nada corresponde, **Nenhum arquivo corresponde** dá o nome da sua
-  consulta. Enquanto **Excluir da pesquisa os ficheiros e pastas do .gitignore**
+  consulta. Enquanto **Excluir da pesquisa os arquivos e pastas do .gitignore**
   (Configurações → Pesquisa) estiver ativado, os arquivos ignorados não são
   pesquisados, e Nenhum arquivo corresponde avisa isso.
 - Em um [projeto SSH](/docs/remote), o host lista os arquivos do projeto com um
@@ -485,7 +485,7 @@ arquivo que você está editando.
 
 - O botão de **mira** depois da trilha de navegação e ⋯ → **Mostrar o arquivo
   ativo** fazem o mesmo, e **mostrar no mapa** em
-  [Procurar em todo o lado](/docs/navigation#search-everywhere) faz isso para o
+  [Pesquisar em todos os lugares](/docs/navigation#search-everywhere) faz isso para o
   arquivo destacado.
 - Para encontrar qualquer outro arquivo no mapa, clique com o botão direito na
   aba dele no editor, ou no arquivo na árvore do projeto, e escolha **Mostrar no

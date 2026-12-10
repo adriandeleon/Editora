@@ -6,7 +6,7 @@ source: 228a9646f752
 
 > **Alfa.** La integración de GitLab es nueva y tiene asperezas. Está **desactivada de forma
 > predeterminada**: actívala en **Ajustes → Control de versiones → GitLab** (marcada como
-> *Alfa*) o con **GitLab: Activar o desactivar** (`view.toggleGitlab`).
+> *Alfa*) o con **GitLab: Alternar compatibilidad** (`view.toggleGitlab`).
 
 Editora se comunica con GitLab a través de la [CLI `glab`](https://gitlab.com/gitlab-org/cli)
 que ya tienes instalada y con la sesión iniciada. **Editora nunca maneja un token.**

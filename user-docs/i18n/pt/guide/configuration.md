@@ -17,7 +17,7 @@ macOS). A barra lateral agrupa as páginas, cada uma com um ícone antes do nome
 (as páginas que têm um ícone em outro lugar do Editora, como Git ou Terminal,
 usam o mesmo); uma página cujo recurso ainda está em beta (IA, Agente de IA,
 Ações de IA, Remoto, Sincronização, Servidor MCP, Plugins) traz uma etiqueta
-**Beta** na barra lateral e ao lado do título, e o GitLab, que está numa fase
+**Beta** na barra lateral e ao lado do título, e o GitLab, que está em uma fase
 ainda mais inicial, uma etiqueta **Alfa**. Todo
 título de página tem um link **?** que abre a documentação dessa página para a
 versão do Editora que você está usando. A janela cabe na sua largura mínima de
@@ -41,15 +41,15 @@ versão do Editora que você está usando. A janela cabe na sua largura mínima 
   de sincronização, também deixam o campo vermelho com o motivo e mantêm o que
   você digitou.
 - As linhas que só importam enquanto uma chave está ligada ficam acinzentadas
-  enquanto ela está desligada, com a nota (Ative «…» para alterar estas
+  enquanto ela está desligada, com a nota (Ative “…” para alterar estas
   configurações.) Isso vale em todas as páginas. Uma chave desligada é
   desenhada de modo a aparecer em todos os temas, e uma desativada fica cinza.
 - Os editores de listas (Trechos, Modelos, Abreviaturas, Ferramentas externas e
   sites do Remoto) também salvam cada alteração assim que você a faz; só Macros
   mantém Salvar e Reverter. Excluir uma entrada de uma lista pergunta antes
-  (Eliminar «…»?), com Cancelar como botão padrão.
+  (Excluir “…”?), com Cancelar como botão padrão.
 - Toda lista em uma página (Abreviaturas, Ferramentas externas, Macros e seus
-  passos, Modelos, Trechos, o dicionário pessoal, Pastas fidedignas, as listas
+  passos, Modelos, Trechos, o dicionário pessoal, Pastas confiáveis, as listas
   da barra de ferramentas, sites do Remoto, renderizadores de tipos e o resto)
   tem um menu de clique direito com o que seus botões fazem com uma linha:
   Editar…, Renomear…, Mover para cima e Mover para baixo, Remover, Desativar ou
@@ -59,12 +59,12 @@ versão do Editora que você está usando. A janela cabe na sua largura mínima 
   *Lista: Mover para cima*, *Lista: Mover para baixo*) fazem o mesmo pela paleta
   ou por uma tecla sua, trazendo antes a janela Configurações para a frente.
 - Os botões e links da janela que executam ações também são comandos, como
-  **Configurações: Repor tudo nos valores predefinidos…**, **Configurações:
+  **Configurações: Redefinir tudo nos valores padrão…**, **Configurações:
   Restaurar uma cópia das configurações…**, **Configurações: Abrir a ajuda da
   página mostrada** e **Configurações: Ativar ou desativar Só modificadas**.
 - A página Editor é agrupada em Exibição, Edição, Área de transferência,
   Indentação e Salvamento, seguidos de Desempenho, Logs, CSV, Pré-visualizações
-  de ficheiros e Exportação e impressão. Atualizações, Pastas fidedignas e
+  de arquivos e Exportação e impressão. Atualizações, Pastas confiáveis e
   [Mostrar registro da aplicação…](/docs/troubleshooting#seeing-errors-in-a-packaged-build)
   ficam na página Avançado.
 - O **Idioma** na página Aparência define o idioma da interface:
@@ -93,24 +93,24 @@ valor.
 | Comando | Abrange |
 | --- | --- |
 | **Terminal: Alterar uma definição…** | O shell, o tema, o tamanho do texto, o cursor, as notificações da área de trabalho e o resto da página Terminal |
-| **Depuração: Alterar uma definição…** | A página Depuração |
+| **Depurar: Alterar uma definição…** | A página Depuração |
 | **LSP: Alterar uma definição de linguagem…** | ShellCheck e shfmt, formatação de XML e HTML, ESLint e os formatadores, as ações ao salvar |
 | **Build: Alterar uma definição…** | O comando de cada ferramenta de compilação, o JDK padrão do Maven, o Node.js, compilar antes de executar |
-| **Encriptação: Alterar uma definição…** | A página Criptografia |
-| **Sincronização de definições: Alterar uma definição…** | A página Sincronização |
+| **Criptografia: Alterar uma definição…** | A página Criptografia |
+| **Sincronização de configurações: Alterar uma configuração…** | A página Sincronização |
 | **Web: Alterar uma definição…** | Os scripts do cliente HTTP e o navegador que ele abre |
 | **Editor: Alterar uma definição de PDF…** | A orientação, as margens e o tamanho da fonte do código nos PDFs exportados e impressos |
 
-As configurações isoladas têm um comando próprio, entre eles **Ver: Alternar
-uma pré-visualização de ficheiro…**, **Ver: Alternar quebra de linha na
-prosa**, **Ver: Alternar a lâmpada de correções**, **Ver: Alternar o contador
-de problemas**, **GitHub: Definir o comando gh…**, **Remoto: Definir o motor de
-contentores…**, **Ortografia: Definir o idioma predefinido…**, **IA: Definir a
+As configurações isoladas têm um comando próprio, entre eles **Exibir: Alternar
+uma pré-visualização de arquivo…**, **Exibir: Alternar quebra de linha na
+prosa**, **Exibir: Alternar a lâmpada de correções**, **Exibir: Alternar o contador
+de problemas**, **GitHub: Definir o comando gh…**, **Remoto: Definir o mecanismo de
+contêineres…**, **Ortografia: Definir o idioma padrão…**, **IA: Definir a
 chave de API…** (digitada em um campo de pontos), **Agente de IA: Definir o
 comando de um cliente…** e **Markdown Lint: Definir a gravidade de uma
 regra…**.
 
-Cada um guarda o que a linha correspondente em Configurações guardaria, e uma
+Cada um salva o que a linha correspondente em Configurações salvaria, e uma
 janela Configurações aberta mostra a alteração na hora. A pergunta antes de
 colar várias linhas em um terminal não tem comando: ela protege você, então só
 a sua linha a desliga.
@@ -121,7 +121,7 @@ Uma linha cujo valor difere do padrão tem uma marca na borda inicial, e um
 leitor de tela a lê como "Modificado". A barra lateral mostra, ao lado de cada
 página, quantas das suas configurações diferem do padrão.
 
-Uma linha modificada tem um link **Repor o valor predefinido** abaixo do texto,
+Uma linha modificada tem um link **Redefinir para o valor padrão** abaixo do texto,
 e o mesmo item no menu de clique direito. Ele devolve as configurações dessa
 linha aos padrões e deixa todas as outras linhas como estão. As chaves de API e
 os limites do Histórico local nunca são marcados nem redefinidos linha a linha.
@@ -133,11 +133,11 @@ A opção **Modificadas** ao lado da caixa de pesquisa lista só as configuraç�
 que diferem dos padrões; digitar `@modified` na pesquisa faz o mesmo. Uma linha
 que você devolve ao padrão sai da lista.
 
-Em uma janela de projeto, a opção **Editar definições de Todos os projetos |
+Em uma janela de projeto, a opção **Editar configurações de Todos os projetos |
 Este projeto: nome** no topo da janela escolhe de quem são as configurações que
 as páginas editam; veja [Dentro de um projeto](#inside-a-project).
 
-![A janela Configurações com Modificadas ligado: a página Editor mostra só as suas quatro configurações alteradas, Mostrar minimapa e Deslocamento fixo desligados, Quebrar linhas longas em código ligado e Tamanho da tabulação 2, cada uma com Repor o valor predefinido, e as categorias sem alterações acinzentadas na barra lateral](/screenshots/docs/settings-changed.png "Configurações filtradas pelos valores que você alterou.")
+![A janela Configurações com Modificadas ligado: a página Editor mostra só as suas quatro configurações alteradas, Mostrar minimapa e Deslocamento fixo desligados, Quebrar linhas longas em código ligado e Tamanho da tabulação 2, cada uma com Redefinir para o valor padrão, e as categorias sem alterações acinzentadas na barra lateral](/screenshots/docs/settings-changed.png "Configurações filtradas pelos valores que você alterou.")
 
 ### Pesquisa
 
@@ -156,7 +156,7 @@ encontradas por outros nomes: *zoom* encontra o tamanho da fonte, *line endings*
 e *crlf* a linha do EditorConfig (fim de linha), *encoding* o seu charset,
 *hotkey* e *keybinding* os atalhos, *colour scheme* os temas, *soft wrap* as
 linhas de quebra de linha, e *gutter* os números de linha. O nome de um comando
-encontra a página Atalhos de teclado e coloca suas palavras no filtro de
+encontra a página Mapas de teclas e coloca suas palavras no filtro de
 atalhos dela.
 
 - `Ctrl+F` (`Cmd+F` no macOS) vai para a caixa de pesquisa de qualquer lugar da
@@ -307,7 +307,7 @@ própria, ficam a cargo do `.editorconfig`. Um valor fora do intervalo é ignora
 em vez de ajustado.
 
 - **Confiança.** Os valores do projeto só valem depois que você confia na pasta
-  (*Projeto: confiar nas definições deste projeto*, `lsp.trustProjectSettings`,
+  (*Projeto: confiar nas configurações deste projeto*, `lsp.trustProjectSettings`,
   ou **Confiar na pasta…** em Configurações). Sem confiança, um projeto ainda
   pode desligar um servidor de linguagem, já que isso só faz rodar menos coisa,
   definir as opções do servidor Bash que não sejam os caminhos de programas e o
@@ -317,7 +317,7 @@ em vez de ajustado.
   tomam o lugar dos seus, e as regras do `.editorconfig` de um arquivo continuam
   vindo primeiro.
 - **Em Configurações.** Em uma janela de projeto, o topo de Configurações diz
-  **Editar definições de Todos os projetos | Este projeto: nome**. *Este
+  **Editar configurações de Todos os projetos | Este projeto: nome**. *Este
   projeto* nomeia o projeto (o nome que o título da janela mostra, com a pasta
   na dica);
   a dica de *Todos os projetos* diz que ele é usado em todas as janelas, a menos
@@ -338,9 +338,9 @@ em vez de ajustado.
   Configurações; edite-o como arquivo. O arquivo de um projeto remoto não é
   lido.
 
-**Projeto: editar as definições do projeto…** (`project.editSettings`) cria o
+**Projeto: editar as configurações do projeto…** (`project.editSettings`) cria o
 arquivo com um exemplo. Um arquivo TOML de projeto existente continua legível e
-é convertido quando você abre **Editar as definições do projeto**. Veja
+é convertido quando você abre **Editar as configurações do projeto**. Veja
 [projetos](/docs/workspace#settings-a-project-can-commit).
 
 ## Preferências (settings.json)
@@ -366,7 +366,7 @@ com um link **Redefinir zoom**.
 
 O link **Caminho** na página Avançado abre o `settings.json` em uma aba do
 editor. Salvá-lo ali o aplica na hora em todas as janelas, inclusive nas janelas
-Configurações, e a barra de status diz "O settings.json guardado foi aplicado."
+Configurações, e a barra de status diz "O settings.json salvo foi aplicado."
 Um arquivo que não é JSON válido não aplica nada; corrija-o e salve de novo. As
 alterações feitas com outro programa valem na próxima vez que o Editora
 iniciar.
@@ -431,7 +431,7 @@ desligados, já que Executar e os testes também usam o interpretador:
 | Chave | Linha em Configurações | Padrão |
 | --- | --- | --- |
 | `pythonDebugCommand` | Interpretador Python (padrão para Executar, Depurar e inteligência de código) | em branco (o primeiro Python no `PATH`) |
-| `pythonFormatOnSave` | Formatar ao guardar (Ruff/Black) | `false` |
+| `pythonFormatOnSave` | Formatar ao salvar (Ruff/Black) | `false` |
 
 O interpretador é o recurso de reserva: ele é usado quando um projeto não tem
 ambiente virtual (`.venv` ou `venv`) e nenhum foi escolhido para ele. Funciona
@@ -443,7 +443,7 @@ janela; essa escolha é guardada com a sessão do projeto, não no
 `settings.json`. Veja
 [O interpretador Python](/docs/python#the-python-interpreter).
 
-**Formatar ao guardar (Ruff/Black)** formata um arquivo Python com o Ruff ou o
+**Formatar ao salvar (Ruff/Black)** formata um arquivo Python com o Ruff ou o
 Black (primeiro os do próprio projeto) depois de um salvamento feito por você,
 e o salva de novo quando isso o alterou. O salvamento automático não formata.
 
@@ -454,7 +454,7 @@ As configurações do depurador de Java ficam no cartão **Java** em
 
 | Chave | Linha em Configurações | Padrão |
 | --- | --- | --- |
-| `debugHotCodeReplace` | Aplicar alterações de código a um programa Java em execução: `auto` (Ao guardar), `manual` (Só com «Depurar: Aplicar alterações de código») ou `off` (Nunca) | `auto` |
+| `debugHotCodeReplace` | Aplicar alterações de código a um programa Java em execução: `auto` (Ao salvar), `manual` (Só com “Depurar: Aplicar alterações de código”) ou `off` (Nunca) | `auto` |
 | `debugStepFilters` | Entrar ignora as classes do JDK e os métodos sintéticos | `true` |
 | `debugShowStatics` | Mostrar os campos estáticos em Variáveis | `true` |
 | `debugShowToString` | Mostrar valores de toString() | `true` |
@@ -479,11 +479,11 @@ O cartão **Python** em **Configurações → Depuração** tem:
 | Chave | Linha em Configurações | Padrão |
 | --- | --- | --- |
 | `debugPythonSubprocesses` | Depurar subprocessos do Python | `true` |
-| `debugPythonTemplates` | Pontos de paragem em templates: `auto` (Automático), `on` (Django e Jinja) ou `off` (Desativado) | `auto` |
+| `debugPythonTemplates` | Pontos de interrupção em templates: `auto` (Automático), `on` (Django e Jinja) ou `off` (Desativado) | `auto` |
 
 Ligado, um processo que um programa Python em depuração inicia
 (`multiprocessing`, um subprocesso Python) também é depurado, em uma sessão
-própria; desligado, ele roda sem o depurador. **Pontos de paragem em
+própria; desligado, ele roda sem o depurador. **Pontos de interrupção em
 templates** faz um ponto de interrupção em um template Django ou Jinja parar na
 sua linha; Automático o liga para um projeto que usa Django ou Jinja. Veja
 [Depurar Python](/docs/python#debugging).

@@ -22,7 +22,7 @@ Um arquivo abre no modo de log quando o nome dele diz que é um log:
 
 Um log que o logrotate comprimiu (`app.log.2.gz`, `syslog.3.gz`) também abre,
 descomprimido e somente leitura, para que você possa filtrá-lo como qualquer log sem
-descompactá-lo antes. São mostrados até 16 MB dele; num maior, são os últimos 16 MB,
+descompactá-lo antes. São mostrados até 16 MB dele; em um maior, são os últimos 16 MB,
 as linhas mais novas. Qualquer outro arquivo `.gz` também abre descomprimido e somente leitura.
 Seguir não está disponível para um log comprimido, já que ele não cresce mais. Arquivos
 com vários arquivos dentro (`.tar.gz`, `.zip`) não abrem dessa forma.
@@ -41,7 +41,7 @@ reconhecido pelo conteúdo.
 
 As linhas são coloridas por nível (ERROR / WARN / INFO / DEBUG / TRACE, com FATAL
 desenhado como ERROR), tanto no texto quanto
-numa **barra na borda esquerda** que funciona mesmo em logs enormes. Ele reconhece os formatos
+em uma **barra na borda esquerda** que funciona mesmo em logs enormes. Ele reconhece os formatos
 comuns: Logback / Log4j, `java.util.logging`, syslog, nginx, estruturado / JSON,
 zerolog e logs de acesso.
 
@@ -144,12 +144,12 @@ salvá-la: salvar truncaria o arquivo no disco.
 ## Logs ao vivo de outros lugares
 
 **Log: abrir fluxo de log…** (`log.openStream`) mostra um log que um comando
-escreve à medida que cresce, numa nova aba somente leitura com as cores de nível, os
+escreve à medida que cresce, em uma nova aba somente leitura com as cores de nível, os
 filtros e o Seguir do visualizador de logs. Escolha de onde ele vem:
 
 | Origem | O que é executado | O que você digita |
 | --- | --- | --- |
-| Contêiner… | `docker logs -f --tail 1000` (ou o mecanismo de contêineres definido nas Configurações) | um contêiner em execução, escolhido numa lista |
+| Contêiner… | `docker logs -f --tail 1000` (ou o mecanismo de contêineres definido nas Configurações) | um contêiner em execução, escolhido em uma lista |
 | Kubernetes… | `kubectl logs -f --tail=1000` | `pod/name`, `deploy/api -n shop` |
 | Unidade do systemd… | `journalctl -f -n 1000 -o short-iso -u` | `nginx` |
 | Arquivo via SSH… | `ssh host tail -n 1000 -F path` | `user@host:/var/log/app.log` |
@@ -167,13 +167,13 @@ o comando termina, a barra de status avisa, com o código de saída.
 ## Resumo de um log
 
 **Log: resumir** (`log.summarize`) abre um relatório Markdown do log ativo
-numa nova aba, do log inteiro mesmo enquanto há um filtro ativo:
+em uma nova aba, do log inteiro mesmo enquanto há um filtro ativo:
 
 - Quantas linhas e registros ele tem, e o período que ele cobre.
 - Quantos registros há em cada nível.
 - Registros ao longo do tempo: uma linha por intervalo (de um segundo a um dia, escolhido de modo que
   haja no máximo 40 linhas), com quantos deles foram avisos ou erros,
-  e uma barra para ver os picos num relance.
+  e uma barra para ver os picos em um relance.
 - As mensagens que mais se repetem, contadas pelo seu *modelo*: a linha sem o
   carimbo de data e hora e com os números, ids hexadecimais, UUIDs e valores entre aspas mascarados,
   de modo que `user 41 timed out after 3000 ms` e `user 7 timed out after 2500 ms`
@@ -211,7 +211,7 @@ registro, então uma exceção continua visível quando você filtra por `WARN` 
 
 Os padrões ignoram maiúsculas e minúsculas, a menos que **Aa** esteja ativado. Quando um padrão não é uma expressão
 regular válida, o campo ganha uma borda âmbar e a sua dica avisa que ele está sendo
-comparado como texto simples. Para mostrar ou ocultar várias coisas, coloque-as num só padrão
+comparado como texto simples. Para mostrar ou ocultar várias coisas, coloque-as em um só padrão
 com `|`: `timeout|refused`.
 
 Enquanto um filtro mostra registros por um padrão, as ocorrências dele são realçadas nas
@@ -244,7 +244,7 @@ log seguido possa mostrar um novo registro assim que ele chega.
 
 ### Um padrão que demora demais
 
-Alguns padrões, como `(a+)+$` ou `(.*a){20}`, podem levar minutos numa linha a que
+Alguns padrões, como `(a+)+$` ou `(.*a){20}`, podem levar minutos em uma linha a que
 quase correspondem. O Editora para de comparar uma linha depois de 50 ms e a conta como não
 correspondente. Depois de três linhas assim, ele deixa de usar o padrão, e a barra mostra
 *padrão lento demais em algumas linhas*. Mude o padrão para filtrar de novo.
@@ -282,7 +282,7 @@ as oculta.
 
 ## Comandos
 
-Num log, **Próximo problema** e **Problema anterior** percorrem as linhas de nível
+Em um log, **Próximo problema** e **Problema anterior** percorrem as linhas de nível
 aviso ou superior, já que um log não tem um servidor de linguagem para informar problemas.
 As teclas são F8 e Shift+F8, F2 e Shift+F2 nos mapas de teclas do IntelliJ, e
 `M-g M-n` e `M-g M-p` no Emacs.
@@ -301,7 +301,7 @@ As teclas são F8 e Shift+F8, F2 e Shift+F2 nos mapas de teclas do IntelliJ, e
 | Remover o intervalo de tempo | `log.clearTimeRange` | |
 | Abrir um log ao vivo de um contêiner, pod, unidade, SSH ou comando | `log.openStream` | |
 | Resumir o log (níveis, ao longo do tempo, mensagens repetidas, silêncios) | `log.summarize` | |
-| Mesclar vários logs num só, por hora | `log.mergeLogs` | |
+| Mesclar vários logs em um só, por hora | `log.mergeLogs` | |
 | Próxima / anterior linha de nível aviso ou superior (**Log: próximo aviso ou erro**, **Log: aviso ou erro anterior**) | `log.nextError` / `log.previousError` | Próximo problema / Problema anterior |
 | Mostrar o arquivo como log, ou deixar de mostrar (alternância) | `log.viewAsLog` | |
 | Ativar/desativar o recurso | `view.toggleLogViewer` | |

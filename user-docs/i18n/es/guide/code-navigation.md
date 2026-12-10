@@ -275,4 +275,4 @@ asignado en el [mapa de teclado de IntelliJ](/docs/keymaps#java-chords)
 (`Ctrl+Shift+I`) y en el de VS Code (`Alt+F12`), y Archivo relacionado en
 IntelliJ (`Ctrl+Shift+T`) y Emacs (`C-c S-t`). Ir a símbolo del proyecto,
 Ubicaciones recientes e Ir a la definición en división no tienen atajo por
-defecto. Asigna los que uses desde **Ajustes → Atajos de teclado**.
+defecto. Asigna los que uses desde **Ajustes → Mapas de teclado**.

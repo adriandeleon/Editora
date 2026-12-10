@@ -47,13 +47,13 @@ encontrou nenhum. Se uma ferramenta ainda não for encontrada:
 
 ## Doctor
 
-**Exibir: Doctor** (`view.doctor`, no menu **Ferramentas**) abre, numa aba
+**Exibir: Doctor** (`view.doctor`, no menu **Ferramentas**) abre, em uma aba
 inteira, um relatório de saúde de todos os comandos externos de que os recursos do
 Editora dependem: se cada ferramenta está instalada, qual a versão, e se o Editora
 está olhando para a cópia certa, com uma correção **Instalar…**, **Ativar** ou
 **Configurações…** nas linhas que precisam de uma. Comece por ali quando algo que
 deveria funcionar não funciona, e use **Copiar relatório** para colar o relatório
-inteiro num relatório de bug. Cada linha e cada botão estão descritos em
+inteiro em um relatório de bug. Cada linha e cada botão estão descritos em
 [Doctor](/docs/doctor).
 
 ### Atualizar… para servidores mais antigos que os do Editora
@@ -67,7 +67,7 @@ um botão **Atualizar…** no Doctor quando a sua cópia é mais antiga. Veja
 A barra de status mostra um segmento **LSP: \<servidor\>**, com o que o servidor
 está fazendo (**· iniciando**, **· trabalhando**, **· indexando**, **· não
 responde**, **· parado**), e uma barra de carregamento enquanto ele inicializa.
-**· indexando** é normal depois de limpar o espaço de trabalho Java ou numa
+**· indexando** é normal depois de limpar o espaço de trabalho Java ou em uma
 primeira abertura: um projeto Java grande pode levar vários minutos para indexar,
 e as pesquisas e referências esperam por isso. *LSP: Mostrar log do servidor…*
 (`lsp.showServerLog`) mostra o que ele disse, o que geralmente indica o problema.
@@ -101,7 +101,7 @@ ao formatar:* com o próprio erro do servidor.
 
 ## O Java mostra erros em todos os imports, ou um servidor nunca inicia
 
-Numa pasta em que você não [confiou](/docs/trusted-folders), os servidores de
+Em uma pasta em que você não [confiou](/docs/trusted-folders), os servidores de
 linguagem que executariam o build do projeto para carregá-lo ficam retidos. O
 jdtls do Java inicia sem o build do Maven ou do Gradle, então as dependências do
 projeto e os outros módulos não são resolvidos; os servidores de Kotlin, Scala,
@@ -109,13 +109,13 @@ Rust, Ruby, C# e Clojure nem chegam a iniciar. O arquivo avisa isso, com
 **Confiar na pasta**. Confiar na pasta reinicia o servidor com o build. Veja
 [Servidores que carregam o build de um projeto](/docs/lsp#servers-that-load-a-projects-build).
 
-## O JavaScript numa página HTML não completa nada
+## O JavaScript em uma página HTML não completa nada
 
-Se o autocompletar depois de `document.` num `<script>` não oferece nada e não há
+Se o autocompletar depois de `document.` em um `<script>` não oferece nada e não há
 ajuda de parâmetros, o servidor HTML não encontra as bibliotecas do TypeScript (o
 log dele diz *Unable to load library*). Isso acontece com uma cópia do
 vscode-langservers-extracted instalada com o npm por conta própria, como com
-`npm install -g`. A primeira página HTML que uma janela abre avisa isso num
+`npm install -g`. A primeira página HTML que uma janela abre avisa isso em um
 banner, e a linha HTML do Doctor também: clique em **Atualizar** em qualquer um
 dos dois, ou em **Instalar…** no cartão HTML em Configurações → LSP, para instalar
 a cópia do próprio Editora, e deixe o comando HTML em branco para que ela seja
@@ -171,17 +171,17 @@ instale um TypeScript mais novo globalmente para consertar o servidor:
 
 Nos dois casos, clique em **Atualizar…** na linha do Doctor, ou em **Instalar…**
 no cartão. O TypeScript do próprio Editora passa então a ser usado até por um
-servidor que você mesmo instalou, exceto numa pasta fidedigna que tenha o seu
+servidor que você mesmo instalou, exceto em uma pasta confiável que tenha o seu
 próprio. Qual TypeScript roda, e em que ordem, está em
 [TypeScript e JavaScript](/docs/javascript-typescript#language-server).
 
 Quando a barra de status diz *o único TypeScript aqui é o desta pasta, e a pasta
-não é confiável*, confie na pasta com *Projeto: confiar nas definições deste
+não é confiável*, confie na pasta com *Projeto: confiar nas configurações deste
 projeto* (`lsp.trustProjectSettings`) ou instale o TypeScript do próprio Editora.
 
-## Arquivos abertos demais num projeto JavaScript grande
+## Arquivos abertos demais em um projeto JavaScript grande
 
-Num projeto JavaScript ou TypeScript grande, o servidor do TypeScript pode ficar
+Em um projeto JavaScript ou TypeScript grande, o servidor do TypeScript pode ficar
 sem observadores de arquivos: ele observa cada pasta `node_modules` que lê. No
 Linux isso aparece como *too many open files*, ou como um limite de observadores
 de arquivos atingido, e as alterações no disco podem deixar de chegar ao
@@ -196,12 +196,12 @@ defina-as no projeto. Adicione isto ao `tsconfig.json` (ou ao `jsconfig.json`):
 
 Ou aumente o limite do sistema, por exemplo com
 `sudo sysctl fs.inotify.max_user_watches=524288`, e coloque
-`fs.inotify.max_user_watches=524288` num arquivo em `/etc/sysctl.d/` para
+`fs.inotify.max_user_watches=524288` em um arquivo em `/etc/sysctl.d/` para
 mantê-lo. Depois execute **LSP: Reiniciar servidores de linguagem**.
 
 ## Os imports do Python aparecem como erros
 
-`Import "requests" could not be resolved` num pacote que você instalou significa
+`Import "requests" could not be resolved` em um pacote que você instalou significa
 que o Pyright está olhando para um Python diferente daquele em que o pacote está.
 
 - Olhe o item do interpretador na barra de status, por exemplo
@@ -231,7 +231,7 @@ Veja [o interpretador Python](/docs/python#the-python-interpreter).
 
 ## Formatar documento em Python não muda nada
 
-Formatar documento num arquivo Python executa o Ruff ou o Black, primeiro do
+Formatar documento em um arquivo Python executa o Ruff ou o Black, primeiro do
 ambiente do projeto, depois do seu `PATH`. Quando ele deixa o texto como está, a
 barra de status diz por quê:
 
@@ -242,15 +242,15 @@ barra de status diz por quê:
   Black ou do Ruff.
 - **o resultado tem mais de 10 MB**: a saída foi cortada, então não é aplicada.
 - **Alargue o buffer para o formatar**: o buffer está estreitado.
-- **O Ruff e o Black ainda não formatam um ficheiro noutra máquina**: o arquivo
-  está num host remoto, no WSL ou num contêiner. Um servidor de linguagem Python
+- **O Ruff e o Black ainda não formatam um arquivo em outra máquina**: o arquivo
+  está em um host remoto, no WSL ou em um contêiner. Um servidor de linguagem Python
   que formata continua formatando-o.
 
 Um arquivo somente leitura também não é formatado, e a barra de status avisa.
 
 ## As ferramentas de um projeto não rodam no contêiner dele
 
-As ferramentas de um projeto [rodam num contêiner](/docs/remote#tools-in-a-container)
+As ferramentas de um projeto [rodam em um contêiner](/docs/remote#tools-in-a-container)
 só quando tudo isto vale:
 
 - **Executar comandos no host remoto** está ligado em Configurações → Remoto.
@@ -267,7 +267,7 @@ volta para a frente, no máximo a cada 30 segundos, então um iniciado nesse mei
 tempo é detectado assim que você volta para a janela. Se o seletor disser que não
 há contêineres rodando, verifique se o **Mecanismo de contêineres** em
 Configurações → Remoto indica o motor que você usa (`docker` ou `podman`) e se
-ele lista o seu contêiner num terminal.
+ele lista o seu contêiner em um terminal.
 
 Uma sessão de depuração que não consegue alcançar a porta dela no contêiner ou na
 distribuição WSL precisa de `nc`, `bash` ou `python3` dentro dela; veja
@@ -295,7 +295,7 @@ ou **Formatar com o shfmt** no cartão Bash / Shell, ligue-o de novo. Veja
 [ShellCheck e shfmt](/docs/shell#shellcheck-and-shfmt).
 
 Se o ShellCheck roda mas ignora um `.shellcheckrc`, o arquivo provavelmente está
-numa subpasta do projeto; o ShellCheck só o lê da pasta do projeto ou acima dela.
+em uma subpasta do projeto; o ShellCheck só o lê da pasta do projeto ou acima dela.
 Veja [Onde o ShellCheck encontra o .shellcheckrc](/docs/shell#where-shellcheck-finds-shellcheckrc).
 
 Um script cujos problemas do ShellCheck parecem faltar, enquanto outros mostram os
@@ -308,11 +308,11 @@ ficam no Registro da aplicação (abaixo).
 
 ## A depuração Java não inicia ou não aplica alterações
 
-Quando a linha de estado da janela Depurar diz *Não iniciado: a importação
+Quando a linha de status da janela Depurar diz *Não iniciado: a importação
 falhou*, o servidor de linguagem Java não conseguiu importar o projeto Maven ou
 Gradle, então nada foi compilado nem iniciado. O console de depuração lista os
 erros da importação. Corrija o arquivo de build e depure de novo. Quando os erros
-indicarem uma versão do Java, escolha outro **JDK predefinido** em
+indicarem uma versão do Java, escolha outro **JDK padrão** em
 **Configurações → Ferramentas de compilação**.
 
 *Não iniciado: a compilação falhou* significa que o projeto tem erros de
@@ -320,8 +320,8 @@ compilação; o console de depuração os lista, com um link para cada linha.
 
 Quando um salvamento durante uma sessão diz *Alterações de código não aplicadas:
 o programa roda o Java N, mas o código foi compilado para o Java M*, o programa
-roda num JDK diferente daquele para o qual o servidor de linguagem compila.
-Escolha o JDK do programa como **JDK predefinido**, ou reinicie a sessão de
+roda em um JDK diferente daquele para o qual o servidor de linguagem compila.
+Escolha o JDK do programa como **JDK padrão**, ou reinicie a sessão de
 depuração. Veja [Ferramentas de compilação](/docs/build-tools) para saber em que
 JDK um programa roda.
 
@@ -332,10 +332,10 @@ ou não iniciou, e
 [`--disable-plugins`](/docs/cli#flags) inicia o Editora sem nenhum plugin. Veja
 [Plugins: solução de problemas](/docs/plugins#troubleshooting).
 
-## Ver erros num build empacotado
+## Ver erros em um build empacotado
 
 Um aplicativo empacotado não tem console visível. O Editora captura o seu log e as
-exceções não tratadas num **Registro da aplicação**. É o log do próprio Editora, e
+exceções não tratadas em um **Registro da aplicação**. É o log do próprio Editora, e
 não a saída de um programa que você depura, que fica no console de depuração.
 
 - Abra-o com **Configurações → Avançado → Mostrar registro da aplicação…** ou
@@ -343,15 +343,15 @@ não a saída de um programa que você depura, que fica no console de depuraçã
 - Ele também é espelhado em `editora-session.log` na sua pasta de configuração,
   então sobrevive a uma falha para um relatório de bug. A sessão anterior mantém o
   seu arquivo como `editora-session.prev.log`, então reabrir o Editora depois de
-  uma falha não apaga o log que a registrou. Nenhum dos dois arquivos entra numa
+  uma falha não apaga o log que a registrou. Nenhum dos dois arquivos entra em uma
   exportação de configuração.
 
-O **Registo de mensagens** (clique na mensagem da barra de status, ou
+O **Registro de mensagens** (clique na mensagem da barra de status, ou
 `view.messageLog`) guarda um histórico da sessão das mensagens passageiras da
 barra de status. O menu do botão direito de uma mensagem tem **Copiar**
-(*Registo de mensagens: copiar*, `messageLog.copySelected`); Ctrl+C (⌘C), ou o
+(*Registro de mensagens: copiar*, `messageLog.copySelected`); Ctrl+C (⌘C), ou o
 atalho de copiar do seu mapa de teclas (`M-w` no Emacs), também copia. Esc, ou o
-atalho de cancelar do seu mapa de teclas (`C-g` no Emacs), o fecha. *Registo de
+atalho de cancelar do seu mapa de teclas (`C-g` no Emacs), o fecha. *Registro de
 mensagens: limpar* o esvazia.
 
 ## Relatar um problema
@@ -428,7 +428,7 @@ alterações do outro quando inicia. Reinicie o que parecer desatualizado. Veja
 
 Esse segmento da barra de status significa que a última sincronização automática
 falhou; clique nele para abrir **Configurações → Sincronização**, onde a linha
-Estado dá o motivo. As sincronizações automáticas nunca pedem credenciais, então
+Status dá o motivo. As sincronizações automáticas nunca pedem credenciais, então
 um repositório que precisa de senha ou de frase secreta SSH falha até que um
 credential helper ou um agente SSH possa fornecê-la. Execute **Sincronização de
 configurações: Sincronizar agora** (`sync.now`) para tentar com o seu credential
@@ -449,7 +449,7 @@ lembra a escolha para esse arquivo. Veja
 ## Desempenho
 
 O Editora procura continuar responsivo em arquivos grandes. Ele abre mão dos
-recursos caros num arquivo acima destes tamanhos, e avisa:
+recursos caros em um arquivo acima destes tamanhos, e avisa:
 
 | Um arquivo com | Abre |
 | --- | --- |
@@ -470,7 +470,7 @@ Dentro de um arquivo:
 | Uma linha com mais de 20.000 caracteres | Sem realce de sintaxe; o resto do arquivo tem |
 | Uma linha de 2.000 caracteres ou mais com mais de 400 tokens, ou uma que demora demais para colorir | Mostrada sem cores |
 | Uma linha de 10.000 caracteres, ou uma longa sequência sem espaços (código minificado, uma imagem embutida) | O arquivo abre sem quebra de linha mesmo onde a [quebra de linha](/docs/editing#word-wrap) está ligada; *Exibir: Alternar quebra de linha* quebra assim mesmo |
-| Procurar num arquivo muito grande | Pesquisa em segundo plano e guarda no máximo 100.000 ocorrências em torno da atual, então a contagem pode dizer "N de 100.000+"; Próximo, Anterior, Substituir e Substituir tudo ainda alcançam todas as ocorrências |
+| Procurar em um arquivo muito grande | Pesquisa em segundo plano e guarda no máximo 100.000 ocorrências em torno da atual, então a contagem pode dizer "N de 100.000+"; Próximo, Anterior, Substituir e Substituir tudo ainda alcançam todas as ocorrências |
 
 Se editar ou rolar parecer pesado:
 
@@ -499,7 +499,7 @@ bibliotecas do driver deixam de corresponder ao módulo do kernel ainda carregad
 e o OpenGL não consegue iniciar. O `nvidia-smi` então informa
 `Driver/library version mismatch`. Reinicie o computador. Um display X remoto
 (`ssh -X`), uma máquina virtual sem aceleração 3D ou um driver ausente também
-causam isso. Para ver o motivo do próprio JavaFX, inicie o Editora num terminal
+causam isso. Para ver o motivo do próprio JavaFX, inicie o Editora em um terminal
 com `-Dprism.verbose=true` nas opções do Java.
 
 ## Redefinir ou isolar a sua configuração
@@ -513,7 +513,7 @@ com `-Dprism.verbose=true` nas opções do Java.
   `settings.json.before-reset-<date>.bak` na pasta de configuração, e a barra de
   status indica o arquivo; copie-o de volta sobre o `settings.json` com o Editora
   fechado para desfazer a redefinição.
-- **Exportar configuração…** compacta a pasta de configuração ativa num zip, para
+- **Exportar configuração…** compacta a pasta de configuração ativa em um zip, para
   um backup ou um relatório de bug.
 - Execute com `--dev` ou `--config-dir <path>` para usar uma configuração
   separada sem tocar na do dia a dia. Veja [Configuração](/docs/configuration) e a

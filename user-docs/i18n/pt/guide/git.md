@@ -88,7 +88,7 @@ dentro de outro por acidente.
 Trocar de ramo, pull e push recarregam os buffers abertos não modificados cujos arquivos mudaram
 no disco. Trocas de ramo, descartes e stash nunca substituem em silêncio uma cópia aberta
 com alterações; os buffers excluídos e editados continuam disponíveis para recuperação. Reverter ou
-descartar as alterações de um arquivo guarda antes o texto atual dele no
+descartar as alterações de um arquivo salva antes o texto atual dele no
 [Histórico local](/docs/local-history), e é recusado se essa
 cópia não puder ser feita. Os caminhos do Git são
 passados literalmente, incluindo nomes que parecem opções ou contêm caracteres
@@ -99,7 +99,7 @@ antes de aplicar o resultado.
 O Editora usa o `git` do seu `PATH`; **Git: definir o comando git**
 (`git.setCommand`) ou o campo **Comando git** em Configurações → Controlo de versões →
 Git o aponta para outro lugar, e um valor em branco volta ao do `PATH`. A
-linha **Detetado** dessa página mostra a versão encontrada ou, quando nada é executado no
+linha **Detectado** dessa página mostra a versão encontrada ou, quando nada é executado no
 caminho que você definiu, **Nenhum git em** esse caminho. **Ativar Git** continua utilizável de qualquer
 forma. Enquanto o Git está desativado, as linhas de blame, **Modo de pull** e **Fetch
 automático** da página ficam acinzentadas; o caminho do comando continua editável.
@@ -138,7 +138,7 @@ ramo sem upstream mantém apenas o `↑ publish` do cabeçalho.
   o grupo inteiro. Os menus de grupo oferecem **Preparar todo o grupo**, **Remover tudo do stage**
   (`git.unstageAll`) e **Descartar todas as alterações…** (`git.discardAll`), que
   devolve os arquivos rastreados ao último commit e exclui os arquivos não rastreados após uma
-  confirmação. Os dois guardam antes uma cópia de cada arquivo no [Histórico local](/docs/local-history),
+  confirmação. Os dois salvam antes uma cópia de cada arquivo no [Histórico local](/docs/local-history),
   e nada é descartado se uma cópia não puder ser feita.
 - **Emendar** (`git.commitAmend`) faz o próximo commit substituir o último.
   Não é preciso preparar nada para mudar só a mensagem. Se o commit
@@ -255,7 +255,7 @@ O **Fetch automático** (Configurações → Controlo de versões → Git, ou
 `git.toggleAutoFetch`) faz fetch do repositório ativo em segundo plano para que os
 commits recebidos apareçam sem você pedir. Ele vem desativado por padrão; o intervalo é de 10
 minutos, a menos que você o mude (`git.setAutoFetchInterval`). O fetch em segundo plano
-nunca pede nada, e só é executado em uma pasta fidedigna ou em um repositório em que você
+nunca pede nada, e só é executado em uma pasta confiável ou em um repositório em que você
 fez fetch, pull ou push durante a sessão. Um repositório em um
 [host remoto](#repositories-on-a-remote-host) recebe o fetch nesse host, pelo
 `git` dele, sob a mesma regra.
@@ -282,7 +282,7 @@ Enter, ← ou →. Um cabeçalho recolhido mostra quantas linhas esconde, e a es
 lembrada com o espaço de trabalho. Digitar no campo de pesquisa procura em todas as
 seções, recolhidas ou não.
 
-![O popup Ramos sobre um arquivo Java: um campo de pesquisa, uma seção Ações com Novo ramo, Atualizar projeto (Pull), Fetch, Push, Guardar alterações (stash), Recuperar stash e Confirmar com os seus atalhos, depois Local com master marcado e o seu upstream origin/master, e Remoto com origin/master](/screenshots/docs/git-branches.png "O popup de ramos: primeiro as ações, depois os ramos locais e remotos, cada seção recolhível.")
+![O popup Ramos sobre um arquivo Java: um campo de pesquisa, uma seção Ações com Novo ramo, Atualizar projeto (Pull), Fetch, Push, Salvar alterações (stash), Recuperar stash e Confirmar com os seus atalhos, depois Local com master marcado e o seu upstream origin/master, e Remoto com origin/master](/screenshots/docs/git-branches.png "O popup de ramos: primeiro as ações, depois os ramos locais e remotos, cada seção recolhível.")
 
 | Ação | Comando |
 | --- | --- |
@@ -299,7 +299,7 @@ seções, recolhidas ou não.
 
 Excluir um ramo local sempre pergunta antes; quando ele tem commits que não foram
 integrados ao ramo atual, a pergunta diz quantos. Um ramo com checkout feito
-em outra árvore de trabalho não é oferecido para exclusão, e a linha Eliminar ramo dele diz
+em outra árvore de trabalho não é oferecido para exclusão, e a linha Excluir ramo dele diz
 onde está o checkout. Excluir no remoto sempre pergunta. Um ramo local
 cujo upstream foi excluído é marcado como "(perdido)".
 
@@ -309,7 +309,7 @@ fizer o push. Merge e rebase levam as alterações não confirmadas junto com
 `--autostash`, como os pulls; se reaplicá-las gerar conflitos, elas ficam no
 stash e os conflitos aparecem na janela Commit. Fazer checkout de uma etiqueta ou de um
 commit informa o HEAD desanexado. Sair de um HEAD desanexado que tem commits que nenhum
-ramo ou etiqueta guarda — trocando de ramo, fazendo checkout de uma revisão, de uma etiqueta ou de um
+ramo ou etiqueta mantém — trocando de ramo, fazendo checkout de uma revisão, de uma etiqueta ou de um
 ramo remoto, criando um novo ramo e trocando para ele, ou transformando um stash em
 um ramo — pergunta antes, já que
 depois só o reflog leva até eles.
@@ -354,7 +354,7 @@ merges.
 
 ## Remotos e árvores de trabalho
 
-**Gerir remotos…** (`git.remotes`) lista os remotos do repositório com as
+**Gerenciar remotos…** (`git.remotes`) lista os remotos do repositório com as
 URLs de fetch e de push e pode adicioná-los, renomeá-los, redirecioná-los (Definir URL…), fazer fetch, podá-los e
 removê-los; cada ação também é um comando (`git.addRemote`,
 `git.renameRemote`, `git.setRemoteUrl`, `git.pruneRemote`, `git.removeRemote`)
@@ -365,7 +365,7 @@ Fetch de um remoto…, o fetch automático e os dois gerenciadores. **Fetch de u
 ou uma poda iniciados a partir do gerenciador são informados na barra de status e deixam o
 gerenciador fechado.
 
-**Gerir árvores de trabalho…** (`git.worktrees`) lista as árvores de trabalho do repositório e pode
+**Gerenciar árvores de trabalho…** (`git.worktrees`) lista as árvores de trabalho do repositório e pode
 adicionar uma (para um ramo existente ou um novo; uma pasta relativa é criada
 ao lado do repositório), abrir uma em uma nova janela, remover uma e podar as entradas
 cuja pasta não existe mais (`git.addWorktree`, `git.openWorktree`,
@@ -376,7 +376,7 @@ não rastreados pergunta de novo antes de excluí-los. Uma árvore de trabalho a
 janela vira um projeto; quando o Editora remove ou poda essa árvore de trabalho na
 mesma sessão, o projeto que ela criou também vai embora (um projeto que você já tinha é mantido).
 Em um repositório em um [host remoto](#repositories-on-a-remote-host), as árvores de trabalho
-são adicionadas e removidas nesse host, e Abrir numa nova janela avisa que só abre árvores de trabalho
+são adicionadas e removidas nesse host, e Abrir em uma nova janela avisa que só abre árvores de trabalho
 locais.
 
 ## Etiquetas
@@ -439,8 +439,8 @@ carrega mais conforme você rola, uma página por vez, de modo que alcança todo
 - **Enter** em um commit (`git.log.reviewCommit`) abre tudo o que ele alterou como
   uma única revisão de vários arquivos. Com dois commits selecionados, **Comparar os commits selecionados**
   (`git.log.compareSelected`) revisa a diferença entre eles.
-- O menu de contexto de um commit tem Copiar hash, Fazer checkout, Novo branch a partir daqui…, Nova
-  etiqueta…, Reverter commit, Cherry-pick, Redefinir o branch atual para aqui e Criar
+- O menu de contexto de um commit tem Copiar hash, Fazer checkout, Novo ramo a partir daqui…, Nova
+  etiqueta…, Reverter commit, Cherry-pick, Redefinir o ramo atual para aqui e Criar
   patch…. Reverter ou fazer cherry-pick de um commit de merge pergunta antes qual pai é
   a linha principal. Os comandos de paleta `Git Log: …` correspondentes agem sobre o commit selecionado
   no histórico visível; quando o histórico está oculto, eles o abrem e pedem um commit.
@@ -539,8 +539,8 @@ arquivo ou de uma pasta (`projectMap.copyPermalink`).
 
 ## Stashes
 
-**Guardar alterações (stash)…** (`git.stash`) aceita uma mensagem opcional e três opções:
-incluir os arquivos não rastreados, guardar somente as alterações preparadas (Git 2.35 ou posterior) e
+**Salvar alterações (stash)…** (`git.stash`) aceita uma mensagem opcional e três opções:
+incluir os arquivos não rastreados, salvar somente as alterações preparadas (Git 2.35 ou posterior) e
 manter as alterações preparadas no índice.
 
 **Stashes…** (`git.stashes`) lista todos os stashes com os arquivos que eles contêm. Enter
@@ -620,7 +620,7 @@ um arquivo modificado. Em uma pasta em que você não [confiou](/docs/trusted-fo
 as leituras em segundo plano esvaziam os que o `.git/config` do próprio repositório define,
 para que um repositório extraído de um arquivo compactado não possa nomear um programa para executar dessa forma;
 os da sua própria configuração do Git (o Git LFS, por exemplo) são executados normalmente. Em uma
-pasta fidedigna, todos os filtros são executados.
+pasta confiável, todos os filtros são executados.
 
 Os comandos que você mesmo inicia (commit, checkout, pull, push e o resto) não
 têm restrições, então os seus hooks são executados como em um terminal. Um nome de revisão

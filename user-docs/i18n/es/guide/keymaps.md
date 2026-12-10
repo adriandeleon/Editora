@@ -9,7 +9,7 @@ es completamente tuya para cambiarla.
 
 ## Los cinco mapas de teclado
 
-Editora incluye cinco mapas de teclado completos, que puedes elegir en **Ajustes → Atajos de teclado** o con
+Editora incluye cinco mapas de teclado completos, que puedes elegir en **Ajustes → Mapas de teclado** o con
 `keymap.select`:
 
 - **Emacs** (predeterminado)
@@ -61,7 +61,7 @@ aparezca la tarjeta, así que nunca se muestra.
 
 ## Menús y botones desde el teclado
 
-**Vista: enfocar la barra de menús** (`view.focusMenuBar`) abre el primer menú, y
+**Ver: Enfocar la barra de menús** (`view.focusMenuBar`) abre el primer menú, y
 las teclas de flecha recorren la barra de menús desde ahí. Está en F10 en los mapas de teclado Emacs e IntelliJ
 IDEA y en Ctrl+Shift+F10 en los mapas de teclado CUA, VS Code y Sublime Text,
 donde F10 avanza un paso en el depurador. En macOS la barra de menús es la del sistema, así que el
@@ -90,7 +90,7 @@ también ejecuta un comando; llega a ellos con sus comandos, la paleta o los men
 ## Teclas en los campos de texto
 
 Las teclas de edición de tu mapa de teclado también funcionan en los campos de texto de Editora: el buscador
-de archivos y todos los selectores y solicitudes, las barras de búsqueda del editor, las consolas, la
+de archivos y todos los selectores y solicitudes, las barras de búsqueda del editor, las consolas, el
 terminal y las tarjetas del Mapa del proyecto, y los campos de los diálogos. En el mapa de teclado
 Emacs eso es `C-a` y `C-e`, `C-k` y `C-y`, y `M-DEL`, que borra la
 palabra anterior al cursor (una carpeta cada vez en una ruta); en los demás mapas de teclado,
@@ -211,7 +211,7 @@ página [Atajos de teclado](/keybindings) los lista todos.
 
 ## Reasignar comandos
 
-La página **Ajustes → Atajos de teclado** lista cada comando con su acorde actual.
+La página **Ajustes → Mapas de teclado** lista cada comando con su acorde actual.
 **Ayuda → Atajos de teclado** (`help.keyboardShortcuts`, *Atajos de teclado*
 en la paleta) la abre desde cualquier sitio. Haz clic en una fila, o llega a ella con las
 teclas de flecha y pulsa Enter, para mostrar sus botones:
@@ -234,7 +234,7 @@ ejecutaría el comando en todos los sitios donde escribes, así que Editora la r
 que añadas Ctrl, Alt u otro modificador. Cuando un acorde nuevo choca con asignaciones
 existentes, Editora las lista y pregunta antes de asignarlo.
 
-![Ajustes en la página Atajos de teclado: el menú de mapa de teclado en Emacs y, debajo, una lista filtrable de todos los comandos con su acorde o Sin asignar](/screenshots/docs/settings-keymaps.png "Ajustes → Atajos de teclado: elige un mapa de teclado y luego reasigna cualquier comando de la lista de abajo.")
+![Ajustes en la página Mapas de teclado: el menú de mapa de teclado en Emacs y, debajo, una lista filtrable de todos los comandos con su acorde o Sin asignar](/screenshots/docs/settings-keymaps.png "Ajustes → Mapas de teclado: elige un mapa de teclado y luego reasigna cualquier comando de la lista de abajo.")
 
 El campo **Filtrar comandos…** busca cada palabra que escribes, en cualquier orden, así que
 `save file` encuentra **Archivo: Guardar**. También puedes escribir un acorde en cualquier notación:
@@ -273,5 +273,5 @@ cosa suya.
 
 El [Modo Vim](/docs/vim) (alfa) no es un sexto mapa de teclado, sino una capa sobre el que
 elijas: Vim toma las teclas que necesita y los acordes del mapa de teclado hacen todo lo demás.
-**Ajustes → Atajos de teclado → Vim** lo activa e indica qué teclas Control van a Vim
+**Ajustes → Mapas de teclado → Vim** lo activa e indica qué teclas Control van a Vim
 y cuáles al mapa de teclado.

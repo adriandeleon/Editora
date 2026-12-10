@@ -493,7 +493,7 @@ fila seleccionada** y **Actualizar**.
 | GitHub: Copiar la URL de la fila seleccionada | `github.copyUrl` |
 | GitHub: Actualizar | `github.refresh` |
 | Ventana de herramientas: GitHub | `tool.github` (`M-g p`) |
-| GitHub: Activar o desactivar | `view.toggleGithub` |
+| GitHub: Alternar compatibilidad | `view.toggleGithub` |
 
 ## Limitaciones
 

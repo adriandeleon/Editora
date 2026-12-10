@@ -407,7 +407,7 @@ de uma seleção a deixa como está.
 A **navegação por subpalavras** move e apaga por partes de camelCase e snake_case:
 percorrer `getUserName` para em `get`, `User`, `Name`, e as siglas se dividem
 corretamente (`HTMLParser` dá `HTML` e `Parser`). Esses comandos não têm tecla padrão, então
-associe-os em Configurações → Atalhos de teclado se quiser o `Ctrl+Alt+←/→` do VS Code.
+associe-os em Configurações → Mapas de teclas se quiser o `Ctrl+Alt+←/→` do VS Code.
 
 **Converter indentação** reescreve o espaço em branco *inicial* do arquivo inteiro entre
 tabulações e espaços. O alinhamento dentro de uma linha e o conteúdo das strings ficam como estão, e
@@ -667,7 +667,7 @@ arquivos grandes. Os outros cartões da página são **Edição** (vários curso
 fechamento automáticos de tags, [verificações de marcação HTML](/docs/html#markup-checks),
 preenchimento automático, o índice de símbolos do projeto),
 **Área de transferência**, **Indentação**, **Salvamento** (salvamento automático, salvar como administrador),
-**Desempenho**, **Logs**, **CSV**, **Pré-visualizações de ficheiros** e **Exportação e impressão**.
+**Desempenho**, **Logs**, **CSV**, **Pré-visualizações de arquivos** e **Exportação e impressão**.
 Enquanto o modo de interface simples está ativado, o cartão Exibição avisa que os números de linha, o
 minimapa e as guias de recuo ficam ocultos, digam o que disserem os seus interruptores.
 

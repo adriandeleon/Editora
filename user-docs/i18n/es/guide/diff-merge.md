@@ -4,17 +4,17 @@ description: "Revisiones de archivos, carpetas, parches y Git; resultados editab
 source: 734d5d8b4c11
 ---
 
-Editora tiene un visor de diferencias y un resolvedor de conflictos de fusión integrados. Las
+Editora tiene un visor de diff y un resolvedor de conflictos de fusión integrados. Las
 comparaciones que dependen de Git necesitan [Git](/docs/git) activado; comparar dos archivos cualesquiera
 no lo necesita.
 
-## Visor de diferencias
+## Visor de diff
 
 Compara archivos en una pestaña propia, **lado a lado** o **unificado**, con fondos por
 línea, énfasis de palabras dentro de la línea, cintas de cambio entre bloques relacionados
 y una vista general de todo el documento en el borde derecho.
 
-![Una comparación lado a lado de Themes.java, HEAD a la izquierda y el árbol de trabajo a la derecha, con una línea cambiada resaltada, énfasis por palabras dentro de ella y las líneas sin cambios plegadas](/screenshots/features/diff-merge.png "El visor de diferencias, lado a lado, con las líneas sin cambios plegadas.")
+![Una comparación lado a lado de Themes.java, HEAD a la izquierda y el árbol de trabajo a la derecha, con una línea cambiada resaltada, énfasis por palabras dentro de ella y las líneas sin cambios plegadas](/screenshots/features/diff-merge.png "El visor de diff, lado a lado, con las líneas sin cambios plegadas.")
 
 | Comparar | Comando | Tecla de Emacs |
 | --- | --- | --- |
@@ -72,8 +72,8 @@ común se escriben como un solo bloque. Exportar no está disponible cuando un l
 demasiado grande para cargarse.
 
 Un `.patch`/`.diff` abierto para revisión se puede aplicar desde el visor:
-**Diff: aplicar el parche revisado al árbol de trabajo** (`diff.applyPatchToWorkingTree`)
-o **Diff: aplicar el parche revisado al índice** (`diff.applyPatchToIndex`).
+**Diff: Aplicar el parche revisado al árbol de trabajo** (`diff.applyPatchToWorkingTree`)
+o **Diff: Aplicar el parche revisado al índice** (`diff.applyPatchToIndex`).
 
 Para crear un parche a partir de cambios preparados, cambios sin preparar o un commit, o para aplicar
 uno al árbol de trabajo o al índice, consulta [Parches de Git](/docs/git#patches).

@@ -76,7 +76,7 @@ padres, plugins y repositorios que nombra un pom y puede ejecutar su código, as
 confíes en ella. Con [Descargar esquemas](/docs/xml#xml-settings) en *Solo en
 carpetas de confianza*, el servidor XML descarga los esquemas que nombra un archivo solo en una
 carpeta de confianza. En cada uno de estos casos el archivo ofrece **Confiar en la carpeta**, y
-**Espacio de trabajo: confiar en esta carpeta** en la paleta confía en la carpeta del archivo activo:
+**Espacio de trabajo: Confiar en esta carpeta** en la paleta confía en la carpeta del archivo activo:
 el proyecto abierto cuando el archivo está en él o, si no, el propio proyecto Maven de un pom. Pregunta
 primero, con Cancelar como opción predeterminada, y cubre también las compilaciones. Revocar la
 carpeta vuelve a desactivarlas.

@@ -45,7 +45,7 @@ sugestão propõe. A partir dele você pode:
 | --- | --- |
 | **Responder** | Adiciona o que você escreveu na caixa. Responder a uma conversa resolvida ou descartada a reabre. |
 | **Resolver** / **Reabrir** | Marca a conversa como concluída, ou como não concluída. |
-| **Descartar…** | Fecha a conversa sem agir sobre ela, com o motivo que você der. O motivo é guardado. |
+| **Descartar…** | Fecha a conversa sem agir sobre ela, com o motivo que você der. O motivo é salvo. |
 | **Aplicar sugestão** | Substitui as linhas da conversa pela sugestão mais recente, como uma única edição que Desfazer reverte, e resolve a conversa. Nada é salvo até você salvar. |
 | **Editar** | Altera o seu comentário mais recente na conversa. |
 | **Excluir** | Exclui a conversa e todos os seus comentários, depois de perguntar. |
@@ -119,7 +119,7 @@ cada arquivo para marcá-lo como visto, e conta os arquivos vistos até agora.
 Marcar o arquivo que você está lendo passa para o próximo que você ainda não
 viu. **Diff: marcar arquivo da revisão como visto** faz o mesmo pelo teclado.
 
-As marcas são guardadas por repositório na pasta de configuração do Editora,
+As marcas são salvas por repositório na pasta de configuração do Editora,
 nunca no projeto, então uma revisão que você abre de novo se lembra delas. Um
 arquivo cujo diff mudou desde que você o marcou aparece de novo como não visto.
 Para pull requests, veja [GitHub](/docs/github): as marcas deles são as do
@@ -187,10 +187,10 @@ até você responder. Resolva cada conversa quando estiver feita.
 
 ## Manter as conversas no projeto
 
-As conversas são guardadas em `reviews.json` na
+As conversas são salvas em `reviews.json` na
 [pasta de configuração](/docs/configuration) do Editora, por repositório:
 privadas para você e para este computador. Ative **Configurações → Git →
-Guardar os comentários de revisão no projeto** para guardar as conversas de
+Salvar os comentários de revisão no projeto** para salvar as conversas de
 cada repositório no seu próprio `.editora/reviews.json`, que você pode
 confirmar e compartilhar. As conversas já gravadas ficam onde foram gravadas.
 

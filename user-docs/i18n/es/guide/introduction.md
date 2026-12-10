@@ -18,7 +18,7 @@ de nulos como error de compilación, las reglas de arquitectura como pruebas, un
 para cada corrección): el [README](https://github.com/adriandeleon/Editora#how-its-built)
 explica cómo, con las cifras.
 
-![La ventana de Editora: la barra de menús y la barra de herramientas, dos pestañas de Java con ChordFormat.java en el editor, el panel Estructura a la derecha con los campos y métodos de la clase, la barra de ventanas de herramientas en la parte inferior y la barra de estado con la rama, la posición del cursor, el lenguaje, la sangría y la codificación](/screenshots/docs/main-window.png "La ventana principal: el editor en el centro, las ventanas de herramientas a los lados y abajo, y la barra de estado debajo de ellas.")
+![La ventana de Editora: la barra de menús y la barra de herramientas, dos pestañas de Java con ChordFormat.java en el editor, la ventana de herramientas Estructura a la derecha con los campos y métodos de la clase, la barra de ventanas de herramientas en la parte inferior y la barra de estado con la rama, la posición del cursor, el lenguaje, la sangría y la codificación](/screenshots/docs/main-window.png "La ventana principal: el editor en el centro, las ventanas de herramientas a los lados y abajo, y la barra de estado debajo de ellas.")
 
 ## Empieza aquí
 
@@ -96,7 +96,7 @@ Lenguajes:
 Control de versiones:
 
 - **[Git](/docs/git)**: la integración con Git incorporada.
-- **[Diferencias y fusión](/docs/diff-merge)**: el visor de diferencias y el resolutor de fusiones.
+- **[Diferencias y fusión](/docs/diff-merge)**: el visor de diff y el resolutor de fusiones.
 - **[GitHub](/docs/github)**: pull requests, revisiones y registros de CI mediante la
   CLI `gh`.
 

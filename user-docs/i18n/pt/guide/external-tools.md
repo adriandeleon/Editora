@@ -16,11 +16,11 @@ diretório do arquivo), **Entrada padrão**, **Saída** e um interruptor
 **Ativada**. As alterações valem à medida que você as faz: um campo quando você
 pressiona Enter, sai dele ou fecha as Configurações, e as listas e o
 interruptor na hora. Não há botão Salvar. **Remover** pede confirmação primeiro
-(Eliminar “nome”?), com Cancelar como padrão, e descarta o atalho de teclado da
+(Excluir “nome”?), com Cancelar como padrão, e descarta o atalho de teclado da
 ferramenta. Renomear uma ferramenta mantém seu atalho de teclado. Um nome que
 geraria o mesmo comando que o de outra ferramenta é recusado.
 
-![As Configurações na página Ferramentas externas com uma ferramenta, Prettier: Comando npx, Argumentos prettier --write $FilePath$, um diretório de trabalho vazio, Entrada padrão Nenhuma, Saída Mostrar na consola e Ativada ligado, com a lista de macros abaixo](/screenshots/docs/settings-external-tools.png "Uma ferramenta que executa o Prettier no arquivo atual.")
+![As Configurações na página Ferramentas externas com uma ferramenta, Prettier: Comando npx, Argumentos prettier --write $FilePath$, um diretório de trabalho vazio, Entrada padrão Nenhuma, Saída Mostrar no console e Ativada ligado, com a lista de macros abaixo](/screenshots/docs/settings-external-tools.png "Uma ferramenta que executa o Prettier no arquivo atual.")
 
 ## Macros
 
@@ -59,7 +59,7 @@ ferramenta substitua qualquer parte dele.
 ## Execução
 
 Cada ferramenta que você define vira um comando próprio da paleta (que pode
-receber um atalho em [Configurações → Atalhos de teclado](/docs/keymaps)). Há
+receber um atalho em [Configurações → Mapas de teclas](/docs/keymaps)). Há
 também **Ferramentas externas: Executar…** (`externalTool.run`, um seletor) e
 **Ferramentas externas: Reexecutar última** (`externalTool.rerunLast`). As
 ferramentas rodam fora da thread da interface, uma ferramenta que ainda está

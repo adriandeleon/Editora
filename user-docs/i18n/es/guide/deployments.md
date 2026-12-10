@@ -171,7 +171,7 @@ si no, pregunta cuál.
 | Acción | Comando |
 | --- | --- |
 | Desplegar ahora: poner la copia al día sin ejecutar nada | `deploy.now` |
-| Comparar con lo desplegado: el archivo activo junto a su copia en el host, en el [visor de diferencias](/docs/diff-merge) | `deploy.compare` |
+| Comparar con lo desplegado: el archivo activo junto a su copia en el host, en el [visor de diff](/docs/diff-merge) | `deploy.compare` |
 | Abrir terminal en el despliegue: una pestaña de [Terminal](/docs/terminal) en el host, en la carpeta del despliegue | `deploy.terminal` |
 | Editar despliegues… | `deploy.edit` |
 

@@ -54,7 +54,7 @@ todos los idiomas.
   propia, y traen antes al frente la ventana de ajustes.
 - Los botones y enlaces de la ventana que realizan una acción también son comandos, como
   **Ajustes: Restablecer todo a los valores predeterminados…**, **Ajustes: Restaurar una copia de los ajustes…**,
-  **Ajustes: Abrir la ayuda de la página mostrada** y **Ajustes: Activar o desactivar Solo modificados**.
+  **Ajustes: Abrir la ayuda de la página mostrada** y **Ajustes: Alternar Solo modificados**.
 - La página Editor se agrupa en Visualización, Edición, Portapapeles, Indentación y
   Guardado, seguidos de Rendimiento, Registros, CSV, Vistas previas de archivos y Exportación e impresión.
   Actualizaciones, Carpetas de confianza y
@@ -84,7 +84,7 @@ alternarlo, escoge entre sus opciones o escribe su valor.
 | Comando | Abarca |
 | --- | --- |
 | **Terminal: Cambiar un ajuste…** | El shell, el tema, el tamaño del texto, el cursor, las notificaciones de escritorio y el resto de la página Terminal |
-| **Depuración: Cambiar un ajuste…** | La página Depuración |
+| **Depurar: Cambiar un ajuste…** | La página Depuración |
 | **LSP: Cambiar un ajuste de lenguaje…** | ShellCheck y shfmt, el formato de XML y HTML, ESLint y los formateadores, las acciones al guardar |
 | **Compilación: Cambiar un ajuste…** | El comando de cada herramienta de compilación, el JDK predeterminado de Maven, Node.js, compilar antes de ejecutar |
 | **Cifrado: Cambiar un ajuste…** | La página Cifrado |
@@ -93,11 +93,11 @@ alternarlo, escoge entre sus opciones o escribe su valor.
 | **Editor: Cambiar un ajuste de PDF…** | La orientación, los márgenes y el tamaño de la fuente de código de los PDF exportados e impresos |
 
 Los ajustes independientes tienen un comando propio, entre ellos **Ver:
-Activar/desactivar una vista previa de archivo…**, **Ver: Activar/desactivar ajuste de línea en prosa**, **Ver: Activar/desactivar
-la bombilla de correcciones**, **Ver: Activar/desactivar el contador de problemas**, **GitHub: Fijar el
+Alternar una vista previa de archivo…**, **Ver: Alternar ajuste de línea en prosa**, **Ver: Alternar
+la bombilla de correcciones**, **Ver: Alternar el contador de problemas**, **GitHub: Fijar el
 comando gh…**, **Remoto: Fijar el motor de contenedores…**, **Ortografía: Fijar el idioma
 predeterminado…**, **IA: Fijar la clave de API…** (que se escribe en un campo de puntos), **Agente de IA: Fijar
-el comando de un cliente…** y **Markdown Lint: Fijar la gravedad de una regla…**.
+el comando de un cliente…** y **Lint Markdown: Fijar la gravedad de una regla…**.
 
 Cada uno guarda lo que guardaría su fila de ajustes, y una ventana de ajustes abierta muestra
 el cambio al instante. La pregunta antes de pegar varias líneas en un terminal
@@ -140,7 +140,7 @@ las palabras que nombran una página (*mapas de teclado*, *herramientas de compi
 se encuentran también por otros nombres: *zoom* encuentra Tamaño de fuente, *finales de línea* y *crlf*
 la fila de EditorConfig (fin de línea), *codificación* su charset, *hotkey* y
 *keybinding* los atajos, *esquema de colores* los temas, *soft wrap* las filas de
-ajuste de línea, y *gutter* los números de línea. El nombre de un comando encuentra la página Atajos de teclado y
+ajuste de línea, y *gutter* los números de línea. El nombre de un comando encuentra la página Mapas de teclado y
 pone tus palabras en su filtro de atajos.
 
 - `Ctrl+F` (`Cmd+F` en macOS) va al cuadro de búsqueda desde cualquier parte de la
@@ -312,7 +312,7 @@ el salto de línea final existen solo por proyecto: para ti solo, se dejan a
 - Un archivo escrito por un Editora más nuevo no se cambia desde los ajustes; edítalo como
   archivo. El archivo de un proyecto remoto no se lee.
 
-**Proyecto: editar los ajustes del proyecto…** (`project.editSettings`) crea el archivo
+**Proyecto: Editar los ajustes del proyecto…** (`project.editSettings`) crea el archivo
 con un ejemplo. Un archivo TOML de proyecto existente sigue siendo legible y se
 convierte al abrir **Editar los ajustes del proyecto**. Consulta
 [proyectos](/docs/workspace#settings-a-project-can-commit).

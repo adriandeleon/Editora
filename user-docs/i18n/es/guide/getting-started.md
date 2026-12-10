@@ -143,7 +143,7 @@ sin abrir ninguna ventana:
 | `.rpm` | `/opt/editora/bin/editora --version` |
 | `.AppImage` | `./Editora-<version>-linux-x64.AppImage --version` |
 | macOS (`.dmg` o Homebrew) | `/Applications/Editora.app/Contents/MacOS/Editora --version` |
-| Windows `.msi` | `editora-cli --version` (en una terminal nueva, para que se aplique el `PATH` actualizado) |
+| Windows `.msi` | `editora-cli --version` (en un terminal nuevo, para que se aplique el `PATH` actualizado) |
 | Jar portable | `java -jar Editora-<version>-<platform>.jar --version` |
 
 Después inicia Editora desde tu menú, Launchpad o el menú Inicio.
@@ -291,7 +291,7 @@ cerrarse con normalidad, el siguiente inicio te ofrece recuperar tus ediciones s
 Editora incluye cinco mapas de teclado: **Emacs** (el predeterminado), **CUA**, **Sublime Text**,
 **VS Code** e **IntelliJ IDEA**. La página de bienvenida pregunta cuál en el primer
 inicio. Para cambiarlo después: abre Ajustes (el engranaje de la barra de herramientas,
-o "Ajustes" en la paleta), ve a **Atajos de teclado** y elige uno. El cambio se aplica
+o "Ajustes" en la paleta), ve a **Mapas de teclado** y elige uno. El cambio se aplica
 al momento, y todos los atajos que se muestran en menús, descripciones emergentes y la paleta lo siguen.
 Consulta [Mapas de teclado y atajos](/docs/keymaps).
 
@@ -317,7 +317,7 @@ Editora está pensado para el teclado. Con esto empiezas a moverte:
 | Cambiar entre archivos abiertos | `C-x b` | (paleta) |
 | Buscar en el archivo actual | `C-s` | `Ctrl+F` |
 | Buscar en todas partes | `M-S-x` | `Ctrl+Shift+E` |
-| Activar o desactivar un marcador | `C-c m` | (paleta) |
+| Alternar un marcador | `C-c m` | (paleta) |
 | Abrir Ajustes | (paleta) | `Ctrl+,` |
 
 En macOS el mapa de teclado de VS Code usa `Cmd` donde la tabla muestra `Ctrl`. Los mapas de teclado CUA,
@@ -357,7 +357,7 @@ es la del sistema, y ahí una fila solo aparece desactivada.)
   son la pareja predeterminada. **Sistema** sigue el ajuste claro u oscuro de tu
   sistema, una pareja High Contrast alcanza un contraste de 7:1 o más, y en los selectores hay más temas y
   cinco fuentes incluidas. Consulta [Temas y fuentes](/docs/themes-fonts).
-- **Mapa de teclado**: cambia de mapa de teclado al momento en **Ajustes → Atajos de teclado**, o reasigna
+- **Mapa de teclado**: cambia de mapa de teclado al momento en **Ajustes → Mapas de teclado**, o reasigna
   comandos concretos. Consulta [Mapas de teclado y atajos](/docs/keymaps).
 - **Proyectos**: activados de forma predeterminada. *Proyecto: Abrir carpeta…* (`C-x C-p` en el mapa de teclado
   Emacs) abre una carpeta como espacio de trabajo, cada una en su propia ventana, y **Nuevo

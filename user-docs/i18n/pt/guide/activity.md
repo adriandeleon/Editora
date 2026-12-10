@@ -53,7 +53,7 @@ que ele não iniciou pelo seu registro de processos. Esses não são parados qua
 o Editora fecha. Se algum continuar listado, por favor informe-o com **Copiar
 relatório**.
 
-**Em outras máquinas** lista programas rodando por SSH, num contêiner ou no WSL.
+**Em outras máquinas** lista programas rodando por SSH, em um contêiner ou no WSL.
 Eles não têm números de CPU nem de memória.
 
 **Trabalho em segundo plano** lista o que cada janela está fazendo em segundo
@@ -78,4 +78,4 @@ ou a paleta de comandos:
 | **Copiar linha de comando** | `activity.copyCommandLine` | Qualquer processo. |
 | **Copiar relatório** | `activity.copyReport` | A aba inteira, como texto para um relatório de bug. |
 
-![A pergunta Parar sobre a aba Atividade, com o bash selecionado: Parar «bash» e os programas que ele iniciou? Tudo o que ele não salvou será perdido. Cancelar e um botão vermelho Parar](/screenshots/docs/activity-stop.png "Parar num terminal pergunta antes; Cancelar o deixa rodando.")
+![A pergunta Parar sobre a aba Atividade, com o bash selecionado: Parar “bash” e os programas que ele iniciou? Tudo o que ele não salvou será perdido. Cancelar e um botão vermelho Parar](/screenshots/docs/activity-stop.png "Parar em um terminal pergunta antes; Cancelar o deixa rodando.")

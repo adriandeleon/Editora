@@ -43,7 +43,7 @@ ubicación. Asignar uno que ya está ocupado lo traslada, sin mensaje de error.
 
 Cada uno de los diez dígitos tiene su propio comando, de `bookmarks.gotoMnemonic0` a
 `bookmarks.gotoMnemonic9`, así que puedes asignar a cada uno una sola combinación en
-**Ajustes → Atajos de teclado** y saltar con una pulsación y sin preguntas.
+**Ajustes → Mapas de teclado** y saltar con una pulsación y sin preguntas.
 Las letras también sirven como mnemónico y se alcanzan desde el selector de marcadores; solo
 los dígitos tienen un comando propio que se pueda asignar.
 
@@ -83,7 +83,7 @@ Las notas están **activadas de forma predeterminada**; actívalas o desactíval
 | Siguiente / anterior | `notes.next` / `previous` | (paleta) |
 | Saltar (entre archivos) | `notes.jump` | `M-g n` |
 | Búsqueda de texto completo | `notes.search` | (paleta) |
-| Borrar la nota de la línea | `notes.delete` | (paleta) |
+| Eliminar la nota de la línea | `notes.delete` | (paleta) |
 | Exportar las notas a JSON | `notes.export` | (paleta) |
 
 Añade una desde el menú contextual del editor (*Añadir nota personal* / *Añadir nota a la

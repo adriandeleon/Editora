@@ -409,7 +409,7 @@ sin `.json` es el id de la plantilla, y las plantillas se sustituyen unas a otra
 el orden incluidas, complementos, usuario. El nombre de autor que usa `${author}` sale de
 **Ajustes → Plantillas → Autor** (de forma predeterminada es tu usuario del sistema operativo).
 
-- **Plantilla: gestionar…** abre **Ajustes → Plantillas** para añadir, editar o eliminar
+- **Plantilla: Gestionar…** abre **Ajustes → Plantillas** para añadir, editar o eliminar
   plantillas de un solo archivo, incluidas las que proporcionan los complementos. Editar una plantilla incluida
   o de un complemento guarda en tu carpeta `templates/` una copia que la sustituye;
   **Eliminar** pregunta primero, borra tu copia y vuelve la original. No hay

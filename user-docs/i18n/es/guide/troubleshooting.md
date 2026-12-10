@@ -54,7 +54,7 @@ completa un informe de estado de todos los comandos externos de los que
 dependen las funciones de Editora: si cada herramienta está instalada, qué
 versión tiene y si Editora está mirando la copia correcta, con una solución
 **Instalar…**, **Activar** o **Ajustes…** en las filas que la necesitan.
-Empieza por ahí cuando algo que debería funcionar no funciona, y usa **Copiar
+Empieza por ahí cuando algo que debería funcionar no funciona, y usa **Copiar el
 informe** para pegar el informe completo en un informe de error. Cada fila y
 cada botón se describen en [Doctor](/docs/doctor).
 
@@ -275,7 +275,7 @@ ventana vuelve al frente, como mucho cada 30 segundos, así que uno iniciado
 entretanto se detecta en cuanto vuelves a la ventana. Si el selector dice que no
 hay contenedores en marcha, comprueba que el **Motor de contenedores** de
 Ajustes → Remoto nombra el motor que usas (`docker` o `podman`) y que este
-muestra tu contenedor en una terminal.
+muestra tu contenedor en un terminal.
 
 Una sesión de depuración que no puede llegar a su puerto en el contenedor o en
 la distribución de WSL necesita `nc`, `bash` o `python3` en ella; consulta
@@ -361,10 +361,10 @@ está en la consola de depuración.
 El **registro de mensajes** (haz clic en el mensaje de la barra de estado, o
 `view.messageLog`) guarda un historial de la sesión con los mensajes pasajeros
 de la barra de estado. El menú contextual de un mensaje tiene **Copiar**
-(*Registro de mensajes: copiar*, `messageLog.copySelected`); Ctrl+C (⌘C), o el
+(*Registro de mensajes: Copiar*, `messageLog.copySelected`); Ctrl+C (⌘C), o el
 atajo de copiar de tu mapa de teclado (`M-w` en Emacs), también copia. Esc, o el
 atajo de cancelar de tu mapa de teclado (`C-g` en Emacs), lo cierra.
-*Registro de mensajes: vaciar* lo vacía.
+*Registro de mensajes: Vaciar* lo vacía.
 
 ## Informar de un problema
 
@@ -514,7 +514,7 @@ las bibliotecas del controlador ya no coinciden con el módulo del kernel que
 sigue cargado, y OpenGL no puede arrancar. `nvidia-smi` informa entonces de
 `Driver/library version mismatch`. Reinicia el ordenador. Una pantalla X remota
 (`ssh -X`), una máquina virtual sin aceleración 3D o un controlador que falta
-también lo provocan. Para ver el motivo que da JavaFX, inicia Editora desde una
+también lo provocan. Para ver el motivo que da JavaFX, inicia Editora desde un
 terminal con `-Dprism.verbose=true` en sus opciones de Java.
 
 ## Restablecer o aislar tu configuración

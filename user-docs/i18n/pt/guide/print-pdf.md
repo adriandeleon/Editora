@@ -44,7 +44,7 @@ também oferece a exportação.
 ## O que é impresso
 
 - O **texto-fonte** é impresso em fonte monoespaçada, com números de linha e realce de sintaxe
-  (ambos opcionais). Uma linha longa é quebrada num espaço, quando há um; o PDF marca
+  (ambos opcionais). Uma linha longa é quebrada em um espaço, quando há um; o PDF marca
   uma linha quebrada com `↪`.
 - **Uma seleção** imprime as linhas selecionadas, numeradas como estão no arquivo.
 - O **Markdown** é impresso como um documento formatado. Veja
@@ -100,7 +100,7 @@ A barra de status mostra a página sendo gravada. Uma segunda exportação inici
 está em andamento entra na fila, e a barra de status informa quantas estão à frente dela. *Arquivo:
 Cancelar a exportação para PDF* interrompe a exportação em andamento e as que estão na fila atrás dela. *Arquivo:
 Abrir o último arquivo exportado* abre o último arquivo que a janela exportou: um PDF ou uma
-página HTML numa aba, um arquivo Word, OpenDocument ou de planilha no aplicativo
+página HTML em uma aba, um arquivo Word, OpenDocument ou de planilha no aplicativo
 com que o seu sistema o abre.
 
 Um PDF exportado traz:
@@ -111,7 +111,7 @@ Um PDF exportado traz:
   leitor.
 - **Metadados**: um título, um criador e uma data.
 
-Um PDF que está aberto numa aba é recarregado quando uma exportação substitui o arquivo dele.
+Um PDF que está aberto em uma aba é recarregado quando uma exportação substitui o arquivo dele.
 
 ## Configurações
 

@@ -59,7 +59,7 @@ comandos que imprimem: `editora-cli --version`, `editora-cli --help` e
 | `--single-window[=project]` | Abre só uma janela, e não todo o conjunto salvo (só nesta sessão) |
 | `--no-session` | Abre só os arquivos passados aqui; não restaura a sessão salva |
 | `--new-instance` | Inicia um processo de editor separado, em vez de passar a inicialização para o que já está rodando na mesma pasta de configuração |
-| `--diff-ui LEFT RIGHT` | Abre arquivos ou pastas num espaço de trabalho de comparação isolado |
+| `--diff-ui LEFT RIGHT` | Abre arquivos ou pastas em um espaço de trabalho de comparação isolado |
 | `--report` | Grava um relatório de problema com dados sensíveis removidos (detalhes do sistema e os dois últimos logs de sessão) na pasta atual e abre uma issue no GitHub para ele, sem iniciar o editor (veja [Relatar um problema](/docs/troubleshooting#reporting-a-problem)) |
 | `--` | Todo argumento depois dele é um arquivo (veja [Abrir arquivos](#opening-files)) |
 
@@ -161,7 +161,7 @@ editora notes.md:10:5
 
 Cada destino abre na sua própria aba com foco e salta para a posição indicada.
 Arquivos de destino, `--project` e `--new-file` se combinam, então você pode abrir
-um projeto e saltar para dentro de um arquivo num só comando.
+um projeto e saltar para dentro de um arquivo em um só comando.
 
 Todo argumento depois de `--` é um arquivo, então `editora -- -notes.txt` abre um
 arquivo cujo nome começa com hífen. Um `-` sozinho também é um nome de arquivo.
@@ -176,13 +176,13 @@ inicialização pediu:
 
 | Inicialização | Resultado |
 | --- | --- |
-| Arquivos (`editora notes.md`) | Os arquivos abrem numa nova janela, ou na janela de um projeto aberto ao qual pertencem |
+| Arquivos (`editora notes.md`) | Os arquivos abrem em uma nova janela, ou na janela de um projeto aberto ao qual pertencem |
 | `--project <dir>` | A janela desse projeto abre, ou vem para a frente se já estiver aberta; arquivos indicados junto abrem como abas nessa janela |
-| `--new-file` | O novo buffer abre numa nova janela |
+| `--new-file` | O novo buffer abre em uma nova janela |
 | `--diff-ui LEFT RIGHT` | A comparação abre na sua própria janela |
 | Nada para abrir (`editora`, ou o ícone do aplicativo) | A janela atual do editor é trazida para a frente |
 
-Os arquivos abrem numa **nova janela**, trazida para a frente, com qualquer modo
+Os arquivos abrem em uma **nova janela**, trazida para a frente, com qualquer modo
 de foco que você tenha pedido (`--expert`, por exemplo) aplicado a ela, então uma
 entrada da área de trabalho como "Editora Expert Mode" continua abrindo no Modo
 Expert. A janela em que você estava trabalhando fica como está: os arquivos não
@@ -192,11 +192,11 @@ A exceção é um arquivo que **já está aberto**. A janela que o contém é tr
 para a frente em vez de abri-lo duas vezes, porque dois buffers independentes
 sobre o mesmo arquivo perdem edições: salvar um deixa o outro desatualizado.
 
-Arquivos dentro da pasta de um projeto que está **aberto numa janela** vão para
+Arquivos dentro da pasta de um projeto que está **aberto em uma janela** vão para
 essa janela, como acontece com `code FILE` ou `idea FILE`: executar `editora
-src/App.java` num terminal dentro do seu projeto o abre ao lado dos outros
+src/App.java` em um terminal dentro do seu projeto o abre ao lado dos outros
 arquivos do projeto, com o seu build, as suas configurações de execução e a sua
-confiança, em vez de numa janela sem projeto.
+confiança, em vez de em uma janela sem projeto.
 
 Essas janelas ficam de fora da sua disposição salva, então um arquivo aberto a
 partir do gerenciador de arquivos não volta como uma janela vazia na próxima
@@ -204,7 +204,7 @@ inicialização.
 
 Essa passagem existe porque, no Linux e no Windows, um gerenciador de arquivos
 passa o caminho como argumento de linha de comando, o que inicia um novo
-processo. Sem a passagem, clicar num arquivo paga uma inicialização a frio
+processo. Sem a passagem, clicar em um arquivo paga uma inicialização a frio
 completa e deixa um segundo editor residente. O macOS não tem esse problema,
 porque o Finder entrega um evento ao aplicativo em execução, e a passagem segue
 por esse mesmo caminho de código.
@@ -221,7 +221,7 @@ vai para o editor que já está rodando em `~/.editora-dev/`, nunca para o do se
 dia a dia, e duas sessões com `--config-dir` continuam independentes. Se a
 passagem falhar por qualquer motivo, a inicialização inicia o seu próprio editor.
 
-`--new-instance` dá dois processos numa só pasta de configuração. Nenhum
+`--new-instance` dá dois processos em uma só pasta de configuração. Nenhum
 sobrescreve as configurações ou os dados do outro, mas cada um só vê as alterações
 do outro depois de reiniciar; veja
 [Configuração](/docs/configuration#two-editors-on-one-config-folder).
@@ -241,7 +241,7 @@ instalador consegue reivindicar varia por plataforma:
 | **Linux `.tar.gz`** | `install.sh` adiciona uma entrada no menu de aplicativos e o comando `editora` |
 | **Linux `.AppImage`** | Nada é registrado — o arquivo roda no lugar |
 
-O Windows entrega a um aplicativo o arquivo escolhido num gerenciador de arquivos
+O Windows entrega a um aplicativo o arquivo escolhido em um gerenciador de arquivos
 como argumento de linha de comando, e nada associa uma extensão ao Editora a menos
 que o instalador o diga. O MSI registra o Editora para esses tipos, e é isso que
 permite a um gerenciador de arquivos entregar-lhe um arquivo.

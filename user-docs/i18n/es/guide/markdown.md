@@ -144,7 +144,7 @@ La vista previa también puede tener una pestaña propia:
 | Fijar la pestaña de vista previa a su archivo, o dejar que vuelva a seguir | `view.toggleMarkdownPreviewLock` |
 
 Una pestaña de vista previa sigue al archivo Markdown activo (su cabecera dice *Sigue*)
-hasta que la fijas al archivo que muestra (*Fijada*). *Markdown: abrir vista previa al
+hasta que la fijas al archivo que muestra (*Fijada*). *Markdown: Abrir vista previa al
 lado* también está en el menú **Ver**.
 
 ### Imágenes remotas
@@ -201,8 +201,8 @@ lo indican.
 
 | Acción | Comando | Tecla de Emacs |
 | --- | --- | --- |
-| Activar o desactivar una lista numerada | `markdown.orderedList` | (paleta) |
-| Activar o desactivar una cita | `markdown.blockquote` | (paleta) |
+| Alternar una lista numerada | `markdown.orderedList` | (paleta) |
+| Alternar una cita | `markdown.blockquote` | (paleta) |
 | Envolver las líneas en un bloque de código delimitado, o desenvolverlo | `markdown.codeFence` | (paleta) |
 | Marcar o desmarcar los elementos de tarea | `markdown.toggleTaskDone` | (paleta) |
 | Volver a numerar en orden una lista ordenada | `markdown.renumberList` | (paleta) |
@@ -415,7 +415,7 @@ ventana, como un solo paso de deshacer.
   cambio manual. Desactiva reglas concretas en **Ajustes → Markdown →
   Linting** o con
   `markdownLint.toggleRule`, usa comentarios `<!-- markdownlint-disable -->` en el texto,
-  o un archivo de configuración de markdownlint del proyecto. Activado de forma predeterminada; actívalo o desactívalo con *Ver: alternar
+  o un archivo de configuración de markdownlint del proyecto. Activado de forma predeterminada; actívalo o desactívalo con *Ver: Alternar
   Markdown Lint*.
 - **Matemáticas LaTeX**: consulta [Matemáticas LaTeX](#latex-math) más abajo.
 - **Pegar y arrastrar imágenes**: consulta [Imágenes y pegado](#images-and-pasting).
@@ -462,7 +462,7 @@ el código (delimitado, sangrado o anidado en listas y citas), los bloques y com
 y el front matter YAML o TOML exactamente como están escritos.
 
 Cada regla tiene una **gravedad** (Advertencia de forma predeterminada, o Error o Sugerencia), que se define junto a
-ella en **Ajustes → Markdown → Linting** o con **Markdown Lint: Fijar la gravedad de una
+ella en **Ajustes → Markdown → Linting** o con **Lint Markdown: Fijar la gravedad de una
 regla…** (`markdownLint.setRuleSeverity`). **Corregir problemas de lint al guardar** aplica las
 correcciones seguras cada vez que se guarda un archivo Markdown.
 
@@ -484,7 +484,7 @@ correcciones seguras cada vez que se guarda un archivo Markdown.
 Las mismas acciones están en el menú contextual del editor sobre un problema y en la
 ventana de herramientas **Markdown Lint** (`tool.markdownLint`), que sigue a la pestaña activa,
 muestra el nombre del archivo, tiene un botón **Corregir problemas** y ofrece **Copiar** en el
-menú de cada fila. **Markdown Lint: los más graves primero** (`markdownLint.toggleBySeverity`) enumera los errores
+menú de cada fila. **Lint Markdown: Los más graves primero** (`markdownLint.toggleBySeverity`) enumera los errores
 antes que las advertencias y las sugerencias. Los comandos `Markdown Lint: … Selected Issue`
 (Corregir, Copiar, Desactivar en su línea, archivo o proyecto, Abrir la documentación de la regla) actúan
 sobre la fila seleccionada allí. *Analizar el proyecto* enumera sus resultados agrupados por archivo. *Desactivar en este
@@ -516,7 +516,7 @@ y los delimitadores `\(…\)` / `\[…\]` también funcionan, un bloque puede ab
 varias líneas, y las matemáticas dentro del código nunca se toman por una fórmula. Las fórmulas se
 dibujan para el tema claro u oscuro propio de la vista previa. **Activado de forma predeterminada**; actívalo o desactívalo en
 **Ajustes → Markdown → Vista previa y PDF** (*Renderizar matemáticas LaTeX*) o con *Ver:
-alternar renderizado de matemáticas* (`view.toggleMath`).
+Alternar renderizado de matemáticas* (`view.toggleMath`).
 
 ## Diagramas Mermaid
 

@@ -79,7 +79,7 @@ próximo passo, em vez dos bytes do arquivo.
 | *O GnuPG não conseguiu descriptografar o arquivo.* | Qualquer outro motivo; **Detalhes** mostra a mensagem do próprio GnuPG. | **Tentar de novo** |
 
 Uma aba bloqueada normalmente também tem **Mostrar o texto criptografado**: um arquivo em ASCII armor mostra
-o seu armor na aba, e um binário abre numa exibição hexadecimal.
+o seu armor na aba, e um binário abre em uma exibição hexadecimal.
 
 **As abas restauradas continuam bloqueadas.** As abas restauradas da sua última sessão ficam bloqueadas
 até você descriptografá-las, para que a inicialização nunca peça
@@ -149,11 +149,11 @@ O Editora guarda a frase secreta na memória enquanto o arquivo está aberto, pa
 não pergunte de novo, e a esquece quando você fecha a aba.
 
 Quando você criptografa um arquivo, o seletor também oferece o **Formato**: **Binário
-(.gpg)** ou **ASCII armor (.asc)**, a forma em texto que você pode colar num e-mail.
+(.gpg)** ou **ASCII armor (.asc)**, a forma em texto que você pode colar em um e-mail.
 
 ### Padrões da pasta: .gpg-id
 
-Uma pasta pode indicar os seus destinatários padrão num arquivo `.gpg-id`: um ID de chave ou
+Uma pasta pode indicar os seus destinatários padrão em um arquivo `.gpg-id`: um ID de chave ou
 impressão digital por linha, o formato que o gerenciador de senhas [`pass`](https://www.passwordstore.org/)
 usa. Quando você criptografa um arquivo que ainda não está criptografado,
 o seletor começa com as pessoas do `.gpg-id` mais próximo, na pasta do arquivo ou
@@ -168,7 +168,7 @@ novos arquivos de *pasta*/** que grava o `.gpg-id` da pasta.
 **Criptografia: Alterar destinatários…** (`crypto.changeRecipients`) abre o seletor
 para o arquivo criptografado ativo, partindo dos destinatários atuais. A alteração
 vale na próxima vez que você salvar (o botão do seletor diz **Aplicar ao salvar**,
-e o item de status mostra *(não salvo)*). Executar **Criptografar arquivo…** num arquivo que
+e o item de status mostra *(não salvo)*). Executar **Criptografar arquivo…** em um arquivo que
 já está criptografado faz o mesmo.
 
 ## Salvar um arquivo criptografado
@@ -215,7 +215,7 @@ simples não tem o menu Ferramentas, então ali eles ficam na paleta.
 | Mostrar o cartão de detalhes da criptografia | `crypto.showInfo` |
 | Criptografar o texto selecionado | `crypto.encryptSelection` |
 | Descriptografar a mensagem em armor no cursor | `crypto.decryptBlock` |
-| Gravar o conteúdo descriptografado num arquivo | `crypto.decryptToFile` |
+| Gravar o conteúdo descriptografado em um arquivo | `crypto.decryptToFile` |
 | Assinar em claro o texto ativo | `crypto.clearSign` |
 | Gravar uma assinatura separada para o arquivo ativo | `crypto.signDetached` |
 | Verificar uma assinatura | `crypto.verifySignature` |
@@ -237,36 +237,36 @@ enquanto o GnuPG trabalha, nada é substituído.
 
 **Criptografia: Descriptografar o bloco no cursor** (`crypto.decryptBlock`) descriptografa a
 mensagem em armor (`-----BEGIN PGP MESSAGE-----` … `-----END PGP MESSAGE-----`)
-em que está o cursor e mostra o texto dela num cartão somente leitura **Mensagem descriptografada**
+em que está o cursor e mostra o texto dela em um cartão somente leitura **Mensagem descriptografada**
 com **Copiar**, **Substituir o bloco pelo texto** e **Fechar** (`crypto.copyPeeked`,
-`crypto.replacePeeked`). Substituir num
-arquivo criptografado é seguro: salvar criptografa o arquivo inteiro de novo. Substituir num
+`crypto.replacePeeked`). Substituir em um
+arquivo criptografado é seguro: salvar criptografa o arquivo inteiro de novo. Substituir em um
 arquivo sem criptografia coloca o segredo nesse arquivo como texto puro, e o cartão avisa.
 
 **Criptografia: Descriptografar para um arquivo…** (`crypto.decryptToFile`) grava o conteúdo
-descriptografado de um arquivo criptografado num arquivo que você escolhe, para conteúdo que não é texto ou
-que é grande demais para editar. Também funciona numa aba bloqueada.
+descriptografado de um arquivo criptografado em um arquivo que você escolhe, para conteúdo que não é texto ou
+que é grande demais para editar. Também funciona em uma aba bloqueada.
 
 ### Chaves
 
 **Criptografia: Importar chave pública…** (`crypto.importPublicKey`) adiciona as chaves
 públicas de um arquivo que você escolhe, ou do arquivo `.asc` aberto, ao seu chaveiro do GnuPG,
 e diz quantas eram novas. Uma chave pública `.asc` aberta também oferece **Importar
-chave** num banner.
+chave** em um banner.
 
 ### Assinaturas
 
 Assinar usa a sua chave secreta, então o GnuPG pode pedir a frase secreta dela.
 
 - **Criptografia: Assinar texto em claro** (`crypto.clearSign`) envolve o texto ativo
-  numa assinatura em texto claro (`-----BEGIN PGP SIGNED MESSAGE-----`): o texto continua
+  em uma assinatura em texto claro (`-----BEGIN PGP SIGNED MESSAGE-----`): o texto continua
   legível, e qualquer pessoa com a sua chave pública pode verificar que ele não mudou.
 - **Criptografia: Assinar arquivo (assinatura separada)** (`crypto.signDetached`) grava
   `file.asc` ao lado do arquivo salvo, uma assinatura separada que outras pessoas podem verificar. Salve
   o arquivo antes, para que a assinatura corresponda ao que está no disco.
 - **Criptografia: Verificar a assinatura** (`crypto.verifySignature`) verifica um
   texto assinado em claro, o arquivo ativo contra o `.asc` ou `.sig` ao lado dele,
-  ou, num arquivo de assinatura aberto, o arquivo que ele assina. O resultado indica quem assinou
+  ou, em um arquivo de assinatura aberto, o arquivo que ele assina. O resultado indica quem assinou
   e diz se a assinatura é válida, se a chave dessa pessoa está verificada e
   se a assinatura ou a chave expirou ou foi revogada. Uma *Assinatura inválida*
   significa que o texto mudou depois de ser assinado.
@@ -274,7 +274,7 @@ Assinar usa a sua chave secreta, então o GnuPG pode pedir a frase secreta dela.
 ## Frases secretas
 
 Por padrão, **o GnuPG pede as frases secretas** com o pedido do próprio gpg-agent (o seu
-*pinentry*), e o cache de frases secretas do GnuPG funciona como num terminal.
+*pinentry*), e o cache de frases secretas do GnuPG funciona como em um terminal.
 O Editora nunca vê a frase secreta.
 
 **O Editora pergunta** no seu próprio pedido, e entrega a frase secreta direto ao GnuPG
@@ -327,7 +327,7 @@ fora de tudo o que normalmente gravaria ou enviaria para outro lugar:
   imprimir grava o texto sem criptografia, e uma ferramenta externa recebe o texto
   descriptografado.
 
-Arquivos criptografados num [host remoto](/docs/remote/), num contêiner ou no WSL são
+Arquivos criptografados em um [host remoto](/docs/remote/), em um contêiner ou no WSL são
 lidos e gravados como bytes criptografados; eles são descriptografados no seu computador, onde
 estão as suas chaves.
 

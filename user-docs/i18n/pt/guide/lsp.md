@@ -62,7 +62,7 @@ os seus avisos. Um servidor que travou ou foi parado mantém o seu último log a
 que outro do mesmo tipo termine.
 
 As alterações externas em arquivos são repassadas aos servidores em execução, então o
-modelo de projeto de um servidor continua atualizado depois de um `git checkout`, de uma troca de branch, de um build pela CLI
+modelo de projeto de um servidor continua atualizado depois de um `git checkout`, de uma troca de ramo, de um build pela CLI
 ou de uma edição em um editor externo. Em uma janela sem projeto, e para um
 servidor cuja pasta está fora do projeto, o Editora observa a pasta do servidor
 por conta própria (exceto pastas ocultas, `node_modules`, `__pycache__` e ambientes virtuais),

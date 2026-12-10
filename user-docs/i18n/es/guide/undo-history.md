@@ -43,8 +43,8 @@ que se puede deshacer, así que puedes deshacerlo (`edit.undo`).
 La ventana de herramientas **Historial de deshacer** (`M-g u`) muestra la misma línea de tiempo; haz doble clic
 o pulsa Enter sobre un punto de control para volver a él. El menú contextual de un punto de control (o la
 tecla Menu, o Shift+F10) tiene **Restaurar este estado**, que también es el comando
-**Historial de deshacer: restaurar este estado** (`undoHistory.restoreSelected`). Su botón de la barra lateral está desactivado de forma predeterminada
-(la ventana emergente es la vía de entrada principal); actívalo en **Ajustes → Paneles**
+**Historial de deshacer: Restaurar este estado** (`undoHistory.restoreSelected`). Su botón de la barra lateral está desactivado de forma predeterminada
+(la ventana emergente es la vía de entrada principal); actívalo en **Ajustes → Ventanas de herramientas**
 o con `tool.undoHistory`.
 
 ## Archivos sin deshacer

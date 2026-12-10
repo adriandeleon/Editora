@@ -26,7 +26,7 @@ en el mapa de teclado Sublime Text. **Iniciar grabación**, **Detener grabación
 **Reproducir última** están en el propio menú **Herramientas**; **Cancelar grabación**, **Reproducir
 última N veces** y los comandos de macros guardadas están en su submenú **Macros**. Todos los
 comandos de macros están en la paleta de comandos y se les puede asignar una tecla en
-[Ajustes → Atajos de teclado](/docs/keymaps).
+[Ajustes → Mapas de teclado](/docs/keymaps).
 
 Mientras grabas, la barra de estado muestra **● REC**; haz clic en él para detener. **Esc** (o
 `C-g` en el mapa de teclado Emacs) con el foco en el documento cancela la grabación
@@ -78,7 +78,7 @@ de solo lectura, y un paso cuyo comando no existe se omite y se nombra.
 Las macros guardadas se conservan entre sesiones (en `macros.json` en tu
 [carpeta de configuración](/docs/configuration)). Cada macro guardada se convierte en su propio comando
 de la paleta, listado como **Macro: ‹nombre›**, así que puedes **asignarle un atajo** en
-[Ajustes → Atajos de teclado](/docs/keymaps) como a cualquier otro comando. Guardar con un nombre
+[Ajustes → Mapas de teclado](/docs/keymaps) como a cualquier otro comando. Guardar con un nombre
 que ya está ocupado pregunta antes de reemplazarlo, y eliminar una macro guardada pregunta
 primero y quita su atajo de teclado.
 

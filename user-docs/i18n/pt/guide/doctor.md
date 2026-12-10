@@ -6,7 +6,7 @@ source: 19641fb79bc9
 
 **`View: Doctor`** (**Exibir: Doctor**, no menu **Ferramentas** e na paleta de
 comandos, com link a partir da página de boas-vindas e do botão **Abrir o Doctor**
-do registro de mensagens) abre, numa aba inteira, um relatório de saúde de todos
+do registro de mensagens) abre, em uma aba inteira, um relatório de saúde de todos
 os comandos externos de que os recursos do Editora dependem, no espírito do
 `flutter doctor`. Ele cobre o Git e a CLI do GitHub (inclusive se o
 `gh` tem sessão iniciada), o ripgrep, o GnuPG e o seu pedido de senha para
@@ -16,7 +16,7 @@ o formatador Python, o ShellCheck e o shfmt, o ESLint, o Prettier e o Biome de u
 projeto JavaScript, todo adaptador de depuração que o Editora suporta, os
 interpretadores de execução (com uma verificação do JDK 25 para Java, e o
 interpretador Python e o Node.js que a execução, a depuração e os servidores de
-linguagem compartilham), o Node.js para scripts HTTP, as ferramentas de build, o
+linguagem compartilham), o Node.js para scripts HTTP, as ferramentas de compilação, o
 provedor de IA e o agente, o motor de contêineres (e o WSL no Windows), o
 salvamento com privilégios elevados, os navegadores, os pré-requisitos do
 instalador integrado, se a janela desenha na GPU
@@ -27,10 +27,10 @@ Comece por aqui quando algo que deveria funcionar não funciona: ele responde "a
 ferramenta está instalada, é a versão que eu acho, e o Editora está olhando para
 a certa?" de uma só vez. Para ver o que essas ferramentas estão fazendo agora e
 quanto custam, abra a [Atividade](/docs/activity). **Copiar relatório** coloca o
-relatório inteiro na área de transferência, pronto para colar num relatório de
+relatório inteiro na área de transferência, pronto para colar em um relatório de
 bug.
 
-![A aba do Doctor rolada até Ferramentas de build: Maven, npm, Cargo, a toolchain do Go, Clojure CLI, Leiningen e jkit 0.4.0 OK e mais cinco não instalados; IA e agentes desligado, com Ativar; as outras seções dobradas numa linha OK cada](/screenshots/docs/doctor.png "O Doctor coloca primeiro o que precisa de atenção e dobra as seções em que tudo está OK.")
+![A aba do Doctor rolada até Ferramentas de compilação: Maven, npm, Cargo, a toolchain do Go, Clojure CLI, Leiningen e jkit 0.4.0 OK e mais cinco não instalados; IA e agentes desligado, com Ativar; as outras seções dobradas em uma linha OK cada](/screenshots/docs/doctor.png "O Doctor coloca primeiro o que precisa de atenção e dobra as seções em que tudo está OK.")
 
 ## Ler o relatório
 
@@ -38,9 +38,9 @@ Uma ferramenta que falta só é um problema quando a janela precisa dela: um
 arquivo daquela linguagem está aberto, o projeto tem o arquivo marcador da
 ferramenta, ou você definiu o comando dela. Qualquer outra aparece como **Não
 instalado** e não é contada. A linha **Formatador Python** (Ruff ou Black) é
-opcional da mesma forma: ela só é um aviso enquanto **Formatar ao guardar
+opcional da mesma forma: ela só é um aviso enquanto **Formatar ao salvar
 (Ruff/Black)** está ligado. Problemas e avisos são reunidos em **Requer atenção**
-no topo; as seções em que tudo está OK se dobram numa só linha.
+no topo; as seções em que tudo está OK se dobram em uma só linha.
 
 Cada linha mostra o comando resolvido e a sua versão ou caminho. Quando algo não
 está certo, a linha traz uma dica em linguagem simples e a sua correção:
@@ -66,12 +66,12 @@ cache da verificação** (`doctor.clearRow`); **Copiar a verificação**
 
 Sob o servidor de linguagem XML, a linha **Cache de esquemas XML** mostra quanto
 o servidor já baixou (os esquemas e DTDs que os arquivos XML indicam) e onde ele
-guarda isso, `cache/lemminx` na pasta de configuração do Editora, com um botão
+armazena isso, `cache/lemminx` na pasta de configuração do Editora, com um botão
 **Esvaziar**. Com o servidor XML desligado, a linha fica sob o servidor do
 `pom.xml` do Maven, e de qualquer forma ela acompanha o seu servidor para
 **Requer atenção**. Sob o servidor do Maven, a linha **Armazenamento de artefatos
 do lemminx-maven** mostra o tamanho da pasta `.lemminx-maven` onde o
-lemminx-maven guarda o que resolve (ao lado do seu repositório Maven local:
+lemminx-maven armazena o que resolve (ao lado do seu repositório Maven local:
 `~/.m2/.lemminx-maven`, ou junto à pasta que `<localRepository>` indica em
 `~/.m2/settings.xml`, com `${env.…}` expandido), com **Esvaziar**, e **Mostrar no
 gerenciador de arquivos** no menu do botão direito. A linha do servidor XML
@@ -85,7 +85,7 @@ repetidamente, e para um servidor Node.js (bash-language-server, Pyright, os
 servidores JSON, YAML e outros do npm) quando nenhum `node` é encontrado. As
 linhas dos servidores instalados com o npm mostram a versão do pacote instalado.
 Um servidor de linguagem que sai assim que inicia mostra o que ele imprimiu, em
-vez de *OK*; para o lemminx num Linux anterior à glibc 2.34, veja
+vez de *OK*; para o lemminx em um Linux anterior à glibc 2.34, veja
 [Instalar o lemminx](/docs/xml#installing-lemminx). Um servidor que continua
 falhando enquanto roda um comando que você definiu nas configurações não recebe
 **Instalar…**, já que instalar não mudaria esse comando: a dica diz para
@@ -135,14 +135,14 @@ linha **ESLint**, uma **Prettier** e uma **Biome**. Cada uma lê a ferramenta do
 `node_modules` do próprio projeto e a sua versão do `package.json` da ferramenta;
 nada é executado.
 
-- **OK**: a ferramenta está instalada e a pasta é fidedigna. A linha mostra a
+- **OK**: a ferramenta está instalada e a pasta é confiável. A linha mostra a
   sua versão e o seu caminho.
 - **Não instalado** (não contado): o projeto não tem configuração do ESLint, ou
   não usa o Prettier nem o Biome.
 - **Aviso**: o projeto tem uma configuração (ou o Prettier nas dependências, ou
   a ferramenta escolhida como **Formatador**), mas a ferramenta não está
   instalada; execute `npm install` no projeto. Ou a ferramenta está instalada mas
-  a pasta não é fidedigna, e as ferramentas só rodam em pastas fidedignas.
+  a pasta não é confiável, e as ferramentas só rodam em pastas confiáveis.
 - **Desativado**: **Verificar com o ESLint** está desligado nas configurações
   (só a linha do ESLint).
 
@@ -194,10 +194,10 @@ O vscode-langservers-extracted é instalado com o npm em `plugins/lsp/web` na
 pasta de configuração do Editora, na versão 4.10.0. Para uma cópia sua, o Doctor
 lê a versão do `package.json` dela.
 
-## Procurar versões novas
+## Procurar versões mais recentes
 
 Muitos outros servidores e ferramentas o Editora instala na versão mais recente,
-então não há versão testada para comparar. **Procurar versões novas**, no
+então não há versão testada para comparar. **Procurar versões mais recentes**, no
 cabeçalho do Doctor, pergunta a cada lugar onde eles são publicados (npm, o proxy
 de módulos do Go, GitHub e HashiCorp) qual é a versão mais recente. Ele cobre o
 Pyright, os servidores YAML, Dockerfile, TOML e Astro, gopls, clangd,
@@ -209,7 +209,7 @@ consultado: o Editora o instala na versão 5.3.0 com o TypeScript 5.9.3 (veja
 isso.
 
 Nada é consultado até você clicar no botão: abrir o Doctor ou clicar em
-**Atualizar** nunca pergunta por versões novas. A barra de status diz então o
+**Verificar novamente** nunca pergunta por versões novas. A barra de status diz então o
 que a verificação encontrou: versões mais novas para alguns dos seus servidores
 de linguagem e ferramentas, que todos estão na versão mais recente, ou que alguns
 não puderam ser verificados (quando você está offline, por exemplo).
@@ -217,8 +217,8 @@ não puderam ser verificados (quando você está offline, por exemplo).
 Uma linha com uma versão mais nova passa para **Atualizações disponíveis**, abaixo
 de **Requer atenção**, e o resumo tem um link para lá. A linha continua OK, diz
 qual versão está instalada e qual é a mais recente, e tem um botão **Atualizar…**
-que instala a versão mais recente. O Editora guarda o que a verificação encontrou
-até você fechar a janela, então um Atualizar ainda mostra o grupo.
+que instala a versão mais recente. O Editora mantém o que a verificação encontrou
+até você fechar a janela, então um Verificar novamente ainda mostra o grupo.
 
 Os servidores e ferramentas com versão fixada [acima](#update-for-servers-older-than-editoras)
 nunca são consultados: uma nova versão do Editora traz as versões mais novas

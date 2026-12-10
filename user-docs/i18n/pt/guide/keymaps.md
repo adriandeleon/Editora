@@ -10,7 +10,7 @@ teclado é inteiramente sua para mudar.
 ## Os cinco mapas de teclas
 
 O Editora vem com cinco mapas de teclas completos, que você escolhe em
-**Configurações → Atalhos de teclado** ou com `keymap.select`:
+**Configurações → Mapas de teclas** ou com `keymap.select`:
 
 - **Emacs** (padrão)
 - **CUA**
@@ -63,7 +63,7 @@ aparecer, então ele nunca é exibido.
 
 ## Menus e botões pelo teclado
 
-**Ver: focar a barra de menus** (`view.focusMenuBar`) abre o primeiro menu, e
+**Exibir: focar a barra de menus** (`view.focusMenuBar`) abre o primeiro menu, e
 as setas percorrem a barra de menus a partir dali. Fica em F10 nos mapas de
 teclas Emacs e IntelliJ IDEA e em Ctrl+Shift+F10 nos mapas CUA, VS Code e
 Sublime Text, onde F10 avança o depurador. No macOS, a barra de menus é a do
@@ -225,7 +225,7 @@ avançar. Todos os mapas de teclas atribuem Voltar e Avançar. A página
 
 ## Reatribuir comandos
 
-A página **Configurações → Atalhos de teclado** lista todos os comandos com seu
+A página **Configurações → Mapas de teclas** lista todos os comandos com seu
 atalho atual. **Ajuda → Atalhos de teclado** (`help.keyboardShortcuts`,
 *Atalhos de teclado* na paleta) a abre de qualquer lugar. Clique em uma linha,
 ou vá até ela com as setas e pressione Enter, para mostrar seus botões:
@@ -251,7 +251,7 @@ o Editora a recusa e pede que você acrescente Ctrl, Alt ou outro modificador.
 Quando um novo atalho colide com atribuições existentes, o Editora as lista e
 pergunta antes de atribuí-lo.
 
-![As Configurações na página Atalhos de teclado: o menu de mapa de teclas em Emacs e, abaixo dele, uma lista filtrável de todos os comandos com seu atalho ou Não atribuído](/screenshots/docs/settings-keymaps.png "Configurações → Atalhos de teclado: escolha um mapa de teclas e reatribua qualquer comando na lista abaixo.")
+![As Configurações na página Mapas de teclas: o menu de mapa de teclas em Emacs e, abaixo dele, uma lista filtrável de todos os comandos com seu atalho ou Não atribuído](/screenshots/docs/settings-keymaps.png "Configurações → Mapas de teclas: escolha um mapa de teclas e reatribua qualquer comando na lista abaixo.")
 
 O campo **Filtrar comandos…** corresponde a cada palavra que você digita, em
 qualquer ordem, então `save file` encontra **Arquivo: Salvar**. Você também pode
@@ -294,6 +294,6 @@ mapa de teclas que cada um usa continua sendo dele.
 
 O [Modo Vim](/docs/vim) (alfa) não é um sexto mapa de teclas, mas uma camada
 sobre o que você escolher: o Vim fica com as teclas de que precisa, e os atalhos
-do mapa de teclas fazem todo o resto. **Configurações → Atalhos de teclado →
+do mapa de teclas fazem todo o resto. **Configurações → Mapas de teclas →
 Vim** o ativa e diz quais teclas Control vão para o Vim e quais para o mapa de
 teclas.

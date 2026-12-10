@@ -26,7 +26,7 @@ no mapa de teclas do Sublime Text. **Iniciar gravação**, **Parar gravação** 
 **Repetir última** ficam no próprio menu **Ferramentas**; **Cancelar gravação**, **Repetir
 última N vezes** e os comandos de macros salvas ficam no submenu **Macros**. Todo
 comando de macro está na paleta de comandos e pode receber uma tecla em
-[Configurações → Atalhos de teclado](/docs/keymaps).
+[Configurações → Mapas de teclas](/docs/keymaps).
 
 Enquanto você grava, a barra de status mostra **● REC**; clique nele para parar. **Esc** (ou
 `C-g` no mapa de teclas do Emacs) com o foco no documento cancela a gravação
@@ -52,7 +52,7 @@ que abre um diálogo bloqueante não pode ser automatizado: o que você faz no d
 não é gravado, e uma repetição espera por você nesse passo. Os dois casos mostram uma dica na
 barra de status enquanto você grava.
 
-![Shelf.java enquanto uma macro é gravada: um comentário recém-digitado no fim de uma linha, A gravar macro… à esquerda da barra de status e um indicador vermelho REC à direita](/screenshots/docs/macro-recording.png "Enquanto você grava, a barra de status mostra REC; clique nele para parar.")
+![Shelf.java enquanto uma macro é gravada: um comentário recém-digitado no fim de uma linha, Gravando macro… à esquerda da barra de status e um indicador vermelho REC à direita](/screenshots/docs/macro-recording.png "Enquanto você grava, a barra de status mostra REC; clique nele para parar.")
 
 ### Repetição
 
@@ -61,7 +61,7 @@ desfaz tudo o que ela fez. Informe uma contagem com **Macro: Repetir última N v
 ou com um argumento de prefixo (`C-u 50 C-x e`); a contagem é limitada a 10.000.
 
 Uma repetição longa roda em fatias para que a janela continue respondendo. A barra de status
-mostra o progresso (*A reproduzir macro… 120 de 500*), e **Esc** a interrompe. Quando
+mostra o progresso (*Reproduzindo macro… 120 de 500*), e **Esc** a interrompe. Quando
 passos não puderam ser executados, a barra de status diz por quê: a digitação é ignorada em um
 buffer somente leitura, e um passo cujo comando não existe é ignorado e nomeado.
 
@@ -73,12 +73,12 @@ buffer somente leitura, e um passo cujo comando não existe é ignorado e nomead
 | Executar uma macro salva | `macro.runSaved` |
 | Excluir uma macro salva | `macro.deleteSaved` |
 
-![O prompt Macro: Nomear e guardar última sobre o editor com o nome mark-reviewed digitado, os botões Cancelar e Salvar, e Macro gravada (2 passos) na barra de status](/screenshots/docs/macro-save.png "Nomear e guardar última mantém a gravação sob um nome que você pode executar depois.")
+![O prompt Macro: Nomear e salvar última sobre o editor com o nome mark-reviewed digitado, os botões Cancelar e Salvar, e Macro gravada (2 passos) na barra de status](/screenshots/docs/macro-save.png "Nomear e salvar última mantém a gravação sob um nome que você pode executar depois.")
 
 As macros salvas persistem entre sessões (em `macros.json` na sua
 [pasta de configuração](/docs/configuration)). Cada macro salva vira um comando próprio
 da paleta, listado como **Macro: ‹nome›**, então você pode **associá-la a um atalho** em
-[Configurações → Atalhos de teclado](/docs/keymaps) como qualquer outro comando. Salvar com um nome
+[Configurações → Mapas de teclas](/docs/keymaps) como qualquer outro comando. Salvar com um nome
 que já está em uso pergunta antes de substituir, e excluir uma macro salva pergunta
 antes e remove a sua associação de tecla.
 
@@ -92,7 +92,7 @@ ser marcado como digitado em um prompt em vez de no documento. **Mover para cima
 
 As suas edições são aplicadas quando você clica em **Salvar**, muda para outra macro ou fecha as
 Configurações; **Reverter** as descarta. Duas macros não podem ter o mesmo nome: a página avisa
-enquanto você digita, e a macro mantém o nome antigo. **Eliminar macro** pergunta antes,
+enquanto você digita, e a macro mantém o nome antigo. **Excluir macro** pergunta antes,
 com Cancelar como resposta padrão. Na linha **Atalho**, **Gravar** define o
 atalho da macro e **Remover** o retira.
 

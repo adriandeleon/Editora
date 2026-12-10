@@ -45,7 +45,7 @@ local. Atribuir um que já está em uso o move, sem mensagem de erro.
 
 Cada um dos dez dígitos tem seu próprio comando, de `bookmarks.gotoMnemonic0` a
 `bookmarks.gotoMnemonic9`, para que você possa associar cada um a uma única
-combinação em **Configurações → Atalhos de teclado** e saltar com uma tecla só,
+combinação em **Configurações → Mapas de teclas** e saltar com uma tecla só,
 sem pergunta. Letras também funcionam como mnemônico e podem ser alcançadas
 pelo seletor de marcadores; só os dígitos têm um comando próprio que pode ser
 associado a uma tecla.

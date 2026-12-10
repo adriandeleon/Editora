@@ -119,11 +119,11 @@ conexión, y entonces la ventana del proyecto inicia sesión por su cuenta.
 Volver a abrir un proyecto remoto, desde el selector de proyectos o cuando Editora restaura
 sus ventanas al arrancar, abre su ventana y muestra el formulario de conexión rellenado
 para su host, ya que tu contraseña o frase de contraseña nunca se guarda. Hasta que
-se conecta, el panel Proyecto dice **Sin conexión con** el host, con un
+se conecta, la ventana de herramientas Proyecto dice **Sin conexión con** el host, con un
 botón **Reconectar**. Las pestañas que tenías abiertas vuelven cuando vuelve la conexión,
 con sus cursores.
 
-El mismo panel aparece cuando se pierde la conexión y después de **Desconectar**.
+Lo mismo aparece cuando se pierde la conexión y después de **Desconectar**.
 Editora pregunta al servidor si sigue ahí cada 30 segundos y se rinde
 tras tres preguntas sin respuesta, así que una red que corta la conexión en silencio se
 detecta en un minuto y medio aproximadamente, en lugar de cuando salte el
@@ -351,7 +351,7 @@ Esto funciona solo con archivos de este equipo, permita lo que permita un host:
   y los comandos de Vista previa HTML dicen que está en un host remoto
 - *Mostrar en el explorador de archivos* y *Guardar como administrador*
 - seguir un [archivo de registro](/docs/log-viewer) que crece abierto desde el host; para
-  seguir uno en un host, usa **Registro: abrir flujo de registro…** con
+  seguir uno en un host, usa **Registro: Abrir flujo de registro…** con
   [Archivo por SSH](/docs/log-viewer#live-logs-from-other-places)
 - el `.editora/settings.json` confirmado de un proyecto
 - Ir a símbolo del proyecto, que tendría que leer cada archivo fuente a través de la

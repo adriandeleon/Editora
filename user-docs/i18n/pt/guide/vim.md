@@ -18,7 +18,7 @@ comportar de forma diferente do Vim.
 
 - No cartão de primeira execução da página de boas-vindas, escolha **Vim**. Isso
   ativa o Modo Vim sobre o mapa de teclas VS Code.
-- Ou ative **Configurações → Atalhos de teclado → Vim → Modo Vim**, sobre o mapa
+- Ou ative **Configurações → Mapas de teclas → Vim → Modo Vim**, sobre o mapa
   de teclas que estiver selecionado acima dele.
 - Ou execute **Mapa de teclas: Ativar/desativar o modo Vim (Alfa)**
   (`vim.toggleVimMode`) pela paleta.
@@ -194,7 +194,7 @@ Os comandos do vim-surround vêm embutidos (`:set nosurround` os desliga):
 `Ctrl+W` seguido de `s` ou `v` divide o editor, `w`, `p` ou `h j k l` vai para
 a outra metade, `q` ou `c` fecha a divisão, e `o` mantém só esta. `Ctrl+W` é do
 Editora no modo normal até você entregá-lo ao Vim em
-**Configurações → Atalhos de teclado → Vim**.
+**Configurações → Mapas de teclas → Vim**.
 
 ## Vários cursores
 
@@ -277,7 +277,7 @@ vimrc, que os ativam.
 Algumas teclas Control significam uma coisa para o Vim e outra para o seu mapa
 de teclas: `Ctrl+D` rola no Vim e adiciona a próxima correspondência no VS Code,
 `Ctrl+P` sobe no Vim e abre arquivos na maioria dos editores.
-**Configurações → Atalhos de teclado → Vim** lista todas as teclas Control que o
+**Configurações → Mapas de teclas → Vim** lista todas as teclas Control que o
 Modo Vim conhece, para o modo normal e para o modo de inserção, e deixa você
 entregar cada uma ao Vim ou ao Editora; **Mapa de teclas: Atribuir tecla Ctrl do
 Vim…** (`vim.setControlKey`) faz o mesmo pela paleta. Uma tecla entregue ao

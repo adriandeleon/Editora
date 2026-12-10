@@ -27,7 +27,7 @@ está cifrada de extremo a extremo.
 
 ## Ser anfitrión
 
-Abre el proyecto y ejecuta **Live Collab: compartir proyecto**. Editora empieza a
+Abre el proyecto y ejecuta **Live Collab: Compartir proyecto**. Editora empieza a
 escuchar y copia un enlace de invitación en el portapapeles; envíaselo a un invitado.
 Cada enlace sirve para una persona, una vez, durante diez minutos: **Copiar invitación**
 crea otro.
@@ -76,7 +76,7 @@ y las guardas.
 
 ### A través de un host SSH
 
-Cuando tus invitados no pueden llegar a tu equipo, ejecuta **Live Collab: compartir proyecto
+Cuando tus invitados no pueden llegar a tu equipo, ejecuta **Live Collab: Compartir proyecto
 a través de un host SSH…** e indica un host SSH en el que tú y ellos podáis iniciar sesión:
 `host`, `user@host:port` o un `Host` de tu `~/.ssh/config`. Editora inicia sesión
 como lo hace para los [archivos remotos](/docs/remote) y reenvía un puerto de ese host a
@@ -91,7 +91,7 @@ el mismo puerto, así que las invitaciones que ya enviaste siguen funcionando.
 
 ## Unirse
 
-Copia el enlace de invitación, ejecuta **Live Collab: unirse**, y comprueba el enlace, tu
+Copia el enlace de invitación, ejecuta **Live Collab: Unirse**, y comprueba el enlace, tu
 nombre y la clave SSH que demuestra quién eres (de tu agente SSH o de `~/.ssh`).
 Una vez que el anfitrión te deja entrar, la ventana de herramientas Live Collab muestra los archivos
 del proyecto; ábrelos desde ahí (`Enter`, un doble clic, o clic derecho ▸ Abrir).
@@ -125,7 +125,7 @@ un punto del color de cada persona que está ahí.
 ## Agentes de IA
 
 Un agente de IA que trabaja a través de tu Editora —Claude Code u otro cliente del
-[servidor MCP de Editora](/docs/mcp), o el panel Agente de IA— participa en la
+[servidor MCP de Editora](/docs/mcp), o el panel del Agente de IA— participa en la
 sesión como un participante propio. Cuando edita un archivo compartido, todos ven
 su texto teñido en su propio color, su cursor con su nombre, como
 **Claude Code · Hana**, y una fila para él en la ventana de herramientas Live Collab que
@@ -141,7 +141,7 @@ El agente de un invitado solo puede editar si el invitado es editor, no observad
 Ajustes → Live Collab:
 
 - **Tu nombre**: lo que ven los demás. Vacío usa tu nombre de autor.
-- **Clave SSH para unirte**: la clave que Live Collab: unirse elige primero.
+- **Clave SSH para unirte**: la clave que Live Collab: Unirse elige primero.
 - **Puerto** y **Escuchar en**: dónde escucha tu sesión cuando eres anfitrión (`0`:
   cualquier puerto libre; vacío: todas las interfaces de red).
 - **Dirección en las invitaciones**: la dirección que usan los invitados para llegar a ti, cuando no

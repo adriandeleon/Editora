@@ -107,7 +107,7 @@ trabalha. A depuração em uma implantação é só para Java.
 Uma implantação envia só os arquivos cujo **conteúdo** mudou desde a última implantação
 para aquela pasta. O Editora lembra, nesta máquina, o que cada implantação colocou lá,
 e pede ao host os tamanhos e horários dos arquivos da pasta em um só comando. Assim, uma
-implantação em que nada mudou custa uma ida e volta, e uma troca de branch que só
+implantação em que nada mudou custa uma ida e volta, e uma troca de ramo que só
 mexeu nos horários dos arquivos não envia nada. Os arquivos vão como um único fluxo comprimido para
 o `tar` do host (arquivo por arquivo por SFTP quando o host não tem `tar`), e mantêm
 os horários de modificação locais.

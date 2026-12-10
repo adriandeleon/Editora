@@ -72,7 +72,7 @@ de IA**:
 | Sugerir nomes para o símbolo sob o cursor e depois renomeá-lo | `ai.suggestName` |
 | Escrever uma expressão regular a partir de uma descrição, na barra de pesquisa | `ai.regexFromDescription` |
 | Escrever um comando de shell a partir de uma descrição, no prompt do terminal | `ai.shellCommandFromDescription` |
-| Escrever a descrição de uma pull request a partir do diff do branch | `ai.generatePrDescription` |
+| Escrever a descrição de uma pull request a partir do diff do ramo | `ai.generatePrDescription` |
 | Parar a geração em andamento | `ai.cancel` |
 | Testar a conexão com o provedor | `ai.testConnection` |
 
@@ -538,8 +538,8 @@ para a frente, e o próximo passo continua a partir dele.
 **Agente: Novo chat em worktree…** (também **Novo chat em worktree…** na coluna
 Chats) inicia um chat que trabalha separado dos seus arquivos: ele pergunta o que o agente
 deve fazer, cria uma worktree do Git para ele ao lado do repositório
-(`<repo>-agent-<task>`, em um novo branch `agent/<task>` a partir do branch em que você
-está; quando um branch com esse nome sobrou de um chat anterior, o próximo nome livre
+(`<repo>-agent-<task>`, em um novo ramo `agent/<task>` a partir do ramo em que você
+está; quando um ramo com esse nome sobrou de um chat anterior, o próximo nome livre
 é usado, `agent/<task>-2` e assim por diante), abre-a em uma janela própria no [layout do agente](#agent-layout) e
 envia a tarefa ali como o primeiro prompt. Inicie quantos quiser; cada um roda
 por conta própria enquanto você continua trabalhando, e nenhum toca nos arquivos dos outros nem nos
@@ -547,24 +547,24 @@ seus. Um projeto em que você confia tem as suas worktrees confiáveis junto com
 
 **Agente: Mover chat para um worktree…** faz o mesmo para um chat já em andamento,
 quando ele se revela maior do que você pensava. Ele cria a worktree a partir do
-branch em que você está, com o nome do título do chat, move para lá as suas alterações não confirmadas
+ramo em que você está, com o nome do título do chat, move para lá as suas alterações não confirmadas
 (arquivos novos também; eles saem desta pasta), e o mesmo chat continua na
 janela da worktree, com todo o histórico. Esta janela inicia um novo chat. Isso
 funciona para chats do agente do Editora, entre turnos, com todos os arquivos abertos salvos.
 
-A coluna Chats da janela principal também lista esses chats, cada um com o seu branch e
+A coluna Chats da janela principal também lista esses chats, cada um com o seu ramo e
 se o agente dele está **trabalhando** ou **esperando você** (uma pergunta que ele fez).
 Clicar em um traz a janela dele para a frente (ou a abre, reabrindo o chat). O
 menu de um chat de worktree acrescenta:
 
 - **Mesclar em \<branch\>**: faz commit de tudo o que o chat alterou na worktree dele
   (com o título do chat como mensagem, com os seus hooks de commit rodando) e mescla
-  o branch dele no branch em que você está, como **Git: Fundir no ramo atual…** faz, depois
+  o ramo dele no ramo em que você está, como **Git: Fundir no ramo atual…** faz, depois
   de perguntar a você. Não enquanto o agente dele ainda está trabalhando, nem enquanto houver arquivos não salvos
   na janela da worktree (o commit pega o que está em disco): salve-os
   antes.
 - **Remover worktree…**: fecha a janela dela (perguntando sobre o trabalho não salvo) e
-  remove a worktree, perguntando antes, como **Git: Gerenciar árvores de trabalho…** faz. O branch
+  remove a worktree, perguntando antes, como **Git: Gerenciar árvores de trabalho…** faz. O ramo
   fica.
 
 Quando o agente de uma janela que você não está usando pergunta algo ou termina
@@ -679,7 +679,7 @@ guarda os últimos 20, menos para arquivos muito grandes), os botões da barra d
   revisão**, **Não confirmadas** e **Ramo**. Escolha uma e a revisão dela abre no
   lugar daquela em que você está, para que a revisão ao lado do chat acompanhe o que você
   quer ver. **Não confirmadas** é toda alteração desde o último commit, com os arquivos novos
-  incluídos. **Ramo** é o que este branch altera desde que saiu do branch
+  incluídos. **Ramo** é o que este ramo altera desde que saiu do ramo
   padrão (o do origin, senão main, master, trunk ou develop), com as alterações não confirmadas
   incluídas, como a pull request dele mostraria. **Agente: revisar alterações não
   confirmadas** e **Agente: revisar alterações do ramo** abrem essas duas pela
@@ -831,8 +831,8 @@ lhes dão ao seu próprio serviço.
   lado dele.
 - **Regex a partir de descrição** e **Comando de shell a partir de descrição** enviam o que
   você digitou (e, para o comando, o shell habitual da sua plataforma).
-- **Escrever descrição da pull request** envia os assuntos dos commits do branch e
-  o diff já confirmado dele em relação ao branch base (`git diff base...HEAD`).
+- **Escrever descrição da pull request** envia os assuntos dos commits do ramo e
+  o diff já confirmado dele em relação ao ramo base (`git diff base...HEAD`).
 - **Explicar com IA** em um cartão do [Mapa do projeto](/docs/project-map-code#explain-with-ai)
   envia o código que o cartão mostra; **Explicar a pasta com IA** envia a
   listagem da pasta (até 200 nomes, sem os ocultos) e os primeiros 16 KB

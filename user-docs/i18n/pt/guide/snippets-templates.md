@@ -434,7 +434,7 @@ incluídos, de plugin, do usuário. O nome de autor usado por `${author}` vem de
 **Configurações → Modelos → Autor** (o padrão é o seu usuário do sistema
 operacional).
 
-- **Modelo: gerir…** abre **Configurações → Modelos** para adicionar, editar ou
+- **Modelo: gerenciar…** abre **Configurações → Modelos** para adicionar, editar ou
   remover modelos de um só arquivo, incluindo os que os plugins fornecem. Editar
   um modelo incluído ou de plugin salva uma cópia na sua pasta `templates/` que o substitui;
   **Remover** pergunta antes, exclui a sua cópia, e o original volta. Não há
