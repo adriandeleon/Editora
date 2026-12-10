@@ -171,6 +171,21 @@ passed as `-Dprism.order`:
 
 JavaFX 27 requires JDK 25+, matching Editora's JDK baseline.
 
+### Trying LibreFX (`-Dlibrefx`)
+
+`-Dlibrefx` builds and runs Editora on [LibreFX](https://github.com/palexdev/LibreFX) (`io.github.palexdev`), a
+third-party OpenJFX 27 build with reworked text rendering and a GTK 4 glass for Wayland, in place of OpenJFX:
+
+```sh
+./mvnw -Dlibrefx javafx:run
+```
+
+It is a trial switch, never used for releases. The JavaFX Maven group is the `javafx.groupId` property, so no other
+dependency may bring its own `org.openjfx` jars (exclude them, as AtlantaFX and jsvg-javafx do). On Linux it sets
+`prism.order` to `vk,gl,es2egl,sw`: under LibreFX's GTK 4 glass, Editora's usual `es2` is the GLX pipeline and
+crashes the first `Stage.show()`. The 2026-12-09 trial and its verdict, "not now", are in
+[librefx-trial-2026-12-09.md](librefx-trial-2026-12-09.md).
+
 ## Runnable fat jar (`-Pfatjar`)
 
 ```
