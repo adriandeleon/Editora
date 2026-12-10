@@ -76,7 +76,7 @@ du projet](/docs/workspace) en fait déjà tourner une, et un fichier qu’elle
 signale comme modifié hors de l’éditeur est réanalysé de lui-même. Quand
 l’arborescence ne peut pas expliquer un changement (beaucoup de fichiers à la
 fois, par exemple), l’index est marqué comme périmé et la requête suivante
-parcourt de nouveau le projet. **Reconstruire l'index des symboles**
+parcourt de nouveau le projet. **Reconstruire l’index des symboles**
 (`index.rebuild`) force ce parcours.
 
 Il respecte votre `.gitignore` de la même façon que la recherche dans les
@@ -98,7 +98,7 @@ envoie vers quelque chose qui n’existe pas.
 
 L’index est une **solution de repli** pour quand aucun serveur de langage ne
 tourne. Là où un [serveur de langage](/docs/lsp) tourne, il fait mieux à tous
-points de vue, donc utilisez-y **LSP : Aller au symbole dans l'espace de
+points de vue, donc utilisez-y **LSP : Aller au symbole dans l’espace de
 travail** (`lsp.gotoSymbol`).
 
 Désactivez-le dans **Paramètres → Éditeur → Édition** (« Index des symboles du

@@ -270,7 +270,7 @@ Das Werkzeugfenster **Dateiinformationen** (`tool.fileInformation`) zeigt die
 Kodierung der Datei.
 
 Keiner der drei hat eine Standardtaste oder einen Platz im Menü **Datei**; erreichen Sie sie
-über die Statusleiste oder die Palette, und weisen Sie ihnen unter Einstellungen → Tastenkürzel Tasten zu, wenn Sie
+über die Statusleiste oder die Palette, und weisen Sie ihnen unter Einstellungen → Tastenbelegungen Tasten zu, wenn Sie
 sie oft verwenden.
 
 ## Erkennung externer Änderungen

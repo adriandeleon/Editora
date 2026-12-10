@@ -27,7 +27,7 @@ podem fazer login, e a conexão é criptografada de ponta a ponta.
 
 ## Hospedar
 
-Abra o projeto e execute **Live Collab: partilhar projeto**. O Editora começa a
+Abra o projeto e execute **Live Collab: compartilhar projeto**. O Editora começa a
 escutar e copia um link de convite para a área de transferência; envie-o a um
 convidado. Cada link serve para uma pessoa, uma vez, por dez minutos: **Copiar
 convite** gera outro.
@@ -82,7 +82,7 @@ verifica e salva por conta própria.
 ### Por meio de um host SSH
 
 Quando os seus convidados não conseguem chegar ao seu computador, execute **Live
-Collab: partilhar projeto através de um anfitrião SSH…** e informe um host SSH em
+Collab: compartilhar projeto através de um anfitrião SSH…** e informe um host SSH em
 que você e eles possam fazer login:
 `host`, `user@host:port`, ou um `Host` do seu `~/.ssh/config`. O Editora faz login
 como faz para [arquivos remotos](/docs/remote) e encaminha uma porta desse host
@@ -128,7 +128,7 @@ projeto em que você entrou, levam um ponto na cor de cada pessoa que está ali.
 - **Remover** (só o anfitrião) desconecta um convidado, que não pode se
   reconectar sem um novo convite; o Editora pergunta antes. Um convidado cuja
   conexão caiu aparece como **a religar**, e também pode ser removido.
-- **Parar de partilhar** encerra a sessão para todos; **Sair** a encerra para
+- **Parar de compartilhar** encerra a sessão para todos; **Sair** a encerra para
   você.
 
 ## Agentes de IA

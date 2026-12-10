@@ -33,7 +33,7 @@ a ele, e os diagramas impressos são sempre claros.
 Fica **ativado por padrão** e se autodesativa conforme a detecção, então permanece inerte até que a
 ferramenta seja encontrada. Instale com o seu gerenciador de pacotes, por exemplo
 `brew install graphviz plantuml`. O interruptor e os dois caminhos das ferramentas ficam em
-**Configurações → Diagramas**. Abaixo de cada caminho, uma linha **Detetado** diz se a
+**Configurações → Diagramas**. Abaixo de cada caminho, uma linha **Detectado** diz se a
 ferramenta está lá, por exemplo *dot: encontrado (/usr/bin/dot)* ou *plantuml: não encontrado*.
 O Editora não tem instalador para essas ferramentas, então uma que estiver faltando mostra um link **Como
 instalar** para a [página de recursos de Diagramas](/features/diagrams) em vez de um

@@ -12,16 +12,16 @@ Selecteer tekst in een voorbeeldkaart (van een bestand of een declaratie) en er
 verschijnt een kleine balk boven de selectie met **Persoonlijke notitie toevoegen**;
 de notitieprompt opent boven het Kaartvenster en noemt het bestand en de regels.
 Dezelfde sneltoetsen die in een editor een notitie toevoegen of een bladwijzer aan-
-of uitzetten (`C-c n` en `C-c m` in de Emacs-sneltoetsenset) werken in een gefocuste
+of uitzetten (`C-c n` en `C-c m` in het Emacs-sneltoetsenschema) werken in een gefocuste
 kaart op het bestand van die kaart.
 
 De knop **Notities** vóór **Openen** telt de notities op wat de kaart toont en plakt
 ze ernaast als kleine bewerkbare blaadjes, elk met een verbindingslijn gekoppeld aan
 zijn regel, die in het amber van de notitie is gemarkeerd.
 
-- De cursortoetsen van de sneltoetsenset werken in een blaadje zoals in het
+- De cursortoetsen van het sneltoetsenschema werken in een blaadje zoals in het
   notitievak van de editor (`C-f`,
-  `C-b`, `C-n`, `C-p`, `C-a`, `C-e`, `M-f`, `M-b` in de Emacs-sneltoetsenset), en
+  `C-b`, `C-n`, `C-p`, `C-a`, `C-e`, `M-f`, `M-b` in het Emacs-sneltoetsenschema), en
   ook in een notitiekaart.
 - De **×** van een blaadje haalt die ene notitie van de kaart; ze blijft opgeslagen en
   komt terug de volgende keer dat de kaart haar notities toont.
@@ -93,7 +93,7 @@ en daaronder de diff van het gekozen bestand, met de regels genummerd zoals in h
 en het nieuwe bestand en de woorden die een gewijzigde regel verandert gemarkeerd.
 
 - `F7` / `Shift+F7`, de pijltoetsen, of de toetsen Volgende / Vorige wijziging van je
-  sneltoetsenset (`git.nextChange`, `git.previousChange`) getypt op de kaart lopen door
+  sneltoetsenschema (`git.nextChange`, `git.previousChange`) getypt op de kaart lopen door
   de hunks van elk bestand.
 - `Enter` op een regel opent daar de kaart van dat bestand, `Ctrl+Enter` (**In editor
   openen**) de editor, en **Vergelijken met HEAD** de
@@ -156,7 +156,7 @@ dagen.
 
 Een werkset is een weergave van de kaart waarnaar je kunt teruggaan.
 
-- **Sla er een op.** Kies ⋯ → **Worksets** ▸ **Huidige opslaan als…** en geef haar
+- **Sla er een op.** Kies ⋯ → **Werksets** ▸ **Huidige opslaan als…** en geef haar
   een naam. Ze bewaart de geopende mappen, de geselecteerde rij, de zoom en de
   panpositie, en de geopende kaarten met hun kolommen Structuur, vastzettingen, cursor
   en scrollpositie, en de antwoorden die vanuit die kaarten zijn gevraagd (verwijzingen,

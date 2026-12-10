@@ -1,6 +1,7 @@
 # Translating the user guide: design
 
-Status: agreed, 2026-12-09 (decisions at the end). Phase 1 is the first pull request; phase 2 the second.
+Status: agreed, 2026-12-09 (decisions at the end). Done: one pull request per phase, phases 3 and 4 opened
+alongside each other.
 
 The UI speaks English plus ten languages (`de es fr it pt nl pl ru zh hi`; ru, zh and hi arrive with PR #2195). The
 website speaks the same ten since editora-website PR #174, but it left the user guide in English. This round

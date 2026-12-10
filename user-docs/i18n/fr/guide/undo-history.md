@@ -1,5 +1,5 @@
 ---
-title: Historique d'annulation
+title: Historique d’annulation
 description: "Revenez à n’importe quel point de modification récent de la session, et récupérez les modifications non enregistrées après un plantage."
 source: 23a070508669
 ---
@@ -10,7 +10,7 @@ sur les enregistrements, et limitée à la session
 (elle n’est pas conservée, et elle est désactivée en mode gros fichier et pour les documents de plus d’un
 million de caractères).
 
-![Un fichier Python avec le panneau Historique d'annulation à droite, qui liste des points de contrôle horodatés, chacun avec la ligne qu’il a touchée](/screenshots/features/undo-history.png "Le panneau Historique d'annulation : un point de contrôle par salve de frappe.")
+![Un fichier Python avec la fenêtre d’outils Historique d’annulation à droite, qui liste des points de contrôle horodatés, chacun avec la ligne qu’il a touchée](/screenshots/features/undo-history.png "La fenêtre d’outils Historique d’annulation : un point de contrôle par salve de frappe.")
 
 Jusqu’à **50** points de contrôle sont conservés, dans la limite d’un budget mémoire, selon la limite
 atteinte en premier : un fichier ordinaire en garde 50, un gros fichier en garde moins. Le budget
@@ -21,7 +21,7 @@ L’annulation ordinaire (**Édition : Annuler**, `C-/` dans les raccourcis Emac
 autres, `Cmd+Z` sous macOS) défait un mot ou une ligne à la fois, et non une salve
 de frappe entière. Une étape d’annulation se termine après une frappe qui finit par une espace ou un saut
 de ligne, après une suppression qui franchit une espace, et après une pause de 400 millisecondes. Un
-collage, un extrait ou une mise en forme constituent chacun une étape à part entière.
+collage, un extrait ou un formatage constituent chacun une étape à part entière.
 
 L’annulation ordinaire est bornée de la même façon que les points de contrôle : un document garde
 jusqu’à 300 étapes d’annulation, et les étapes d’annulation de tous les documents ouverts ensemble ne contiennent pas
@@ -36,15 +36,15 @@ fenêtre surgissante filtrable, chacun avec un aperçu de la ligne du curseur et
 filtrer, puis choisissez-en un pour revenir à cet état. Le saut est une seule restauration
 annulable : vous pouvez donc l’annuler (`edit.undo`).
 
-![La fenêtre surgissante Historique d'annulation au-dessus de shelf.py : un champ de filtre et cinq points de contrôle, du plus récent au plus ancien, chacun avec la ligne qu’il a touchée et l’heure à laquelle il a été pris](/screenshots/docs/undo-history-popup.png "La fenêtre surgissante Historique d'annulation : choisissez un point de contrôle pour y revenir.")
+![La fenêtre surgissante Historique d’annulation au-dessus de shelf.py : un champ de filtre et cinq points de contrôle, du plus récent au plus ancien, chacun avec la ligne qu’il a touchée et l’heure à laquelle il a été pris](/screenshots/docs/undo-history-popup.png "La fenêtre surgissante Historique d’annulation : choisissez un point de contrôle pour y revenir.")
 
 ## La fenêtre d’outils
 
-La fenêtre d’outils **Historique d'annulation** (`M-g u`) affiche la même chronologie ; double-cliquez
+La fenêtre d’outils **Historique d’annulation** (`M-g u`) affiche la même chronologie ; double-cliquez
 ou appuyez sur Enter sur un point de contrôle pour y revenir. Le menu contextuel d’un point de contrôle (ou la
 touche Menu, ou Shift+F10) propose **Restaurer cet état**, qui est aussi la commande
-**Historique d'annulation : Restaurer cet état** (`undoHistory.restoreSelected`). Son bouton dans la barre latérale est désactivé par défaut
-(la fenêtre surgissante est le point d’entrée principal) ; activez-le dans **Paramètres → Panneaux**
+**Historique d’annulation : Restaurer cet état** (`undoHistory.restoreSelected`). Son bouton dans la barre latérale est désactivé par défaut
+(la fenêtre surgissante est le point d’entrée principal) ; activez-le dans **Paramètres → Fenêtres d’outils**
 ou avec `tool.undoHistory`.
 
 ## Fichiers sans annulation
@@ -108,7 +108,7 @@ texte récupéré s’ouvre plutôt dans un tampon sans titre distinct.
 `file.recoverUnsavedEdits` (**Fichier : Récupérer les modifications non enregistrées…**) rouvre la liste
 à tout moment.
 
-### Limites et réglage
+### Limites et paramètre
 
 - Un tampon de plus de **16 millions de caractères** n’a pas de copie de récupération. La barre d’état
   le signale une fois ; enregistrez le fichier pour garder vos modifications.
@@ -117,7 +117,7 @@ texte récupéré s’ouvre plutôt dans un tampon sans titre distinct.
 - Une copie de récupération est du texte brut dans votre dossier de configuration, lisible uniquement par votre
   compte utilisateur là où la plateforme le permet.
 
-Le réglage est **Conserver une copie de récupération des modifications non enregistrées** dans **Paramètres →
+Le paramètre est **Conserver une copie de récupération des modifications non enregistrées** dans **Paramètres →
 Espace de travail**, activé par défaut ; `view.toggleCrashRecovery` (**Affichage : Basculer la récupération
 après plantage**) le bascule aussi. Le désactiver supprime les copies actuelles. Les copies
 laissées par une exécution précédente sont toujours proposées.

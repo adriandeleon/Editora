@@ -86,10 +86,10 @@ sous-jacent :
 
 - **Impossible de joindre** l’hôte : nom inexistant, rien n’écoute sur le port,
   ou aucune route depuis ce réseau.
-- L’hôte **n'a pas répondu à temps**.
-- **La clé d'hôte de** l’hôte **a changé** : voir
+- L’hôte **n’a pas répondu à temps**.
+- **La clé d’hôte de** l’hôte **a changé** : voir
   [Vérification de la clé d’hôte](#host-key-verification).
-- L’hôte **n'a pas accepté la connexion** : aucune des méthodes essayées n’a été acceptée.
+- L’hôte **n’a pas accepté la connexion** : aucune des méthodes essayées n’a été acceptée.
 
 Tout autre cas affiche **Impossible de se connecter à** l’hôte, avec le message du
 serveur. Annuler une question de connexion, ou refuser la clé d’un nouvel hôte, affiche seulement
@@ -119,7 +119,7 @@ connexion, et la fenêtre du projet se connecte alors elle-même.
 Rouvrir un projet distant, depuis le sélecteur de projet ou quand Editora restaure
 ses fenêtres au démarrage, ouvre sa fenêtre et affiche le formulaire de connexion prérempli
 pour son hôte, puisque votre mot de passe ou votre phrase secrète n’est jamais enregistré. Tant que la
-connexion n’est pas établie, le panneau Projet affiche **Non connecté à** l’hôte, avec un
+connexion n’est pas établie, la fenêtre Projet affiche **Non connecté à** l’hôte, avec un
 bouton **Reconnecter**. Les onglets que vous aviez ouverts reviennent avec la connexion,
 avec leurs curseurs.
 
@@ -238,7 +238,7 @@ se connecte sans question. Les noms d’hôte sont comparés comme `ssh` les com
 la casse, entrées hachées comprises. C’est le seul fichier lu : un `UserKnownHostsFile`
 de votre configuration SSH et le `ssh_known_hosts` du système ne le sont pas, donc un hôte
 connu seulement là pose la question une fois. Un hôte auquel vous ne vous êtes jamais connecté affiche son empreinte et vous demande
-d’abord (**Clé d'hôte inconnue**) ; **Se connecter** enregistre la clé dans `known_hosts`, pour que la question
+d’abord (**Clé d’hôte inconnue**) ; **Se connecter** enregistre la clé dans `known_hosts`, pour que la question
 ne soit plus posée, et refuser met fin à la connexion avec seulement une note dans la
 barre d’état. À travers un `ProxyJump`, la clé de l’hôte de rebond est vérifiée de la même façon.
 
@@ -348,7 +348,7 @@ Ces fonctions ne marchent que sur les fichiers de cette machine, quoi qu’un h�
 - le [Client HTTP](/docs/http-client) et
   l’[Aperçu en direct HTML](/docs/html-live-preview) : un fichier HTML distant n’a pas de globe,
   et les commandes Aperçu HTML indiquent qu’il se trouve sur un hôte distant
-- *Afficher dans le gestionnaire de fichiers* et *Enregistrer en tant qu'administrateur*
+- *Afficher dans le gestionnaire de fichiers* et *Enregistrer en tant qu’administrateur*
 - le suivi d’un [fichier journal](/docs/log-viewer) qui grossit, ouvert depuis l’hôte ; pour
   en suivre un sur un hôte, utilisez **Journal : Ouvrir un flux de journal…** avec
   [Fichier par SSH](/docs/log-viewer#live-logs-from-other-places)
@@ -381,7 +381,7 @@ sur l’hôte aussi.
   l’hôte, son charset compris, comme un fichier local. Sans lui, un fichier dans
   un encodage autre que UTF-8 doit avoir son
   [encodage choisi](/docs/workspace#file-encodings) avec *Tampon : Rouvrir avec
-  l'encodage…* ou *Tampon : Enregistrer avec l'encodage…*. Le choix est mémorisé pour ce fichier,
+  l’encodage…* ou *Tampon : Enregistrer avec l’encodage…*. Le choix est mémorisé pour ce fichier,
   comme pour un fichier local.
 - Un fichier Markdown distant est vérifié par la
   [configuration markdownlint](/docs/markdown#project-configuration) située au-dessus de lui sur
@@ -466,7 +466,7 @@ outils du projet s’exécutent sur cette machine, comme pour tout dossier local
 
 | Fonction | Dans un conteneur |
 | --- | --- |
-| [Git](/docs/git) | Tout ce que fait Git, par le `git` du conteneur avec la configuration et les identifiants du conteneur. Les réglages ignore-revs de blame fonctionnent comme sur un hôte SSH. |
+| [Git](/docs/git) | Tout ce que fait Git, par le `git` du conteneur avec la configuration et les identifiants du conteneur. Les paramètres ignore-revs de blame fonctionnent comme sur un hôte SSH. |
 | [GitHub](/docs/github) | Le propre `gh` du conteneur, authentifié là-bas. |
 | [Exécution, builds et tests](/docs/run-debug#running-in-a-container-or-wsl) | Exécuter sur un fichier, une classe principale, des configurations d’exécution, avec la sortie, l’entrée et Arrêter comme en local ; et les builds et exécutions de tests Maven, Gradle, npm, Cargo et Go, avec la sortie et Arrêter (la console Sortie n’accepte pas d’entrée). Java est celui du conteneur. |
 | [Serveurs de langage](/docs/lsp#language-servers-in-a-container-or-wsl) | Chaque serveur s’exécute dans le conteneur, celui que trouve son `PATH`. Le jdtls de Java conserve son index dans le conteneur. Dans un dossier que vous n’avez pas approuvé, les serveurs qui chargent le build du projet attendent, comme en local ([détails](/docs/lsp#servers-that-load-a-projects-build)). |

@@ -18,7 +18,7 @@ dei null come errore di build, le regole di architettura come test, un test di r
 ogni correzione): il [README](https://github.com/adriandeleon/Editora#how-its-built)
 spiega come, con i numeri.
 
-![La finestra di Editora: la barra dei menu e la barra degli strumenti, due schede Java con ChordFormat.java nell'editor, il pannello Struttura a destra con i campi e i metodi della classe, la barra delle finestre strumenti in basso e la barra di stato con il branch, la posizione del cursore, il linguaggio, l'indentazione e la codifica](/screenshots/docs/main-window.png "La finestra principale: l'editor al centro, le finestre strumenti ai lati e in basso, la barra di stato sotto di esse.")
+![La finestra di Editora: la barra dei menu e la barra degli strumenti, due schede Java con ChordFormat.java nell'editor, la finestra strumenti Struttura a destra con i campi e i metodi della classe, la barra delle finestre strumenti in basso e la barra di stato con il ramo, la posizione del cursore, il linguaggio, l'indentazione e la codifica](/screenshots/docs/main-window.png "La finestra principale: l'editor al centro, le finestre strumenti ai lati e in basso, la barra di stato sotto di esse.")
 
 ## Da dove cominciare
 
@@ -26,7 +26,7 @@ spiega come, con i numeri.
   manciata di tasti che lo rendono veloce.
 - **[Configurazione](/docs/configuration)**: la cartella di configurazione, `settings.json`,
   e come vengono salvati le preferenze e lo stato della sessione.
-- **[Mappe dei tasti e scorciatoie](/docs/keymaps)**: cambia mappatura dei tasti o riassegna qualsiasi cosa.
+- **[Mappature tasti e scorciatoie](/docs/keymaps)**: cambia mappatura dei tasti o riassegna qualsiasi cosa.
 
 ## Per area
 
@@ -34,8 +34,8 @@ Seguono i gruppi della barra laterale.
 
 Per iniziare:
 
-- **[Per iniziare](/docs/getting-started)**, **[Mappe dei tasti e
-  scorciatoie](/docs/keymaps)** e **[Configurazione](/docs/configuration)**,
+- **[Per iniziare](/docs/getting-started)**, **[Mappature tasti
+e scorciatoie](/docs/keymaps)** e **[Configurazione](/docs/configuration)**,
   elencate sopra sotto *Da dove cominciare*.
 
 Modifica:

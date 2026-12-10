@@ -94,7 +94,7 @@ li fa ricomparire, attenuati, e **Nascondi i file generati** li nasconde di nuov
 composta solo da file generati li mostra tutti. Quando la revisione contiene più di un
 tipo, una piccola intestazione segna dove inizia ciascun tipo.
 
-**Diff: chiedi all’agente una guida alla revisione** invia i diff della revisione, in quell'ordine,
+**Diff: Chiedi all’agente una guida alla revisione** invia i diff della revisione, in quell'ordine,
 all'[Agente IA](/docs/ai) e chiede cosa fa la modifica, dove è più
 probabile che sia sbagliata e in che ordine leggerla. All'agente viene chiesto di non
 modificare alcun file. Quando l'Agente IA è spento ma le Azioni IA sono attive, la stessa
@@ -102,7 +102,7 @@ guida viene scritta invece dalle Azioni IA; con entrambi spenti, la barra di sta
 dice cosa attivare. Vengono inviati fino a 80.000 caratteri di diff; il prompt dice
 quanti file sono stati esclusi.
 
-**Diff: guida alla revisione con le azioni IA** usa sempre le Azioni IA (il
+**Diff: Guida alla revisione con le azioni IA** usa sempre le Azioni IA (il
 provider e il modello in Impostazioni → Azioni IA): la guida viene scritta man mano in una nuova
 scheda `walkthrough.md` mostrata come anteprima Markdown, come **IA: Spiega
 selezione**, e termina con il provider e il modello che l'hanno scritta.
@@ -112,7 +112,7 @@ selezione**, e termina con il provider e il modello che l'hanno scritta.
 Una revisione di più file (**Rivedi modifiche di lavoro**, **Rivedi modifiche
 in stage**, uno stash o due revisioni) ha una casella accanto a ogni file per segnarlo come visto,
 e conta i file visti finora. Segnare il file che stai leggendo passa
-al successivo che non hai ancora visto. **Diff: segna il file della revisione come visto**
+al successivo che non hai ancora visto. **Diff: Segna il file della revisione come visto**
 fa lo stesso dalla tastiera.
 
 I segni sono conservati per repository nella cartella di configurazione di Editora, mai nel
@@ -153,7 +153,7 @@ gravi per primi. Il menu di ogni riga, come la scheda, ha:
 
 | Riga | Cosa fa |
 | --- | --- |
-| **Correggi con l’agente** | Invia al pannello [Agente IA](/docs/ai#ai-agent) cosa correggere: il file e le sue righe come sono ora, ogni commento e il suggerimento, se c'è. Risolvi il thread una volta fatto. |
+| **Correggi con l’agente** | Invia alla finestra strumenti [Agente IA](/docs/ai#ai-agent) cosa correggere: il file e le sue righe come sono ora, ogni commento e il suggerimento, se c'è. Risolvi il thread una volta fatto. |
 | **Copia prompt di correzione** | Copia lo stesso testo, da incollare in un agente in un terminale, come Claude Code. Include l'id del thread, così un agente con gli strumenti MCP di Editora può risolvere il thread da solo. |
 | **Scarta…** | Chiude il rilievo con il tuo motivo. |
 

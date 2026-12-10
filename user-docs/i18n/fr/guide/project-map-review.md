@@ -63,7 +63,7 @@ jours)** liste les dossiers où se fait l’essentiel du travail, en comptant le
 les fichiers propres à chaque dossier et en excluant les dossiers générés, vendorisés et ignorés,
 et **Responsables** liste qui est responsable du projet et de ses dossiers de premier niveau. La
 ligne d’état d’une carte se termine par la dernière modification de son fichier ou de sa déclaration ; dans un clone
-superficiel, une modification plus ancienne que l’historique du clone se lit *avant l'historique de ce clone
+superficiel, une modification plus ancienne que l’historique du clone se lit *avant l’historique de ce clone
 superficiel*.
 
 **Historique de la déclaration**, dans le sous-menu **Git** ▸ d’une carte de déclaration ou le menu d’une
@@ -90,14 +90,14 @@ marqués.
   (`git.nextChange`, `git.previousChange`) tapées sur la carte parcourent les
   blocs de modifications de tous les fichiers.
 - `Enter` sur une ligne ouvre la carte de ce fichier à cet endroit, `Ctrl+Enter` (**Ouvrir dans
-  l'éditeur**) l’éditeur, et **Comparer avec HEAD** le
+  l’éditeur**) l’éditeur, et **Comparer avec HEAD** le
   [diff](/docs/diff-merge#diff-viewer) côte à côte.
 - La carte suit l’état Git à mesure que vous enregistrez et commitez ; **Actualiser** interroge de nouveau
   Git.
 
 **Revoir une branche.** Le menu **Par rapport à** de la carte choisit ce à quoi l’arbre de travail
-est comparé : *Modifications non validées (par rapport à HEAD)*, *Cette branche, depuis qu'elle a
-quitté* la branche par défaut, ou *Depuis qu'elle a quitté une autre branche*. Les deux derniers montrent
+est comparé : *Modifications non validées (par rapport à HEAD)*, *Cette branche, depuis qu’elle a
+quitté* la branche par défaut, ou *Depuis qu’elle a quitté une autre branche*. Les deux derniers montrent
 tout ce que votre branche modifie, commité ou non, comme le fait une pull request. Les
 fichiers modifiés de la branche reçoivent une bande sur la carte, et les dossiers qui les contiennent une bande
 atténuée, avec une infobulle qui le dit. **Comparer avec la base** ouvre le

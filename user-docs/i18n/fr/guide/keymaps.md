@@ -111,7 +111,7 @@ touches Enter, Tab et Esc.
 Chaque jeu de raccourcis affecte les commandes du débogueur. Celles du jeu Emacs
 sont listées dans [Débogage](/docs/debugging) ; en plus de celles-ci, `C-c C-d`
 suivi de `r` redémarre, `v` affiche la valeur au curseur, `x` évalue, `w` ajoute
-une surveillance, `l` liste les points d’arrêt, `m` les rend muets, `t` active
+un espion, `l` liste les points d’arrêt, `m` les rend muets, `t` active
 ou désactive le point d’arrêt de la ligne du curseur, `1` bascule un point
 d’arrêt temporaire, `s` entre de façon ciblée, `f` redémarre le cadre et `h`
 applique les modifications du code. Avec Shift, `C-c C-d S-u` exécute jusqu’au
@@ -132,14 +132,14 @@ Les jeux CUA et Sublime Text utilisent les touches de fonction de VS Code :
 | F6 | Pause (CUA uniquement : dans Sublime Text, F6 est la vérification orthographique) |
 | F9 | Activer/désactiver le point d’arrêt |
 | Shift+F9 | Activer/désactiver un point d’arrêt dans la lambda (Java) |
-| F10 | Pas par-dessus |
-| F11 | Pas dans tant que le programme est en pause, sinon plein écran |
-| Shift+F11 | Pas hors |
+| F10 | Passer par-dessus |
+| F11 | Entrer tant que le programme est en pause, sinon plein écran |
+| Shift+F11 | Sortir |
 | Ctrl+Shift+Y | Ouvrir la fenêtre Débogage (⌘⇧Y sous macOS) |
 
-Comme F11 ne fait Pas dans que lorsqu’un programme est en pause, le plein écran
+Comme F11 ne fait « Entrer » que lorsqu’un programme est en pause, le plein écran
 a aussi Ctrl+Alt+F dans ces deux jeux (Ctrl+⌘F sous macOS). Le jeu VS Code a les
-mêmes touches de débogage, avec F11 toujours sur Pas dans et Ctrl+Shift+D (⌘⇧D)
+mêmes touches de débogage, avec F11 toujours sur « Entrer » et Ctrl+Shift+D (⌘⇧D)
 pour la fenêtre Débogage. Il n’a pas de touche pour le plein écran ; utilisez
 **Fenêtre ▸ Basculer le plein écran** ou la palette.
 
@@ -152,7 +152,7 @@ les modifications du code.
 
 Certaines touches de débogage sont les mêmes dans tous les jeux. Tant que le
 programme est en pause, Ctrl+Space complète une expression dans le champ
-d’évaluation, la fenêtre Évaluer, une invite de surveillance et la condition et
+d’évaluation, la fenêtre Évaluer, une invite d’espion et la condition et
 le message de journal d’un point d’arrêt, et taper `.` ouvre la même liste. Dans
 les champs d’évaluation, Shift+Enter commence un fragment de plusieurs lignes,
 que Ctrl+Enter évalue ; les touches d’édition de votre jeu de raccourcis y
@@ -178,7 +178,7 @@ Java :
 | Alt+Insert | Générer (Nouveau dans l’arborescence Projet) |
 | Ctrl+O / Ctrl+I | Redéfinir/implémenter des méthodes |
 | Ctrl+Alt+L / Ctrl+Alt+O | Formater / organiser les imports |
-| Ctrl+N, Ctrl+Alt+Shift+N | Aller au symbole dans l'espace de travail |
+| Ctrl+N, Ctrl+Alt+Shift+N | Aller au symbole dans l’espace de travail |
 | Ctrl+Alt+B / Ctrl+Shift+B | Aller à l’implémentation / à la définition du type |
 | Ctrl+H / Ctrl+Alt+H | Hiérarchie des types / des appels |
 | Ctrl+P | Infos sur les paramètres |
@@ -211,7 +211,7 @@ Code leur donnent : **Optimize Imports**, **Show Context Actions**,
 **Show Call Hierarchy**, **Find Action**, **Super Method** et d’autres ; tapé
 en entier, un tel nom arrive en tête. Dans ce jeu, les menus affichent Alt+Enter pour Actions de code. Le
 jeu **VS Code** affecte Ctrl+F12 à Aller à l’implémentation, Alt+F12 à Aperçu de
-la définition, Ctrl+T à Aller au symbole dans l'espace de travail, Shift+Alt+F à
+la définition, Ctrl+T à Aller au symbole dans l’espace de travail, Shift+Alt+F à
 Formater le document, Shift+Alt+O à Organiser les imports et Ctrl+Shift+Space à
 Aide à la signature (⌘F12, ⌥F12, ⌘T, ⇧⌥F, ⇧⌥O et ⇧⌘Space sous macOS). Le jeu
 **CUA** a les mêmes touches de serveur de langage que VS Code : F2 Renommer, F12
@@ -219,13 +219,13 @@ Aller à la définition, Shift+F12 Rechercher les références, Ctrl+.
 Actions de code (⌘. sous macOS) et Shift+Alt+F Formater le document. Ctrl+Space
 ouvre la liste d’autocomplétion dans tous les jeux sauf Emacs, où il pose la
 marque et où `C-M-i` ou `M-/` complète. **Sublime Text**
-ajoute Ctrl+Shift+R Aller au symbole dans l'espace de travail (⌘⇧R) et
+ajoute Ctrl+Shift+R Aller au symbole dans l’espace de travail (⌘⇧R) et
 Shift+Alt+F Formater le document. Le jeu **Emacs** par défaut regroupe les
 commandes du serveur de langage sous un préfixe `C-c l` (`C-c l a` actions de
 code, `C-c l g` générer, `C-c l t` refactoriser ceci, `C-c l r` renommer,
 `C-c l f` formater, `C-c l o` organiser les imports, `C-c l e` problème au
 curseur, `C-c l u` annuler la dernière refactorisation, et d’autres), `M-g s`
-pour Aller au symbole dans l'espace de travail, avec `M-g M-n` / `M-g M-p` pour le problème suivant et précédent et `M-,` /
+pour Aller au symbole dans l’espace de travail, avec `M-g M-n` / `M-g M-p` pour le problème suivant et précédent et `M-,` /
 `C-M-,` pour revenir en arrière et aller en avant. Tous les jeux affectent
 Précédent et Suivant. La page [Raccourcis clavier](/keybindings) les liste tous.
 

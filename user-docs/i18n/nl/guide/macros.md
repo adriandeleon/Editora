@@ -20,16 +20,16 @@ voor automatisch sluiten en automatisch inspringen gaat als live typen.
 | De laatste macro afspelen | `macro.replayLast` | `C-x e` |
 | N keer afspelen | `macro.replayLastN` | (palet) |
 
-De andere sneltoetsensets koppelen standaard een kleinere set: **Ctrl+Shift+R** start of
-stopt een opname in de CUA-sneltoetsenset, en **Ctrl+Shift+Q** speelt de laatste macro af
-in de Sublime Text-sneltoetsenset. **Opname starten**, **Opname stoppen** en
+De andere sneltoetsenschema's koppelen standaard een kleinere set: **Ctrl+Shift+R** start of
+stopt een opname in het CUA-sneltoetsenschema, en **Ctrl+Shift+Q** speelt de laatste macro af
+in het Sublime Text-sneltoetsenschema. **Opname starten**, **Opname stoppen** en
 **Laatste afspelen** staan direct in het menu **Tools**; **Opname annuleren**, **Laatste
 N keer afspelen** en de opdrachten voor opgeslagen macro's staan in het submenu **Macro's**.
 Elke macro-opdracht staat in het opdrachtpalet en kan een toets krijgen in
-[Instellingen → Sneltoetsen](/docs/keymaps).
+[Instellingen → Sneltoetsenschema's](/docs/keymaps).
 
 Tijdens het opnemen toont de statusbalk **● REC**; klik erop om te stoppen. **Esc** (of
-`C-g` in de Emacs-sneltoetsenset) met de focus in het document annuleert de opname en
+`C-g` in het Emacs-sneltoetsenschema) met de focus in het document annuleert de opname en
 behoudt de vorige macro. Een opname zonder inhoud laat de vorige macro ook staan.
 
 ### Wat wordt opgenomen
@@ -78,7 +78,7 @@ genoemd.
 Opgeslagen macro's blijven bewaard tussen sessies (in `macros.json` in je
 [configuratiemap](/docs/configuration)). Elke opgeslagen macro wordt een eigen opdracht in
 het palet, vermeld als **Macro: ‹naam›**, zodat je hem **aan een sneltoets kunt koppelen** in
-[Instellingen → Sneltoetsen](/docs/keymaps), zoals elke andere opdracht. Opslaan onder een
+[Instellingen → Sneltoetsenschema's](/docs/keymaps), zoals elke andere opdracht. Opslaan onder een
 naam die al in gebruik is, vraagt eerst of de bestaande moet worden vervangen, en het
 verwijderen van een opgeslagen macro vraagt eerst om bevestiging en verwijdert ook zijn
 sneltoets.

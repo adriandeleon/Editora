@@ -97,9 +97,9 @@ mano, usa **Búfer: Convertir fin de línea (LF/CRLF)…**
 La unidad de sangría se deduce normalmente para cada archivo. Puedes forzarla con una preferencia global
 de **Estilo de sangría** (Detectar del archivo / Espacios / Tabulaciones) en **Ajustes → Editor →
 Indentación**, o
-con el comando *Editor: establecer estilo de sangría…*. Si hay un `.editorconfig`, su
+con el comando *Editor: Establecer estilo de sangría…*. Si hay un `.editorconfig`, su
 `indent_style` tiene prioridad sobre la preferencia global.
 
-El comando *EditorConfig: abrir archivo activo* (`editorConfig.openActive`, también el
+El comando *EditorConfig: Abrir archivo activo* (`editorConfig.openActive`, también el
 segmento EditorConfig de la barra de estado) abre el `.editorconfig` que rige el archivo
 actual.

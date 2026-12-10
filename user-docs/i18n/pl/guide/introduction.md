@@ -155,7 +155,7 @@ i bez połączenia z siecią. Otwierają go też strona polecenia z
 palety poleceń (klawisz pomocy wskazany w jej stopce, na zaznaczonym poleceniu) oraz linki
 *Pomoc: …* w Ustawieniach i w oknie Zgodność z Pauta. Linki do stron, których
 kopia nie zawiera, na przykład do aktualności, prowadzą do witryny. **Pomoc ▸ Dokumentacja
-online** (`help.onlineDocumentation`) otwiera zamiast tego kopię z witryny dla Twojej
+online** (`help.onlineDocumentation`) otwiera zamiast tego kopię z witryny dla twojej
 wersji. Build bez kopii, na przykład zbudowany ze źródeł
 bez witryny obok, w obu przypadkach otwiera witrynę.
 

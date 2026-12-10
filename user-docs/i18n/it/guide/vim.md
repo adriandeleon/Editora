@@ -18,7 +18,7 @@ non funziona o si comporta diversamente da Vim.
 
 - Nella scheda di primo avvio della Pagina di benvenuto, scegli **Vim**. Questo attiva la modalità Vim
   sopra la mappatura VS Code.
-- Oppure attiva **Impostazioni → Scorciatoie → Vim → Modalità Vim**, sopra la mappatura
+- Oppure attiva **Impostazioni → Mappature tasti → Vim → Modalità Vim**, sopra la mappatura
   selezionata più in alto.
 - Oppure esegui **Mappatura tasti: Attiva/disattiva la modalità Vim (Alfa)** (`vim.toggleVimMode`) dalla palette.
 
@@ -180,7 +180,7 @@ I comandi di vim-surround sono incorporati (`:set nosurround` li disattiva):
 `Ctrl+W` seguito da `s` o `v` divide l'editor, `w`, `p` o `h j k l`
 passano all'altra metà, `q` o `c` chiudono la divisione, e `o` tiene solo questa
 metà. In modalità normale `Ctrl+W` appartiene a Editora finché non lo assegni a Vim in
-**Impostazioni → Scorciatoie → Vim**.
+**Impostazioni → Mappature tasti → Vim**.
 
 ## Più cursori
 
@@ -257,7 +257,7 @@ che li attivano.
 
 Alcuni tasti Control significano una cosa per Vim e un'altra per la tua mappatura: `Ctrl+D`
 scorre in Vim e aggiunge la corrispondenza successiva in VS Code, `Ctrl+P` sale in Vim e
-apre i file nella maggior parte degli editor. **Impostazioni → Scorciatoie → Vim** elenca ogni tasto Control
+apre i file nella maggior parte degli editor. **Impostazioni → Mappature tasti → Vim** elenca ogni tasto Control
 che la modalità Vim conosce, per la modalità normale e per la modalità inserimento, e ti permette di assegnare ciascuno
 a Vim o a Editora; **Mappatura tasti: Assegna tasto Ctrl di Vim…** (`vim.setControlKey`)
 fa lo stesso dalla palette. Un tasto assegnato a Editora fa ciò a cui lo associa la mappatura

@@ -84,11 +84,11 @@ sie umzuschalten, aus ihren Möglichkeiten zu wählen oder ihren Wert einzutippe
 | Befehl | Umfasst |
 | --- | --- |
 | **Terminal: Einstellung ändern…** | Die Shell, das Design, die Textgröße, den Cursor, Desktop-Benachrichtigungen und den Rest der Seite Terminal |
-| **Debug: Einstellung ändern…** | Die Seite Debuggen |
+| **Debuggen: Einstellung ändern…** | Die Seite Debuggen |
 | **LSP: Spracheinstellung ändern…** | ShellCheck und shfmt, XML- und HTML-Formatierung, ESLint und die Formatierer, die Aktionen beim Speichern |
 | **Build: Einstellung ändern…** | Den Befehl jedes Build-Werkzeugs, Mavens Standard-JDK, Node.js, Vor dem Ausführen bauen |
 | **Verschlüsselung: Einstellung ändern…** | Die Seite Verschlüsselung |
-| **Einstellungs-Sync: Einstellung ändern…** | Die Seite Synchronisierung |
+| **Einstellungssynchronisierung: Einstellung ändern…** | Die Seite Synchronisierung |
 | **Web: Einstellung ändern…** | Die Skripte des HTTP-Clients und den Browser, den er öffnet |
 | **Editor: PDF-Einstellung ändern…** | Ausrichtung, Ränder und Code-Schriftgröße exportierter und gedruckter PDFs |
 
@@ -140,7 +140,7 @@ Wörter, die eine Seite benennen (*keymaps*, *build tools*), öffnen diese Seite
 werden auch unter anderen Namen gefunden: *zoom* findet Schriftgröße, *line endings* und *crlf*
 die EditorConfig-Zeile (Zeilenende), *encoding* deren Zeichensatz, *hotkey* und
 *keybinding* die Tastenkürzel, *colour scheme* die Designs, *soft wrap* die Umbruchzeilen
-und *gutter* die Zeilennummern. Ein Befehlsname findet die Seite Tastenkürzel und
+und *gutter* die Zeilennummern. Ein Befehlsname findet die Seite Tastenbelegungen und
 setzt Ihre Wörter in deren Tastenkürzel-Filter.
 
 - `Ctrl+F` (`Cmd+F` unter macOS) springt von überall im Fenster zum Suchfeld.
@@ -263,7 +263,7 @@ Die `.editora/settings.json` eines Projekts kann nur diese festlegen:
 | --- | --- |
 | Einrückungsstil (erkennen, Leerzeichen oder Tabs) und Tabulatorbreite (1 bis 16) | `editor` → `indentStyle`, `tabSize` |
 | Lineale und Lineale je Sprache (Spalten 1 bis 1000) | `editor` → `rulers`, `languageRulers` |
-| Lange Zeilen in Code umbrechen, und in Markdown und Klartext | `editor` → `wordWrap`, `wordWrapProse` |
+| Lange Zeilen in Code umbrechen, und in Markdown und reinem Text | `editor` → `wordWrap`, `wordWrapProse` |
 | Leerzeichen am Zeilenende beim Speichern entfernen, und Dateien beim Speichern mit Zeilenumbruch beenden | `editor` → `trimTrailingWhitespace`, `insertFinalNewline` |
 | Sprache der Rechtschreibprüfung (`en_US`, `en_GB`, `es`, `es_MX` oder `fr`) | `editor` → `spellLanguage` |
 | Der Befehl, den jedes Build-Werkzeug ausführt (Maven, npm, Cargo, Go, Gradle, sbt, Mill, Scala CLI, Clojure, Leiningen, Babashka) | `buildCommands`, je Werkzeug |
@@ -566,7 +566,7 @@ Kopie zurück, sofern die an ihrer Stelle verbliebene Datei noch nur Standardwer
   nennt diese Datei. Kann die Kopie nicht geschrieben werden, wird nichts zurückgesetzt.
 - **Konfiguration importieren…** (Einstellungen → Erweitert, oder *Konfiguration: Aus
   ZIP importieren*, `config.import`) liest eine mit Konfiguration exportieren erstellte ZIP-Datei. Ihr
-  Dialog listet die Teile auf: Einstellungen, Tastaturbelegung und Tastenkürzel, externe
+  Dialog listet die Teile auf: Einstellungen, Tastenbelegung und Tastenkürzel, externe
   Werkzeuge, Snippets, Dateivorlagen, Abkürzungen, das persönliche Wörterbuch,
   Makros, eigene Designs, Remote-Sites, Lesezeichen, Notizen und Haltepunkte sowie
   Plug-ins. Jeder Teil sagt, ob die ZIP-Datei ihn enthält und was er hier ersetzen,
@@ -606,7 +606,7 @@ Kopie zurück, sofern die an ihrer Stelle verbliebene Datei noch nur Standardwer
 
 ## Mehr
 
-- Tastenbelegungen und Neubelegen: [Tastaturbelegung & Tastenkürzel](/docs/keymaps).
+- Tastenbelegungen und Neubelegen: [Tastenbelegungen & Tastenkürzel](/docs/keymaps).
 - Designs, Schriften und Zoom: [Designs & Schriften](/docs/themes-fonts).
 - Snippets und Vorlagen: [Snippets & Vorlagen](/docs/snippets-templates).
 - Dieselben Snippets, Abkürzungen, Vorlagen, dasselbe Wörterbuch und dieselben Tastenkürzel auf

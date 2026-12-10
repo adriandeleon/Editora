@@ -28,7 +28,7 @@ equipo donde se crearon. La tarjeta **Qué sincronizar** también lo dice.
 ### Atajos
 
 **Atajos** sincroniza los atajos de teclado que cambiaste en la
-[página Atajos de teclado](/docs/keymaps#rebinding-commands): cada reasignación, cada atajo
+[página Mapas de teclado](/docs/keymaps#rebinding-commands): cada reasignación, cada atajo
 que quitaste y cada restablecimiento. Abarca los cambios que hiciste en **todos los mapas
 de teclado**: Editora guarda un conjunto por mapa de teclado para todos los sistemas, así que una combinación que
 cambias en un Mac cambia también en Linux y Windows (Ctrl en uno es Cmd en el
@@ -112,7 +112,7 @@ La fila **Estado** empieza con una píldora:
 
 Mientras se ejecuta una sincronización, la píldora añade *sincronizando…*. La línea de debajo da el
 motivo por el que falló una sincronización, o lo que hizo la última, por ejemplo «3 recibidas,
-1 enviadas». Los cambios que llegan se aplican a todas las ventanas abiertas sin
+1 enviada». Los cambios que llegan se aplican a todas las ventanas abiertas sin
 reiniciar.
 
 ## Cómo se combinan los cambios
@@ -185,7 +185,7 @@ Cuando dos procesos de Editora comparten una carpeta de configuración (consulta
 | --- | --- | --- |
 | Abrir los ajustes en la página Sincronización | `sync.setup` | (paleta) |
 | Sincronizar una vez | `sync.now` | (paleta) |
-| Activar o desactivar la sincronización automática | `sync.toggleAuto` | (paleta) |
+| Alternar la sincronización automática | `sync.toggleAuto` | (paleta) |
 
 ## Relacionado
 

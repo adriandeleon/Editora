@@ -33,7 +33,10 @@ fails on an unstamped page. Quote `title` too when it contains `: ` or starts wi
   code blocks.
 - **Inline code**: every `` `span` `` kept exactly, the same number of times (command ids like `view.toggleGit`, key
   chords like `C-x C-f`, settings keys, file names, values). You may move a span within the sentence, never change,
-  drop, merge or add one. Don't put new backticks around translated words.
+  drop, merge or add one. Don't put new backticks around translated words. `check` reads spans one line at a time,
+  so if the English page breaks a span across two lines, don't copy the break: report it, and the English is fixed.
+- **Escaped placeholders**: a `\<file\>` in prose or alt text keeps its backslashes. A bare `<file>` is read as an
+  HTML tag and disappears from the page, so report one in the English page instead of copying it.
 - **Links and images**: the same targets (`/docs/git#staging`, `/screenshots/docs/x.png`, URLs), the same count.
   Translate the link text, the image alt text and the quoted caption in `![alt](/path.png "Caption")`.
 - **HTML tags** (`<kbd>`, `<a>`, `<br>`…): the same tags, the same count. Key names inside `<kbd>` stay as in English.

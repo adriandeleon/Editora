@@ -106,7 +106,7 @@ Ele reproduz mais do Local History do IntelliJ:
 - Um **filtro** sobre a lista de revisões que corresponde às palavras que as
   linhas mostram (rótulo, motivo, hora e dia), mais um seletor de **Alterações
   recentes** (`history.recentChanges`) com as revisões mais recentes do projeto
-  da janela (numa janela sem projeto, de todos os arquivos). Escolher uma a abre;
+  da janela (em uma janela sem projeto, de todos os arquivos). Escolher uma a abre;
   para um arquivo excluído, abre a visão de pasta com essa revisão selecionada.
 - Uma **visão de pasta**: clique com o botão direito em uma pasta na árvore do
   projeto e escolha *Mostrar histórico local* para listar cada arquivo dentro

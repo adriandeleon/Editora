@@ -59,7 +59,7 @@ Kombinacje ruchu także działają przy wszystkich kursorach: `C-f`, `C-b`, `C-n
 `M-b` przesuwają każdy kursor, tak jak klawisze strzałek. Ruchy po dokumencie, akapicie, zdaniu i
 stronie dotyczą tylko głównego kursora. Wiele kursorów można wyłączyć opcją
 **Włącz wiele kursorów i zaznaczanie kolumnowe** (Ustawienia → Edytor → Edycja);
-są też wyłączone w trybie uproszczonego interfejsu.
+są też wyłączone w trybie prostego interfejsu.
 
 ## Automatyczne wcięcia
 
@@ -425,22 +425,22 @@ wklejony kod zwykle trafia na jasne tło. Jawne polecenie ignoruje
 zarówno ustawienie, jak i limit rozmiaru. Zwykły tekst też zawsze jest w schowku, więc
 wklejanie do pola zwykłego tekstu działa bez zmian.
 
-## Skróty
+## Skróty tekstowe
 
-Słownik zamiany tekstu: zdefiniuj krótki skrót, który rozwija się w dłuższy
+Słownik zamiany tekstu: zdefiniuj krótki skrót tekstowy, który rozwija się w dłuższy
 tekst. Rozwiń słowo przed kursorem na żądanie przez `C-x a e` albo włącz
-**tryb skrótów** (`view.toggleAbbrevMode`), aby skróty rozwijały się automatycznie, gdy wpiszesz
-spację lub znak interpunkcyjny. Nowy skrót zdefiniujesz przez `C-x a g`, a całym
-słownikiem zarządzasz w **Ustawienia → Skróty** (`abbrev.manage`).
+**tryb skrótów tekstowych** (`view.toggleAbbrevMode`), aby skróty tekstowe rozwijały się automatycznie, gdy wpiszesz
+spację lub znak interpunkcyjny. Nowy skrót tekstowy zdefiniujesz przez `C-x a g`, a całym
+słownikiem zarządzasz w **Ustawienia → Skróty tekstowe** (`abbrev.manage`).
 
 Na tej stronie rozwinięcie może obejmować kilka wierszy. Zmiany są stosowane od razu,
 bez przycisku Zapisz: rozwinięcie, gdy przestaniesz pisać,
 a sam skrót, gdy naciśniesz Enter lub opuścisz jego pole. **Usuń** pyta,
-zanim usunie skrót. Skrót, który powtarza inny, bez względu na wielkość liter,
+zanim usunie skrót tekstowy. Skrót tekstowy, który powtarza inny, bez względu na wielkość liter,
 jest odrzucany z komunikatem i przywracany jest stary, bo
 jeden zasłaniałby drugi.
 
-Skrót może zawierać znaki interpunkcyjne, a także litery i cyfry: `;sig`,
+Skrót tekstowy może zawierać znaki interpunkcyjne, a także litery i cyfry: `;sig`,
 `e.g`, `adl-fn`. Gdy przy kursorze kończy się więcej niż jeden skrót, wygrywa
 najdłuższy, więc `adl-fn` rozwija się jako on sam, nawet gdy zdefiniowano też `fn`.
 
@@ -448,7 +448,7 @@ Wielkość wpisanych liter jest przenoszona na rozwinięcie, więc `btw` daje *b
 daje *By the way*, a `BTW` daje *BY THE WAY*; skrót pisany małymi literami zachowuje
 wszelkie wielkie litery w swoim rozwinięciu.
 
-Przy włączonym trybie skrótów skrót wpisany w całości na końcu wiersza
+Przy włączonym trybie skrótów tekstowych skrót wpisany w całości na końcu wiersza
 pokazuje, czym się stanie, jako przygaszony tekst za kursorem (`btw → by the way`),
 tak jak robi to wyzwalacz fragmentu kodu. **Tab** od razu go rozwija, **Esc** ukrywa
 podpowiedź, a wpisanie spacji lub znaku interpunkcyjnego rozwija go jak zwykle. Podpowiedź jest częścią
@@ -505,7 +505,7 @@ kliknięcie prawym przyciskiem zaznaczają wiersz i przesuwają kursor w obrębi
 Konspekt podczas zawężenia nadal obejmuje cały plik, z numerami wierszy pliku;
 wiersze spoza obszaru są przygaszone, a przy wyłączonym trybie Enter na jednym z nich
 poszerza i przechodzi tam. W Markdown przełącznik zawęża nagłówek do jego
-sekcji. Jest wyłączony dla pliku, którego nie można zawęzić, i ukryty w trybie uproszczonego
+sekcji. Jest wyłączony dla pliku, którego nie można zawęzić, i ukryty w trybie prostego
 interfejsu. Z klawiatury `f` przełącza go, gdy konspekt ma fokus, a
 polecenie `structure.narrowFold` można przypisać w dowolnej mapie klawiszy. Przełącznik odzwierciedla
 bufor: świeci na bursztynowo, gdy zawęziło go okno, a bez podświetlenia, z bursztynową ramką,
@@ -668,7 +668,7 @@ zmiana nazwy i domykanie znaczników, [sprawdzanie znaczników HTML](/docs/html#
 autowypełnianie, indeks symboli projektu),
 **Schowek**, **Wcięcia**, **Zapisywanie** (automatyczny zapis, zapis jako administrator),
 **Wydajność**, **Dzienniki**, **CSV**, **Podglądy plików** i **Eksport i drukowanie**.
-Gdy tryb uproszczonego interfejsu jest włączony, karta Wyświetlanie informuje, że numery wierszy,
+Gdy tryb prostego interfejsu jest włączony, karta Wyświetlanie informuje, że numery wierszy,
 minimapa i prowadnice wcięć pozostają ukryte, niezależnie od ich przełączników.
 
 **Linijki** to pionowe linie w wybranych kolumnach, domyślnie 80. W Ustawienia →
@@ -695,7 +695,7 @@ szersze lub zostają wyłączone i gdy zmienia się czcionka, i wypada na pozycj
 pliku wciętego tabulatorami oraz na spacjach czcionki proporcjonalnej. Gdy przewijasz
 w bok, prowadnica, której kolumna znalazła się pod numerami wierszy, jest ukrywana. Są
 domyślnie włączone; wyłączysz je w Ustawienia → Edytor lub poleceniem *Widok: Przełącz
-prowadnice wcięć* (`view.toggleIndentGuides`). Są ukryte w trybie Zen, trybie uproszczonego
+prowadnice wcięć* (`view.toggleIndentGuides`). Są ukryte w trybie Zen, trybie prostego
 interfejsu i trybie dużego pliku.
 
 ### Zawijanie wierszy

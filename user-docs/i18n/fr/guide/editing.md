@@ -14,7 +14,7 @@ Modifiez plusieurs endroits à la fois, à la manière de VS Code.
 
 ![Shelf.java avec toutes les occurrences de Item sélectionnées à la fois : chaque occurrence surlignée avec son propre curseur, tout au long de la liste d’exemple et dans les méthodes en dessous](/screenshots/docs/multiple-cursors.png "Sélectionner toutes les occurrences transforme chaque Item du fichier en curseur.")
 
-- **Ajouter un curseur à l'occurrence suivante** de la sélection
+- **Ajouter un curseur à l’occurrence suivante** de la sélection
   (`edit.addCaretNextOccurrence` : `Ctrl+D` dans les raccourcis VS Code et Sublime,
   `⌘D` sous macOS ; `Alt+J` dans IntelliJ, `Ctrl+G` sous macOS), ou **au-dessus** /
   **en dessous** de la ligne courante (`edit.addCaretAbove` / `Below` : `Ctrl+Alt+Up` /
@@ -103,12 +103,12 @@ indentée automatiquement, un seul Backspace revient à la fin de la ligne
 précédente. En Python et en YAML, où l’indentation fait partie de la syntaxe, Backspace dans
 l’indentation retire plutôt un niveau d’indentation et ne joint jamais la ligne du dessus.
 L’unité d’indentation (tabulations ou espaces) est déduite du fichier, largeur comprise :
-un fichier à 2 espaces obtient Tab, Enter et Shift-Tab à 2 espaces, quoi que dise le réglage
+un fichier à 2 espaces obtient Tab, Enter et Shift-Tab à 2 espaces, quoi que dise le paramètre
 de taille de tabulation. Un fichier qui n’a encore rien d’indenté, comme un nouveau fichier, prend
 l’unité propre à son langage : 2 espaces en JavaScript, TypeScript, JSON et YAML, la
-taille de tabulation ailleurs. Une règle d’indentation de `.editorconfig`, ou un **Style d'indentation** réglé sur
+taille de tabulation ailleurs. Une règle d’indentation de `.editorconfig`, ou un **Style d’indentation** réglé sur
 espaces ou tabulations, passe toujours en premier. Un caractère de tabulation est dessiné à la taille
-de tabulation configurée (le réglage ou `.editorconfig`), 4 colonnes par défaut.
+de tabulation configurée (le paramètre ou `.editorconfig`), 4 colonnes par défaut.
 
 ### Scripts shell
 
@@ -422,7 +422,7 @@ elle n’ajoute que des espaces : la relancer ne change donc rien.
 sa coloration. C’est activé par défaut pour les copies ordinaires (Paramètres → Éditeur →
 Presse-papiers, ou `view.toggleCopyWithHighlighting`) et utilise une palette claire de style GitHub, car
 le code collé atterrit généralement sur un fond clair. La commande explicite ignore
-à la fois le réglage et la limite de taille. Le texte brut est toujours aussi dans le presse-papiers :
+à la fois le paramètre et la limite de taille. Le texte brut est toujours aussi dans le presse-papiers :
 coller dans un champ de texte brut ne change donc pas.
 
 ## Abréviations
@@ -613,7 +613,7 @@ en hexadécimal, et *Affichage : Ouvrir comme texte* revient au texte.
 
 Le menu contextuel du vidage propose **Copier** et **Tout sélectionner**, et Édition → Copier et
 Tout sélectionner, avec leurs touches, agissent sur lui tant qu’il a le clavier. Son onglet est un
-onglet comme les autres : il a le menu d’onglet complet, peut être épinglé, et **Rouvrir l'onglet
+onglet comme les autres : il a le menu d’onglet complet, peut être épinglé, et **Rouvrir l’onglet
 fermé** le ramène en hexadécimal.
 
 ![sample.bin ouvert en lecture seule dans la visionneuse hexadécimale : une colonne de décalages, seize octets par ligne en hexadécimal, et les caractères imprimables à droite](/screenshots/docs/hex-viewer.png "Un fichier binaire s’ouvre sous forme de vidage décalage, hexadécimal et ASCII.")
@@ -625,7 +625,7 @@ La saisie et les commandes d’édition sont bloquées, tandis que la coloration
 copie continuent de fonctionner. Un fichier qui n’est pas accessible en écriture sur le disque s’ouvre automatiquement en lecture seule,
 et n’est jamais remplacé en silence : Enregistrer demande d’abord confirmation (une fois par fichier),
 et l’enregistrement automatique signale qu’il ne peut pas écrire. Un **bandeau Mode Affichage** à la manière de Word se place au-dessus de l’éditeur avec un
-bouton *Activer l'édition* quand le fichier est accessible en écriture, et en lecture seule,
+bouton *Activer l’édition* quand le fichier est accessible en écriture, et en lecture seule,
 **Space** descend d’une page et **Backspace** remonte d’une page, comme dans un pager.
 
 Certains fichiers sont lents ou risqués à modifier : la première fois qu’un onglet en charge un, il
@@ -640,7 +640,7 @@ s’ouvre donc en Mode Affichage, et le bandeau dit pourquoi :
   l’annulation. Markdown, Typst, le texte brut, les journaux, CSV et TSV, Markwhen et les diffs ne
   comptent jamais comme minifiés, car leurs longues lignes sont des paragraphes ou des enregistrements.
 
-**Activer l'édition** rend le fichier modifiable, et le recharger ne le remet pas
+**Activer l’édition** rend le fichier modifiable, et le recharger ne le remet pas
 en Mode Affichage. Tant qu’un fichier modifiable n’a pas d’annulation, la barre d’état affiche
 **Modifiable, sans annulation** ; son infobulle dit pourquoi, et un clic dessus remet le fichier
 en lecture seule. Voir [Fichiers sans annulation](/docs/undo-history#files-without-undo)
@@ -695,7 +695,7 @@ ou sont désactivés et quand la police change, et il tombe sur les taquets de t
 d’un fichier indenté par tabulations et sur les espaces d’une police proportionnelle. Quand vous faites défiler
 horizontalement, un guide dont la colonne est passée sous les numéros de ligne est masqué. Ils
 sont activés par défaut ; désactivez-les dans Paramètres → Éditeur ou avec *Affichage : Basculer
-les guides d'indentation* (`view.toggleIndentGuides`). Ils sont masqués en mode Zen, en mode interface
+les guides d’indentation* (`view.toggleIndentGuides`). Ils sont masqués en mode Zen, en mode interface
 simple et en mode gros fichier.
 
 ### Retour à la ligne

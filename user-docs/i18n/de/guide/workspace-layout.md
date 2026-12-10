@@ -20,7 +20,7 @@ Test neben dem stehen kann, was er testet.
 | Die nächste Gruppe fokussieren | `view.focusNextGroup` | (Palette) |
 | Alle Gruppen wieder zu einer zusammenführen | `view.unsplitEditorGroups` | (Palette) |
 
-Alle fünf lassen sich unter Einstellungen → Tastenkürzel belegen wie jeder andere Befehl.
+Alle fünf lassen sich unter Einstellungen → Tastenbelegungen belegen wie jeder andere Befehl.
 
 - Teilungen lassen sich **verschachteln**, sodass ein Paar nebeneinander ein Paar übereinander enthalten kann und Sie
   eine L-förmige Anordnung bauen können. Zweimal in **dieselbe** Richtung zu teilen verbreitert die

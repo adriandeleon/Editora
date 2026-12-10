@@ -6,9 +6,9 @@ source: 9aa8961caeef
 
 Zdefiniuj własne narzędzia wiersza poleceń w **Ustawienia → Narzędzia zewnętrzne** i uruchamiaj je
 na bieżącym pliku lub buforze, w stylu IntelliJ. Funkcja jest domyślnie dostępna (lista
-jest pusta, dopóki czegoś nie dodasz) i wyłączona w trybie uproszczonego interfejsu.
+jest pusta, dopóki czegoś nie dodasz) i wyłączona w trybie prostego interfejsu.
 
-Strona wyświetla Twoje narzędzia po lewej, a pola zaznaczonego narzędzia po
+Strona wyświetla twoje narzędzia po lewej, a pola zaznaczonego narzędzia po
 prawej: **Nazwa**, **Polecenie** (z **Przeglądaj…**), **Argumenty**, **Katalog
 roboczy** (z **Przeglądaj…**; puste oznacza katalog pliku), **Standardowe
 wejście**, **Wyjście** i przełącznik **Włączone**. Zmiany obowiązują od razu:

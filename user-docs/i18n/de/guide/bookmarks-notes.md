@@ -42,7 +42,7 @@ Projekt bedeutet und nicht eine Stelle je Datei. So springt sein Tastenkürzel i
 Stelle. Wenn Sie eines zuweisen, das schon vergeben ist, wird es verschoben, ohne Fehlermeldung.
 
 Jede der zehn Ziffern hat einen eigenen Befehl, `bookmarks.gotoMnemonic0` bis
-`bookmarks.gotoMnemonic9`, sodass Sie jeden unter **Einstellungen → Tastenkürzel** auf ein einzelnes Tastenkürzel legen
+`bookmarks.gotoMnemonic9`, sodass Sie jeden unter **Einstellungen → Tastenbelegungen** auf ein einzelnes Tastenkürzel legen
 und mit einem Tastendruck ohne Nachfrage springen können.
 Auch Buchstaben funktionieren als Kürzel und sind über die Lesezeichen-Auswahl erreichbar; nur
 die Ziffern haben einen eigenen belegbaren Befehl.

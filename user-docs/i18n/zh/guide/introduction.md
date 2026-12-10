@@ -17,14 +17,14 @@ Editora 是用 Claude Code 编写的，并受构建强制执行的护栏约束�
 [README](https://github.com/adriandeleon/Editora#how-its-built)
 用具体数字说明了是怎么做的。
 
-![Editora 窗口：菜单栏和工具栏，两个 Java 标签页，编辑器中是 ChordFormat.java，右侧的结构面板列出该类的字段和方法，底部是工具窗口栏，状态栏显示分支、光标位置、语言、缩进和编码](/screenshots/docs/main-window.png "主窗口：编辑器在中间，工具窗口在两侧和底部，状态栏在它们下方。")
+![Editora 窗口：菜单栏和工具栏，两个 Java 标签页，编辑器中是 ChordFormat.java，右侧的“结构”工具窗口列出该类的字段和方法，底部是工具窗口栏，状态栏显示分支、光标位置、语言、缩进和编码](/screenshots/docs/main-window.png "主窗口：编辑器在中间，工具窗口在两侧和底部，状态栏在它们下方。")
 
 ## 从这里开始
 
 - **[入门](/docs/getting-started)**：安装 Editora，并学会让它用起来飞快的
   几个按键。
 - **[配置](/docs/configuration)**：配置文件夹、`settings.json`，
-  以及偏好设置和会话状态是如何存储的。
+  以及设置和会话状态是如何存储的。
 - **[键位映射与键绑定](/docs/keymaps)**：切换键位映射或重新绑定任何命令。
 
 ## 按领域
@@ -33,8 +33,8 @@ Editora 是用 Claude Code 编写的，并受构建强制执行的护栏约束�
 
 入门：
 
-- **[入门](/docs/getting-started)**、**[键位映射与
-  键绑定](/docs/keymaps)** 和 **[配置](/docs/configuration)**，
+- **[入门](/docs/getting-started)**、**[键位映射与键绑定](/docs/keymaps)**
+  和 **[配置](/docs/configuration)**，
   已在上面的“从这里开始”中列出。
 
 编辑：
@@ -152,8 +152,8 @@ Editora 是用 Claude Code 编写的，并受构建强制执行的护栏约束�
 而且无需网络连接。命令面板中命令的页面
 （在所选命令上按其底部提示的帮助键）、设置中的
 帮助链接（“……的帮助”）以及 Pauta 一致性窗口也会打开它。指向它不包含的页面（例如新闻）的链接
-会转到网站。**帮助 ▸ 在线
-文档**（`help.onlineDocumentation`）则会打开网站上对应你版本的副本。
+会转到网站。
+**帮助 ▸ 在线文档**（`help.onlineDocumentation`）则会打开网站上对应你版本的副本。
 不带副本的构建（例如从源码构建且旁边没有网站的构建）
 两者都会打开网站。
 

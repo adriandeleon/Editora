@@ -114,8 +114,8 @@ in [Keymaps](/docs/keymaps).
 
 ## The Output console
 
-The Maven tab of the Output console colours `[ERROR]`, `[WARNING]`, `BUILD
-SUCCESS` and `BUILD FAILURE` lines under every editor theme (and, in any tab, a
+The Maven tab of the Output console colours `[ERROR]`, `[WARNING]`,
+`BUILD SUCCESS` and `BUILD FAILURE` lines under every editor theme (and, in any tab, a
 log line's timestamp, level, thread, logger, exceptions and stack frames), and a compiler
 location such as `App.java:[5,18]` is a link that opens the file at that line
 and column, as stack-trace lines already were. Its header has four controls
@@ -196,7 +196,7 @@ The form then takes the name, location and coordinates. The package is
 derived from the group and artifact ids in lower case, the way IntelliJ does it
 (`my-app` becomes `my_app`). The status line under the form says which field
 still blocks **Create**, and once the form is complete it says *Will create
-<folder>*, with a relative or `~` location resolved to the folder it means.
+\<folder\>*, with a relative or `~` location resolved to the folder it means.
 The folder may exist if it is empty; a folder with files in it is refused. A
 collapsed **Advanced** section takes the project `<url>`, the Java release
 (for the quickstart archetype it is passed as the archetype's own

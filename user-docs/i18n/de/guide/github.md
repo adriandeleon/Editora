@@ -121,7 +121,7 @@ folgen Ihnen auf andere Rechner, und GitHub entfernt die Markierung einer Datei,
 ändert, nachdem Sie sie angesehen haben.
 
 Hat der Pull Request seit Ihrem letzten abgesendeten Review neue Commits, öffnet
-**Änderungen seit deinem letzten Review** einen Review-Tab mit nur dem, was sich
+**Änderungen seit Ihrem letzten Review** einen Review-Tab mit nur dem, was sich
 zwischen dem geprüften Commit und dem Head geändert hat. Wurde der Branch seitdem rebased oder
 gemergt, vergleicht GitHub die beiden Commits so, wie sie sind, sodass auch Änderungen aus dem
 Basis-Branch erscheinen können; die Statusleiste sagt es. Hat ein Force-Push den

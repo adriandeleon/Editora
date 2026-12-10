@@ -367,7 +367,7 @@ title*。
 
 **Node.js Script** 模板会写入一个 `.js` 文件，其中带有 `#!/usr/bin/env node`
 shebang 和一个 `async function main(args)`。从 `main` 抛出的错误会
-被打印出来，并设置非零退出码。它可以从其行号栏中的 ▶ 运行（参见
+被打印出来，并设置非零退出码。它可以从其边栏中的 ▶ 运行（参见
 [Node.js 脚本](/docs/javascript-typescript#running)）。项目树右键菜单中的**新建 ▸ 脚本 ▸
 Node.js** 无需向导即可创建同类文件。
 

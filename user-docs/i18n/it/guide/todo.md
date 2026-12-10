@@ -31,7 +31,7 @@ Configura i pattern in **Impostazioni → TODO → Evidenziazione TODO**. Ogni r
 una casella di attivazione, un nome, una regex, un selettore di colore, **Aa** (maiuscole/minuscole) e un
 pulsante di rimozione. Sei sono inclusi per impostazione predefinita, ciascuno nel proprio colore: **TODO**,
 **FIXME**, **HACK**, **NOTE**, **XXX** e **DONE**. Aggiungine uno al volo dalla
-palette con **TODO: aggiungi pattern…** (`todo.addPattern`).
+palette con **TODO: Aggiungi pattern…** (`todo.addPattern`).
 
 - **Aggiungi pattern** aggiunge una riga vuota con il cursore nel suo nome. Digita un nome
   come `BUG` e la regex si compila come `\bBUG\b`, il nome come parola intera.
@@ -80,4 +80,4 @@ L'evidenziazione gira fuori dal thread dell'interfaccia ed è ritardata (debounc
 pigra (solo quando la finestra strumenti è aperta o viene aggiornata), quindi resta leggera.
 Senza un progetto, `tool.todo` e `todo.refresh` su una scheda senza TODO lo segnalano
 nella barra di stato invece di aprire una finestra vuota. Usa
-*Vista: attiva/disattiva evidenziazione TODO* per disattivarla.
+*Vista: Attiva/disattiva evidenziazione TODO* per disattivarla.

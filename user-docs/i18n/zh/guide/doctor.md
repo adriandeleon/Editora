@@ -4,7 +4,7 @@ description: "“诊断”健康报告：它检查什么、如何阅读某一行
 source: 19641fb79bc9
 ---
 
-**`View: Doctor`**（“视图: 诊断”，位于“工具”菜单和命令面板中，也可从欢迎页面和消息日志的**打开诊断**按钮进入）会打开一个占满整个标签页的健康报告，列出 Editora 各项功能所依赖的每一个外部命令，思路与 `flutter doctor` 相同。它涵盖 Git 和 GitHub CLI（包括 `gh` 是否已登录）、ripgrep、GnuPG 及其用于加密文件的密码短语提示、预览和图表工具（`mmdc`、`maid`、Graphviz、PlantUML、Typst CLI）、每一个已启用的语言服务器、Python 格式化程序、ShellCheck 和 shfmt、JavaScript 项目的 ESLint、Prettier 和 Biome、Editora 支持的每一个调试适配器、运行所用的解释器（包括对 Java 的 JDK 25 检查，以及运行、调试和语言服务器共用的 Python 解释器和 Node.js）、HTTP 脚本使用的 Node.js、构建工具、AI 提供商和智能体、容器引擎（在 Windows 上还有 WSL）、提权保存、浏览器、应用内安装程序的前提条件、窗口是否在 GPU 上绘制（[图形渲染](/docs/troubleshooting#the-whole-window-lags-menus-scrolling-typing)），以及加载或启动失败的插件。
+**`View: Doctor`**（“视图: 诊断”，位于“工具”菜单和命令面板中，也可从欢迎页和消息日志的**打开诊断**按钮进入）会打开一个占满整个标签页的健康报告，列出 Editora 各项功能所依赖的每一个外部命令，思路与 `flutter doctor` 相同。它涵盖 Git 和 GitHub CLI（包括 `gh` 是否已登录）、ripgrep、GnuPG 及其用于加密文件的密码短语提示、预览和图表工具（`mmdc`、`maid`、Graphviz、PlantUML、Typst CLI）、每一个已启用的语言服务器、Python 格式化程序、ShellCheck 和 shfmt、JavaScript 项目的 ESLint、Prettier 和 Biome、Editora 支持的每一个调试适配器、运行所用的解释器（包括对 Java 的 JDK 25 检查，以及运行、调试和语言服务器共用的 Python 解释器和 Node.js）、HTTP 脚本使用的 Node.js、构建工具、AI 提供商和智能体、容器引擎（在 Windows 上还有 WSL）、提权保存、浏览器、应用内安装程序的前提条件、窗口是否在 GPU 上绘制（[图形渲染](/docs/troubleshooting#the-whole-window-lags-menus-scrolling-typing)），以及加载或启动失败的插件。
 
 当本应正常工作的东西出了问题时，就从这里开始：它一次就能回答“工具装好了吗，版本是我以为的那个吗，Editora 用的是不是正确的那一个”。要查看这些工具此刻正在做什么以及消耗多少，请打开
 [活动](/docs/activity)。**复制报告**会把整份报告放到剪贴板上，可直接粘贴到错误报告中。

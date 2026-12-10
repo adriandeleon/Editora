@@ -4,7 +4,7 @@ description: "Thèmes de couleurs de l’éditeur, polices à chasse fixe fourni
 source: 3556a63ceb37
 ---
 
-Les réglages d’apparence se trouvent dans **Paramètres → Apparence**, qui
+Les paramètres d’apparence se trouvent dans **Paramètres → Apparence**, qui
 comprend un aperçu en direct dont les couleurs changent au fil de vos
 modifications.
 
@@ -40,11 +40,11 @@ prend fin.
 
 L’habillage de l’application est mis en thème par AtlantaFX ; la surface de
 l’éditeur, la gouttière, les éléments de syntaxe et l’arborescence du projet ont
-leur propre thème. Le sélecteur **Thème de l'éditeur** commence par
+leur propre thème. Le sélecteur **Thème de l’éditeur** commence par
 **Automatique**, qui suit le thème de l’application. Un thème que vous y
 choisissez reste en place quand le thème de l’application change ; choisissez
 de nouveau **Automatique** pour le suivre à nouveau. Le thème de l’éditeur peut
-aussi être réglé sur **Système** indépendamment, pour suivre le réglage clair ou
+aussi être réglé sur **Système** indépendamment, pour suivre le paramètre clair ou
 sombre de votre système quel que soit le thème de l’application.
 
 Les deux sélecteurs regroupent les thèmes sous les en-têtes **Clairs** et
@@ -132,7 +132,7 @@ l’aperçu au lieu du texte de l’éditeur, et avec une image ou un PDF dans
 l’onglet actif, ils le zooment, comme le font ses boutons `−`, `+` et `1:1`. Le
 niveau de zoom est enregistré sous `fontZoom`. Il n’a pas de champ dans les
 Paramètres, mais tant que le texte est zoomé, la page Apparence l’indique sous
-**Taille de police** (« Le zoom du texte est de 160 %, donc l'éditeur et l'aperçu
+**Taille de police** (« Le zoom du texte est de 160 %, donc l’éditeur et l’aperçu
 affichent 29 px. ») avec un lien **Réinitialiser le zoom**, et l’aperçu en
 direct utilise la taille zoomée.
 
@@ -146,12 +146,12 @@ séparément.
 
 | Action | Commande |
 | --- | --- |
-| Agrandir | `view.uiZoomIn` (**Affichage : Agrandir l'interface**) |
-| Réduire | `view.uiZoomOut` (**Affichage : Réduire l'interface**) |
-| Revenir à 100 % | `view.uiZoomReset` (**Affichage : Réinitialiser le zoom de l'interface**) |
+| Agrandir | `view.uiZoomIn` (**Affichage : Agrandir l’interface**) |
+| Réduire | `view.uiZoomOut` (**Affichage : Réduire l’interface**) |
+| Revenir à 100 % | `view.uiZoomReset` (**Affichage : Réinitialiser le zoom de l’interface**) |
 
 Elles se trouvent sous **Affichage → Zoom**, à côté des commandes du zoom du
-texte, et n’ont pas de touche par défaut. **Zoom de l'interface** sur la page
+texte, et n’ont pas de touche par défaut. **Zoom de l’interface** sur la page
 Apparence des Paramètres règle la même valeur. Un changement s’applique à toutes
 les fenêtres ouvertes à la fois et est conservé d’un lancement à l’autre.
 

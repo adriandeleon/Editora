@@ -191,7 +191,7 @@ TypeScript 5.9.3 (siehe [TypeScript und JavaScript](/docs/javascript-typescript#
 und **Installieren…** ersetzt Editoras eigene Kopie, wenn sie älter ist.
 
 Nachgeschlagen wird erst, wenn Sie auf die Schaltfläche klicken: Das Öffnen von Doctor oder ein Klick
-auf **Aktualisieren** fragt nie nach neueren Versionen. Die Statusleiste sagt dann, was die Suche
+auf **Neu prüfen** fragt nie nach neueren Versionen. Die Statusleiste sagt dann, was die Suche
 ergeben hat: neuere Versionen für einige Ihrer Sprachserver und Werkzeuge, dass alle auf dem neuesten
 Stand sind, oder dass einige nicht geprüft werden konnten (wenn Sie zum Beispiel offline sind).
 
@@ -199,7 +199,7 @@ Eine Zeile mit einer neueren Version wandert nach **Updates verfügbar**, unterh
 Aufmerksamkeit**, und die Zusammenfassung verlinkt dorthin. Die Zeile bleibt OK, sagt, welche Version
 installiert und welche die neueste ist, und hat eine Schaltfläche **Aktualisieren…**,
 die die neueste Version installiert. Editora behält das Ergebnis der Suche, bis Sie das Fenster
-schließen, daher zeigt auch ein erneutes Aktualisieren die Gruppe noch an.
+schließen, daher zeigt auch ein Klick auf Neu prüfen die Gruppe noch an.
 
 Die [oben](#update-for-servers-older-than-editoras) genannten festgelegten Server und Werkzeuge
 werden nie nachgeschlagen: Eine neue Version von Editora bringt ihre neueren Versionen mit, und

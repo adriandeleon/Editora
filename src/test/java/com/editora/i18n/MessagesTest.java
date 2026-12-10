@@ -436,11 +436,12 @@ class MessagesTest {
     /** The code half of the rule above: what decides is the value, not whether the caller passed arguments. */
     @Test
     void trShowsAValueWithoutAPlaceholderVerbatimEvenWhenGivenArguments() {
-        Messages.init("fr");
+        // The French catalog writes its apostrophes as ’, which MessageFormat leaves alone; Italian still uses '.
+        Messages.init("it");
         try {
-            String raw = Messages.tr("menu.unpin");
-            assertTrue(raw.contains("l'onglet"), "fixture: a French value with one apostrophe and no placeholder");
-            assertEquals(raw, Messages.tr("menu.unpin", "ignored"));
+            String raw = Messages.tr("dialog.undoCommit.title");
+            assertTrue(raw.contains("l'ultimo"), "fixture: an Italian value with one apostrophe and no placeholder");
+            assertEquals(raw, Messages.tr("dialog.undoCommit.title", "ignored"));
         } finally {
             Messages.init("en");
         }

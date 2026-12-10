@@ -13,7 +13,7 @@ source: d74d636e5b0a
 [Detecção de alterações externas](#external-change-detection). Os grupos de
 editores, as janelas de ferramentas e os modos de foco estão em
 [Disposição, janelas e modos de foco](/docs/workspace-layout);
-[Histórico local](/docs/local-history) e [Pastas fidedignas](/docs/trusted-folders)
+[Histórico local](/docs/local-history) e [Pastas confiáveis](/docs/trusted-folders)
 têm páginas próprias.
 
 ## Projetos
@@ -46,8 +46,8 @@ menu** (sem renomear, para que você não mova o projeto inteiro).
 
 O filtro pesquisa todos os arquivos do projeto, a qualquer profundidade, e nunca
 lista
-`.git`. Um caminho como `core/v1/types.go` restringe um nome comum. Procurar em
-todo o lado, a pesquisa do Mapa do projeto e o filtro da árvore compartilham uma
+`.git`. Um caminho como `core/v1/types.go` restringe um nome comum. Pesquisar em
+todos os lugares, a pesquisa do Mapa do projeto e o filtro da árvore compartilham uma
 única lista dos arquivos do projeto, mantida em dia enquanto você trabalha, e
 ordenam as correspondências da mesma forma: primeiro o nome como você o digitou,
 depois o código-fonte do próprio projeto, depois o código de terceiros, depois
@@ -131,18 +131,18 @@ linguagem com JDK 17 enquanto outro usa tabulações e um com JDK 25, e ninguém
 precisa mudar uma preferência global ao passar de um para o outro.
 
 Os valores só valem depois que a pasta é de confiança: execute *Projeto: confiar
-nas definições deste projeto* (`lsp.trustProjectSettings`), ou use **Confiar na
+nas configurações deste projeto* (`lsp.trustProjectSettings`), ou use **Confiar na
 pasta…** em Configurações. As regras do `.editorconfig` de um arquivo continuam
 vindo antes dos valores do projeto.
 
-Em uma janela de projeto, Configurações tem no topo uma opção **Editar definições de Todos os projetos | Este projeto: nome**.
+Em uma janela de projeto, Configurações tem no topo uma opção **Editar configurações de Todos os projetos | Este projeto: nome**.
 Escolha **Este projeto** (o título da janela passa então a nomear também o
 projeto) para alterar os valores do projeto nas mesmas linhas que você usa para
 os seus; a alteração é gravada em `.editora/settings.json`. Em **Todos os projetos**, uma linha
 que o projeto define diz "Substituído por este projeto", e em **Este projeto**
 ela diz "Definido para este projeto" e oferece **Usar a minha definição**.
 
-**Projeto: editar as definições do projeto…** (`project.editSettings`) cria o
+**Projeto: editar as configurações do projeto…** (`project.editSettings`) cria o
 arquivo com um exemplo e o abre. Aparência, mapa de teclas e fontes continuam
 pessoais, porque fazer checkout de um repositório não deveria rearrumar o editor
 de outra pessoa. A lista completa, as chaves do arquivo e as regras de confiança
@@ -161,7 +161,7 @@ próxima inicialização. Com os projetos desativados, o Editora fica em uma ún
 janela.
 
 Tudo em uma janela age sobre o projeto dessa janela, qualquer que seja a janela
-que você usou por último: o Git, *Projeto: editar as definições do projeto…*,
+que você usou por último: o Git, *Projeto: editar as configurações do projeto…*,
 exportar e importar configurações de execução, onde um novo arquivo é proposto e
 onde o localizador de arquivos começa, o `${projectName}` de um modelo,
 variáveis de trecho como `$WORKSPACE_FOLDER`, a pasta de trabalho do agente de
@@ -210,7 +210,7 @@ fechamentos do menu da aba, ou o **×** de uma aba), não as que somem quando um
 janela fecha ou você troca de projeto, e só traz de volta arquivos, não abas de
 diff ou de visualização; uma aba de imagem, PDF ou hexadecimal volta no
 visualizador em que estava. É `Ctrl+Shift+T` (`⇧⌘T` no macOS) nos
-mapas de teclas do VS Code, do Sublime Text e CUA, e fica no menu **Ficheiro**
+mapas de teclas do VS Code, do Sublime Text e CUA, e fica no menu **Arquivo**
 abaixo de Abrir pasta. No IntelliJ IDEA, `Ctrl+Shift+T` continua sendo Ir para o
 teste, então ali, como no mapa de teclas do Emacs, ele é um comando da paleta.
 
@@ -234,7 +234,7 @@ de Markdown ao salvar e a verificação de um arquivo alterado no disco se aplic
 todas. Os buffers sem título são ignorados. Quando termina, uma linha na barra de
 status dá a contagem: quantos foram salvos, quantos não puderam ser e quantos
 buffers sem título foram ignorados. No mapa de teclas do VS Code é `Ctrl+K S` (`⌥⌘S`
-no macOS), e fica no menu **Ficheiro** abaixo de Salvar como.
+no macOS), e fica no menu **Arquivo** abaixo de Salvar como.
 
 **Arquivo: Reverter arquivo** lê o arquivo de novo do disco. Ele só pergunta
 antes quando isso descartaria alterações não salvas, e o
@@ -242,7 +242,7 @@ antes quando isso descartaria alterações não salvas, e o
 posição de rolagem e os blocos recolhidos ficam onde estavam, e o arquivo é lido
 na [codificação escolhida para ele](#file-encodings), se houver uma. Um buffer
 sem título ou um arquivo que não existe mais no disco não tem para o que
-reverter, e a barra de status avisa isso. Ele fica no menu **Ficheiro** abaixo de
+reverter, e a barra de status avisa isso. Ele fica no menu **Arquivo** abaixo de
 Salvar como administrador.
 
 ## Codificações de arquivo
@@ -255,7 +255,7 @@ através de um substituto de um byte (Windows-1252 ou ISO-8859-1), e a barra de
 status desenha a sua codificação na **cor de aviso**, com uma dica dizendo que a
 codificação real é desconhecida. Até você reabri-lo na sua codificação real, o
 arquivo recusa um salvamento que o recodificaria. Se você digitar um caractere
-que o substituto não consegue guardar, a barra de status nomeia o caractere e a
+que o substituto não consegue representar, a barra de status nomeia o caractere e a
 sua linha, e o arquivo pode ser salvo de novo depois que ele for removido.
 
 Clique na codificação na barra de status (*Buffer: Alterar codificação…*,
@@ -283,7 +283,7 @@ KOI8-R entre elas, seguidas de todas as outras codificações disponíveis. A li
   partir do próximo salvamento, diga o `.editorconfig` o que disser. A aba aparece como
   modificada até você salvar; escolher a codificação que o arquivo já tem no
   disco a deixa limpa de novo. Se o texto contém um caractere que a codificação
-  não consegue guardar, o comando recusa e nomeia o caractere e a sua linha, e um
+  não consegue representar, o comando recusa e nomeia o caractere e a sua linha, e um
   salvamento que encontrar um caractere assim mais tarde também recusa, em vez de
   gravar UTF-8 em silêncio. Para um arquivo cuja codificação o Editora não
   conseguiu detectar, reabra-o primeiro na codificação certa.
@@ -299,9 +299,9 @@ sido salva.
 A janela de ferramentas **Informações do arquivo** (`tool.fileInformation`)
 mostra a codificação do arquivo.
 
-Nenhum dos três tem tecla padrão nem lugar no menu **Ficheiro**; chegue a eles
+Nenhum dos três tem tecla padrão nem lugar no menu **Arquivo**; chegue a eles
 pela barra de status ou pela paleta, e associe-os a teclas em Configurações →
-Atalhos de teclado se você os usa com frequência.
+Mapas de teclas se você os usa com frequência.
 
 ## Detecção de alterações externas
 
@@ -335,5 +335,5 @@ porque o Windows não consegue vigiar o compartilhamento `\\wsl.localhost`.
 ## Mais sobre o espaço de trabalho
 
 - [Disposição, janelas e modos de foco](/docs/workspace-layout): grupos de editores e duas vistas de um arquivo, a disposição das janelas de ferramentas, a página Bem-vindo, os modos de foco Zen e interface simples, e o contorno da janela e a barra de ferramentas.
-- [Histórico local](/docs/local-history): cada salvamento guardado na sua máquina, com rótulos, diffs em relação ao texto atual, restauração de uma versão ou de um arquivo excluído, e os seus limites.
-- [Pastas fidedignas](/docs/trusted-folders): o que o Editora pergunta antes de executar o próprio código de uma pasta: builds, servidores de linguagem que carregam o build de um projeto, e esquemas que ele baixa.
+- [Histórico local](/docs/local-history): cada salvamento armazenado na sua máquina, com rótulos, diffs em relação ao texto atual, restauração de uma versão ou de um arquivo excluído, e os seus limites.
+- [Pastas confiáveis](/docs/trusted-folders): o que o Editora pergunta antes de executar o próprio código de uma pasta: builds, servidores de linguagem que carregam o build de um projeto, e esquemas que ele baixa.

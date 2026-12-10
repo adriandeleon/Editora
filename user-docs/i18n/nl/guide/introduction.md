@@ -5,7 +5,7 @@ source: 52736c6218ef
 ---
 
 **Editora** is een snelle, toetsenbordgestuurde teksteditor voor programmeurs die op elk platform draait.
-Elke actie is een geregistreerde opdracht, bereikbaar via het sneltoetsschema van je keuze
+Elke actie is een geregistreerde opdracht, bereikbaar via het sneltoetsenschema van je keuze
 (Emacs, CUA, Sublime Text, VS Code of IntelliJ IDEA) of via een opdrachtpalet met fuzzy zoeken.
 Het is gratis en open source onder de MIT-licentie.
 
@@ -25,7 +25,7 @@ als buildfout, architectuurregels als tests, een regressietest voor elke fix): d
   handvol toetsen waardoor het snel aanvoelt.
 - **[Configuratie](/docs/configuration)**: de configuratiemap, `settings.json`,
   en hoe voorkeuren en sessiestatus worden opgeslagen.
-- **[Sneltoetsensets en sneltoetsen](/docs/keymaps)**: wissel van sneltoetsschema of wijs alles opnieuw toe.
+- **[Sneltoetsenschema's en sneltoetsen](/docs/keymaps)**: wissel van sneltoetsenschema of wijs alles opnieuw toe.
 
 ## Per onderwerp
 
@@ -33,8 +33,8 @@ Deze volgen de groepen in de zijbalk.
 
 Aan de slag:
 
-- **[Aan de slag](/docs/getting-started)**, **[Sneltoetsensets en
-  sneltoetsen](/docs/keymaps)** en **[Configuratie](/docs/configuration)**,
+- **[Aan de slag](/docs/getting-started)**, **[Sneltoetsenschema's
+en sneltoetsen](/docs/keymaps)** en **[Configuratie](/docs/configuration)**,
   hierboven genoemd onder *Begin hier*.
 
 Bewerken:
@@ -75,7 +75,7 @@ Uitvoeren en debuggen:
   threads in elke taal met een debugadapter, van Java, Python en
   JavaScript tot Go, Rust, C en C++, C#, Ruby, PHP, Dart, Lua, Elixir, Bash
   en PowerShell.
-- **[Build-tools](/docs/build-tools)**: Maven, npm, Cargo, Go en Gradle.
+- **[Buildtools](/docs/build-tools)**: Maven, npm, Cargo, Go en Gradle.
 - **[HTTP-client](/docs/http-client)**: verstuur verzoeken vanuit `.http`-bestanden.
 - **[Deployments](/docs/deployments)**: houd een project hier en voer het uit of debug het
   op een SSH-host.
@@ -161,7 +161,7 @@ zonder de website ernaast, opent voor beide de website.
 ## Naslag
 
 - **[Opdrachten](/commands)**: elke opdracht, gegroepeerd per onderwerp.
-- **[Sneltoetsen](/keybindings)**: het standaard Emacs-sneltoetsschema en de vier andere.
+- **[Sneltoetsen](/keybindings)**: het standaard Emacs-sneltoetsenschema en de vier andere.
 
 Editora wordt in het openbaar gebouwd. De broncode, issues en changelog staan op
 [GitHub](https://github.com/adriandeleon/Editora).

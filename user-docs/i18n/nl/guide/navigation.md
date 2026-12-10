@@ -16,7 +16,7 @@ Het **opdrachtpalet** (`palette.show`) toont elke opdracht op naam. Typ een paar
 letters (de vergelijking is fuzzy, zie [Hoe de vergelijking werkt](/docs/navigation#how-matching-works)),
 druk op Enter, en de opdracht wordt uitgevoerd.
 
-| Sneltoetsenset | Toetscombinatie |
+| Sneltoetsenschema | Toetscombinatie |
 | --- | --- |
 | Emacs | `M-x` |
 | CUA, Sublime, VS Code | `Ctrl`/`Cmd`+`Shift`+`P` (VS Code ook `F1`) |
@@ -24,8 +24,8 @@ druk op Enter, en de opdracht wordt uitgevoerd.
 
 Elke rij toont de huidige sneltoets van de opdracht, en de beschrijving van de
 gemarkeerde rij verschijnt onder de lijst. De **documentatietoets** opent de
-documentatie van die opdracht in je browser: `C-h` in de Emacs-sneltoetsenset, en
-`F1` of `Shift+F1` in de sneltoetsensets die `Ctrl+H` of `F1` al voor iets anders
+documentatie van die opdracht in je browser: `C-h` in het Emacs-sneltoetsenschema, en
+`F1` of `Shift+F1` in de sneltoetsenschema's die `Ctrl+H` of `F1` al voor iets anders
 gebruiken. De hintregel onderaan noemt de toets die geldt.
 
 Een opdracht wordt ook gevonden op het eerste woord van haar id wanneer haar
@@ -47,7 +47,7 @@ instelling wijzigt die je kiest, zoals **Terminal: Een instelling wijzigen…** 
 **Debuggen: Instelling wijzigen…**; zie
 [Het venster Instellingen](/docs/configuration#the-settings-window).
 
-![Het opdrachtpalet boven een Java-bestand met fold getypt: Beeld: Samenvouwen, Alles samenvouwen, Samenvouwen aan/uit en Niveau 1 tot 5 samenvouwen, elk met zijn toetscombinatie, de beschrijving van de gemarkeerde rij eronder en een hintregel die de toetsen noemt](/screenshots/docs/command-palette.png "Het palet na het typen van fold: elke overeenkomende opdracht, haar toets, en wat de gemarkeerde doet.")
+![Het opdrachtpalet boven een Java-bestand met fold getypt: Beeld: Samenvouwen, Alles samenvouwen, Samenvouwen in-/uitschakelen en Niveau 1 tot 5 samenvouwen, elk met zijn toetscombinatie, de beschrijving van de gemarkeerde rij eronder en een hintregel die de toetsen noemt](/screenshots/docs/command-palette.png "Het palet na het typen van fold: elke overeenkomende opdracht, haar toets, en wat de gemarkeerde doet.")
 
 ## Overal zoeken
 
@@ -74,8 +74,8 @@ Een voorvoegsel beperkt het tot één bron wanneer je die al weet:
 Dit zijn de voorvoegsels van VS Code, gekozen omdat het spiergeheugen ervoor al
 bestaat.
 
-**Ga naar bestand** (`nav.gotoFile`: Ctrl+P in de sneltoetsensets VS Code en
-Sublime, Ctrl+Shift+N in die van IntelliJ, ⌘P en ⌘⇧O op macOS) opent het met
+**Ga naar: Bestand…** (`nav.gotoFile`: Ctrl+P in de sneltoetsenschema's VS Code en
+Sublime, Ctrl+Shift+N in dat van IntelliJ, ⌘P en ⌘⇧O op macOS) opent het met
 `#` al getypt, zodat de naam die je daarna typt een projectbestand vindt, waar
 het ook staat. In een venster zonder project opent het in plaats daarvan
 Bestand zoeken (`file.find`). Broncode komt eerst: build-uitvoer
@@ -122,7 +122,7 @@ Zo vinden alle drie hetzelfde bestand als eerste. Projecten worden doorzocht tot
 **Op kaart tonen** selecteert het gemarkeerde bestand, of het bestand van een
 symbool, op de [Projectkaart](/docs/project-map), en opent zo nodig het venster
 van de kaart.
-De toets is `Alt-Enter` waar de sneltoetsenset die vrijlaat, anders `Shift-Enter`
+De toets is `Alt-Enter` waar het sneltoetsenschema die vrijlaat, anders `Shift-Enter`
 of `Alt-M`; de hintregel noemt hem.
 
 De helft met symbolen steunt op Editora's eigen
@@ -145,13 +145,13 @@ leert dat de opdracht bestaat. Grijze rijen staan na alles wat je kunt
 uitvoeren, en zowel de cursor als de muis slaan ze over.
 
 De **beschrijving** van de gemarkeerde rij verschijnt onder de lijst, en de
-documentatietoets (**`C-h`** in de Emacs-sneltoetsenset) opent de documentatie
+documentatietoets (**`C-h`** in het Emacs-sneltoetsenschema) opent de documentatie
 van die opdracht in je browser. Beide werken zoals in het palet. De hintregel
 onderaan noemt ze, naast `C-n`/`C-p`.
 
 ### Openen
 
-| Sneltoetsenset | Toetscombinatie |
+| Sneltoetsenschema | Toetscombinatie |
 | --- | --- |
 | Emacs | `M-S-x` |
 | CUA, Sublime, VS Code, IntelliJ | `Ctrl`/`Cmd`+`Shift`+`E` |
@@ -200,7 +200,7 @@ is.
 Elk van deze opent een kiezer in het venster met een legenda van de toetsen
 onderaan. Typ om te filteren; Enter opent.
 
-| Springen naar | Opdracht | Emacs-toets | Andere sneltoetsensets |
+| Springen naar | Opdracht | Emacs-toets | Andere sneltoetsenschema's |
 | --- | --- | --- | --- |
 | Recente bestanden | `recent.jump` | `C-x C-r` | VS Code: Ctrl+R; IntelliJ: Ctrl+E |
 | Symbolen / bestandsstructuur | `structure.jump` | `M-g i` | Sublime Text: Ctrl+R; VS Code: Ctrl+Shift+O; IntelliJ: Ctrl+F12 |
@@ -210,11 +210,11 @@ onderaan. Typ om te filteren; Enter opent.
 | Notities (over bestanden heen) | `notes.jump` | `M-g n` | — |
 | Markdown-koppen, in het hele project ([meer](/docs/markdown#completion-and-navigation)) | `project.gotoMarkdownHeading` | (palet) | — |
 
-De kolom **Emacs-toets** is de standaard Emacs-sneltoetsenset; **Andere
-sneltoetsensets** geeft de toetscombinaties die de sneltoetsensets CUA, Sublime
+De kolom **Emacs-toets** is het standaard Emacs-sneltoetsenschema; **Andere
+sneltoetsenschema's** geeft de toetscombinaties die de sneltoetsenschema's CUA, Sublime
 Text, VS Code en IntelliJ IDEA toewijzen (— waar geen dat doet). Op macOS
 gebruiken die meestal ⌘ voor Ctrl; het
-[overzicht van sneltoetsen](/keybindings) toont elke sneltoetsenset.
+[overzicht van sneltoetsen](/keybindings) toont elk sneltoetsenschema.
 
 De kiezers delen hun opmaak en markeringen voor gewijzigde bestanden, dus een
 niet-opgeslagen buffer toont dezelfde stip die je op zijn tabblad ziet. Een
@@ -241,11 +241,11 @@ De map die het opent, is:
 
 De toetslegenda toont het als "C-d openen als project". Het wordt alleen
 aangeboden wanneer projecten aan staan (Instellingen → Werkruimte), niet in de
-kiezer van *Project: Map openen…* (waar Enter al een map kiest), en niet in de
-IntelliJ-sneltoetsenset voor macOS, waar `C-d` het debuggen start.
+kiezer van *Project: Map openen…* (waar Enter al een map kiest), en niet in het
+IntelliJ-sneltoetsenschema voor macOS, waar `C-d` het debuggen start.
 
-**Opslaan als vanaf het toetsenbord** (`file.saveAs`: `C-x C-w` in de
-Emacs-sneltoetsenset, `Ctrl+Shift+S`, of `Cmd+Shift+S` op macOS, in de andere)
+**Opslaan als vanaf het toetsenbord** (`file.saveAs`: `C-x C-w` in het
+Emacs-sneltoetsenschema, `Ctrl+Shift+S`, of `Cmd+Shift+S` op macOS, in de andere)
 gebruikt dezelfde kaart. Het begint bij het huidige pad van het bestand met de
 naam geselecteerd, zodat het typen van een nieuwe naam die vervangt. De map
 waarin je typt, wordt getoond, en Tab vult map- en bestandsnamen aan. Enter op
@@ -262,9 +262,9 @@ map te kiezen. Een relatieve naam wordt naast het huidige bestand opgeslagen, en
 bestanden, in de volgorde van de tabbladen, met het huidige tabblad
 voorgeselecteerd. `C-n` / `C-p` of de pijltjestoetsen gaan door de lijst, Ctrl
 loslaten of op Enter drukken wisselt, en `C-g` of Esc annuleert. De
-toetscombinatie is die van de Emacs-sneltoetsenset; de andere sneltoetsensets
+toetscombinatie is die van het Emacs-sneltoetsenschema; de andere sneltoetsenschema's
 laten de opdracht zonder toets, dus voer haar uit vanuit het palet of wijs er een
-toe in Instellingen → Sneltoetsen.
+toe in Instellingen → Sneltoetsenschema's.
 
 **Buffer: Volgende** (`buffer.next`) en **Buffer: Vorige** (`buffer.previous`)
 gaan naar het tabblad na of vóór het geselecteerde, en beginnen aan de uiteinden
@@ -299,18 +299,18 @@ ingevoegd.
 **Alt+Enter** zet in één keer een cursor op elke overeenkomst (zie
 [Meerdere cursors](/docs/editing#multiple-cursors)).
 
-Open de balk in vervangmodus met `Ctrl+H` in de sneltoetsensets CUA, Sublime en
-VS Code of `Ctrl+R` in IntelliJ (`Option+Cmd+F` en `Cmd+R` op macOS). De
-**Emacs-sneltoetsenset** heeft er geen toetscombinatie voor: daar voert `M-%` in
+Open de balk in vervangmodus met `Ctrl+H` in de sneltoetsenschema's CUA, Sublime en
+VS Code of `Ctrl+R` in IntelliJ (`Option+Cmd+F` en `Cmd+R` op macOS). Het
+**Emacs-sneltoetsenschema** heeft er geen toetscombinatie voor: daar voert `M-%` in
 plaats daarvan [query-replace](/docs/editing#the-emacs-editing-model) uit, de
 lus van vervangen met bevestiging, en het eigen vervangen van de zoekbalk staat
 nog steeds op de balk en in het palet.
 
 De schakelaars van de zoekbalk zijn ook opdrachten, dus een eigen toets kan ze
-omzetten: **Zoeken: Hoofdlettergevoelig aan- of uitzetten**, **Zoeken:
-Reguliere expressie aan- of uitzetten**, **Zoeken: Heel woord aan- of
-uitzetten**, **Zoeken: Hoofdletters behouden aan- of uitzetten** en **Zoeken: In
-selectie aan- of uitzetten**.
+omzetten: **Zoeken: Hoofdlettergevoelig in-/uitschakelen**, **Zoeken:
+Reguliere expressie in-/uitschakelen**, **Zoeken: Heel woord
+in-/uitschakelen**, **Zoeken: Hoofdletters behouden in-/uitschakelen** en **Zoeken: In
+selectie in-/uitschakelen**.
 **Bewerken: Zoekveld wissen** (`edit.clearSearchField`) maakt het zoek- of
 filterveld leeg waarin het toetsenbord staat, zoals de `✕` ervan doet.
 
@@ -318,7 +318,7 @@ filterveld leeg waarin het toetsenbord staat, zoals de `✕` ervan doet.
 
 De consoles Uitvoer, Uitvoeren, Externe tools en Debuggen, de testuitvoer in
 Testresultaten en het Applicatielog hebben elk een zoekbalk. Druk op de
-zoektoets van je sneltoetsenset terwijl de console het toetsenbord heeft (het
+zoektoets van je sneltoetsenschema terwijl de console het toetsenbord heeft (het
 Applicatielog heeft ook een knop **Zoeken**), of voer de eigen opdracht van de
 console uit vanuit het palet:
 
@@ -332,7 +332,7 @@ console uit vanuit het palet:
 | Applicatielog | `debugLog.find` |
 
 Geen ervan heeft een standaardtoets; geef ze er een onder Instellingen →
-Sneltoetsen. Elk toont zijn paneel en opent de balk. De balk zoekt terwijl je
+Sneltoetsenschema's. Elk toont zijn paneel en opent de balk. De balk zoekt terwijl je
 typt, vanaf de plek waar de cursor stond toen hij openging, markeert elke
 overeenkomst en toont een telling. Enter gaat naar de volgende overeenkomst en
 Shift+Enter naar de vorige, waarbij aan het eind weer aan het begin wordt
@@ -344,7 +344,7 @@ zoektoets terwijl de balk open is naar de volgende overeenkomst; zie
 
 ## Occur
 
-**Bewerken: Occur…** (`edit.occur`; `M-s o` in de Emacs-sneltoetsenset) is
+**Bewerken: Occur…** (`edit.occur`; `M-s o` in het Emacs-sneltoetsenschema) is
 **Zoeken ▸ Overeenkomende regels tonen…** in de menubalk. Het toont elke regel
 in de huidige buffer die overeenkomt met een reguliere expressie in een
 toetsenbordkiezer, en een regel kiezen springt ernaartoe. Het is de tegenhanger
@@ -362,7 +362,7 @@ niet-opgeslagen bewerkingen worden meegenomen. Resultaten worden per bestand
 gegroepeerd; Enter of dubbelklikken springt naar een overeenkomst. Hoofdletters,
 regex en hele woorden gelden hier ook. Het rechtsklikmenu van een overeenkomst
 (of de Menu-toets, of Shift+F10) heeft **Openen** en **Kopiëren**, en de
-kopieertoets van je sneltoetsenset kopieert de regel van de geselecteerde
+kopieertoets van je sneltoetsenschema kopieert de regel van de geselecteerde
 overeenkomst, of het pad van een bestandskop. Als opdrachten zijn ze
 **Zoeken in bestanden: Resultaat openen** (`searchResults.openSelected`) en
 **Zoeken in bestanden: Regel kopiëren** (`searchResults.copySelected`).
@@ -408,7 +408,7 @@ machine ripgrep heeft, doet daar niet ter zake.
 De goot heeft een vouwpijltje naast elk gebied dat kan worden samengevouwen. Naast
 erop klikken:
 
-| Actie | Opdracht | Emacs-toets | Andere sneltoetsensets |
+| Actie | Opdracht | Emacs-toets | Andere sneltoetsenschema's |
 | --- | --- | --- | --- |
 | Samenvouwen bij de cursor | `view.fold` | `C-c C-f` | Sublime Text: Ctrl+Shift+[ |
 | Uitvouwen bij de cursor | `view.unfold` | `C-c C-u` | Sublime Text: Ctrl+Shift+] |
@@ -431,7 +431,7 @@ erop klikken:
 cursor samen *en* alles wat erin genest is, en recursief uitvouwen toont de hele
 deelboom. De drie opdrachten **Ga naar … vouw** zetten de cursor op de kop van
 een vouw, en tonen die eerst als hij verborgen is. Geen van deze heeft een
-standaardtoets; wijs ze toe in Instellingen → Sneltoetsen.
+standaardtoets; wijs ze toe in Instellingen → Sneltoetsenschema's.
 
 ### Eigen vouwen
 
@@ -465,7 +465,7 @@ Spring rond en loop door je navigatiegeschiedenis met **Ga naar: Terug**
 (`nav.back`) en **Ga naar: Vooruit** (`nav.forward`), zoals terug/vooruit in een
 browser, maar dan voor de cursor.
 
-| Sneltoetsenset | Terug | Vooruit |
+| Sneltoetsenschema | Terug | Vooruit |
 | --- | --- | --- |
 | Emacs | `M-,` | `C-M-,` |
 | CUA | `Ctrl+Alt+Left` (`Cmd+[` op macOS) | `Ctrl+Alt+Right` (`Cmd+]` op macOS) |
@@ -506,10 +506,10 @@ regel een label, zodat je er direct naartoe kunt springen.
 
 **Venster: Ander** (`window.other`) verplaatst het toetsenbord van de editor naar
 het volgende open toolvenster, en zo rond weer naar de editor. **Venster:
-Andere, omgekeerd** (`window.otherReverse`) gaat de andere kant op. Elke
-sneltoetsenset wijst beide toe, en beide staan in het menu **Venster**:
+Andere, omgekeerd** (`window.otherReverse`) gaat de andere kant op. Elk
+sneltoetsenschema wijst beide toe, en beide staan in het menu **Venster**:
 
-| Sneltoetsenset | Ander | Andere, omgekeerd |
+| Sneltoetsenschema | Ander | Andere, omgekeerd |
 | --- | --- | --- |
 | Emacs | `C-x o` | `C-x S-o` |
 | CUA, Sublime, VS Code, IntelliJ | `Alt+Page Down` (`Option+Page Down` op macOS) | `Alt+Page Up` (`Option+Page Up` op macOS) |

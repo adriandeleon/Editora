@@ -43,11 +43,11 @@ posizione. Assegnarne uno già in uso lo sposta, senza alcun messaggio di errore
 
 Ognuna delle dieci cifre ha il proprio comando, da `bookmarks.gotoMnemonic0` a
 `bookmarks.gotoMnemonic9`, così puoi assegnare a ciascuna una singola combinazione in
-**Impostazioni → Scorciatoie** e saltare con un solo tasto e senza domande.
+**Impostazioni → Mappature tasti** e saltare con un solo tasto e senza domande.
 Anche le lettere funzionano come mnemonico e si raggiungono dal selettore dei segnalibri; solo
 le cifre hanno un comando proprio da associare a un tasto.
 
-Il pannello mostra il mnemonico **per primo nella riga**, perché è l'unica parte
+La finestra strumenti mostra il mnemonico **per primo nella riga**, perché è l'unica parte
 di un segnalibro che altrimenti resta invisibile.
 
 ### La finestra Segnalibri

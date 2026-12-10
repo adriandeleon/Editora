@@ -45,7 +45,7 @@ qualcosa non va, la riga riporta un suggerimento in linguaggio semplice e la sua
 soluzione: **Installa…** (l'installatore integrato), **Attiva** per una funzione
 spenta, **Come installare**, e **Impostazioni…** che porta direttamente alla
 pagina giusta. Mentre un'installazione scarica, la riga di stato dice quanto è
-arrivato; **Installa: annulla** (`install.cancel`) la ferma, e un download che
+arrivato; **Installa: Annulla** (`install.cancel`) la ferma, e un download che
 non invia nulla per un minuto viene abbandonato. Dietro un proxy, i download
 passano da quello indicato da `HTTPS_PROXY`. Tutte le verifiche girano fuori dal
 thread della UI, e solo quando apri o aggiorni la schermata.
@@ -57,7 +57,7 @@ trova la tastiera: **Doctor: Installa o aggiorna lo strumento del controllo**
 (`doctor.openRowSettings`) e **Svuota la cache del controllo**
 (`doctor.clearRow`); **Copia il controllo** (`doctor.copyRow`), **Copia il
 percorso del controllo** (`doctor.copyRowPath`) e **Mostra il percorso del
-controllo nel gestore file** (`doctor.revealRowPath`) sono nel suo menu del clic
+controllo nel file manager** (`doctor.revealRowPath`) sono nel suo menu del clic
 destro.
 
 ## Righe dei language server
@@ -95,11 +95,11 @@ La riga **HTML** avvisa quando la copia di vscode-langservers-extracted in uso
 non riesce a caricare le librerie di TypeScript, il che accade con qualsiasi
 copia installata con npm per conto proprio: il JavaScript in `<script>` non ha
 allora né DOM né libreria standard, nulla si completa dopo `document.` e non c'è
-aiuto sui parametri. **Aggiorna** installa la copia di Editora, che le ha, e un
+aiuto sui parametri. **Installa aggiornamento** installa la copia di Editora, che le ha, e un
 comando HTML vuoto la usa. Un comando che è solo il testo predefinito
-(`vscode-html-language-server --stdio`) conta come vuoto, quindi Aggiorna viene
+(`vscode-html-language-server --stdio`) conta come vuoto, quindi Installa aggiornamento viene
 offerto anche per esso. Quando il comando HTML è tuo, il suggerimento dice di
-svuotarne il comando nelle Impostazioni, poi fare clic su Aggiorna. La copia di
+svuotarne il comando nelle Impostazioni, poi fare clic su Installa aggiornamento. La copia di
 Editora compare nella riga con il suo programma, come
 *vscode-html-language-server --stdio (copia di Editora)*, invece che con il suo
 lungo percorso nella cartella di configurazione. Vedi
@@ -119,7 +119,7 @@ La riga **TypeScript / JavaScript** mostra il TypeScript usato dal server e dove
 si trova. Avvisa quando quel TypeScript è la versione 6 o successiva: TypeScript 6
 tralascia `@types/node` e gli altri pacchetti `@types` installati a meno che un
 tsconfig li elenchi, e TypeScript 7 non ha `tsserver`, quindi il server non può
-avviarsi su di esso. **Aggiorna…** installa il TypeScript 5.9 di Editora, che il
+avviarsi su di esso. **Installa aggiornamento…** installa il TypeScript 5.9 di Editora, che il
 server poi usa. Quando il comando del server è tuo, il suggerimento dice di usare
 invece **Installa…** nella scheda TypeScript in Impostazioni → LSP; il tuo comando
 usa allora il TypeScript di Editora. Vedi
@@ -149,7 +149,7 @@ Il loro pulsante **Impostazioni…** apre Impostazioni → LSP; vedi
 [ESLint](/docs/javascript-typescript#eslint) e
 [Formattare JavaScript e TypeScript](/docs/javascript-typescript#formatting-javascript-and-typescript).
 
-## Aggiorna… per i server più vecchi di quelli di Editora
+## Installa aggiornamento… per i server più vecchi di quelli di Editora
 
 Editora installa alcuni server e strumenti esattamente alla versione con cui è
 testato: jdtls (Java), il debugger JavaScript (js-debug), lemminx (XML), il server
@@ -159,9 +159,9 @@ CSS e JSON), ShellCheck e shfmt. Un Editora più recente può passare a una
 versione più recente di uno di essi. Quando la copia che hai è più vecchia di
 quella con cui è testato questo Editora, la sua riga in Doctor è un avviso che
 nomina entrambe le versioni, e il suo pulsante **Installa…** diventa
-**Aggiorna…**.
+**Installa aggiornamento…**.
 
-**Aggiorna…** scarica la versione con cui Editora è testato, sostituisce la
+**Installa aggiornamento…** scarica la versione con cui Editora è testato, sostituisce la
 vecchia copia e riavvia il server su di essa. Se il download fallisce, il server
 riparte sulla vecchia copia. Anche Installa… nelle Impostazioni sostituisce la
 copia di Editora quando si sa che è più vecchia.
@@ -169,25 +169,25 @@ copia di Editora quando si sa che è più vecchia.
 Cosa dice l'avviso dipende da chi possiede la copia:
 
 - **L'ha installata Editora.** Per esempio *Editora ha installato 0.10.0; questa
-  versione di Editora è testata con 0.11.0.* Aggiorna la sostituisce.
+  versione di Editora è testata con 0.11.0.* Installa aggiornamento la sostituisce.
 - **Installata da un Editora precedente.** Editora registra la versione di ogni
   copia che installa. Per una copia senza registrazione, Doctor legge la versione
   dai suoi file, o da ciò che il programma stampa, dove può. Dove non riesce a
   dirlo (un server Kotlin di un Editora precedente, per esempio), la riga dice
-  che la copia potrebbe essere più vecchia e offre Aggiorna, che installa la
+  che la copia potrebbe essere più vecchia e offre Installa aggiornamento, che installa la
   versione testata.
 - **La tua copia è più vecchia.** Un language server che hai installato tu, o
-  uno ShellCheck o shfmt trovato nel tuo `PATH`: Aggiorna installa la copia di
+  uno ShellCheck o shfmt trovato nel tuo `PATH`: Installa aggiornamento installa la copia di
   Editora e usa quella, e la tua copia resta dov'è. Doctor avvisa della tua copia
   solo quando riesce a stabilirne la versione; altrimenti la riga resta OK.
 - **Un percorso di ShellCheck o shfmt impostato nelle Impostazioni.** Ricevi
-  l'avviso ma non Aggiorna, perché le Impostazioni indicano quella copia di
+  l'avviso ma non Installa aggiornamento, perché le Impostazioni indicano quella copia di
   proposito. Aggiorna quella copia da te, oppure svuota il percorso in
   **Impostazioni → LSP** per usare quella di Editora.
 
 bash-language-server è un pacchetto npm globale, non una copia nella cartella di
 Editora. La sua riga avvisa quando è più vecchio della 5.7, la versione più
-vecchia che funziona bene con Editora, e Aggiorna installa la 5.8.1 testata.
+vecchia che funziona bene con Editora, e Installa aggiornamento installa la 5.8.1 testata.
 
 vscode-langservers-extracted viene installato con npm in `plugins/lsp/web` nella
 cartella di configurazione di Editora, alla 4.10.0. Per una copia tua, Doctor
@@ -214,11 +214,11 @@ stato possibile controllarli (quando sei offline, per esempio).
 
 Una riga con una versione più recente passa in **Aggiornamenti disponibili**,
 sotto **Da sistemare**, e il riepilogo vi rimanda. La riga resta OK, dice quale
-versione è installata e quale è l'ultima, e ha un pulsante **Aggiorna…** che
+versione è installata e quale è l'ultima, e ha un pulsante **Installa aggiornamento…** che
 installa l'ultima versione. Editora conserva ciò che il controllo ha trovato
 finché non chiudi la finestra, quindi un Aggiorna mostra ancora il gruppo.
 
 I server e gli strumenti a versione fissata [descritti sopra](#update-for-servers-older-than-editoras)
 non vengono mai cercati: una nuova versione di Editora porta le loro versioni più
-recenti, e **Aggiorna…** sulle loro righe le installa. Nemmeno i server che un
+recenti, e **Installa aggiornamento…** sulle loro righe le installa. Nemmeno i server che un
 toolchain tiene aggiornati, come rust-analyzer tramite rustup, vengono cercati.

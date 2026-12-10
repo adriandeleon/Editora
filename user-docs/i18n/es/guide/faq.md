@@ -37,7 +37,7 @@ través de la red:
   proyecto, y el servidor XML obtiene los esquemas que nombra un archivo
   (Ajustes → LSP → XML: *Descargar esquemas*).
 - **Lo que pulsas.** Instalar un servidor de lenguaje o un depurador,
-  **Buscar versiones nuevas** de Doctor, **Actualizar versiones** de Maven, las
+  **Buscar versiones más recientes** de Doctor, **Actualizar versiones** de Maven, las
   imágenes remotas en una vista previa de Markdown (pregunta antes), el registro
   de complementos y todo lo que ejecutes.
 - **Las funciones de IA**, que están desactivadas por defecto. Si las activas,
@@ -46,7 +46,7 @@ través de la red:
   funciona la función, y es la única parte de Editora que transmite tu código,
   así que sigue siendo opcional.
 
-Las herramientas que Editora inicia por ti (ejecuciones, builds, la terminal,
+Las herramientas que Editora inicia por ti (ejecuciones, builds, el terminal,
 los servidores de lenguaje) son tus propios programas. Al SDK de .NET y a
 PowerShell se les indica que no envíen su telemetría
 (`DOTNET_CLI_TELEMETRY_OPTOUT=1`, `POWERSHELL_TELEMETRY_OPTOUT=1`) salvo que tú
@@ -174,7 +174,7 @@ muscular, la mayor parte ya está aquí, y
 que deliberadamente no.
 
 Si no lo es, elige CUA, Sublime Text, VS Code o IntelliJ IDEA en
-**Ajustes → Atajos de teclado** y nunca te encontrarás con un atajo `C-x`. No
+**Ajustes → Mapas de teclado** y nunca te encontrarás con un atajo `C-x`. No
 hay Elisp, y todos los comandos se pueden descubrir por su nombre en la paleta,
 en lugar de ser algo que tengas que saber de antemano. Para la edición modal,
 activa el [Modo Vim](/docs/vim).
@@ -188,7 +188,7 @@ adecuada para ti.
 
 ## ¿Puedo reasignar teclas o usar otro mapa de teclado?
 
-Sí. En **Ajustes → Atajos de teclado** puedes cambiar entre Emacs
+Sí. En **Ajustes → Mapas de teclado** puedes cambiar entre Emacs
 (predeterminado), CUA, Sublime Text, VS Code e IntelliJ IDEA, y reasignar
 cualquier comando con el editor integrado. Los cambios se aplican al momento y
 se guardan en `settings.json`. Consulta
@@ -242,7 +242,7 @@ de código:
   propias del editor.
 - **La JVM ya tiene la mayoría de las piezas de un editor:** LSP4J habla con los
   servidores de lenguaje, Apache MINA SSHD hace el desarrollo remoto, JediTerm y
-  pty4j forman la terminal, y Jackson lee todos los archivos de configuración.
+  pty4j forman el terminal, y Jackson lee todos los archivos de configuración.
   La mayoría de los servidores de lenguaje que merecen la pena (jdtls, los
   servidores de Kotlin y Groovy, Metals, lemminx) también son programas de la
   JVM.

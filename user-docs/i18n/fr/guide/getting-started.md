@@ -283,7 +283,7 @@ Les boutons en dessous sont le moyen le plus rapide de commencer :
   un dépôt et l’ouvre.
 
 Chacun de ces boutons est aussi une commande de la palette. Rouvrez la page à
-tout moment avec **Aide → Page d'accueil** ou *Affichage : Page d'accueil* dans la
+tout moment avec **Aide → Page d’accueil** ou *Affichage : Page d’accueil* dans la
 palette.
 
 ![L’onglet Bienvenue avec le logo d’Editora, une liste Démarrer (Nouveau fichier, Ouvrir un fichier, Ouvrir un dossier comme projet, Cloner un dépôt Git, Palette de commandes) avec les raccourcis, et les listes Projets récents et Fichiers récents](/screenshots/docs/welcome.png "La page d’accueil : ouvrez un dossier ou un fichier, et changez de jeu de raccourcis ou de thème depuis la même page.")
@@ -357,7 +357,7 @@ Exécuter / Git / Outils / Fenêtre / Aide) construite sur les mêmes commandes,
 chaque élément affichant son raccourci actuel. Son menu **Aide** mène à la
 documentation de la version que vous utilisez, et contient **Raccourcis
 clavier** (les touches de chaque commande, consultables et modifiables) et
-**Page d'accueil**. F10 ouvre la barre de menus dans les jeux Emacs et IntelliJ
+**Page d’accueil**. F10 ouvre la barre de menus dans les jeux Emacs et IntelliJ
 IDEA, et Ctrl+Shift+F10 dans les autres ; voir
 [Menus et boutons au clavier](/docs/keymaps#menus-and-buttons-from-the-keyboard).
 
@@ -373,7 +373,7 @@ de menus est celle du système, et une ligne y est seulement désactivée.)
 ## Personnaliser Editora
 
 - **Thèmes et polices** : ouvrez les Paramètres et allez dans Apparence.
-  Editora Light et Dark forment la paire par défaut. **Système** suit le réglage
+  Editora Light et Dark forment la paire par défaut. **Système** suit le paramètre
   clair ou sombre de votre système, une paire à contraste élevé (High Contrast)
   atteint un rapport de 7:1 ou mieux, et d’autres thèmes ainsi que cinq polices
   incluses se trouvent dans les sélecteurs. Voir [Thèmes et polices](/docs/themes-fonts).
@@ -382,7 +382,7 @@ de menus est celle du système, et une ligne y est seulement désactivée.)
   [Clavier et raccourcis](/docs/keymaps).
 - **Projets** : activés par défaut. *Projet : Ouvrir un dossier…* (`C-x C-p`
   dans le jeu Emacs) ouvre un dossier comme espace de travail, chacun dans sa
-  propre fenêtre, et **Nouveau projet à partir d'un modèle** en crée un de toutes
+  propre fenêtre, et **Nouveau projet à partir d’un modèle** en crée un de toutes
   pièces. Voir [Projets, fenêtres et fichiers](/docs/workspace).
 
 ## Activer les grandes fonctionnalités

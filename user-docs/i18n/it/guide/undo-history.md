@@ -10,7 +10,7 @@ ogni raffica di digitazione. È più fine della
 (non viene conservata, ed è disattivata nella modalità file di grandi dimensioni e per i documenti oltre un
 milione di caratteri).
 
-![Un file Python con il pannello Cronologia annullamenti a destra, che elenca checkpoint con l'orario, ciascuno con la riga che ha toccato](/screenshots/features/undo-history.png "Il pannello Cronologia annullamenti: un checkpoint per ogni raffica di digitazione.")
+![Un file Python con la finestra strumenti Cronologia annullamenti a destra, che elenca checkpoint con l'orario, ciascuno con la riga che ha toccato](/screenshots/features/undo-history.png "La finestra strumenti Cronologia annullamenti: un checkpoint per ogni raffica di digitazione.")
 
 Vengono conservati fino a **50** checkpoint, entro un limite di memoria, quale che sia il limite
 raggiunto per primo: un file normale li ottiene tutti e 50, uno grande ne conserva meno. Il limite di memoria
@@ -38,13 +38,13 @@ annullabile, quindi puoi annullarlo (`edit.undo`).
 
 ![Il popup Cronologia annullamenti sopra shelf.py: un campo filtro e cinque checkpoint, dal più recente, ciascuno con la riga che ha toccato e l'ora in cui è stato preso](/screenshots/docs/undo-history-popup.png "Il popup Cronologia annullamenti: scegli un checkpoint per tornarci.")
 
-## Il pannello
+## La finestra strumenti
 
-Il pannello **Cronologia annullamenti** (`M-g u`) mostra la stessa sequenza; fai doppio clic
+La finestra strumenti **Cronologia annullamenti** (`M-g u`) mostra la stessa sequenza; fai doppio clic
 o premi Enter su un checkpoint per tornarci. Il menu del clic destro di un checkpoint (o il
 tasto Menu, o Shift+F10) contiene **Ripristina questo stato**, che è anche il comando
-**Cronologia annullamenti: ripristina questo stato** (`undoHistory.restoreSelected`). Il suo pulsante sulla barra laterale è disattivato per impostazione predefinita
-(il popup è il punto di accesso principale); attivalo in **Impostazioni → Pannelli**
+**Cronologia annullamenti: Ripristina questo stato** (`undoHistory.restoreSelected`). Il suo pulsante sulla barra laterale è disattivato per impostazione predefinita
+(il popup è il punto di accesso principale); attivalo in **Impostazioni → Finestre strumenti**
 o con `tool.undoHistory`.
 
 ## File senza annullamento

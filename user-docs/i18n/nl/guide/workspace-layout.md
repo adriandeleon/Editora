@@ -20,7 +20,7 @@ een test naast wat hij test.
 | De focus naar de volgende groep zetten | `view.focusNextGroup` | (palet) |
 | Alle groepen weer tot één samenvoegen | `view.unsplitEditorGroups` | (palet) |
 
-Aan alle vijf kun je in Instellingen → Sneltoetsen een sneltoets koppelen, zoals
+Aan alle vijf kun je in Instellingen → Sneltoetsenschema's een sneltoets koppelen, zoals
 aan elke andere opdracht.
 
 - Splitsingen zijn **genest**, dus een paar naast elkaar kan een gestapeld paar
@@ -49,7 +49,7 @@ het ene deelvenster kan vanuit het andere ongedaan worden gemaakt, precies één
 keer, en ongedaan maken verplaatst de cursor van het deelvenster waarin het werd
 gegeven.
 
-| Splitsing | Opdracht | Emacs-toets | Andere sneltoetsensets |
+| Splitsing | Opdracht | Emacs-toets | Andere sneltoetsenschema's |
 | --- | --- | --- | --- |
 | Naast elkaar | `view.splitVertical` | `C-x 3` | VS Code: Ctrl+\ |
 | Gestapeld | `view.splitHorizontal` | `C-x 2` | — |
@@ -137,8 +137,8 @@ tab). Open haar opnieuw met **Help → Welkomstpagina** (`view.welcome`). Van bo
 ![De tab Welkom met het Editora-logo, een lijst Starten (Nieuw bestand, Bestand openen, Map openen als project, Git-repository klonen, Opdrachtpalet) met sneltoetsen, en de lijsten Recente projecten en Recente bestanden](/screenshots/docs/welcome.png "De Welkomstpagina, met het toolvenster Project ernaast open.")
 
 - **Starten**: Nieuw bestand, Bestand openen, Map openen (als project),
-  Git-repository klonen en het Opdrachtpalet, elk met zijn sneltoets wanneer de
-  sneltoetsenset er een koppelt.
+  Git-repository klonen en het Opdrachtpalet, elk met zijn sneltoets wanneer het
+  sneltoetsenschema er een koppelt.
 - **Recente projecten**, nieuwste eerst. Er een kiezen opent het venster van dat
   project of geeft het de focus. Een project waarvan de map niet meer bestaat,
   wordt weggelaten.
@@ -149,8 +149,8 @@ tab). Open haar opnieuw met **Help → Welkomstpagina** (`view.welcome`). Van bo
   lijst te verwijderen.
 - **Externe sites**: je opgeslagen SFTP-sites; er een kiezen opent het
   verbindingsformulier, ingevuld.
-- **Aanpassen**: de huidige sneltoetsenset en het huidige thema; klik op een van
-  beide om het te wijzigen. Met de Emacs-sneltoetsenset legt het ook de notatie uit
+- **Aanpassen**: het huidige sneltoetsenschema en het huidige thema; klik op een van
+  beide om het te wijzigen. Met het Emacs-sneltoetsenschema legt het ook de notatie uit
   (`C-` is Ctrl, `M-` is Alt). Bij de eerste start, voordat er iets recents is,
   staat dit blok direct onder Starten.
 - **Help**: Documentatie, Wat is er nieuw (de release notes van de versie die je

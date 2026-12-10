@@ -108,7 +108,7 @@ leeg zodat die wordt gebruikt. Zie
 
 ## Taalservers gebruiken de verkeerde Node.js
 
-De Node.js die is gekozen op de kaart **Node.js** onder **Instellingen → Build-tools**
+De Node.js die is gekozen op de kaart **Node.js** onder **Instellingen → Buildtools**
 draait elke taalserver die met npm is geïnstalleerd, niet alleen die van TypeScript: de
 servers voor HTML, CSS, JSON, YAML en Bash, Pyright en de andere. Leeg gelaten
 draaien ze op de `node` in de `PATH`. De `.nvmrc` of `.node-version` van een project
@@ -125,11 +125,11 @@ wordt in zijn map gevonden, zelfs als die map niet in de
 `PATH`. Als npm is ingesteld om globale pakketten ergens anders neer te zetten, mislukt Installeren
 en zegt het waar ze terecht zijn gekomen: *npm heeft het geïnstalleerd, maar Editora vindt
 yaml-language-server niet; npm heeft het in …/bin gezet. Voeg die map toe aan PATH, of kies
-de Node.js daar in Instellingen → Build-tools → Node.js, en probeer het opnieuw*.
+de Node.js daar in Instellingen → Buildtools → Node.js, en probeer het opnieuw*.
 
 De rij **Vereisten voor het installatieprogramma** van Doctor telt die Node.js en de npm ernaast
 ook mee, dus een machine zonder `node` of `npm` in de `PATH` wordt niet gemeld als een machine waar
-ze ontbreken; ze worden vermeld als *npm, node (uit Instellingen → Build-tools →
+ze ontbreken; ze worden vermeld als *npm, node (uit Instellingen → Buildtools →
 Node.js)*.
 
 ## TypeScript-functies staan uit of tonen onterechte fouten
@@ -286,7 +286,7 @@ Wanneer de statusregel van het venster Debuggen *Niet gestart: de import is misl
 Java-taalserver het Maven- of Gradle-project niet importeren, dus is er niets
 gebouwd of gestart. De Debug-console toont de fouten van de import. Herstel het
 buildbestand en debug opnieuw. Wanneer de fouten een Java-versie noemen, kies dan
-een andere **Standaard-JDK** in **Instellingen → Build-tools**.
+een andere **Standaard-JDK** in **Instellingen → Buildtools**.
 
 *Niet gestart: de build is mislukt* betekent dat het project compileerfouten heeft; de
 Debug-console toont ze, met een link naar elke regel.
@@ -295,7 +295,7 @@ Wanneer opslaan tijdens een sessie zegt *Codewijzigingen niet toegepast: het pro
 Java N, maar de code is gebouwd voor Java M*, draait het programma op een andere JDK
 dan die waarvoor de taalserver bouwt. Kies de JDK van het programma als
 **Standaard-JDK**, of start de debugsessie opnieuw. Zie
-[Build-tools](/docs/build-tools) voor op welke JDK een programma draait.
+[Buildtools](/docs/build-tools) voor op welke JDK een programma draait.
 
 ## Een plug-in doet niets of houdt het starten van Editora tegen
 
@@ -319,15 +319,15 @@ van een programma dat je debugt; die staat in de Debug-console.
 Het **berichtenlog** (klik op het bericht in de statusbalk, of `view.messageLog`) bewaart een
 geschiedenis per sessie van de vluchtige berichten in de statusbalk. Het contextmenu van een bericht
 heeft **Kopiëren** (*Berichtenlog: Kopiëren*, `messageLog.copySelected`); Ctrl+C (⌘C),
-of de kopieercombinatie van je sneltoetsenset (`M-w` in Emacs), kopieert ook. Esc, of de
-annuleercombinatie van je sneltoetsenset (`C-g` in Emacs), sluit het. *Berichtenlog: Wissen* maakt het leeg.
+of de kopieercombinatie van je sneltoetsenschema (`M-w` in Emacs), kopieert ook. Esc, of de
+annuleercombinatie van je sneltoetsenschema (`C-g` in Emacs), sluit het. *Berichtenlog: Wissen* maakt het leeg.
 
 ## Een probleem melden
 
 **Help → Een probleem melden…** (`help.reportProblem`, ook een knop in het venster
 Applicatielog) stelt een bugrapport op uit het Applicatielog van deze sessie en de
 vorige. Het vermeldt ook de versie van Editora, de Java waarop het draait, je besturingssysteem en je plug-ins, en sluit dat blok af met één regel *Settings:* die zegt hoe
-Editora is ingesteld: het thema, de taal, de sneltoetsenset, de zoom van de interface, de
+Editora is ingesteld: het thema, de taal, het sneltoetsenschema, de zoom van de interface, de
 lettergrootte, welke balken zichtbaar zijn en welke functies aan staan (taalservers,
 debuggen, Git, plug-ins, AI enzovoort). Die regel bevat geen pad, adres of
 sleutel. Voordat je het ziet, vervangt Editora wat er privé uitziet:
@@ -413,7 +413,7 @@ functies los bij een bestand boven deze groottes, en meldt dat:
 | Een bestand met | Opent |
 | --- | --- |
 | 50.000 regels of meer | Met alles behalve de taalserver, tenzij de taal die langer houdt (zie [Taalservers](/docs/lsp)); **Instellingen → Editor → Prestaties** stelt dat aantal regels in |
-| 200.000 regels of meer, of 16 MB of meer | In de modus voor grote bestanden en de [Weergavemodus](/docs/editing#read-only-and-view-mode), zonder kleuring, invouwen, Structuur, spellingcontrole, de minimap, ongedaan maken en de taalserver; de statusregel toont wat uit staat, en het venster Structuur zegt waarom het leeg is |
+| 200.000 regels of meer, of 16 MB of meer | In de modus voor grote bestanden en de [Weergavemodus](/docs/editing#read-only-and-view-mode), zonder kleuring, vouwen, Structuur, spellingcontrole, de minimap, ongedaan maken en de taalserver; de statusregel toont wat uit staat, en het venster Structuur zegt waarom het leeg is |
 | Een regel van een miljoen tekens of meer, of geminificeerde code | In de [Weergavemodus](/docs/editing#read-only-and-view-mode), met de reden |
 | Ongeveer 50 MB of meer | Alleen-lezen, met een begrensde lading |
 | Meer dan het geheugen dat over is (meestal een tweede of derde zeer groot bestand) | Alleen-lezen, als een stuk van het eerste deel; sluit andere grote tabbladen en open het opnieuw om het te bewerken |
@@ -458,8 +458,8 @@ start je Editora vanuit een terminal met `-Dprism.verbose=true` in de Java-optie
 ## De configuratie terugzetten of afzonderen
 
 - **Standaardwaarden herstellen** in **Instellingen → Geavanceerd** zet elke voorkeur terug,
-  inclusief de keuze van de sneltoetsenset, die teruggaat naar Emacs. Tekstzoom blijft behouden, en
-  je eigen toetskoppelingen blijven bewaard bij de sneltoetsenset waarin je ze hebt gemaakt, zodat ze
+  inclusief de keuze van het sneltoetsenschema, die teruggaat naar Emacs. Tekstzoom blijft behouden, en
+  je eigen toetskoppelingen blijven bewaard bij het sneltoetsenschema waarin je ze hebt gemaakt, zodat ze
   weer gelden wanneer je ernaar terugschakelt.
   De vorige voorkeuren worden eerst opgeslagen als
   `settings.json.before-reset-<date>.bak` in de configuratiemap, en de statusbalk noemt het bestand; kopieer het terug over `settings.json` terwijl Editora gesloten is

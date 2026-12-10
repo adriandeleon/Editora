@@ -44,19 +44,19 @@ executado. Os outros seletores anunciam a linha selecionada da mesma forma.
 A paleta também alcança todas as configurações. A maioria das páginas de
 Configurações tem um comando que lista as configurações da página com seus
 valores e altera a que você escolher, como **Terminal: Alterar uma definição…**
-ou **Depuração: Alterar uma definição…**; veja
+ou **Depurar: Alterar uma definição…**; veja
 [A janela Configurações](/docs/configuration#the-settings-window).
 
 ![A paleta de comandos sobre um arquivo Java com fold digitado: Exibir: Recolher, Recolher tudo, Alternar recolhimento e Recolher nível 1 a 5, cada um com sua combinação, a descrição da linha destacada abaixo e uma linha de dicas nomeando as teclas](/screenshots/docs/command-palette.png "A paleta depois de digitar fold: todos os comandos correspondentes, a tecla de cada um e o que faz o destacado.")
 
-## Procurar em todo o lado
+## Pesquisar em todos os lugares
 
-**Procurar em todo o lado** (`search.everywhere`) é um único seletor sobre
+**Pesquisar em todos os lugares** (`search.everywhere`) é um único seletor sobre
 **comandos, arquivos do projeto e símbolos**, para que você possa digitar o
 *nome* da coisa em vez de primeiro decidir em qual dos cinco seletores do
 Editora, cada um com a sua combinação, ela está.
 
-![Procurar em todo o lado aberto sobre um arquivo Java com a consulta theme, listando os arquivos do projeto correspondentes e depois os símbolos correspondentes, cada um com seu caminho](/screenshots/features/search-everywhere.png "Procurar em todo o lado: arquivos e símbolos a partir de uma única consulta.")
+![Pesquisar em todos os lugares aberto sobre um arquivo Java com a consulta theme, listando os arquivos do projeto correspondentes e depois os símbolos correspondentes, cada um com seu caminho](/screenshots/features/search-everywhere.png "Pesquisar em todos os lugares: arquivos e símbolos a partir de uma única consulta.")
 
 Com um servidor de linguagem Java rodando, os símbolos incluem as classes do JDK
 e das suas dependências (`List`, `Assertions`), listadas depois das do próprio
@@ -75,7 +75,7 @@ qual é:
 São os símbolos do VS Code, escolhidos porque a memória muscular para eles já
 existe.
 
-**Ir para ficheiro…** (`nav.gotoFile`: Ctrl+P nos mapas de teclas do VS Code e
+**Ir para arquivo…** (`nav.gotoFile`: Ctrl+P nos mapas de teclas do VS Code e
 do Sublime, Ctrl+Shift+N no do IntelliJ, ⌘P e ⌘⇧O no macOS) o abre com `#` já
 digitado, então o nome que você digita em seguida encontra um arquivo do projeto
 onde quer que ele esteja. Em uma janela sem projeto, ele abre Localizar arquivo
@@ -84,7 +84,7 @@ e arquivos em pastas como `target/` e `build/`) é listada depois de todos os
 arquivos-fonte que correspondem.
 
 Enquanto o primeiro índice de um projeto ainda está sendo criado, o seletor diz
-**A indexar o projeto…** em vez de **Nada encontrado**, e um Enter pressionado
+**Indexando o projeto…** em vez de **Nada encontrado**, e um Enter pressionado
 nesse momento abre o primeiro arquivo assim que o índice fica pronto.
 
 Os resultados ficam **agrupados por fonte**, em vez de intercalados pela
@@ -107,7 +107,7 @@ símbolo sozinho é um *escopo*, e não uma consulta vazia: ele nomeia o que vai
 pesquisar e não percorre nada.
 
 Uma seleção de uma linha preenche a consulta, da mesma forma que a barra de
-busca e Localizar nos arquivos.
+busca e Localizar em arquivos.
 
 Os **resultados de arquivos** vêm da mesma lista de arquivos do projeto que a
 pesquisa do [Mapa do projeto](/docs/project-map#searching-the-map) e o
@@ -158,12 +158,12 @@ na parte de baixo as nomeia, junto com `C-n`/`C-p`.
 `M-S-x` foi escolhido porque fica ao lado de `M-x`.
 
 Ele também pode **assumir o atalho da paleta de comandos**: ligue *O atalho da
-paleta abre Procurar em todo o lado* em **Configurações → Interface →
+paleta abre Pesquisar em todos os lugares* em **Configurações → Interface →
 Seletores**, ou execute `view.togglePaletteSearchEverywhere`. Vem desligado por
 padrão, porque o seletor que uma combinação abre é memória muscular e uma nova
 versão não deveria mudar isso por você. Nada se perde ao trocar: uma consulta
 vazia lista todos os comandos exatamente como a paleta, e digitar também alcança
-os arquivos e símbolos do projeto. Procurar em todo o lado mantém a sua própria
+os arquivos e símbolos do projeto. Pesquisar em todos os lugares mantém a sua própria
 combinação de qualquer forma.
 
 ## Como a correspondência funciona
@@ -184,7 +184,7 @@ correspondeu, e põe em negrito os caracteres responsáveis pela correspondênci
   que precisam todos corresponder, em qualquer ordem, então `toggle git`
   encontra *Git: Alternar anotações de blame*.
 - **Os caminhos conhecem o nome do arquivo.** O filtro da árvore do projeto, os
-  arquivos de Procurar em todo o lado e a pesquisa do Mapa do projeto
+  arquivos de Pesquisar em todos os lugares e a pesquisa do Mapa do projeto
   correspondem ao nome de um arquivo, e uma consulta com uma `/` corresponde ao
   caminho relativo, então `core/v1/types.go` ou `cmd/kube-scheduler` pode nomear
   uma pasta tanto quanto um arquivo.
@@ -261,7 +261,7 @@ arquivos abertos, listados na ordem das abas com a aba atual pré-selecionada.
 `C-n` / `C-p` ou as setas percorrem a lista, soltar Ctrl ou pressionar Enter
 troca de aba, e `C-g` ou Esc cancela. A combinação é a do mapa de teclas do
 Emacs; os outros mapas de teclas deixam o comando sem tecla, então execute-o
-pela paleta ou atribua uma tecla em Configurações → Atalhos de teclado.
+pela paleta ou atribua uma tecla em Configurações → Mapas de teclas.
 
 **Buffer: Próximo** (`buffer.next`) e **Buffer: Anterior** (`buffer.previous`)
 vão para a aba depois ou antes da selecionada, voltando ao início nas pontas.
@@ -277,7 +277,7 @@ fecha a barra. As opções de maiúsculas, regex e palavra inteira ficam na barr
 junto com **`AB`** (preservar maiúsculas) e **`Sel`** (localizar na seleção); um
 botão de limpar (`✕`) esvazia um campo com um clique.
 
-**Preservar maiúsculas** ajusta as maiúsculas de cada substituição conforme o
+**Preservar maiúsculas e minúsculas** ajusta as maiúsculas de cada substituição conforme o
 texto que ela substitui, então substituir `foo` por `bar` reescreve `FOO` como
 `BAR` e `Foo` como `Bar`, em vez de deixar tudo em minúsculas. `snake_case` e
 `kebab-case` são ajustados por segmento. **Localizar na seleção** é ativado
@@ -326,8 +326,8 @@ execute o comando próprio do console pela paleta:
 | Resultados dos testes | `test.findInOutput` |
 | Registro da aplicação | `debugLog.find` |
 
-Nenhum deles tem tecla padrão; atribua uma em Configurações → Atalhos de
-teclado. Cada um mostra o seu painel e abre a barra. A barra pesquisa enquanto
+Nenhum deles tem tecla padrão; atribua uma em Configurações → Mapas de
+teclas. Cada um mostra o seu painel e abre a barra. A barra pesquisa enquanto
 você digita, a partir de onde o cursor estava quando ela abriu, destaca todas as
 ocorrências e mostra uma contagem. Enter vai para a ocorrência seguinte e
 Shift+Enter para a anterior, voltando ao início, e pressionar Localizar de novo,
@@ -342,12 +342,12 @@ Localizar com a barra dele aberta vai para a ocorrência seguinte; veja
 **Procurar ▸ Listar linhas correspondentes…** na barra de menus. Ele lista, em
 um seletor de teclado, todas as linhas do buffer atual que correspondem a uma
 expressão regular, e escolher uma salta até ela. É o equivalente, limitado ao
-buffer, de Localizar nos arquivos, e o filtro do próprio seletor restringe a
+buffer, de Localizar em arquivos, e o filtro do próprio seletor restringe a
 lista ainda mais enquanto você digita.
 
-## Localizar nos arquivos
+## Localizar em arquivos
 
-`C-S-f` abre a janela de ferramentas **Localizar nos arquivos** e põe o cursor
+`C-S-f` abre a janela de ferramentas **Localizar em arquivos** e põe o cursor
 no campo de consulta; quando a janela já está aberta, ele move o cursor para
 lá, e pressioná-lo de novo de dentro da janela a fecha. Ela pesquisa o projeto
 ativo (ignorando pastas que começam com ponto, arquivos binários e arquivos com
@@ -358,25 +358,25 @@ também valem aqui. O menu de clique direito de uma ocorrência (ou a tecla Menu
 ou Shift+F10) tem **Abrir** e **Copiar**, e a tecla Copiar do seu mapa de teclas
 copia a linha da ocorrência selecionada, ou o caminho do cabeçalho de um
 arquivo. Como comandos, eles são
-**Localizar nos arquivos: abrir ocorrência** (`searchResults.openSelected`) e
-**Localizar nos arquivos: copiar linha** (`searchResults.copySelected`).
+**Localizar em arquivos: abrir ocorrência** (`searchResults.openSelected`) e
+**Localizar em arquivos: copiar linha** (`searchResults.copySelected`).
 
-![A janela de ferramentas Localizar nos arquivos ao lado de um arquivo Java: a consulta discountFor, as opções de maiúsculas, regex e palavra inteira, os campos de substituir, incluir e excluir, e depois 4 ocorrências em 4 arquivos agrupadas sob Pricing.java, Shelf.java, ShelfTest.java e README.md](/screenshots/docs/find-in-files.png "Localizar nos arquivos: ocorrências agrupadas por arquivo, com um selo do ripgrep quando foi ele que fez a pesquisa.")
+![A janela de ferramentas Localizar em arquivos ao lado de um arquivo Java: a consulta discountFor, as opções de maiúsculas, regex e palavra inteira, os campos de substituir, incluir e excluir, e depois 4 ocorrências em 4 arquivos agrupadas sob Pricing.java, Shelf.java, ShelfTest.java e README.md](/screenshots/docs/find-in-files.png "Localizar em arquivos: ocorrências agrupadas por arquivo, com um selo do ripgrep quando foi ele que fez a pesquisa.")
 
-Enquanto **Excluir da pesquisa os ficheiros e pastas do .gitignore** estiver
-ligado (Configurações → Pesquisa, ligado por padrão), Localizar nos arquivos
+Enquanto **Excluir da pesquisa os arquivos e pastas do .gitignore** estiver
+ligado (Configurações → Pesquisa, ligado por padrão), Localizar em arquivos
 ignora o que o `.gitignore` do projeto exclui. Ele também ignora todas as pastas
 `node_modules`, mesmo em um projeto ainda sem `.gitignore`, porque uma
 `node_modules` muitas vezes tem dezenas de milhares de arquivos. O índice de
-símbolos, Ir para ficheiro, Procurar em todo o lado, a janela TODO e o filtro da
+símbolos, Ir para arquivo, Pesquisar em todos os lugares, a janela TODO e o filtro da
 árvore do projeto a ignoram da mesma forma. Para pesquisar dentro dela,
 adicione `!node_modules/` ao `.gitignore`, ou nomeie-a em um glob de inclusão
 como `node_modules/react/**`. Com a configuração desligada, o índice de símbolos
-e Ir para ficheiro pegam primeiro os arquivos do próprio projeto e a
+e Ir para arquivo pegam primeiro os arquivos do próprio projeto e a
 `node_modules` depois deles, para que o limite de arquivos não se esgote antes
 de chegar ao seu próprio código.
 
-Localizar nos arquivos para em 5.000 ocorrências, e avisa quando para ali. A
+Localizar em arquivos para em 5.000 ocorrências, e avisa quando para ali. A
 pesquisa embutida e o ripgrep ignoram arquivos com mais de 2 MB, como um
 `dist/bundle.min.js` compilado, sem contá-los, então os resultados dizem
 *(truncado)* só quando a pesquisa parou antes do fim: no limite de ocorrências
@@ -391,7 +391,7 @@ Há também um **pop-up de Localizar em arquivos** leve (`search.inFilesPopup`),
 se você preferir uma pesquisa rápida, centrada no teclado, sem abrir a janela de
 ferramentas.
 
-Quando o ripgrep está instalado, Localizar nos arquivos o usa para pesquisar
+Quando o ripgrep está instalado, Localizar em arquivos o usa para pesquisar
 mais rápido (**Usar ripgrep quando disponível** em Configurações → Pesquisa,
 ligado por padrão). Em uma
 [pasta remota](/docs/remote), o próprio ripgrep do host faz a pesquisa em um
@@ -428,8 +428,8 @@ Além de clicar nela:
 cursor *e* tudo o que está aninhado dentro dela, e desdobrar recursivamente
 revela a subárvore inteira. Os três comandos **Ir para a dobra …** movem o
 cursor para o cabeçalho de uma dobra, revelando-o antes se estiver oculto.
-Nenhum deles tem tecla padrão; atribua-as em Configurações → Atalhos de
-teclado.
+Nenhum deles tem tecla padrão; atribua-as em Configurações → Mapas de
+teclas.
 
 ### Suas próprias dobras
 
@@ -516,5 +516,5 @@ no menu **Janela**:
 ## Fechar janelas de ferramentas
 
 `M-g` fecha uma janela de ferramentas com foco (qualquer uma) e devolve o foco
-ao editor. *Ver: fechar janela de ferramentas atual*
+ao editor. *Exibir: fechar janela de ferramentas atual*
 (`view.closeFocusedToolWindow`, `C-x 0`) faz o mesmo como um comando comum.

@@ -121,7 +121,7 @@ za tobą na inne komputery, a GitHub usuwa oznaczenie pliku, który
 zmieni się po obejrzeniu.
 
 Gdy pull request ma nowe commity od twojego ostatniego przesłanego przeglądu,
-**Zmiany od Twojego ostatniego przeglądu** otwiera jedną kartę przeglądu tylko z tym, co się zmieniło
+**Zmiany od twojego ostatniego przeglądu** otwiera jedną kartę przeglądu tylko z tym, co się zmieniło
 między przejrzanym commitem a head. Jeśli gałąź przeszła od tego czasu rebase lub
 merge, GitHub porównuje oba commity takie, jakie są, więc mogą pojawić się też zmiany z
 gałęzi bazowej; pasek stanu o tym mówi. Jeśli wymuszony push usunął
@@ -265,7 +265,7 @@ gdy `gh` pracuje.
 ![Okno narzędzi GitHub na segmencie Uruchomienia: przyciski Pull requesty, Zgłoszenia i Uruchomienia, wiersz informacji z adresem URL repozytorium, gałęzią master i kontem adriandeleon, pole filtra oraz ostatnie uruchomienia przepływów, każde ze znakiem stanu, nazwą przepływu i tematem commitu](/screenshots/docs/github-tool-window.png "Okno narzędzi GitHub: pull requesty, zgłoszenia i uruchomienia przepływów, prosto z gh.")
 
 Okno jest **powiązane z repozytorium, a nie z plikiem**, więc nie zmienia się, gdy przełączasz
-karty, także na kartę Powitanie.
+karty, także na kartę Ekran powitalny.
 
 ### Wiersz informacji
 
@@ -503,5 +503,5 @@ requesta, nie są obsługiwane. Diffy pull requestów są pobierane w całości,
 bez zmian w tekście, taki jak zmiana nazwy, zmiana trybu lub plik binarny, nie ma
 diffu do pokazania.
 
-Integracja jest też wyłączona w [trybie uproszczonego interfejsu](/docs/workspace), razem z
+Integracja jest też wyłączona w [trybie prostego interfejsu](/docs/workspace), razem z
 innymi cięższymi funkcjami.

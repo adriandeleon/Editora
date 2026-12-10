@@ -20,7 +20,7 @@ implementação ou um teste ao lado do que ele testa.
 | Focar o grupo seguinte | `view.focusNextGroup` | (paleta) |
 | Juntar todos os grupos de novo em um só | `view.unsplitEditorGroups` | (paleta) |
 
-Os cinco podem receber atalhos em Configurações → Atalhos de teclado, como
+Os cinco podem receber atalhos em Configurações → Mapas de teclas, como
 qualquer outro comando.
 
 - As divisões se **aninham**, então um par lado a lado pode conter um par
@@ -184,10 +184,10 @@ comandos, Página de boas-vindas) com os seus atalhos.
   (`view.toggleSimpleMode`), ou pela opção `--simple` (só para a sessão). Desligá-lo
   restaura tudo.
 
-  Ele **mantém uma barra de menus**, reduzida a Ficheiro, Editar, Procurar, Ver
+  Ele **mantém uma barra de menus**, reduzida a Arquivo, Editar, Procurar, Exibir
   e Ajuda: os menus dos recursos que o modo desliga (inteligência de código,
   execução e depuração, controle de versão, janelas de ferramentas) são
-  removidos. O menu Ver reduzido mantém a opção do modo de interface simples,
+  removidos. O menu Exibir reduzido mantém a opção do modo de interface simples,
   para que você possa sair do modo da mesma forma que entrou.
 
   Os menus de contexto são reduzidos da mesma forma:

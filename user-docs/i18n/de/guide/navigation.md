@@ -41,7 +41,7 @@ Auswahlfenster kündigen ihre ausgewählte Zeile auf dieselbe Weise an.
 
 Die Palette erreicht auch jede Einstellung. Die meisten Einstellungsseiten haben einen Befehl, der
 die Einstellungen der Seite mit ihren Werten auflistet und die gewählte ändert, etwa
-**Terminal: Einstellung ändern…** oder **Debug: Einstellung ändern…**; siehe
+**Terminal: Einstellung ändern…** oder **Debuggen: Einstellung ändern…**; siehe
 [Das Einstellungsfenster](/docs/configuration#the-settings-window).
 
 ![Die Befehlspalette über einer Java-Datei, mit eingetipptem fold: View: Fold, Fold All, Toggle Fold und Fold Level 1 bis 5, jeweils mit Tastenkürzel, darunter die Beschreibung der hervorgehobenen Zeile und eine Hinweiszeile mit den Tasten](/screenshots/docs/command-palette.png "Die Palette nach Eingabe von fold: jeder passende Befehl, seine Taste und was der hervorgehobene tut.")
@@ -241,7 +241,7 @@ Dateien, in Tab-Reihenfolge aufgelistet und mit vorausgewähltem aktuellen Tab. 
 die Pfeiltasten bewegen sich durch die Liste, Loslassen von Ctrl oder Drücken von Enter wechselt,
 und `C-g` oder Esc bricht ab. Das Tastenkürzel ist das der Emacs-Tastenbelegung; die anderen Tastenbelegungen
 lassen den Befehl unbelegt, führen Sie ihn also aus der Palette aus oder belegen Sie ihn unter
-Einstellungen → Tastenkürzel.
+Einstellungen → Tastenbelegungen.
 
 **Puffer: Nächster** (`buffer.next`) und **Puffer: Vorheriger** (`buffer.previous`)
 wechseln zum Tab nach oder vor dem ausgewählten und springen an den Enden auf die andere Seite.
@@ -280,8 +280,8 @@ Ersetzungsschleife mit Bestätigung, und das eigene Ersetzen der Suchleiste ist 
 Leiste und in der Palette.
 
 Die Schalter der Suchleiste sind auch Befehle, sodass eine eigene Taste sie umschalten kann:
-**Suchen: groß-/Kleinschreibung beachten ein/aus**, **Suchen: regulärer Ausdruck ein/aus**, **Suchen: ganzes
-Wort ein/aus**, **Suchen: groß-/Kleinschreibung erhalten ein/aus** und **Suchen: in der Auswahl ein/aus**.
+**Suchen: Groß-/Kleinschreibung beachten ein/aus**, **Suchen: Regulärer Ausdruck ein/aus**, **Suchen: Ganzes
+Wort ein/aus**, **Suchen: Groß-/Kleinschreibung erhalten ein/aus** und **Suchen: In der Auswahl ein/aus**.
 **Bearbeiten: Suchfeld leeren** (`edit.clearSearchField`) leert das Such- oder
 Filterfeld, in dem sich die Tastatur befindet, wie sein `✕` es tut.
 
@@ -301,7 +301,7 @@ oder führen Sie den eigenen Befehl der Konsole aus der Palette aus:
 | Testergebnisse | `test.findInOutput` |
 | Anwendungsprotokoll | `debugLog.find` |
 
-Keiner davon hat eine Standardtaste; vergeben Sie eine unter Einstellungen → Tastenkürzel. Jeder
+Keiner davon hat eine Standardtaste; vergeben Sie eine unter Einstellungen → Tastenbelegungen. Jeder
 zeigt sein Panel und öffnet die Leiste. Die Leiste sucht während der Eingabe, ab
 der Stelle, an der der Cursor beim Öffnen stand, hebt jeden Treffer hervor und zeigt eine Zählung.
 Enter geht zum nächsten Treffer und Shift+Enter zum vorherigen, mit Umlauf
@@ -368,7 +368,7 @@ Rechner ripgrep hat, spielt dort keine Rolle.
 
 ## Falten
 
-Die Randspalte trägt neben jedem faltbaren Bereich ein Falt-Symbol. Neben dem Klick
+Die Randspalte trägt neben jedem einklappbaren Bereich ein Falt-Symbol. Neben dem Klick
 darauf:
 
 | Aktion | Befehl | Emacs-Taste | Andere Tastenbelegungen |
@@ -381,9 +381,9 @@ darauf:
 | Nach Verschachtelungsebene einklappen (1 bis 7) | `view.foldLevel1` … `7` | (Palette) | — |
 | Rekursiv ein- / ausklappen | `view.foldRecursively` / `view.unfoldRecursively` | (Palette) | — |
 | Zur übergeordneten / nächsten / vorherigen Faltung | `view.gotoParentFold` … | (Palette) | — |
-| Die Auswahl falten | `view.createFoldFromSelection` | (Palette) | — |
+| Faltung aus Auswahl erstellen | `view.createFoldFromSelection` | (Palette) | — |
 | Eigene manuelle Faltungen entfernen | `view.removeManualFolds` | (Palette) | — |
-| Alle Blockkommentare falten | `view.foldAllBlockComments` | (Palette) | — |
+| Alle Blockkommentare einklappen | `view.foldAllBlockComments` | (Palette) | — |
 | Alle `#region`-Markierungen ein- / ausklappen | `view.foldAllMarkerRegions` | (Palette) | — |
 | Alles außer dem Cursor ein- / ausklappen | `view.foldAllExcept` / `view.unfoldAllExcept` | (Palette) | — |
 
@@ -394,21 +394,21 @@ darauf:
 alles darin Verschachtelte ein, und rekursives Ausklappen zeigt den ganzen Teilbaum.
 Die drei Befehle **Zu … Faltung** bewegen den Cursor zum Kopf einer Faltung und machen ihn
 vorher sichtbar, falls er verborgen ist. Keiner davon hat eine Standardtaste; belegen Sie sie unter
-Einstellungen → Tastenkürzel.
+Einstellungen → Tastenbelegungen.
 
 ### Eigene Faltungen
 
-**Die Auswahl falten** legt einen Faltbereich aus den Zeilen an, die Sie gewählt haben, ohne
+**Faltung aus Auswahl erstellen** legt einen Faltbereich aus den Zeilen an, die Sie gewählt haben, ohne
 syntaktische Grundlage. Anders als ein erkannter Bereich, der beim Tippen aus dem Text neu berechnet
 wird, wird ein manueller Bereich durch Ihre Änderungen hindurch verfolgt, und er **bleibt über
 Neustarts erhalten**, zusammen mit dem Rest Ihrer Sitzung. **Manuelle Faltbereiche entfernen** löscht
 sie für die Datei, nach einer Rückfrage; der Text selbst ändert sich nicht.
 
-**Alle Blockkommentare falten** und **Alle `#region`-Markierungen falten** falten genau
-diese. Erkannt werden die Markierungsfamilien `//#region`, `//region`, `#region`,
+**Alle Blockkommentare einklappen** und **Alle `#region`-Markierungen einklappen** klappen genau
+diese ein. Erkannt werden die Markierungsfamilien `//#region`, `//region`, `#region`,
 `# region`, `#pragma region`, `<!-- #region -->` und `--region`; Markdown und
 Markwhen sind ausgenommen, da `# region` dort eine gültige Überschrift ist.
-**Alles außer Cursor falten** klappt alles ein außer dem Block, in dem Sie sich befinden. Alles
+**Alles außer Cursor einklappen** klappt alles ein außer dem Block, in dem Sie sich befinden. Alles
 einklappen, Alles ausklappen und die anderen lassen den Cursor, wo er war, oder setzen ihn auf die
 Faltung, die ihn jetzt verbirgt.
 

@@ -22,8 +22,8 @@ aides de fermeture et d’indentation automatiques que la saisie en direct.
 
 Les autres jeux de raccourcis associent par défaut un ensemble plus réduit : **Ctrl+Shift+R** démarre ou
 arrête un enregistrement dans les raccourcis CUA, et **Ctrl+Shift+Q** rejoue la dernière macro
-dans les raccourcis Sublime Text. **Démarrer l'enregistrement**, **Arrêter l'enregistrement** et
-**Rejouer la dernière** se trouvent directement dans le menu **Outils** ; **Annuler l'enregistrement**, **Rejouer
+dans les raccourcis Sublime Text. **Démarrer l’enregistrement**, **Arrêter l’enregistrement** et
+**Rejouer la dernière** se trouvent directement dans le menu **Outils** ; **Annuler l’enregistrement**, **Rejouer
 la dernière N fois** et les commandes des macros enregistrées sont dans son sous-menu **Macros**. Chaque
 commande de macro figure dans la palette de commandes et peut recevoir une touche dans
 [Paramètres → Raccourcis clavier](/docs/keymaps).
@@ -88,7 +88,7 @@ ses étapes, la supprimer ou lui attribuer un raccourci. Les étapes se modifien
 de touche en appuyant sur la touche. N’importe quelle touche peut être une étape de touche, Tab, Enter et Esc
 compris : dans ce champ, Esc est enregistré et ne ferme pas les Paramètres. Une étape peut
 être marquée comme tapée dans une invite plutôt que dans le document. **Monter**
-et **Descendre** réordonnent l’étape sélectionnée, et **Supprimer l'étape** la supprime.
+et **Descendre** réordonnent l’étape sélectionnée, et **Supprimer l’étape** la supprime.
 
 Vos modifications s’appliquent quand vous cliquez sur **Enregistrer**, passez à une autre macro ou fermez
 les Paramètres ; **Rétablir** les abandonne. Deux macros ne peuvent pas partager un nom : la page le

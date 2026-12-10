@@ -6,8 +6,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.junit.jupiter.api.Tag;
@@ -40,11 +44,14 @@ class NoticeCoverageTest {
      * profile adds the static JavaFX libraries), anything but {@code test} or {@code provided} scope — as
      * {@code groupId:artifactId}. A {@code provided} dependency is on the compile path only: {@code -Pdist}
      * copies {@code runtime} scope and the fat jar's shade leaves it out (JSpecify's annotations, for NullAway).
+     * A {@code ${property}} in the coordinates is read from the project's own {@code <properties>}: the default
+     * build's value, which is what ships (the JavaFX group is {@code ${javafx.groupId}}, {@code org.openjfx}).
      */
     private static List<String> shippedDependencies() throws Exception {
         Document pom = DocumentBuilderFactory.newInstance()
                 .newDocumentBuilder()
                 .parse(REPO.resolve("pom.xml").toFile());
+        Map<String, String> properties = projectProperties(pom);
         List<String> out = new ArrayList<>();
         NodeList all = pom.getElementsByTagName("dependency");
         for (int i = 0; i < all.getLength(); i++) {
@@ -59,9 +66,44 @@ class NoticeCoverageTest {
 
                 continue;
             }
-            out.add(child(dependency, "groupId") + ":" + child(dependency, "artifactId"));
+            out.add(resolve(child(dependency, "groupId"), properties) + ":"
+                    + resolve(child(dependency, "artifactId"), properties));
         }
         return out;
+    }
+
+    /** The {@code <project><properties>} of {@code pom}, by name (profiles' overrides left out). */
+    private static Map<String, String> projectProperties(Document pom) {
+        Map<String, String> out = new HashMap<>();
+        Node properties = null;
+        NodeList top = pom.getDocumentElement().getChildNodes();
+        for (int i = 0; i < top.getLength(); i++) {
+            if ("properties".equals(top.item(i).getNodeName())) {
+                properties = top.item(i);
+            }
+        }
+        assertNotNull(properties, "pom.xml has a <properties> block");
+        NodeList entries = properties.getChildNodes();
+        for (int i = 0; i < entries.getLength(); i++) {
+            if (entries.item(i) instanceof Element entry) {
+                out.put(entry.getNodeName(), entry.getTextContent().trim());
+            }
+        }
+        return out;
+    }
+
+    private static final Pattern PROPERTY = Pattern.compile("\\$\\{([^}]+)}");
+
+    /** {@code value} with every {@code ${name}} replaced from {@code properties}; an unknown name fails the test. */
+    private static String resolve(String value, Map<String, String> properties) {
+        Matcher m = PROPERTY.matcher(value);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            String replacement = properties.get(m.group(1));
+            assertNotNull(replacement, "pom.xml uses ${" + m.group(1) + "} but does not define it in <properties>");
+            m.appendReplacement(out, Matcher.quoteReplacement(replacement));
+        }
+        return m.appendTail(out).toString();
     }
 
     private static String child(Element parent, String name) {

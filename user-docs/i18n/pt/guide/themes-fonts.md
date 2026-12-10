@@ -68,7 +68,7 @@ de serem valores fixos que só combinam com um fundo:
 | Pervinca | Um atalho de teclado, e somente um atalho de teclado |
 
 As etiquetas de teclas (na paleta de comandos, na página de boas-vindas, nos
-menus, e na página Atalhos de teclado e nos campos de atalho da janela de
+menus, e na página Mapas de teclas e nos campos de atalho da janela de
 Configurações) tiram suas cores do tema do aplicativo, seja qual for o tema do
 editor, então continuam legíveis em todos os temas incluídos.
 
@@ -119,7 +119,7 @@ Amplie o texto do editor independentemente do tamanho de fonte configurado:
 
 Os comandos são **Exibir: Ampliar texto**, **Exibir: Reduzir texto** e
 **Exibir: Redefinir zoom do texto** (`view.textZoomIn`, `view.textZoomOut`,
-`view.textZoomReset`), em **Ver → Zoom** na barra de menus. Ctrl+roda do mouse
+`view.textZoomReset`), em **Exibir → Zoom** na barra de menus. Ctrl+roda do mouse
 também aplica zoom, e a barra de status tem os botões `−` / `+`. Quando o buffer
 ativo é uma visualização de Markdown, os mesmos gestos aplicam zoom na
 visualização em vez do texto do editor, e com uma imagem ou um PDF na aba ativa
@@ -142,7 +142,7 @@ abas, as janelas de ferramentas, as caixas de diálogo e a barra de status, de
 | Reduzir | `view.uiZoomOut` (**Exibir: Reduzir interface**) |
 | Redefinir para 100% | `view.uiZoomReset` (**Exibir: Redefinir zoom da interface**) |
 
-Eles ficam em **Ver → Zoom**, ao lado dos comandos do zoom do texto, e não têm
+Eles ficam em **Exibir → Zoom**, ao lado dos comandos do zoom do texto, e não têm
 tecla padrão. **Zoom da interface** na página Aparência das Configurações define
 o mesmo valor. Uma alteração vale para todas as janelas abertas de uma vez e é
 mantida entre as execuções.

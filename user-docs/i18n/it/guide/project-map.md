@@ -66,7 +66,7 @@ simboli hanno ciascuno un comando *Mappa del progetto:* (`projectMap.toggleFollo
 `projectMap.showSymbolGraph`, `projectMap.cardPin`, …).
 
 - Eseguili dalla palette dei comandi, o assegna loro dei tasti in Impostazioni →
-  Scorciatoie; una riga di menu mostra il suo tasto.
+  Mappature tasti; una riga di menu mostra il suo tasto.
 - Ciascuno agisce su ciò su cui si trova la tastiera della mappa: la riga selezionata, la scheda, il
   punto in una scheda.
 - Le viste di lavoro, i percorsi, i punti della barra di navigazione e le schede aperte si scelgono
@@ -78,7 +78,7 @@ simboli hanno ciascuno un comando *Mappa del progetto:* (`projectMap.toggleFollo
 
 Fai clic su **Mappa** accanto al campo di ricerca della finestra strumenti Progetto, premi
 `Alt+Shift+1` (`⇧⌘1` su macOS, `C-c o m` in Emacs), o esegui *Progetto:
-apri / chiudi la finestra della mappa del progetto* (`project.toggleMapView`) per aprirla; se è
+Apri / chiudi la finestra della mappa del progetto* (`project.toggleMapView`) per aprirla; se è
 già aperta viene in primo piano. Il tasto e il comando funzionano anche con la
 finestra strumenti Progetto chiusa, e chiudono la finestra della mappa quando è quella la finestra
 in uso.

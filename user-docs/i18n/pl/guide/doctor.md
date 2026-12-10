@@ -86,7 +86,7 @@ zainstalowanego pakietu. Serwer języka, który kończy działanie zaraz po
 uruchomieniu, pokazuje to, co wypisał, zamiast *OK*; w przypadku lemminx w
 systemie Linux starszym niż glibc 2.34 zobacz
 [Instalowanie lemminx](/docs/xml#installing-lemminx). Serwer, który ciągle
-zawodzi, uruchamiając polecenie ustawione przez Ciebie w Ustawieniach, nie
+zawodzi, uruchamiając polecenie ustawione przez ciebie w Ustawieniach, nie
 dostaje przycisku **Zainstaluj…**, ponieważ instalacja nie zmieniłaby tego
 polecenia: jego wskazówka mówi, aby poprawić polecenie lub je wyczyścić, by użyć
 domyślnego, a potem kliknąć **Uruchom ponownie serwer**.
@@ -98,7 +98,7 @@ po `document.` nic się nie uzupełnia i nie ma pomocy do parametrów.
 **Aktualizuj** instaluje własną kopię Editory, która je ma, a puste polecenie
 HTML jej używa. Polecenie będące tylko domyślnym tekstem
 (`vscode-html-language-server --stdio`) liczy się jako puste, więc także dla
-niego oferowana jest aktualizacja. Gdy polecenie HTML jest Twoje własne,
+niego oferowana jest aktualizacja. Gdy polecenie HTML jest twoje własne,
 wskazówka mówi, aby wyczyścić jego polecenie w Ustawieniach, a potem kliknąć
 Aktualizuj. Własna kopia Editory jest pokazywana w wierszu przez swój program,
 jako *vscode-html-language-server --stdio (kopia Editory)*, a nie przez długą
@@ -120,8 +120,8 @@ i gdzie się znajduje. Ostrzega, gdy ten TypeScript jest w wersji 6 lub nowszej:
 TypeScript 6 pomija `@types/node` i inne zainstalowane pakiety `@types`, chyba
 że wymienia je tsconfig, a TypeScript 7 nie ma `tsserver`, więc serwer nie może
 na nim działać. **Aktualizuj…** instaluje własny TypeScript 5.9 Editory, którego
-serwer potem używa. Gdy polecenie serwera jest Twoje własne, wskazówka mówi, aby
-zamiast tego użyć **Zainstaluj…** na karcie TypeScript w Ustawienia → LSP; Twoje
+serwer potem używa. Gdy polecenie serwera jest twoje własne, wskazówka mówi, aby
+zamiast tego użyć **Zainstaluj…** na karcie TypeScript w Ustawienia → LSP; twoje
 polecenie używa wtedy TypeScriptu Editory. Zobacz
 [Funkcje TypeScript są wyłączone lub pokazują fałszywe błędy](/docs/troubleshooting#typescript-features-are-off-or-show-false-errors).
 
@@ -138,7 +138,7 @@ narzędzie z własnego `node_modules` projektu, a jego wersję z pliku
 - **Nie zainstalowano** (nie jest liczone): projekt nie ma konfiguracji ESLint
   albo nie używa Prettier ani Biome.
 - **Ostrzeżenie**: projekt ma konfigurację (albo Prettier w zależnościach, albo
-  narzędzie wybrane jako **Formatter**), ale narzędzie nie jest zainstalowane;
+  narzędzie wybrane jako **Formater**), ale narzędzie nie jest zainstalowane;
   uruchom `npm install` w projekcie. Albo narzędzie jest zainstalowane, ale folder
   nie jest zaufany, a narzędzia działają tylko w zaufanych folderach.
 - **Wyłączone**: w Ustawieniach wyłączono **Sprawdzaj za pomocą ESLint** (tylko
@@ -174,10 +174,10 @@ Treść ostrzeżenia zależy od tego, czyja to kopia:
   nie da się tego ustalić (na przykład dla serwera Kotlin z wcześniejszej
   Editory), wiersz mówi, że kopia może być starsza, i oferuje Aktualizuj, co
   instaluje testowane wydanie.
-- **Twoja własna kopia jest starsza.** Serwer języka zainstalowany przez Ciebie
-  albo ShellCheck lub shfmt znaleziony w Twoim `PATH`: Aktualizuj instaluje
-  własną kopię Editory i używa jej zamiast Twojej, a Twoja kopia zostaje tam,
-  gdzie jest. Doctor ostrzega o Twojej własnej kopii tylko wtedy, gdy potrafi
+- **Twoja własna kopia jest starsza.** Serwer języka zainstalowany przez ciebie
+  albo ShellCheck lub shfmt znaleziony w twoim `PATH`: Aktualizuj instaluje
+  własną kopię Editory i używa jej zamiast twojej, a twoja kopia zostaje tam,
+  gdzie jest. Doctor ostrzega o twojej własnej kopii tylko wtedy, gdy potrafi
   ustalić jej wersję; w przeciwnym razie wiersz pozostaje OK.
 - **Ścieżka do ShellCheck lub shfmt ustawiona w Ustawieniach.** Dostajesz
   ostrzeżenie, ale bez Aktualizuj, ponieważ Ustawienia celowo wskazują tę kopię.
@@ -189,7 +189,7 @@ wiersz ostrzega, gdy jest starszy niż 5.7, najstarsze wydanie, które dobrze
 działa z Editorą, a Aktualizuj instaluje testowane 5.8.1.
 
 vscode-langservers-extracted jest instalowany przez npm do `plugins/lsp/web` w
-folderze konfiguracji Editory, w wersji 4.10.0. W przypadku Twojej własnej kopii
+folderze konfiguracji Editory, w wersji 4.10.0. W przypadku twojej własnej kopii
 Doctor odczytuje wersję z jej `package.json`.
 
 ## Sprawdzanie nowszych wersji
@@ -207,7 +207,7 @@ wersji 5.3.0 z TypeScript 5.9.3 (zobacz
 
 Nic nie jest sprawdzane, dopóki nie klikniesz przycisku: otwarcie Doctor ani
 kliknięcie **Odśwież** nigdy nie pyta o nowsze wersje. Pasek stanu mówi potem, co
-wykazało sprawdzenie: nowsze wydania niektórych Twoich serwerów języka i
+wykazało sprawdzenie: nowsze wydania niektórych twoich serwerów języka i
 narzędzi, to, że wszystkie są w najnowszych wydaniach, albo to, że niektórych
 nie udało się sprawdzić (na przykład, gdy jesteś offline).
 

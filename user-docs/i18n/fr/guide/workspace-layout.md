@@ -102,7 +102,7 @@ barre d’état au lieu de s’ouvrir. Une fenêtre affichée se masque par son 
 commande Fenêtre d’outils (Journal Git et celles des outils de build comprises) masque sa fenêtre quand
 elle est exécutée de nouveau. L’infobulle d’un bouton suit le titre de sa fenêtre.
 
-**Paramètres → Panneaux** liste les fenêtres sous **Gauche**, **Droite** et
+**Paramètres → Fenêtres d’outils** liste les fenêtres sous **Gauche**, **Droite** et
 **Bas**, dans l’ordre où leurs boutons se trouvent sur chaque barre. Chaque ligne a un
 interrupteur qui affiche ou masque le bouton de barre latérale de la fenêtre, le côté où elle s’ancre,
 et ▲ ▼ pour la déplacer d’une place parmi les boutons affichés de ce côté ; la liste
@@ -115,12 +115,12 @@ change pas. Son bouton **Restaurer la disposition par défaut** remet chaque fen
 côté, affichée ou masquée comme après une nouvelle installation, dans l’ordre par défaut ; il demande
 d’abord, sauf si la disposition est déjà celle par défaut.
 
-![Les Paramètres sur la page Panneaux : une ligne Disposition avec Restaurer la disposition par défaut, puis les fenêtres listées sous Gauche et Droite, chaque ligne avec un interrupteur, un menu de côté et des flèches vers le haut et vers le bas](/screenshots/docs/settings-tool-windows.png "Paramètres → Panneaux : affichez ou masquez le bouton de chaque fenêtre, choisissez son côté et ordonnez les barres latérales.")
+![Les Paramètres sur la page Fenêtres d’outils : une ligne Disposition avec Restaurer la disposition par défaut, puis les fenêtres listées sous Gauche et Droite, chaque ligne avec un interrupteur, un menu de côté et des flèches vers le haut et vers le bas](/screenshots/docs/settings-tool-windows.png "Paramètres → Fenêtres d’outils : affichez ou masquez le bouton de chaque fenêtre, choisissez son côté et ordonnez les barres latérales.")
 
 ## La page d’accueil
 
 Sans session à restaurer, Editora ouvre une **page d’accueil** (un véritable onglet).
-Rouvrez-la depuis **Aide → Page d'accueil** (`view.welcome`). De haut en bas, elle contient :
+Rouvrez-la depuis **Aide → Page d’accueil** (`view.welcome`). De haut en bas, elle contient :
 
 ![L’onglet Bienvenue avec le logo d’Editora, une liste Démarrer (Nouveau fichier, Ouvrir un fichier, Ouvrir un dossier comme projet, Cloner un dépôt Git, Palette de commandes) avec les raccourcis, et les listes Projets récents et Fichiers récents](/screenshots/docs/welcome.png "La page d’accueil, avec la fenêtre d’outils Projet ouverte à côté.")
 
@@ -148,7 +148,7 @@ listes affichent cinq entrées et un lien « Afficher N de plus ».
 
 Fermer le dernier onglet ne fait pas revenir la page d’accueil. La zone d’édition
 affiche à la place une courte liste (Ouvrir un fichier, Ouvrir un dossier, Palette de commandes, Page
-d'accueil) avec leurs raccourcis.
+d’accueil) avec leurs raccourcis.
 
 ## Modes de concentration
 
@@ -156,7 +156,7 @@ d'accueil) avec leurs raccourcis.
   « Z » flottant pour en sortir. Basculez-le depuis la palette (`view.toggleZen`), `C-c z`,
   ou démarrez avec l’option `--zen`.
 - Le **mode Expert** est un mode de concentration plus léger que Zen : il ne retire que les éléments
-  de la fenêtre (la barre de menus, la barre d’outils, la barre d’onglets, le fil d’Ariane, les barres latérales d’outils, les guides d’espaces) mais
+  de la fenêtre (la barre de menus, la barre d’outils, la barre d’onglets, le fil d’Ariane, la bande des fenêtres d’outils, les guides d’espaces) mais
   **garde toute la vue de l’éditeur**, les numéros de ligne, la barre d’état, la minicarte, les règles,
   les guides d’indentation et la mise en évidence de la ligne courante, pour que vous restiez orienté. Basculez-le
   depuis la palette (`view.toggleExpert`), `C-c C-e`, Paramètres → Interface → Modes, le
@@ -165,7 +165,7 @@ d'accueil) avec leurs raccourcis.
   Avec la barre de menus fusionnée avec la barre de titre, seuls les menus s’en vont ; le titre
   de la fenêtre et ses boutons restent. Les commandes restent sur leurs touches et dans la palette.
 - Le **mode interface simple** réduit l’éditeur à l’essentiel : il masque les groupes supplémentaires
-  de la barre d’outils, la barre latérale des fenêtres d’outils, le fil d’Ariane, la gouttière et la
+  de la barre d’outils, la bande des fenêtres d’outils, le fil d’Ariane, la gouttière et la
   minicarte, et désactive les fonctions plus lourdes (LSP, débogage, Git, curseurs
   multiples) pour une surface calme. Basculez-le depuis Paramètres → Interface → Modes, le
   bouton de la barre d’outils à l’extrémité droite à côté de Paramètres (il ne passe jamais dans le
@@ -201,8 +201,8 @@ d'accueil) avec leurs raccourcis.
 
 Chaque rangée d’éléments de la fenêtre peut être masquée séparément sous **Paramètres → Interface →
 Éléments de la fenêtre** : la barre de menus, la barre d’outils, la barre d’état, la barre d’onglets, le fil d’Ariane et
-la barre latérale des fenêtres d’outils. (Masquer la barre latérale d’outils masque le bouton de chaque fenêtre d’outils,
-quoi qu’indique la page Panneaux ; les fenêtres s’ouvrent toujours avec leurs
+la bande des fenêtres d’outils. (Masquer la bande des fenêtres d’outils masque le bouton de chaque fenêtre d’outils,
+quoi qu’indique la page Fenêtres d’outils ; les fenêtres s’ouvrent toujours avec leurs
 raccourcis clavier et depuis la palette.)
 
 **Fusionner la barre de menus avec la barre de titre** va plus loin : la fenêtre est dessinée

@@ -30,7 +30,7 @@ ustawiony na ciemny, a przełącza się, gdy tylko zmieni się system, bez ponow
 
 Gdy w Windows włączony jest tryb wysokiego kontrastu, Editora sama przełącza się na High Contrast
 Light lub High Contrast Dark, zależnie od tego, który pasuje do schematu Windows,
-i wraca do Twojego motywu, gdy tryb się kończy.
+i wraca do twojego motywu, gdy tryb się kończy.
 
 Elementy interfejsu aplikacji mają motyw z AtlantaFX; powierzchnia edytora, margines, tokeny składni
 i drzewo projektu mają motywy ustawiane osobno. Selektor **Motyw edytora** zaczyna się od
@@ -63,7 +63,7 @@ motywem, zamiast być stałymi wartościami pasującymi tylko do jednego tła:
 | Oliwkowy / fioletowy | W Gicie nieśledzony / ze zmienioną nazwą |
 | Barwinkowy | Skrót klawiszowy i tylko skrót klawiszowy |
 
-Etykiety klawiszy (w palecie poleceń, na stronie powitalnej, w menu oraz na stronie Mapy klawiszy
+Etykiety klawiszy (w palecie poleceń, na ekranie powitalnym, w menu oraz na stronie Mapy klawiszy
 okna Ustawień i w polach skrótów) biorą kolory z
 motywu aplikacji, niezależnie od motywu edytora, więc pozostają czytelne w każdym dołączonym
 motywie.

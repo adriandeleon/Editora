@@ -125,7 +125,7 @@ Wybierz **Ten projekt** (tytuł okna podaje wtedy także nazwę
 projektu), aby zmieniać wartości projektu w tych samych wierszach, których używasz dla
 swoich; zmiana jest zapisywana do `.editora/settings.json`. W **Wszystkie projekty** wiersz,
 który ustawia projekt, mówi „Nadpisane przez ten projekt”, a w **Ten projekt** mówi
-„Ustaw dla tego projektu” i oferuje **Użyj mojego ustawienia**.
+„Ustawione dla tego projektu” i oferuje **Użyj mojego ustawienia**.
 
 **Projekt: Edytuj ustawienia projektu…** (`project.editSettings`) tworzy plik
 z przykładem i go otwiera. Wygląd, mapa klawiszy i czcionki pozostają osobiste,
@@ -166,7 +166,7 @@ Karty obrazów, PDF i hex są kartami jak każde inne: ich menu kontekstowe ma
 Zamknij, Zamknij pozostałe karty, Zamknij wszystkie karty, Zamknij niezmodyfikowane karty, Zamknij karty
 po lewej i po prawej, Pokaż na Mapie, Pokaż w menedżerze plików, Otwórz terminal tutaj,
 Kopiuj ścieżkę i Przypnij kartę, a przypięcie jest zachowywane po ponownym uruchomieniu. Diff, przegląd pull
-requesta, podgląd Markdown, terminal przeniesiony do edytora, Powitanie i Doctor
+requesta, podgląd Markdown, terminal przeniesiony do edytora, ekran powitalny i Doctor
 też mają wiersze Zamknij, po swoich własnych. Podpowiedź karty to pełna ścieżka pliku,
 a pod nią jego stan Git („Git: zmodyfikowany”, „Git: nieśledzony”), a karty obrazów, PDF
 i hex są zabarwione według tego stanu tak jak karty edytora.
@@ -299,6 +299,6 @@ ponieważ Windows nie potrafi obserwować udziału `\\wsl.localhost`.
 
 ## Więcej o obszarze roboczym
 
-- [Układ, okna i tryby skupienia](/docs/workspace-layout): grupy edytorów i dwa widoki pliku, układ okien narzędzi, strona Powitanie, tryby skupienia: Zen i tryb prostego interfejsu, oraz obramowanie okna i pasek narzędzi.
+- [Układ, okna i tryby skupienia](/docs/workspace-layout): grupy edytorów i dwa widoki pliku, układ okien narzędzi, ekran powitalny, tryby skupienia: Zen i tryb prostego interfejsu, oraz obramowanie okna i pasek narzędzi.
 - [Historia lokalna](/docs/local-history): każdy zapis przechowywany na twoim komputerze, z etykietami, porównaniami z bieżącym tekstem, przywracaniem wersji lub usuniętego pliku oraz jej limitami.
 - [Zaufane foldery](/docs/trusted-folders): o co Editora pyta, zanim uruchomi własny kod folderu: budowania, serwery języka, które wczytują budowanie projektu, i pobierane schematy.

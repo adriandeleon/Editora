@@ -106,7 +106,7 @@ Use these exact words for page titles, link text that names a guide page, and si
 | themes-fonts | Themes & fonts | Temas e fontes |
 | todo | TODO highlighting | Realce de TODO |
 | troubleshooting | Troubleshooting | Solução de problemas |
-| trusted-folders | Trusted folders | Pastas fidedignas |
+| trusted-folders | Trusted folders | Pastas confiáveis |
 | typst | Typst | Typst |
 | undo-history | Undo History | Histórico de desfazer |
 | vim | Vim mode | Modo Vim |

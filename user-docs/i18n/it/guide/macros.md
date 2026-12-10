@@ -26,7 +26,7 @@ nella mappatura Sublime Text. **Avvia registrazione**, **Interrompi registrazion
 **Riproduci ultima** sono nel menu **Strumenti** stesso; **Annulla registrazione**, **Riproduci
 ultima N volte** e i comandi delle macro salvate sono nel suo sottomenu **Macro**. Ogni
 comando delle macro è nella palette dei comandi e gli si può assegnare un tasto in
-[Impostazioni → Scorciatoie](/docs/keymaps).
+[Impostazioni → Mappature tasti](/docs/keymaps).
 
 Mentre registri, la barra di stato mostra **● REC**; fai clic per fermare. **Esc** (o
 `C-g` nella mappatura Emacs) con il focus nel documento annulla la registrazione
@@ -78,7 +78,7 @@ di sola lettura, e un passo il cui comando non esiste viene saltato e nominato.
 Le macro salvate persistono tra le sessioni (in `macros.json` nella tua
 [cartella di configurazione](/docs/configuration)). Ogni macro salvata diventa un comando della palette
 a sé, elencato come **Macro: ‹nome›**, quindi puoi **assegnarle una scorciatoia** in
-[Impostazioni → Scorciatoie](/docs/keymaps) come per qualsiasi altro comando. Salvare con un nome
+[Impostazioni → Mappature tasti](/docs/keymaps) come per qualsiasi altro comando. Salvare con un nome
 già in uso chiede conferma prima di sostituirla, ed eliminare una macro salvata chiede
 prima conferma e rimuove la sua scorciatoia.
 

@@ -63,7 +63,7 @@ repositório **privado**: trechos e modelos podem conter texto privado.
    URL.
 3. Clique em **Conectar**.
 
-![A página Sincronização da janela Configurações: um campo de URL do Repositório, um campo Ramo com um botão Conectar, uma linha Estado mostrando Não conectado com os botões Sincronizar agora e Abrir pasta de sincronização, e as primeiras chaves de O que sincronizar para trechos, abreviaturas, modelos e o dicionário pessoal](/screenshots/docs/settings-sync.png "Configurações → Sincronização antes de conectar.")
+![A página Sincronização da janela Configurações: um campo de URL do Repositório, um campo Ramo com um botão Conectar, uma linha Status mostrando Não conectado com os botões Sincronizar agora e Abrir pasta de sincronização, e as primeiras chaves de O que sincronizar para trechos, abreviaturas, modelos e o dicionário pessoal](/screenshots/docs/settings-sync.png "Configurações → Sincronização antes de conectar.")
 
 O campo **Repositório** não aceita um URL com uma senha ou um token
 (`https://me:TOKEN@host/…`, ou um token usado como nome de usuário): o campo
@@ -81,7 +81,7 @@ Conectar não remove nada de nenhum dos lados. Enquanto ele examina,
 
 Se Conectar não puder prosseguir (o repositório ou o ramo não existe, o
 repositório não pode ser alcançado ou o GitHub informa um erro), a linha
-**Estado** diz o motivo. O motivo fica ali até você editar o repositório, tentar
+**Status** diz o motivo. O motivo fica ali até você editar o repositório, tentar
 de novo ou desconectar.
 
 Repita os mesmos passos em cada um dos outros computadores, com o mesmo URL.
@@ -110,7 +110,7 @@ neste computador. Uma sincronização cancelada não altera nada aqui, e a próx
 começa do zero. Quando os arquivos já estão sendo gravados, é tarde demais: a
 página avisa e a sincronização termina.
 
-A linha **Estado** começa com uma etiqueta:
+A linha **Status** começa com uma etiqueta:
 
 - verde **Conectado**, com quando sincronizou pela última vez (*sincronizado há
   5 min*, ou *ainda não sincronizado*);
@@ -137,12 +137,12 @@ mantêm ambas as reatribuições. Um modelo é mesclado como um arquivo inteiro.
 
 Quando a **mesma entrada** foi alterada em dois computadores, o computador que
 sincroniza mantém a sua versão. A outra versão não se perde: ela fica no
-histórico Git do repositório. A linha de estado nomeia as entradas em que isso
+histórico Git do repositório. A linha de status nomeia as entradas em que isso
 aconteceu.
 
 Um arquivo que não pode ser lido em um dos lados, ou que foi gravado por um
 Editora mais recente, é deixado como está nos dois lados e nomeado na linha de
-estado.
+status.
 
 Uma sincronização que removeria mais da metade de uma categoria com dez ou mais
 entradas para e pergunta antes: a página Sincronização mostra **Sincronizar
@@ -175,7 +175,7 @@ Com mais de uma conta na [CLI do GitHub](/docs/github) (uma conta pessoal e uma
 de trabalho, alternadas com `gh auth switch`), a sincronização não depende de
 qual delas está ativa. Ela descobre qual das suas contas do `gh` consegue ler o
 repositório, lembra o nome dessa conta neste computador e se autentica com ela
-daí em diante; a linha **Estado** em Configurações → Sincronização nomeia a
+daí em diante; a linha **Status** em Configurações → Sincronização nomeia a
 conta. Isso vale para um repositório `https://` em um host em que o `gh` tem
 sessão iniciada. Um URL SSH ou outro credential helper se autentica do jeito
 que o seu `git` faz. De qualquer forma, o Git pede o token ao `gh`, e o Editora

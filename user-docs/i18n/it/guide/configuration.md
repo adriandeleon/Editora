@@ -33,7 +33,7 @@ ogni lingua.
   qualsiasi altro testo, resta nel campo, segnato in rosso, con un suggerimento che indica
   l'intervallo; l'impostazione mantiene il suo valore finché non correggi il testo o usi le frecce.
 - Anche altri input che non possono essere usati, come un elenco di righelli, un modello TODO, un
-  host o una porta di Remoto, un URL del registro dei plugin o un branch di sincronizzazione, fanno diventare
+  host o una porta di Remoto, un URL del registro dei plugin o un ramo di sincronizzazione, fanno diventare
   rosso il campo con il motivo e conservano ciò che hai scritto.
 - Le righe che contano solo mentre un interruttore è attivo sono in grigio mentre è disattivato,
   con una nota (Attiva «…» per modificare queste impostazioni.). Questo vale in ogni
@@ -92,12 +92,12 @@ invertirla, scegliere tra le sue opzioni o digitarne il valore.
 | **Web: Cambia un'impostazione…** | Gli script del client HTTP e il browser che apre |
 | **Editor: Cambia un'impostazione PDF…** | L'orientamento, i margini e la dimensione del carattere del codice dei PDF esportati e stampati |
 
-Le impostazioni a sé stanti hanno un comando proprio, tra cui **Visualizza:
-Attiva/disattiva un'anteprima di file…**, **Visualizza: Attiva/disattiva a capo automatico nella prosa**, **Visualizza: Attiva/disattiva
-la lampadina delle correzioni**, **Visualizza: Attiva/disattiva il contatore dei problemi**, **GitHub: Imposta il
-comando gh…**, **Remoto: Imposta il motore dei container…**, **Controllo ortografico: Imposta la lingua
+Le impostazioni a sé stanti hanno un comando proprio, tra cui **Vista:
+Attiva/disattiva un'anteprima di file…**, **Vista: Attiva/disattiva a capo automatico nella prosa**, **Vista: Attiva/disattiva
+la lampadina delle correzioni**, **Vista: Attiva/disattiva il contatore dei problemi**, **GitHub: Imposta il
+comando gh…**, **Remoto: Imposta il motore dei container…**, **Ortografia: Imposta la lingua
 predefinita…**, **IA: Imposta la chiave API…** (digitata in un campo di punti), **Agente IA: Imposta
-il comando di un client…** e **Markdown Lint: Imposta la gravità di una regola…**.
+il comando di un client…** e **Lint Markdown: Imposta la gravità di una regola…**.
 
 Ognuno conserva ciò che conserverebbe la sua riga in Impostazioni, e una finestra Impostazioni aperta
 mostra subito la modifica. La domanda prima di incollare più righe in un terminale
@@ -140,7 +140,7 @@ le parole che nominano una pagina (*keymaps*, *build tools*) aprono quella pagin
 si trovano anche con altri nomi: *zoom* trova Dimensione carattere, *line endings* e *crlf*
 la riga EditorConfig (fine riga), *encoding* il suo charset, *hotkey* e
 *keybinding* le scorciatoie, *colour scheme* i temi, *soft wrap* le righe
-dell'a capo automatico e *gutter* i numeri di riga. Il nome di un comando trova la pagina Scorciatoie e
+dell'a capo automatico e *gutter* i numeri di riga. Il nome di un comando trova la pagina Mappature tasti e
 mette le tue parole nel suo filtro delle scorciatoie.
 
 - `Ctrl+F` (`Cmd+F` su macOS) porta alla casella di ricerca da qualsiasi punto della
@@ -194,7 +194,7 @@ La [Sincronizzazione impostazioni](/docs/settings-sync) viene eseguita solo nel 
 | File | Contiene |
 | --- | --- |
 | `settings.json` | Preferenze: carattere, tema, mappatura dei tasti, dimensione della tabulazione, opzioni di visualizzazione, salvataggio automatico, scorciatoie personalizzate. Mai le chiavi API dell'IA |
-| `workspace-state.json` | Sessione della finestra senza progetto: file aperti, piegature, disposizione dei pannelli, geometria della finestra e l'[interprete Python](/docs/python#the-python-interpreter) scelto per i file sciolti |
+| `workspace-state.json` | Sessione della finestra senza progetto: file aperti, piegature, disposizione delle finestre strumenti, geometria della finestra e l'[interprete Python](/docs/python#the-python-interpreter) scelto per i file sciolti |
 | `windows/<id>.json` | Sessione di ogni finestra aggiuntiva senza progetto |
 | `recent-files.json` | Elenco dei file recenti |
 | `search-history.json` | Le tue ricerche recenti in [Trova nei file](/docs/navigation#find-in-files) |
@@ -206,13 +206,13 @@ La [Sincronizzazione impostazioni](/docs/settings-sync) viene eseguita solo nel 
 | `breakpoints.json` | Breakpoint del debugger (per progetto) |
 | `debug-adapters.json` | I tuoi [adattatori di debug](/docs/debugging-adapters#debug-adapters-of-your-own), aperti da **Debug: Modifica gli adattatori di debug** |
 | `languages.json`, `grammars/*.json` | I tuoi [linguaggi](/docs/languages#languages-of-your-own) e le loro grammatiche TextMate, aperti da **Linguaggi: Modifica i tuoi linguaggi** |
-| `language-servers.json` | I tuoi [language server](/docs/lsp#language-servers-of-your-own), aperti da **LSP: Modifica i server di linguaggio** |
+| `language-servers.json` | I tuoi [language server](/docs/lsp#language-servers-of-your-own), aperti da **LSP: Modifica i language server** |
 | `connections.json` | Connessioni SFTP salvate (senza segreti), con l'indicazione se ogni host può [eseguire comandi](/docs/remote) e i suoi comandi degli strumenti, e quali container e distribuzioni WSL possono eseguire gli strumenti di un progetto |
 | `plugins.json` + `plugins/<id>/` | Plugin attivati e le loro cartelle |
 | `dictionary.txt` | Le parole che hai aggiunto al controllo ortografico |
 | `macros.json` | Macro da tastiera salvate (versione del formato 2; un file più vecchio viene convertito quando viene letto, e le sue scorciatoie vengono mantenute) |
 | `abbreviations.json` | Le tue abbreviazioni |
-| `trusted-folders.json` | Le cartelle che hai considerato attendibili: le loro build, le impostazioni di progetto, gli strumenti JavaScript e gli script HTTP possono essere eseguiti, e i language server possono caricarne le build ([cosa consente l'attendibilità](/docs/trusted-folders)) |
+| `trusted-folders.json` | Le cartelle che hai reso attendibili: le loro build, le impostazioni di progetto, gli strumenti JavaScript e gli script HTTP possono essere eseguiti, e i language server possono caricarne le build ([cosa consente l'attendibilità](/docs/trusted-folders)) |
 | `snippets/<lang>.json`, `templates/*.json` | I tuoi snippet e modelli di file |
 | `themes/*.css`, `editor-themes/*.css` | I tuoi [temi](/docs/themes-fonts) |
 | `history/` | [Cronologia locale](/docs/local-history) |
@@ -286,9 +286,9 @@ non dovrebbe riorganizzare l'editor di qualcun altro. La rimozione degli spazi f
 l'a capo finale esistono solo per progetto: per conto tuo sono affidati a
 `.editorconfig`. Un valore fuori intervallo viene ignorato anziché adattato.
 
-- **Attendibilità.** I valori del progetto si applicano solo dopo che consideri attendibile la cartella
-  (*Progetto: considera attendibili le impostazioni di questo progetto*, `lsp.trustProjectSettings`, o
-  **Considera attendibile la cartella…** in Impostazioni). Senza attendibilità, un progetto può comunque disattivare un
+- **Attendibilità.** I valori del progetto si applicano solo dopo che rendi attendibile la cartella
+  (*Progetto: Rendi attendibili le impostazioni di questo progetto*, `lsp.trustProjectSettings`, o
+  **Rendi attendibile la cartella…** in Impostazioni). Senza attendibilità, un progetto può comunque disattivare un
   language server, dato che così si esegue solo di meno, impostare le opzioni del server Bash
   diverse dai percorsi dei programmi e dal server explainshell, e impostare le
   opzioni del server HTML, nessuna delle quali esegue un programma.
@@ -307,12 +307,12 @@ l'a capo finale esistono solo per progetto: per conto tuo sono affidati a
   come punto di partenza, e una modifica viene scritta nel file del progetto, conservandone
   il resto. Una riga che il progetto imposta dice «Impostato per questo progetto» e ha
   **Usa la mia impostazione**, che rimuove il valore del progetto. Finché la cartella non è
-  attendibile, la barra lo dice e ha **Considera attendibile la cartella…**, e le righe dicono che il
+  attendibile, la barra lo dice e ha **Rendi attendibile la cartella…**, e le righe dicono che il
   valore non viene applicato finché la cartella non è attendibile.
 - Un file scritto da un Editora più recente non viene modificato da Impostazioni; modificalo come
   file. Il file di un progetto remoto non viene letto.
 
-**Progetto: modifica le impostazioni del progetto…** (`project.editSettings`) crea il file
+**Progetto: Modifica le impostazioni del progetto…** (`project.editSettings`) crea il file
 con un esempio. Un file TOML di progetto esistente resta leggibile e viene
 convertito quando apri **Modifica le impostazioni del progetto**. Vedi
 [progetti](/docs/workspace#settings-a-project-can-commit).
@@ -606,7 +606,7 @@ quella copia, purché il file lasciato al suo posto contenga ancora solo valori 
 
 ## Altro
 
-- Mappature dei tasti e riassegnazione: [Mappe dei tasti e scorciatoie](/docs/keymaps).
+- Mappature dei tasti e riassegnazione: [Mappature tasti e scorciatoie](/docs/keymaps).
 - Temi, caratteri e zoom: [Temi e caratteri](/docs/themes-fonts).
 - Snippet e modelli: [Snippet e modelli](/docs/snippets-templates).
 - Gli stessi snippet, abbreviazioni, modelli, dizionario e scorciatoie su

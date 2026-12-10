@@ -38,8 +38,8 @@ imported at all.
 
 <a id="running-kotlin-files"></a>Kotlin runs with the Kotlin compiler, `kotlinc`, on the JDK chosen in Settings
 for builds and runs (the one Maven, Gradle and Java use). Editora finds
-`kotlinc` through `KOTLIN_HOME`, then your `PATH`, then SDKMAN (`sdk install
-kotlin`). When none of them has it, Run says Kotlin is not installed instead of
+`kotlinc` through `KOTLIN_HOME`, then your `PATH`, then SDKMAN
+(`sdk install kotlin`). When none of them has it, Run says Kotlin is not installed instead of
 starting anything. Only `kotlinc` is used: JetBrains' newer Kotlin toolchain
 command is also called `kotlin` and is not the compiler.
 

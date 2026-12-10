@@ -56,7 +56,7 @@ parte.
 ## Esecuzione
 
 Ogni strumento che definisci diventa un proprio comando della palette (assegnabile a un tasto in
-[Impostazioni → Scorciatoie](/docs/keymaps)). C'è anche **Strumenti esterni: Esegui…**
+[Impostazioni → Mappature tasti](/docs/keymaps)). C'è anche **Strumenti esterni: Esegui…**
 (`externalTool.run`, un selettore) e **Riesegui ultimo** (`externalTool.rerunLast`).
 Gli strumenti vengono eseguiti fuori dal thread dell'interfaccia, uno strumento ancora in esecuzione dopo 2 minuti viene interrotto,
 e l'output della console compare nella

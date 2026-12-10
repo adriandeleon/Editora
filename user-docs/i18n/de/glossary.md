@@ -68,7 +68,7 @@ Use these exact words for page titles, link text that names a guide page, and si
 | introduction | Introduction | Einführung |
 | java | Java | Java |
 | javascript-typescript | JavaScript & TypeScript | JavaScript & TypeScript |
-| keymaps | Keymaps & keybindings | Tastaturbelegung & Tastenkürzel |
+| keymaps | Keymaps & keybindings | Tastenbelegungen & Tastenkürzel |
 | kotlin | Kotlin | Kotlin |
 | languages | Highlighting, completion & spelling | Hervorhebung, Vervollständigung & Rechtschreibung |
 | live-collaboration | Live Collab | Live Collab |

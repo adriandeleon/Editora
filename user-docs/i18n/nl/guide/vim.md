@@ -1,14 +1,14 @@
 ---
 title: Vim-modus
-description: "De modale bewerking van Vim bovenop elk sneltoetsschema, met zijn bewegingen, operatoren, registers, macro's en opdrachtregel."
+description: "De modale bewerking van Vim bovenop elk sneltoetsenschema, met zijn bewegingen, operatoren, registers, macro's en opdrachtregel."
 source: 5ad622c9f7f1
 ---
 
 Vim-modus geeft Editora de modale bewerking van Vim: de modi normaal, invoegen en visueel,
 operatoren met bewegingen en tekstobjecten, aantallen, registers, `.`, macro's en de
-`:`-opdrachtregel. Het draait bovenop het sneltoetsschema dat je gebruikt, dus alles wat Vim niet
+`:`-opdrachtregel. Het draait bovenop het sneltoetsenschema dat je gebruikt, dus alles wat Vim niet
 overneemt, zoals het opdrachtpalet, Zoeken in bestanden en toolvensters, houdt de
-toetscombinaties van het sneltoetsschema.
+toetscombinaties van het sneltoetsenschema.
 
 **Vim-modus is alfa.** Het is nieuw: het wordt getoetst aan Neovim, maar het heeft
 ruwe randjes en gaten (opgesomd aan het eind van deze pagina). Meld alsjeblieft wat
@@ -17,10 +17,10 @@ stukgaat of zich anders gedraagt dan Vim.
 ## Aanzetten
 
 - Kies op de kaart voor de eerste start op de Welkomstpagina **Vim**. Dat zet Vim-modus aan
-  bovenop het VS Code-sneltoetsschema.
-- Of zet **Instellingen → Sneltoetsen → Vim → Vim-modus** aan, bovenop het sneltoetsschema dat
+  bovenop het VS Code-sneltoetsenschema.
+- Of zet **Instellingen → Sneltoetsenschema's → Vim → Vim-modus** aan, bovenop het sneltoetsenschema dat
   erboven is geselecteerd.
-- Of voer **Sneltoetsen: Vim-modus aan- of uitzetten (alpha)** (`vim.toggleVimMode`) uit vanuit het palet.
+- Of voer **Sneltoetsenschema: Vim-modus in-/uitschakelen (alfa)** (`vim.toggleVimMode`) uit vanuit het palet.
 
 Zolang het aan staat, toont het linkeruiteinde van de statusbalk de modus (`NORMAL`,
 `INSERT`, `VISUAL`, …), de opdracht die je half hebt getypt, en
@@ -45,7 +45,7 @@ in Neovim 0.10, en Editora moet eindigen met dezelfde tekst, cursor en modus.
   (`A`–`Z` voegen toe), `0`–`9`, `-`, `_` (weggooien), en `+` / `*` voor het
   klembord van het systeem. `:set clipboard=unnamedplus` maakt het klembord de standaard.
 - **Operatoren:** `d`, `c`, `y`, `>`, `<`, `g~`, `gu`, `gU`, `gc` (commentaar,
-  via Commentaar aan/uit van Editora), `gq` (opvullen, via Gebied opvullen), `=`
+  via Commentaar in-/uitschakelen van Editora), `gq` (opvullen, via Gebied opvullen), `=`
   (opnieuw inspringen, via Regels opnieuw laten inspringen), en de verdubbelde vormen (`dd`, `yy`, `cc`,
   `>>`, `gcc`, `gUU`, `==`).
 - **Bewegingen:** `h j k l`, `w b e ge` en hun WORD-vormen, `0 ^ $ g_ |`,
@@ -119,9 +119,9 @@ markering gaat mee met haar regel als de regel wordt verwijderd.
 ## Je vimrc
 
 Vim-modus leest `vimrc` in de configuratiemap van Editora (`~/.editora/vimrc`).
-**Sneltoetsen: vimrc van Vim-modus bewerken** (`vim.editVimrc`) opent hem, en schrijft de eerste keer een
+**Sneltoetsenschema: vimrc van Vim-modus bewerken** (`vim.editVimrc`) opent hem, en schrijft de eerste keer een
 beginversie met voorbeelden. Hij wordt gelezen als Vim-modus start en
-opnieuw als je van tabblad wisselt nadat je hem hebt opgeslagen; **Sneltoetsen: vimrc van Vim-modus
+opnieuw als je van tabblad wisselt nadat je hem hebt opgeslagen; **Sneltoetsenschema: vimrc van Vim-modus
 opnieuw laden** leest hem meteen, en dat doet `:source $MYVIMRC` ook.
 
 ```vim
@@ -180,7 +180,7 @@ De opdrachten van vim-surround zijn ingebouwd (`:set nosurround` zet ze uit):
 `Ctrl+W` gevolgd door `s` of `v` splitst de editor, `w`, `p` of `h j k l`
 gaat naar de andere helft, `q` of `c` sluit de splitsing, en `o` houdt alleen deze
 over. `Ctrl+W` is in de normale modus van Editora totdat je hem aan Vim geeft in
-**Instellingen → Sneltoetsen → Vim**.
+**Instellingen → Sneltoetsenschema's → Vim**.
 
 ## Meerdere cursors
 
@@ -223,7 +223,7 @@ Bladwijzers, Problemen of het Git-log, verplaatsen de bewegingen van Vim de sele
 | Toetsen | Doet |
 |------|------|
 | `j` / `k` | Een rij omlaag / omhoog, met een aantal (`5j`) |
-| `h` / `l` | In een boom: inklappen of naar de ouder gaan / uitklappen of erin gaan |
+| `h` / `l` | In een boom: samenvouwen of naar de ouder gaan / uitvouwen of erin gaan |
 | `gg` / `G` | De eerste / laatste rij; `5G` rij 5 |
 | `Ctrl+D` / `Ctrl+U` | Een pagina omlaag / omhoog |
 | `o` | De rij openen, zoals `Enter` doet |
@@ -255,12 +255,12 @@ die ze aanzetten.
 
 ## Control-toetsen
 
-Sommige Control-toetsen betekenen voor Vim iets anders dan voor je sneltoetsschema: `Ctrl+D`
+Sommige Control-toetsen betekenen voor Vim iets anders dan voor je sneltoetsenschema: `Ctrl+D`
 scrolt in Vim en voegt in VS Code de volgende overeenkomst toe, `Ctrl+P` gaat in Vim omhoog en
-opent in de meeste editors bestanden. **Instellingen → Sneltoetsen → Vim** toont elke Control-toets
+opent in de meeste editors bestanden. **Instellingen → Sneltoetsenschema's → Vim** toont elke Control-toets
 die Vim-modus kent, voor de normale modus en voor de invoegmodus, en laat je elke
-toets aan Vim of aan Editora geven; **Sneltoetsen: Control-toets van Vim instellen…** (`vim.setControlKey`)
-doet hetzelfde vanuit het palet. Een toets die aan Editora is gegeven, doet wat het sneltoetsschema
+toets aan Vim of aan Editora geven; **Sneltoetsenschema: Control-toets van Vim instellen…** (`vim.setControlKey`)
+doet hetzelfde vanuit het palet. Een toets die aan Editora is gegeven, doet wat het sneltoetsenschema
 erboven eraan toewijst.
 
 De standaardinstellingen geven Vim de toetsen waar zijn gebruikers zonder nadenken naar grijpen:

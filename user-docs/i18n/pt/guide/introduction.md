@@ -19,7 +19,7 @@ O Editora é escrito com o Claude Code, sob salvaguardas que o build impõe
 teste de regressão para cada correção): o [README](https://github.com/adriandeleon/Editora#how-its-built)
 explica como, com os números.
 
-![A janela do Editora: a barra de menus e a barra de ferramentas, duas abas Java com ChordFormat.java no editor, o painel Estrutura à direita listando os campos e métodos da classe, a barra de janelas de ferramentas na parte de baixo e a barra de status com o branch, a posição do cursor, a linguagem, a indentação e a codificação](/screenshots/docs/main-window.png "A janela principal: o editor no meio, as janelas de ferramentas nas laterais e embaixo, a barra de status abaixo delas.")
+![A janela do Editora: a barra de menus e a barra de ferramentas, duas abas Java com ChordFormat.java no editor, o painel Estrutura à direita listando os campos e métodos da classe, a barra de janelas de ferramentas na parte de baixo e a barra de status com o ramo, a posição do cursor, a linguagem, a indentação e a codificação](/screenshots/docs/main-window.png "A janela principal: o editor no meio, as janelas de ferramentas nas laterais e embaixo, a barra de status abaixo delas.")
 
 ## Comece por aqui
 

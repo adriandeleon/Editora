@@ -79,10 +79,10 @@ czekanie; po żadnej stronie nic się nie zmienia.
 Jeśli Połącz nie może kontynuować (brakuje repozytorium lub gałęzi, repozytorium
 jest nieosiągalne albo GitHub zgłasza błąd), wiersz **Stan** podaje powód. Powód
 pozostaje tam, dopóki nie zmienisz repozytorium, nie spróbujesz ponownie albo się
-nie odłączysz.
+nie rozłączysz.
 
 Powtórz te same kroki na każdym kolejnym komputerze, z tym samym adresem URL.
-**Odłącz** zatrzymuje synchronizację na tym komputerze i zostawia repozytorium
+**Rozłącz** zatrzymuje synchronizację na tym komputerze i zostawia repozytorium
 oraz twoje lokalne pliki bez zmian.
 
 ## Kiedy następuje synchronizacja
@@ -109,7 +109,7 @@ już zapisywane, jest za późno: strona to mówi, a synchronizacja się kończy
 Wiersz **Stan** zaczyna się od plakietki:
 
 - zielona **Połączono**, z informacją, kiedy ostatnio zsynchronizowano
-  (*zsynchronizowano 5 min temu* albo *jeszcze niesynchronizowano*);
+  (*zsynchronizowano 5 min temu* albo *jeszcze nie zsynchronizowano*);
 - bursztynowa **Brak połączenia**: synchronizacja nie jest skonfigurowana lub jest
   wyłączona, synchronizuje inna Editora na tym samym folderze konfiguracji albo
   repozytorium było nieosiągalne i następna synchronizacja sama spróbuje ponownie;

@@ -27,7 +27,7 @@ nulla su di te o sul tuo codice. Ecco tutto ciò che Editora stesso invia in ret
   ora**.
 - **GitHub, tramite il tuo `gh`.** Quando la [GitHub CLI](/docs/github) è
   installata e ha effettuato l'accesso, aprire un repository GitHub ne elenca le
-  pull request, le issue e le esecuzioni dei workflow, e i controlli del branch su
+  pull request, le issue e le esecuzioni dei workflow, e i controlli del ramo su
   cui ti trovi, con le credenziali del tuo `gh` e solo verso GitHub. Disattiva
   **GitHub** nelle Impostazioni per fermarlo.
 - **Ciò che chiede una cartella che hai reso attendibile.** Una volta che
@@ -119,8 +119,8 @@ file viene registrato nella [Cronologia locale](/docs/local-history).
 Sì, con la [Sincronizzazione impostazioni](/docs/settings-sync) (Beta, spenta per
 impostazione predefinita). Mantiene uguali su ogni computer snippet,
 abbreviazioni, modelli, il tuo dizionario personale e le scorciatoie che hai
-modificato (in ogni mappa dei tasti), tramite un repository Git privato che
-possiedi. Quale mappa dei tasti usi non viene sincronizzato, e nemmeno le altre
+modificato (in ogni mappatura dei tasti), tramite un repository Git privato che
+possiedi. Quale mappatura dei tasti usi non viene sincronizzato, e nemmeno le altre
 preferenze, le macro e i temi; per spostarli, copia la
 [cartella di configurazione](/docs/configuration) o usa **Esporta
 configurazione…**.
@@ -160,14 +160,14 @@ installazione su quelli che Editora può scaricare per te. Vedi
 
 ## È un clone di Emacs? Devo conoscere Emacs?
 
-No, e no. Emacs è la mappa dei tasti predefinita perché il modello di modifica è
+No, e no. Emacs è la mappatura dei tasti predefinita perché il modello di modifica è
 ereditato da Emacs: un kill ring, un mark ring, i rettangoli `C-x r`, il
 narrowing, il query-replace, gli argomenti prefisso `C-u`. Se è la tua memoria
 muscolare, la maggior parte è già qui, ed [eredità di Emacs](/features/emacs-heritage)
 elenca cosa è stato portato e cosa deliberatamente no.
 
 Se non lo è, scegli CUA, Sublime Text, VS Code o IntelliJ IDEA in
-**Impostazioni → Scorciatoie** e non incontrerai mai una scorciatoia `C-x`. Non
+**Impostazioni → Mappature tasti** e non incontrerai mai una scorciatoia `C-x`. Non
 c'è Elisp, e ogni comando si può trovare per nome nella palette invece di essere
 qualcosa che devi sapere in anticipo. Per la modifica modale, attiva la
 [Modalità Vim](/docs/vim).
@@ -178,12 +178,12 @@ C'è una pagina apposta: [come si confronta Editora](/compare). Riporta misure d
 avvio prese su una sola macchina con un solo metodo, dove ciascun editor è più
 forte, e una sezione su quando Editora è probabilmente la scelta sbagliata per te.
 
-## Posso riassegnare i tasti o usare una mappa dei tasti diversa?
+## Posso riassegnare i tasti o usare una mappatura dei tasti diversa?
 
-Sì. In **Impostazioni → Scorciatoie** puoi passare tra Emacs (predefinita), CUA,
+Sì. In **Impostazioni → Mappature tasti** puoi passare tra Emacs (predefinita), CUA,
 Sublime Text, VS Code e IntelliJ IDEA, e riassegnare qualsiasi comando con
 l'editor integrato. Le modifiche si applicano subito e vengono salvate in
-`settings.json`. Vedi [Mappe dei tasti e scorciatoie](/docs/keymaps).
+`settings.json`. Vedi [Mappature tasti e scorciatoie](/docs/keymaps).
 
 ## I plugin sono sicuri?
 

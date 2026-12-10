@@ -20,7 +20,7 @@ forme de tests, un test de non-régression pour chaque correctif) : le
 [README](https://github.com/adriandeleon/Editora#how-its-built) explique
 comment, chiffres à l’appui.
 
-![La fenêtre d’Editora : la barre de menus et la barre d’outils, deux onglets Java avec ChordFormat.java dans l’éditeur, le panneau Structure à droite listant les champs et les méthodes de la classe, la barre des fenêtres d’outils en bas, et la barre d’état avec la branche, la position du curseur, le langage, l’indentation et l’encodage](/screenshots/docs/main-window.png "La fenêtre principale : l’éditeur au milieu, les fenêtres d’outils sur les côtés et en bas, la barre d’état en dessous.")
+![La fenêtre d’Editora : la barre de menus et la barre d’outils, deux onglets Java avec ChordFormat.java dans l’éditeur, la fenêtre d’outils Structure à droite listant les champs et les méthodes de la classe, la bande des fenêtres d’outils en bas, et la barre d’état avec la branche, la position du curseur, le langage, l’indentation et l’encodage](/screenshots/docs/main-window.png "La fenêtre principale : l’éditeur au milieu, les fenêtres d’outils sur les côtés et en bas, la barre d’état en dessous.")
 
 ## Par où commencer
 
@@ -53,7 +53,7 @@ Prise en main :
 - **[EditorConfig](/docs/editorconfig)** : respectez le `.editorconfig` d’un
   projet.
 - **[Macros clavier](/docs/macros)** : enregistrez et rejouez des modifications.
-- **[Historique d'annulation](/docs/undo-history)** : revenez à n’importe quel
+- **[Historique d’annulation](/docs/undo-history)** : revenez à n’importe quel
   point de contrôle récent et récupérez les modifications non enregistrées
   après un plantage.
 - **[Diagrammes en tant que code](/docs/diagrams)** : aperçu et export DOT et
@@ -81,7 +81,7 @@ Exécution et débogage :
   classe principale d’un projet et des configurations d’exécution enregistrées,
   en local, sur un hôte distant ou dans un conteneur.
 - **[Débogage](/docs/debugging)** : points d’arrêt, pas à pas, valeurs,
-  expressions surveillées et threads dans tous les langages dotés d’un
+  espions et threads dans tous les langages dotés d’un
   adaptateur de débogage, de Java, Python et JavaScript à Go, Rust, C et C++,
   C#, Ruby, PHP, Dart, Lua, Elixir, Bash et PowerShell.
 - **[Outils de build](/docs/build-tools)** : Maven, npm, Cargo, Go et Gradle.

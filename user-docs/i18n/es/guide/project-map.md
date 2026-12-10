@@ -66,7 +66,7 @@ símbolos tienen cada uno un comando *Mapa del proyecto:* (`projectMap.toggleFol
 `projectMap.showSymbolGraph`, `projectMap.cardPin`, …).
 
 - Ejecútalos desde la paleta de comandos, o asígnales teclas en Ajustes →
-  Atajos de teclado; una fila de menú muestra su tecla.
+  Mapas de teclado; una fila de menú muestra su tecla.
 - Cada uno actúa sobre aquello en lo que está el teclado del Mapa: la fila seleccionada, la tarjeta, el
   lugar dentro de una tarjeta.
 - Las vistas de trabajo, los recorridos, los lugares de la ruta de navegación y las tarjetas abiertas se eligen
@@ -78,7 +78,7 @@ símbolos tienen cada uno un comando *Mapa del proyecto:* (`projectMap.toggleFol
 
 Haz clic en **Mapa** junto al campo de búsqueda de la ventana de herramientas Proyecto, pulsa
 `Alt+Shift+1` (`⇧⌘1` en macOS, `C-c o m` en Emacs) o ejecuta *Proyecto:
-abrir / cerrar la ventana del mapa del proyecto* (`project.toggleMapView`) para abrirla; si ya está
+Abrir / cerrar la ventana del mapa del proyecto* (`project.toggleMapView`) para abrirla; si ya está
 abierta, pasa al frente. La tecla y el comando funcionan incluso con la ventana de herramientas
 Proyecto cerrada, y cierran la ventana del Mapa cuando es la ventana
 en uso.
@@ -204,7 +204,7 @@ El **menú de opciones (⋯)** contiene, en tres grupos:
 - **Imprimir…**, **PDF…** y **Exportar ▸**.
 
 Mantener el zoom actual, Enfocar la columna nueva, Un clic abre los archivos, Compactar cadenas de
-carpetas, Seguir al depurador, Mostrar los llamadores como tarjetas y Apartar tarjetas están activadas de forma predeterminada; todas las opciones de activar/desactivar salvo
+carpetas, Seguir al depurador, Mostrar los llamadores como tarjetas y Apartar tarjetas están activadas de forma predeterminada; todas las opciones de activar o desactivar salvo
 Ocultar todas las notas personales abiertas se recuerdan por espacio de trabajo.
 
 Con Mantener el zoom actual y Enfocar la columna nueva, abrir una carpeta conserva la

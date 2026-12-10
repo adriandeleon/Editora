@@ -13,7 +13,7 @@ Każde wydanie ma natywne pakiety z własnym środowiskiem uruchomieniowym Javy,
 nie trzeba instalować niczego więcej. Pobierz je ze
 [strony wydań](https://github.com/adriandeleon/Editora/releases/latest) (albo
 przyciskiem dopasowanym do systemu na [stronie głównej](/)) lub pozwól, by menedżer pakietów
-pobierał i aktualizował Editorę za Ciebie.
+pobierał i aktualizował Editorę za ciebie.
 
 | Twój system | Najlepszy wybór | Działa też |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ pobierał i aktualizował Editorę za Ciebie.
 Jeśli masz już JDK 25, jest też przenośny jar dla Linuksa x64, Linuksa
 arm64 i Windows x64 (`Editora-<version>-linux-x64.jar` i tak dalej), uruchamiany przez
 `java -jar`; zobacz [opis wiersza poleceń](/docs/cli). Każdy jar jest zbudowany dla
-swojej platformy, więc weź ten, który pasuje do Twojego systemu.
+swojej platformy, więc weź ten, który pasuje do twojego systemu.
 
 ### macOS
 
@@ -43,7 +43,7 @@ i dodaje grupę w menu Start oraz skrót na pulpicie.
 
 ### Linux
 
-Wybierz format, który pasuje do Twojego systemu. `.deb`, `.rpm` i `.AppImage` są tylko
+Wybierz format, który pasuje do twojego systemu. `.deb`, `.rpm` i `.AppImage` są tylko
 dla x64; `.tar.gz` jest dostępny dla x64 i arm64. W Debianie i Ubuntu
 [repozytorium apt](#package-managers) instaluje ten sam `.deb` i dba o jego
 aktualność.
@@ -80,7 +80,7 @@ program uruchamiający.
 
 ### Menedżery pakietów
 
-Menedżer pakietów pobiera Editorę, sprawdza pobrany plik za Ciebie i instaluje
+Menedżer pakietów pobiera Editorę, sprawdza pobrany plik za ciebie i instaluje
 nowe wydania razem z pozostałymi aktualizacjami. Wbudowane sprawdzanie aktualizacji Editory informuje, że
 istnieje nowsza wersja, a **Zaktualizuj Editorę** pokazuje polecenie menedżera
 pakietów; samą aktualizację wykonuje menedżer pakietów.
@@ -147,7 +147,7 @@ bez otwierania okna:
 | Przenośny jar | `java -jar Editora-<version>-<platform>.jar --version` |
 
 Następnie uruchom Editorę z menu, z Launchpada lub z menu Start.
-**`View: Doctor`** (w menu Narzędzia) wyświetla narzędzia znalezione w Twoim systemie;
+**`View: Doctor`** (w menu Narzędzia) wyświetla narzędzia znalezione w twoim systemie;
 zobacz [Doctor](/docs/doctor).
 
 ### Pierwsze uruchomienie
@@ -217,10 +217,10 @@ ten sam panel, gdy znajdzie nowsze wydanie. Editora rozpoznaje, jak została zai
 archiwum tar lub jar), i pokazuje odpowiedni wiersz poniższej tabeli:
 
 - **Dla menedżera pakietów** polecenie, z przyciskiem **Kopiuj polecenie**.
-- **Dla pliku do pobrania** przycisk **Pobierz** dla pliku przygotowanego dla Twojego systemu
+- **Dla pliku do pobrania** przycisk **Pobierz** dla pliku przygotowanego dla twojego systemu
   i procesora.
 
-Editora niczego nie instaluje ani nie uruchamia polecenia za Ciebie i nigdy
+Editora niczego nie instaluje ani nie uruchamia polecenia za ciebie i nigdy
 nie zastępuje plików, którymi zarządza menedżer pakietów.
 
 | Pakiet | Aktualizacja | Usuwanie |
@@ -253,8 +253,8 @@ java -jar target/Editora-*.jar
 
 ## Otwórz folder lub plik
 
-Świeża instalacja otwiera się na stronie **Powitanie**. Na górze pyta **Które klawisze
-znają Twoje palce?**: kliknij Emacs, CUA, Sublime Text, VS Code lub IntelliJ
+Świeża instalacja otwiera się na karcie **Ekran powitalny**. Na górze pyta **Które klawisze
+znają twoje palce?**: kliknij Emacs, CUA, Sublime Text, VS Code lub IntelliJ
 IDEA, a wszystkie skróty w Editorze za tym pójdą, albo **Zostaw Emacs**. Pyta tylko raz;
 część [Wybierz mapę klawiszy](#choose-your-keymap) poniżej opisuje, jak zmienić to później. Pod spodem
 pytanie **Sprawdzać nowe wersje?** dotyczy tego, czy Editora może raz dziennie pytać GitHub o
@@ -273,12 +273,12 @@ to najszybsza droga do pracy:
 Każdy z nich jest też poleceniem w palecie. Otwórz stronę ponownie w dowolnej chwili
 przez **Pomoc → Ekran powitalny** lub *Widok: Ekran powitalny* w palecie.
 
-![Karta Powitanie z logo Editory, listą Start (Nowy plik, Otwórz plik, Otwórz folder jako projekt, Klonuj repozytorium Git, Paleta poleceń) ze skrótami oraz listami Ostatnie projekty i Ostatnie pliki](/screenshots/docs/welcome.png "Strona powitalna: otwórz folder lub plik i zmień mapę klawiszy lub motyw na tej samej stronie.")
+![Karta Ekran powitalny z logo Editory, listą Start (Nowy plik, Otwórz plik, Otwórz folder jako projekt, Klonuj repozytorium Git, Paleta poleceń) ze skrótami oraz listami Ostatnie projekty i Ostatnie pliki](/screenshots/docs/welcome.png "Ekran powitalny: otwórz folder lub plik i zmień mapę klawiszy lub motyw na tej samej stronie.")
 
 Strona pokazuje też używaną mapę klawiszy i motyw; kliknij jedno z nich, aby je zmienić.
 Editora startuje z mapą klawiszy Emacs, więc skróty wyglądają jak `C-x C-f`
 (Ctrl+X, potem Ctrl+F) i `M-x` (Alt+X). Jeśli wolisz, wybierz tam mapę klawiszy VS Code, IntelliJ, Sublime
-lub CUA, a każdy pokazywany skrót przejdzie na zapis właściwy dla Twojej
+lub CUA, a każdy pokazywany skrót przejdzie na zapis właściwy dla twojej
 platformy. Zobacz [Mapy klawiszy](/docs/keymaps).
 
 Ponowne uruchomienie Editory, gdy już działa, nie otwiera drugiego edytora:
@@ -289,7 +289,7 @@ normalnego zamknięcia, przy następnym uruchomieniu zaproponuje przywrócenie n
 ## Wybierz mapę klawiszy
 
 Editora ma pięć map klawiszy: **Emacs** (domyślna), **CUA**, **Sublime Text**,
-**VS Code** i **IntelliJ IDEA**. Strona powitalna pyta o wybór przy pierwszym
+**VS Code** i **IntelliJ IDEA**. Ekran powitalny pyta o wybór przy pierwszym
 uruchomieniu. Aby zmienić ją później: otwórz Ustawienia (koło zębate na pasku narzędzi
 albo „Ustawienia” w palecie), przejdź do **Mapy klawiszy** i wybierz jedną. Zmiana działa
 od razu, a każdy skrót pokazywany w menu, podpowiedziach i palecie za nią podąża.

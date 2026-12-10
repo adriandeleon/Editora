@@ -130,7 +130,7 @@ terminou, uma refatoração interrompida) estão listadas em
 
 O Editora pergunta da mesma forma em todo lugar antes que algo se perca. A pergunta
 nomeia o que vai embora, o seu botão de confirmação leva o nome da própria ação (Excluir, Descartar,
-Substituir, Sobrescrever, Repor) em vermelho, e **Cancelar** é o botão padrão: Enter
+Substituir, Sobrescrever, Redefinir) em vermelho, e **Cancelar** é o botão padrão: Enter
 mantém o que você tem, e só um clique no botão vermelho remove. Quando a
 pergunta oferece uma ação segura ao lado da vermelha, como Salvar ao lado de Descartar,
 a ação segura passa a ser a padrão. Todo diálogo desenha Cancelar à esquerda das

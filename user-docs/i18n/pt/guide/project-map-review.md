@@ -105,14 +105,14 @@ marcadas.
 - O cartão acompanha o status do Git conforme você salva e faz commits;
   **Atualizar** pergunta ao Git de novo.
 
-**Revise um branch.** O menu **Comparado com** do cartão escolhe com o que a
+**Revise um ramo.** O menu **Comparado com** do cartão escolhe com o que a
 árvore de trabalho é comparada: *Alterações não confirmadas (comparado com HEAD)*,
-*Este branch, desde que saiu* do branch padrão, ou *Desde que saiu de outro
-branch*. As duas últimas mostram tudo o que o seu branch altera, com commit ou
-não, como faz um pull request. Os arquivos alterados do branch ganham uma faixa
+*Este ramo, desde que saiu* do ramo padrão, ou *Desde que saiu de outro
+ramo*. As duas últimas mostram tudo o que o seu ramo altera, com commit ou
+não, como faz um pull request. Os arquivos alterados do ramo ganham uma faixa
 no mapa, e as pastas que os contêm uma faixa discreta, com uma dica que diz
 isso. **Comparar com a base** abre o diff do editor de um arquivo em relação ao
-commit em que o branch saiu.
+commit em que o ramo saiu.
 
 ## Dependências e métricas de código
 
@@ -161,7 +161,7 @@ dias.
 
 Uma vista de trabalho é uma vista do mapa à qual você pode voltar.
 
-- **Salve uma.** Escolha ⋯ → **Vistas de trabalho** ▸ **Guardar a atual como…** e
+- **Salve uma.** Escolha ⋯ → **Vistas de trabalho** ▸ **Salvar a atual como…** e
   dê um nome a ela. Ela guarda as pastas abertas, a linha selecionada, o zoom e o
   deslocamento, e os cartões abertos com as suas colunas Estrutura, fixações,
   cursor e posição de rolagem, e as respostas pedidas a partir deles
@@ -173,7 +173,7 @@ Uma vista de trabalho é uma vista do mapa à qual você pode voltar.
   os cartões que você tem abertos agora fecham, e as pastas e os cartões da vista
   voltam no zoom e no deslocamento que você salvou. O que foi excluído desde
   então é descartado.
-- **Eliminar** ▸ remove uma.
+- **Excluir** ▸ remove uma.
 
 ### Várias vistas de trabalho ao mesmo tempo
 
@@ -211,17 +211,17 @@ todos recebam a mesma visita.
 
 - **Crie um percurso.** Escolha ⋯ → **Percursos** ▸ **Novo percurso…** e dê um
   nome a ele. Depois abra um cartão no código que você quer mostrar e escolha
-  **Adicionar este cartão como paragem**, no menu do cartão ou em ⋯ →
+  **Adicionar este cartão como parada**, no menu do cartão ou em ⋯ →
   **Percursos**. Escreva uma nota para a parada, ou deixe-a vazia. Uma parada
   guarda o arquivo do cartão e as suas linhas: a declaração de um cartão de
   declaração, senão as linhas que você selecionou, senão as linhas à vista.
 - **Reproduza-o.** Escolha ⋯ → **Percursos** ▸ **Reproduzir** e o nome do
-  percurso. Uma barra no topo do mapa mostra *Paragem 3 de 9* e o título da
+  percurso. Uma barra no topo do mapa mostra *Parada 3 de 9* e o título da
   parada, com **‹ ›** para avançar e voltar, ou `Ctrl+Right` / `Ctrl+Left`
   (`⌘` no macOS) a partir do mapa, da barra
-  ou de uma nota. Os comandos da paleta *Mapa do projeto: Paragem seguinte do
+  ou de uma nota. Os comandos da paleta *Mapa do projeto: Parada seguinte do
   percurso*
-  (`projectMap.trailNext`), *Paragem anterior do percurso* (`projectMap.trailPrevious`)
+  (`projectMap.trailNext`), *Parada anterior do percurso* (`projectMap.trailPrevious`)
   e *Fechar o percurso* (`projectMap.trailClose`) fazem o mesmo e podem ser
   associados a teclas.
 - **Cada parada** abre o seu cartão nas linhas da parada, com a sua nota presa ao

@@ -111,7 +111,7 @@ Riprende altro della Local History di IntelliJ:
   sovrascritto, e un file aperto in qualsiasi finestra viene ripristinato nella sua scheda lì.
   La vista resta aperta, mantenendo la tua posizione, mentre ripristini più file, e il
   menu di una riga di file ha *Elimina cronologia…* per quel solo file
-  (`localHistory.purgeSelectedFile`). *Cronologia locale: torna alla cronologia del file*
+  (`localHistory.purgeSelectedFile`). *Cronologia locale: Torna alla cronologia del file*
   (`history.backToFile`) la chiude. Eliminare in Editora un file di testo fino a 5 MB
   ne scatta prima un'istantanea, che tu l'abbia aperto o no, così un'eliminazione
   accidentale è recuperabile.
@@ -120,8 +120,8 @@ Riprende altro della Local History di IntelliJ:
   cronologia dell'originale, da ogni finestra, una volta registrato il suo primo salvataggio
   (l'originale conserva la propria). La copia condivide il contenuto memorizzato, quindi non aggiunge
   nulla alla dimensione del progetto.
-- **Eliminare la cronologia per sempre**: *Cronologia locale: elimina la cronologia del file
-  corrente…* (`localHistory.purgeFile`) e *Cronologia locale: elimina la cronologia del
+- **Eliminare la cronologia per sempre**: *Cronologia locale: Elimina la cronologia del file
+  corrente…* (`localHistory.purgeFile`) e *Cronologia locale: Elimina la cronologia del
   progetto…* (`localHistory.purgeProject`) rimuovono le istantanee definitivamente, dai
   registri di ogni finestra, dopo una conferma che indica quante istantanee
   se ne vanno. Quando una copia fatta con Salva con nome condivide alcune istantanee di un file, la domanda
@@ -137,7 +137,7 @@ ripristino dalla vista cartella che sovrascrive un file su disco memorizza prima
 ciò che sostituisce (*Prima di un ripristino*).
 
 La cronologia locale di un file è la stessa in ogni finestra, qualunque sia la finestra di progetto che
-l'ha registrata, e un pannello aperto segue i salvataggi, le etichette e le eliminazioni fatte in
+l'ha registrata, e una finestra strumenti aperta segue i salvataggi, le etichette e le eliminazioni fatte in
 un'altra finestra.
 
 Le istantanee sono deduplicate per contenuto e memorizzate compresse con gzip nella tua cartella di

@@ -95,13 +95,13 @@ evidenziate.
 - La scheda segue lo stato Git mentre salvi e fai commit; **Aggiorna** interroga di nuovo
   Git.
 
-**Rivedere un branch.** Il menu **Rispetto a** della scheda sceglie con cosa viene confrontato l'albero
-di lavoro: *Modifiche non confermate (rispetto a HEAD)*, *Questo branch, da quando ha
-lasciato* il branch predefinito, o *Da quando ha lasciato un altro branch*. Le ultime due mostrano
-tutto ciò che il tuo branch cambia, committato o no, come fa una pull request. I
-file modificati del branch ricevono una striscia sulla mappa, e le cartelle che li contengono una
+**Rivedere un ramo.** Il menu **Rispetto a** della scheda sceglie con cosa viene confrontato l'albero
+di lavoro: *Modifiche non confermate (rispetto a HEAD)*, *Questo ramo, da quando ha
+lasciato* il ramo predefinito, o *Da quando ha lasciato un altro ramo*. Le ultime due mostrano
+tutto ciò che il tuo ramo cambia, committato o no, come fa una pull request. I
+file modificati del ramo ricevono una striscia sulla mappa, e le cartelle che li contengono una
 attenuata, con un suggerimento che lo dice. **Confronta con la base** apre il diff dell'editor
-di un file rispetto al commit da cui il branch è partito.
+di un file rispetto al commit da cui il ramo è partito.
 
 ## Dipendenze e metriche del codice
 

@@ -16,19 +16,19 @@ takie polecenie istnieje, zależy od sposobu instalacji:
 
 | Pakiet | Program uruchamiający |
 | --- | --- |
-| **Linux `.deb`** | `editora` w Twoim `PATH` (link `/usr/bin/editora` do `/opt/editora/bin/editora`) |
-| **Linux `.tar.gz`** | `editora` w Twoim `PATH` po `./install.sh` (`~/.local/bin/editora` lub `/usr/local/bin/editora` z `sudo`); albo uruchom `./Editora/bin/Editora` na miejscu |
+| **Linux `.deb`** | `editora` w twoim `PATH` (link `/usr/bin/editora` do `/opt/editora/bin/editora`) |
+| **Linux `.tar.gz`** | `editora` w twoim `PATH` po `./install.sh` (`~/.local/bin/editora` lub `/usr/local/bin/editora` z `sudo`); albo uruchom `./Editora/bin/Editora` na miejscu |
 | **Linux `.rpm`** | `/opt/editora/bin/editora`; polecenie `editora` nie jest dodawane, więc dodaj własne dowiązanie symboliczne, jeśli go chcesz |
-| **Linux `.AppImage`** | Sam plik `.AppImage`; nic nie jest dodawane do Twojego `PATH` |
-| **macOS `.dmg`** | Własny program uruchamiający zainstalowanej aplikacji; polecenie `editora` nie jest dodawane do Twojego `PATH` |
-| **macOS Homebrew cask** | Tak samo jak `.dmg`: aplikacja trafia do Applications, a polecenie `editora` nie jest dodawane do Twojego `PATH` |
-| **Windows `.msi`** | `editora` w Twoim `PATH`: instalator dodaje do niego folder Editory (i usuwa go przy odinstalowaniu). Do poleceń wypisujących coś w terminalu użyj `editora-cli` (zobacz niżej) |
+| **Linux `.AppImage`** | Sam plik `.AppImage`; nic nie jest dodawane do twojego `PATH` |
+| **macOS `.dmg`** | Własny program uruchamiający zainstalowanej aplikacji; polecenie `editora` nie jest dodawane do twojego `PATH` |
+| **macOS Homebrew cask** | Tak samo jak `.dmg`: aplikacja trafia do Applications, a polecenie `editora` nie jest dodawane do twojego `PATH` |
+| **Windows `.msi`** | `editora` w twoim `PATH`: instalator dodaje do niego folder Editory (i usuwa go przy odinstalowaniu). Do poleceń wypisujących coś w terminalu użyj `editora-cli` (zobacz niżej) |
 | **Fat jar** | `java -jar Editora-<version>-<platform>.jar` (wymaga JDK 25) |
 
 W systemie Linux `bin/editora` to mały skrypt, który uruchamia aplikację
 (`bin/Editora`) z `MALLOC_ARENA_MAX=2`, co powstrzymuje bibliotekę C przed
 rezerwowaniem pamięci dla każdego wątku i zmniejsza zużycie pamięci przez
-Editorę; wartość ustawiona przez Ciebie jest zachowywana. Pozycje menu z `.deb`
+Editorę; wartość ustawiona przez ciebie jest zachowywana. Pozycje menu z `.deb`
 i archiwum tar, polecenie `editora` i AppImage uruchamiają się przez niego;
 pozycja menu z `.rpm` uruchamia `bin/Editora` bezpośrednio.
 
@@ -54,7 +54,7 @@ swój kod wyjścia.
 | `--new-file[=name]` | Otwiera nowy bufor bez nazwy (opcjonalnie z nazwą) |
 | `--zen` | Uruchamia w trybie Zen (tylko na tę sesję) |
 | `--expert` | Uruchamia w trybie eksperta, lżejszym trybie skupienia (tylko na tę sesję) |
-| `--simple` | Uruchamia w trybie uproszczonego interfejsu (tylko na tę sesję) |
+| `--simple` | Uruchamia w trybie prostego interfejsu (tylko na tę sesję) |
 | `--agent` | Otwiera Agenta AI w [układzie agenta](/docs/ai#agent-layout): czat zajmuje okno, a pliki, które pokazuje, otwierają się obok. Z folderem, jak w `editora --agent .`, jest to okno tego projektu |
 | `--prompt <text>`, `--prompt=<text>` | Wysyła `<text>` do Agenta AI po otwarciu okna, jak w `editora --agent . --prompt "Fix the failing tests"` (implikuje `--agent`) |
 | `--resume` | Ponownie otwiera ostatni czat Agenta AI w projekcie (implikuje `--agent`); z `--prompt` monit trafia do tego czatu |
@@ -69,7 +69,7 @@ swój kod wyjścia.
 Opcja, której Editora nie definiuje, zatrzymuje uruchamianie:
 `editora --config-dri /tmp/x` wypisuje `Editora: unknown option: --config-dri`
 oraz informację, jak uzyskać pomoc, i kończy działanie z kodem 2, zanim otworzy
-się jakiekolwiek okno, zamiast uruchomić się na Twoich prawdziwych ustawieniach.
+się jakiekolwiek okno, zamiast uruchomić się na twoich prawdziwych ustawieniach.
 Dotyczy to także opcji z jednym myślnikiem. Opcje JVM, które program
 uruchamiający może pozostawić wśród argumentów (`--add-exports`, `--add-opens`,
 `-p`), są pomijane wraz z ich wartościami.
@@ -146,7 +146,7 @@ claude mcp add --scope user editora -- editora mcp
 ```
 
 **Kopiuj polecenie połączenia** w Ustawienia → Serwer MCP kopiuje ten wiersz z
-programem uruchamiającym Twojej instalacji w miejscu `editora`. Polecenie nie
+programem uruchamiającym twojej instalacji w miejscu `editora`. Polecenie nie
 otwiera okna; aby narzędzia działały, Editora musi być uruchomiona z włączonym
 serwerem MCP. Przekaż `--config-dir <path>` lub `--dev`, aby dotrzeć do Editory
 uruchomionej z tymi flagami; bez nich `EDITORA_DEV=1` działa jak `--dev`, a
@@ -239,7 +239,7 @@ zgłosić, zależy od platformy:
 | Pakiet | Rejestracja |
 | --- | --- |
 | **Windows `.msi`** | Editora pojawia się w *Otwórz za pomocą* Eksploratora dla typów tekstowych i źródłowych, które edytuje |
-| **Linux `.deb`** | Pozycja *Otwórz za pomocą* i polecenie `editora` w Twoim `PATH`; ustawia też *Editora Expert Mode* jako systemowy domyślny edytor tekstu, co Twój własny wybór dla użytkownika nadal zastępuje |
+| **Linux `.deb`** | Pozycja *Otwórz za pomocą* i polecenie `editora` w twoim `PATH`; ustawia też *Editora Expert Mode* jako systemowy domyślny edytor tekstu, co twój własny wybór dla użytkownika nadal zastępuje |
 | **macOS `.dmg`** | *Otwórz za pomocą* w Finderze, przez typy dokumentów zadeklarowane w pakiecie aplikacji |
 | **Linux `.rpm`** | Brak powiązania — uruchom `/opt/editora/bin/Editora` lub otwieraj pliki z wnętrza Editory |
 | **Linux `.tar.gz`** | `install.sh` dodaje pozycję menu aplikacji i polecenie `editora` |
@@ -250,7 +250,7 @@ wiersza poleceń i nic nie przypisuje rozszerzenia do Editory, chyba że zrobi t
 instalator. MSI rejestruje Editorę dla tych typów i właśnie to pozwala
 menedżerowi plików przekazać jej plik.
 
-**Nie przejmuje Twoich istniejących ustawień domyślnych.** W Windows 8+ wybór
+**Nie przejmuje twoich istniejących ustawień domyślnych.** W Windows 8+ wybór
 użytkownika w powłoce ma pierwszeństwo przed wszystkim, co zapisze instalator,
 więc typ, który już otwierasz czymś innym, nadal się tym otwiera, a Editora jest
 oferowana obok. Rozszerzenie, którego nie przejmuje nic innego, otwiera się w
