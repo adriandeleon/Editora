@@ -56,15 +56,17 @@ class AdeSessionListFxTest {
                 .toList();
     }
 
+    private static final String OTHER = "# " + tr("ade.sessions.otherFolders");
+
     @Test
-    void chatsAreGroupedByFolderTheGroupUsedLastFirstAndPinnedFirstInAGroup() {
+    void withNoIdeProjectTheFoldersAreOtherFoldersTheOneUsedLastFirstAndPinnedFirstInAFolder() {
         List<SessionRecord> all = List.of(
                 chat("/src/alpha", "old alpha", 50),
                 chat("/src/beta", "beta", 5),
                 chat("/src/alpha", "new alpha", 10),
                 chat("/src/alpha", "pinned alpha", 90).withPinned(true));
         assertEquals(
-                List.of("# beta", "beta", "# alpha", "pinned alpha", "new alpha", "old alpha"),
+                List.of(OTHER, "# /src/beta", "beta", "# /src/alpha", "pinned alpha", "new alpha", "old alpha"),
                 labels(AdeSessionList.rows(all, null, false)));
     }
 
@@ -75,9 +77,9 @@ class AdeSessionListFxTest {
                 chat("/src/beta", "docs", 2),
                 chat("/src/gamma", "other", 3).withWorktree("/w/g", "feat/Parser-speed", "master"));
         assertEquals(
-                List.of("# alpha", "Fix the parser", "# gamma", "other"),
+                List.of(OTHER, "# /src/alpha", "Fix the parser", "# /src/gamma", "other"),
                 labels(AdeSessionList.rows(all, "  PARSER ", false)));
-        assertEquals(List.of("# beta", "docs"), labels(AdeSessionList.rows(all, "beta", false)));
+        assertEquals(List.of(OTHER, "# /src/beta", "docs"), labels(AdeSessionList.rows(all, "beta", false)));
         assertTrue(AdeSessionList.rows(all, "nothing like it", false).isEmpty());
     }
 
@@ -85,8 +87,8 @@ class AdeSessionListFxTest {
     void archivedChatsShowOnlyInTheArchivedView() {
         List<SessionRecord> all = List.of(
                 chat("/src/alpha", "live", 1), chat("/src/alpha", "gone", 2).withArchived(true));
-        assertEquals(List.of("# alpha", "live"), labels(AdeSessionList.rows(all, null, false)));
-        assertEquals(List.of("# alpha", "gone"), labels(AdeSessionList.rows(all, null, true)));
+        assertEquals(List.of(OTHER, "# /src/alpha", "live"), labels(AdeSessionList.rows(all, null, false)));
+        assertEquals(List.of(OTHER, "# /src/alpha", "gone"), labels(AdeSessionList.rows(all, null, true)));
     }
 
     @Test
@@ -191,7 +193,7 @@ class AdeSessionListFxTest {
             sort.fire();
             assertEquals(AdeSessionList.Sort.PROJECT, list.sort());
             assertEquals(List.of(AdeSessionList.Sort.PROJECT), heard, "the choice is handed on to be kept");
-            assertEquals(List.of("done", "waiting"), titles(list.shownChats()), "the project used last first");
+            assertEquals(List.of("waiting", "done"), titles(list.shownChats()), "Needs you on top of the projects");
             assertEquals(tr("ade.sessions.sort.toStatus"), sort.getAccessibleText());
             // Who is ready to merge matters only to the status sort, and regroups it.
             list.setSort(AdeSessionList.Sort.STATUS);
@@ -446,13 +448,13 @@ class AdeSessionListFxTest {
                 javafx.scene.control.ListView<?> view = (javafx.scene.control.ListView<?>) list.lookup(".ade-sessions");
                 assertTrue(view.isFocused(), "Tab reaches the list");
                 assertTrue(view.isFocusVisible());
-                assertEquals(1, list.focusedIndex(), "the first chat, past its project heading");
+                assertEquals(2, list.focusedIndex(), "the first chat, past Other folders and its folder's heading");
                 assertNull(list.selected(), "focus alone shows no chat");
                 list.applyCss();
                 list.layout();
                 ListCell<?> focused = null;
                 for (javafx.scene.Node n : view.lookupAll(".list-cell")) {
-                    if (n instanceof ListCell<?> cell && cell.getIndex() == 1) {
+                    if (n instanceof ListCell<?> cell && cell.getIndex() == 2) {
                         focused = cell;
                     }
                 }

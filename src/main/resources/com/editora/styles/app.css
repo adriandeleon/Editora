@@ -7905,6 +7905,16 @@
 }
 .ade-sessions .ade-session-group-cell { -fx-padding: 10 6 2 6; }
 .ade-session-group { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+/* A project's or a folder's heading (docs/ade-projects.md): a chevron that folds it, its name, its count, and a +
+   shown on hover or focus; under All projects the headings step in. */
+.ade-sessions .ade-session-heading-cell { -fx-padding: 6 6 2 2; }
+.ade-sessions .ade-session-heading-cell.ade-session-nested { -fx-padding: 2 6 2 18; }
+.ade-group-heading { -fx-alignment: center-left; -fx-spacing: 4; }
+.ade-group-chevron, .ade-group-new { -fx-padding: 0 4 0 4; -fx-text-fill: -color-fg-muted; }
+.ade-group-name { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-group-count { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+.ade-group-add-project { -fx-font-size: 0.9em; }
+.ade-session-place { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
 .ade-session-title { -fx-text-fill: -color-fg-default; }
 .ade-session-title.ade-session-unread { -fx-font-weight: bold; }
 .ade-session-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
