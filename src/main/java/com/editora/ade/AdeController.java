@@ -114,8 +114,16 @@ public final class AdeController {
         /** Adds the content's commands to the window's registry; {@code echo} is the window's echo area. */
         void register(CommandRegistry registry, Echo echo);
 
-        /** The rows of the window's Session menu, by command id; {@code null} is a separator. */
+        /**
+         * The rows of the window's Session menu, by command id; {@code null} is a separator, {@link AdeChrome#submenu}
+         * places one of {@link #menuSubmenus}.
+         */
         List<@Nullable String> menuRows();
+
+        /** The Session menu's submenus, placed by its {@link #menuRows}. */
+        default List<AdeChrome.MenuDef> menuSubmenus() {
+            return List.of();
+        }
 
         /** The side panes, which follow the chat shown; asked once, as the window is built. */
         Panes panes();
@@ -724,7 +732,7 @@ public final class AdeController {
     private static List<AdeChrome.MenuDef> menuDefs(Content filled) {
         return List.of(
                 new AdeChrome.MenuDef("menubar.file", rows(CLOSE_WINDOW, null, QUIT)),
-                new AdeChrome.MenuDef("ade.menu.session", filled.menuRows()),
+                new AdeChrome.MenuDef("ade.menu.session", filled.menuRows(), filled.menuSubmenus()),
                 new AdeChrome.MenuDef(
                         "menubar.view",
                         rows(

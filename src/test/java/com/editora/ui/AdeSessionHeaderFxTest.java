@@ -166,7 +166,7 @@ class AdeSessionHeaderFxTest {
                 .orElseThrow(() -> new AssertionError("no label " + text));
     }
 
-    /** The ADE menu bar's Session row for {@code command}, its menu opened once so its rows are built and gated. */
+    /** The ADE menu bar's Session row for {@code command} (in a submenu or not), its menu opened once so its rows are built and gated. */
     private MenuItem sessionRow(String command) throws Exception {
         return FxTestSupport.callOnFx(() -> {
             MenuBar bar = (MenuBar) fx.windowManager.ade().stage().getScene().lookup(".ade-menu-bar");
@@ -178,7 +178,13 @@ class AdeSessionHeaderFxTest {
                     .orElseThrow();
             session.getOnShowing().handle(new Event(Menu.ON_SHOWING));
             String title = com.editora.editor.MenuTitles.forCommand(command, tr("command." + command));
-            return session.getItems().stream()
+            java.util.List<MenuItem> rows = new java.util.ArrayList<>(session.getItems());
+            for (MenuItem item : session.getItems()) {
+                if (item instanceof Menu sub) {
+                    rows.addAll(sub.getItems()); // the Branch, Pull Request and Plan and Turn submenus
+                }
+            }
+            return rows.stream()
                     .filter(i -> i instanceof CustomMenuItem c
                             && c.getContent().getAccessibleText() != null
                             && c.getContent().getAccessibleText().startsWith(title))

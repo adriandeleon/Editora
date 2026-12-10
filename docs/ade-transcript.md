@@ -274,9 +274,9 @@ choice is; one prompt is taken without asking).
 6. **Afterwards**, the transcript gets a `Rewound` entry: the rewound prompts are marked, and a line says how many
    files were put back. The book marks those turns, so they are not offered again. The first rewound prompt goes
    back into the composer, to edit and send again. That prompt belongs to its chat: opening another chat takes it
-   out of the composer, as edited, and showing its chat again puts it back (unless the composer holds text), until
-   it is sent (`AdeSessions.keepRefill` / `restoreRefill`). Other drafts still stay in the one composer; a draft per
-   chat is a later item.
+   out of the composer, as edited, and showing its chat again puts it back, until it is sent. It is that chat's draft
+   like any text typed for it ([ade-sessions.md](ade-sessions.md#the-transcript-and-the-composer)); a chat no side
+   shows gets the prompt as its draft.
 
 **The agent's context is not rewound.** ACP has `session/load`, `session/resume`, `session/cancel` and the mode and
 model setters, but no message to drop turns from an agent's context. Every agent Editora runs keeps what it did. So

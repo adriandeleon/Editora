@@ -241,7 +241,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         this.attention = new AdeAttention(
                 list, chats, sides, shared::getSettings, () -> echo, this::record, () -> window, () -> disposed);
         this.chatActions =
-                new AdeChatActions(chats, sides, panes, owner::localHistory, refills, unsent, chatActionsHost());
+                new AdeChatActions(chats, sides, panes, owner::localHistory, drafts, unsent, chatActionsHost());
         panes.setPlanComments(chatActions::commentOnPlan);
         this.headerActions = new AdeHeaderActions(
                 chats, sides, panes, windows, shared, owner, waysBack, worktrees, headerActionsHost());
@@ -512,26 +512,9 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         rows.add(SHOW_ARCHIVED);
         rows.add(TOGGLE_SORT);
         rows.add(null);
-        rows.add(SESSION_REVIEW);
-        rows.add(MERGE);
-        rows.add(CHERRY_PICK);
-        rows.add(PUSH);
-        rows.add(HAND_OFF_TO_WORKTREE);
-        rows.add(HAND_OFF_TO_PROJECT);
-        rows.add(SESSION_OPEN_IN_IDE);
-        rows.add(null);
-        rows.add(IMPLEMENT_PLAN);
-        rows.add(APPROVE_PLAN);
-        rows.add(REJECT_PLAN);
-        rows.add(OPEN_PLAN);
-        rows.add(null);
-        rows.add(REVIEW_TURN);
-        rows.add(UNDO_TURN);
-        rows.add(RETRY_TURN);
-        rows.add(null);
-        rows.add(OPEN_PR);
-        rows.add(FIX_CHECKS);
-        rows.add(REFRESH_PR);
+        rows.add(AdeChrome.submenu(BRANCH_MENU));
+        rows.add(AdeChrome.submenu(PR_MENU));
+        rows.add(AdeChrome.submenu(CARDS_MENU));
         rows.add(null);
         rows.add(PREVIOUS_CHAT);
         rows.add(NEXT_CHAT);
@@ -541,6 +524,51 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         rows.add(STOP);
         rows.add(REWIND);
         return rows;
+    }
+
+    /** The Session menu's Branch submenu: the shown session's review and its ways back (smoke S13 of the M6 checks). */
+    static final String BRANCH_MENU = "ade.menu.branch";
+
+    /** The Session menu's Pull Request submenu. */
+    static final String PR_MENU = "ade.menu.pr";
+
+    /** The Session menu's Plan and Turn submenu: the transcript cards' commands (KBD-01). */
+    static final String CARDS_MENU = "ade.menu.cards";
+
+    @Override
+    public List<AdeChrome.MenuDef> menuSubmenus() {
+        List<@Nullable String> branch = new ArrayList<>(List.of(SESSION_REVIEW, MERGE, CHERRY_PICK, PUSH));
+        branch.add(null);
+        branch.addAll(List.of(HAND_OFF_TO_WORKTREE, HAND_OFF_TO_PROJECT));
+        branch.add(null);
+        branch.add(SESSION_OPEN_IN_IDE);
+        List<@Nullable String> cards = new ArrayList<>(List.of(IMPLEMENT_PLAN, APPROVE_PLAN, REJECT_PLAN, OPEN_PLAN));
+        cards.add(null);
+        cards.addAll(List.of(REVIEW_TURN, UNDO_TURN, RETRY_TURN));
+        return List.of(
+                new AdeChrome.MenuDef(BRANCH_MENU, branch),
+                new AdeChrome.MenuDef(PR_MENU, new ArrayList<>(List.of(OPEN_PR, FIX_CHECKS, REFRESH_PR))),
+                new AdeChrome.MenuDef(CARDS_MENU, cards));
+    }
+
+    /** Every command row of the Session menu and its submenus, separators and submenu rows left out (tests). */
+    List<String> allMenuCommands() {
+        List<String> out = new ArrayList<>();
+        java.util.function.Consumer<List<@Nullable String>> add = rows -> {
+            for (String row : rows) {
+                if (row != null
+                        && !row.equals(AdeChrome.submenu(BRANCH_MENU))
+                        && !row.equals(AdeChrome.submenu(PR_MENU))
+                        && !row.equals(AdeChrome.submenu(CARDS_MENU))) {
+                    out.add(row);
+                }
+            }
+        };
+        add.accept(menuRows());
+        for (AdeChrome.MenuDef sub : menuSubmenus()) {
+            add.accept(sub.rows());
+        }
+        return out;
     }
 
     @Override
@@ -787,7 +815,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         if (old != null) {
             old.detach();
         }
-        keepRefill();
+        keepDraft();
         followBusy(chat);
         AdeTranscript transcript = new AdeTranscript(chat.transcript(), loc -> {
             Path file = Path.of(loc.path());
@@ -808,7 +836,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         availabilityChanged.run();
         sides.focused.shownId = chat.id;
         sides.focused.shownChat = chat;
-        restoreRefill(chat.id);
+        restoreDraft(chat.id);
         sides.focused.composer.setBusy(chat.transcript().busy());
         sides.focused.composer.setAgent(
                 chat.ide != null ? tr("ade.composer.agentInIde", chat.agentName()) : chat.agentName());
@@ -839,8 +867,11 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         if (shownOnOtherSide(record.id())) {
             return;
         }
-        keepRefill();
+        keepDraft();
         detachView();
+        if (!sides.inParked()) {
+            panes.followChat(previewContext(record)); // the folder panes show the folder the preview names (W4)
+        }
         sides.focused.shownId = record.id();
         VBox box = AdeEmptyStates.closed(titleOf(record), record, () -> open(record));
         sides.focused.center.setTop(null);
@@ -850,8 +881,19 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         idle.changed();
     }
 
+    /** The transcript every unopened chat's preview gives the panes: empty, as nothing of the chat runs here. */
+    private final TranscriptModel previewTranscript = new TranscriptModel();
+
+    /**
+     * What the side panes follow while an unopened chat's preview shows: its folder and record, no session (M6 Windows
+     * smoke W4: Files, Run / Test and Problems said no session was open beside a preview that names the folder).
+     */
+    private AdePane.Context previewContext(SessionRecord record) {
+        return new AdePane.Context(previewTranscript, AdeChat.folderOf(record), null, record);
+    }
+
     private void showEmpty() {
-        keepRefill();
+        keepDraft();
         detachView();
         sides.focused.shownId = null;
         Region keymapCard = shared.getSettings().isKeymapChosen()
@@ -869,6 +911,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     public void settingsApplied() {
         if (!disposed) {
             list.setSort(AdeSessionList.Sort.of(shared.getSettings().getAdeSidebarSort()));
+            list.setNewSessionChord(keymap.displayChord(NEW_SESSION)); // a keymap switch (P15)
         }
         if (!disposed && sides.focused.shownId == null) {
             showEmpty(); // the New session chord, and the keymap question once it is answered
@@ -1105,14 +1148,19 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         session.setAgent(agent);
         AdeChat chat = new AdeChat(id, session, place);
         chats.put(id, chat);
-        // A file the agent wrote: the header reads its counts again once the writes are quiet, never per write.
+        // A file the agent wrote: the header reads its counts again once the writes are quiet, never per write, and
+        // so does the Diff pane when it follows the chat (M6 Windows smoke W3).
         AgentChangeSets changes = session.changes();
         if (changes != null) {
             changes.setOnChanged(() -> Platform.runLater(() -> {
+                if (chats.get(chat.id) != chat) {
+                    return;
+                }
                 AdeSessionHeader at = headerOf(chat.id); // either side of the split view
-                if (at != null && chats.get(chat.id) == chat) {
+                if (at != null) {
                     at.changedSoon();
                 }
+                panes.filesChanged(session);
             }));
         }
         return chat;
@@ -1261,9 +1309,6 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     /** Sends {@code text} to the chat shown. FX thread. */
     void send(String text) {
         String id = sides.focused.shownId;
-        if (id != null && id.equals(sides.focused.refillOf)) {
-            sides.focused.refillOf = null; // sent (or given back as any unsent prompt is): no longer a rewind's
-        }
         AdeChat chat = id == null ? null : chats.get(id);
         if (chat == null) {
             echo.say(tr("ade.session.noneOpen"));
@@ -1279,33 +1324,30 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         sendTo(chat, text);
     }
 
-    /** Rewound prompts kept for their chats while another is shown, by chat id. */
-    private final Map<String, String> refills = new HashMap<>();
+    /**
+     * Each chat's draft while another is shown, by chat id: what was typed, a rewound prompt as edited, or a rewind's
+     * prompt for a chat no side shows. Kept for the window's life, not in the record.
+     */
+    private final Map<String, String> drafts = new HashMap<>();
 
     /**
-     * Before the composer shows another chat (or none): a rewound prompt it holds, as edited, stays with its chat
-     * instead of going along, where Send would send it to the wrong chat. Other drafts are left as they are.
+     * Before the composer shows another chat (or none): what it holds stays with the chat it was written for instead
+     * of going along, where Send would send it to the wrong chat (smoke S1 of the M6 checks).
      */
-    private void keepRefill() {
-        String owner = sides.focused.refillOf;
-        if (owner == null) {
-            return;
-        }
-        sides.focused.refillOf = null;
+    private void keepDraft() {
+        String owner = sides.focused.shownId;
         String text = sides.focused.composer.text();
-        if (!text.isBlank()) {
-            refills.put(owner, text);
+        if (owner != null && !text.isBlank()) {
+            drafts.put(owner, text);
         }
         sides.focused.composer.setText("");
     }
 
-    /** After the composer shows {@code id}'s chat: its kept rewound prompt is back, unless the composer holds text. */
-    private void restoreRefill(String id) {
-        String text = refills.get(id);
-        if (text != null && sides.focused.composer.text().isBlank()) {
-            refills.remove(id);
+    /** After the composer shows {@code id}'s chat: its draft is back. */
+    private void restoreDraft(String id) {
+        String text = drafts.remove(id);
+        if (text != null) {
             sides.focused.composer.setText(text);
-            sides.focused.refillOf = id;
         }
     }
 
@@ -1836,6 +1878,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             return;
         }
         unsent.remove(record.id());
+        drafts.remove(record.id());
         AdeChat chat = chats.remove(record.id());
         if (chat != null && chat.session != null) {
             chat.session.dispose(); // a live chat's agent ends with it
@@ -2139,6 +2182,9 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             AdePane.Context context = chat.context(r);
             panes.followChat(context);
             prWatch.follow(r, context.folder());
+        } else if (r != null) {
+            panes.followChat(previewContext(r)); // an unopened chat's preview: its folder
+            prWatch.follow(null, null);
         } else {
             panes.follow(null);
             prWatch.follow(null, null);
@@ -2165,6 +2211,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     /** {@code ade.toggleSplit}: a second side opens beside the chat, focused and empty; or the other side closes. */
     void toggleSplit() {
         if (sides.middle.isOpen()) {
+            onParked(this::keepDraft); // the closing side's draft stays with its chat
             sides.clearParked();
             sides.middle.close(sides.focused.center);
             idle.changed();
@@ -2318,6 +2365,12 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     }
 
     // --- for tests -------------------------------------------------------------------------------------------------
+
+    /** Chat {@code id}'s kept draft while it is not shown, or null. */
+    @Nullable
+    String draftOf(String id) {
+        return drafts.get(id);
+    }
 
     AdeSessionList list() {
         return list;

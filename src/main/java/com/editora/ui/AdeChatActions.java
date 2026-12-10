@@ -64,8 +64,8 @@ final class AdeChatActions {
     private final AdeSides sides;
     private final AdePanes panes;
     private final Function<@Nullable Path, AdeRewind.History> localHistory;
-    /** Rewound prompts kept for their chats while another is shown, by chat id: the window's. */
-    private final Map<String, String> refills;
+    /** Each chat's draft while another is shown, by chat id: the window's. */
+    private final Map<String, String> drafts;
     /** Plan comments their chat could no longer take, by record id, put in its composer when shown: the window's. */
     private final Map<String, String> unsent;
 
@@ -76,14 +76,14 @@ final class AdeChatActions {
             AdeSides sides,
             AdePanes panes,
             Function<@Nullable Path, AdeRewind.History> localHistory,
-            Map<String, String> refills,
+            Map<String, String> drafts,
             Map<String, String> unsent,
             Host host) {
         this.chats = chats;
         this.sides = sides;
         this.panes = panes;
         this.localHistory = localHistory;
-        this.refills = refills;
+        this.drafts = drafts;
         this.unsent = unsent;
         this.host = host;
     }
@@ -197,14 +197,10 @@ final class AdeChatActions {
                     public void rewound(@Nullable String prompt, String agentNote) {
                         chat.rewindNote = agentNote;
                         if (prompt != null) {
-                            if (chat.id.equals(sides.focused.shownId)) {
-                                host.giveBack(chat, prompt);
-                                sides.focused.refillOf = chat.id;
-                            } else if (sides.otherShows(chat.id)) {
-                                host.giveBack(chat, prompt); // the other side's composer
-                                sides.parked.refillOf = chat.id;
+                            if (sides.showing(chat.id)) {
+                                host.giveBack(chat, prompt); // the composer of the side showing it
                             } else {
-                                refills.put(chat.id, prompt); // shown when the chat is
+                                drafts.put(chat.id, prompt); // its draft, shown when the chat is
                             }
                         }
                     }

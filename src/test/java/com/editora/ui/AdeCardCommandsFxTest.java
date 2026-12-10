@@ -170,7 +170,7 @@ class AdeCardCommandsFxTest {
             for (String id : COMMANDS) {
                 assertTrue(registry().get(id).isPresent(), id + " is a command of the ADE window");
             }
-            assertTrue(sessions.menuRows().containsAll(MENU_ROWS), "the Session menu has a row for each");
+            assertTrue(sessions.allMenuCommands().containsAll(MENU_ROWS), "the Session menu has a row for each");
         });
         // No chat yet: every one is grayed, saying why.
         for (String id : COMMANDS.subList(0, 4)) {

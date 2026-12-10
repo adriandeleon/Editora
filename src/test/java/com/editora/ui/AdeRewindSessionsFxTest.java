@@ -270,6 +270,50 @@ class AdeRewindSessionsFxTest {
         });
     }
 
+    /**
+     * Smoke S1 (M6 checks): a draft belongs to its chat. Each chat keeps what was typed for it while another is shown,
+     * and a side the split view closes leaves its draft with its chat.
+     */
+    @Test
+    void aTypedDraftStaysWithItsChatAndAClosingSideKeepsItsOwn() throws Exception {
+        AdeSessions sessions = openAde();
+        String[] ids = new String[2];
+        for (int i = 0; i < 2; i++) {
+            int n = i;
+            FxTestSupport.runOnFx(() -> {
+                sessions.askNewSession = folders ->
+                        Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, ""));
+                fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+                ids[n] = sessions.shownId();
+            });
+        }
+        String chatA = ids[0];
+        String chatB = ids[1];
+        assertNotNull(chatA);
+        assertNotNull(chatB);
+        FxTestSupport.runOnFx(() -> {
+            sessions.composer().setText("half a thought for B");
+            sessions.show(sessions.catalog().find(chatA).orElseThrow());
+            assertEquals("", sessions.composer().text(), "B's draft does not go along to A");
+            sessions.composer().setText("for A");
+            sessions.show(sessions.catalog().find(chatB).orElseThrow());
+            assertEquals("half a thought for B", sessions.composer().text(), "B's draft is back");
+            sessions.show(sessions.catalog().find(chatA).orElseThrow());
+            assertEquals("for A", sessions.composer().text(), "A's too");
+
+            sessions.show(sessions.catalog().find(chatB).orElseThrow());
+            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // left: B; right: empty, focused
+            sessions.show(sessions.catalog().find(chatA).orElseThrow());
+            assertEquals("for A", sessions.composer().text(), "A's draft on the side that shows it");
+            sessions.composer().setText("for A, edited on the right");
+            sessions.focusSide(sessions.split().left()); // B's side
+            assertEquals("half a thought for B", sessions.composer().text());
+            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // closes A's side
+            sessions.show(sessions.catalog().find(chatA).orElseThrow());
+            assertEquals("for A, edited on the right", sessions.composer().text(), "the closed side's draft stayed");
+        });
+    }
+
     @Test
     void aChatRewoundOnTheSplitViewsOtherSideGetsItsPromptThereAndKeepsIt() throws Exception {
         AdeSessions sessions = openAde();

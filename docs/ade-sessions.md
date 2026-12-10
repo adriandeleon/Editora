@@ -235,6 +235,10 @@ A shown chat is an `AdeTranscript` (see [ade-transcript.md](ade-transcript.md)) 
 with the composer under it.
 
 - Enter sends. Shift+Enter adds a line. Esc stops a running turn.
+- **A draft per chat.** What the composer holds belongs to the chat shown: showing another chat (or none) keeps it
+  with its chat, and showing that chat again puts it back (`AdeSessions.keepDraft` / `restoreDraft`). A side the split
+  view closes keeps its draft the same way. Drafts last for the window's life; they are not stored in the record
+  (M6 smoke S1).
 - The first prompt titles an untitled chat. An untitled chat is stored with a blank title and shown as
   "Untitled" in the language of the day.
 - A Retry (on a failed turn's card) while another turn runs sends nothing: one prompt at a time per chat.
@@ -275,8 +279,7 @@ which gives it `Ctrl+Alt+\`, `⌘⌥\` and `C-M-\`.
 - Text that comes back to a chat later (a prompt a failed resume gives back, a plan comment its chat could not take,
   Fix checks' draft once the log arrives) goes to the composer of the side showing that chat (`composerOf`), not to
   the focused one: the focus may have moved meanwhile (merge rehearsal 2026-12-09, clash 14). So does a rewound
-  prompt: each side keeps which chat's rewound prompt its composer holds (`AdeChatSide.refillOf`), so it stays with that
-  chat when the side shows another (M6 smoke S1).
+  prompt; for a chat no side shows, it becomes that chat's draft.
 - A chat shows on one side only. Asking for the other side's chat moves the focus there and says so in the echo
   area (`ade.split.otherSide`).
 - The focused side is marked by more than colour (ACC-05): the strip over it has a filled dot, the word "focused" and
@@ -416,6 +419,11 @@ own model (round 2, A1).
   2026-12 round 2, K1). Archive on merge asks too; a No keeps the chat for the window's life.
 
 ## Commands and keys
+
+The Session menu keeps the session list's rows, navigation, the split view, Stop and Rewind at its top level. Three
+submenus hold the rest (M6 smoke S13; it was 30 rows): **Branch** (Review, Merge, Cherry-pick, Push, both Hand offs,
+Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh) and **Plan and Turn** (the transcript cards' commands).
+`AdeSessions.menuRows()` places them and `menuSubmenus()` lists their rows.
 
 | Command | Default keys |
 | --- | --- |
