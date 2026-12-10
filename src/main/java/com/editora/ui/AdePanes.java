@@ -29,6 +29,7 @@ import com.editora.command.KeymapManager;
 import com.editora.config.AdeWindowState;
 import com.editora.editor.MenuChords;
 import com.editora.editor.UiZoom;
+import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptModel;
 import org.jspecify.annotations.Nullable;
 
@@ -362,6 +363,20 @@ final class AdePanes implements AdeController.Panes {
         AdePane.Context c = chat;
         AdePane now = shownPane();
         if (!disposed && c != null && c.session() == session && now != null) {
+            now.filesChanged();
+        }
+    }
+
+    /**
+     * Chat {@code id}'s branch changed with no file write of its agent: a squash, cherry-pick or merge from the session
+     * header took it back to its base. The pane on screen reads again when it follows that chat, as the header does
+     * (M6 S12: the Diff pane's Branch scope kept listing the squashed files until Refresh). FX thread.
+     */
+    void branchChanged(String id) {
+        AdePane.Context c = chat;
+        SessionRecord r = c == null ? null : c.record();
+        AdePane now = shownPane();
+        if (!disposed && r != null && r.id().equals(id) && now != null) {
             now.filesChanged();
         }
     }
