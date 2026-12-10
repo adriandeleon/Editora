@@ -167,10 +167,10 @@ class AdeModePickerFxTest {
         return s;
     }
 
-    /** Picks the chip's row named {@code name}, as a click on it does. */
+    /** Picks the chip's row named {@code name} (after it, what the agent says of it), as a click on it does. */
     private static void pickRow(AdeChoiceChip chip, String name) {
         for (MenuItem item : chip.button.getItems()) {
-            if (name.equals(item.getText())) {
+            if (name.equals(item.getText()) || item.getText().startsWith(name + " — ")) {
                 item.fire();
                 return;
             }
@@ -437,7 +437,7 @@ class AdeModePickerFxTest {
     @Test
     void aModeThatSkipsApprovalPromptsIsMarkedNotOnlyColoured() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            AdeComposer composer = new AdeComposer(text -> {}, () -> {});
+            AdeComposer composer = new AdeComposer(prompt -> {}, () -> {});
             List<AdeAgentChoices.Option> modes = List.of(
                     new AdeAgentChoices.Option("ask", "Ask", ""), new AdeAgentChoices.Option("auto", "Auto", ""));
             AdeAgentChoices.State auto = AdeAgentChoices.state(

@@ -33,10 +33,12 @@ import static com.editora.i18n.Messages.tr;
  */
 final class AdeAgentChoices {
 
-    /** Which of the two lists. */
+    /** Which list: the mode, the model, or the effort or reasoning level (where the agent offers one). */
     enum Kind {
         MODE,
-        MODEL
+        MODEL,
+        /** The agent's {@code thought_level} config option: shown only while a live agent offers it. */
+        EFFORT
     }
 
     /** One choice: its id (what the agent is sent), its name, and what the agent says of it. */
@@ -131,24 +133,30 @@ final class AdeAgentChoices {
                 return new State(kind, List.of(), null, tr("ade.choice.default"), why, false, false);
             }
             return new State(
-                    kind, offered, current, nameOf(offered, current), null, false, kind == Kind.MODE && risky(current));
+                    kind,
+                    offered,
+                    current,
+                    nameOf(kind, offered, current),
+                    null,
+                    false,
+                    kind == Kind.MODE && risky(current));
         }
         if (!canWait || known.isEmpty()) {
             return new State(
                     kind,
                     List.of(),
                     wanted,
-                    wanted == null ? tr("ade.choice.default") : nameOf(known, wanted),
+                    wanted == null ? tr("ade.choice.default") : nameOf(kind, known, wanted),
                     tr(kind == Kind.MODE ? "ade.choice.noAgentModes" : "ade.choice.noAgentModels", agentName),
                     false,
                     kind == Kind.MODE && risky(wanted));
         }
         List<Option> options = withDefault(known);
         if (wanted != null && options.stream().noneMatch(o -> o.id().equals(wanted))) {
-            options.add(new Option(wanted, wanted, ""));
+            options.add(new Option(wanted, unlisted(kind, wanted), ""));
         }
         return new State(
-                kind, options, wanted, nameOf(options, wanted), null, true, kind == Kind.MODE && risky(wanted));
+                kind, options, wanted, nameOf(kind, options, wanted), null, true, kind == Kind.MODE && risky(wanted));
     }
 
     /** {@code known} after the agent's default (an option with an empty id): a start choice may leave the agent's own. */
@@ -159,8 +167,12 @@ final class AdeAgentChoices {
         return out;
     }
 
-    /** {@code id}'s name among {@code options}: the id itself when none has it, the agent's default for none. */
-    static String nameOf(List<Option> options, @Nullable String id) {
+    /**
+     * {@code id}'s name among {@code options}; the agent's default for none; and, for an id the agent did not list (it
+     * switched to it itself, as after a plan's Implement), "Agent mode (id)" rather than the bare id (ADE review
+     * 2026-12-10, U13).
+     */
+    static String nameOf(Kind kind, List<Option> options, @Nullable String id) {
         if (id == null || id.isEmpty()) {
             return tr("ade.choice.default");
         }
@@ -169,7 +181,39 @@ final class AdeAgentChoices {
                 return o.name();
             }
         }
-        return id;
+        return unlisted(kind, id);
+    }
+
+    /** What an id the agent did not list is called: "Agent mode (default)". Pure. */
+    static String unlisted(Kind kind, String id) {
+        return tr(
+                switch (kind) {
+                    case MODE -> "ade.choice.unlistedMode";
+                    case MODEL -> "ade.choice.unlistedModel";
+                    case EFFORT -> "ade.choice.unlistedEffort";
+                },
+                id);
+    }
+
+    /**
+     * What {@code chat}'s effort chip shows: the levels its live agent offers in its {@code thought_level} config
+     * option, the one in force named; null (the chip hides) when the agent does not run or offers none.
+     */
+    @Nullable
+    State effortState(AdeChat chat) {
+        AgentSession session = chat.agentSession();
+        return effortState(
+                session.isLive(),
+                session.efforts().stream().map(AdeAgentChoices::option).toList(),
+                session.effortId());
+    }
+
+    /** What the effort chip shows: null unless {@code live} and {@code offered} has levels. Pure. */
+    static @Nullable State effortState(boolean live, List<Option> offered, @Nullable String current) {
+        if (!live || offered.isEmpty()) {
+            return null;
+        }
+        return new State(Kind.EFFORT, offered, current, nameOf(Kind.EFFORT, offered, current), null, false, false);
     }
 
     /**
@@ -282,6 +326,14 @@ final class AdeAgentChoices {
      */
     void pick(AdeChat chat, Kind kind, String id) {
         AgentSession session = chat.agentSession();
+        if (kind == Kind.EFFORT) {
+            // Offered only while the agent runs: a level is never kept as a start choice.
+            session.efforts().stream()
+                    .filter(e -> e.id().equals(id))
+                    .findFirst()
+                    .ifPresentOrElse(session::setEffort, () -> host.say(tr("ade.choice.noEffort")));
+            return;
+        }
         if (session.isLive()) {
             if (kind == Kind.MODE) {
                 session.modes().stream()
@@ -309,7 +361,8 @@ final class AdeAgentChoices {
         host.startChoicesChanged(chat);
         State now = state(kind, chat);
         host.say(tr(
-                kind == Kind.MODE ? "ade.choice.mode.later" : "ade.choice.model.later", nameOf(now.options(), picked)));
+                kind == Kind.MODE ? "ade.choice.mode.later" : "ade.choice.model.later",
+                nameOf(kind, now.options(), picked)));
     }
 
     /** {@code ade.cycleMode}: {@code chat}'s next mode, as Shift+Tab does in Claude Code; says the mode it is in. */

@@ -121,6 +121,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   resumes. **New session** has Model and Mode rows, remembered per agent and in force before the first prompt (an Auto
   session's first turn does not stop to ask); a choice the agent no longer offers falls back to its default and says
   so. A session's mode and model are kept across a restart ([docs/ade-sessions.md](docs/ade-sessions.md#mode-and-model)).
+- **ADE composer: mentions, attachments, queue, context meter.** The ADE composer has the IDE panel's helpers: `@`
+  mentions of the chat folder's files, symbols and Git changes, attachments (📎, paste, drop), the agent's own `/`
+  commands, and ↑ ↓ prompt history per chat. While a turn runs, Send queues the prompt; each queued prompt has **Send
+  now** (stops the turn and goes first), **Edit** and **Remove**, and the queue goes one turn at a time as turns end.
+  A meter beside Send shows the context window in use (amber from 80 %) and the session's tokens and cost. An agent
+  that offers a reasoning level gets an **effort** chip, and a mode or model the agent does not list is named as the
+  agent's instead of its raw id ([docs/ade-sessions.md](docs/ade-sessions.md#what-the-composer-shares-with-the-ide-panel)).
 - **ADE split view and idle agents.** **Session: Toggle Split View** (`Ctrl+Alt+\`, `⌘⌥\` on macOS) shows two sessions
   side by side, each with its own transcript and composer; the sidebar fills the focused side, which is marked by a dot
   and a word, and the window remembers the split. Opening it narrows the side pane, or hides it in a narrow window, so
@@ -169,6 +176,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `AdeHeaderActions` (the ways back and Hand off) ([docs/ade-sessions.md](docs/ade-sessions.md)).
 
 ### Fixed
+
+- **ADE projects sidebar.** A project on a remote host no longer breaks **New session** (on Windows it threw; elsewhere
+  it was offered as a missing folder): the ADE leaves remote projects out. A failed chat leaves **Needs you** once you
+  have opened it. The IDE's **N in ADE** counts as the ADE's heading does. The sidebar no longer resolves folders on
+  the UI thread, keeps the folds you made last when it trims them, and sees an IDE window open or close at once.
 
 - **ADE: Linux re-check fixes.** A chat squashed or cherry-picked into its base from the session header no longer
   goes back under **Ready to merge** on the next refresh or launch; only work after it makes it ready again. After

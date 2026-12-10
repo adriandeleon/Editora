@@ -35,7 +35,7 @@ Agent panel is the first one, through `AgentPanelView`. Both can show one chat a
 | `Cleared` | Everything goes. | — |
 | `Title` | Kept for the window's header (`title()`). | — |
 | `ModeLabel` | Nothing shown; the task list checks whether a plan mode it waits on was left. | — |
-| `AgentLabel`, `ModelLabel`, `Usage`, `ContextUse` | Nothing: the ADE window's header and composer show these (M3). | — |
+| `AgentLabel`, `ModelLabel`, `Usage`, `ContextUse` | Nothing in the transcript: the composer follows the model itself (`AdeComposer.follow`) for its context meter and usage, and the chips show the agent and model. | — |
 
 The root has the `agent-panel` style class as well as `ade-transcript`. The shared cells keep the panel's rules in
 `app.css`, as `ade-ui-design.md` (Reusing the IDE agent cells, item 1) planned. The `.ade-*` rules after them set what
@@ -376,7 +376,8 @@ last reply from anywhere in the window.
 
 ## Not done here
 
-- **Header and composer.** The title, agent, model, mode, usage and context meter are M3's window chrome.
+- **Header and composer.** The title, agent, model, mode, usage and context meter are window chrome, outside the
+  transcript ([ade-sessions.md](ade-sessions.md#context-and-usage)).
 - **Shared markdown wiring.** Clickable inline-code paths and code-block actions wait for the `Transcript`
   extraction out of `AgentPanel`. The same goes for the panel's tail-only streaming render.
 - **Card changes from the design.** Fixed permission labels with chord chips and "Answered in the IDE window" need

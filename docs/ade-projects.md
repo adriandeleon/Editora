@@ -186,8 +186,8 @@ All in one PR against `feat/ade`, with commits in this order:
   (any window), not on a reload.
 - **Rename.** The IDE has no rename for a project yet; `ProjectManager.rename` is the API the listener and the tests
   use.
-- **"Open in an IDE window"** comes from the live IDE windows, read again whenever the ADE window comes to the front
-  and on every project-list change, not from a listener of its own.
+- **"Open in an IDE window"** comes from the live IDE windows, read again whenever the ADE window comes to the front,
+  an IDE window opens or closes, and on every project-list change.
 - **Needs you lifts, it does not copy.** A chat waiting on you lists under Needs you only (naming its project), not
   under its project too; the project's count still includes it.
 - **New session's default** falls back to the ADE window's own project before the first project.
@@ -196,6 +196,19 @@ All in one PR against `feat/ade`, with commits in this order:
 - **The setting.** `adeSidebarSort` stays in `settings.json`'s shape, so the settings schema is unchanged; any value,
   an old `"status"` too, reads as the project tree.
 - **Folds** are kept in `ade-state.json` (schema 3 → 4): `collapsedGroups` and `allProjectsOpen`.
+- **Review fixes (#2255 review, P1–P7).**
+  - A remote project (`sftp://` root) is left out of the tree and the Project combo (`AdeProjects.local`); a heading's
+    folder is the project's `rootPath()`, and a choice is never made from a path this OS cannot parse.
+  - A failed chat is in Needs you only while it is unread; once shown it lists under its project with its ⊗.
+  - The IDE's "N in ADE" is counted as the heading counts (`AdeProjects.countIn` over the catalog's records not
+    archived), off the FX thread, once the catalog is listed.
+  - `ProjectManager`'s listeners hear a change once it is saved or its save queued, never before; `WindowManager`
+    keeps its remover and lets go in `dispose()`.
+  - No `toRealPath` on the FX thread: the sidebar places the chats by the paths as written (`Matcher.plain`) and
+    looks up the real paths of the roots and the new folders on a thread of its own (`Matcher.resolve`), placing
+    again only if a chat moves.
+  - The folds are kept in the order folded, so `ade-state.json`'s cut at 500 keeps the newest.
+  - An IDE window opening or closing updates the projects in use at once (`AdeWindows.ideWindowsChanged`).
 - **Measured:** the tree for 50 projects and 500 chats rebuilds in about 0.2 ms (median of 41; the guard allows 4 ms,
   a quarter of a frame); placing 500 chats takes about 1.7 ms once per change, each folder resolved once.
 

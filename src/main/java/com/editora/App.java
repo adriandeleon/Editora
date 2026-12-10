@@ -378,6 +378,7 @@ public class App extends Application {
         windowManager = null;
         if (windows != null) {
             windows.projectServices().closeAll(); // an agent session's language servers stop with the app
+            windows.dispose();
         }
         if (sharedConfig != null) {
             if (!sharedConfig.shutdown()) {

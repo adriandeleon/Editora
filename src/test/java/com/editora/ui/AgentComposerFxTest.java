@@ -524,13 +524,13 @@ class AgentComposerFxTest {
 
     @Test
     void aTriggerIsAnAtWordAnywhereOrASlashAtTheStart() {
-        assertEquals(new AgentPanel.Trigger('@', 4, "fo"), AgentPanel.trigger("see @fo", 7));
-        assertEquals(new AgentPanel.Trigger('@', 0, ""), AgentPanel.trigger("@", 1));
-        assertEquals(new AgentPanel.Trigger('/', 0, "mo"), AgentPanel.trigger("/mo", 3));
-        assertNull(AgentPanel.trigger("a/b", 3), "a slash inside a word is not a command");
-        assertNull(AgentPanel.trigger("x /mo", 5), "a command only at the start");
-        assertNull(AgentPanel.trigger("mail@host", 9), "an @ inside a word is not a mention");
-        assertNull(AgentPanel.trigger("@fo bar", 7), "the caret is past the word");
-        assertNull(AgentPanel.trigger("", 0));
+        assertEquals(new AgentPromptAssist.Trigger('@', 4, "fo"), AgentPromptAssist.trigger("see @fo", 7));
+        assertEquals(new AgentPromptAssist.Trigger('@', 0, ""), AgentPromptAssist.trigger("@", 1));
+        assertEquals(new AgentPromptAssist.Trigger('/', 0, "mo"), AgentPromptAssist.trigger("/mo", 3));
+        assertNull(AgentPromptAssist.trigger("a/b", 3), "a slash inside a word is not a command");
+        assertNull(AgentPromptAssist.trigger("x /mo", 5), "a command only at the start");
+        assertNull(AgentPromptAssist.trigger("mail@host", 9), "an @ inside a word is not a mention");
+        assertNull(AgentPromptAssist.trigger("@fo bar", 7), "the caret is past the word");
+        assertNull(AgentPromptAssist.trigger("", 0));
     }
 }
