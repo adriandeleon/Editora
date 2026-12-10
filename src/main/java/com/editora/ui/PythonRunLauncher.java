@@ -8,7 +8,7 @@ import javafx.application.Platform;
 import com.editora.config.Settings;
 import com.editora.perf.OffFx;
 import com.editora.process.ExecTargets;
-import com.editora.run.ProgramArgs;
+import com.editora.process.ProgramArgs;
 import com.editora.run.PythonRunPlan;
 import org.jspecify.annotations.Nullable;
 

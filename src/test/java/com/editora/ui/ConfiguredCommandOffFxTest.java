@@ -10,7 +10,7 @@ import javafx.application.Platform;
 
 import com.editora.perf.BlockingSites;
 import com.editora.process.ConfiguredCommand;
-import com.editora.run.ProgramArgs;
+import com.editora.process.ProgramArgs;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;

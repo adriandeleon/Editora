@@ -16,6 +16,7 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.process.ProgramArgs;
 import org.jspecify.annotations.Nullable;
 
 /**

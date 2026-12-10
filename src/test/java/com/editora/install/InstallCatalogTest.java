@@ -20,7 +20,7 @@ import com.editora.install.InstallCatalog.Platform;
 import com.editora.install.InstallCatalog.Prereq;
 import com.editora.install.InstallCatalog.Step;
 import com.editora.lsp.LspServerRegistry;
-import com.editora.run.ProgramArgs;
+import com.editora.process.ProgramArgs;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
