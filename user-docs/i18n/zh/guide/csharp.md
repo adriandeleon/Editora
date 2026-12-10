@@ -7,7 +7,7 @@ source: 766d1287bc0e
 C# 的代码智能来自 `csharp-ls`，用 `dotnet test` 运行测试，并用
 netcoredbg 调试。
 
-![编辑器中带有顶级语句的 Program.cs，结构面板列出 Shelf 类及其 WriteLine、ParseQuantity 和 Run 成员](/screenshots/docs/lang-csharp.png "一个 C# 程序及其在结构面板中的大纲。")
+![编辑器中带有顶级语句的 Program.cs，结构工具窗口列出 Shelf 类及其 WriteLine、ParseQuantity 和 Run 成员](/screenshots/docs/lang-csharp.png "一个 C# 程序及其在结构工具窗口中的大纲。")
 
 ## 语言服务器
 

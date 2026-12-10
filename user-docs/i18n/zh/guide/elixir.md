@@ -7,7 +7,7 @@ source: ebb2422c9752
 Elixir 的代码智能和调试来自 ElixirLS（服务器和
 调试器合为一体），并用 Mix 运行。
 
-![编辑器中的 lib/shelf.ex，一个带有 moduledoc 的 defmodule，结构面板列出 Shelf 模块的函数：main、checkout、parse_quantity 以及私有的 parse_or 和 format](/screenshots/docs/lang-elixir.png "一个 Elixir 模块及其在结构面板中的大纲。")
+![编辑器中的 lib/shelf.ex，一个带有 moduledoc 的 defmodule，结构工具窗口列出 Shelf 模块的函数：main、checkout、parse_quantity 以及私有的 parse_or 和 format](/screenshots/docs/lang-elixir.png "一个 Elixir 模块及其在结构工具窗口中的大纲。")
 
 ## 语言服务器
 

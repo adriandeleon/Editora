@@ -187,7 +187,7 @@ Editora 未附带的语言可以通过 TextMate 语法添加，也就是 VS Code
   并把缩进过深的行拉回来。
 - 每个跨行的形式都可以折叠。字符串、注释、字符字面量（`\(`）和正则表达式（`#"…"`）中的括号会被跳过。
 - 输入 `'` 或反引号只会插入该字符本身：它们是 Clojure 的引用符号，不是字符串定界符。
-- “结构”面板列出命名空间以及顶层的 `def`、`defn`、
+- “结构”工具窗口列出命名空间以及顶层的 `def`、`defn`、
   `defmacro`、`defmulti`、`deftest`、`defprotocol` 和 `defrecord` 形式，函数的参数向量显示在其名称旁边。
 
 两种语言都有代码片段、文件图标、无需语言服务器的[转到符号](/docs/code-navigation)，以及项目树 **新建 ▸** 菜单中的条目：
@@ -368,7 +368,7 @@ Python 项目的其他文件也会以相应的格式打开：
 你添加的单词保存在配置文件夹的 `dictionary.txt` 中。**设置 → 拼写检查**中有一个列表编辑器（`spell.manageDictionary`），
 以及一个关闭个人词典的开关。在设置之外编辑 `dictionary.txt` 后，请运行**拼写检查: 重新加载个人词典**。
 
-内置的**技术术语词典**（`config`、`async`、`middleware`、
+内置的**技术词典**（`config`、`async`、`middleware`、
 `kubernetes` 等，以及常见的 Python 词，例如 `kwargs`、
 `asyncio`、`argparse` 和 `noqa`）可防止与代码相关的词在任何语言中被标记；可以在设置中或用 `view.toggleTechnicalDictionary` 切换它。
 它的 2,000 多个术语涵盖 Git（`worktree`、`unstaged`、`rebasing`）、编辑器和

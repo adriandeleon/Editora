@@ -6,7 +6,7 @@ source: 7e017d9531c0
 
 Kotlin 的代码智能来自 JetBrains 的 Kotlin LSP；它可以从边栏运行 `.kt` 文件和 `.kts` 脚本，并在 Java 调试器上进行调试。
 
-![编辑器中的 ShelfTest.kt，边栏中测试类和每个测试方法旁都有运行标记，“结构”面板按反引号名称列出各个测试](/screenshots/docs/lang-kotlin.png "Kotlin 中的 JUnit 5 测试类：每个测试都有自己的运行标记。")
+![编辑器中的 ShelfTest.kt，边栏中测试类和每个测试方法旁都有运行标记，“结构”工具窗口按反引号名称列出各个测试](/screenshots/docs/lang-kotlin.png "Kotlin 中的 JUnit 5 测试类：每个测试都有自己的运行标记。")
 
 ## 语言服务器
 

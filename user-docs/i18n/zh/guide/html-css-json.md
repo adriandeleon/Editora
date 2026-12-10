@@ -38,4 +38,4 @@ CSS 服务器会在每个颜色前绘制一个小色块。点击色块，或者�
 `tsconfig.*.json`、`tsconfig-*.json`、`jsconfig.json` 和 `jsconfig.*.json`。
 `package.json` 中未知的顶层键是允许的，因为各种工具会添加它们自己的键。
 
-![编辑器中的 widget.css，结构面板列出了它的规则及其行号：:root、body、.widget、.count、.count.negative 和 .buttons button](/screenshots/docs/lang-css.png "结构面板中样式表的规则。")
+![编辑器中的 widget.css，“结构”工具窗口列出了它的规则及其行号：:root、body、.widget、.count、.count.negative 和 .buttons button](/screenshots/docs/lang-css.png "“结构”工具窗口中样式表的规则。")

@@ -323,7 +323,7 @@ Node.js v24.18.1）*。
 `npm start`（`electron .`）那样启动应用。Electron 在第一次启动时（而不是在 `npm install` 时）下载其程序；在此之前 Editora 会说明这一点，
 在应用的文件夹中运行 `npx install-electron`（或运行一次 `npm start`）即可获取它。
 
-**附加到正在运行的程序。** 用 `--inspect` 启动 Node.js（例如
+**附加到运行中的程序。** 用 `--inspect` 启动 Node.js（例如
 `node --inspect server.js`），然后在 JavaScript 或 TypeScript 文件上运行**调试: 附加到运行中的程序…**
 （`debug.attach`）。它会询问检查器的 `host:port`，例如 `localhost:9229`。附加后，控制台会
 显示地址，例如*已附加到 127.0.0.1:9229。* 用 `--inspect-brk` 启动的程序会在第一行之前等待；附加不会启动它，
