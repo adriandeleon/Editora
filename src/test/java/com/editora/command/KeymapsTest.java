@@ -541,7 +541,9 @@ class KeymapsTest {
                 "ade.toggleUnread",
                 "ade.togglePin",
                 "ade.archiveSession",
-                "ade.toggleSplit"));
+                "ade.toggleSplit",
+                "agent.selectMode",
+                "ade.cycleMode"));
         for (int n = 1; n <= 9; n++) {
             ids.add("ade.goToSession" + n);
         }
@@ -630,5 +632,35 @@ class KeymapsTest {
                 "no Emacs binding takes C-h");
         assertEquals("ade.nextWaiting", emacs.get("C-M-w"));
         assertEquals("ade.toggleSplit", emacs.get("C-M-\\"));
+    }
+
+    /**
+     * The mode commands (docs/ade-sessions.md, "Mode and model"): Choose Mode on Ctrl+Alt+. and Next Mode on
+     * Ctrl+Alt+Shift+M (⌘⌥. and ⌘⌥⇧M), the same in every keymap. Not Shift+Tab, Claude Code's own key: that moves the
+     * focus back (ACC-06). Each chord is taken by nothing else, and no other binding starts with it.
+     */
+    @Test
+    void theModeCommandsHaveChordsNothingElseUses() {
+        for (String resource : allKeymapResources()) {
+            Map<String, String> map = load(resource);
+            boolean mac = resource.endsWith(".mac.json");
+            String choose = mac ? "M-Cmd-." : "C-M-.";
+            String next = mac ? "M-Cmd-S-m" : "C-M-S-m";
+            assertEquals("agent.selectMode", map.get(choose), resource);
+            assertEquals("ade.cycleMode", map.get(next), resource);
+            for (String chord : List.of(choose, next)) {
+                assertTrue(
+                        map.keySet().stream().noneMatch(other -> other.startsWith(chord + " ")),
+                        resource + ": no sequence starts with " + chord);
+            }
+            assertTrue(
+                    map.entrySet().stream()
+                            .noneMatch(e -> e.getValue().equals("ade.cycleMode")
+                                    && e.getKey()
+                                            .toUpperCase(java.util.Locale.ROOT)
+                                            .contains("TAB")),
+                    resource + ": Next Mode is not on a Tab key");
+            assertFalse(map.containsValue("agent.selectModel"), resource + ": the model picker has no chord");
+        }
     }
 }

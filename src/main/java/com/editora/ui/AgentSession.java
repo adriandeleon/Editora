@@ -115,6 +115,13 @@ final class AgentSession implements AcpClient.Host {
         default void ended(AgentSession session) {}
 
         /**
+         * {@code session}'s mode or model changed: a pick, the agent's own switch (a plan approved, the Claude Code
+         * CLI falling back), or the start choices put in place ({@link #startWith}). Not the agent's defaults as a
+         * session opens. FX thread.
+         */
+        default void choicesChanged(AgentSession session) {}
+
+        /**
          * The status line while a permission question waits: where to answer it. An IDE window's is its AI Agent
          * panel; a place without one says where its own question shows.
          */
@@ -143,6 +150,14 @@ final class AgentSession implements AcpClient.Host {
     private volatile List<AcpJson.ModeInfo> modes = List.of();
     private volatile @Nullable String currentModelId;
     private volatile @Nullable String currentModeId;
+    /**
+     * The model and mode the agent is put in each time it starts, right after its session opens and before the first
+     * prompt goes (null: the agent's own default). The ADE sets them from the New session dialog and from a chat's
+     * record; the IDE's panel never does, so its chats start as the agent says.
+     */
+    private volatile @Nullable String startModelId;
+
+    private volatile @Nullable String startModeId;
     /**
      * The agent this chat talks to (distinct from the persisted default in Settings.agentClient): changed only by an
      * explicit pick or a cross-agent resume, not by a session teardown ({@link #dispose}). Read from Settings on
@@ -272,6 +287,33 @@ final class AgentSession implements AcpClient.Host {
     @Nullable
     String modeId() {
         return currentModeId;
+    }
+
+    /** The model the session uses, or null when the agent named none. */
+    @Nullable
+    String modelId() {
+        return currentModelId;
+    }
+
+    /**
+     * Puts the agent in {@code modelId} and {@code modeId} each time it starts from now on (null: its own default),
+     * before the first prompt is sent. A live session is not switched: {@link #setMode} and {@link #setModel} do that.
+     */
+    void startWith(@Nullable String modelId, @Nullable String modeId) {
+        startModelId = modelId;
+        startModeId = modeId;
+    }
+
+    /** The model the agent is put in as it starts, or null for its own. */
+    @Nullable
+    String startModelId() {
+        return startModelId;
+    }
+
+    /** The mode the agent is put in as it starts, or null for its own. */
+    @Nullable
+    String startModeId() {
+        return startModeId;
     }
 
     /** The slash commands the agent offers. FX thread. */
@@ -498,6 +540,7 @@ final class AgentSession implements AcpClient.Host {
                     if (err == null) {
                         currentModelId = model.modelId();
                         transcript.add(new TranscriptEvent.ModelLabel(model.name()));
+                        place.choicesChanged(this);
                     } else {
                         host.setStatus(tr(
                                 "status.agent.failed",
@@ -526,6 +569,7 @@ final class AgentSession implements AcpClient.Host {
                     if (err == null) {
                         currentModeId = mode.id();
                         transcript.add(new TranscriptEvent.ModeLabel(mode.name()));
+                        place.choicesChanged(this);
                         then.run();
                     } else {
                         host.setStatus(tr(
@@ -626,11 +670,83 @@ final class AgentSession implements AcpClient.Host {
             return fresh.initialize()
                     .thenCompose(init -> open.apply(fresh, spawned.folder()))
                     .thenApply(info -> adoptSession(fresh, info, asked, spawned.folder(), project))
+                    .thenCompose(sid -> applyStartChoices(fresh, sid))
                     .whenComplete((sid, error) -> {
                         if (error != null && client != fresh) {
                             release(fresh);
                         }
                     });
+        });
+    }
+
+    /**
+     * Puts the session just adopted in the {@link #startWith} model, then mode, unless it is in them already; completes
+     * with {@code sid} once the agent took them, so the first prompt goes after (an Auto session's first turn does not
+     * stop to ask). One the agent does not offer is left as the agent's default, and the status line says so; the start
+     * choice then follows the agent. A switch that fails says why and does not stop the session. Any thread.
+     */
+    private CompletableFuture<String> applyStartChoices(AcpClient c, String sid) {
+        CompletableFuture<Void> chain = CompletableFuture.completedFuture(null);
+        String model = startModelId;
+        if (model != null && !model.equals(currentModelId)) {
+            AcpJson.ModelInfo offered = models.stream()
+                    .filter(m -> m.modelId().equals(model))
+                    .findFirst()
+                    .orElse(null);
+            if (offered == null) {
+                startModelId = null;
+                notOffered("ade.choice.modelNotOffered", model);
+            } else {
+                chain = chain.thenCompose(v -> took(c.setModel(sid, model), () -> {
+                    currentModelId = model;
+                    return new TranscriptEvent.ModelLabel(offered.name());
+                }));
+            }
+        }
+        String mode = startModeId;
+        if (mode != null && !mode.equals(currentModeId)) {
+            AcpJson.ModeInfo offered =
+                    modes.stream().filter(m -> m.id().equals(mode)).findFirst().orElse(null);
+            if (offered == null) {
+                startModeId = null;
+                notOffered("ade.choice.modeNotOffered", mode);
+            } else {
+                chain = chain.thenCompose(v -> took(c.setMode(sid, mode), () -> {
+                    currentModeId = mode;
+                    return new TranscriptEvent.ModeLabel(offered.name());
+                }));
+            }
+        }
+        return chain.thenApply(v -> sid);
+    }
+
+    /**
+     * Completes once {@code switched} did, never exceptionally: taken, {@code adopt} sets the field at once (so a
+     * header refresh still queued shows it) and its label goes to the transcript in the inbox's order; refused, the
+     * status line says why.
+     */
+    private CompletableFuture<Void> took(CompletableFuture<Void> switched, Supplier<TranscriptEvent> adopt) {
+        return switched.handle((v, err) -> {
+            if (err == null) {
+                TranscriptEvent label = adopt.get();
+                post((Runnable) () -> {
+                    transcript.add(label);
+                    place.choicesChanged(this);
+                });
+            } else {
+                String why = String.valueOf(rootCause(err).getMessage());
+                Platform.runLater(() -> host.setStatus(tr("status.agent.failed", why)));
+            }
+            return null;
+        });
+    }
+
+    /** The status line says the agent does not offer {@code id}, and the chat follows the agent's default. */
+    private void notOffered(String key, String id) {
+        String agentName = agent().displayName();
+        post((Runnable) () -> {
+            host.setStatus(tr(key, agentName, id));
+            place.choicesChanged(this);
         });
     }
 
@@ -954,6 +1070,7 @@ final class AgentSession implements AcpClient.Host {
             currentModelId = info.currentModelId();
             currentModeId = info.currentModeId();
             refreshHeader();
+            place.choicesChanged(this); // a selector the agent moved itself (the Claude Code CLI's fallback)
         });
     }
 
@@ -1002,6 +1119,7 @@ final class AgentSession implements AcpClient.Host {
             case MODE_CHANGED -> {
                 currentModeId = update.text();
                 transcript.add(new TranscriptEvent.ModeLabel(modeDisplayName(modes, update.text())));
+                place.choicesChanged(this);
             }
             case OTHER -> {
                 // unknown updates are ignored (forward-compatible)

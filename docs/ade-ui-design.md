@@ -119,7 +119,9 @@ pane chords, because the IDE panels already use them (TABS-13 allows that).
 
 These commands exist with no default chord. The ADE gives none to `diff.nextChange` / `diff.previousChange`
 (the diff pane has fixed keys, below), `agent.stop` (Esc in the composer), or `agent.selectClient` /
-`selectModel` / `selectMode` (slash commands, below).
+`selectModel` (slash commands, below). `agent.selectMode` has `Ctrl+Alt+.` (`⌘⌥.`) and the ADE's `ade.cycleMode`
+(next mode, Claude Code's Shift+Tab) `Ctrl+Alt+Shift+M` (`⌘⌥⇧M`): Shift+Tab itself is focus traversal. The composer's
+mode and model chips are in [ade-sessions.md](ade-sessions.md#mode-and-model).
 
 ### Fixed keys inside a focused list or pane
 

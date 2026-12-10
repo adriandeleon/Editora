@@ -55,6 +55,11 @@ class MenuRowCommandCoverageTest {
                             + " same); a worktree chat's Merge and Remove Worktree act on its branch and folder"),
             allow("BufferSpell", 3, "two disabled placeholders; a suggestion names a word (spell.correctWord)"),
             allow("SnippetSession", 1, "the choice list of a snippet placeholder: a picker"),
+            allow(
+                    "AdeChoiceChip",
+                    1,
+                    "a row per mode or model the agent offers: a value, not a command; agent.selectMode and"
+                            + " agent.selectModel pick from the same list in a picker"),
             allow("TerminalView", 1, "the menu's row helper: the window ties each row (setRowTagger)"),
             allow(
                     "DebugEvaluateWindow",

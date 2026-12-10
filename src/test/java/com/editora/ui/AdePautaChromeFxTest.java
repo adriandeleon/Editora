@@ -345,7 +345,8 @@ class AdePautaChromeFxTest {
 
     /**
      * M6 smoke S13: the Session menu was 30 rows and ran to the bottom of a 1000 px screen. The ways back, the pull
-     * request's rows and the transcript cards' commands sit in three submenus, and the menu keeps 20 rows or fewer.
+     * request's rows and the transcript cards' commands sit in three submenus, the mode and model commands in a fourth,
+     * and the menu keeps 20 rows or fewer.
      */
     @Test
     void theSessionMenuPutsTheBranchPrAndCardRowsInSubmenus() throws Exception {
@@ -379,7 +380,8 @@ class AdePautaChromeFxTest {
                     java.util.List.of(
                             com.editora.i18n.Messages.tr("ade.menu.branch"),
                             com.editora.i18n.Messages.tr("ade.menu.pr"),
-                            com.editora.i18n.Messages.tr("ade.menu.cards")),
+                            com.editora.i18n.Messages.tr("ade.menu.cards"),
+                            com.editora.i18n.Messages.tr("ade.menu.agent")),
                     java.util.List.copyOf(subs.keySet()));
             assertEquals(
                     7, subs.get(com.editora.i18n.Messages.tr("ade.menu.branch")).size(), subs.toString());
@@ -387,6 +389,9 @@ class AdePautaChromeFxTest {
                     3, subs.get(com.editora.i18n.Messages.tr("ade.menu.pr")).size(), subs.toString());
             assertEquals(
                     7, subs.get(com.editora.i18n.Messages.tr("ade.menu.cards")).size(), subs.toString());
+            // Choose Mode, Next Mode, Choose Model (docs/ade-sessions.md, "Mode and model").
+            assertEquals(
+                    3, subs.get(com.editora.i18n.Messages.tr("ade.menu.agent")).size(), subs.toString());
         });
     }
 

@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 212;
+    public static final int SCHEMA_VERSION = 213;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -661,6 +661,21 @@ public class Settings {
     private String adeNotifyDone = ADE_NOTIFY_NOT_VIEWING;
     /** When the ADE posts a desktop notification for a session whose turn failed. */
     private String adeNotifyFailed = ADE_NOTIFY_NOT_VIEWING;
+    /**
+     * The mode a new ADE session starts in, by agent id ({@code claude-cli} → {@code auto}): the New session dialog's
+     * last choice for that agent. An agent absent starts in its own default.
+     */
+    private Map<String, String> adeStartModes = new LinkedHashMap<>();
+    /** The model a new ADE session starts with, by agent id; absent: the agent's own default. */
+    private Map<String, String> adeStartModels = new LinkedHashMap<>();
+    /**
+     * The modes each agent offered when its session last opened in the ADE, by agent id, each mode's id to its name in
+     * the agent's order: what the New session dialog offers before the agent runs (modes are known only after
+     * {@code session/new}).
+     */
+    private Map<String, Map<String, String>> adeKnownModes = new LinkedHashMap<>();
+    /** The models each agent offered when its session last opened in the ADE, as {@link #adeKnownModes}. */
+    private Map<String, Map<String, String>> adeKnownModels = new LinkedHashMap<>();
     /** Language servers may read encrypted files' decrypted text (off: their text stays in Editora). */
     private boolean encryptionLanguageServers = false;
     /** Fingerprints of the people most recently encrypted for, newest first: the recipient picker lists them early. */
@@ -4305,6 +4320,54 @@ public class Settings {
 
     public void setAdeNotifyFailed(@Nullable String value) {
         this.adeNotifyFailed = adeNotifyOf(value);
+    }
+
+    /** The mode a new ADE session starts in, by agent id (the New session dialog's last choice). */
+    public Map<String, String> getAdeStartModes() {
+        if (adeStartModes == null) {
+            adeStartModes = new LinkedHashMap<>();
+        }
+        return adeStartModes;
+    }
+
+    public void setAdeStartModes(@Nullable Map<String, String> modes) {
+        this.adeStartModes = modes == null ? new LinkedHashMap<>() : new LinkedHashMap<>(modes);
+    }
+
+    /** The model a new ADE session starts with, by agent id (the New session dialog's last choice). */
+    public Map<String, String> getAdeStartModels() {
+        if (adeStartModels == null) {
+            adeStartModels = new LinkedHashMap<>();
+        }
+        return adeStartModels;
+    }
+
+    public void setAdeStartModels(@Nullable Map<String, String> models) {
+        this.adeStartModels = models == null ? new LinkedHashMap<>() : new LinkedHashMap<>(models);
+    }
+
+    /** The modes each agent last offered in the ADE: agent id → (mode id → name), in the agent's order. */
+    public Map<String, Map<String, String>> getAdeKnownModes() {
+        if (adeKnownModes == null) {
+            adeKnownModes = new LinkedHashMap<>();
+        }
+        return adeKnownModes;
+    }
+
+    public void setAdeKnownModes(@Nullable Map<String, Map<String, String>> modes) {
+        this.adeKnownModes = modes == null ? new LinkedHashMap<>() : new LinkedHashMap<>(modes);
+    }
+
+    /** The models each agent last offered in the ADE: agent id → (model id → name), in the agent's order. */
+    public Map<String, Map<String, String>> getAdeKnownModels() {
+        if (adeKnownModels == null) {
+            adeKnownModels = new LinkedHashMap<>();
+        }
+        return adeKnownModels;
+    }
+
+    public void setAdeKnownModels(@Nullable Map<String, Map<String, String>> models) {
+        this.adeKnownModels = models == null ? new LinkedHashMap<>() : new LinkedHashMap<>(models);
     }
 
     /** Which window a launch opens when its command line does not say: one of {@link #START_WITH_CHOICES}. */
