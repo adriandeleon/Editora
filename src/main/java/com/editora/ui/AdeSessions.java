@@ -82,8 +82,6 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     static final String GO_TO_SESSION = "ade.goToSession";
     /** How many {@link #GO_TO_SESSION} commands there are. */
     static final int GO_TO_COUNT = 9;
-    /** Groups the list by status or by project (decision 8). */
-    static final String TOGGLE_SORT = "ade.toggleSort";
     /** New session in the project or folder of the sidebar's row (docs/ade-projects.md); no default chord. */
     static final String NEW_SESSION_HERE = "ade.newSessionHere";
     /** Opens the project or folder of the sidebar's row in an IDE window. */
@@ -236,7 +234,6 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         this.keymap = keymap;
         this.owner = new AdeChatOwner(windows, shared, project, () -> window, () -> echo, this);
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
-        list.setSort(AdeSessionList.Sort.of(shared.getSettings().getAdeSidebarSort()));
         // The IDE's projects are the sidebar's tree: read now, and again whenever the list changes (an add, a remove or
         // a rename, here or in an IDE window). Once per change, never per row (docs/ade-projects.md, section 4).
         projectsChanged();
@@ -430,7 +427,6 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         registry.register(Command.of(TOGGLE_UNREAD, () -> onSelected(SessionCatalogActions.UNREAD)));
         registry.register(Command.of(DELETE_SESSION, () -> onSelected(SessionCatalogActions.DELETE)));
         registry.register(Command.of(SHOW_ARCHIVED, list::toggleArchived));
-        registry.register(Command.of(TOGGLE_SORT, list::toggleSort));
         registry.register(Command.of(NEW_SESSION_HERE, () -> onGroup(this::newSessionIn)));
         registry.register(Command.of(OPEN_GROUP_IN_IDE, () -> onGroup(this::openGroupInIde)));
         registry.register(Command.of(TOGGLE_GROUP, () -> {
@@ -441,6 +437,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                 list.toggle(g);
             }
         }));
+        registry.register(Command.of(ADD_AS_PROJECT, () -> onGroup(this::addAsProject)));
         registry.register(Command.of(NEXT_WAITING, attention::nextWaiting));
         for (int n = 1; n <= GO_TO_COUNT; n++) {
             int nth = n;
@@ -551,7 +548,6 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         rows.add(ARCHIVE_SESSION);
         rows.add(DELETE_SESSION);
         rows.add(SHOW_ARCHIVED);
-        rows.add(TOGGLE_SORT);
         rows.add(null);
         rows.add(AdeChrome.submenu(BRANCH_MENU));
         rows.add(AdeChrome.submenu(PR_MENU));
@@ -799,11 +795,6 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             }
 
             @Override
-            public void sortChanged(AdeSessionList.Sort sort) {
-                keepSort(sort);
-            }
-
-            @Override
             public void newSessionIn(AdeSessionList.Group group) {
                 AdeSessions.this.newSessionIn(group);
             }
@@ -811,6 +802,11 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             @Override
             public void openInIde(AdeSessionList.Group group) {
                 openGroupInIde(group);
+            }
+
+            @Override
+            public void addAsProject(AdeSessionList.Group group) {
+                AdeSessions.this.addAsProject(group);
             }
         };
     }
@@ -889,6 +885,30 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             }
             default -> null;
         };
+    }
+
+    /**
+     * Adds {@code group}'s folder, an Other folders heading, to the IDE's projects, as the IDE's Open Folder would:
+     * named for the folder, saved, and seen at once by every IDE window and this list, where its chats then list under
+     * it (decision 2 of docs/ade-projects.md: the ADE never adds one unasked). The new project's heading is selected.
+     */
+    void addAsProject(AdeSessionList.Group group) {
+        if (group.kind() != AdeSessionList.Kind.FOLDER) {
+            echo.say(tr("ade.sessions.notAFolderHeading"));
+            return;
+        }
+        Path root = AdeNewSessionDialog.folderOf(group.folder());
+        if (root == null) {
+            echo.say(tr("ade.sessions.folderGone", group.folder()));
+            return;
+        }
+        String name = root.getFileName() == null
+                ? root.toString()
+                : root.getFileName().toString();
+        com.editora.config.Project p = shared.projects().createOrGet(name, root);
+        shared.saveProjectsQueued(); // the listener has refilled the list by now, as it does every IDE window's menus
+        list.selectGroup(AdeSessionList.projectKey(p));
+        echo.say(tr("ade.sessions.addedAsProject", p.name()));
     }
 
     /** Opens {@code group}'s project or folder in an IDE window (the window on it, opened when none is). */
@@ -1079,7 +1099,6 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     @Override
     public void settingsApplied() {
         if (!disposed) {
-            list.setSort(AdeSessionList.Sort.of(shared.getSettings().getAdeSidebarSort()));
             list.setNewSessionChord(keymap.displayChord(NEW_SESSION)); // a keymap switch (P15)
         }
         if (!disposed && sides.focused.shownId == null) {
@@ -1743,12 +1762,6 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     }
 
     // --- the list's grouping (attention, Ctrl+1…9 and the notifications: AdeAttention) -----------------------------
-
-    /** Keeps the list's grouping in the settings, for every ADE window and the next launch. */
-    private void keepSort(AdeSessionList.Sort sort) {
-        shared.getSettings().setAdeSidebarSort(sort.id());
-        shared.saveSettings();
-    }
 
     private void answer(String kind) {
         AdeTranscript shown = sides.focused.view;

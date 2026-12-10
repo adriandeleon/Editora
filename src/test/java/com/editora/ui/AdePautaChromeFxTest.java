@@ -82,8 +82,8 @@ class AdePautaChromeFxTest {
     }
 
     /**
-     * M6 check S4: at the sidebar's default width the header read "Sess…", "By st…", "New ses…". The sort toggle is
-     * an icon now, named by its tooltip and accessible text.
+     * M6 check S4: at the sidebar's default width the header read "Sess…", "By st…", "New ses…". The sort toggle went
+     * with the status grouping (decision 3 of docs/ade-projects.md); the header is the title and New session.
      */
     @Test
     void theSidebarHeaderFitsItsDefaultWidth() throws Exception {
@@ -92,15 +92,15 @@ class AdePautaChromeFxTest {
             javafx.scene.Scene scene = ade.stage().getScene();
             scene.getRoot().applyCss();
             scene.getRoot().layout();
-            javafx.scene.control.Button sort = (javafx.scene.control.Button) scene.lookup(".ade-session-sort");
+            assertEquals(null, scene.lookup(".ade-session-sort"), "no sort toggle");
+            javafx.scene.control.Button add = (javafx.scene.control.Button) scene.lookup(".ade-new-session");
             java.util.List<String> cut = new java.util.ArrayList<>();
-            for (javafx.scene.Node n : sort.getParent().lookupAll(".text")) {
+            for (javafx.scene.Node n : add.getParent().lookupAll(".text")) {
                 if (n instanceof javafx.scene.text.Text t && t.getText().endsWith("…")) {
                     cut.add(t.getText());
                 }
             }
             assertEquals(java.util.List.of(), cut, "nothing in the sidebar's header is cut short");
-            assertTrue(sort.getGraphic() != null && !sort.getAccessibleText().isBlank(), "an icon, named");
         });
     }
 
@@ -404,8 +404,40 @@ class AdePautaChromeFxTest {
     @Test
     void everyControlOfTheAdeWindowHasAName() throws Exception {
         AdeController ade = openAde();
+        // The sidebar's headings and their buttons are swept too (docs/ade-projects.md): an IDE project with a chat,
+        // and a chat in a folder that is no project, under Other folders with its Add as project.
+        java.nio.file.Path swept = java.nio.file.Files.createDirectories(dir.resolve("swept"));
+        java.nio.file.Path loose = java.nio.file.Files.createDirectories(dir.resolve("loose"));
+        FxTestSupport.runOnFx(() -> {
+            AdeSessions sessions = (AdeSessions) ade.content();
+            fx.shared.projects().createOrGet("swept", swept);
+            long now = System.currentTimeMillis();
+            sessions.catalog()
+                    .add(com.editora.session.SessionRecord.create("claude", swept.toString(), "in swept", now));
+            sessions.catalog().add(com.editora.session.SessionRecord.create("claude", loose.toString(), "loose", now));
+        });
+        Await.until(
+                () -> {
+                    try {
+                        return FxTestSupport.callOnFx(() -> ((AdeSessions) ade.content())
+                                        .list().rows().stream()
+                                                .filter(r -> r instanceof AdeSessionList.Group g
+                                                        && (g.kind() == AdeSessionList.Kind.PROJECT
+                                                                || g.kind() == AdeSessionList.Kind.FOLDER))
+                                                .count()
+                                == 2);
+                    } catch (Exception e) {
+                        return false;
+                    }
+                },
+                "the project's and the folder's headings listed");
         AccessibleNames names = new AccessibleNames();
         FxTestSupport.runOnFx(() -> {
+            ade.stage().getScene().getRoot().applyCss();
+            ade.stage().getScene().getRoot().layout();
+            assertTrue(
+                    ade.stage().getScene().getRoot().lookup(".ade-group-add-project") != null,
+                    "the sweep reaches a heading's buttons");
             Scene scene = ade.stage().getScene();
             names.scene(scene, "the ADE window");
             MenuBar bar = (MenuBar) scene.lookup(".ade-menu-bar");

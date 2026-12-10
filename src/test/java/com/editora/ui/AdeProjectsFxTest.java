@@ -306,4 +306,67 @@ class AdeProjectsFxTest {
             assertEquals(null, form.request().folder(), "no project: a private folder");
         });
     }
+
+    /**
+     * Decision 2: a chat in a folder that is no IDE project lists under Other folders, and nothing adds the folder
+     * unasked; Add as Project on its heading adds it to the IDE's projects, and the chat then lists under it.
+     */
+    @Test
+    void addAsProjectMakesTheIdesProjectListGrowAndItsChatsListUnderIt() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        Path loose = Files.createDirectories(dir.resolve("loose"));
+        FxTestSupport.runOnFx(() -> chatIn(sessions, loose, "loose work", System.currentTimeMillis()));
+        String label = AdeSessionList.folderLabel(loose.toString());
+        Await.until(() -> onFx(() -> heading(sessions, label) != null), "listed under Other folders");
+        FxTestSupport.runOnFx(() -> {
+            int before = fx.shared.projects().list().size();
+            assertEquals(null, fx.shared.projects().find(loose), "never added unasked");
+            AdeSessionList.Group folder = heading(sessions, label);
+            assertEquals(AdeSessionList.Kind.FOLDER, folder.kind());
+            Button add = (Button) cellOf(sessions, folder).lookup(".ade-group-add-project");
+            assertNotNull(add);
+            assertTrue(add.isVisible(), "a folder's heading offers Add as project");
+            add.fire();
+
+            assertEquals(before + 1, fx.shared.projects().list().size(), "the IDE's project list grew");
+            Project added = fx.shared.projects().find(loose);
+            assertNotNull(added);
+            assertEquals("loose", added.name(), "named for its folder, as Open Folder names it");
+            AdeSessionList.Group now = heading(sessions, "loose");
+            assertNotNull(now);
+            assertEquals(AdeSessionList.Kind.PROJECT, now.kind(), "the chat lists under the new project");
+            assertEquals(null, heading(sessions, label));
+            assertEquals(now.key(), sessions.list().selectedGroup().key(), "its heading is selected");
+            assertTrue(sessions.list().rows().stream()
+                    .noneMatch(
+                            r -> r instanceof AdeSessionList.Group g && g.kind() == AdeSessionList.Kind.OTHER_FOLDERS));
+        });
+    }
+
+    /** Decision 4: a project removed in the IDE keeps its chats; they list under Other folders, nothing archived. */
+    @Test
+    void aProjectRemovedInTheIdeKeepsItsChatsUnderOtherFolders() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        FxTestSupport.runOnFx(() -> {
+            Project p = ideProject("gone-soon");
+            chatIn(sessions, p.rootPath(), "kept", System.currentTimeMillis());
+        });
+        Await.until(() -> onFx(() -> heading(sessions, "gone-soon") != null), "listed under its project");
+        FxTestSupport.runOnFx(() -> {
+            Project p = fx.shared.projects().find(dir.resolve("gone-soon"));
+            assertTrue(fx.shared.projects().delete(p.id()));
+            String label = AdeSessionList.folderLabel(p.root());
+            AdeSessionList.Group folder = heading(sessions, label);
+            assertNotNull(folder, "the chat's folder is an Other folders heading now");
+            assertEquals(AdeSessionList.Kind.FOLDER, folder.kind());
+            SessionRecord kept = sessions.catalog().list().stream()
+                    .filter(r -> r.title().equals("kept"))
+                    .findFirst()
+                    .orElseThrow();
+            assertFalse(kept.archived(), "nothing archived");
+            assertTrue(sessions.list().shownChats().contains(kept));
+        });
+    }
 }

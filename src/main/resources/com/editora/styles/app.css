@@ -7930,6 +7930,7 @@
     -fx-max-width: 1.3em;
 }
 .ade-status-done { -fx-text-fill: -color-fg-muted; }
+.ade-status-ready-to-merge { -fx-text-fill: -state-violet; }
 .ade-status-failed { -fx-text-fill: -state-red; }
 .ade-center { -fx-background-color: -color-bg-default; }
 /* The split view (docs/ade-sessions.md): a strip over each side; the focused side's has a filled dot, a word, bold

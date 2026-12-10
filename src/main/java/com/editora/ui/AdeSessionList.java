@@ -4,7 +4,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -86,9 +85,6 @@ final class AdeSessionList extends VBox {
 
         void newSession();
 
-        /** The user switched how the list groups its chats: the choice is kept. */
-        default void sortChanged(Sort sort) {}
-
         /** New session in {@code group}'s project or folder: its +, or New Session Here on it. */
         default void newSessionIn(Group group) {}
 
@@ -100,42 +96,6 @@ final class AdeSessionList extends VBox {
 
         /** A heading was folded or unfolded: the folds are kept in {@code ade-state.json}. */
         default void foldsChanged() {}
-    }
-
-    /** How the list groups its chats (decision 8, docs/ade-plan.md). */
-    enum Sort {
-        /** By lifecycle: Needs you, Working, Ready to merge, Done. */
-        STATUS,
-        /** By project folder, the folder used last first. */
-        PROJECT;
-
-        /** The setting's value for this sort. */
-        String id() {
-            return name().toLowerCase(Locale.ROOT);
-        }
-
-        /** The sort a setting names; {@link #PROJECT} (the default) for anything else. Pure. */
-        static Sort of(@Nullable String id) {
-            return "status".equals(id) ? STATUS : PROJECT;
-        }
-    }
-
-    /** A lifecycle group of the status sort, in the order the list shows them. */
-    enum Lifecycle {
-        /** Waiting on an answer, or failed: either wants you. */
-        NEEDS_YOU("ade.sessions.lifecycle.needsYou"),
-        /** A turn is running. */
-        WORKING("ade.sessions.lifecycle.working"),
-        /** Done, on a worktree branch with commits its base does not have. */
-        READY_TO_MERGE("ade.sessions.lifecycle.readyToMerge"),
-        /** Done, stopped, or not started. */
-        DONE("ade.sessions.lifecycle.done");
-
-        final String key;
-
-        Lifecycle(String key) {
-            this.key = key;
-        }
     }
 
     /** What a heading heads (docs/ade-projects.md, section 1). */
@@ -151,9 +111,7 @@ final class AdeSessionList extends VBox {
         /** A folder chats work in that is no IDE project. */
         FOLDER(true),
         /** The chats with no folder. */
-        NO_PROJECT(true),
-        /** A lifecycle group of the status sort; it never folds. */
-        STAGE(false);
+        NO_PROJECT(true);
 
         /** Whether the heading folds (Left and Right, its chevron, its menu's Collapse or Expand). */
         final boolean folds;
@@ -170,8 +128,7 @@ final class AdeSessionList extends VBox {
      * A heading. {@code key} names it among the folds ({@code p:<project id>}, {@code f:<folder>}, {@code none},
      * {@code all}); {@code name} as shown; {@code count} the chats under it (the projects, for All projects);
      * {@code projectId} the IDE project's id for a project's; {@code folder} the project's root or the folder,
-     * {@code ""} for the others; {@code nested} for a project listed under All projects; {@code lifecycle} for a
-     * group of the status sort.
+     * {@code ""} for the others; {@code nested} for a project listed under All projects.
      */
     record Group(
             Kind kind,
@@ -181,13 +138,12 @@ final class AdeSessionList extends VBox {
             boolean collapsed,
             @Nullable String projectId,
             String folder,
-            boolean nested,
-            @Nullable Lifecycle lifecycle)
+            boolean nested)
             implements Row {
 
         /** A heading of a kind that never folds. */
         static Group title(Kind kind, String name, int count) {
-            return new Group(kind, kind.name(), name, count, false, null, "", false, null);
+            return new Group(kind, kind.name(), name, count, false, null, "", false);
         }
     }
 
@@ -231,7 +187,6 @@ final class AdeSessionList extends VBox {
     private final ListView<Row> list = new ListView<>();
     private final CheckBox archived = new CheckBox(tr("ade.sessions.showArchived"));
     private final Label empty = new Label(tr("ade.sessions.none"));
-    private final Button sortButton = new Button();
     private List<SessionRecord> records = List.of();
     /** The IDE's projects as last given, resolved for matching: made again only when they change. */
     private AdeProjects.Matcher matcher = new AdeProjects.Matcher(List.of());
@@ -245,7 +200,6 @@ final class AdeSessionList extends VBox {
     private final Set<String> collapsed = new HashSet<>();
 
     private boolean allProjectsOpen;
-    private Sort sort = Sort.PROJECT;
     /** The chats that are ready to merge (done, with unmerged commits), by id: worked out off the FX thread. */
     private Set<String> readyToMerge = Set.of();
     /** The chats whose folder's trust question is open: they wait on you though their record says otherwise (S9). */
@@ -274,13 +228,7 @@ final class AdeSessionList extends VBox {
         add.getStyleClass().addAll("flat", "ade-new-session");
         setNewSessionChord(newSessionChord);
         add.setOnAction(e -> actions.newSession());
-        // An icon, its meaning in the tooltip and accessible name: "By status" beside "Sessions" and "New session"
-        // cut all three short at the sidebar's default width (M6 check S4).
-        sortButton.setGraphic(Icons.sort());
-        sortButton.getStyleClass().addAll("flat", "ade-session-sort");
-        sortButton.setOnAction(e -> toggleSort());
-        showSort();
-        HBox top = UiZoom.spacing(new HBox(heading, spacer, sortButton, add), 6);
+        HBox top = UiZoom.spacing(new HBox(heading, spacer, add), 6);
         top.setAlignment(Pos.CENTER_LEFT);
 
         filter.setPromptText(tr("ade.sessions.filter"));
@@ -365,29 +313,9 @@ final class AdeSessionList extends VBox {
         archived.setSelected(!archived.isSelected());
     }
 
-    /** Groups the list by status or by project, keeping the selection. */
-    void setSort(Sort next) {
-        if (next != sort) {
-            sort = next;
-            showSort();
-            refill();
-        }
-    }
-
-    /** Flips the list between the status and the project grouping; {@code sortChanged} keeps the choice. */
-    void toggleSort() {
-        setSort(sort == Sort.STATUS ? Sort.PROJECT : Sort.STATUS);
-        actions.sortChanged(sort);
-    }
-
     /** A chat's title as the ADE shows it: its own, or Untitled. */
     static String titleOf(SessionRecord r) {
         return r.title().isBlank() ? tr("ade.session.untitled") : r.title();
-    }
-
-    /** How the list groups its chats. */
-    Sort sort() {
-        return sort;
     }
 
     /**
@@ -400,20 +328,21 @@ final class AdeSessionList extends VBox {
         add.setAccessibleText(tip);
     }
 
-    /** The sort button says how the list is grouped now; its tooltip and name say what a press does. */
-    private void showSort() {
-        String tip = tr(sort == Sort.STATUS ? "ade.sessions.sort.toProject" : "ade.sessions.sort.toStatus");
-        Icons.name(sortButton, tip);
-    }
-
-    /** The chats that are ready to merge now, by id; the list regroups when the status sort shows them. */
+    /**
+     * The chats that are ready to merge now, by id: their rows say so with their glyph (decision 3 of
+     * docs/ade-projects.md). The rows are drawn again; nothing is regrouped.
+     */
     void setReadyToMerge(Set<String> ids) {
         if (!ids.equals(readyToMerge)) {
             readyToMerge = Set.copyOf(ids);
-            if (sort == Sort.STATUS) {
-                refill();
-            }
+            list.refresh();
         }
+    }
+
+    /** Whether chat {@code r}'s row shows it ready to merge: done or stopped, with its branch ahead of its base. */
+    boolean readyToMerge(SessionRecord r) {
+        return readyToMerge.contains(r.id())
+                && (r.status() == SessionRecord.Status.DONE || r.status() == SessionRecord.Status.IDLE);
     }
 
     /**
@@ -598,14 +527,13 @@ final class AdeSessionList extends VBox {
             return projectGroup(p, 0, false, false);
         }
         if (folder.isBlank()) {
-            return new Group(
-                    Kind.NO_PROJECT, NO_PROJECT_KEY, tr("ade.sessions.noProject"), 0, false, null, "", false, null);
+            return new Group(Kind.NO_PROJECT, NO_PROJECT_KEY, tr("ade.sessions.noProject"), 0, false, null, "", false);
         }
-        return new Group(Kind.FOLDER, folderKey(folder), folderLabel(folder), 0, false, null, folder, false, null);
+        return new Group(Kind.FOLDER, folderKey(folder), folderLabel(folder), 0, false, null, folder, false);
     }
 
     private static Group projectGroup(Project p, int count, boolean collapsed, boolean nested) {
-        return new Group(Kind.PROJECT, projectKey(p), p.name(), count, collapsed, p.id(), p.root(), nested, null);
+        return new Group(Kind.PROJECT, projectKey(p), p.name(), count, collapsed, p.id(), p.root(), nested);
     }
 
     /** The fold key of project {@code p}'s heading. */
@@ -638,13 +566,11 @@ final class AdeSessionList extends VBox {
         if (selectShown(id)) {
             return true;
         }
-        if (sort == Sort.PROJECT) {
-            for (SessionRecord r : records) {
-                if (r.id().equals(id) && collapsed.remove(groupOf(r).key())) {
-                    refill();
-                    actions.foldsChanged();
-                    return selectShown(id);
-                }
+        for (SessionRecord r : records) {
+            if (r.id().equals(id) && collapsed.remove(groupOf(r).key())) {
+                refill();
+                actions.foldsChanged();
+                return selectShown(id);
             }
         }
         return false;
@@ -740,9 +666,7 @@ final class AdeSessionList extends VBox {
         SessionRecord keep = selected();
         String keepId = keep != null ? keep.id() : hiddenSelection;
         String keepGroup = list.getSelectionModel().getSelectedItem() instanceof Group g ? g.key() : null;
-        List<Row> rows = sort == Sort.PROJECT
-                ? tree(placed, filter.getText(), archived.isSelected(), asking, collapsed, allProjectsOpen)
-                : rows(records, filter.getText(), archived.isSelected(), sort, readyToMerge, asking);
+        List<Row> rows = tree(placed, filter.getText(), archived.isSelected(), asking, collapsed, allProjectsOpen);
         boolean gone = false;
         refilling = true;
         try {
@@ -780,70 +704,18 @@ final class AdeSessionList extends VBox {
     }
 
     /**
-     * The rows for {@code all}: the chats {@code filter} matches (title, folder or branch, any case), archived ones only
-     * when {@code withArchived}, grouped by project folder — the group used last first — with pinned chats first in
-     * their group, then the newest. Pure.
+     * The rows for {@code all} when the IDE has no project: the chats {@code filter} matches (title, folder or branch,
+     * any case), archived ones only when {@code withArchived}, under Other folders by folder (see {@link #tree}). Pure
+     * but for resolving the folders.
      */
     static List<Row> rows(List<SessionRecord> all, @Nullable String filter, boolean withArchived) {
-        return rows(all, filter, withArchived, Sort.PROJECT, Set.of());
-    }
-
-    /**
-     * The rows for {@code all}, grouped by {@code sort}. By project as {@link #rows(List, String, boolean)}; by status
-     * in the lifecycle groups that have chats, in {@link Lifecycle}'s order ({@code ready}: the ids of the chats
-     * ready to merge), with pinned chats first in their group, then the newest. Pure.
-     */
-    static List<Row> rows(
-            List<SessionRecord> all, @Nullable String filter, boolean withArchived, Sort sort, Set<String> ready) {
-        return rows(all, filter, withArchived, sort, ready, Set.of());
-    }
-
-    /** As {@link #rows(List, String, boolean, Sort, Set)}, with {@code asking} in Needs you (see {@link #setAsking}). */
-    static List<Row> rows(
-            List<SessionRecord> all,
-            @Nullable String filter,
-            boolean withArchived,
-            Sort sort,
-            Set<String> ready,
-            Set<String> asking) {
-        if (sort == Sort.PROJECT) {
-            return tree(
-                    place(all, new AdeProjects.Matcher(List.of()), Set.of()),
-                    filter,
-                    withArchived,
-                    asking,
-                    Set.of(),
-                    false);
-        }
-        String needle = filter == null ? "" : filter.strip().toLowerCase(Locale.ROOT);
-        Map<Lifecycle, List<SessionRecord>> groups = new EnumMap<>(Lifecycle.class);
-        for (SessionRecord r : all) {
-            if (r.archived() == withArchived && matches(r, needle)) {
-                Lifecycle stage = asking.contains(r.id()) ? Lifecycle.NEEDS_YOU : lifecycleOf(r, ready);
-                groups.computeIfAbsent(stage, k -> new ArrayList<>()).add(r);
-            }
-        }
-        List<Row> out = new ArrayList<>();
-        groups.forEach((stage, chats) -> {
-            out.add(new Group(Kind.STAGE, stage.name(), tr(stage.key), chats.size(), false, null, "", false, stage));
-            chats.sort(
-                    Comparator.comparing((SessionRecord r) -> !r.pinned()).thenComparing(SessionCatalog.RECENT_FIRST));
-            chats.forEach(r -> out.add(new Item(r)));
-        });
-        return out;
-    }
-
-    /**
-     * The lifecycle group {@code r} is in: Needs you while it waits on an answer or failed, Working while a turn runs,
-     * Ready to merge when it is done and {@code ready} has it, else Done. Pure.
-     */
-    static Lifecycle lifecycleOf(SessionRecord r, Set<String> ready) {
-        return switch (r.status()) {
-            case NEEDS_YOU, FAILED -> Lifecycle.NEEDS_YOU;
-            case WORKING -> Lifecycle.WORKING;
-            case DONE -> ready.contains(r.id()) ? Lifecycle.READY_TO_MERGE : Lifecycle.DONE;
-            case IDLE -> Lifecycle.DONE;
-        };
+        return tree(
+                place(all, new AdeProjects.Matcher(List.of()), Set.of()),
+                filter,
+                withArchived,
+                Set.of(),
+                Set.of(),
+                false);
     }
 
     /** A heading's chats while the tree is made: the project or folder, and the latest activity under it. */
@@ -965,8 +837,7 @@ final class AdeSessionList extends VBox {
                         !open,
                         null,
                         "",
-                        false,
-                        null));
+                        false));
                 if (open) {
                     for (Project p : rest) {
                         out.add(projectGroup(p, 0, false, true));
@@ -998,8 +869,7 @@ final class AdeSessionList extends VBox {
                                 shut(key, collapsed, filtering),
                                 null,
                                 b.folder,
-                                false,
-                                null),
+                                false),
                         b);
             }
         }
@@ -1016,8 +886,7 @@ final class AdeSessionList extends VBox {
                             shut(NO_PROJECT_KEY, collapsed, filtering),
                             null,
                             "",
-                            false,
-                            null),
+                            false),
                     none);
         }
         return out;
@@ -1093,6 +962,9 @@ final class AdeSessionList extends VBox {
             return folder;
         }
     }
+
+    /** The glyph of a chat ready to merge: done, its branch ahead of its base (decision 3, docs/ade-projects.md). */
+    static final String READY_TO_MERGE_GLYPH = "↑";
 
     /** The glyph that says what a chat is doing: its own shape for each state (ACC-05). Pure. */
     static String glyph(SessionRecord.Status status) {
@@ -1279,7 +1151,6 @@ final class AdeSessionList extends VBox {
             case NO_PROJECT -> tr("ade.sessions.heading.group", g.name(), g.count(), state);
             case ALL_PROJECTS -> tr("ade.sessions.heading.allProjects", g.count(), state);
             case NEEDS_YOU, OTHER_FOLDERS -> tr("ade.sessions.heading.section", g.name(), g.count());
-            case STAGE -> tr("ade.sessions.stage", g.name());
         };
     }
 
@@ -1419,11 +1290,18 @@ final class AdeSessionList extends VBox {
             Item it = (Item) item;
             SessionRecord r = it.record();
             SessionRecord.Status shownStatus = shownStatus(r);
-            status.setText(glyph(shownStatus));
+            boolean ready = shownStatus == r.status() && readyToMerge(r);
+            status.setText(ready ? READY_TO_MERGE_GLYPH : glyph(shownStatus));
             status.getStyleClass().removeIf(c -> c.startsWith("ade-status-"));
             status.getStyleClass()
-                    .add("ade-status-"
-                            + shownStatus.name().toLowerCase(Locale.ROOT).replace('_', '-'));
+                    .add(
+                            ready
+                                    ? "ade-status-ready-to-merge"
+                                    : "ade-status-"
+                                            + shownStatus
+                                                    .name()
+                                                    .toLowerCase(Locale.ROOT)
+                                                    .replace('_', '-'));
             title.setText(titleOf(r));
             title.getStyleClass().remove("ade-session-unread");
             if (r.unread()) {
@@ -1438,7 +1316,9 @@ final class AdeSessionList extends VBox {
             String said = tr(
                     r.unread() ? "ade.session.accessibleUnread" : "ade.session.accessible",
                     title.getText(),
-                    tr("ade.status." + shownStatus.name().toLowerCase(Locale.ROOT)),
+                    ready
+                            ? tr("ade.sessions.readyToMerge")
+                            : tr("ade.status." + shownStatus.name().toLowerCase(Locale.ROOT)),
                     sub.getText());
             setAccessibleText(where == null ? said : said + ", " + where);
         }
