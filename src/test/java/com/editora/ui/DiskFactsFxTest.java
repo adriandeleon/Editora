@@ -119,14 +119,23 @@ class DiskFactsFxTest {
         AtomicInteger looks = new AtomicInteger();
         DiskFacts<Path, Boolean> facts = FxTestSupport.callOnFx(() -> new DiskFacts<Path, Boolean>("test.fails", p -> {
             looks.incrementAndGet();
+            // Fails a moment after it starts, as a slow disk does: the race the asking below must not lose.
+            java.util.concurrent.locks.LockSupport.parkNanos(100_000_000L);
             throw new IllegalStateException("unreadable");
         }));
         FxTestSupport.callOnFx(() -> facts.get(dir));
         waitFor(() -> looks.get() == 1);
         FxTestSupport.drainFx();
         assertFalse(FxTestSupport.callOnFx(() -> facts.knows(dir)));
-        FxTestSupport.callOnFx(() -> facts.get(dir));
-        waitFor(() -> looks.get() == 2);
+        // `looks` counts when the look starts, before it throws: its failed answer reaches the FX thread (and frees
+        // the key) a moment later, maybe after the drain. An ask before that is a no-op, so ask until it lands.
+        Await.until(
+                () -> {
+                    FxTestSupport.runOnFxUnchecked(() -> facts.get(dir));
+                    return looks.get() >= 2;
+                },
+                "the failed look asked again");
+        assertFalse(FxTestSupport.callOnFx(() -> facts.knows(dir)));
     }
 
     @Test
