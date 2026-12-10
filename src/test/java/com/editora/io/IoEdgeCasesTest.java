@@ -12,7 +12,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.io.SaveBackups.Leftover;
 import com.editora.io.SaveBackups.State;
 import org.junit.jupiter.api.Test;

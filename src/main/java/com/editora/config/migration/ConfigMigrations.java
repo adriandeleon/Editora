@@ -23,7 +23,7 @@ import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.command.KeymapManager;
 import com.editora.command.UserKeyBindings;
 import com.editora.config.PluginStore;

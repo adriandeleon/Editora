@@ -5185,7 +5185,7 @@
     -fx-font-size: 0.9em;
 }
 
-/* Activity tab (view.activity): figures over one tree table of processes, background work and plugins. */
+/* Activity tab (view.activity): figure cards over one tree table of processes, background work and plugins. */
 .activity-pane {
     -fx-background-color: -color-bg-default;
 }
@@ -5198,11 +5198,121 @@
 .activity-updated {
     -fx-text-fill: -color-fg-muted;
 }
-.activity-figure {
-    -fx-text-fill: -color-fg-default;
+/* "Updated 21:05:09" leads with a small accent dot: the figures are live while the tab shows. */
+.activity-live-dot {
+    -fx-background-color: -color-accent-emphasis;
+    -fx-background-radius: 999;
+    -fx-min-width: 0.5em;
+    -fx-min-height: 0.5em;
+    -fx-max-width: 0.5em;
+    -fx-max-height: 0.5em;
 }
+/* One figure: a small label, the value large, a sparkline or a meter, and a muted line under it. */
+.activity-card {
+    -fx-background-color: -color-bg-subtle;
+    -fx-background-radius: 8;
+    -fx-border-color: -color-border-muted;
+    -fx-border-radius: 8;
+    -fx-padding: 0.6em 0.8em 0.6em 0.8em;
+    -fx-spacing: 0.1em;
+    -fx-pref-width: 11.5em;
+}
+.activity-card-label {
+    -fx-text-fill: -color-fg-muted;
+    -fx-font-size: 0.85em;
+    -fx-font-weight: bold;
+}
+.activity-card-value {
+    -fx-text-fill: -color-fg-default;
+    -fx-font-size: 1.6em;
+    -fx-font-weight: bold;
+}
+.activity-card-sub {
+    -fx-text-fill: -color-fg-muted;
+    -fx-font-size: 0.85em;
+}
+.activity-spark {
+    -fx-min-width: 3em;
+    -fx-min-height: 1.9em;
+    -fx-pref-height: 1.9em;
+    -fx-max-height: 1.9em;
+    -fx-background-color: -color-bg-default;
+    -fx-background-radius: 4;
+    -fx-background-insets: 0 0 0.25em 0.6em;
+    -fx-padding: 0.15em 0.1em 0.3em 0.7em;
+}
+.activity-spark-line {
+    -fx-fill: transparent;
+    -fx-stroke: -color-accent-fg;
+    -fx-stroke-width: 1.5;
+    -fx-stroke-line-join: round;
+}
+.activity-spark-area {
+    -fx-fill: -color-accent-subtle;
+    -fx-stroke: transparent;
+}
+.activity-meter {
+    -fx-background-color: -color-border-muted;
+    -fx-background-radius: 999;
+    -fx-min-height: 0.5em;
+    -fx-pref-height: 0.5em;
+    -fx-max-height: 0.5em;
+}
+.activity-meter-fill {
+    -fx-background-color: -color-accent-emphasis;
+    -fx-background-radius: 999;
+}
+/* A figure past its comfort line (UI thread stutters, heap near its limit, a minute of heavy collection). */
+.activity-card.activity-card-warn {
+    -fx-border-color: -state-amber;
+}
+.activity-card-warn .activity-card-value { -fx-text-fill: -state-amber; }
+.activity-card-warn .activity-spark-line { -fx-stroke: -state-amber; }
+.activity-card-warn .activity-spark-area { -fx-fill: -state-amber-bg; }
+.activity-card-warn .activity-meter-fill { -fx-background-color: -state-amber-emphasis; }
+.activity-card.activity-card-problem {
+    -fx-border-color: -state-red;
+}
+.activity-card-problem .activity-card-value { -fx-text-fill: -state-red; }
+.activity-card-problem .activity-spark-line { -fx-stroke: -state-red; }
+.activity-card-problem .activity-spark-area { -fx-fill: -state-red-bg; }
+.activity-card-problem .activity-meter-fill { -fx-background-color: -state-red-emphasis; }
 .activity-table {
     -fx-background-insets: 0;
+}
+/* A group row is a section heading: bold and muted, like the Git panel's groups. */
+.activity-table .activity-group-row .tree-table-cell {
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-fg-muted;
+}
+.activity-table .activity-group-row:selected .tree-table-cell {
+    -fx-text-fill: -color-fg-default;
+}
+.activity-table .tree-table-cell.activity-cell-name {
+    -fx-graphic-text-gap: 0.5em;
+}
+/* Numbers line up on the right, PID and Time muted; CPU and Memory carry a faint usage bar behind the number. */
+.activity-table .tree-table-cell.activity-cell-number,
+.activity-table .tree-table-cell.activity-cell-cpu,
+.activity-table .tree-table-cell.activity-cell-memory {
+    -fx-alignment: center-right;
+}
+.activity-table .column-header.activity-number-column .label {
+    -fx-alignment: center-right;
+}
+.activity-table .tree-table-cell.activity-cell-number {
+    -fx-text-fill: -color-fg-muted;
+}
+.activity-usage-track {
+    -fx-background-color: -color-border-muted;
+    -fx-background-radius: 999;
+}
+.activity-usage-fill {
+    -fx-background-color: -color-accent-emphasis;
+    -fx-background-radius: 999;
+}
+.activity-usage-text {
+    -fx-text-fill: -color-fg-default;
 }
 
 /* Doctor screen (external-tool health, a Welcome-style tab). What needs attention sits on top; each row is a

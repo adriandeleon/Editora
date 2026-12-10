@@ -1,4 +1,4 @@
-package com.editora;
+package com.editora.base;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -26,7 +26,7 @@ import org.jspecify.annotations.Nullable;
 public final class PautaConformance {
 
     /** The bundled exceptions, next to {@code build-info.properties}. */
-    static final String RESOURCE = "pauta.json";
+    static final String RESOURCE = "/com/editora/pauta.json";
 
     /** Complete, Core or Partial. Their names live in the catalogs ({@code pauta.conformance.<key>}). */
     public enum Conformance {

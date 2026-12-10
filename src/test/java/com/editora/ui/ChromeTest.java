@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.ui.Chrome.PaletteGates;
 import org.junit.jupiter.api.Test;
 

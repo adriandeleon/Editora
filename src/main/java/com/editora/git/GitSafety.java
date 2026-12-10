@@ -12,7 +12,7 @@ import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import org.jspecify.annotations.Nullable;
 
 /**

@@ -1,4 +1,4 @@
-package com.editora;
+package com.editora.base;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -12,10 +12,10 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.editora.PautaConformance.Checked;
-import com.editora.PautaConformance.Conformance;
-import com.editora.PautaConformance.Entry;
-import com.editora.PautaConformance.Kind;
+import com.editora.base.PautaConformance.Checked;
+import com.editora.base.PautaConformance.Conformance;
+import com.editora.base.PautaConformance.Entry;
+import com.editora.base.PautaConformance.Kind;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;

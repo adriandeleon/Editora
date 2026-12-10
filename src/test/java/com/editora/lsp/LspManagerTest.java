@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.Set;
 
 import com.editora.install.InstallCatalog;
-import com.editora.run.ProgramArgs;
+import com.editora.process.ProgramArgs;
 import com.google.gson.JsonPrimitive;
 import org.eclipse.lsp4j.CodeActionOptions;
 import org.eclipse.lsp4j.CodeLens;

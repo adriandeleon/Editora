@@ -11,7 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.config.Project;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;

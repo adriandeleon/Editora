@@ -10,7 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import org.jspecify.annotations.Nullable;
 
 /**

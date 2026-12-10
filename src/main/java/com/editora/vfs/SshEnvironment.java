@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import com.editora.Os;
+import com.editora.base.Os;
 
 /**
  * Where this machine's SSH setup lives: the {@code ~/.ssh} folder ({@code config}, {@code known_hosts}, the

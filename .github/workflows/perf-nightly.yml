@@ -58,10 +58,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          # Maven runs inside perf-ab.sh for two trees, the baseline's dependencies among them: what this job
-          # downloads is not what the CI jobs' key should hold, so it only reads the cache.
-          cache-read-only: true
+
+      # Maven runs inside perf-ab.sh for two trees, the baseline's dependencies among them: what this job
+      # downloads is not what the `suite` cache should hold, so it only reads it.
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: suite
+          save: 'false'
 
       - name: Pick the baseline
         id: base

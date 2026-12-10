@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.function.Function;
 
 import com.editora.i18n.Messages;
-import com.editora.run.ProgramArgs;
+import com.editora.process.ProgramArgs;
 import com.editora.run.PythonInterpreters.PythonInterpreter;
 import com.editora.run.PythonInterpreters.Source;
 import org.junit.jupiter.api.Assertions;

@@ -19,7 +19,7 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
 import com.editora.dap.BrowserLaunch;

@@ -1,10 +1,9 @@
-package com.editora.run;
+package com.editora.process;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 
-import com.editora.process.ConfiguredCommand;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -31,7 +30,7 @@ public final class ProgramArgs {
     public static final class UnclosedQuoteException extends IllegalArgumentException {
         private final char quote;
 
-        UnclosedQuoteException(char quote) {
+        public UnclosedQuoteException(char quote) {
             super("unclosed " + quote + " quote");
             this.quote = quote;
         }

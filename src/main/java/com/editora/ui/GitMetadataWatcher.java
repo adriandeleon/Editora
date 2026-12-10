@@ -23,7 +23,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.io.WatchServices;
 import org.jspecify.annotations.Nullable;
 

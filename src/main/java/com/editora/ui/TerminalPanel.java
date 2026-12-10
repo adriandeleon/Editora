@@ -45,7 +45,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.stage.WindowEvent;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.command.KeyDispatcher;
 import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
