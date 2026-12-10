@@ -482,16 +482,24 @@ final class SpringBootPanel extends BorderPane {
                 setGraphic(icon(node.icon()));
                 return;
             }
-            HBox badges = new HBox(2);
-            for (String method : mapping.methods().isEmpty() ? List.of("ANY") : mapping.methods()) {
-                Label badge = new Label(method);
-                badge.getStyleClass()
-                        .addAll("openapi-method", "openapi-method-" + method.toLowerCase(java.util.Locale.ROOT));
-                badges.getChildren().add(badge);
-            }
             setText(mapping.path());
-            setGraphic(badges);
+            setGraphic(methodBadges(mapping.methods()));
         }
+    }
+
+    /**
+     * A request mapping's HTTP methods as coloured badges ({@code ANY} when it takes every method), as the HTTP
+     * Client's OpenAPI view shows them: the Structure tab's rows and the Running app tab's.
+     */
+    static HBox methodBadges(List<String> methods) {
+        HBox badges = new HBox(2);
+        for (String method : methods.isEmpty() ? List.of("ANY") : methods) {
+            Label badge = new Label(method);
+            badge.getStyleClass()
+                    .addAll("openapi-method", "openapi-method-" + method.toLowerCase(java.util.Locale.ROOT));
+            badges.getChildren().add(badge);
+        }
+        return badges;
     }
 
     /** The glyph for the Spring Boot server's icon name of a row. */

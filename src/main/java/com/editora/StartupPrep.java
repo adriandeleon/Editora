@@ -83,10 +83,10 @@ final class StartupPrep {
 
     /**
      * The rest of what the first window is built from, read ahead, after {@link #apartForFirstWindow}.
-     * {@code uiFontSheet} is the UI font's stylesheet. Blocking.
+     * {@code uiFontSheets} are the UI font's stylesheets. Blocking.
      */
-    static void forFirstWindow(SharedConfig shared, String uiFontSheet) {
-        FirstWindowPrep.prepareWithSettings(shared, List.of(uiFontSheet));
+    static void forFirstWindow(SharedConfig shared, List<String> uiFontSheets) {
+        FirstWindowPrep.prepareWithSettings(shared, uiFontSheets);
     }
 
     static void step(String what, Runnable work) {

@@ -83,10 +83,15 @@ public final class SpringBootLive {
             paths = List.copyOf(paths);
         }
 
-        /** {@code GET /orders/{id}  →  OrderController#get(Long)}, as the view lists it. */
+        /** {@code GET /orders/{id}  →  OrderController#get(Long)}, as the view lists it (and a screen reader says it). */
         public String label() {
             String m = methods.isEmpty() ? "*" : String.join(",", methods);
-            return m + " " + String.join(", ", paths) + "  →  " + handler;
+            return m + " " + target();
+        }
+
+        /** {@code /orders/{id}  →  OrderController#get(Long)}: the row's text after its method badges. */
+        public String target() {
+            return String.join(", ", paths) + "  →  " + handler;
         }
     }
 

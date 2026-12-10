@@ -37,8 +37,14 @@ final class StatusSeverity {
     private static final Pattern ERROR_WORD = Pattern.compile("(?i)fail|error");
     private static final Pattern WARN_WORD = Pattern.compile("(?i)cannot|invalid");
 
-    /** Fewer literal characters than this and a pattern is too vague to identify a message by. */
+    /**
+     * Less literal text than this and a pattern is too vague to identify a message by. Counted in characters, but a
+     * Chinese or Japanese character counts as {@link #IDEOGRAPH_WEIGHT}: "{0} 失败" is as specific as "{0} failed".
+     */
     private static final int MIN_LITERAL = 6;
+
+    /** What one Han, Hiragana or Katakana character counts for in {@link #MIN_LITERAL}: about a short word. */
+    static final int IDEOGRAPH_WEIGHT = 3;
 
     private record Rule(String prefix, Pattern pattern, MessageLog.Severity severity, int literalLength) {}
 
@@ -137,14 +143,27 @@ final class StatusSeverity {
         return prefix[0] == null ? literal.toString() : prefix[0];
     }
 
-    private static int literalLength(String messagePattern) {
+    static int literalLength(String messagePattern) {
         StringBuilder literal = new StringBuilder();
         int[] total = {0};
         walk(messagePattern, literal, () -> {
-            total[0] += literal.length();
+            total[0] += weight(literal);
             literal.setLength(0);
         });
-        return total[0] + literal.length();
+        return total[0] + weight(literal);
+    }
+
+    /** A literal run's length, with each ideograph counted as {@link #IDEOGRAPH_WEIGHT}. */
+    private static int weight(CharSequence literal) {
+        int total = 0;
+        for (int i = 0; i < literal.length(); i++) {
+            Character.UnicodeScript script = Character.UnicodeScript.of(literal.charAt(i));
+            boolean ideograph = script == Character.UnicodeScript.HAN
+                    || script == Character.UnicodeScript.HIRAGANA
+                    || script == Character.UnicodeScript.KATAKANA;
+            total += ideograph ? IDEOGRAPH_WEIGHT : 1;
+        }
+        return total;
     }
 
     /** Feeds a MessageFormat pattern's literal text into {@code literal}, calling back at each placeholder. */

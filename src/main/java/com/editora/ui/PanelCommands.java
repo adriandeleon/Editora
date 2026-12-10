@@ -94,6 +94,14 @@ final class PanelCommands {
             "doctor.howToInstallRow",
             "doctor.clearRow");
 
+    /** The Activity tab's buttons and its process and task rows. */
+    static final List<String> ACTIVITY = List.of(
+            "activity.stopSelected",
+            "activity.restartSelected",
+            "activity.cancelSelected",
+            "activity.copyCommandLine",
+            "activity.copyReport");
+
     /** The TODO window's match menu. */
     static final List<String> TODO = List.of(
             "todo.markSelectedDone", "todo.reopenSelected", "todo.setSelectedPriority", "todo.editSelectedDescription");
@@ -286,6 +294,7 @@ final class PanelCommands {
             MARKDOWN_LINT,
             CSV,
             DOCTOR,
+            ACTIVITY,
             TODO,
             DIFF,
             FIND,

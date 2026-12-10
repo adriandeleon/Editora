@@ -193,9 +193,10 @@ final class SearchEverywherePopup {
                 caretAfterSeed = false; // typed past the sigil: the field is the user's now
             }
         });
-        // A TextField selects all its text whenever the scene's focus owner becomes it (TextFieldBehavior), and on a
-        // first open in a window that comes after the open's own placing of the caret, so the first key typed
-        // replaced the #. While the field holds only the seed, a select-all is undone once it has landed.
+        // A TextField selects all its text whenever the scene's focus owner becomes it (TextFieldBehavior), and when
+        // its behavior is built while it already has the focus. The open builds the skin before focusing (show), so
+        // neither comes after the open's own placing of the caret; any other select-all while the field holds only
+        // the seed is undone once it has landed.
         input.selectionProperty().addListener((o, a, now) -> {
             if (caretAfterSeed && now.getLength() > 0) {
                 Platform.runLater(() -> {
@@ -274,6 +275,11 @@ final class SearchEverywherePopup {
         overlayHost.show(
                 card,
                 () -> {
+                    // The field's skin, and with it the TextFieldBehavior, is made in the first CSS pass after the
+                    // card joins the scene. Made after the field has the focus, the behavior selects all of it as it
+                    // is built, a pulse after the caret was put after the seed, and the first key typed in that gap
+                    // replaced the #. Made now, its select-all comes with requestFocus, before the caret is placed.
+                    input.applyCss();
                     input.requestFocus();
                     if (selectSeed) {
                         input.selectAll();

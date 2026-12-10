@@ -152,6 +152,11 @@ class RunConfigLaunchFxTest {
         }
 
         @Override
+        public void springBootPort(long pid, int port) {
+            springBoot.add("port " + port);
+        }
+
+        @Override
         public void springBootStopped(long pid) {
             springBoot.add("stopped " + (pid > 0));
         }
@@ -279,23 +284,25 @@ class RunConfigLaunchFxTest {
         assertEquals(List.of("started " + root.getFileName() + " true", "stopped true"), ops.springBoot);
     }
 
+    @Test
+    void aSpringBootAppsConsoleTellsLiveDataThePortItsWebServerTook() throws Exception {
+        RecordingOps ops = new RecordingOps();
+        // A real JVM whose console says the line a Spring Boot app logs: java names the missing main class, and the
+        // main class is named so (one argument, spaces and all).
+        ops.launchWith = new JavaLaunchInfo(null, List.of(), List.of(root.toString()), null, false);
+        launch(ops, springBootConfig("Tomcat started on port 9191 (http)"));
+        com.editora.testkit.Await.until(() -> ops.springBoot.contains("stopped true"), "started and stopped");
+        assertEquals(
+                1, ops.springBoot.stream().filter(e -> e.equals("port 9191")).count(), ops.springBoot.toString());
+    }
+
     private static RunConfiguration springBootConfig() {
+        return springBootConfig("com.example.demo.App");
+    }
+
+    private static RunConfiguration springBootConfig(String mainClass) {
         return new RunConfiguration(
-                "Shop",
-                "spring-boot",
-                "dev",
-                "com.example.demo.App",
-                "demo",
-                "",
-                "",
-                "",
-                "",
-                "",
-                "",
-                "",
-                "",
-                false,
-                "");
+                "Shop", "spring-boot", "dev", mainClass, "demo", "", "", "", "", "", "", "", "", false, "");
     }
 
     @Test

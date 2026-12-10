@@ -674,8 +674,8 @@ minimap and indent guides stay hidden whatever their switches say.
 
 **Rulers** are vertical lines at chosen columns, 80 by default. In Settings →
 Editor, **Rulers** takes a list (`80, 120`; blank for none) and **Rulers by
-language** takes lists that replace it for a file type (`java: 100; python: 79,
-88`; a file type with nothing after its colon has no rulers). The names are the
+language** takes lists that replace it for a file type
+(`java: 100; python: 79, 88`; a file type with nothing after its colon has no rulers). The names are the
 file types on the Spell Check page's **File types** list (`java`, `python`,
 `shell`…), in any letter case; they are stored in lower case. Text that cannot
 be read, such as a column past 1000 or a name no file type has, turns the field

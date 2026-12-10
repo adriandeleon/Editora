@@ -106,6 +106,25 @@ class StatusSeverityTest {
         }
     }
 
+    /**
+     * Chinese failure messages are short ("{0} 失败", "保存失败：{0}"): counted in characters they fell under the
+     * minimum a pattern needs, so they reached the Messages log as plain information. An ideograph counts as a word.
+     */
+    @Test
+    void aShortChineseFailureIsStillAnError() {
+        assertTrue(StatusSeverity.literalLength("{0} 失败") >= 6);
+        assertEquals(3, StatusSeverity.literalLength("abc"));
+        Messages.init("zh");
+        try {
+            assertEquals(MessageLog.Severity.ERROR, StatusSeverity.of(tr("status.failedSave", "a.txt")));
+            assertEquals(MessageLog.Severity.ERROR, StatusSeverity.of(tr("status.git.syncFailed", "Pull")));
+            assertEquals(MessageLog.Severity.WARN, StatusSeverity.of(tr("status.setting.invalidNumber", "x")));
+            assertEquals(MessageLog.Severity.INFO, StatusSeverity.of(tr("status.saved", "a.txt")));
+        } finally {
+            Messages.init("en");
+        }
+    }
+
     @Test
     void everyFailureKeyRoundTripsInEveryLanguage() {
         for (String lang : Messages.available().keySet()) {

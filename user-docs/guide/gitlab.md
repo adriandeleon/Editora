@@ -110,8 +110,8 @@ a pipeline still going. A retried job is shown once, as its latest try.
 
 **Download Artifacts…** lists the pipeline's jobs that kept an artifacts archive,
 each named by its job and shown with the archive's size. Pick one and choose a
-folder: Editora downloads that job's archive (`glab api
-projects/:fullpath/jobs/<id>/artifacts`) and unpacks it there, into a folder of
+folder: Editora downloads that job's archive
+(`glab api projects/:fullpath/jobs/<id>/artifacts`) and unpacks it there, into a folder of
 the job's name, and the status bar says where. The archive is fetched by the
 job's id, so it's always this pipeline's job, not the latest one of that name on
 the branch. An archive with an entry that would land outside that folder (a

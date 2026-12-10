@@ -423,13 +423,14 @@ final class SpringStartersCoordinator {
             host.setStatus(tr("springBoot.starters.nothing"));
             return;
         }
+        String why = tr("springBoot.starters.why", String.join(", ", names), deps.bootVersion(), where);
+        if (kind == SpringStarters.Kind.MAVEN
+                && !before.contains("annotationProcessorPaths")
+                && after.contains("annotationProcessorPaths")) {
+            why += " " + tr("springBoot.starters.processorPaths");
+        }
         CompletableFuture<ProposalPane.Decision> decided = new CompletableFuture<>();
-        ops.reviewEdit(
-                p.build,
-                before,
-                after,
-                tr("springBoot.starters.why", String.join(", ", names), deps.bootVersion(), where),
-                decided);
+        ops.reviewEdit(p.build, before, after, why, decided);
         decided.whenComplete((d, err) -> Platform.runLater(() -> {
             if (d == null || !d.accepted()) {
                 return;

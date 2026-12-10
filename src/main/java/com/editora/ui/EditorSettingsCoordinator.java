@@ -1690,6 +1690,8 @@ final class EditorSettingsCoordinator {
         for (Tab t : host.editorArea().tabs()) {
             if (t.getUserData() instanceof PrReviewPane pr) {
                 pr.setFontScale(settings.getFontZoom()); // scale the PR review tab like Welcome
+            } else if (t.getUserData() instanceof ActivityPane activity) {
+                activity.setFontScale(settings.getFontZoom()); // and the Activity tab
             }
         }
     }

@@ -58,8 +58,8 @@ Mix project (a folder with a `mix.exs`):
 - on a test file (`…_test.exs`) runs `mix test` on it. **Debug Test at Caret**
   (`test.debugAtCaret`) runs only the test or `describe` at the caret
   (`mix test file:line`);
-- on another script (`.exs`) runs it with the project loaded, `mix run
-  script.exs`;
+- on another script (`.exs`) runs it with the project loaded,
+  `mix run script.exs`;
 - on a module (`.ex`) runs the project, `mix run` (with `--no-halt` when its
   application starts a supervision tree, which runs until you stop it);
 - on a module of a **Phoenix** app runs its web server, `mix phx.server`: open

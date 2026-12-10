@@ -107,11 +107,17 @@ public final class AppDocs {
     }
 
     /**
-     * {@code url} itself, or, when it is a page of this version's docs on the website and the build carries them,
-     * the same page on the local server (started now if it is not running). Blocks briefly the first time (binding
-     * a loopback port), so it is called off the FX thread: from the link classifier.
+     * {@code url} itself, or, when it is a page of this version's docs on the website, the page to open instead: its
+     * translation on the website when the UI language has one ({@link GuideTranslations}), else, when the build
+     * carries the guide, the same page on the local server (started now if it is not running). Blocks briefly the
+     * first time (reading the translation index, binding a loopback port), so it is called off the FX thread: from
+     * the link classifier.
      */
     public static String localize(String url) {
+        String translated = GuideTranslations.translatedUrl(url);
+        if (translated != null) {
+            return translated;
+        }
         if (!isThisVersionsDocs(url, AppInfo.docsUrl()) || !bundled()) {
             return url;
         }

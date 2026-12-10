@@ -77,6 +77,11 @@ final class RunOpsHost implements RunCoordinator.Ops {
     }
 
     @Override
+    public void springBootPort(long pid, int port) {
+        mc.springBoot.appPort(pid, port);
+    }
+
+    @Override
     public void springBootStopped(long pid) {
         mc.springBoot.appStopped(pid);
     }

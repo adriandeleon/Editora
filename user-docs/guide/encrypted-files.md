@@ -363,8 +363,8 @@ Settings ▸ Encryption.
 - **macOS**: `brew install gnupg` with [Homebrew](https://brew.sh/), or install
   [GPG Suite](https://gpgtools.org/), which includes a graphical passphrase
   dialog. Homebrew's GnuPG usually comes with a terminal pinentry, so Editora
-  asks for passphrases itself; for GnuPG's own dialog, `brew install
-  pinentry-mac` and set it as `pinentry-program` in `~/.gnupg/gpg-agent.conf`.
+  asks for passphrases itself; for GnuPG's own dialog,
+  `brew install pinentry-mac` and set it as `pinentry-program` in `~/.gnupg/gpg-agent.conf`.
 - **Linux**: install the `gnupg` package: `sudo apt install gnupg` on Debian
   and Ubuntu, `sudo dnf install gnupg2` on Fedora. Most desktops already have
   it, with a graphical pinentry.

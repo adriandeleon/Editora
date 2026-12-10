@@ -1049,4 +1049,26 @@ class RunConfigurationCommandsFxTest {
         assertEquals("ShopApplication", ran.get(0).name());
         assertEquals(List.of("Build", "ShopApplication"), names(), "never a second one for the same app");
     }
+
+    /** New HTTP Request's port without a running app: the selected Spring Boot configuration's, else the first one's. */
+    @Test
+    void theSpringBootConfigurationIsTheSelectedOneElseTheFirst() throws Exception {
+        RunConfiguration dev = com.editora.run.RunConfigDefaults.springBootApp("shop.ShopApplication", List.of());
+        RunConfiguration prod = dev.withName("Prod");
+        configurations(make("Build"), dev, prod);
+        FxTestSupport.runOnFx(() -> config.getWorkspaceState().setSelectedRunConfig("Build"));
+        assertEquals(
+                dev.name(),
+                FxTestSupport.callOnFx(() -> coordinator.springBootConfig()).name(),
+                "the first");
+
+        FxTestSupport.runOnFx(() -> config.getWorkspaceState().setSelectedRunConfig("Prod"));
+        assertEquals(
+                "Prod",
+                FxTestSupport.callOnFx(() -> coordinator.springBootConfig()).name(),
+                "the selected");
+
+        configurations(make("Build"));
+        assertEquals(null, FxTestSupport.callOnFx(() -> coordinator.springBootConfig()), "none");
+    }
 }

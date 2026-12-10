@@ -128,6 +128,47 @@ class LongLineCaretLayoutFxTest {
         }
     }
 
+    /**
+     * An idle editor costs no culling work: the pass runs after a layout of the area, not on every pulse. It asked
+     * the area which paragraphs are on screen about 60 times a second, about 1 ms of FX time a second for nothing
+     * (the release perf A/B's idle FX time, 72 to 100 ms per 20 s against v0.30.1).
+     */
+    @Test
+    void anIdleEditorDoesNoCullingWorkOnEachPulse() throws Exception {
+        String content = "x".repeat(256 * 1024) + "\n" + "short line\n".repeat(200);
+        EditorBuffer[] buffer = new EditorBuffer[1];
+        Stage[] stage = new Stage[1];
+        EditorFx.onFx(() -> {
+            buffer[0] = new EditorBuffer();
+            buffer[0].setLargeFile(true);
+            buffer[0].wrap().setSuppressed(true);
+            buffer[0].setWordWrap(false);
+            buffer[0].setInitialContent(content, true);
+            stage[0] = EditorFx.show(buffer[0], 900, 400);
+            buffer[0].getArea().requestFocus();
+        });
+        try {
+            LongLineCulling culling = EditorFx.callFx(() -> LongLineCulling.of(buffer[0].getArea()));
+            assertTrue(culling != null, "the main view culls its long lines");
+            EditorFx.awaitPulses(10);
+            int settled = EditorFx.callFx(culling::looks);
+            EditorFx.awaitPulses(60);
+            int idle = EditorFx.callFx(culling::looks) - settled;
+            assertTrue(idle <= 2, "60 idle pulses looked at the area " + idle + " times");
+
+            // Scrolling along the line lays the area out again: it is looked at, and the far end's pieces show.
+            EditorFx.onFx(() -> {
+                buffer[0].getArea().moveTo(256 * 1024);
+                buffer[0].getArea().requestFollowCaret();
+            });
+            EditorFx.awaitPulses(3);
+            assertTrue(EditorFx.callFx(culling::looks) > settled + idle, "a scroll is looked at");
+            assertEquals(63, EditorFx.callFx(() -> lastShown(buffer[0])), "at the end of the line, its last piece");
+        } finally {
+            EditorFx.onFx(() -> stage[0].close());
+        }
+    }
+
     /** The pieces of paragraph 0's text, all of them or only those shown. FX thread. */
     private static int pieces(EditorBuffer buffer, boolean shownOnly) {
         int n = 0;

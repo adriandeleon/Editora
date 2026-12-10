@@ -48,6 +48,37 @@ class SpringInitializrTest {
     }
 
     @Test
+    void aSearchPutsTheStarterNamedLikeTheQueryFirst() {
+        // start.spring.io's order (December 2026): Security before SQL before AI.
+        List<SpringInitializr.Starter> starters = List.of(
+                starter("oauth2-client", "OAuth2 Client", "Security", "Spring Boot integration for OAuth2/OpenID."),
+                starter("okta", "Okta", "Security", "Okta specific configuration for Spring Security/OAuth2."),
+                starter("h2", "H2 Database", "SQL", "Provides a fast in-memory database."),
+                starter("data-jpa", "Spring Data JPA", "SQL", "Persist data in SQL stores with Hibernate."),
+                starter("web", "Spring Web", "Web", "Build web, including RESTful, applications."),
+                starter("mcp-security", "Model Context Protocol Security", "AI", "Secures MCP servers with OAuth2."));
+        assertEquals(
+                List.of("h2", "oauth2-client", "okta", "mcp-security"),
+                ids(SpringInitializr.search(starters, " H2 ")),
+                "the name first, inside a word next, the description last");
+        assertEquals(List.of("data-jpa"), ids(SpringInitializr.search(starters, "jpa")), "a word of the name");
+        assertEquals(
+                List.of("h2", "data-jpa"),
+                ids(SpringInitializr.search(starters, "sql")),
+                "a group or description match keeps Initializr's order");
+        assertEquals(6, SpringInitializr.search(starters, "").size(), "nothing typed: all, in Initializr's order");
+        assertEquals(List.of(), SpringInitializr.search(starters, "kafka"));
+    }
+
+    private static SpringInitializr.Starter starter(String id, String name, String group, String description) {
+        return new SpringInitializr.Starter(id, name, description, group, "");
+    }
+
+    private static List<String> ids(List<SpringInitializr.Starter> starters) {
+        return starters.stream().map(SpringInitializr.Starter::id).toList();
+    }
+
+    @Test
     void anAnswerThatIsNotMetadataIsRefused() {
         assertThrows(IOException.class, () -> SpringInitializr.parse("[]"));
         assertThrows(IOException.class, () -> SpringInitializr.parse("{\"type\":{\"values\":[]}}"));

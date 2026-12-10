@@ -150,7 +150,55 @@ class SpringStartersTest {
         assertTrue(after.contains(expectedDependencies), after);
         assertEquals(1, count(after, "spring-boot-starter-webmvc</artifactId>"), "Spring Web was there already");
         assertTrue(after.startsWith(pom.substring(0, pom.indexOf("\t<dependencies>"))), "the head is untouched");
-        assertTrue(after.endsWith(pom.substring(pom.indexOf("\t<build>"))), "and the build section");
+        assertTrue(
+                after.endsWith(lines(
+                        "\t<build>",
+                        "\t\t<plugins>",
+                        "\t\t\t<plugin>",
+                        "\t\t\t\t<groupId>org.springframework.boot</groupId>",
+                        "\t\t\t\t<artifactId>spring-boot-maven-plugin</artifactId>",
+                        "\t\t\t</plugin>",
+                        "\t\t\t<plugin>",
+                        "\t\t\t\t<groupId>org.apache.maven.plugins</groupId>",
+                        "\t\t\t\t<artifactId>maven-compiler-plugin</artifactId>",
+                        "\t\t\t\t<executions>",
+                        "\t\t\t\t\t<execution>",
+                        "\t\t\t\t\t\t<id>default-compile</id>",
+                        "\t\t\t\t\t\t<phase>compile</phase>",
+                        "\t\t\t\t\t\t<goals>",
+                        "\t\t\t\t\t\t\t<goal>compile</goal>",
+                        "\t\t\t\t\t\t</goals>",
+                        "\t\t\t\t\t\t<configuration>",
+                        "\t\t\t\t\t\t\t<annotationProcessorPaths>",
+                        "\t\t\t\t\t\t\t\t<path>",
+                        "\t\t\t\t\t\t\t\t\t<groupId>org.projectlombok</groupId>",
+                        "\t\t\t\t\t\t\t\t\t<artifactId>lombok</artifactId>",
+                        "\t\t\t\t\t\t\t\t</path>",
+                        "\t\t\t\t\t\t\t</annotationProcessorPaths>",
+                        "\t\t\t\t\t\t</configuration>",
+                        "\t\t\t\t\t</execution>",
+                        "\t\t\t\t\t<execution>",
+                        "\t\t\t\t\t\t<id>default-testCompile</id>",
+                        "\t\t\t\t\t\t<phase>test-compile</phase>",
+                        "\t\t\t\t\t\t<goals>",
+                        "\t\t\t\t\t\t\t<goal>testCompile</goal>",
+                        "\t\t\t\t\t\t</goals>",
+                        "\t\t\t\t\t\t<configuration>",
+                        "\t\t\t\t\t\t\t<annotationProcessorPaths>",
+                        "\t\t\t\t\t\t\t\t<path>",
+                        "\t\t\t\t\t\t\t\t\t<groupId>org.projectlombok</groupId>",
+                        "\t\t\t\t\t\t\t\t\t<artifactId>lombok</artifactId>",
+                        "\t\t\t\t\t\t\t\t</path>",
+                        "\t\t\t\t\t\t\t</annotationProcessorPaths>",
+                        "\t\t\t\t\t\t</configuration>",
+                        "\t\t\t\t\t</execution>",
+                        "\t\t\t\t</executions>",
+                        "\t\t\t</plugin>",
+                        "\t\t</plugins>",
+                        "\t</build>",
+                        "",
+                        "</project>")),
+                "Lombok runs as Initializr's own pom runs it (start.spring.io, 4.1.3, December 2026): " + after);
         assertEquals(
                 after,
                 SpringStarters.add(
@@ -208,6 +256,45 @@ class SpringStartersTest {
                         "                        </path>",
                         "                    </annotationProcessorPaths>")),
                 "with paths, the compiler runs only those named: " + after);
+
+        String compiler = lines(
+                "<project>",
+                "  <dependencies>",
+                "    <dependency>",
+                "      <groupId>org.projectlombok</groupId>",
+                "      <artifactId>lombok</artifactId>",
+                "      <optional>true</optional>",
+                "    </dependency>",
+                "  </dependencies>",
+                "  <build>",
+                "    <plugins>",
+                "      <plugin>",
+                "        <artifactId>maven-compiler-plugin</artifactId>",
+                "        <configuration>",
+                "          <release>25</release>",
+                "        </configuration>",
+                "      </plugin>",
+                "    </plugins>",
+                "  </build>",
+                "</project>");
+        String withProcessor =
+                SpringStarters.add(SpringStarters.Kind.MAVEN, compiler, chosen("configuration-processor"), deps());
+        assertTrue(
+                withProcessor.contains(lines(
+                        "          <release>25</release>",
+                        "          <annotationProcessorPaths>",
+                        "            <path>",
+                        "              <groupId>org.projectlombok</groupId>",
+                        "              <artifactId>lombok</artifactId>",
+                        "            </path>",
+                        "            <path>",
+                        "              <groupId>org.springframework.boot</groupId>",
+                        "              <artifactId>spring-boot-configuration-processor</artifactId>",
+                        "            </path>",
+                        "          </annotationProcessorPaths>",
+                        "        </configuration>")),
+                "the plugin's own configuration gets the paths, with Lombok kept running: " + withProcessor);
+        assertEquals(1, count(withProcessor, "maven-compiler-plugin"), withProcessor);
 
         String empty = "<project>\n  <dependencies/>\n</project>\n";
         assertEquals("""

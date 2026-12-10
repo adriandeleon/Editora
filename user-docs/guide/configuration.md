@@ -63,9 +63,10 @@ every language.
   are on the Advanced page.
 - The **Language** on the Appearance page sets the interface language:
   **Automatic (system)**, which follows the system's language and falls back to
-  English, or English, Spanish, French, German, Italian, Portuguese, Dutch or
-  Polish. Every
-  menu, dialog and message is translated in each of them.
+  English, or English, Spanish, French, German, Italian, Portuguese, Dutch,
+  Polish, Russian, Simplified Chinese or Hindi. Every
+  menu, dialog and message is translated in each of them. Hindi uses a font
+  that comes with Editora; Chinese is drawn with your system's Chinese font.
 - A few settings apply only when Editora starts: the **Language** on the
   Appearance page, merging the menu bar into the title bar, and turning plugins
   on or off. Once you change one, its row says it applies after a restart, and

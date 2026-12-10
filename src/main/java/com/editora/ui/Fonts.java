@@ -14,6 +14,7 @@ import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
 import javafx.scene.text.Font;
 
+import com.editora.i18n.Messages;
 import com.editora.terminal.TerminalView;
 import org.jspecify.annotations.Nullable;
 
@@ -49,6 +50,15 @@ public final class Fonts {
      * mangling glyphs). Loading it before any stylesheet is applied is what makes styles/ui-font.css resolve.
      */
     public static final String UI = "Inter";
+
+    /**
+     * The UI chrome's font when the interface is in Hindi. Inter has no Devanagari, and JavaFX drew bold Devanagari
+     * through its fallback with the wrong glyphs (it shaped with one fallback face and drew with another), so tab
+     * titles and headings came out as garbage. IBM Plex Sans Devanagari has Latin and Devanagari in both weights,
+     * so nothing falls back. Read only when the interface is in Hindi ({@link #loadUiFamily}); styles/ui-font-hi.css
+     * puts it where ui-font.css and app.css name Inter.
+     */
+    public static final String DEVANAGARI_UI = "IBM Plex Sans Devanagari";
 
     /**
      * The integrated terminal's icon face (Symbols Nerd Font Mono): the floor for the private-use code points eza, lsd
@@ -103,6 +113,11 @@ public final class Fonts {
         return m;
     }
 
+    /** The Hindi UI face's files: not in {@link #FILES}, which every language loads, but read by {@link #loadUiFamily}. */
+    private static final List<String> DEVANAGARI_UI_FILES = List.of(
+            "ibm-plex-sans-devanagari/IBMPlexSansDevanagari-Regular.ttf",
+            "ibm-plex-sans-devanagari/IBMPlexSansDevanagari-Bold.ttf");
+
     /** Families a loader has claimed (guarded by the class lock); {@link #DONE} once their files are in. */
     private static final Set<String> LOADED = new HashSet<>();
 
@@ -117,6 +132,37 @@ public final class Fonts {
     /** Registers every bundled font with the JavaFX toolkit. Failures are skipped silently. */
     public static void load() {
         loadFamilies(FILES.keySet());
+    }
+
+    /** The UI chrome's font family in the active language: {@link #UI}, or {@link #DEVANAGARI_UI} in Hindi. */
+    public static String uiFamily() {
+        return uiFamilyFor(Messages.current());
+    }
+
+    /**
+     * The UI-font stylesheets of the active language, in the order a scene adds them: {@code styles/ui-font.css}
+     * (the {@code .root} Inter rule), and in Hindi {@code styles/ui-font-hi.css} after it.
+     */
+    public static List<String> uiFontSheets() {
+        String base = sheet("ui-font.css");
+        return DEVANAGARI_UI.equals(uiFamily()) ? List.of(base, sheet("ui-font-hi.css")) : List.of(base);
+    }
+
+    private static String sheet(String name) {
+        return Fonts.class.getResource("/com/editora/styles/" + name).toExternalForm();
+    }
+
+    /** The UI chrome's font family in {@code language}. Pure. */
+    static String uiFamilyFor(String language) {
+        return "hi".equals(language) ? DEVANAGARI_UI : UI;
+    }
+
+    /**
+     * Registers the active language's UI font now, once the language is known: the first-paint load can run before
+     * the catalog is chosen, and only Hindi needs a face of its own.
+     */
+    public static void loadUiFamily() {
+        loadFamilies(List.of(uiFamily()));
     }
 
     /**
@@ -298,7 +344,10 @@ public final class Fonts {
         for (String family : families) {
             List<String> files;
             synchronized (Fonts.class) {
-                files = LOADED.add(family) ? FILES.get(family) : null; // claim it; a second loader skips it
+                // Claim it; a second loader skips it.
+                files = LOADED.add(family)
+                        ? (DEVANAGARI_UI.equals(family) ? DEVANAGARI_UI_FILES : FILES.get(family))
+                        : null;
             }
             if (files == null) {
                 continue;

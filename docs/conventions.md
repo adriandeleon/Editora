@@ -67,7 +67,7 @@ that is not a word of a language (a program's name as a prompt, the `Aa` glyph, 
 test's `NOT_LANGUAGE` list with its reason.
 
 - **Add the key to every** `resources/com/editora/i18n/messages[_<lang>].properties` file
-  (English base + `it/es/fr/pt/de/nl/pl`) with a real translation in each. `MessagesTest`'s
+  (English base + `it/es/fr/pt/de/nl/pl/ru/zh/hi`) with a real translation in each. `MessagesTest`'s
   key-parity check fails the build if any locale is missing a key.
 - A new `Command` gets its title for free from `command.<id>`, and its palette description from
   `command.<id>.desc` — **every** `command.<id>` must have a matching `.desc` (enforced by
@@ -87,11 +87,16 @@ test's `NOT_LANGUAGE` list with its reason.
   `0#{0} fichier|2#{0} fichiers`. The caller passes the count as a number, not as text: a `choice` cannot
   read a string. A word that does not change (`{0} Vorkommen`, `{1} file` in Italian) needs no limbs.
   `MessagesTest` fails a value with a placeholder and a bracketed ending in any catalog.
-- **Polish counts have four limbs.** Polish picks a count's form by its last digits ("2 pliki", "5 plików",
-  "12 plików", "22 pliki"), which no range can say. Its catalog writes every count as
-  `{0,choice,0#{0} plików|1#1 plik|2#{0} pliki|5#{0} plików}`, and `Messages.format` maps the count to 0, 1, 2
-  (ends in 2–4, not 12–14) or 5 before the choice reads it. Only a choice with exactly those limits is mapped.
-  `MessagesTest` checks that every English count has the four limbs in Polish.
+- **Polish and Russian counts have four limbs.** Both pick a count's form by its last digits ("2 pliki",
+  "5 plików", "12 plików", "22 pliki"; "21 файл", "11 файлов"), which no range can say. Their catalogs write
+  every count as `{0,choice,0#{0} plików|1#1 plik|2#{0} pliki|5#{0} plików}`, and `Messages.format` maps the
+  count to 0, 1, 2 (ends in 2–4, not 12–14) or 5 before the choice reads it. Only a choice with exactly those
+  limits is mapped. Polish takes the `1#` limb for 1 alone; Russian for every count ending in 1 but not 11, so a
+  Russian `1#` limb shows the number (`1#{0} файл`), never a literal 1. `MessagesTest` checks both catalogs.
+- **Chinese has no plural forms.** A Chinese count is a plain `{0}` or a choice whose limbs differ only for none
+  ("没有文件"). Hindi follows English: singular for one, plural for none and more.
+- **Command titles keep an ASCII ": " after the family prefix in every language** ("文件: 打开…", not
+  "文件：打开…"): the palette, the menus and the Mac app menu split titles there.
 - **Modifier keys keep their names.** `Ctrl`, `Alt`, `Shift`, and on a Mac `Control`, `Option` and the
   glyphs, read the same in every language: "Shift+Entrée", never "Maj+Entrée" or "Strg+D". The key caps, the
   keymaps and the docs use one spelling. Other keys (Enter, Esc, Home) may be translated. `MessagesTest`

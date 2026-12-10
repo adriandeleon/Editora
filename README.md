@@ -94,7 +94,7 @@ have the full reference.
   [AI](https://editora-project.dev/features/ai),
   [MCP](https://editora-project.dev/features/mcp))
 - **Yours to shape.** 30 themes, five bundled coding fonts, Zen, Expert and Simple UI modes,
-  settings sync through a Git repository you own, and an interface in eight languages.
+  settings sync through a Git repository you own, and an interface in eleven languages.
   ([themes & fonts](https://editora-project.dev/features/themes-fonts),
   [Zen mode](https://editora-project.dev/features/zen-mode),
   [settings sync](https://editora-project.dev/features/settings-sync),
@@ -124,7 +124,7 @@ beside it (`<file>.asc`), by the key attached to the release as `editora-signing
 
 ```bash
 gpg --import editora-signing-key.asc
-gpg --verify Editora-0.30.1-linux-x64.deb.asc Editora-0.30.1-linux-x64.deb
+gpg --verify Editora-0.31.0-linux-x64.deb.asc Editora-0.31.0-linux-x64.deb
 ```
 
 The `.rpm` is signed inside too, for `rpm -K` and dnf. The Windows installer is still **unsigned**,
@@ -135,7 +135,7 @@ Every release file has a signed build provenance attestation, so you can check t
 by this repository's release workflow from the tagged commit:
 
 ```bash
-gh attestation verify Editora-0.30.1-linux-x64.deb --repo adriandeleon/Editora --source-ref refs/tags/v0.30.1
+gh attestation verify Editora-0.31.0-linux-x64.deb --repo adriandeleon/Editora --source-ref refs/tags/v0.31.0
 ```
 
 On the first launch the Welcome page asks whether to check for new versions, and nothing is sent until you
@@ -227,7 +227,7 @@ What keeps the code honest is enforced by the build, not promised:
   (non-atomic volatile updates, locale-dependent case folding, a collection changed while iterated, …).
 - **Architecture rules are tests.** 36 guard test classes fail the build when, for example, the editor package
   depends on the UI, a source file passes the size cap, a test sleeps instead of waiting for what it waits on, or a
-  message is missing from one of the eight languages.
+  message is missing from one of the eleven languages.
 - **Every bug fix ships with a regression test** that fails before the fix and passes after it.
 - **No change may make Editora slower.** A change on a hot path is measured against `master` before its pull request
   opens, and a frame-budget test runs in CI.

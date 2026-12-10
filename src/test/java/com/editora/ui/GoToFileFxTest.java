@@ -1,10 +1,17 @@
 package com.editora.ui;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+
+import javafx.application.Platform;
+import javafx.scene.Scene;
 import javafx.scene.control.TextField;
 import javafx.stage.Stage;
 
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -55,7 +62,7 @@ class GoToFileFxTest {
         run("nav.gotoFile");
         assertTrue(popup().isShown(), "Search Everywhere opens");
         TextField input = FxTestSupport.field(popup(), "input");
-        // Let the focus-gain land: a TextField selects all its text when it gains focus, a pulse or two later.
+        // Let the open's focus land (the overlay focuses the field a turn after it shows the card).
         for (int i = 0; i < 5; i++) {
             FxTestSupport.runOnFxUnchecked(() -> {});
         }
@@ -71,6 +78,54 @@ class GoToFileFxTest {
             assertEquals(1, input.getCaretPosition(), "the caret after #, so the name typed next keeps it");
             assertEquals("", input.getSelectedText(), "# is not selected, or the first key would replace it");
         });
+    }
+
+    /**
+     * Regression (a flake on CI): the field's skin is made in the first CSS pass after the card is shown, and a
+     * TextFieldBehavior built while its field already has the focus selects all of it, the caret at 0. The open had
+     * focused the field and put the caret after # before that pulse; the popup undid the select-all a turn after it,
+     * and in between the first key typed (or the test's assert) found # selected. Opened from inside a pulse, the
+     * overlay focuses the field before the next one can run (the toolkit queues no pulse while one is running), so
+     * the check queued behind the open always sees the field before its next pulse, and plays that pulse's CSS pass.
+     */
+    @Test
+    void theFirstPulseAfterTheOpenLeavesTheCaretAfterTheSigil() throws Exception {
+        fx.useProject();
+        Stage stage = FxTestSupport.field(fx.controller, "stage");
+        CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
+        CompletableFuture<@Nullable Void> checked = new CompletableFuture<>();
+        FxTestSupport.runOnFxUnchecked(() -> {
+            stage.requestFocus(); // focused, so the field really gains focus
+            Scene scene = stage.getScene();
+            Runnable[] inPulse = new Runnable[1];
+            inPulse[0] = () -> {
+                scene.removePostLayoutPulseListener(inPulse[0]);
+                registry.run("nav.gotoFile"); // queues the overlay's focusing of the field
+                Platform.runLater(() -> {
+                    try {
+                        TextField input = FxTestSupport.field(popup(), "input");
+                        assertTrue(input.isFocused(), "the open focused the field");
+                        input.applyCss(); // what the next pulse does first: makes the field's skin if it has none
+                        assertEquals("#", input.getText(), "scoped to files");
+                        assertEquals(1, input.getCaretPosition(), "the caret stays after # through the next pulse");
+                        assertEquals("", input.getSelectedText(), "# is not selected, or the first key replaces it");
+                        checked.complete(null);
+                    } catch (Throwable t) {
+                        checked.completeExceptionally(t);
+                    }
+                });
+            };
+            scene.addPostLayoutPulseListener(inPulse[0]);
+            Platform.requestNextPulse();
+        });
+        try {
+            checked.get(30, TimeUnit.SECONDS);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof AssertionError failure) {
+                throw failure;
+            }
+            throw e;
+        }
     }
 
     @Test

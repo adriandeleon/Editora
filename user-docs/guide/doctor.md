@@ -22,7 +22,8 @@ and plugins that failed to load or start.
 
 Start here when something that should work doesn't: it answers "is the tool
 installed, is it the version I think, and is Editora looking at the right one" in
-one pass. **Copy Report** puts the whole report on the clipboard, ready to paste
+one pass. To see what those tools are doing right now and what they cost, open
+[Activity](/docs/activity). **Copy Report** puts the whole report on the clipboard, ready to paste
 into a bug report.
 
 ![The Doctor tab scrolled to Build Tools: Maven, npm, Cargo, the Go toolchain, Clojure CLI, Leiningen and jkit 0.4.0 OK and five more not installed; AI & Agents turned off with Turn On; the other sections folded to one OK line each](/screenshots/docs/doctor.png "The Doctor puts what needs attention first and folds the sections where everything is OK.")
