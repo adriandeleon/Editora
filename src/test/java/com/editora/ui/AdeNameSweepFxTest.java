@@ -121,6 +121,10 @@ class AdeNameSweepFxTest {
         FxTestSupport.runOnFx(() -> {
             Scene scene = ade().stage().getScene();
             names.scene(scene, "the ADE window with a chat and its header");
+            // The composer's mode and model chips, and their menus (docs/ade-sessions.md, "Mode and model").
+            assertTrue(sessions.composer().modeChip().isVisible());
+            names.rows(sessions.composer().modeChip().button.getItems(), "the mode chip's menu");
+            names.rows(sessions.composer().modelChip().button.getItems(), "the model chip's menu");
             AdePanes panes = sessions.sidePanes();
             for (String pane : AdeWindowState.PANES) {
                 if (!pane.equals(panes.shown())) {

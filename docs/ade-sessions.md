@@ -337,6 +337,7 @@ servers' idle eviction (`SessionTable`) is per server and per window.
 - a folder: the window's project, the open IDE projects and recent chat folders are offered, and Browse picks
   another;
 - the agent;
+- the model and the mode it starts in ("Mode and model", below);
 - an optional first prompt.
 
 It adds a catalog record, makes the chat, and sends the prompt if there is one. A blank folder makes a chat in a
@@ -345,6 +346,53 @@ is a folder or blank. The window's project is read when the dialog opens, so a r
 that one first. In the first prompt, Enter or Ctrl+Enter starts the chat (when Start is enabled) and Shift+Enter
 adds a line. With the worktree switch on, a line under the name and base fields says the name may be left empty (it comes
 from the first prompt) and the base too (the branch checked out); the fields have no placeholders.
+
+## Mode and model
+
+The composer carries the chat's **model** and **mode** (the permission mode: Ask, Edit, Plan, Auto for Claude Code;
+whatever an ACP agent advertises) as two chips beside Send (`AdeChoiceChip`, worked out by `AdeAgentChoices`). Each
+lists the agent's own choices, `AgentSession.models()` / `modes()`, with the one in force ticked; a pick calls
+`setModel` / `setMode`. Nothing is hard-coded but the Claude Code CLI's four modes, offered before it ever ran.
+
+- **Live.** A chip follows the transcript's `ModelLabel` / `ModeLabel` events, so it moves with a pick, with the
+  agent's own switch (`current_mode_update`; Implement leaving Plan; the Claude Code CLI falling back from Auto, which
+  arrives as a `config_option_update`) and with a session that opens or ends. Each side of the split view has its own
+  composer, so each shows its own chat's.
+- **Disabled, with the reason.** An agent that runs and offers no modes (or models) says so; so does a chat whose agent
+  has not run and of whose agent nothing is known yet. The reason is the chip's tooltip and accessible help (on its
+  holder, since a disabled control takes no hover); `agent.selectMode` and `ade.cycleMode` say it in the echo area.
+- **An agent that does not run** (released while idle, ended, not started yet): the chip offers what that agent last
+  offered in the ADE (`Settings.adeKnownModes` / `adeKnownModels`, kept as each session opens), after **Agent
+  default**. A pick becomes the chat's start choice and applies as the agent starts, before the prompt that woke it
+  goes; the tooltip and the echo area say so. This is simpler than disabling the chip: the same start choice already
+  carries the New session dialog's pick and a relaunch's. A chat an IDE window runs cannot keep a pick for later, so
+  its chip is disabled while that window's agent is not running.
+- **Auto and bypass** (`AdeAgentChoices.risky`: `auto`, `bypassPermissions`, `yolo`, `full-access`) skip approval
+  prompts. Their chip is amber and starts with ⚠, and their menu row says "no approval prompts", so it does not rest
+  on colour (ACC-05). Edit (`acceptEdits`) still asks before commands, and Claude Code's `dontAsk` refuses what was
+  not allowed beforehand; neither is marked.
+
+**Start choices.** `AgentSession.startWith(model, mode)` names what the agent is put in each time it starts. Right
+after `session/new` (or a resume) is adopted, `applyStartChoices` sends `session/set_model` then `session/set_mode`
+(or the matching `session/set_config_option`) and only then completes, so the first prompt reaches an agent already
+in them: an Auto session's first turn does not stop to ask. A model or mode the agent does not offer is left as its
+default, and the status line says so ("Claude Code does not offer the mode “x”: the session starts in its default
+mode"). The IDE's panel never sets start choices, so its chats start as before.
+
+**Kept.** Every change (`Place.choicesChanged`: a pick, the agent's switch, the start choices applied or dropped) is
+written to the chat's `SessionRecord` (`model`, `mode`, fields the catalog already had) and becomes its start choice.
+A chat opened again after a relaunch, an idle release or a hand off is made with its record's model and mode, so its
+agent is put back in them as it resumes.
+
+**New session** has **Model** and **Mode** rows: the agent's default first, then what that agent last offered, each set
+as the agent's last new session started (`Settings.adeStartModels` / `adeStartModes`, per agent id). Changing the
+agent refills them. The rows are always there, so the dialog's height only changes with the worktree rows (N2).
+
+**Keys.** `agent.selectMode` and `agent.selectModel`, the IDE's commands, open the IDE's picker (a QuickOpen over the
+same choices, the current one marked) on the focused chat. `ade.cycleMode` moves it to its next mode, wrapping, as
+Shift+Tab does in Claude Code; Shift+Tab itself stays focus traversal (ACC-06). Choose Mode is `Ctrl+Alt+.` (`⌘⌥.`)
+and Next Mode `Ctrl+Alt+Shift+M` (`⌘⌥⇧M`), the same in every keymap and free in all nine; Choose Model has no chord.
+The three are the Session menu's **Mode and Model** submenu, and the two with chords are in the Ctrl+/ list.
 
 ## First launch
 
@@ -420,9 +468,10 @@ own model (round 2, A1).
 
 ## Commands and keys
 
-The Session menu keeps the session list's rows, navigation, the split view, Stop and Rewind at its top level. Three
+The Session menu keeps the session list's rows, navigation, the split view, Stop and Rewind at its top level. Four
 submenus hold the rest (M6 smoke S13; it was 30 rows): **Branch** (Review, Merge, Cherry-pick, Push, both Hand offs,
-Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh) and **Plan and Turn** (the transcript cards' commands).
+Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh), **Plan and Turn** (the transcript cards' commands) and
+**Mode and Model** (Choose Mode, Next Mode, Choose Model).
 `AdeSessions.menuRows()` places them and `menuSubmenus()` lists their rows.
 
 | Command | Default keys |
@@ -438,6 +487,9 @@ Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh) and **Plan and Tur
 | `ade.toggleUnread`, `ade.togglePin`, `ade.archiveSession` | Ctrl+Alt+U, Ctrl+Alt+Shift+P, Ctrl+Alt+Shift+A |
 | `help.keyboardShortcuts` | The keymap's Toggle Comment key (Ctrl+/, ⌘/, Emacs `M-;`); no `C-h b`, since the pickers keep `C-h` for their docs key |
 | `ade.toggleSplit` | `Ctrl+Alt+\` (`⌘⌥\`, Emacs `C-M-\`) |
+| `agent.selectMode` | `Ctrl+Alt+.` (`⌘⌥.`, Emacs `C-M-.`), in the IDE too |
+| `ade.cycleMode` | `Ctrl+Alt+Shift+M` (`⌘⌥⇧M`, Emacs `C-M-S-m`) |
+| `agent.selectModel` | None |
 | `ade.deleteSession`, `ade.toggleSort`, `ade.showArchived` | None |
 | `ade.session.review`, `ade.session.openInIde` | None |
 | `ade.session.merge`, `ade.session.cherryPick`, `ade.session.push` | None |
@@ -462,6 +514,14 @@ row of the list's right-click menu is tagged with the command that does the same
 
 ## Tests
 
+- `AdeModePickerFxTest`, with the fake ACP agent: the chips list the agent's own modes and models and follow a pick,
+  the agent's own switch and a config update; each chat and each side of the split view shows its own; a chip with
+  nothing to pick is disabled with its reason; a pick for an agent released while idle applies as it resumes, before
+  the prompt; Choose Mode, Next Mode and Choose Model on the focused chat; New session's mode and model in force before
+  the first prompt and remembered per agent; a choice the agent does not offer falls back with a word; a chat's mode
+  survives the window closing; Auto is marked, not only coloured. `AdeAgentChoicesTest` covers the pure rules,
+  `AdeStartChoicesSettingTest` the settings and their v212 → 213 migration, and
+  `AdeNewSessionDialogLayoutFxTest` the dialog's rows.
 - `AdeSessionsFxTest`, with the fake ACP agent:
   - a chat run with only the ADE open, and its record;
   - a write to a closed file kept in Local History first, with no IDE window;

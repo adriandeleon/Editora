@@ -152,6 +152,8 @@
   "M-Cmd-u": "ade.toggleUnread",
   "M-Cmd-S-p": "ade.togglePin",
   "M-Cmd-S-a": "ade.archiveSession",
+  "M-Cmd-.": "agent.selectMode",
+  "M-Cmd-S-m": "ade.cycleMode",
   "M-Cmd-\\": "ade.toggleSplit",
   "C-1": "ade.goToSession1",
   "C-2": "ade.goToSession2",

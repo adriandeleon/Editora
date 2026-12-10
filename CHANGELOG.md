@@ -106,6 +106,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the base is never left half merged; the chat is then marked merged and the worktree's removal offered.
   **Hand Off to Worktree** and **Hand Off to Project Folder** move a chat and its uncommitted changes between the two, and its agent carries on
   in the new folder; going back needs a clean project folder ([docs/ade-worktrees.md](docs/ade-worktrees.md)).
+- **ADE mode and model pickers.** The ADE composer shows the session's model and permission mode (Ask, Edit, Plan,
+  Auto, or whatever the agent offers) as two chips beside Send; pick from them, with **Choose Mode** (`Ctrl+Alt+.`,
+  `⌘⌥.` on macOS), **Choose Model**, or **Next Mode** (`Ctrl+Alt+Shift+M`, `⌘⌥⇧M`), in the Session menu's **Mode and
+  Model**. The chips follow the agent's own switches, show each session's own, and say why when there is nothing to
+  pick; Auto and bypass modes are amber and marked ⚠. A pick while the session's agent is resting applies when it
+  resumes. **New session** has Model and Mode rows, remembered per agent and in force before the first prompt (an Auto
+  session's first turn does not stop to ask); a choice the agent no longer offers falls back to its default and says
+  so. A session's mode and model are kept across a restart ([docs/ade-sessions.md](docs/ade-sessions.md#mode-and-model)).
 - **ADE split view and idle agents.** **Session: Toggle Split View** (`Ctrl+Alt+\`, `⌘⌥\` on macOS) shows two sessions
   side by side, each with its own transcript and composer; the sidebar fills the focused side, which is marked by a dot
   and a word, and the window remembers the split. Opening it narrows the side pane, or hides it in a narrow window, so
