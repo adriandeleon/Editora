@@ -52,6 +52,8 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
         void remember(AgentSession session, String acpSessionId, String cwd, String label, String agentId);
 
         void reviewChanges(AgentSession session, AgentChangeSets.@Nullable Turn turn);
+
+        void choicesChanged(AgentSession session);
     }
 
     private final WindowManager windows;
@@ -236,6 +238,11 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
     @Override
     public void reviewChanges(AgentSession session, AgentChangeSets.@Nullable Turn turn) {
         events.reviewChanges(session, turn);
+    }
+
+    @Override
+    public void choicesChanged(AgentSession session) {
+        events.choicesChanged(session);
     }
 
     // --- the window's services, for the session list's flows -------------------------------------------------------

@@ -144,6 +144,12 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     static final String ALLOW = "agent.permission.allow";
     static final String ALLOW_ALWAYS = "agent.permission.allowAlways";
     static final String REJECT = "agent.permission.reject";
+    /** The focused chat's mode and model (docs/ade-sessions.md, "Mode and model"): the IDE's commands, run here. */
+    static final String SELECT_MODE = "agent.selectMode";
+
+    static final String SELECT_MODEL = "agent.selectModel";
+    /** The focused chat's next mode, as Shift+Tab does in Claude Code (Shift+Tab itself moves the focus here). */
+    static final String CYCLE_MODE = "ade.cycleMode";
 
     private final WindowManager windows;
     private final SharedConfig shared;
@@ -217,6 +223,9 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     /** The session header's commands: Review, Open in IDE, the ways back and Hand off. */
     private final AdeHeaderActions headerActions;
 
+    /** The chats' modes and models: the composer's chips, their commands and the start choices. */
+    final AdeAgentChoices choices;
+
     /** Test seam: answers the New session dialog instead of showing it. */
     @Nullable
     Function<List<Path>, Optional<AdeNewSessionDialog.Request>> askNewSession;
@@ -262,6 +271,16 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         AdeChatSide parked =
                 new AdeChatSide(new BorderPane(), new AdeComposer(this::send, this::stop), otherHeader, otherTop);
         this.sides = new AdeSides(focused, parked, new AdeSplitView(focused.center, parked.center, this::focusSide));
+        this.choices = new AdeAgentChoices(choicesHost());
+        for (AdeChatSide side : List.of(focused, parked)) {
+            // The side object stays the side; which one is focused swaps (AdeSides).
+            side.composer.setOnPick((kind, id) -> {
+                AdeChat shown = side.shownChat;
+                if (shown != null) {
+                    choices.pick(shown, kind, id);
+                }
+            });
+        }
         this.idle = new AdeIdleRelease(chats, sides, () -> disposed);
         this.attention = new AdeAttention(
                 list, chats, sides, shared::getSettings, () -> echo, this::record, () -> window, () -> disposed);
@@ -507,6 +526,11 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         registry.register(Command.of(OPEN_PR, pr::openShown));
         registry.register(Command.of(FIX_CHECKS, pr::fixChecks));
         registry.register(Command.of(REFRESH_PR, prWatch::refresh));
+        registry.register(Command.of(
+                SELECT_MODE, () -> onFocusedChat(c -> choices.choose(c, AdeAgentChoices.Kind.MODE))));
+        registry.register(Command.of(
+                SELECT_MODEL, () -> onFocusedChat(c -> choices.choose(c, AdeAgentChoices.Kind.MODEL))));
+        registry.register(Command.of(CYCLE_MODE, () -> onFocusedChat(choices::cycle)));
         cardCommand(registry, IMPLEMENT_PLAN, t -> t.turnCards().implement());
         cardCommand(registry, APPROVE_PLAN, t -> t.turnCards().approveOnly());
         cardCommand(registry, REJECT_PLAN, t -> t.turnCards().rejectFromCommand());
@@ -519,6 +543,16 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         cardCommand(registry, RETRY_TURN, AdeTranscript::retry);
         cardCommand(registry, RECAP_FIRST, t -> t.turnCards().pressRecapButton(0));
         cardCommand(registry, RECAP_SECOND, t -> t.turnCards().pressRecapButton(1));
+    }
+
+    /** Runs {@code action} on the chat the focused side shows, or says none is open. */
+    private void onFocusedChat(Consumer<AdeChat> action) {
+        AdeChat shown = sides.focused.shownChat;
+        if (shown == null || sides.focused.view == null) {
+            echo.say(tr("ade.session.noneOpen"));
+            return;
+        }
+        action.accept(shown);
     }
 
     /**
@@ -600,6 +634,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         rows.add(AdeChrome.submenu(BRANCH_MENU));
         rows.add(AdeChrome.submenu(PR_MENU));
         rows.add(AdeChrome.submenu(CARDS_MENU));
+        rows.add(AdeChrome.submenu(AGENT_MENU));
         rows.add(null);
         rows.add(PREVIOUS_CHAT);
         rows.add(NEXT_CHAT);
@@ -620,6 +655,9 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     /** The Session menu's Plan and Turn submenu: the transcript cards' commands (KBD-01). */
     static final String CARDS_MENU = "ade.menu.cards";
 
+    /** The Session menu's Mode and Model submenu: the focused chat's mode and model (docs/ade-sessions.md). */
+    static final String AGENT_MENU = "ade.menu.agent";
+
     @Override
     public List<AdeChrome.MenuDef> menuSubmenus() {
         List<@Nullable String> branch = new ArrayList<>(List.of(SESSION_REVIEW, MERGE, CHERRY_PICK, PUSH));
@@ -633,7 +671,15 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         return List.of(
                 new AdeChrome.MenuDef(BRANCH_MENU, branch),
                 new AdeChrome.MenuDef(PR_MENU, new ArrayList<>(List.of(OPEN_PR, FIX_CHECKS, REFRESH_PR))),
-                new AdeChrome.MenuDef(CARDS_MENU, cards));
+                new AdeChrome.MenuDef(CARDS_MENU, cards),
+                new AdeChrome.MenuDef(AGENT_MENU, agentRows()));
+    }
+
+    private static List<@Nullable String> agentRows() {
+        List<@Nullable String> rows = new ArrayList<>(List.of(SELECT_MODE, CYCLE_MODE));
+        rows.add(null);
+        rows.add(SELECT_MODEL);
+        return rows;
     }
 
     /** Every command row of the Session menu and its submenus, separators and submenu rows left out (tests). */
@@ -644,7 +690,8 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                 if (row != null
                         && !row.equals(AdeChrome.submenu(BRANCH_MENU))
                         && !row.equals(AdeChrome.submenu(PR_MENU))
-                        && !row.equals(AdeChrome.submenu(CARDS_MENU))) {
+                        && !row.equals(AdeChrome.submenu(CARDS_MENU))
+                        && !row.equals(AdeChrome.submenu(AGENT_MENU))) {
                     out.add(row);
                 }
             }
@@ -1077,6 +1124,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         sides.focused.composer.setBusy(chat.transcript().busy());
         sides.focused.composer.setAgent(
                 chat.ide != null ? tr("ade.composer.agentInIde", chat.agentName()) : chat.agentName());
+        showChoices(sides.focused.composer, chat);
         sides.focused.center.setTop(sides.focused.top);
         sides.focused.center.setCenter(transcript);
         sides.focused.center.setBottom(sides.focused.composer);
@@ -1190,6 +1238,10 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                     sideHeader.refresh(); // the turn ended: its branch may have moved
                     pr.turnEnded(chat); // either side's: a merge seen during its turn archives it now
                 }
+            } else if (event instanceof TranscriptEvent.ModeLabel
+                    || event instanceof TranscriptEvent.ModelLabel
+                    || event instanceof TranscriptEvent.AgentLabel) {
+                showChoices(side, chat); // a pick, the agent's own switch, a session that opened or ended
             } else if (event instanceof TranscriptEvent.PermissionSettled settled && settled.optionId() != null) {
                 // After the model's broadcast: moving on detaches this very view.
                 Platform.runLater(() -> attention.answered(chat));
@@ -1247,7 +1299,12 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         }
         AdeChat made = chat != null
                 ? chat
-                : chat(record.id(), AdeChat.folderOf(record), AcpAgentRegistry.from(record.agentId()));
+                : chat(
+                        record.id(),
+                        AdeChat.folderOf(record),
+                        AcpAgentRegistry.from(record.agentId()),
+                        record.model(),
+                        record.mode());
         showChat(made, record);
         list.select(record.id());
         if (record.acpSessionId() == null) {
@@ -1377,11 +1434,20 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         };
     }
 
-    /** A chat run here as {@code id}, in {@code folder}, talking to {@code agent}. */
-    private AdeChat chat(String id, @Nullable Path folder, AcpAgentRegistry.AgentDef agent) {
+    /**
+     * A chat run here as {@code id}, in {@code folder}, talking to {@code agent}, which is put in {@code model} and
+     * {@code mode} each time it starts (null: its own default; docs/ade-sessions.md, "Mode and model").
+     */
+    private AdeChat chat(
+            String id,
+            @Nullable Path folder,
+            AcpAgentRegistry.AgentDef agent,
+            @Nullable String model,
+            @Nullable String mode) {
         AdeChatPlace place = new AdeChatPlace(owner, folder);
         AgentSession session = place.bind(new AgentSession(place, AtomicFileWrite.systemFileOperations()));
         session.setAgent(agent);
+        session.startWith(model, mode);
         AdeChat chat = new AdeChat(id, session, place);
         chats.put(id, chat);
         // A file the agent wrote: the header reads its counts again once the writes are quiet, never per write, and
@@ -1450,7 +1516,8 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                         window,
                         places,
                         AcpAgentRegistry.from(shared.getSettings().getAgentClient()),
-                        folder -> AdeWorktreeChoice.remembered(records, folder));
+                        folder -> AdeWorktreeChoice.remembered(records, folder),
+                        agent -> AdeAgentChoices.offer(shared.getSettings(), agent));
         request.ifPresent(this::start);
     }
 
@@ -1460,6 +1527,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
      * sent its first prompt if any.
      */
     void start(AdeNewSessionDialog.Request request) {
+        rememberStartChoices(request);
         Path folder = request.folder();
         if (request.worktree() && folder != null) {
             Runnable create = () -> worktrees.create(
@@ -1512,10 +1580,11 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                 // the first prompt whatever the language then (ADE review 2026-12, L4).
                 prompt.isBlank() ? "" : AgentCoordinator.sessionLabel(prompt),
                 System.currentTimeMillis());
-        SessionRecord record = tree == null
-                ? created
-                : created.withWorktree(tree.folder().toString(), tree.branch(), tree.base())
-                        .withBaseTyped(!request.baseBranch().isBlank());
+        SessionRecord record = (tree == null
+                        ? created
+                        : created.withWorktree(tree.folder().toString(), tree.branch(), tree.base())
+                                .withBaseTyped(!request.baseBranch().isBlank()))
+                .withModelAndMode(request.model(), request.mode());
         SessionCatalog open = catalog;
         if (open == null) {
             return;
@@ -1523,7 +1592,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         shared.sessionCatalog(c -> c.add(record));
         records = withRecord(records, record);
         selectWhenListed = record.id();
-        AdeChat chat = chat(record.id(), folder, request.agent());
+        AdeChat chat = chat(record.id(), folder, request.agent(), request.model(), request.mode());
         if (tree != null && tree.baseChanges() > 0 && chat.session != null) {
             // Not a failure: the worktree starts from the base's last commit, without the project's uncommitted work.
             chat.session
@@ -1894,7 +1963,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             onParked(this::detachView);
         }
         old.dispose(); // its agent ends, and its folder's services are released (Place.ended)
-        AdeChat moved = chat(chat.id, folder, agent);
+        AdeChat moved = chat(chat.id, folder, agent, old.startModelId(), old.startModeId());
         AgentSession session = java.util.Objects.requireNonNull(moved.session);
         if (shown) {
             showChat(moved, after);
@@ -2326,6 +2395,12 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         if (side != null) {
             side.setAgent(session.agent().displayName());
         }
+        if (!disposed && AdeAgentChoices.learn(shared.getSettings(), session)) {
+            shared.saveSettings(); // what New session offers for this agent before it runs
+        }
+        if (side != null && chat != null) {
+            showChoices(side, chat);
+        }
         if (chat != null) {
             idle.unmarkReleased(chat.id); // it runs again, whoever started it
             idle.release(); // one more live agent: over the cap, the least recently used idle one goes
@@ -2365,6 +2440,90 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         // The IDE's Chats list reads the catalog; agent-sessions.json is kept as a mirror for a downgrade.
         shared.agentSessions(
                 h -> h.remember(acpSessionId, cwd, label, Instant.now().getEpochSecond(), agentId));
+    }
+
+    /**
+     * {@code session}'s mode or model changed: its record keeps them, for a relaunch, and its agent is put in them again
+     * each time it starts (an idle release, a hand off). The chips follow.
+     */
+    @Override
+    public void choicesChanged(AgentSession session) {
+        AdeChat chat = chatOf(session);
+        if (chat == null || disposed) {
+            return;
+        }
+        session.startWith(session.modelId(), session.modeId());
+        startChoicesChanged(chat);
+    }
+
+    /** {@code chat}'s start choices are its record's model and mode now; the side showing it shows them. */
+    private void startChoicesChanged(AdeChat chat) {
+        AgentSession session = chat.agentSession();
+        String model = session.startModelId();
+        String mode = session.startModeId();
+        update(
+                chat.id,
+                r -> java.util.Objects.equals(r.model(), model) && java.util.Objects.equals(r.mode(), mode)
+                        ? r
+                        : r.withModelAndMode(model, mode));
+        AdeComposer side = composerOf(chat.id);
+        if (side != null) {
+            showChoices(side, chat);
+        }
+    }
+
+    /** Shows {@code chat}'s model and mode in {@code composer}'s chips. */
+    private void showChoices(AdeComposer composer, AdeChat chat) {
+        composer.setChoices(
+                choices.state(AdeAgentChoices.Kind.MODEL, chat), choices.state(AdeAgentChoices.Kind.MODE, chat));
+    }
+
+    /**
+     * The New session dialog's mode and model become what a new session of that agent starts in next time
+     * ({@link Settings#getAdeStartModes}); the agent's default forgets the choice.
+     */
+    private void rememberStartChoices(AdeNewSessionDialog.Request request) {
+        Settings settings = shared.getSettings();
+        String agent = request.agent().id();
+        boolean changed = keep(settings.getAdeStartModes(), agent, request.mode());
+        if (keep(settings.getAdeStartModels(), agent, request.model()) || changed) {
+            shared.saveSettings();
+        }
+    }
+
+    /** Puts {@code value} under {@code key} (null removes it); true when that changed {@code map}. */
+    private static boolean keep(Map<String, String> map, String key, @Nullable String value) {
+        return value == null ? map.remove(key) != null : !value.equals(map.put(key, value));
+    }
+
+    /** What the chats' modes and models ask of the window. */
+    private AdeAgentChoices.Host choicesHost() {
+        return new AdeAgentChoices.Host() {
+            @Override
+            public Settings settings() {
+                return shared.getSettings();
+            }
+
+            @Override
+            public void say(String text) {
+                echo.say(text);
+            }
+
+            @Override
+            public @Nullable OverlayHost overlay() {
+                return overlay;
+            }
+
+            @Override
+            public @Nullable Window window() {
+                return window;
+            }
+
+            @Override
+            public void startChoicesChanged(AdeChat chat) {
+                AdeSessions.this.startChoicesChanged(chat);
+            }
+        };
     }
 
     /**
@@ -2622,6 +2781,12 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
     AdeComposer composer() {
         return sides.focused.composer;
+    }
+
+    /** The composer of the side showing chat {@code id}, either side of the split view; null when none does (tests). */
+    @Nullable
+    AdeComposer composerShowing(String id) {
+        return composerOf(id);
     }
 
     @Nullable

@@ -68,6 +68,52 @@ class AdeNewSessionDialogLayoutFxTest {
         });
     }
 
+    /**
+     * The Model and Mode rows (docs/ade-sessions.md, "Mode and model"): each agent's last offered choices after its
+     * own default, set as its last new session started; another agent refills them; a mode that skips approval prompts
+     * says so in its row; the request carries the choices, the default as none.
+     */
+    @Test
+    void theModelAndModeRowsOfferEachAgentsChoicesSetAsItsLastSession() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeAgentChoices.Option ask = new AdeAgentChoices.Option("ask", "Ask", "");
+            AdeAgentChoices.Option auto = new AdeAgentChoices.Option("auto", "Auto", "");
+            AdeAgentChoices.Option opus = new AdeAgentChoices.Option("opus", "Opus", "");
+            AdeNewSessionDialog.Offer cli =
+                    new AdeNewSessionDialog.Offer(List.of(opus), "opus", List.of(ask, auto), "auto");
+            AdeNewSessionDialog.Form form = new AdeNewSessionDialog.Form(
+                    List.of(),
+                    AcpAgentRegistry.AgentDef.CLAUDE_CLI,
+                    folder -> AdeWorktreeChoice.Remembered.DEFAULT,
+                    agent -> agent == AcpAgentRegistry.AgentDef.CLAUDE_CLI ? cli : AdeNewSessionDialog.Offer.NONE,
+                    () -> null);
+            assertEquals("auto", form.modes.getValue().id(), "as the agent's last session started");
+            assertEquals("opus", form.models.getValue().id());
+            assertEquals("", form.modes.getItems().getFirst().id(), "the agent's own default first");
+            assertEquals(3, form.modes.getItems().size());
+            assertEquals(
+                    Messages.tr("ade.choice.riskyItem", "Auto"),
+                    form.modes.getConverter().toString(auto),
+                    "Auto says it skips approval prompts");
+            assertEquals("Ask", form.modes.getConverter().toString(ask));
+            assertTrue(!form.modes.getAccessibleText().isBlank()
+                    && !form.models.getAccessibleText().isBlank());
+            AdeNewSessionDialog.Request asked = form.request();
+            assertEquals("auto", asked.mode());
+            assertEquals("opus", asked.model());
+
+            form.agents.setValue(AcpAgentRegistry.AgentDef.CLAUDE);
+            assertEquals(1, form.modes.getItems().size(), "nothing known of this agent: its default only");
+            assertEquals(null, form.request().mode());
+            assertEquals(null, form.request().model());
+            form.agents.setValue(AcpAgentRegistry.AgentDef.CLAUDE_CLI);
+            assertEquals("auto", form.modes.getValue().id(), "back to the other agent's own");
+            form.modes.setValue(form.modes.getItems().getFirst());
+            assertEquals(null, form.request().mode(), "the default is no choice");
+            assertEquals("opus", form.request().model());
+        });
+    }
+
     private static KeyEvent enter(boolean shift, boolean control) {
         return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, shift, control, false, false);
     }

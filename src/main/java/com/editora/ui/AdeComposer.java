@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import javafx.geometry.Pos;
@@ -15,13 +16,15 @@ import javafx.scene.layout.VBox;
 
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
+import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
  * The ADE's composer, under the transcript: what the user asks the open chat. Enter sends, Shift+Enter adds a new
  * line, Esc stops the turn that runs (docs/ade-ui-design.md, "Fixed keys"). While a turn runs, Send becomes Stop. The
- * line above the field names the chat's agent. FX thread.
+ * line under the field names the chat's agent, and beside Send are its model and mode chips ({@link AdeChoiceChip},
+ * docs/ade-sessions.md, "Mode and model"). FX thread.
  */
 final class AdeComposer extends VBox {
 
@@ -31,6 +34,11 @@ final class AdeComposer extends VBox {
     private final Consumer<String> send;
     private final Runnable stop;
     private boolean busy;
+    /** What a pick from a chip runs: the window puts the side's chat in it. */
+    private BiConsumer<AdeAgentChoices.Kind, String> onPick = (kind, id) -> {};
+
+    private final AdeChoiceChip model = new AdeChoiceChip(AdeAgentChoices.Kind.MODEL, this::picked);
+    private final AdeChoiceChip mode = new AdeChoiceChip(AdeAgentChoices.Kind.MODE, this::picked);
 
     AdeComposer(Consumer<String> send, Runnable stop) {
         this.send = send;
@@ -55,13 +63,38 @@ final class AdeComposer extends VBox {
         action.setDefaultButton(false);
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox bar = UiZoom.spacing(new HBox(agent, spacer, action), 8);
+        HBox bar = UiZoom.spacing(new HBox(agent, spacer, model, mode, action), 8);
         bar.setAlignment(Pos.CENTER_LEFT);
         VBox.setVgrow(input, Priority.NEVER);
         getChildren().addAll(input, bar);
         UiZoom.spacing(this, 6);
         UiZoom.padding(this, 8, 12, 10, 12);
         setBusy(false);
+    }
+
+    /** Sets what a pick from the model or mode chip runs. */
+    void setOnPick(BiConsumer<AdeAgentChoices.Kind, String> pick) {
+        this.onPick = pick;
+    }
+
+    private void picked(AdeAgentChoices.Kind kind, String id) {
+        onPick.accept(kind, id);
+    }
+
+    /** Shows the chat's model and mode in the chips; null hides one. */
+    void setChoices(AdeAgentChoices.@Nullable State modelState, AdeAgentChoices.@Nullable State modeState) {
+        model.show(modelState);
+        mode.show(modeState);
+    }
+
+    /** The mode chip (tests). */
+    AdeChoiceChip modeChip() {
+        return mode;
+    }
+
+    /** The model chip (tests). */
+    AdeChoiceChip modelChip() {
+        return model;
     }
 
     /** A turn runs ({@code true}: the button stops it) or not (it sends). */

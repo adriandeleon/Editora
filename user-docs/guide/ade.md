@@ -133,6 +133,14 @@ method takes it for typing a Unicode character. The dialog asks for:
 - **Own worktree**: whether the chat gets a Git worktree of its own (see
   [Worktrees](#worktrees)). It shows only for a folder in a Git repository.
 - **Agent**: one of the agents set up in **Settings → AI Agent**.
+- **Model** and **Mode**: what the agent starts with. **Agent default** leaves
+  it to the agent; the other choices are what that agent offered the last time
+  it ran in the ADE (Ask, Edit, Plan and Auto for the Claude Code CLI even
+  before that). Each is set as your last new session with that agent was. The
+  agent is put in them before the first prompt reaches it, so a session
+  started in Auto does not stop to ask on its first turn. If the agent no
+  longer offers the choice, the session starts in the agent's default and the
+  status bar says so.
 - **First prompt** (optional): sent as the session starts.
 
 ![The New session dialog: Project folder /home/ada/workspace/Editora, Own worktree switched on with the branch name readme-badges cut from master, Agent Claude Code, a first prompt, and the Cancel and Start buttons](/screenshots/docs/ade-new-session.png "A new chat in its own worktree, on agent/readme-badges.")
@@ -409,6 +417,31 @@ The prompt box under the transcript:
 anywhere in the window. When the chat runs in an IDE window, the composer says
 so, and what you send goes to that window's agent.
 
+### Mode and model
+
+Beside **Send**, two chips show the session's **model** and **mode**. The mode
+says how far the agent may go without asking: for Claude Code, **Ask** asks
+before each change and command, **Edit** changes files without asking,
+**Plan** only looks and plans, and **Auto** decides each permission itself.
+Other agents list their own modes and models. Click a chip, or Tab to it and
+press Space, to pick another; the chip follows when the agent switches by
+itself (after you approve a plan, say).
+
+- **Choose Mode** (`Ctrl+Alt+.`, `⌥⌘.` on a Mac) and **Choose Model** open the
+  same choices in a picker; **Next Mode** (`Ctrl+Alt+Shift+M`, `⌥⇧⌘M`) moves to
+  the next mode, as Shift+Tab does in Claude Code. They are in **Session → Mode
+  and Model**. Shift+Tab itself still moves the focus back.
+- A mode that skips approval prompts (Auto, bypass) shows amber with ⚠: the
+  agent acts without asking you.
+- Each session keeps its own mode and model, in both sides of the split view,
+  and after you quit and start Editora again.
+- A session whose agent is resting ([idle](#idle-sessions)) still offers what
+  its agent last offered; your pick applies when the agent comes back, before
+  your next prompt reaches it.
+- When there is nothing to pick (the agent offers no modes, or it has not run
+  yet and Editora knows nothing of it), the chip is grayed and its tooltip says
+  why.
+
 In the transcript, Page Up and Page Down scroll, and `Ctrl+Home` and
 `Ctrl+End` (`⌘` on a Mac) go to the start and the end. Scrolling up stops the
 transcript following new text; going back to the end, or sending a prompt,
@@ -661,6 +694,8 @@ Sublime Text keymaps match CUA except where noted.
 | Pin or unpin | `ade.togglePin` | `Ctrl+Alt+Shift+P` | `⌥⇧⌘P` | `C-M-S-p` |
 | Archive | `ade.archiveSession` | `Ctrl+Alt+Shift+A` | `⌥⇧⌘A` | `C-M-S-a` |
 | Open or close the split view | `ade.toggleSplit` | `Ctrl+Alt+\` | `⌥⌘\` | `C-M-\` |
+| Choose the mode | `agent.selectMode` | `Ctrl+Alt+.` | `⌥⌘.` | `C-M-.` |
+| Next mode | `ade.cycleMode` | `Ctrl+Alt+Shift+M` | `⌥⇧⌘M` | `C-M-S-m` |
 
 In the Sublime Text keymap on Linux and Windows, previous and next chat are
 `Ctrl+Alt+Shift+[` and `]`. The IntelliJ IDEA keymap's palette is
@@ -699,9 +734,8 @@ The ADE is for running and reviewing agents. For these, use an IDE window
   the agent those.
 - **Program runs and test results for a folder an IDE window has open.** The
   Run / Test and Problems panes show only what runs without a window.
-- **Picking a model or mode, attachments and prompt history.** The ADE's
-  composer has none of these yet; a chat uses the agent's defaults. The IDE
-  panel has them.
+- **Attachments and prompt history.** The ADE's composer has neither yet.
+  The IDE panel has them.
 
 ## Not there yet
 
