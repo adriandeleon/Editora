@@ -2,7 +2,7 @@ package com.editora.update;
 
 import java.util.Locale;
 
-import com.editora.AppInfo;
+import com.editora.base.AppInfo;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -24,7 +24,7 @@ public record UpdateSteps(
         String explanation) {
 
     /** The steps for {@code kind}, to {@code version}, on {@code os} with a CPU of {@code arch} ({@code os.arch}). */
-    public static UpdateSteps of(InstallKind kind, String version, String arch, com.editora.Os.Kind os) {
+    public static UpdateSteps of(InstallKind kind, String version, String arch, com.editora.base.Os.Kind os) {
         String cpu = cpu(arch);
         String explanation = "update.steps." + kind.name().toLowerCase(Locale.ROOT);
         return switch (kind) {
@@ -49,7 +49,7 @@ public record UpdateSteps(
                 yield file(kind, version, name, install, explanation);
             }
             case JAR ->
-                os == com.editora.Os.Kind.MAC // no jar is built for macOS: the release page has the .dmg
+                os == com.editora.base.Os.Kind.MAC // no jar is built for macOS: the release page has the .dmg
                         ? new UpdateSteps(kind, null, null, null, explanation)
                         : file(
                                 kind,
@@ -90,7 +90,7 @@ public record UpdateSteps(
         return "editora-" + (cpu(arch).equals("arm64") ? "aarch64" : "x86_64");
     }
 
-    private static String jarPlatform(String cpu, com.editora.Os.Kind os) {
-        return os == com.editora.Os.Kind.WINDOWS ? "windows-x64" : "linux-" + cpu;
+    private static String jarPlatform(String cpu, com.editora.base.Os.Kind os) {
+        return os == com.editora.base.Os.Kind.WINDOWS ? "windows-x64" : "linux-" + cpu;
     }
 }

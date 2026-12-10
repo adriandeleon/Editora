@@ -8,7 +8,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Predicate;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import org.jspecify.annotations.Nullable;
 
 /**

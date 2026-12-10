@@ -15,7 +15,7 @@ import java.util.function.BooleanSupplier;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.command.CommandRegistry;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;

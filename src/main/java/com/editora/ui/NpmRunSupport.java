@@ -11,7 +11,7 @@ import java.util.function.Consumer;
 
 import javafx.application.Platform;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.build.BuildTool;
 import com.editora.build.NpmProject;
 import com.editora.process.ExecTargets;

@@ -21,7 +21,7 @@ import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
 import javafx.stage.WindowEvent;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
 import com.editora.i18n.Messages;

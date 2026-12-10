@@ -71,6 +71,14 @@
       "kind": "pending",
       "reason": "The Windows installer is not signed.",
       "link": "https://github.com/adriandeleon/Editora/issues/1578"
+    },
+    {
+      "rule": "REL-25",
+      "level": "SHOULD",
+      "url": "https://pauta-project.dev/6.2.0/release/#rel-25",
+      "kind": "deviation",
+      "reason": "Editora's automated builds cache Maven's downloads with a cache that falls back to the newest one when the build files change, which the JDK setup's own cache cannot do.",
+      "link": "https://github.com/adriandeleon/Editora/blob/master/docs/decisions/0022-maven-cache-with-a-fallback.md"
     }
   ]
 }

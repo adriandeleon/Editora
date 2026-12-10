@@ -25,11 +25,11 @@ import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 import javafx.stage.Window;
 
-import com.editora.AppInfo;
-import com.editora.PautaConformance;
-import com.editora.PautaConformance.Conformance;
-import com.editora.PautaConformance.Entry;
-import com.editora.PautaConformance.Kind;
+import com.editora.base.AppInfo;
+import com.editora.base.PautaConformance;
+import com.editora.base.PautaConformance.Conformance;
+import com.editora.base.PautaConformance.Entry;
+import com.editora.base.PautaConformance.Kind;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
 

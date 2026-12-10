@@ -20,11 +20,12 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
-import com.editora.AppInfo;
-import com.editora.Os;
-import com.editora.PautaConformance;
+import com.editora.base.AppInfo;
+import com.editora.base.Os;
+import com.editora.base.PautaConformance;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
+import com.editora.git.BuildCheckout;
 import com.editora.update.UpdateStatus;
 import org.jspecify.annotations.Nullable;
 
@@ -255,7 +256,7 @@ final class AboutDialog {
     private static String versionString() {
         String versionString = AppInfo.VERSION;
         if (AppInfo.isSnapshot()) {
-            String branch = AppInfo.gitBranch();
+            String branch = BuildCheckout.gitBranch();
             if (!branch.isBlank()) {
                 versionString += " (" + branch + ")";
             }

@@ -16,7 +16,7 @@ import javafx.geometry.Bounds;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.editops.CaretPlans;
 import com.editora.editops.MultiTab;
 import org.fxmisc.richtext.CaretNode;

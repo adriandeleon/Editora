@@ -19,7 +19,7 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.process.BusyExecutable;
 import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;

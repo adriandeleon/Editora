@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.Tab;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;
 import com.editora.editor.EditorBuffer;

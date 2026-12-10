@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.editora.AppInfo;
+import com.editora.base.AppInfo;
 import com.editora.plugin.PluginInstaller;
 import com.editora.process.DesktopActions;
 import org.jspecify.annotations.Nullable;
