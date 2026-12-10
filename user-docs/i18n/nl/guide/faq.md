@@ -65,7 +65,7 @@ Je eigen Java-code uitvoeren heeft een JDK nodig, maar niet per se JDK 25. Een
 programma van één bestand waarvan de `main` `public` is, draait op JDK 11 of nieuwer; een compact
 bronbestand (een `void main` op het hoogste niveau) of een `main` die niet `public` is, heeft
 JDK 25 nodig. Een project kan zijn eigen JDK noemen (in `.jkit.toml`, `.sdkmanrc` en
-dergelijke); anders gebruikt Editora de Standaard-JDK in **Instellingen → Build-tools**,
+dergelijke); anders gebruikt Editora de Standaard-JDK in **Instellingen → Buildtools**,
 en anders de `java` in je `PATH`. Zie
 [Programma's uitvoeren](/docs/run-debug#running-files) en
 [De JDK van het project](/docs/build-tools#the-projects-jdk-maven-gradle-sbt-and-graalvm).
@@ -109,8 +109,8 @@ vastgelegd in [Lokale geschiedenis](/docs/local-history).
 
 Ja, met [Instellingensynchronisatie](/docs/settings-sync) (bèta, standaard uit). Die houdt
 fragmenten, afkortingen, sjablonen, je persoonlijke woordenboek en de
-sneltoetsen die je hebt gewijzigd (in elke sneltoetsenset) op elke computer gelijk via een
-privé Git-repository die je zelf bezit. Welke sneltoetsenset je gebruikt, wordt niet gesynchroniseerd, en
+sneltoetsen die je hebt gewijzigd (in elk sneltoetsenschema) op elke computer gelijk via een
+privé Git-repository die je zelf bezit. Welk sneltoetsenschema je gebruikt, wordt niet gesynchroniseerd, en
 je andere voorkeuren, macro's en thema's ook niet; om die over te zetten, kopieer je de
 [configuratiemap](/docs/configuration) of gebruik je **Configuratie exporteren…**.
 
@@ -147,14 +147,14 @@ voor je kan ophalen. Zie [Doctor](/docs/doctor).
 
 ## Is dit een Emacs-kloon? Moet ik Emacs kennen?
 
-Nee, en nee. Emacs is de standaardsneltoetsenset omdat het bewerkingsmodel is overgenomen
+Nee, en nee. Emacs is het standaardsneltoetsenschema omdat het bewerkingsmodel is overgenomen
 van Emacs: een kill ring, een mark ring, rechthoeken met `C-x r`, narrowing,
 query-replace, prefixargumenten met `C-u`. Als dat in je vingers zit, is het meeste
 er al, en [De erfenis van Emacs](/features/emacs-heritage) toont wat er
 is meegekomen en wat bewust niet.
 
 Zo niet, kies dan CUA, Sublime Text, VS Code of IntelliJ IDEA in
-**Instellingen → Sneltoetsen** en je komt nooit een `C-x`-combinatie tegen. Er is geen Elisp, en elke opdracht is
+**Instellingen → Sneltoetsenschema's** en je komt nooit een `C-x`-combinatie tegen. Er is geen Elisp, en elke opdracht is
 op naam te vinden in het palet, in plaats van iets wat je vooraf moet
 weten. Voor modaal bewerken zet je de [Vim-modus](/docs/vim) aan.
 
@@ -164,12 +164,12 @@ Daar is een pagina voor: [hoe Editora zich verhoudt](/compare). Die behandelt op
 die op één machine met één methode zijn gedaan, waar elke editor
 sterker is, en een sectie over wanneer Editora waarschijnlijk de verkeerde keuze voor je is.
 
-## Kan ik toetsen opnieuw koppelen of een andere sneltoetsenset gebruiken?
+## Kan ik toetsen opnieuw koppelen of een ander sneltoetsenschema gebruiken?
 
-Ja. In **Instellingen → Sneltoetsen** kun je wisselen tussen Emacs (standaard), CUA,
+Ja. In **Instellingen → Sneltoetsenschema's** kun je wisselen tussen Emacs (standaard), CUA,
 Sublime Text, VS Code en IntelliJ IDEA, en elke opdracht opnieuw koppelen met de
 ingebouwde editor. Wijzigingen gelden direct en worden opgeslagen in `settings.json`. Zie
-[Sneltoetsensets en sneltoetsen](/docs/keymaps).
+[Sneltoetsenschema's en sneltoetsen](/docs/keymaps).
 
 ## Zijn plug-ins veilig?
 

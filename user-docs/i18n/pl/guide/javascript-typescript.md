@@ -163,7 +163,7 @@ wyłączone. Aby zatrzymać ESLint, wyłącz **Sprawdzaj za pomocą ESLint** (zo
 ### Formatowanie JavaScript i TypeScript
 
 **Formatuj dokument** (`lsp.formatDocument`) w pliku JavaScript lub TypeScript
-używa ustawienia **Formatter**:
+używa ustawienia **Formater**:
 
 - **Automatycznie** (domyślnie): **Prettier** projektu, gdy projekt go używa
   (plik konfiguracji Prettier, klucz `prettier` w `package.json` lub
@@ -202,7 +202,7 @@ Grupa **ESLint i formatowanie** na karcie TypeScript / JavaScript w
 | Ustawienie | Wartości | Domyślnie |
 |---|---|---|
 | **Sprawdzaj za pomocą ESLint** | Włączone · Wyłączone | Włączone |
-| **Formatter** | Automatycznie · Prettier · Biome · Serwer TypeScript | Automatycznie |
+| **Formater** | Automatycznie · Prettier · Biome · Serwer TypeScript | Automatycznie |
 | **Porządkuj importy przy zapisie** | Włączone · Wyłączone | Wyłączone |
 | **Stosuj poprawki ESLint przy zapisie** | Włączone · Wyłączone | Wyłączone |
 | **Formatuj przy zapisie** | Włączone · Wyłączone | Wyłączone |

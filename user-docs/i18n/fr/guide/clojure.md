@@ -6,7 +6,7 @@ source: bbd802d6db58
 
 Clojure tire son intelligence du code de `clojure-lsp`, exécute les fichiers avec la CLI Clojure, Leiningen ou Babashka, et se débogue sur le débogueur Java.
 
-![src/shelf/core.clj dans l’éditeur avec un marqueur d’exécution sur la forme ns, et le panneau Structure listant l’espace de noms shelf.core, items, checkout et parse-quantity avec leurs vecteurs d’arguments](/screenshots/docs/lang-clojure.png "Un espace de noms Clojure et son plan dans le panneau Structure.")
+![src/shelf/core.clj dans l’éditeur avec un marqueur d’exécution sur la forme ns, et la fenêtre d’outils Structure listant l’espace de noms shelf.core, items, checkout et parse-quantity avec leurs vecteurs d’arguments](/screenshots/docs/lang-clojure.png "Un espace de noms Clojure et son plan dans la fenêtre d’outils Structure.")
 
 ## Serveur de langage
 

@@ -11,7 +11,7 @@ sulla striscia per impostarne o rimuoverne uno; ciascun tipo descritto sotto ha 
 
 ## Modifica breakpoint
 
-**Modifica breakpoint** (`debug.editBreakpoint`, `C-c C-d e` nella mappa dei tasti Emacs,
+**Modifica breakpoint** (`debug.editBreakpoint`, `C-c C-d e` nella mappatura dei tasti Emacs,
 anche nel menu contestuale di un breakpoint) è un modulo con una **condizione**, un **numero di passaggi**, un **messaggio
 di log** (che lo trasforma in un [logpoint](#logpoints) che registra e non si sospende mai), un
 interruttore **Attivo**, **Rimuovi dopo il primo arresto**, che lo rende un
@@ -93,7 +93,7 @@ non può tornare dov'era (il file è stato chiuso, la riga dice qualcos'altro,
 o c'è un nuovo breakpoint su di essa), lo dice e non cambia nulla. Un breakpoint
 semplice non viene registrato: un clic lo imposta di nuovo.
 
-**Debug: Breakpoint…** (`C-c C-d l`; Ctrl+Shift+F8 nella mappa dei tasti IntelliJ,
+**Debug: Breakpoint…** (`C-c C-d l`; Ctrl+Shift+F8 nella mappatura dei tasti IntelliJ,
 ⇧⌘F8 su macOS) elenca ogni breakpoint. Ogni riga ha il simbolo del margine per il suo tipo, il suo file,
 la riga e il codice, e sotto ciò che fa (la sua condizione o il messaggio di log) e
 la sua cartella, relativa al progetto (nessuna per un file nella radice del progetto), o con
@@ -103,7 +103,7 @@ shelf.js:12 venga raggiunto*, e uno in un [gruppo](#breakpoint-groups) lo indica
 *Gruppo: checkout*. Digita per filtrarlo, per file, codice o nome del gruppo; Invio salta
 al breakpoint selezionato, Alt+E lo abilita o lo disabilita, Alt+D lo rimuove,
 Alt+G attiva o disattiva il suo intero gruppo, e Alt+M li silenzia tutti. Questi tasti sono
-propri dell'elenco in ogni mappa dei tasti: in Emacs, Alt+G qui non avvia i tasti di spostamento
+propri dell'elenco in ogni mappatura dei tasti: in Emacs, Alt+G qui non avvia i tasti di spostamento
 `M-g`. I
 [breakpoint di metodo e i watchpoint di campo](#method-breakpoints-and-field-watchpoints)
 Java sono elencati dopo i breakpoint di riga.
@@ -128,7 +128,7 @@ e VS Code li chiama logpoint.
 
 Per aggiungerne uno in un solo passo, fai **Shift+clic** sul margine dei breakpoint sulla riga,
 come in IntelliJ, oppure esegui **Debug: Aggiungi logpoint…** (`debug.addLogpoint`;
-`C-c C-d g` nella mappa dei tasti Emacs) sulla riga del cursore. Si trova anche nel sottomenu
+`C-c C-d g` nella mappatura dei tasti Emacs) sulla riga del cursore. Si trova anche nel sottomenu
 **Breakpoint** del menu contestuale dell'editor e in **Esegui ▸ Breakpoint**. Un piccolo modulo,
 *Aggiungi logpoint* con il file e la riga nel titolo, chiede solo il
 **Messaggio di log**. Metti un'espressione tra graffe per includerne il valore:
@@ -173,7 +173,7 @@ conservata nella [Cronologia di debug](/docs/debugging-threads#debug-history).
 
 Un breakpoint temporaneo viene rimosso una volta che il programma si ferma su di esso, quindi ferma
 il programma una sola volta. **Debug: Attiva/disattiva breakpoint temporaneo**
-(`C-c C-d 1`; Ctrl+Alt+Shift+F8 nella mappa dei tasti IntelliJ, ⌥⇧⌘F8 su macOS) agisce
+(`C-c C-d 1`; Ctrl+Alt+Shift+F8 nella mappatura dei tasti IntelliJ, ⌥⇧⌘F8 su macOS) agisce
 sulla riga del cursore:
 
 - su una riga senza breakpoint, ne aggiunge uno temporaneo;
@@ -360,8 +360,8 @@ su `items.filter((item) => item.price < 1)`, un breakpoint nella lambda si ferma
 **Debug: Attiva/disattiva breakpoint nella lambda** (`debug.toggleLambdaBreakpoint`) imposta un
 breakpoint che si ferma dentro la lambda in cui si trova il cursore, o nella prima sulla
 riga del cursore, ogni volta che il suo corpo viene eseguito, con i parametri della lambda in
-Variabili. I suoi tasti sono Shift+F9 (⇧F9 su macOS) nelle mappe dei tasti VS Code, CUA e Sublime
-Text e `C-c C-d S-l` nella mappa dei tasti Emacs. Si trova in
+Variabili. I suoi tasti sono Shift+F9 (⇧F9 su macOS) nelle mappature dei tasti VS Code, CUA e Sublime
+Text e `C-c C-d S-l` nella mappatura dei tasti Emacs. Si trova in
 **Esegui ▸ Breakpoint**, e nel sottomenu **Breakpoint** del menu contestuale dell'editor su
 una riga che inizia una lambda.
 
@@ -410,7 +410,7 @@ Un breakpoint di riga si ferma dove inizia la sua riga. Su `load(); render(items
 si ferma prima che venga eseguito `load()`. Un breakpoint in linea si ferma invece in una posizione più avanti
 nella riga: prima di `render(items)`, una volta che `load()` è stato eseguito.
 
-**Debug: attiva/disattiva punto di interruzione in linea** (`debug.toggleInlineBreakpoint`) ne mette uno
+**Debug: Attiva/disattiva breakpoint in linea** (`debug.toggleInlineBreakpoint`) ne mette uno
 al cursore. Si trova nel sottomenu **Breakpoint** del menu contestuale dell'editor nei file
 Java, JavaScript e TypeScript, e nella palette dei comandi; non ha un
 tasto proprio. Dove va dipende dal debugger:
@@ -432,7 +432,7 @@ Su una riga senza breakpoint, ne aggiunge uno che si ferma solo lì. Su una riga
 con un breakpoint, aggiunge quella posizione ai punti in cui si ferma. Di nuovo nella stessa
 posizione, toglie la posizione, e rimuove il breakpoint quando non si
 ferma da nessun'altra parte. La barra di stato dice quale, come
-*Punto di interruzione in linea alla riga 12, colonna 9.*
+*Breakpoint in linea alla riga 12, colonna 9.*
 
 Ogni posizione mostra un piccolo punto rosso nel codice, grigio mentre il breakpoint è
 disattivato. Il punto del breakpoint nel margine porta la λ che hanno i breakpoint nelle lambda,
@@ -452,7 +452,7 @@ non il metodo in una sottoclasse. **Debug: Attiva/disattiva watchpoint di campo*
 (`debug.toggleFieldWatchpoint`, `C-c C-d S-w`) ferma il programma quando al
 campo dichiarato sulla riga del cursore viene assegnato un valore, in qualsiasi istanza della classe.
 Eseguili di nuovo sullo stesso metodo o campo per rimuoverli; la barra di stato dice
-che cosa è stato aggiunto o rimosso. Entrambi si trovano in **Esegui ▸ Breakpoint**. La mappa dei tasti
+che cosa è stato aggiunto o rimosso. Entrambi si trovano in **Esegui ▸ Breakpoint**. La mappatura dei tasti
 IntelliJ IDEA non ha tasti per loro.
 
 Lontano da un metodo o da un campo, ne chiedono uno per nome: la classe, `#`, e il
@@ -484,8 +484,8 @@ simbolo è dorato quando il breakpoint ha una condizione o un numero di passaggi
 come il nome del metodo e *Breakpoint di metodo*; fai clic per rimuoverlo.
 Fai clic destro per **Disabilita breakpoint** o **Abilita breakpoint**,
 **Rimuovi breakpoint di metodo** o **Rimuovi watchpoint di campo**, e
-**Breakpoint…**. Dalla tastiera, **Debug: Attiva o disattiva i punti di interruzione di metodo
-della riga** (`debug.toggleMarkedMembersEnabled`) e **Debug: Rimuovi i punti di interruzione
+**Breakpoint…**. Dalla tastiera, **Debug: Attiva o disattiva i breakpoint di metodo
+della riga** (`debug.toggleMarkedMembersEnabled`) e **Debug: Rimuovi i breakpoint
 di metodo della riga** (`debug.removeMarkedMembers`) agiscono sui simboli della
 riga del cursore. Il simbolo segue il suo membro mentre modifichi. Quando una riga ha anche un
 breakpoint di riga, il margine mostra il breakpoint di riga, e un clic su una riga
@@ -526,7 +526,7 @@ non ha eccezioni.
 
 Alcuni debugger accettano una condizione sui propri filtri di eccezioni: per esempio
 le eccezioni intercettate e non intercettate del debugger JavaScript.
-**Debug: condizione del filtro eccezioni…** (`debug.exceptionFilterCondition`)
+**Debug: Condizione del filtro eccezioni…** (`debug.exceptionFilterCondition`)
 propone i filtri del debugger della sessione in corso che ne accettano una e chiede
 la condizione, che il debugger verifica quando viene lanciata un'eccezione: si
 ferma solo quando la condizione è vera. Ciò che una condizione può nominare dipende dal
@@ -550,7 +550,7 @@ e nel menu del pulsante ⚠ della barra degli strumenti della finestra Debug. Me
 attivo, il ⚠ è disegnato nel colore di evidenziazione, e il suo tooltip dice quali sono attivi.
 Agiscono sul linguaggio della sessione in corso, altrimenti su quello del file attivo, ed
 Editora conserva la tua scelta per ogni progetto. Per fermarti solo su alcune classi di eccezioni
-Java, elencale, separate da virgole, in **Punti di interruzione di eccezione: solo queste
+Java, elencale, separate da virgole, in **Breakpoint di eccezione: solo queste
 classi** nella scheda Java di **Impostazioni → Debug** (per esempio
 java.lang.IllegalStateException). Lasciato vuoto, entrambi si fermano su ogni eccezione.
 
@@ -612,7 +612,7 @@ li invia, la scheda elenca anche le eccezioni che l'hanno causata, ciascuna su u
 li inviano; il debugger Java invia solo il tipo e il messaggio.
 
 - **Copia** copia il tipo, il messaggio, le cause e lo stack trace; lo stesso
-  fa **Debug: Copia l'eccezione** (`debug.copyException`).
+  fa **Debug: Copia l’eccezione** (`debug.copyException`).
 - **Non fermarti sulle eccezioni gestite** compare su un'eccezione intercettata mentre
   **Fermati sulle eccezioni intercettate** è attivo, e lo disattiva, così il programma non
   si ferma più sulle eccezioni che intercetta.

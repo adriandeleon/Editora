@@ -7,9 +7,9 @@ source: e7f7f8f6cd7e
 Fa parte di [Progetti, finestre e file](/docs/workspace).
 
 Aprire una cartella non esegue il codice che è arrivato con essa. Diverse funzionalità lo farebbero, quindi
-ciascuna aspetta finché non consideri attendibile la cartella. L'attendibilità è un unico elenco, condiviso da tutte:
+ciascuna aspetta finché non rendi attendibile la cartella. L'attendibilità è un unico elenco, condiviso da tutte:
 
-| Considerare attendibile una cartella permette… | Fino ad allora |
+| Rendere attendibile una cartella permette… | Fino ad allora |
 | --- | --- |
 | A una [build Maven o Gradle](#builds) di essere eseguita (con o senza wrapper), compresa la build prima di Esegui e Debug | La prima build chiede; se rifiuti non viene eseguita nessuna build |
 | Alle [impostazioni salvate nel progetto](/docs/workspace#settings-a-project-can-commit) (`.editora/settings.json`) di essere applicate, compresi i comandi dei language server, i comandi di build e i percorsi del debugger | Si applicano le tue impostazioni |
@@ -26,9 +26,9 @@ senza attendibilità, perché gli strumenti di Go non eseguono mai il codice di 
 build. I [filter driver](/docs/git#what-runs-automatically) di Git che il
 `.git/config` di un repository definisce (`git clone` non ne copia mai uno, ma un
 archivio estratto può portarlo) vengono svuotati nelle letture Git in background di Editora
-finché non consideri attendibile la cartella; i tuoi, come Git LFS, vengono eseguiti normalmente.
+finché non rendi attendibile la cartella; i tuoi, come Git LFS, vengono eseguiti normalmente.
 
-Un client MCP non può considerare attendibile una cartella al posto tuo: ogni comando di attendibilità è
+Un client MCP non può rendere attendibile una cartella al posto tuo: ogni comando di attendibilità è
 [rifiutato agli agenti](/docs/mcp#plugins-and-trust).
 
 ## Build
@@ -40,7 +40,7 @@ che hai solo clonato e aperto potrebbe eseguire il proprio codice alla prima bui
 con i tuoi privilegi, che includa o meno un wrapper.
 
 Editora chiede prima. La **prima build di qualsiasi tipo** in una cartella che non gli è
-stato detto di considerare attendibile mostra cosa verrebbe eseguito e aspetta: il wrapper, le
+stato detto di rendere attendibile mostra cosa verrebbe eseguito e aspetta: il wrapper, le
 coordinate dei plugin del pom, i file `.mvn/`, gli script Gradle e un
 override del comando di build in `.editora/project.json`. L'attendibilità viene ricordata per la
 cartella che contiene il wrapper, altrimenti per il progetto che hai aperto, ed è **ereditata dalle
@@ -50,7 +50,7 @@ anche quando il file delle attendibilità non può essere letto. La stessa doman
 *Carica tutte le attività…* di Gradle, la build prima di Esegui e Debug, e il ripiego
 sul classpath di Maven.
 
-![La finestra di dialogo Eseguire la build nella cartella java?: una build in questa cartella esegue codice che la cartella stessa fornisce, i plugin del pom.xml che eseguirebbe elencati per coordinate, un avviso che una build può leggere, modificare o eliminare i tuoi file, il percorso della cartella, e i pulsanti Annulla e Considera attendibile ed esegui](/screenshots/docs/trust-folder.png "Prima della prima build in una cartella, Editora elenca cosa verrebbe eseguito e chiede.")
+![La finestra di dialogo Eseguire la build nella cartella java?: una build in questa cartella esegue codice che la cartella stessa fornisce, i plugin del pom.xml che eseguirebbe elencati per coordinate, un avviso che una build può leggere, modificare o eliminare i tuoi file, il percorso della cartella, e i pulsanti Annulla e Rendi attendibile ed esegui](/screenshots/docs/trust-folder.png "Prima della prima build in una cartella, Editora elenca cosa verrebbe eseguito e chiede.")
 
 Rifiutare significa che **nessuna build** viene eseguita. Editora non ripiega sul
 `mvn` o sul `gradle` del tuo `PATH`, perché non sarebbe più sicuro: un `pom.xml` o un
@@ -73,10 +73,10 @@ Copre anche due funzionalità XML. Il
 [server Maven `pom.xml`](/docs/xml#pomxml-and-the-maven-server) risolve i
 parent, i plugin e i repository che un pom nomina e può eseguirne il codice, quindi un
 `pom.xml` in una cartella non attendibile viene modificato con il semplice server XML finché non lo
-consideri attendibile. Con [Scarica gli schemi](/docs/xml#xml-settings) lasciato su *Solo nelle
+rendi attendibile. Con [Scarica gli schemi](/docs/xml#xml-settings) lasciato su *Solo nelle
 cartelle attendibili*, il server XML scarica gli schemi che un file nomina solo in una
 cartella attendibile. In ciascuno di questi casi il file offre **Rendi attendibile**, e
-**Area di lavoro: considera attendibile questa cartella** nella palette rende attendibile la cartella del file attivo:
+**Area di lavoro: Rendi attendibile questa cartella** nella palette rende attendibile la cartella del file attivo:
 il progetto aperto quando il file vi si trova, altrimenti il progetto Maven del pom stesso. Chiede
 prima, con Annulla come scelta predefinita, e copre anche le build. Revocare la
 cartella le disattiva di nuovo.
@@ -89,5 +89,5 @@ ancora coperta da una cartella superiore attendibile te lo segnala, invece di di
 che la cartella superiore annullerebbe. Il pulsante **Rimuovi tutte** dell'elenco chiede prima e dice quante
 cartelle perdono l'attendibilità.
 
-Una cartella su un [host remoto](/docs/remote) viene considerata attendibile a sé: rendere attendibile
+Una cartella su un [host remoto](/docs/remote) viene resa attendibile a sé: rendere attendibile
 `/srv/app` su un server non rende attendibile un `/srv/app` locale, né viceversa.

@@ -77,7 +77,7 @@ la cronologia) e un'opzione per clonare i sottomoduli. La destinazione può iniz
 `~` o essere relativa; le cartelle superiori mancanti vengono create, e una cartella vuota
 esistente è accettata.
 
-**Git: inizializza repository…** (`git.init`) crea un repository in una cartella che
+**Git: Inizializza repository…** (`git.init`) crea un repository in una cartella che
 scegli. Una cartella che si trova già dentro un repository Git viene rifiutata, e la
 barra di stato nomina il repository a cui appartiene, così non si crea mai per errore
 un repository dentro un altro.
@@ -93,7 +93,7 @@ insoliti, e le voci in conflitto restano visibili finché un merge non è risolt
 Le modifiche alla cronologia e gli aggiornamenti riconvalidano anche il file attivo e lo stato
 della copia di lavoro prima di applicare il loro risultato.
 
-Editora usa il `git` del tuo `PATH`; **Git: imposta il comando git**
+Editora usa il `git` del tuo `PATH`; **Git: Imposta il comando git**
 (`git.setCommand`) o il campo **Comando git** nella pagina Impostazioni → Controllo versione →
 Git lo indirizza altrove, e un valore vuoto torna a quello del `PATH`. La
 riga **Rilevato** di quella pagina mostra la versione trovata o, quando nel percorso
@@ -191,8 +191,8 @@ file in conflitto nel loro gruppo **Conflitti**. Ognuno ha:
   **Accetta la versione del commit** in un cherry-pick o un revert.
 - **Segna come risolto**, per un file che hai sistemato a mano.
 
-Con più file in conflitto selezionati, **Git: accetta la nostra versione per i conflitti selezionati…**
-(`git.acceptOursSelected`) e **Git: accetta la loro versione per i conflitti selezionati…**
+Con più file in conflitto selezionati, **Git: Accetta la nostra versione per i conflitti selezionati…**
+(`git.acceptOursSelected`) e **Git: Accetta la loro versione per i conflitti selezionati…**
 (`git.acceptTheirsSelected`) li risolvono tutti con un solo lato, dopo aver chiesto.
 
 Il commit è bloccato finché ci sono conflitti non risolti. Quando un merge è pronto per
@@ -437,8 +437,8 @@ ne carica altri mentre scorri, una pagina alla volta, così raggiunge l'intera c
 - **Enter** su un commit (`git.log.reviewCommit`) apre tutto ciò che ha cambiato come
   un'unica revisione multi-file. Con due commit selezionati, **Confronta i commit selezionati**
   (`git.log.compareSelected`) esamina la differenza tra di essi.
-- Il menu contestuale di un commit ha Copia hash, Checkout, Nuovo branch da qui…, Nuovo
-  tag…, Annulla commit, Cherry-pick, Reimposta il branch corrente qui e Crea
+- Il menu contestuale di un commit ha Copia hash, Checkout, Nuovo ramo da qui…, Nuovo
+  tag…, Annulla commit, Cherry-pick, Reimposta il ramo corrente qui e Crea
   patch…. Annullare o fare il cherry-pick di un commit di merge chiede prima quale genitore è
   la linea principale. I corrispondenti comandi della palette `Git Log: …` agiscono sul commit selezionato
   nel log visibile; quando il log è nascosto lo aprono e chiedono un commit.
@@ -545,9 +545,9 @@ mantenere le modifiche in stage nell'indice.
 mostra le modifiche di uno stash come revisione, e ogni stash può essere applicato, ripristinato e rimosso,
 eliminato, trasformato in un ramo, o se ne può copiare il nome. `git.stashPop` applica
 e rimuove l'ultimo stash, `git.unstash` applica quello che scegli, e
-`git.stashDrop` ne elimina uno. Le altre azioni scelgono prima uno stash: **Git: ripristina
-e rimuovi uno stash…** (`git.stashPopChosen`), **Git: mostra le modifiche di uno stash…** (`git.stashShow`),
-**Git: crea un ramo da uno stash…** (`git.stashBranch`) e **Git: copia il nome di uno stash…**
+`git.stashDrop` ne elimina uno. Le altre azioni scelgono prima uno stash: **Git: Ripristina
+e rimuovi uno stash…** (`git.stashPopChosen`), **Git: Mostra le modifiche di uno stash…** (`git.stashShow`),
+**Git: Crea un ramo da uno stash…** (`git.stashBranch`) e **Git: Copia il nome di uno stash…**
 (`git.stashCopyName`).
 
 Uno stash che si applica con conflitti viene conservato, e i file in conflitto compaiono nella
@@ -580,7 +580,7 @@ pull e push. Ogni comando è il `git` dell'host stesso, eseguito sulla stessa co
 SSH con le credenziali dell'host (le sue chiavi SSH e i suoi credential helper);
 non viene chiesto nulla, quindi un remoto HTTPS che richiede una password fallisce invece di
 chiederla. Per usare un `git` diverso da quello nel `PATH` dell'host, imposta
-**Git** per quell'host in Impostazioni → Remoto; *Git: imposta il comando git* vale solo per questa
+**Git** per quell'host in Impostazioni → Remoto; *Git: Imposta il comando git* vale solo per questa
 macchina.
 
 Un progetto remoto può contenere altri repository: un repository annidato, un sottomodulo

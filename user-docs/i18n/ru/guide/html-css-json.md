@@ -46,4 +46,4 @@ HTML, его языковой сервер и живой предпросмот�
 `tsconfig.*.json`, `tsconfig-*.json`, `jsconfig.json` и `jsconfig.*.json`.
 Неизвестные ключи верхнего уровня в `package.json` разрешены, поскольку инструменты добавляют свои.
 
-![widget.css в редакторе и панель «Структура» со списком его правил и их строк: :root, body, .widget, .count, .count.negative и .buttons button](/screenshots/docs/lang-css.png "Правила таблицы стилей в панели «Структура».")
+![widget.css в редакторе и окно «Структура» со списком его правил и их строк: :root, body, .widget, .count, .count.negative и .buttons button](/screenshots/docs/lang-css.png "Правила таблицы стилей в окне «Структура».")

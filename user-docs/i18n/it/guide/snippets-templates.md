@@ -410,7 +410,7 @@ senza `.json` è l'id del modello, e i modelli si sostituiscono l'un l'altro per
 ordine integrati, plugin, utente. Il nome dell'autore usato da `${author}` viene da
 **Impostazioni → Modelli → Autore** (per impostazione predefinita è il tuo utente del sistema operativo).
 
-- **Modello: gestisci…** apre **Impostazioni → Modelli** per aggiungere, modificare o rimuovere
+- **Modello: Gestisci…** apre **Impostazioni → Modelli** per aggiungere, modificare o rimuovere
   modelli di un solo file, compresi quelli forniti dai plugin. Modificare un modello integrato
   o di un plugin salva una copia nella tua cartella `templates/` che lo sostituisce;
   **Rimuovi** chiede prima, elimina la tua copia, e l'originale ritorna. Non c'è

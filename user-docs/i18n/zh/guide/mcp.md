@@ -101,8 +101,8 @@ HTTP 服务器上，因此没有新的依赖。
   覆盖。
 
 每个智能体编辑都会以这种方式提议，除非你关闭**设置 → MCP
-服务器 → 应用智能体的编辑前先询问**（或从命令面板运行 **MCP: 应用智能体编辑前
-先询问**）：`edit_buffer` 也会等待你的回答，拒绝会作为附带你的理由的错误
+服务器 → 应用智能体的编辑前先询问**（或从命令面板运行 **MCP: 应用智能体编辑前先询问**）：
+`edit_buffer` 也会等待你的回答，拒绝会作为附带你的理由的错误
 返回给智能体。它
 默认是打开的，引入这一默认值的更新也为已有的
 安装打开了它；关闭后，`edit_buffer` 会立即应用。
@@ -122,9 +122,8 @@ HTTP 服务器上，因此没有新的依赖。
 - **不运行**、关闭询问，或 4 分钟内没有回答，都不会运行任何东西，
   智能体会得到一个说明这一点的错误。
 
-要不经询问就运行智能体命令，请关闭**设置 → MCP 服务器 → 运行智能体的
-命令前先询问**（或运行 **MCP: 运行智能体命令
-前先询问**）。
+要不经询问就运行智能体命令，请关闭**设置 → MCP 服务器 → 运行智能体的命令前先询问**
+（或运行 **MCP: 运行智能体命令前先询问**）。
 
 `save_buffer` 会等待写入完成。只有当文件已在磁盘上时，它的结果才是 `saved`；
 如果保存被拒绝、失败或仍在进行中，结果就是一个错误。
@@ -365,8 +364,8 @@ claude plugin install editora@editora
 Claude Desktop 可以通过
 [`integrations/claude-desktop`](https://github.com/adriandeleon/Editora/tree/master/integrations/claude-desktop) 中的 **Editora** 扩展使用同样的工具。
 用 Claude Desktop 打开其中的 `editora.mcpb`，当它询问
-**Editora command** 时，保留 `editora`，或填写**复制连接
-命令**所显示的完整路径。Editora 必须正在运行，并且打开了 MCP 服务器。对于
+**Editora command** 时，保留 `editora`，或填写**复制连接命令**
+所显示的完整路径。Editora 必须正在运行，并且打开了 MCP 服务器。对于
 用 `--dev` 启动的 Editora，请打开该扩展的 **Development
 instance** 设置；对于用其他配置文件夹启动的 Editora，请把该
 文件夹填为它的 **Config folder**。

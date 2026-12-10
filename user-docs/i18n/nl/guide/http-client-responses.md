@@ -6,7 +6,7 @@ source: 15b148cf72ec
 
 Onderdeel van de [HTTP-client](/docs/http-client).
 
-| Actie | Opdracht | Emacs-toets | Andere sneltoetsensets |
+| Actie | Opdracht | Emacs-toets | Andere sneltoetsenschema's |
 | --- | --- | --- | --- |
 | Het verzoek bij de cursor uitvoeren | `http.runRequest` | `C-c C-c` (of de ▶ in de marge) | CUA, Sublime Text, VS Code, IntelliJ: Ctrl+Alt+R |
 | Elk verzoek in het bestand uitvoeren | `http.runFile` | `C-c C-r` | CUA, Sublime Text, VS Code, IntelliJ: Ctrl+Alt+Shift+Enter |
@@ -17,16 +17,16 @@ Onderdeel van de [HTTP-client](/docs/http-client).
 | Een curl-opdracht op het klembord omzetten in een verzoek | `http.importCurl` | (palet) | — |
 | De responsebody in een eigen tabblad openen | `http.openResponseInTab` | (pictogram Openen in tabblad) | — |
 
-De kolom **Emacs-toets** is de standaardsneltoetsenset van Emacs; **Andere sneltoetsensets** geeft
-de toetscombinaties die de sneltoetsensets van CUA, Sublime Text, VS Code en IntelliJ IDEA binden (— waar
+De kolom **Emacs-toets** is het standaardsneltoetsenschema van Emacs; **Andere sneltoetsenschema's** geeft
+de toetscombinaties die de sneltoetsenschema's van CUA, Sublime Text, VS Code en IntelliJ IDEA binden (— waar
 geen enkele dat doet). Op macOS gebruiken die meestal ⌘ voor Ctrl; het
-[sneltoetsenoverzicht](/keybindings) toont elke sneltoetsenset.
+[sneltoetsenoverzicht](/keybindings) toont elk sneltoetsenschema.
 
 ![Een .http-bestand met een GET-verzoek en de responsehandler ervan, en het responsepaneel ernaast: een knop Uitvoeren, een statuslabel 200 OK, de responsekiezer, de tabbladen Inhoud, Headers, Verzoek en Notities, en de opgemaakte JSON-body](/screenshots/docs/http-response.png "Een verzoek uitvoeren: de response opent naast het bestand.")
 
-In de andere sneltoetsensets is Verzoek uitvoeren `Ctrl+Alt+R`, Alles uitvoeren
+In de andere sneltoetsenschema's is Verzoek uitvoeren `Ctrl+Alt+R`, Alles uitvoeren
 `Ctrl+Alt+Shift+Enter` en Annuleren `Ctrl+Alt+K` (`Option+Cmd+R`,
-`Option+Cmd+Shift+Enter` en `Option+Cmd+K` op macOS in de sneltoetsensets van CUA, Sublime en VS
+`Option+Cmd+Shift+Enter` en `Option+Cmd+K` op macOS in de sneltoetsenschema's van CUA, Sublime en VS
 Code). De cursor kan overal in de sectie van een verzoek staan, de
 `###`-regel inbegrepen. **Bestand uitvoeren** en het rechtsklikmenu van de editor in een `.http`-bestand
 voeren de verzoeken ervan ook uit. Terwijl een verzoek loopt, wordt de ▶ ervan een ■; klik erop
@@ -45,7 +45,7 @@ opent de gesplitste weergave automatisch, en de weergavemodus wordt per bestand 
 van weergave met `view.togglePreview` en `view.toggleSplitPreview`, of met de zwevende
 schakelaar met 3 modi rechtsboven. Escape in de responseweergave gaat terug naar de
 editor, en de body, de headers en de tekst van Verzoek reageren op de bewegings-
-en kopieertoetsen van je sneltoetsenset (`M-w`, `C-n`, `M->` in Emacs).
+en kopieertoetsen van je sneltoetsenschema (`M-w`, `C-n`, `M->` in Emacs).
 
 ## Resultaten op de verzoekregels
 
@@ -70,7 +70,7 @@ een succes houdt de groene ▶.
 
 **Resultaten na elke verzoekregel tonen**, in de sectie HTTP-client van
 **Instellingen → Web**, zet ze uit (standaard aan), net als
-**HTTP: Resultaten na verzoekregels omschakelen**.
+**HTTP: Resultaten na verzoekregels in-/uitschakelen**.
 
 ## De responseweergave
 

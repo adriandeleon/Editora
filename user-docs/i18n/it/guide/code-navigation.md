@@ -207,7 +207,7 @@ qualcos'altro. Nemmeno un file con modifiche non salvate viene mai riusato.
 un test e la classe che verifica, un header e la sua implementazione, un
 componente e il suo foglio di stile. Funziona in entrambe le direzioni, e da un
 test viene proposta per prima la classe sotto test. Si trova nel menu **Naviga**,
-su `C-c S-t` nella mappa dei tasti Emacs e su Ctrl+Shift+T nella mappa dei tasti
+su `C-c S-t` nella mappatura dei tasti Emacs e su Ctrl+Shift+T nella mappatura dei tasti
 IntelliJ.
 
 | Da | Propone |
@@ -264,10 +264,10 @@ Qui lavorano insieme tre cose, e ciascuna è documentata dove si trova:
 - [**Segnalibri**](/docs/bookmarks-notes) segnano i posti in cui vuoi tornare
   deliberatamente, e un **mnemonico** ne trasforma uno in una sola scorciatoia.
 
-Ogni mappa dei tasti associa Indietro e Avanti; i segnalibri hanno scorciatoie
-predefinite solo nella mappa dei tasti Emacs. Anteprima definizione è associata
-nella [mappa dei tasti IntelliJ](/docs/keymaps#java-chords) (`Ctrl+Shift+I`) e
-nella mappa dei tasti VS Code (`Alt+F12`), e File correlato in IntelliJ
+Ogni mappatura dei tasti associa Indietro e Avanti; i segnalibri hanno scorciatoie
+predefinite solo nella mappatura dei tasti Emacs. Anteprima definizione è associata
+nella [mappatura dei tasti IntelliJ](/docs/keymaps#java-chords) (`Ctrl+Shift+I`) e
+nella mappatura dei tasti VS Code (`Alt+F12`), e File correlato in IntelliJ
 (`Ctrl+Shift+T`) ed Emacs (`C-c S-t`). Vai al simbolo nel progetto, Posizioni
 recenti e Vai alla definizione in una divisione non hanno una scorciatoia
-predefinita. Associa quelli che usi da **Impostazioni → Scorciatoie**.
+predefinita. Associa quelli che usi da **Impostazioni → Mappature tasti**.

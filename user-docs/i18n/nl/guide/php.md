@@ -14,7 +14,7 @@ hem voor je; zie [taalservers](/docs/lsp#servers-are-auto-detected-never-bundled
 
 ## Uitvoeren
 
-<a id="running-php-files"></a>*Bestand uitvoeren* (`file.run`: `C-c r` in de Emacs-sneltoetsenset, Ctrl+Shift+B (⌘⇧B op macOS) in VS Code) op een PHP-bestand voert het uit naar wat
+<a id="running-php-files"></a>*Bestand uitvoeren* (`file.run`: `C-c r` in het Emacs-sneltoetsenschema, Ctrl+Shift+B (⌘⇧B op macOS) in VS Code) op een PHP-bestand voert het uit naar wat
 het is:
 
 - een **script** draait als `php file` in zijn map;
@@ -45,8 +45,8 @@ of `@test`. Elders in het bestand draaien al zijn tests. De resultaten vullen
 
 PHP wordt gedebugd met [Xdebug](https://xdebug.org), via PHP Debug
 (vscode-php-debug), de adapter die VS Code gebruikt. **Debuggen: Starten / Hervatten**
-(`debug.start`: `C-c C-d d` in de Emacs-sneltoetsenset, F5 in de sneltoetsensets van VS Code, CUA en
-Sublime Text, Shift+F9 (⌃D op macOS) in de sneltoetsenset van IntelliJ IDEA) of **Bestand debuggen** voert het bestand uit zoals [Bestand uitvoeren](#running)
+(`debug.start`: `C-c C-d d` in het Emacs-sneltoetsenschema, F5 in de sneltoetsenschema's van VS Code, CUA en
+Sublime Text, Shift+F9 (⌃D op macOS) in het sneltoetsenschema van IntelliJ IDEA) of **Bestand debuggen** voert het bestand uit zoals [Bestand uitvoeren](#running)
 het uitvoert, met Xdebug ingeschakeld voor die run, en stopt bij je breakpoints:
 
 - een **script** draait met de argumenten die zijn ingesteld met **Bestand: Uitvoeren met argumenten…**;

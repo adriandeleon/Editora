@@ -542,8 +542,8 @@ im Frame auswertet, der die Ausnahme geworfen hat, für jeden Debugger. Eine Fil
 dem Debugger, daher haben nur Debugger, die eine anbieten, solche Bedingungen, und erst wenn eine
 Sitzung gestartet ist, kann Editora erkennen, welche ihrer Filter eine annehmen.
 
-**Debug: Bei abgefangenen Ausnahmen anhalten** hält überall an, wo eine Ausnahme geworfen wird,
-auch bei einer, die das Programm abfängt. **Debug: Bei nicht abgefangenen Ausnahmen anhalten** hält bei
+**Debuggen: Bei abgefangenen Ausnahmen anhalten** hält überall an, wo eine Ausnahme geworfen wird,
+auch bei einer, die das Programm abfängt. **Debuggen: Bei nicht abgefangenen Ausnahmen anhalten** hält bei
 einer Ausnahme an, die nichts abfängt. Beide stehen unter Ausführen ▸ Haltepunkte, abgehakt, wenn sie an sind,
 und im Menü der Schaltfläche ⚠ in der Werkzeugleiste des Debug-Fensters. Solange einer
 an ist, wird das ⚠ in der Akzentfarbe gezeichnet, und sein Tooltip sagt, welche an sind.

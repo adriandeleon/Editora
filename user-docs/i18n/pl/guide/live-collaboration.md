@@ -27,7 +27,7 @@ jest szyfrowane od końca do końca.
 
 ## Bycie gospodarzem
 
-Otwórz projekt i uruchom **Live Collab: udostępnij projekt**. Editora zaczyna
+Otwórz projekt i uruchom **Live Collab: Udostępnij projekt**. Editora zaczyna
 nasłuchiwać i kopiuje link z zaproszeniem do schowka; wyślij go jednemu gościowi.
 Każdy link jest ważny dla jednej osoby, jeden raz, przez dziesięć minut: **Kopiuj zaproszenie**
 tworzy kolejny.
@@ -76,7 +76,7 @@ i zapisujesz sam.
 
 ### Przez host SSH
 
-Gdy goście nie mogą dotrzeć do twojego komputera, uruchom **Live Collab: udostępnij projekt
+Gdy goście nie mogą dotrzeć do twojego komputera, uruchom **Live Collab: Udostępnij projekt
 przez host SSH…** i podaj host SSH, na który ty i oni możecie się zalogować:
 `host`, `user@host:port` albo `Host` z twojego `~/.ssh/config`. Editora loguje się
 tak jak dla [plików zdalnych](/docs/remote) i przekierowuje port na tym hoście do

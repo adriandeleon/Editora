@@ -225,7 +225,7 @@ non ha il menu Strumenti, quindi lì si trovano nella palette.
 | Imposta il programma `gpg` | `crypto.setGpgPath` |
 | Cambia un'impostazione di crittografia dalla palette | `crypto.changeSetting` |
 
-Nessuno ha un tasto predefinito; assegnane uno in [Mappe dei tasti e scorciatoie](/docs/keymaps/).
+Nessuno ha un tasto predefinito; assegnane uno in [Mappature tasti e scorciatoie](/docs/keymaps/).
 
 ### Parte di un testo
 
@@ -308,7 +308,7 @@ lontano da tutto ciò che altrimenti scriverebbe o invierebbe altrove:
 - **Segnalibri e breakpoint** conservano solo i numeri di riga, non il testo della riga.
 - **Nessuna nota personale**: una nota conserva una copia non cifrata del testo a cui
   si riferisce.
-- **Nessun language server**, a meno che tu non attivi **Consenti ai server di linguaggio di leggere
+- **Nessun language server**, a meno che tu non attivi **Consenti ai language server di leggere
   i file cifrati** in Impostazioni ▸ Crittografia. Un language server riceve l'intero
   testo decifrato e può conservarlo nelle proprie cache o nei propri log.
 - **Nessun agente, client MCP o azione IA**: l'agente integrato e i client MCP
@@ -339,7 +339,7 @@ si trovano le tue chiavi.
 | **Percorso di gpg** | Lascialo vuoto per cercare `gpg` nel PATH e nelle cartelle di installazione abituali (GPG Suite, Gpg4win, Git for Windows). La pagina mostra quale `gpg` è stato trovato. |
 | **Includi sempre la mia chiave** | Attivo per impostazione predefinita: un file che cifri per altre persone viene cifrato anche per te. |
 | **Richiesta della passphrase** | **GnuPG (gpg-agent)** (predefinito) o **Editora**. Editora chiede sempre per i file con sola passphrase, e ogni volta che GnuPG non può mostrare la propria richiesta. |
-| **Consenti ai server di linguaggio di leggere i file cifrati** | Disattivato per impostazione predefinita. |
+| **Consenti ai language server di leggere i file cifrati** | Disattivato per impostazione predefinita. |
 
 ## Doctor
 

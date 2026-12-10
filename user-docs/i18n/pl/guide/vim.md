@@ -16,11 +16,11 @@ się psuje albo zachowuje inaczej niż w Vimie.
 
 ## Włączanie
 
-- Na karcie pierwszego uruchomienia na stronie powitalnej wybierz **Vim**. To włącza tryb Vim
+- Na karcie pierwszego uruchomienia na ekranie powitalnym wybierz **Vim**. To włącza tryb Vim
   nad mapą klawiszy VS Code.
 - Albo włącz **Ustawienia → Mapy klawiszy → Vim → Tryb Vim**, nad mapą klawiszy
   wybraną powyżej.
-- Albo uruchom z palety **Skróty klawiszowe: Przełącz tryb Vim (alfa)** (`vim.toggleVimMode`).
+- Albo uruchom z palety **Mapa klawiszy: Przełącz tryb Vim (alfa)** (`vim.toggleVimMode`).
 
 Gdy tryb jest włączony, lewy koniec paska stanu pokazuje tryb (`NORMAL`,
 `INSERT`, `VISUAL`, …), polecenie, które wpisałeś do połowy, oraz
@@ -45,7 +45,7 @@ przez Neovima 0.10, a Editora musi skończyć z tym samym tekstem, kursorem i tr
   (`A`–`Z` dopisują), `0`–`9`, `-`, `_` (odrzucanie) oraz `+` / `*` dla schowka
   systemowego. `:set clipboard=unnamedplus` czyni schowek domyślnym.
 - **Operatory:** `d`, `c`, `y`, `>`, `<`, `g~`, `gu`, `gU`, `gc` (komentarz,
-  przez polecenie Przełącz komentarz Editory), `gq` (wypełnianie, przez Wypełnij zaznaczony obszar), `=`
+  przez polecenie Przełącz komentarz Editory), `gq` (ponowne zawijanie, przez Zawiń ponownie akapity w zaznaczeniu), `=`
   (ponowne wcięcie, przez Przeformatuj wcięcia wierszy) oraz formy podwojone (`dd`, `yy`, `cc`,
   `>>`, `gcc`, `gUU`, `==`).
 - **Ruchy:** `h j k l`, `w b e ge` i ich formy dla WORD, `0 ^ $ g_ |`,
@@ -119,9 +119,9 @@ znacznik idzie razem ze swoim wierszem, gdy wiersz zostaje usunięty.
 ## Twój vimrc
 
 Tryb Vim czyta plik `vimrc` w folderze konfiguracji Editory (`~/.editora/vimrc`).
-**Skróty klawiszowe: Edytuj vimrc trybu Vim** (`vim.editVimrc`) otwiera go, a za pierwszym razem zapisuje
+**Mapa klawiszy: Edytuj vimrc trybu Vim** (`vim.editVimrc`) otwiera go, a za pierwszym razem zapisuje
 początkowy plik z przykładami. Jest czytany przy starcie trybu Vim i
-ponownie, gdy po jego zapisaniu przełączysz kartę; **Skróty klawiszowe: Wczytaj ponownie vimrc
+ponownie, gdy po jego zapisaniu przełączysz kartę; **Mapa klawiszy: Wczytaj ponownie vimrc
 trybu Vim** czyta go od razu, podobnie jak `:source $MYVIMRC`.
 
 ```vim
@@ -255,11 +255,11 @@ które je włączają.
 
 ## Klawisze Control
 
-Niektóre klawisze Control znaczą co innego dla Vima, a co innego dla Twojej mapy klawiszy: `Ctrl+D`
+Niektóre klawisze Control znaczą co innego dla Vima, a co innego dla twojej mapy klawiszy: `Ctrl+D`
 przewija w Vimie i dodaje następne dopasowanie w VS Code, `Ctrl+P` przesuwa w górę w Vimie i
 otwiera pliki w większości edytorów. **Ustawienia → Mapy klawiszy → Vim** wymienia każdy klawisz
 Control znany trybowi Vim, dla trybu normalnego i trybu wstawiania, i pozwala oddać każdy
-z nich Vimowi lub Editorze; **Skróty klawiszowe: Ustaw klawisz Control Vima…** (`vim.setControlKey`)
+z nich Vimowi lub Editorze; **Mapa klawiszy: Ustaw klawisz Control Vima…** (`vim.setControlKey`)
 robi to samo z palety. Klawisz oddany Editorze robi to, do czego przypisuje go mapa klawiszy
 powyżej.
 

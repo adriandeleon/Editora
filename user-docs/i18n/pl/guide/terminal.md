@@ -108,7 +108,7 @@ pozostaje nietknięte.
 
 Na pliku lub folderze [projektu zdalnego](/docs/remote) Otwórz terminal tutaj
 otwiera terminal na tym hoście, w tym folderze, bez względu na ustawienie
-terminala systemowego. W [trybie uproszczonego interfejsu](/docs/workspace-layout#focus-modes)
+terminala systemowego. W [trybie prostego interfejsu](/docs/workspace-layout#focus-modes)
 okrojone menu kontekstowe go pomijają; polecenie nadal działa.
 
 Dla [wdrożenia](/docs/deployments) **Uruchom → Wdrażanie → Otwórz terminal we

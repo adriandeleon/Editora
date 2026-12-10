@@ -36,7 +36,7 @@ le débogage des tests et les particularités se trouvent sur sa page, sous **La
 ## Démarrer le débogage
 
 1. **Posez un point d’arrêt** sur la ligne où le programme doit s’arrêter : cliquez sur la
-   bande à gauche des numéros de ligne, ou utilisez **Débogage : Activer/désactiver le point d'arrêt**
+   bande à gauche des numéros de ligne, ou utilisez **Débogage : Activer/désactiver le point d’arrêt**
    (`debug.toggleBreakpoint`) sur la ligne du curseur. Sa touche est F9 dans les jeux de raccourcis VS
    Code, CUA et Sublime Text, Ctrl+F8 (⌘F8 sous macOS) dans le jeu IntelliJ
    IDEA, et `C-c C-b` dans Emacs. Un point marque la ligne.
@@ -48,8 +48,8 @@ le débogage des tests et les particularités se trouvent sur sa page, sous **La
    (`debug.mainClass`) choisit plutôt une classe principale.
 3. Quand le programme atteint le point d’arrêt, il s’y arrête : la ligne est marquée,
    et la [fenêtre Débogage](#the-debug-window) s’ouvre avec la pile d’appels, les
-   variables et la console. Avancez dans le code avec Pas par-dessus, Pas dans
-   et Pas hors, continuez jusqu’au point d’arrêt suivant avec Démarrer / Continuer, et terminez
+   variables et la console. Avancez dans le code avec « Passer par-dessus », « Entrer »
+   et « Sortir », continuez jusqu’au point d’arrêt suivant avec Démarrer / Continuer, et terminez
    la session avec Arrêter. Les touches se trouvent dans
    [Commandes et menus](#commands-and-menus).
 
@@ -80,8 +80,8 @@ du code dans le thème actuel de l’éditeur : les chaînes, les nombres, les c
 dictionnaire. Un espion qui ne peut pas être évalué affiche à la place le message du débogueur en
 italique rouge.
 
-Quand le panneau est assez large, la pile d’appels, les variables et la console sont côte
-à côte ; elles s’empilent quand il est étroit. Une pile d’appels profonde liste d’abord ses 50
+Quand la fenêtre d’outils est assez large, la pile d’appels, les variables et la console sont côte
+à côte ; elles s’empilent quand elle est étroite. Une pile d’appels profonde liste d’abord ses 50
 premiers cadres, puis davantage à la demande ([La pile d’appels](/docs/debugging-values#the-call-stack)). La
 console renvoie les longues lignes à la ligne.
 Elle est vidée à chaque lancement et conservée après la fin de la session, et son
@@ -124,9 +124,9 @@ gdb :
 | --- | --- |
 | `c` | Démarrer ou continuer |
 | `p` | Pause |
-| `n` | Pas par-dessus |
-| `s` | Pas dans |
-| `f` | Pas hors (finir) |
+| `n` | Passer par-dessus |
+| `s` | Entrer |
+| `f` | Sortir (finir) |
 | `u` | Exécuter jusqu’au curseur |
 | `b` | [Pas en arrière](/docs/debugging-values#stepping-backward) |
 | Shift+C | [Continuer en arrière](/docs/debugging-values#stepping-backward) |
@@ -138,7 +138,7 @@ sur le programme. Les touches ne s’appliquent pas pendant que vous tapez dans 
 le champ de saisie de la console.
 Un pas garde le focus dans la fenêtre Débogage : vous pouvez donc avancer encore et encore.
 L’infobulle d’un bouton de la barre d’outils affiche à la fois sa touche dans votre jeu de raccourcis et sa touche dans la
-fenêtre Débogage, par exemple « Pas par-dessus (F10 · dans cette fenêtre : N) ».
+fenêtre Débogage, par exemple « Passer par-dessus (F10 · dans cette fenêtre : N) ».
 
 ### Entrée du programme dans la console de débogage
 
@@ -188,7 +188,7 @@ session se termine, et la ligne de sortie s’affiche, une fois que la dernière
 là, l’état de la fenêtre Débogage indique *Programme terminé, sa sortie arrive encore*. La
 console indique toujours le code de sortie du programme sous Linux et macOS quand le
 programme s’exécute sur cette machine. Sous Windows, et sur un hôte distant, dans WSL ou dans un conteneur, elle
-affiche « Le programme s'est terminé. » à la place. La sortie d’un programme JavaScript, y compris
+affiche « Le programme s’est terminé. » à la place. La sortie d’un programme JavaScript, y compris
 `process.stdout.write`, arrive toujours dans la console, mais le programme ne peut pas lire
 d’entrée.
 
@@ -252,14 +252,14 @@ sur la ligne :
 | Arrêter | `debug.stop` | `C-c C-d k` | CUA, Sublime Text, VS Code : Shift+F5 ; IntelliJ : Ctrl+F2 |
 | Arrêter toutes les sessions ([Plusieurs sessions](/docs/debugging-sessions#several-sessions)) | `debug.stopAll` | (palette) | — |
 | Redémarrer | `debug.restart` | `C-c C-d r` | CUA, Sublime Text, VS Code : Ctrl+Shift+F5 ; IntelliJ : Ctrl+F5 |
-| Pas par-dessus | `debug.stepOver` | `C-c C-d n` | CUA, Sublime Text, VS Code : F10 ; IntelliJ : F8 |
-| Pas dans | `debug.stepInto` | `C-c C-d i` | VS Code : F11 ; CUA, Sublime Text : F11 en pause (plein écran sinon) ; IntelliJ : F7 |
-| Pas hors | `debug.stepOut` | `C-c C-d o` | CUA, Sublime Text, VS Code : Shift+F11 ; IntelliJ : Shift+F8 |
+| Passer par-dessus | `debug.stepOver` | `C-c C-d n` | CUA, Sublime Text, VS Code : F10 ; IntelliJ : F8 |
+| Entrer | `debug.stepInto` | `C-c C-d i` | VS Code : F11 ; CUA, Sublime Text : F11 en pause (plein écran sinon) ; IntelliJ : F7 |
+| Sortir | `debug.stepOut` | `C-c C-d o` | CUA, Sublime Text, VS Code : Shift+F11 ; IntelliJ : Shift+F8 |
 | Passer une instruction machine ou y entrer ([Désassemblage](/docs/debugging-threads#disassembly-and-memory)) | `debug.stepOverInstruction`, `debug.stepIntoInstruction` | (palette) | — |
 | Exécuter jusqu’au curseur | `debug.runToCursor` | `C-c C-d u` | IntelliJ : Alt+F9 |
 | Exécuter jusqu’au curseur en passant tous les points d’arrêt | `debug.forceRunToCursor` | `C-c C-d S-u` | IntelliJ : Ctrl+Alt+F9 |
 | Aller à la ligne | `debug.jumpToLine` | `C-c C-d j` | — |
-| Faire passer Pas dans par-dessus le code d’un cadre ([Ne pas entrer](/docs/debugging-values#dont-step-into)) | `debug.dontStepIntoFrame` | (palette) | — |
+| Faire passer « Entrer » par-dessus le code d’un cadre ([Ne pas entrer](/docs/debugging-values#dont-step-into)) | `debug.dontStepIntoFrame` | (palette) | — |
 | [Pas en arrière ou continuer en arrière](/docs/debugging-values#stepping-backward) | `debug.stepBack`, `debug.reverseContinue` | (palette) | — |
 | Faire enregistrer le programme par GDB ([Enregistrer l’exécution](/docs/debugging-values#stepping-backward)) | `debug.toggleRecording` | (palette) | — |
 | Activer/désactiver un point d’arrêt | `debug.toggleBreakpoint` | `C-c C-b` | CUA, Sublime Text, VS Code : F9 ; IntelliJ : Ctrl+F8 |
@@ -312,7 +312,7 @@ sur la ligne :
 | Lister les [sources ou modules chargés](/docs/debugging-threads#loaded-sources-and-modules) du programme | `debug.loadedSources`, `debug.modules` | (palette) | — |
 | Activer ou désactiver le débogueur de n’importe quel langage, sauf ceux de Java et de Firefox | `debug.toggleAdapter` | (palette) | — |
 | Définir le chemin d’un adaptateur | `debug.setAdapterPath` | (palette) | — |
-| Modifier un réglage de **Paramètres → Débogage** | `debug.changeSetting` | (palette) | — |
+| Modifier un paramètre de **Paramètres → Débogage** | `debug.changeSetting` | (palette) | — |
 
 La colonne **Touche Emacs** donne le jeu de raccourcis Emacs par défaut ; **Autres jeux de raccourcis** donne
 les combinaisons que lient les jeux CUA, Sublime Text, VS Code et IntelliJ IDEA (— quand
@@ -330,11 +330,11 @@ et Redémarrer le débogage. Le reste se trouve dans quatre sous-menus :
   programme distant, S’attacher à un Delve distant, Rattacher, Ouvrir un core dump, Écouter
   Xdebug, Déboguer dans le navigateur et Attacher au navigateur.
 - **Pas à pas** : Pause, les pas par ligne ou par instruction, Entrer de façon ciblée
-  ([Java](/docs/java#stepping-through-java-code)), Exécuter jusqu'au curseur, Forcer l’exécution jusqu’au
+  ([Java](/docs/java#stepping-through-java-code)), Exécuter jusqu’au curseur, Forcer l’exécution jusqu’au
   curseur, Redémarrer le cadre, Ne pas entrer ici, ainsi que Enregistrer l’exécution, Pas en arrière
   et Continuer en arrière.
-- **Points d’arrêt** : Activer/désactiver le point d'arrêt et les autres sortes de points d’arrêt (avec
-  les logpoints et les points d’arrêt déclenchés), Modifier le point d'arrêt, la liste des points d’arrêt,
+- **Points d’arrêt** : Activer/désactiver le point d’arrêt et les autres sortes de points d’arrêt (avec
+  les logpoints et les points d’arrêt déclenchés), Modifier le point d’arrêt, la liste des points d’arrêt,
   les groupes, l’export et l’import, Rendre les points d’arrêt muets, les points d’arrêt sur exceptions et
   Ajouter un point d’arrêt d’exception.
 - **Débogueur** : Appliquer les modifications du code, l’évaluation, les espions, les valeurs épinglées,

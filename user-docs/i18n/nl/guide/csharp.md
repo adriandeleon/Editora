@@ -33,8 +33,8 @@ vertrouwensvraag als een debugbuild (zie hieronder). De uitvoer gaat naar het ve
 ## Debuggen
 
 C# wordt gedebugd met [netcoredbg](https://github.com/Samsung/netcoredbg), de
-opensource .NET-debugger. **Debuggen: Starten / Hervatten** (`debug.start`: `C-c C-d d` in de
-Emacs-sneltoetsenset, F5 in de sneltoetsensets van VS Code, CUA en Sublime Text, Shift+F9 (⌃D op macOS) in de sneltoetsenset van IntelliJ IDEA) of
+opensource .NET-debugger. **Debuggen: Starten / Hervatten** (`debug.start`: `C-c C-d d` in het
+Emacs-sneltoetsenschema, F5 in de sneltoetsenschema's van VS Code, CUA en Sublime Text, Shift+F9 (⌃D op macOS) in het sneltoetsenschema van IntelliJ IDEA) of
 **Bestand debuggen** in het rechtermuisknopmenu van de editor bouwt het programma met
 `dotnet build` in de Debug-console, nadat Editora de bewerkte
 C#-bestanden van het project heeft opgeslagen, en debugt het dan:

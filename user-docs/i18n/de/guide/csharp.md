@@ -34,7 +34,7 @@ Vertrauensfrage wie bei einem Debug-Build (siehe unten). Seine Ausgabe geht in d
 
 C# wird mit [netcoredbg](https://github.com/Samsung/netcoredbg) debuggt, dem
 quelloffenen .NET-Debugger. **Debuggen: Starten / Fortsetzen** (`debug.start`: `C-c C-d d` in der
-Emacs-Tastaturbelegung, F5 in den Tastaturbelegungen VS Code, CUA und Sublime Text, Shift+F9 (⌃D unter macOS) in der Tastaturbelegung IntelliJ IDEA) oder
+Emacs-Tastenbelegung, F5 in den Tastenbelegungen VS Code, CUA und Sublime Text, Shift+F9 (⌃D unter macOS) in der Tastenbelegung IntelliJ IDEA) oder
 **Datei debuggen** im Kontextmenü des Editors baut das Programm mit
 `dotnet build` in der Debug-Konsole, nachdem Editora die bearbeiteten
 C#-Dateien des Projekts gespeichert hat, und debuggt es dann:

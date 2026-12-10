@@ -20,7 +20,7 @@ test accanto a ciò che verifica.
 | Attivare il gruppo successivo | `view.focusNextGroup` | (palette) |
 | Riunire tutti i gruppi in uno | `view.unsplitEditorGroups` | (palette) |
 
-Tutti e cinque si possono assegnare a un tasto in Impostazioni → Scorciatoie come qualsiasi altro comando.
+Tutti e cinque si possono assegnare a un tasto in Impostazioni → Mappature tasti come qualsiasi altro comando.
 
 - Le divisioni si **annidano**, quindi una coppia affiancata può contenere una coppia impilata e puoi
   costruire una disposizione a L. Dividere due volte nella **stessa** direzione allarga la
@@ -102,7 +102,7 @@ barra di stato invece di aprirsi. Una finestra visibile si nasconde con il suo p
 comando Finestra strumenti (compresi Git Log e quelli degli strumenti di build) nasconde la sua finestra quando
 viene eseguito di nuovo. Il tooltip di un pulsante segue il titolo della sua finestra.
 
-**Impostazioni → Pannelli** elenca le finestre sotto **Sinistra**, **Destra** e
+**Impostazioni → Finestre strumenti** elenca le finestre sotto **Sinistra**, **Destra** e
 **In basso**, nell'ordine in cui i loro pulsanti stanno su ciascuna striscia. Ogni riga ha un
 interruttore che mostra o nasconde il pulsante della finestra nella striscia, il lato a cui si aggancia,
 e ▲ ▼ per spostarla di un posto tra i pulsanti mostrati su quel lato; l'elenco
@@ -115,7 +115,7 @@ la cambia. Il suo pulsante **Ripristina disposizione predefinita** rimette ogni 
 proprio lato, visibile o nascosta come in una nuova installazione, nell'ordine predefinito; chiede
 prima, a meno che la disposizione non sia già quella predefinita.
 
-![Le Impostazioni sulla pagina Pannelli: una riga Disposizione con Ripristina disposizione predefinita, poi le finestre elencate sotto Sinistra e Destra, ogni riga con un interruttore, un menu del lato e le frecce su e giù](/screenshots/docs/settings-tool-windows.png "Impostazioni → Pannelli: mostra o nascondi il pulsante di ogni finestra, scegline il lato e ordina le strisce.")
+![Le Impostazioni sulla pagina Finestre strumenti: una riga Disposizione con Ripristina disposizione predefinita, poi le finestre elencate sotto Sinistra e Destra, ogni riga con un interruttore, un menu del lato e le frecce su e giù](/screenshots/docs/settings-tool-windows.png "Impostazioni → Finestre strumenti: mostra o nascondi il pulsante di ogni finestra, scegline il lato e ordina le strisce.")
 
 ## La pagina di benvenuto
 
@@ -173,9 +173,9 @@ benvenuto) con le relative scorciatoie.
   (`view.toggleSimpleMode`) o con l'opzione `--simple` (solo per la sessione). Disattivarla
   ripristina tutto.
 
-  **Mantiene una barra dei menu**, ridotta a File, Modifica, Trova, Visualizza e Aiuto: i
+  **Mantiene una barra dei menu**, ridotta a File, Modifica, Trova, Vista e Aiuto: i
   menu delle funzioni che la modalità spegne (intelligenza del codice, esecuzione e
-  debug, controllo versione, finestre strumenti) vengono rimossi. Il menu Visualizza ridotto
+  debug, controllo versione, finestre strumenti) vengono rimossi. Il menu Vista ridotto
   mantiene l'interruttore della modalità UI semplice, così puoi uscire dalla modalità nello stesso modo in cui
   ci sei entrato.
 
@@ -202,7 +202,7 @@ benvenuto) con le relative scorciatoie.
 Ogni riga di elementi della finestra può essere nascosta singolarmente in **Impostazioni → Interfaccia →
 Elementi della finestra**: la barra dei menu, la barra degli strumenti, la barra di stato, la barra delle schede, il percorso e
 la striscia delle finestre strumenti. (Nascondere la striscia nasconde il pulsante di ogni finestra strumenti,
-qualunque cosa dica la pagina Pannelli; le finestre si aprono comunque con le loro
+qualunque cosa dica la pagina Finestre strumenti; le finestre si aprono comunque con le loro
 scorciatoie da tastiera e dalla palette.)
 
 **Unisci la barra dei menu alla barra del titolo** va oltre: la finestra viene disegnata

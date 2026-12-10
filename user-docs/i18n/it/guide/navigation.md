@@ -171,7 +171,7 @@ corrisponde, e mette in grassetto i caratteri responsabili della corrispondenza.
   query con una `/` confronta il percorso relativo, quindi `core/v1/types.go` o
   `cmd/kube-scheduler` possono nominare una cartella oltre che un file.
 
-Gli elenchi raggruppati e strutturali (azioni di build, branch, l'albero Struttura)
+Gli elenchi raggruppati e strutturali (azioni di build, rami, l'albero Struttura)
 usano lo stesso algoritmo ma mantengono il proprio ordine, perché un albero che si riordina
 sotto un filtro è più difficile da leggere.
 
@@ -185,7 +185,7 @@ filtrare; Enter apre.
 | File recenti | `recent.jump` | `C-x C-r` | VS Code: Ctrl+R; IntelliJ: Ctrl+E |
 | Simboli / struttura del file | `structure.jump` | `M-g i` | Sublime Text: Ctrl+R; VS Code: Ctrl+Shift+O; IntelliJ: Ctrl+F12 |
 | Schede aperte | `buffer.jump` | `C-x b` | — |
-| Pannelli | `tool.jump` | `M-g t` | — |
+| Finestre strumenti | `tool.jump` | `M-g t` | — |
 | Segnalibri (tra file) | `bookmarks.jump` | `M-g b` | — |
 | Note (tra file) | `notes.jump` | `M-g n` | — |
 | Titoli Markdown, in tutto il progetto ([altro](/docs/markdown#completion-and-navigation)) | `project.gotoMarkdownHeading` | (palette) | — |
@@ -241,7 +241,7 @@ aperti, elencati nell'ordine delle schede con la scheda corrente preselezionata.
 i tasti freccia scorrono l'elenco, rilasciare Ctrl o premere Enter cambia scheda,
 e `C-g` o Esc annulla. La combinazione è quella della mappatura Emacs; le altre mappature
 lasciano il comando senza tasto, quindi eseguilo dalla palette o assegnagli un tasto in
-Impostazioni → Scorciatoie.
+Impostazioni → Mappature tasti.
 
 **Buffer: Successivo** (`buffer.next`) e **Buffer: Precedente** (`buffer.previous`)
 passano alla scheda dopo o prima di quella selezionata, ricominciando dall'altro capo alle estremità.
@@ -253,13 +253,13 @@ Entrambi sono nel menu **Finestra** e non hanno un tasto finché non gliene asse
 digiti (in modo incrementale), evidenzia ogni corrispondenza e mostra un conteggio «{n} di {total}».
 Un `C-s` / `C-r` ripetuto passa alla corrispondenza successiva o precedente, e così fanno
 Enter e Shift+Enter nel campo di ricerca; `C-g` chiude la barra. Gli interruttori per maiuscole/minuscole, espressione regolare e parola intera sono sulla barra, insieme a
-**`AB`** (mantieni maiuscole/minuscole) e **`Sel`** (cerca nella selezione); un pulsante di cancellazione (`✕`)
+**`AB`** (Mantieni maiuscole) e **`Sel`** (Nella selezione); un pulsante di cancellazione (`✕`)
 svuota un campo con un clic.
 
-**Mantieni maiuscole/minuscole** adatta le maiuscole di ogni sostituzione al testo che sostituisce, quindi
+**Mantieni maiuscole** adatta le maiuscole di ogni sostituzione al testo che sostituisce, quindi
 sostituendo `foo` con `bar` si riscrive `FOO` come `BAR` e `Foo` come `Bar` invece di
 appiattire tutto in minuscolo. `snake_case` e `kebab-case` vengono adattati
-segmento per segmento. **Cerca nella selezione** si attiva automaticamente quando apri la barra
+segmento per segmento. **Nella selezione** si attiva automaticamente quando apri la barra
 con una selezione *su più righe*, limitando a essa sia la ricerca sia Sostituisci tutto e
 seguendo la regione mentre modifichi; una selezione su una sola riga precompila invece la
 query.
@@ -280,8 +280,8 @@ ciclo di sostituzione con conferma, e la sostituzione propria della barra di ric
 barra e nella palette.
 
 Anche gli interruttori della barra di ricerca sono comandi, quindi un tasto tuo può invertirli:
-**Trova: attiva o disattiva Maiuscole/minuscole**, **Trova: attiva o disattiva Espressione regolare**, **Trova: attiva o disattiva
-Parola intera**, **Trova: attiva o disattiva Mantieni maiuscole** e **Trova: attiva o disattiva Nella selezione**.
+**Trova: Attiva o disattiva Maiuscole/minuscole**, **Trova: Attiva o disattiva Espressione regolare**, **Trova: Attiva o disattiva
+Parola intera**, **Trova: Attiva o disattiva Mantieni maiuscole** e **Trova: Attiva o disattiva Nella selezione**.
 **Modifica: Svuota il campo di ricerca** (`edit.clearSearchField`) svuota il campo di ricerca o
 di filtro in cui si trova la tastiera, come fa la sua `✕`.
 
@@ -301,7 +301,7 @@ oppure esegui il comando della console dalla palette:
 | Risultati dei test | `test.findInOutput` |
 | Log dell’applicazione | `debugLog.find` |
 
-Nessuno di essi ha un tasto predefinito; assegnagliene uno in Impostazioni → Scorciatoie. Ognuno
+Nessuno di essi ha un tasto predefinito; assegnagliene uno in Impostazioni → Mappature tasti. Ognuno
 mostra il suo pannello e apre la barra. La barra cerca mentre digiti, partendo da
 dove si trovava il cursore quando si è aperta, evidenzia ogni corrispondenza e mostra un conteggio.
 Enter va alla corrispondenza successiva e Shift+Enter alla precedente, ricominciando
@@ -320,25 +320,25 @@ ulteriormente l'elenco mentre digiti.
 
 ## Trova nei file
 
-`C-S-f` apre il pannello **Trova nei file** e mette il cursore nel suo
-campo di ricerca; quando il pannello è già aperto, vi sposta il cursore, e
-premerlo di nuovo dall'interno del pannello lo chiude. Cerca nel
+`C-S-f` apre la finestra strumenti **Trova nei file** e mette il cursore nel suo
+campo di ricerca; quando la finestra è già aperta, vi sposta il cursore, e
+premerlo di nuovo dall'interno della finestra la chiude. Cerca nel
 progetto attivo (saltando le cartelle che iniziano con un punto, i file binari e i file oltre 2 MB) più il
 testo in memoria dei buffer aperti, quindi le modifiche non salvate sono incluse. I risultati sono
 raggruppati per file; Enter o il doppio clic portano a una corrispondenza. Maiuscole/minuscole, espressione regolare e
 parola intera valgono anche qui. Il menu contestuale di una corrispondenza (o il tasto Menu, o
 Shift+F10) ha **Apri** e **Copia**, e il tasto Copia della tua mappatura copia la
 riga della corrispondenza selezionata, o il percorso dell'intestazione di un file. Come comandi sono
-**Trova nei file: apri corrispondenza** (`searchResults.openSelected`) e
-**Trova nei file: copia riga** (`searchResults.copySelected`).
+**Trova nei file: Apri corrispondenza** (`searchResults.openSelected`) e
+**Trova nei file: Copia riga** (`searchResults.copySelected`).
 
-![Il pannello Trova nei file accanto a un file Java: la query discountFor, gli interruttori per maiuscole/minuscole, espressione regolare e parola intera, i campi di sostituzione, inclusione ed esclusione, poi 4 corrispondenze in 4 file raggruppate sotto Pricing.java, Shelf.java, ShelfTest.java e README.md](/screenshots/docs/find-in-files.png "Trova nei file: corrispondenze raggruppate per file, con un'etichetta ripgrep quando è stato lui a cercare.")
+![La finestra strumenti Trova nei file accanto a un file Java: la query discountFor, gli interruttori per maiuscole/minuscole, espressione regolare e parola intera, i campi di sostituzione, inclusione ed esclusione, poi 4 corrispondenze in 4 file raggruppate sotto Pricing.java, Shelf.java, ShelfTest.java e README.md](/screenshots/docs/find-in-files.png "Trova nei file: corrispondenze raggruppate per file, con un'etichetta ripgrep quando è stato lui a cercare.")
 
 Mentre **Escludi dalla ricerca i file e le cartelle in .gitignore** è attivo (Impostazioni →
 Ricerca, attivo per impostazione predefinita), Trova nei file salta ciò che il `.gitignore` del progetto
 esclude. Salta anche ogni cartella `node_modules`, anche in un progetto ancora senza
 `.gitignore`, perché un `node_modules` contiene spesso decine di migliaia di
-file. L'indice dei simboli, Vai al file, Cerca ovunque, il pannello TODO e il
+file. L'indice dei simboli, Vai al file, Cerca ovunque, la finestra strumenti TODO e il
 filtro dell'albero del progetto lo saltano allo stesso modo. Per cercarci dentro, aggiungi
 `!node_modules/` al `.gitignore`, oppure nominalo in un glob di inclusione come
 `node_modules/react/**`. Con l'impostazione disattivata, l'indice dei simboli e Vai al file
@@ -353,11 +353,11 @@ che non ha potuto leggere.
 
 **Sostituisci nei file** riscrive le corrispondenze in tutto il progetto dopo una conferma:
 i buffer aperti vengono modificati in memoria (annullabile) e i file chiusi vengono riscritti su
-disco, mantenendo i loro fine riga. La ricerca viene poi rieseguita per aggiornare il
-pannello.
+disco, mantenendo i loro fine riga. La ricerca viene poi rieseguita per aggiornare la
+finestra strumenti.
 
 C'è anche un **popup Trova nei file** leggero (`search.inFilesPopup`) se
-preferisci una ricerca rapida, guidata dalla tastiera, senza aprire il pannello.
+preferisci una ricerca rapida, guidata dalla tastiera, senza aprire la finestra strumenti.
 
 Quando ripgrep è installato, Trova nei file lo usa per cercare più in fretta (**Usa ripgrep
 se disponibile** in Impostazioni → Ricerca, attivo per impostazione predefinita). In una
@@ -394,7 +394,7 @@ clic:
 tutto ciò che vi è annidato, ed espandere ricorsivamente rivela l'intero sottoalbero.
 I tre comandi **Vai alla piega …** spostano il cursore sull'intestazione di una piega, rivelandola
 prima se è nascosta. Nessuno di questi ha un tasto predefinito; assegnali da
-Impostazioni → Scorciatoie.
+Impostazioni → Mappature tasti.
 
 ### Piegature tue
 
@@ -460,20 +460,20 @@ un'etichetta per portarci il cursore. **Esc** o `C-g` annulla. È il modo più r
 spostare il cursore su qualcosa che puoi vedere. La **modalità riga** (`nav.aceJumpLine`,
 `M-g S-l`) etichetta ogni riga visibile così puoi saltare direttamente a una.
 
-## Tra l'editor e i pannelli
+## Tra l'editor e le finestre strumenti
 
-**Finestra: Altra** (`window.other`) sposta la tastiera dall'editor al
-pannello aperto successivo, e così via fino a tornare all'editor. **Finestra: Altra,
-inverso** (`window.otherReverse`) va nell'altro senso. Ogni mappatura assegna entrambi,
+**Finestra: Altra** (`window.other`) sposta la tastiera dall'editor alla
+finestra strumenti aperta successiva, e così via fino a tornare all'editor. **Finestra: Altra,
+in ordine inverso** (`window.otherReverse`) va nell'altro senso. Ogni mappatura assegna entrambi,
 ed entrambi sono nel menu **Finestra**:
 
-| Mappatura | Altra | Altra, inverso |
+| Mappatura | Altra | Altra, in ordine inverso |
 | --- | --- | --- |
 | Emacs | `C-x o` | `C-x S-o` |
 | CUA, Sublime, VS Code, IntelliJ | `Alt+Page Down` (`Option+Page Down` su macOS) | `Alt+Page Up` (`Option+Page Up` su macOS) |
 
-## Chiudere i pannelli
+## Chiudere le finestre strumenti
 
-`M-g` chiude un pannello con il focus (qualsiasi) e restituisce il focus
-all'editor. *Vista: chiudi finestra strumenti attiva* (`view.closeFocusedToolWindow`,
+`M-g` chiude una finestra strumenti con il focus (qualsiasi) e restituisce il focus
+all'editor. *Vista: Chiudi finestra strumenti attiva* (`view.closeFocusedToolWindow`,
 `C-x 0`) fa lo stesso come comando normale.

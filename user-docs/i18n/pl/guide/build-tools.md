@@ -19,7 +19,7 @@ włączona**, a każde narzędzie jest nieaktywne, dopóki nie zostanie znalezio
 Konsola zawiera więcej niż wyjście budowania. Obok karty dla każdego narzędzia budowania
 ma kartę **CI** dla [nieudanego dziennika GitHub Actions](/docs/github) oraz karty
 **Git** i **GitHub** z zapisem poleceń `git` / `gh`, które
-Editora uruchomiła w Twoim imieniu, każde z wyjściem, kodem wyjścia i czasem trwania.
+Editora uruchomiła w twoim imieniu, każde z wyjściem, kodem wyjścia i czasem trwania.
 
 Podczas budowania obok jego stanu i w tytule jego karty obraca się wskaźnik postępu,
 więc build na karcie, na którą nie patrzysz, nadal pokazuje, że działa; karta **Git**
@@ -41,8 +41,8 @@ krok kompilacji przed zgłoszeniem pierwszego testu.
 | Babashka | `bb.edn` | Każde zadanie z `:tasks` (`bb run <task>`), plus `bb tasks` |
 
 Maven, Gradle i Mill wolą własny launcher projektu `./mvnw` / `./gradlew` /
-`./mill`, a w razie braku używają `mvn` / `gradle` / `mill` z Twojego `PATH`. sbt
-uruchamia `sbt`, a Scala CLI `scala-cli` z Twojego `PATH`; sbt uruchamia każde zadanie jako jedno
+`./mill`, a w razie braku używają `mvn` / `gradle` / `mill` z twojego `PATH`. sbt
+uruchamia `sbt`, a Scala CLI `scala-cli` z twojego `PATH`; sbt uruchamia każde zadanie jako jedno
 polecenie wsadowe (`sbt compile`), które w sbt 2 uruchamia serwer sbt w
 tle i zachowuje go dla następnego zadania. *Wczytaj wszystkie zadania…* uruchamia narzędzie raz,
 aby wylistować build (`sbt projects`, `mill resolve __.compile`), co za pierwszym razem
@@ -50,7 +50,7 @@ trwa chwilę. Projekt z `package.json` używa własnego menedżera pakietów
 (npm, pnpm, yarn lub bun); zobacz
 [npm i inne menedżery pakietów](#npm-and-other-package-managers).
 
-Build uruchamia kod dostarczony przez repozytorium, z Twoimi uprawnieniami, poza
+Build uruchamia kod dostarczony przez repozytorium, z twoimi uprawnieniami, poza
 wybranym zadaniem: dołączony `./mvnw`, `./gradlew` lub `./mill`, wtyczki pom
 i pliki w `.mvn/`, każdy skrypt budowania Gradle, `build.sbt` i
 `project/` sbt oraz `build.mill` Milla (Scala, którą build kompiluje i uruchamia),
@@ -60,7 +60,7 @@ skrypty `build.rs` i makra proceduralne Cargo, makra i wtyczki
 kompilatora uruchamiane przez kompilację Scala CLI oraz skrypty `pre` i `post` npm, haki
 instalacji i yarn, który repozytorium dostarcza przez `yarnPath` w `.yarnrc.yml`. Dlatego
 **pierwszy build dowolnego rodzaju** w folderze, któremu nie zaufałeś, pyta raz,
-niezależnie od tego, czy uruchomiłby launcher repozytorium, czy Twój własny `mvn`, `sbt`,
+niezależnie od tego, czy uruchomiłby launcher repozytorium, czy twój własny `mvn`, `sbt`,
 `mill`, `lein`, `cargo` lub `npm`. Pytanie **Zaufanie do obszaru roboczego** wymienia, co
 znalazło: skrypt launchera, współrzędne wtyczek pom (pierwsze osiem, potem
 „i *n* więcej”), pliki `.mvn/`, skrypty budowania Gradle, pliki budowania sbt i Mill
@@ -81,7 +81,7 @@ zapasowe ustalanie classpath przez Maven. Odmowa anuluje uruchomienie; zamiast t
 cichszego. Zaufanie przejrzysz lub cofniesz w
 [Zaufanych folderach](/docs/trusted-folders). Tylko o buildy Go nie
 ma pytania: `go build` nigdy nie uruchamia kodu modułu, a `go run` i `go test`
-uruchamiają go, bo to jest wybrane przez Ciebie zadanie.
+uruchamiają go, bo to jest wybrane przez ciebie zadanie.
 
 JDK używany przez Maven wybierasz w **Ustawienia → Narzędzia budowania → Domyślny JDK**.
 Selektor znajduje zainstalowane JDK w standardowych lokalizacjach platformy oraz przez SDKMAN, asdf, mise, Jabba i instalacje zarządzane przez JetBrains;
@@ -95,11 +95,11 @@ Plik Java bez narzędzia budowania (luźny plik lub folder projektu bez
 `pom.xml` ani buildu Gradle) też na nim działa i jest debugowany, a jest to domyślny JDK
 [serwera języka Java](/docs/java#language-server): JDK,
 dla którego buduje te pliki, z którego pokazuje źródła JDK i na którym uruchamia importy
-Gradle. Przy **Domyślny systemowy** używają one `java` z Twojego `PATH`. Zmieniony
+Gradle. Przy **Domyślny systemowy** używają one `java` z twojego `PATH`. Zmieniony
 Domyślny JDK od razu dociera do działającego serwera języka, bez ponownego uruchamiania.
 Zapisana konfiguracja uruchomienia może go nadpisać dla jednego projektu lub uruchomienia. Przy
 **Domyślny systemowy** i bez `JAVA_HOME` program uruchamiany przez Maven przy uruchomieniu używa
-`java` z Twojego `PATH`, która może nie być wersją, którą kompilował Maven.
+`java` z twojego `PATH`, która może nie być wersją, którą kompilował Maven.
 Polecenie przed startem konfiguracji uruchomienia Javy działa w katalogu głównym projektu,
 niezależnie od katalogu roboczego konfiguracji, więc krok `mvn compile` lub
 `gradle classes` znajduje plik budowania.
@@ -115,7 +115,7 @@ każdego narzędzia:
 2. **Pliki projektu**, tak jak czyta je [jkit](https://jkit-project.dev/):
    `jkit.toml` (lub `.jkit.toml`), a w przeciwnym razie `.sdkmanrc`, `.tool-versions`
    (asdf, mise) i `.java-version` razem. Gdy jkit jest zainstalowany, Editora
-   pyta sam jkit (`jkit status`), więc edytor, Twoje powłoki i CI są zgodne;
+   pyta sam jkit (`jkit status`), więc edytor, twoje powłoki i CI są zgodne;
    bez jkit Editora czyta `.sdkmanrc`.
 3. Twój własny wybór w Ustawieniach (**Domyślny JDK** powyżej), w przeciwnym razie `PATH`.
 
@@ -145,7 +145,7 @@ wyszarzone.
 | Polecenie | jkit |
 | --- | --- |
 | Zainstaluj JDK / GraalVM / Maven / Gradle / sbt przez jkit… | `jkit search`, `jkit install` |
-| Synchronizuj projekt przez jkit | `jkit sync` (najpierw próba na sucho; kompilacje, których jkit nie może zweryfikować, tylko za Twoją zgodą) |
+| Synchronizuj projekt przez jkit | `jkit sync` (najpierw próba na sucho; kompilacje, których jkit nie może zweryfikować, tylko za twoją zgodą) |
 | Pokaż stan jkit | `jkit status`: przypięcie każdego narzędzia, co wybiera, i podpowiedzi jkit |
 | Uaktualnij instalacje jkit | `jkit upgrade` (najnowsza kompilacja każdej zainstalowanej wersji) |
 | Pokaż instalacje jkit… / Ustaw domyślne jkit… / Usuń instalację jkit… | `jkit list`, `jkit use --global`, `jkit remove` |
@@ -226,7 +226,7 @@ odczytywane; uruchom je przez *Uruchom własne…*.
 w kolejności z pliku, uruchamianym jako `bb run <task>`. Zadania prywatne (nazwa zaczynająca się od `-`)
 są pomijane, tak jak pomija je `bb tasks`.
 
-Te trzy narzędzia uruchamiają `clojure`, `lein` i `bb` z Twojego `PATH` albo nadpisanie
+Te trzy narzędzia uruchamiają `clojure`, `lein` i `bb` z twojego `PATH` albo nadpisanie
 polecenia z ich kart w Ustawieniach. Ich zadania testowe przesyłają wyjście do konsoli Wyjście;
 okno Wyniki testów nie czyta wyjścia narzędzi testowych Clojure. Uruchamianie i
 debugowanie pojedynczego pliku Clojure opisuje strona
@@ -262,7 +262,7 @@ i jego kartę Wyjście.
 Karta **Node.js** w **Ustawienia → Narzędzia budowania**, tuż
 nad kartą npm, ma pole **Node.js**: Node.js dla uruchamiania, skryptów npm,
 debugowania, serwerów języka i skryptów HTTP. Gdy jest puste, Editora używa `node`
-z Twojego `PATH`. `.nvmrc` lub `.node-version` projektu ma pierwszeństwo przed polem,
+z twojego `PATH`. `.nvmrc` lub `.node-version` projektu ma pierwszeństwo przed polem,
 gdy nvm ma tę wersję (zobacz
 [Który Node.js działa](/docs/javascript-typescript#running)). Kartę można edytować,
 gdy debugowanie JavaScript jest wyłączone.
@@ -270,7 +270,7 @@ gdy debugowanie JavaScript jest wyłączone.
 Karta npm na tej samej stronie podaje menedżera, którego używa
 aktywny projekt, i dlaczego, na przykład *pnpm (pnpm-lock.yaml)*. Jej
 **Nadpisanie polecenia** działa tylko wtedy, gdy wskazuje tego samego menedżera albo jest
-Twoim własnym skryptem opakowującym; nadpisanie `npm` nie sprawia, że projekt pnpm lub yarn
+twoim własnym skryptem opakowującym; nadpisanie `npm` nie sprawia, że projekt pnpm lub yarn
 uruchamia npm.
 
 Okno zawsze pokazuje własny `package.json` projektu: otwarcie pliku wewnątrz

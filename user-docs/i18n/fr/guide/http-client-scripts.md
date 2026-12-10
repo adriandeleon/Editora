@@ -211,7 +211,7 @@ choisi par une réponse antérieure ou par un script.
 
 **Paramètres → Web** désactive les scripts, choisit le Node.js à utiliser et règle le
 délai. Laissé vide, les scripts s’exécutent sur le même Node.js qu’Exécuter : le
-`.nvmrc` ou le `.node-version` d’un projet, puis le réglage **Node.js**, puis `node` dans le
+`.nvmrc` ou le `.node-version` d’un projet, puis le paramètre **Node.js**, puis `node` dans le
 `PATH` (voir [Quel Node.js s’exécute](/docs/javascript-typescript#running)). Une ligne Détecté
 sous **Node.js pour les scripts HTTP** indique si ce node est présent (*node : trouvé
 (/usr/bin/node)* ou *node : introuvable*), et les lignes des scripts sont grisées tant que

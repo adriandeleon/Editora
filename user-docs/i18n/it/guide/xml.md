@@ -145,7 +145,7 @@ modifica raggiunge il server in esecuzione senza riavvio.
   schemi, e rendere attendibile una cartella attiva i download per essa. I file fuori dal
   progetto aperto non sono mai in una cartella attendibile. Quando uno schema non è stato scaricato
   perché la cartella del file non è attendibile, il file lo dice con un
-  pulsante **Rendi attendibile**, e la barra di stato nomina **Area di lavoro: considera attendibile questa
+  pulsante **Rendi attendibile**, e la barra di stato nomina **Area di lavoro: Rendi attendibile questa
   cartella** e questa impostazione. Rendere attendibile attiva il download senza riavvio.
   La barra di stato nomina solo ciò che aiuterebbe: l'impostazione quando è *Mai*,
   e l'apertura della cartella come progetto per un file che ne è fuori.
@@ -220,13 +220,13 @@ dimensione e cartella, con **Svuota**.
 
 ### Installare lemminx
 
-**Installa…** nella scheda XML, il banner su un file XML, o **Installa: language
+**Installa…** nella scheda XML, il banner su un file XML, o **Installa: Language
 server…** installa **lemminx 0.31.2**, la build nativa della release
 vscode-xml 0.29.3 di Red Hat su GitHub (circa 17 MB). Sia il download sia il
 programma al suo interno vengono verificati con lo SHA-256 pubblicato dalla release. Al
 server installato viene posta una richiesta prima di tenerlo. Le Impostazioni e
 [Doctor](/docs/doctor) mostrano quale lemminx è in esecuzione, e Doctor
-offre **Aggiorna…** quando una versione successiva di Editora passa a uno più recente.
+offre **Installa aggiornamento…** quando una versione successiva di Editora passa a uno più recente.
 
 L'installazione lascia vuoto il comando XML nelle Impostazioni, e un comando vuoto esegue
 la copia di Editora prima di qualsiasi cosa nel tuo `PATH`. **Ripristina il valore predefinito**, o
@@ -282,7 +282,7 @@ pom nomina, e carica codice di plugin nella sua JVM. Quindi serve un pom solo in
 server XML semplice, che lo convalida e completa rispetto allo schema POM incluso,
 e la sua scheda dice *La modifica con Maven è disattivata finché non rendi attendibile questa
 cartella.* con **Rendi attendibile** e **Non ora**. **Rendi attendibile**, o
-**Area di lavoro: considera attendibile questa cartella** dalla palette, chiede prima (Annulla è
+**Area di lavoro: Rendi attendibile questa cartella** dalla palette, chiede prima (Annulla è
 la scelta predefinita) e poi rende attendibile il progetto aperto quando il file vi si trova, altrimenti il
 reactor del pom stesso. Per qualsiasi altro file fuori dal progetto non rende attendibile nulla:
 apri prima la cartella di quel file come progetto. In ogni finestra, i pom aperti della cartella,

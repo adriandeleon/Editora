@@ -21,7 +21,7 @@ einen Schlüssel exportieren. Ist GnuPG noch nicht installiert, siehe
 Eine Datei, deren Name auf `.gpg`, `.pgp` oder `.asc` endet und deren Inhalt eine
 verschlüsselte OpenPGP-Nachricht ist, öffnet sich entschlüsselt. Der Name ohne die Verschlüsselungs-Endung
 bestimmt die Sprache: `notes.md.gpg` ist Markdown, `config.yaml.asc`
-ist YAML, `secrets.gpg` ist Klartext. Editora erkennt verschlüsselte Dateien am
+ist YAML, `secrets.gpg` ist reiner Text. Editora erkennt verschlüsselte Dateien am
 Namen, daher öffnet sich eine verschlüsselte Datei mit einer anderen Endung als gewöhnliche
 (binäre) Datei.
 
@@ -225,7 +225,7 @@ hat kein Menü Werkzeuge, dort finden Sie sie also in der Palette.
 | Das Programm `gpg` festlegen | `crypto.setGpgPath` |
 | Eine Verschlüsselungseinstellung aus der Palette ändern | `crypto.changeSetting` |
 
-Keiner hat eine Standardtaste; legen Sie eine unter [Tastaturbelegung & Tastenkürzel](/docs/keymaps/) fest.
+Keiner hat eine Standardtaste; legen Sie eine unter [Tastenbelegungen & Tastenkürzel](/docs/keymaps/) fest.
 
 ### Ein Teil eines Texts
 
@@ -234,7 +234,7 @@ ausgewählten Text durch eine Nachricht mit ASCII-Armor für die Personen, die S
 Beispiel ein Geheimnis in einer sonst unverschlüsselten Notiz oder E-Mail. Ändert sich der Text,
 während GnuPG arbeitet, wird nichts ersetzt.
 
-**Verschlüsselung: Block an der Einfügemarke entschlüsseln** (`crypto.decryptBlock`) entschlüsselt die
+**Verschlüsselung: Block am Cursor entschlüsseln** (`crypto.decryptBlock`) entschlüsselt die
 Nachricht mit ASCII-Armor (`-----BEGIN PGP MESSAGE-----` … `-----END PGP MESSAGE-----`),
 in der der Cursor steht, und zeigt ihren Text in einer schreibgeschützten Karte **Entschlüsselte Nachricht**
 mit **Kopieren**, **Block durch Text ersetzen** und **Schließen** (`crypto.copyPeeked`,

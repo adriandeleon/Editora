@@ -20,7 +20,7 @@ titre de page a un lien **?** qui ouvre la documentation de cette page pour la
 version d’Editora que vous utilisez. La fenêtre tient dans sa largeur minimale de 900 px dans
 toutes les langues.
 
-![La fenêtre Paramètres sur sa page Apparence : les boutons de portée Utilisateur et Projet, un champ de recherche, une barre latérale de pages avec leurs icônes, et les réglages de langue, de police, de thème et de thème de l’éditeur de la page au-dessus d’un aperçu en direct](/screenshots/docs/settings.png "La fenêtre Paramètres : les pages dans la barre latérale, chacune avec son icône.")
+![La fenêtre Paramètres sur sa page Apparence : les boutons de portée Utilisateur et Projet, un champ de recherche, une barre latérale de pages avec leurs icônes, et les paramètres de langue, de police, de thème et de thème de l’éditeur de la page au-dessus d’un aperçu en direct](/screenshots/docs/settings.png "La fenêtre Paramètres : les pages dans la barre latérale, chacune avec son icône.")
 
 - Les modifications s’appliquent à mesure que vous les faites. Il n’y a pas de bouton OK ni Enregistrer, et le pied
   de fenêtre le dit. Chaque paramètre est aussi une commande de la palette ; voir
@@ -83,21 +83,21 @@ l’inverser, choisir parmi ses options ou taper sa valeur.
 
 | Commande | Couvre |
 | --- | --- |
-| **Terminal : Modifier un réglage…** | Le shell, le thème, la taille du texte, le curseur, les notifications du bureau et le reste de la page Terminal |
-| **Débogage : Modifier un réglage…** | La page Débogage |
-| **LSP : Modifier un réglage de langage…** | ShellCheck et shfmt, la mise en forme XML et HTML, ESLint et les formateurs, les actions à l’enregistrement |
-| **Build : Modifier un réglage…** | La commande de chaque outil de build, le JDK par défaut de Maven, Node.js, la compilation avant l’exécution |
-| **Chiffrement : Modifier un réglage…** | La page Chiffrement |
-| **Synchronisation des réglages : Modifier un réglage…** | La page Synchronisation |
-| **Web : Modifier un réglage…** | Les scripts du client HTTP et le navigateur qu’il ouvre |
-| **Éditeur : Modifier un réglage PDF…** | L’orientation, les marges et la taille de police du code des PDF exportés et imprimés |
+| **Terminal : Modifier un paramètre…** | Le shell, le thème, la taille du texte, le curseur, les notifications du bureau et le reste de la page Terminal |
+| **Débogage : Modifier un paramètre…** | La page Débogage |
+| **LSP : Modifier un paramètre de langage…** | ShellCheck et shfmt, le formatage XML et HTML, ESLint et les formateurs, les actions à l’enregistrement |
+| **Build : Modifier un paramètre…** | La commande de chaque outil de build, le JDK par défaut de Maven, Node.js, la compilation avant l’exécution |
+| **Chiffrement : Modifier un paramètre…** | La page Chiffrement |
+| **Synchronisation des paramètres : Modifier un paramètre…** | La page Synchronisation |
+| **Web : Modifier un paramètre…** | Les scripts du client HTTP et le navigateur qu’il ouvre |
+| **Éditeur : Modifier un paramètre PDF…** | L’orientation, les marges et la taille de police du code des PDF exportés et imprimés |
 
 Les paramètres isolés ont leur propre commande, parmi lesquelles **Affichage :
 Activer/désactiver un aperçu de fichier…**, **Affichage : Activer/désactiver le retour à la ligne dans la prose**, **Affichage : Activer/désactiver
-l'ampoule des corrections**, **Affichage : Activer/désactiver le compteur de problèmes**, **GitHub : Définir la commande
+l’ampoule des corrections**, **Affichage : Activer/désactiver le compteur de problèmes**, **GitHub : Définir la commande
 gh…**, **Distant : Définir le moteur de conteneurs…**, **Orthographe : Définir la langue
-par défaut…**, **IA : Définir la clé d'API…** (saisie dans un champ de points), **Agent IA : Définir
-la commande d'un client…** et **Markdown Lint : Définir la gravité d'une règle…**.
+par défaut…**, **IA : Définir la clé d’API…** (saisie dans un champ de points), **Agent IA : Définir
+la commande d’un client…** et **Markdown Lint : Définir la gravité d’une règle…**.
 
 Chacune conserve ce que conserverait sa ligne dans Paramètres, et une fenêtre Paramètres ouverte affiche
 la modification aussitôt. La question posée avant de coller plusieurs lignes dans un terminal
@@ -172,7 +172,7 @@ de tous les jours ; pour lancer une instance de développement sur un autre doss
 est `%USERPROFILE%\.editora`.
 
 Utilisez `--dev` pour lancer une instance de développement qui ne touche jamais à vos paramètres
-ni à votre session de tous les jours. Le chemin actif est affiché dans **À propos d'Editora**. Voir la
+ni à votre session de tous les jours. Le chemin actif est affiché dans **À propos d’Editora**. Voir la
 [référence de la ligne de commande](/docs/cli) pour toutes les options.
 
 ### Deux éditeurs sur un même dossier de configuration
@@ -204,7 +204,7 @@ La [Synchronisation des paramètres](/docs/settings-sync) ne s’exécute que da
 | `notes.json` | Notes personnelles (par projet) |
 | `reviews.json` | Fils de [Revue de code](/docs/code-review) (par dépôt) |
 | `breakpoints.json` | Points d’arrêt du débogueur (par projet) |
-| `debug-adapters.json` | Vos propres [adaptateurs de débogage](/docs/debugging-adapters#debug-adapters-of-your-own), ouverts par **Déboguer : Modifier les adaptateurs de débogage** |
+| `debug-adapters.json` | Vos propres [adaptateurs de débogage](/docs/debugging-adapters#debug-adapters-of-your-own), ouverts par **Débogage : Modifier les adaptateurs de débogage** |
 | `languages.json`, `grammars/*.json` | Vos propres [langages](/docs/languages#languages-of-your-own) et leurs grammaires TextMate, ouverts par **Langages : Modifier vos langages** |
 | `language-servers.json` | Vos propres [serveurs de langage](/docs/lsp#language-servers-of-your-own), ouverts par **LSP : Modifier les serveurs de langage** |
 | `connections.json` | Les connexions SFTP enregistrées (sans secrets), avec pour chaque hôte s’il peut [exécuter des commandes](/docs/remote) et ses commandes d’outils, et quels conteneurs et distributions WSL peuvent exécuter les outils d’un projet |
@@ -263,7 +263,7 @@ Le `.editora/settings.json` d’un projet ne peut définir que ceci :
 | --- | --- |
 | Style d’indentation (détecter, espaces ou tabulations) et taille de tabulation (1 à 16) | `editor` → `indentStyle`, `tabSize` |
 | Règles, et règles par langage (colonnes 1 à 1000) | `editor` → `rulers`, `languageRulers` |
-| Renvoi des longues lignes dans le code, et en Markdown et en texte brut | `editor` → `wordWrap`, `wordWrapProse` |
+| Retour à la ligne des longues lignes dans le code, et en Markdown et en texte brut | `editor` → `wordWrap`, `wordWrapProse` |
 | Suppression des espaces en fin de ligne à l’enregistrement, et saut de ligne final à l’enregistrement | `editor` → `trimTrailingWhitespace`, `insertFinalNewline` |
 | Langue de l’orthographe (`en_US`, `en_GB`, `es`, `es_MX` ou `fr`) | `editor` → `spellLanguage` |
 | La commande lancée par chaque outil de build (Maven, npm, Cargo, Go, Gradle, sbt, Mill, Scala CLI, Clojure, Leiningen, Babashka) | `buildCommands`, par outil |
@@ -306,7 +306,7 @@ le saut de ligne final n’existent que par projet : pour vous seul, ils sont la
   lignes listées ci-dessus peuvent être modifiées ; chacune affiche la valeur du projet, ou la vôtre
   comme point de départ, et une modification est écrite dans le fichier du projet, en conservant
   le reste. Une ligne que le projet définit indique « Défini pour ce projet » et propose
-  **Utiliser mon réglage**, qui retire la valeur du projet. Tant que le dossier n’est
+  **Utiliser mon paramètre**, qui retire la valeur du projet. Tant que le dossier n’est
   pas approuvé, la barre le dit et propose **Approuver le dossier…**, et les lignes indiquent que la
   valeur n’est pas appliquée tant que le dossier n’est pas approuvé.
 - Un fichier écrit par un Editora plus récent n’est pas modifié depuis Paramètres ; modifiez-le comme un
@@ -372,7 +372,7 @@ propre carte sous **Paramètres → Outils de build**, à côté de npm. Vide (l
 automatique : la version `.nvmrc` ou `.node-version` d’un projet quand nvm l’a,
 sinon `node` dans le PATH.
 
-ESLint et la mise en forme sont les lignes **ESLint et mise en forme** de la carte TypeScript
+ESLint et le formatage sont les lignes **ESLint et formatage** de la carte TypeScript
 sous **Paramètres → LSP**. ESLint, Prettier et Biome ne s’exécutent que dans un dossier
 approuvé :
 
@@ -382,9 +382,9 @@ approuvé :
 | `jsFormatter` | Formateur : `auto` (Automatique), `prettier`, `biome` ou `server` (Serveur TypeScript) | `auto` |
 | `jsOrganizeImportsOnSave` | Organiser les imports à l’enregistrement | `false` |
 | `eslintFixOnSave` | Appliquer les corrections ESLint à l’enregistrement | `false` |
-| `jsFormatOnSave` | Mettre en forme à l’enregistrement | `false` |
+| `jsFormatOnSave` | Formater à l’enregistrement | `false` |
 
-**Automatique** met en forme avec le Prettier ou le Biome du projet quand il en a un,
+**Automatique** formate avec le Prettier ou le Biome du projet quand il en a un,
 sinon avec le serveur TypeScript. Les trois actions à l’enregistrement s’exécutent dans cet ordre
 après un enregistrement que vous faites vous-même, jamais après un enregistrement automatique. Quand elles modifient le
 fichier, il est enregistré de nouveau, et leurs modifications s’annulent en une seule étape. Voir
@@ -398,19 +398,19 @@ et les tests utilisent aussi l’interpréteur :
 
 | Clé | Ligne dans Paramètres | Par défaut |
 | --- | --- | --- |
-| `pythonDebugCommand` | Interpréteur Python (par défaut pour Exécuter, Déboguer et l'intelligence du code) | vide (le premier Python du `PATH`) |
-| `pythonFormatOnSave` | Formater à l'enregistrement (Ruff/Black) | `false` |
+| `pythonDebugCommand` | Interpréteur Python (par défaut pour Exécuter, Déboguer et l’intelligence du code) | vide (le premier Python du `PATH`) |
+| `pythonFormatOnSave` | Formater à l’enregistrement (Ruff/Black) | `false` |
 
 L’interpréteur est la solution de repli : il est utilisé quand un projet n’a pas d’environnement
 virtuel (`.venv` ou `venv`) et qu’aucun n’a été choisi pour lui. Un chemin ou un simple
 nom comme `python3.12` fonctionne ; un simple nom est cherché dans le `PATH`, pour
 Exécuter et Déboguer comme pour Pyright. Le bouton **Choisir…** de la carte lance
-**Python : choisir l'interpréteur** (`python.selectInterpreter`), qui choisit
+**Python : Choisir l’interpréteur** (`python.selectInterpreter`), qui choisit
 l’interpréteur pour le projet de la fenêtre ; ce choix est conservé avec la session du projet,
 pas dans `settings.json`. Voir
 [L’interpréteur Python](/docs/python#the-python-interpreter).
 
-**Formater à l'enregistrement (Ruff/Black)** met en forme un fichier Python avec Ruff ou Black (ceux du
+**Formater à l’enregistrement (Ruff/Black)** formate un fichier Python avec Ruff ou Black (ceux du
 projet d’abord) après un enregistrement que vous faites vous-même, et l’enregistre de nouveau si
 cela l’a modifié. L’enregistrement automatique ne formate pas.
 
@@ -421,21 +421,21 @@ Débogage** :
 
 | Clé | Ligne dans Paramètres | Par défaut |
 | --- | --- | --- |
-| `debugHotCodeReplace` | Appliquer les modifications du code à un programme Java en cours : `auto` (À l'enregistrement), `manual` (Seulement avec Débogage : Appliquer les modifications du code) ou `off` (Jamais) | `auto` |
+| `debugHotCodeReplace` | Appliquer les modifications du code à un programme Java en cours : `auto` (À l’enregistrement), `manual` (Seulement avec Débogage : Appliquer les modifications du code) ou `off` (Jamais) | `auto` |
 | `debugStepFilters` | Entrer ignore les classes du JDK et les méthodes synthétiques | `true` |
 | `debugShowStatics` | Afficher les champs statiques dans Variables | `true` |
 | `debugShowToString` | Afficher les valeurs toString() | `true` |
 | `debugSuspendAllThreads` | Suspendre tous les threads quand l’un s’arrête | `false` |
-| `debugExceptionTypes` | Points d'arrêt d'exception : seulement ces classes (séparées par des virgules) | vide (toutes les exceptions) |
+| `debugExceptionTypes` | Points d’arrêt d’exception : seulement ces classes (séparées par des virgules) | vide (toutes les exceptions) |
 
 **Afficher les valeurs toString()** affiche ce que renvoie le `toString()` de chaque objet,
 ce qui exécute du code de votre programme à chaque arrêt ; désactivé, les objets s’affichent `Type@id`. Le
-réglage prend effet à la prochaine session de débogage. Voir
+paramètre prend effet à la prochaine session de débogage. Voir
 [Inspecter des valeurs](/docs/debugging-values#inspecting-values).
 
 **Suspendre tous les threads quand l’un s’arrête** fait qu’un point d’arrêt, une exception ou un
 pas arrête tous les threads du programme, et que Continuer les reprend tous ; désactivé, seul
-le thread qui l’a atteint s’arrête. Le réglage prend effet à la prochaine session de débogage. Voir
+le thread qui l’a atteint s’arrête. Le paramètre prend effet à la prochaine session de débogage. Voir
 [Les threads d’un programme Java](/docs/java#threads-in-a-java-program).
 
 ### Débogage Python
@@ -488,7 +488,7 @@ Ce sont les lignes sous **Paramètres → Éditeur → Affichage** :
 | `showColumnRuler` | Afficher les règles | `true` |
 | `rulers` | Règles, par exemple `80, 120` (vide pour aucune) | `[80]` |
 | `languageRulers` | Règles par langage, par exemple `java: 100; python: 79, 88` | aucune |
-| `showIndentGuides` | Afficher les guides d'indentation | `true` |
+| `showIndentGuides` | Afficher les guides d’indentation | `true` |
 
 `languageRulers` associe à un langage ses propres colonnes, utilisées à la place de `rulers`
 pour les fichiers de ce langage ; une liste vide signifie que ce langage n’a pas de règles.

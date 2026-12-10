@@ -256,7 +256,7 @@ java -jar target/Editora-*.jar
 Een verse installatie opent op de **Welkomstpagina**. Bovenaan vraagt die **Welke toetsen
 kennen je vingers?**: klik op Emacs, CUA, Sublime Text, VS Code of IntelliJ
 IDEA en elke sneltoets in Editora volgt, of op **Emacs behouden**. De vraag komt één keer;
-met [Kies je sneltoetsschema](#choose-your-keymap) hieronder wijzig je het later. Daaronder
+met [Kies je sneltoetsenschema](#choose-your-keymap) hieronder wijzig je het later. Daaronder
 vraagt **Op nieuwe versies controleren?** of Editora één keer per dag aan GitHub mag vragen of er een
 nieuwere release is (**Dagelijks controleren** of **Niet controleren**); er wordt niets verzonden voordat je
 antwoordt, en **Instellingen → Geavanceerd** wijzigt het later. De knoppen daaronder
@@ -273,31 +273,31 @@ zijn de snelste weg naar binnen:
 Elk hiervan is ook een opdracht in het palet. Open de pagina op elk moment opnieuw
 met **Help → Welkomstpagina** of *Beeld: Welkomstpagina* in het palet.
 
-![Het tabblad Welkom met het Editora-logo, een lijst Starten (Nieuw bestand, Bestand openen, Map als project openen, Git-repository klonen, Opdrachtpalet) met sneltoetsen, en lijsten Recente projecten en Recente bestanden](/screenshots/docs/welcome.png "De Welkomstpagina: open een map of een bestand, en wijzig het sneltoetsschema of thema op dezelfde pagina.")
+![Het tabblad Welkom met het Editora-logo, een lijst Starten (Nieuw bestand, Bestand openen, Map als project openen, Git-repository klonen, Opdrachtpalet) met sneltoetsen, en lijsten Recente projecten en Recente bestanden](/screenshots/docs/welcome.png "De Welkomstpagina: open een map of een bestand, en wijzig het sneltoetsenschema of thema op dezelfde pagina.")
 
-De pagina toont ook het sneltoetsschema en het thema dat in gebruik is; klik op een van beide om het te wijzigen.
-Editora begint met het Emacs-sneltoetsschema, dus sneltoetsen zien eruit als `C-x C-f`
-(Ctrl+X, dan Ctrl+F) en `M-x` (Alt+X). Kies daar desgewenst het sneltoetsschema van VS Code, IntelliJ, Sublime
+De pagina toont ook het sneltoetsenschema en het thema dat in gebruik is; klik op een van beide om het te wijzigen.
+Editora begint met het Emacs-sneltoetsenschema, dus sneltoetsen zien eruit als `C-x C-f`
+(Ctrl+X, dan Ctrl+F) en `M-x` (Alt+X). Kies daar desgewenst het sneltoetsenschema van VS Code, IntelliJ, Sublime
 of CUA, en elke getoonde sneltoets schakelt over op de notatie van je
-platform. Zie [Sneltoetsensets en sneltoetsen](/docs/keymaps).
+platform. Zie [Sneltoetsenschema's en sneltoetsen](/docs/keymaps).
 
 Start je Editora opnieuw terwijl het al draait, dan opent er geen tweede editor: de
 start gaat naar de editor die al draait. En als de editor ooit stopt zonder
 normaal af te sluiten, biedt de volgende start je niet-opgeslagen bewerkingen terug aan; zie
 [herstel na een crash](/docs/undo-history#crash-recovery).
 
-## Kies je sneltoetsschema
+## Kies je sneltoetsenschema
 
-Editora levert vijf sneltoetsschema's: **Emacs** (de standaard), **CUA**, **Sublime Text**,
+Editora levert vijf sneltoetsenschema's: **Emacs** (de standaard), **CUA**, **Sublime Text**,
 **VS Code** en **IntelliJ IDEA**. De Welkomstpagina vraagt bij de eerste start welk
 je wilt. Later wijzigen: open Instellingen (het tandwiel in de werkbalk,
-of "Instellingen" in het palet), ga naar **Sneltoetsen** en kies er een. De wijziging geldt
+of "Instellingen" in het palet), ga naar **Sneltoetsenschema's** en kies er een. De wijziging geldt
 direct, en elke sneltoets die in menu's, tooltips en het palet wordt getoond, volgt mee.
-Zie [Sneltoetsensets en sneltoetsen](/docs/keymaps).
+Zie [Sneltoetsenschema's en sneltoetsen](/docs/keymaps).
 
 ### De toetsnotatie lezen
 
-Deze documentatie schrijft de toetscombinaties van het Emacs-sneltoetsschema op de manier van Emacs:
+Deze documentatie schrijft de toetscombinaties van het Emacs-sneltoetsenschema op de manier van Emacs:
 
 - `C-` is **Ctrl**, `M-` is **Alt** (**Option** op macOS) en `S-` is
   **Shift**. Dus `M-x` is Alt+X en `C-S-f` is Ctrl+Shift+F.
@@ -308,7 +308,7 @@ Deze documentatie schrijft de toetscombinaties van het Emacs-sneltoetsschema op 
 
 Editora is gemaakt voor het toetsenbord. Hiermee kom je op gang:
 
-| Doe dit | Emacs-sneltoetsschema | VS Code-sneltoetsschema |
+| Doe dit | Emacs-sneltoetsenschema | VS Code-sneltoetsenschema |
 | --- | --- | --- |
 | Het opdrachtpalet openen (alles staat hier) | `M-x` | `Ctrl+Shift+P` of `F1` |
 | Een bestand openen (op pad; in VS Code op naam in het project) | `C-x C-f` | `Ctrl+P` |
@@ -317,10 +317,10 @@ Editora is gemaakt voor het toetsenbord. Hiermee kom je op gang:
 | Wisselen tussen geopende bestanden | `C-x b` | (palet) |
 | Zoeken in het huidige bestand | `C-s` | `Ctrl+F` |
 | Overal zoeken | `M-S-x` | `Ctrl+Shift+E` |
-| Een bladwijzer aan- of uitzetten | `C-c m` | (palet) |
+| Een bladwijzer in-/uitschakelen | `C-c m` | (palet) |
 | Instellingen openen | (palet) | `Ctrl+,` |
 
-Op macOS gebruikt het VS Code-sneltoetsschema `Cmd` waar de tabel `Ctrl` toont. De sneltoetsschema's CUA,
+Op macOS gebruikt het VS Code-sneltoetsenschema `Cmd` waar de tabel `Ctrl` toont. De sneltoetsenschema's CUA,
 Sublime Text en IntelliJ IDEA verschillen hier en daar; de pagina
 [Sneltoetsen](/keybindings) heeft voor elk een tabblad.
 
@@ -328,7 +328,7 @@ Leer deze niet uit je hoofd. Open het palet, typ een paar letters van wat je wil
 en voer het uit. Elk item toont zijn toets, zodat je sneltoetsen gaandeweg oppikt. De
 volledige lijst staat op de pagina's [Opdrachten](/commands) en [Sneltoetsen](/keybindings).
 
-![Het opdrachtpalet boven een Java-bestand met fold getypt: Beeld: Samenvouwen, Alles samenvouwen, Samenvouwen aan/uit en Niveau 1 tot en met 5 samenvouwen, elk met zijn toetscombinatie, de beschrijving van de gemarkeerde rij eronder en een hintregel die de toetsen noemt](/screenshots/docs/command-palette.png "Typ een paar letters in het palet en de bijpassende opdrachten verschijnen met hun toetsen.")
+![Het opdrachtpalet boven een Java-bestand met fold getypt: Beeld: Samenvouwen, Alles samenvouwen, Samenvouwen in-/uitschakelen en Niveau 1 tot en met 5 samenvouwen, elk met zijn toetscombinatie, de beschrijving van de gemarkeerde rij eronder en een hintregel die de toetsen noemt](/screenshots/docs/command-palette.png "Typ een paar letters in het palet en de bijpassende opdrachten verschijnen met hun toetsen.")
 
 Weet je nog niet *welke* kiezer de opdracht, het bestand of het symbool bevat dat je
 zoekt, voer dan **Overal zoeken** uit en typ de naam. Zie
@@ -339,7 +339,7 @@ Zoeken / Beeld / Navigeren / Code / Uitvoeren / Git / Tools / Venster / Help), g
 dezelfde opdrachten, waarbij elk item zijn huidige sneltoets toont. Het menu **Help**
 linkt naar de documentatie voor de versie die je gebruikt, en bevat
 **Sneltoetsen** (de toetsen van elke opdracht, doorzoekbaar en aanpasbaar) en
-**Welkomstpagina**. F10 opent de menubalk in de sneltoetsschema's Emacs en IntelliJ IDEA
+**Welkomstpagina**. F10 opent de menubalk in de sneltoetsenschema's Emacs en IntelliJ IDEA
 en Ctrl+Shift+F10 in de andere; zie
 [Menu's en knoppen via het toetsenbord](/docs/keymaps#menus-and-buttons-from-the-keyboard).
 
@@ -357,9 +357,9 @@ die van het systeem, en daar is een rij alleen uitgeschakeld.)
   zijn het standaardpaar. **Systeem** volgt de lichte of donkere instelling
   van je systeem, een High Contrast-paar haalt een contrast van 7:1 of beter, en meer thema's en
   vijf meegeleverde lettertypen staan in de kiezers. Zie [Thema's en lettertypen](/docs/themes-fonts).
-- **Sneltoetsschema**: wissel direct van sneltoetsschema in **Instellingen → Sneltoetsen**, of wijs
-  afzonderlijke opdrachten opnieuw toe. Zie [Sneltoetsensets en sneltoetsen](/docs/keymaps).
-- **Projecten**: standaard aan. *Project: Map openen…* (`C-x C-p` in het Emacs-sneltoetsschema)
+- **Sneltoetsenschema**: wissel direct van sneltoetsenschema in **Instellingen → Sneltoetsenschema's**, of wijs
+  afzonderlijke opdrachten opnieuw toe. Zie [Sneltoetsenschema's en sneltoetsen](/docs/keymaps).
+- **Projecten**: standaard aan. *Project: Map openen…* (`C-x C-p` in het Emacs-sneltoetsenschema)
   opent een map als werkruimte, elk in een eigen venster, en **Nieuw
   project uit sjabloon** zet er een vanaf nul op. Zie
   [Projecten, vensters en bestanden](/docs/workspace).
@@ -373,7 +373,7 @@ netwerk op gaan. Schakel in Instellingen de functies in die je wilt:
 - **[AI-ondersteuning](/docs/ai)** en de **[MCP-server](/docs/mcp)**.
 - **[Instellingensynchronisatie](/docs/settings-sync)**, om fragmenten, afkortingen,
   sjablonen, je woordenlijst en de sneltoetsen die je hebt gewijzigd tussen computers te delen
-  (welk sneltoetsschema je gebruikt, wordt niet gesynchroniseerd).
+  (welk sneltoetsenschema je gebruikt, wordt niet gesynchroniseerd).
 
 **Aan, maar sluimerend totdat hun tool is geïnstalleerd** is de grotere groep:
 **[Git](/docs/git)**, **[GitHub](/docs/github)**,

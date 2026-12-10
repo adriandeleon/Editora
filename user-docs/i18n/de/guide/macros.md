@@ -26,7 +26,7 @@ in der Tastenbelegung Sublime Text ab. **Aufzeichnung starten**, **Aufzeichnung 
 **Letztes abspielen** stehen direkt im Menü **Werkzeuge**; **Aufzeichnung abbrechen**, **Letztes
 N-mal abspielen** und die Befehle für gespeicherte Makros stehen in seinem Untermenü **Makros**. Jeder
 Makrobefehl ist in der Befehlspalette und kann unter
-[Einstellungen → Tastenkürzel](/docs/keymaps) eine Taste erhalten.
+[Einstellungen → Tastenbelegungen](/docs/keymaps) eine Taste erhalten.
 
 Während Sie aufzeichnen, zeigt die Statusleiste **● REC**; klicken Sie darauf, um zu beenden. **Esc** (oder
 `C-g` in der Emacs-Tastenbelegung) bricht die Aufzeichnung ab, wenn der Fokus im Dokument liegt, und
@@ -78,7 +78,7 @@ Puffer übersprungen, und ein Schritt, dessen Befehl nicht existiert, wird über
 Gespeicherte Makros bleiben über Sitzungen hinweg erhalten (in `macros.json` in Ihrem
 [Konfigurationsordner](/docs/configuration)). Jedes gespeicherte Makro wird zu einem eigenen Befehl in der Palette,
 aufgeführt als **Makro: ‹Name›**, sodass Sie es unter
-[Einstellungen → Tastenkürzel](/docs/keymaps) wie jeden anderen Befehl **an ein Tastenkürzel binden** können. Beim Speichern unter einem Namen,
+[Einstellungen → Tastenbelegungen](/docs/keymaps) wie jeden anderen Befehl **an ein Tastenkürzel binden** können. Beim Speichern unter einem Namen,
 der bereits vergeben ist, wird vor dem Ersetzen nachgefragt, und das Löschen eines gespeicherten Makros fragt
 zuerst nach und entfernt sein Tastenkürzel.
 

@@ -234,7 +234,7 @@ Maven 项目；对于其他版本，**Maven: 更新依赖和插件版本…** �
   看到它们，请在你运行的某个配置文件中设置 `management.endpoint.env.show-values=always`，绝不要
   在生产环境中这样做。
 
-应用运行期间，它的 Java 文件会在行后显示**实时注释**，就像代码透镜一样，即使代码透镜已关闭：
+应用运行期间，它的 Java 文件会在行后显示**实时注释**，就像 Code Lens 一样，即使 Code Lens 已关闭：
 
 - 在 Bean 上，显示它连接到什么：`→ OrderController`（此 Bean 被注入到那里）或
   `← OrderService`（那个 Bean 被注入到这里）。点击它可查看运行中应用对它的悬停信息，其中有详细信息。

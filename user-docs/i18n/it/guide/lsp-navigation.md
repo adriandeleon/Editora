@@ -32,9 +32,9 @@ nessuna lo fa). Su macOS queste usano per lo più ⌘ al posto di Ctrl; il
 
 Nelle finestre strumenti Riferimenti e Gerarchia il menu contestuale di una riga (o il
 tasto Menu, Shift+F10) ha Apri e Copia, e il tasto Copia copia la riga selezionata;
-i comandi sono Riferimenti: apri riferimento / copia riga
-(`references.openSelected`, `references.copySelected`) e Gerarchia: apri
-dichiarazione / copia nome (`hierarchy.openSelected`, `hierarchy.copySelected`).
+i comandi sono Riferimenti: Apri riferimento / Copia riga
+(`references.openSelected`, `references.copySelected`) e Gerarchia: Apri
+dichiarazione / Copia nome (`hierarchy.openSelected`, `hierarchy.copySelected`).
 
 I comandi di salto, dei riferimenti e di hover sono anche nel menu contestuale dell'editor
 mentre un server è attivo, sotto un unico sottomenu **LSP**, e puoi fare
@@ -310,7 +310,7 @@ tasto premuto annulla la richiesta in corso. Un suggerimento accettato sostituis
 che il server dice di riscrivere (una `)` chiusa automaticamente, coperta mentre il testo fantasma
 è visibile), si espande come snippet quando lo è, e poi esegue il comando
 successivo del server. In modalità Vim compare solo in modalità inserimento. Disattivalo con
-**Suggerimenti in linea (testo fantasma) dal server di linguaggio** in Impostazioni → Completamento
+**Suggerimenti in linea (testo fantasma) dal language server** in Impostazioni → Completamento
 codice; mentre un server del file li offre, sostituiscono lì il
 [completamento in linea IA](/docs/ai).
 

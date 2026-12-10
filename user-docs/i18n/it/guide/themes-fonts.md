@@ -64,7 +64,7 @@ tema invece di essere valori fissi adatti a un solo sfondo:
 | Pervinca | Una scorciatoia, e solo ed esclusivamente una scorciatoia |
 
 I riquadri dei tasti (nella palette dei comandi, nella Pagina di benvenuto, nei menu e nella pagina
-Scorciatoie e nei campi delle scorciatoie della finestra Impostazioni) prendono i colori dal
+Mappature tasti e nei campi delle scorciatoie della finestra Impostazioni) prendono i colori dal
 tema dell'app, qualunque sia il tema dell'editor, così restano leggibili con ogni tema
 incluso.
 
@@ -110,7 +110,7 @@ Ingrandisci il testo dell'editor indipendentemente dalla dimensione del caratter
 
 I comandi sono **Vista: Ingrandisci testo**, **Vista: Riduci testo** e **Vista:
 Reimposta zoom testo** (`view.textZoomIn`, `view.textZoomOut`, `view.textZoomReset`),
-in **Visualizza → Zoom** nella barra dei menu. Anche Ctrl+rotellina fa lo zoom, e la barra di stato
+in **Vista → Zoom** nella barra dei menu. Anche Ctrl+rotellina fa lo zoom, e la barra di stato
 ha i pulsanti `−` / `+`. Quando il buffer attivo è un'anteprima Markdown, gli stessi
 gesti fanno lo zoom dell'anteprima invece del testo dell'editor, e con un'immagine o un
 PDF nella scheda attiva fanno lo zoom di quello, come i suoi pulsanti `−`, `+` e `1:1`. Il
@@ -131,7 +131,7 @@ mantiene il proprio [zoom del testo](#text-zoom), così i due si possono imposta
 | Riduci | `view.uiZoomOut` (**Vista: Riduci interfaccia**) |
 | Reimposta al 100% | `view.uiZoomReset` (**Vista: Reimposta zoom interfaccia**) |
 
-Si trovano in **Visualizza → Zoom**, accanto ai comandi dello zoom del testo, e non hanno
+Si trovano in **Vista → Zoom**, accanto ai comandi dello zoom del testo, e non hanno
 un tasto predefinito. **Zoom dell'interfaccia** nella pagina Aspetto delle Impostazioni imposta lo
 stesso valore. Una modifica si applica subito a tutte le finestre aperte e viene mantenuta tra
 un avvio e l'altro.

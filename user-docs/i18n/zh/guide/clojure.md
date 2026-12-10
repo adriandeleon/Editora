@@ -6,7 +6,7 @@ source: bbd802d6db58
 
 Clojure 的代码智能来自 `clojure-lsp`；它使用 Clojure CLI、Leiningen 或 Babashka 运行文件，并在 Java 调试器上进行调试。
 
-![编辑器中的 src/shelf/core.clj，ns 形式上有运行标记；“结构”面板列出了 shelf.core 命名空间、items、checkout 和 parse-quantity 及其参数向量](/screenshots/docs/lang-clojure.png "Clojure 命名空间及其在“结构”面板中的大纲。")
+![编辑器中的 src/shelf/core.clj，ns 形式上有运行标记；“结构”工具窗口列出了 shelf.core 命名空间、items、checkout 和 parse-quantity 及其参数向量](/screenshots/docs/lang-clojure.png "Clojure 命名空间及其在“结构”工具窗口中的大纲。")
 
 ## 语言服务器
 

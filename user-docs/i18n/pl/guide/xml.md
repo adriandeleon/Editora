@@ -30,7 +30,7 @@ Pięć z tych rozszerzeń należy także do innych formatów, więc plik `.mod`,
 `.props`, `.targets` lub `.fo` otwiera się jako XML tylko wtedy, gdy jego tekst zaczyna się od
 `<` (po ewentualnych pustych wierszach lub znaczniku kolejności bajtów). Moduł Modula-2 lub
 schemat KiCad otwiera się jako zwykły tekst i nigdy nie trafia do serwera XML. Wpisanie `<`
-na początku takiego pliku znów czyni go XML-em; język wybrany przez Ciebie samodzielnie lub
+na początku takiego pliku znów czyni go XML-em; język wybrany przez ciebie samodzielnie lub
 shebang zostaje zachowany.
 
 Pliki XML projektu dzielą jeden serwer, a każdy plik XML spoza
@@ -162,7 +162,7 @@ zmiana dociera do działającego serwera bez ponownego uruchamiania.
   pliki spoza niego dostają skojarzenia, których schemat jest ścieżką bezwzględną lub
   adresem URL. To samo dotyczy względnej ścieżki katalogu.
 - **Zawijaj długi tekst** zawija tekst i długie znaczniki w kolumnie wypełnienia edytora
-  (kolumnie, w której zawija Wypełnij akapit). Wyłączone: nic nie jest zawijane, ale ciągi
+  (kolumnie, w której zawija Zawiń ponownie akapit). Wyłączone: nic nie jest zawijane, ale ciągi
   spacji i podziały wierszy w tekście elementu nadal są łączone. Wcięcia
   zawsze podążają za wcięciami samego pliku.
 - **Zachowaj tekst bez zmian w** wymienia elementy, których tekstu serwer nigdy nie
@@ -229,10 +229,10 @@ serwer dostaje jedno żądanie, zanim instalacja zostanie zachowana. Ustawienia 
 proponuje **Aktualizuj…**, gdy późniejsza Editora przejdzie na nowszy.
 
 Instalacja zostawia polecenie XML w Ustawieniach puste, a puste polecenie uruchamia
-własną kopię Editory przed czymkolwiek z Twojego `PATH`. **Przywróć domyślną**
+własną kopię Editory przed czymkolwiek z twojego `PATH`. **Przywróć domyślną**
 czy ustawienia zaimportowane z innego komputera zachowują więc połączenie.
 
-Baner nie jest proponowany, gdy serwer XML jest wyłączony. Gdy ustawione przez Ciebie
+Baner nie jest proponowany, gdy serwer XML jest wyłączony. Gdy ustawione przez ciebie
 polecenie XML wskazuje program, którego brakuje, baner otwiera Ustawienia zamiast
 instalować w jego miejsce.
 
@@ -264,7 +264,7 @@ wersja, brakujący moduł) oraz refaktoryzacje takie jak *Extract as new propert
 Każdy inny plik XML zachowuje szybki natywny lemminx, a
 [ustawienia XML](#xml-settings) dotyczą obu.
 
-Działa na **Domyślnym JDK** wybranym w Ustawienia → Narzędzia budowania (w przeciwnym razie na `java` z Twojego `PATH`), zarówno przy Zainstaluj…, jak i
+Działa na **Domyślnym JDK** wybranym w Ustawienia → Narzędzia budowania (w przeciwnym razie na `java` z twojego `PATH`), zarówno przy Zainstaluj…, jak i
 dla samego serwera. Jego korzeniem jest najbardziej zewnętrzny pom ciągłego łańcucha, więc
 wielomodułowy reaktor jest obsługiwany przez jedną JVM: w otwartym projekcie, otwarty bez
 projektu i dla projektu Maven obok otwartego. Pasek stanu podaje
@@ -293,13 +293,13 @@ Gdy serwer Maven nie jest zainstalowany, pom w niezaufanym folderze zamiast tego
 proponuje jego instalację, informując, że działa tylko w folderach, którym ufasz.
 
 **Dołączone schematy POM.** Editora dostarcza schematy Maven POM 4.0.0 i 4.1.0
-i przekazuje obu serwerom XML na tym komputerze katalog dla nich, przed Twoimi
+i przekazuje obu serwerom XML na tym komputerze katalog dla nich, przed twoimi
 własnymi katalogami. Pom wskazujący `maven-4.0.0.xsd` (przez http lub https albo starszy
 `maven-v4_0_0.xsd`) jest więc weryfikowany i uzupełniany przy wyłączonym pobieraniu schematów,
 w niezaufanym folderze lub poza jakimkolwiek projektem. Kopie leżą w `cache/schemas` w
 folderze konfiguracji Editory; **Wyczyść** w Doctor dla pamięci podręcznej schematów XML ich nie usuwa.
 
-**Uzupełnianie** wyświetla artefakty z Twojego repozytorium lokalnego (`~/.m2`). **Przeszukuj
+**Uzupełnianie** wyświetla artefakty z twojego repozytorium lokalnego (`~/.m2`). **Przeszukuj
 Maven Central przy uzupełnianiu współrzędnych pom.xml**, na karcie serwera w
 Ustawienia → LSP i domyślnie wyłączone, pyta też search.maven.org podczas pisania, więc
 to, co wpisujesz, jest tam wysyłane; nic nie jest pobierane z góry. Zmiana
@@ -318,7 +318,7 @@ których jego pakiet nie zawiera (Guava, Commons Lang i jsoup), łącznie około
 repozytorium Eclipse i Maven Central, każdą przypiętą wersją i sumą kontrolną,
 do jednego folderu. Następnie uruchamia serwer i wysyła mu jedno żądanie podpowiedzi, zanim
 zachowa instalację. Serwer, który nie potrafi odpowiedzieć, zostaje odrzucony z podaniem przyczyny,
-a poprzednia instalacja pozostaje na miejscu. Gdy polecenie ustawione przez Ciebie dla
+a poprzednia instalacja pozostaje na miejscu. Gdy polecenie ustawione przez ciebie dla
 serwera wskazuje program, którego brakuje, baner proponuje zamiast tego **Ustawienia…**.
 Instalacja zostawia polecenie w Ustawieniach puste, a puste polecenie
 uruchamia własną kopię Editory, więc **Przywróć domyślną** ją zachowuje.

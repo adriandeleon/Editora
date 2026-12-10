@@ -19,7 +19,7 @@ nicht vertraut haben, sagt das, mit **Ordner vertrauen**.
 
 ## Ausführen
 
-<a id="running-ruby-files"></a>*Datei ausführen* (`file.run`: `C-c r` in der Emacs-Tastaturbelegung, Ctrl+Shift+B (⌘⇧B unter macOS) in VS Code) auf einer Ruby-Datei führt aus, was sie ist, im Ordner des Projekts (dem nächstgelegenen
+<a id="running-ruby-files"></a>*Datei ausführen* (`file.run`: `C-c r` in der Emacs-Tastenbelegung, Ctrl+Shift+B (⌘⇧B unter macOS) in VS Code) auf einer Ruby-Datei führt aus, was sie ist, im Ordner des Projekts (dem nächstgelegenen
 mit einer `Gemfile`) und unter `bundle exec`, sobald das Bundle installiert ist:
 
 - eine **RSpec**-Datei (`…_spec.rb`) führt `rspec` darauf aus;
@@ -57,7 +57,7 @@ Ergebnisse füllen [Testergebnisse](/docs/test-runner).
 
 Ruby wird mit rdbg debuggt, dem Debugger des `debug`-Gems von Ruby, das Ruby 3.1
 und neuer mitliefern. **Debuggen: Starten / Fortsetzen** (`debug.start`: `C-c C-d d` in
-der Emacs-Tastaturbelegung, F5 in den Tastaturbelegungen VS Code, CUA und Sublime Text, Shift+F9 (⌃D unter macOS) in der Tastaturbelegung IntelliJ IDEA) oder **Datei
+der Emacs-Tastenbelegung, F5 in den Tastenbelegungen VS Code, CUA und Sublime Text, Shift+F9 (⌃D unter macOS) in der Tastenbelegung IntelliJ IDEA) oder **Datei
 debuggen** führt die Datei unter rdbg so aus, wie [Datei ausführen](#running) sie ausführt, und hält an
 Ihren Haltepunkten an:
 

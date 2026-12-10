@@ -42,7 +42,7 @@ fichiers sous-jacents changent sur le disque ou après une modification Git comm
 ou un checkout, en conservant la modification sélectionnée, les positions de défilement, le côté
 qui a le focus et le séparateur de la liste des fichiers.
 
-Les réglages de comparaison peuvent ignorer les espaces ou la casse, utiliser l’alignement intelligent des lignes,
+Les paramètres de comparaison peuvent ignorer les espaces ou la casse, utiliser l’alignement intelligent des lignes,
 replier le contexte inchangé, renvoyer les lignes longues à la ligne, changer de disposition, inverser les côtés et
 exporter un patch. Les entrées binaires et très volumineuses se replient sur des métadonnées sûres ou des comparaisons
 de lignes bornées au lieu d’être décodées ou affichées comme du texte ordinaire, et
@@ -50,7 +50,7 @@ ces comparaisons dégradées restent en lecture seule. Dans un bloc de lignes r�
 lignes supprimées sont listées d’abord et leurs remplaçantes ensuite, avec ou
 sans alignement intelligent.
 
-Les réglages sont aussi des commandes, qui agissent sur le diff où se trouve le clavier :
+Les paramètres sont aussi des commandes, qui agissent sur le diff où se trouve le clavier :
 
 | Action | Commande |
 | --- | --- |

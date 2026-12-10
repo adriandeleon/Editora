@@ -80,7 +80,7 @@ source: edbc2620efc9
 
 需要该文件的[语言服务器](/docs/lsp)。
 
-![Main.java 上方的速览窗口，显示 Shelf.java 第 39 行的 checkout 方法，其定义行在周围的行中高亮显示，底部有“Enter 打开 · Esc 关闭”](/screenshots/docs/peek-definition.png "对 checkout 调用执行速览定义：无需离开 Main.java 即可阅读该方法的主体。")
+![Main.java 上方的速览窗口，显示 Shelf.java 第 39 行的 checkout 方法，其定义行在周围的行中高亮显示，底部有“按 Enter 打开 · 按 Esc 关闭”](/screenshots/docs/peek-definition.png "对 checkout 调用执行速览定义：无需离开 Main.java 即可阅读该方法的主体。")
 
 ## 在拆分窗格中转到定义
 

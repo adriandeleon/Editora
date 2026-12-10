@@ -76,7 +76,7 @@ eine helle Seite im GitHub-Stil in einem dunklen Editor lesen können.
 `editor-themes/` (nur Editor) in Ihrem [Konfigurationsverzeichnis](/docs/configuration),
 und es erscheint in der Auswahl unter seinem Dateinamen. Die Zeile **Eigene Designs** auf der
 Seite Erscheinungsbild hat die Links **Designordner öffnen** und **Designs neu laden**;
-*Thema: Benutzerthemen neu laden* (`theme.reloadUserThemes`) lädt ebenso neu, aus
+*Design: Eigene Designs neu laden* (`theme.reloadUserThemes`) lädt ebenso neu, aus
 der Palette und ohne Neustart.
 
 ## Schriften

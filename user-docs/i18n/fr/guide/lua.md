@@ -7,7 +7,7 @@ source: 887508a09ea9
 Lua tire son intelligence du code de **lua-language-server** et son débogage de
 **Local Lua Debugger**, le débogueur de l’extension Local Lua Debugger de VS Code.
 
-![shelf.lua dans l’éditeur et le panneau Structure listant ses fonctions locales item, checkout et parse_quantity, avec la ligne où chacune commence](/screenshots/docs/lang-lua.png "Un script Lua et son plan dans le panneau Structure.")
+![shelf.lua dans l’éditeur et la fenêtre d’outils Structure listant ses fonctions locales item, checkout et parse_quantity, avec la ligne où chacune commence](/screenshots/docs/lang-lua.png "Un script Lua et son plan dans la fenêtre d’outils Structure.")
 
 ## Serveur de langage
 

@@ -134,7 +134,7 @@ Dyskusje w diffie, które już są w merge requeście, są oznaczone przy swoich
 wymieniona jako nieaktualna, z pierwotnym wierszem.
 
 GitLab nie przechowuje dla użytkownika oznaczenia „obejrzane”, które `glab` mógłby odczytać, więc karta przeglądu
-nie ma pól **Obejrzane** ani linku **Zmiany od Twojego ostatniego przeglądu**.
+nie ma pól **Obejrzane** ani linku **Zmiany od twojego ostatniego przeglądu**.
 
 ## Stan potoku na pasku stanu
 

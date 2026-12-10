@@ -14,7 +14,7 @@ Bekijk de [plug-incatalogus](/plugins) voor wat er is, of schrijf je eigen.
 
 ## Installeren
 
-1. Schakel plug-ins in via **Instellingen → Plug-ins** (of **Beeld: Plug-ins omschakelen**,
+1. Schakel plug-ins in via **Instellingen → Plug-ins** (of **Beeld: Plug-ins in-/uitschakelen**,
    `view.togglePlugins`). In de Eenvoudige UI-modus staan plug-ins uit.
 2. **Plug-ins zoeken…** (of de opdracht `plugins.browse`) installeert uit het
    officiële register; **Installeren vanuit bestand…** (`plugins.installFromDisk`)
@@ -190,9 +190,9 @@ Het dialoogvenster somt op:
   die hij laadt;
 - elke **externe opdracht**, met de titel, de exacte argumenten (nooit
   ingekort) en de map waarin ze draait;
-- elke **toetscombinatie** die hij toewijst, in de notatie van je sneltoetsenset, met de opdracht die ze
-  vervangt of de sneltoets die ze verwijdert, ook toetscombinaties voor andere sneltoetsensets en
-  de combinaties die gelden voor elke sneltoetsenset zonder eigen combinaties. Een toetscombinatie die
+- elke **toetscombinatie** die hij toewijst, in de notatie van je sneltoetsenschema, met de opdracht die ze
+  vervangt of de sneltoets die ze verwijdert, ook toetscombinaties voor andere sneltoetsenschema's en
+  de combinaties die gelden voor elk sneltoetsenschema zonder eigen combinaties. Een toetscombinatie die
   een groep sneltoetsen van meerdere toetsen verbergt (zoals `C-c C-h` die `C-c C-h p` verbergt)
   of die nooit kan werken omdat een kortere combinatie eerst wordt uitgevoerd (zoals
   `C-c C-e` als `C-c` Kopiëren is), zegt dat;
@@ -207,7 +207,7 @@ bidirectionele tekens worden getoond, niet uitgevoerd), namen en titels worden
 ingekort als ze lang zijn, de
 lijst scrolt binnen een vak van vaste hoogte, en **Annuleren** is de standaardknop.
 
-![Het dialoogvenster Word Count 1.2.0 inschakelen?: Deze plug-in zal externe opdrachten uitvoeren, met de titel en de exacte argumenten van de opdracht, sneltoetsen opnieuw toewijzen, C-c w aan de opdracht van de plug-in in plaats van Beeld: Verborgen tekens omschakelen, en fragmenten toevoegen; een opmerking dat plug-ins met volledige toegang draaien, en Annuleren, de standaard, en Inschakelen](/screenshots/docs/plugin-consent.png "Het toestemmingsvenster van een plug-in met een opdracht, een toetscombinatie en fragmenten.")
+![Het dialoogvenster Word Count 1.2.0 inschakelen?: Deze plug-in zal externe opdrachten uitvoeren, met de titel en de exacte argumenten van de opdracht, sneltoetsen opnieuw toewijzen, C-c w aan de opdracht van de plug-in in plaats van Beeld: Verborgen tekens in-/uitschakelen, en fragmenten toevoegen; een opmerking dat plug-ins met volledige toegang draaien, en Annuleren, de standaard, en Inschakelen](/screenshots/docs/plugin-consent.png "Het toestemmingsvenster van een plug-in met een opdracht, een toetscombinatie en fragmenten.")
 
 ## Wat een plug-in kan doen
 
@@ -259,9 +259,9 @@ API `com.editora.plugin`.
 De `id` van het manifest moet, als die is opgegeven, de naam van de map zijn: ASCII-letters,
 cijfers, `-`, `_` en `.`, beginnend met een letter of cijfer, niet eindigend op een punt,
 en geen Windows-apparaatnaam zoals `con` of `com1`. Zijn `keymap` wijst
-toetscombinaties toe in elke sneltoetsenset; `keymaps` geeft de combinaties voor één sneltoetsenset
+toetscombinaties toe in elk sneltoetsenschema; `keymaps` geeft de combinaties voor één sneltoetsenschema
 (`emacs`, `cua`, `vscode`, `intellij` of `sublime`), die **in plaats van**
-`keymap` worden gebruikt zolang die sneltoetsenset actief is:
+`keymap` worden gebruikt zolang dat sneltoetsenschema actief is:
 
 ```json
 {
@@ -271,7 +271,7 @@ toetscombinaties toe in elke sneltoetsenset; `keymaps` geeft de combinaties voor
 ```
 
 Een kale opdrachtnaam (`insertStamp`) is de eigen opdracht van de plug-in; een id met punten is
-een ingebouwde. Toetscombinaties betekenen per sneltoetsenset iets anders (`C-c` kopieert in CUA maar
+een ingebouwde. Toetscombinaties betekenen per sneltoetsenschema iets anders (`C-c` kopieert in CUA maar
 begint een prefix in Emacs), dus één platte lijst past zelden bij alle.
 
 ### Talen en taalservers
@@ -340,8 +340,8 @@ gesloten, leest het als leeg en negeert het schrijfacties; vraag opnieuw naar he
 Begin met de **[Example Plugin](https://github.com/adriandeleon/editora-plugins/tree/main/plugins/example)**,
 die elk uitbreidingspunt gebruikt. De kopie in de repository van Editora
 ([`examples/example-plugin`](https://github.com/adriandeleon/Editora/tree/master/examples/example-plugin))
-wijst Ctrl+Alt+Shift+E en Ctrl+Alt+Shift+Y toe, toetscombinaties die in elke
-sneltoetsenset vrij zijn. Lees de volledige handleiding voor auteurs in
+wijst Ctrl+Alt+Shift+E en Ctrl+Alt+Shift+Y toe, toetscombinaties die in elk
+sneltoetsenschema vrij zijn. Lees de volledige handleiding voor auteurs in
 [`docs/plugins.md`](https://github.com/adriandeleon/Editora/blob/master/docs/plugins.md).
 
 ## Publiceren
@@ -377,10 +377,10 @@ genoemd in het Berichtenlog.
 ### De toetscombinatie van een plug-in doet niets
 
 Je eigen sneltoetsen winnen van die van een plug-in, dus een sneltoets van jou op dezelfde
-toetscombinatie overschaduwt hem. Een plug-in kan ook toetscombinaties geven voor één sneltoetsenset (zie
-[Een plug-in schrijven](#writing-a-plugin)), die in een andere sneltoetsenset niets doen.
-Een toetscombinatie van meerdere toetsen waarvan de eerste toets in je sneltoetsenset een opdracht uitvoert, werkt nooit:
-`C-c C-e` doet niets in een sneltoetsenset waar `C-c` Kopiëren is. Het toestemmingsvenster
+toetscombinatie overschaduwt hem. Een plug-in kan ook toetscombinaties geven voor één sneltoetsenschema (zie
+[Een plug-in schrijven](#writing-a-plugin)), die in een ander sneltoetsenschema niets doen.
+Een toetscombinatie van meerdere toetsen waarvan de eerste toets in je sneltoetsenschema een opdracht uitvoert, werkt nooit:
+`C-c C-e` doet niets in een sneltoetsenschema waar `C-c` Kopiëren is. Het toestemmingsvenster
 en de statusbalk zeggen dat wanneer de plug-in hem toewijst. De opdracht staat hoe dan ook nog in
 het palet.
 

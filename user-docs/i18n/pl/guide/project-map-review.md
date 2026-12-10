@@ -23,8 +23,8 @@ wierszem, który jest oznaczony bursztynowym kolorem notatki.
   w karcie notatki.
 - **×** karteczki zdejmuje tę jedną notatkę z karty; pozostaje ona zapisana i wraca,
   gdy karta następnym razem pokaże swoje notatki.
-- Obok karty mieszczą się do dwóch stosów karteczek; reszta zbiera się w jednej karteczce **+K
-  więcej notatek**, która otwiera kartę notatek pliku.
+- Obok karty mieszczą się do dwóch stosów karteczek; reszta zbiera się w jednej karteczce **Więcej
+  notatek: K**, która otwiera kartę notatek pliku.
 - Notatki podążają za zmianami wprowadzonymi w pliku poza Editorą; notatka, której tekstu nie
   można już znaleźć, zostaje oznaczona jako osierocona.
 - Gdy włączone jest **Ukryj wszystkie otwarte notatki osobiste**, przycisk Notatki o tym mówi.

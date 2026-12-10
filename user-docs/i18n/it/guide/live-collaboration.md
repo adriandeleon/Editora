@@ -27,7 +27,7 @@ all'host, o attraverso un host SSH a cui potete accedere tutti, e la connessione
 
 ## Ospitare
 
-Apri il progetto ed esegui **Live Collab: condividi progetto**. Editora inizia
+Apri il progetto ed esegui **Live Collab: Condividi progetto**. Editora inizia
 ad ascoltare e copia un link di invito negli appunti; invialo a un ospite.
 Ogni link vale per una persona, una volta, per dieci minuti: **Copia invito**
 ne crea un altro.
@@ -76,7 +76,7 @@ e salvi personalmente.
 
 ### Tramite un host SSH
 
-Quando i tuoi ospiti non possono raggiungere il tuo computer, esegui **Live Collab: condividi progetto
+Quando i tuoi ospiti non possono raggiungere il tuo computer, esegui **Live Collab: Condividi progetto
 tramite host SSH…** e indica un host SSH a cui tu e loro potete accedere:
 `host`, `user@host:port`, o un `Host` del tuo `~/.ssh/config`. Editora vi accede
 come fa per i [file remoti](/docs/remote) e inoltra una porta su quell'host alla
@@ -91,7 +91,7 @@ la stessa porta, così gli inviti che hai già inviato funzionano ancora.
 
 ## Partecipare
 
-Copia il link di invito, esegui **Live Collab: partecipa**, e controlla il link, il tuo
+Copia il link di invito, esegui **Live Collab: Partecipa**, e controlla il link, il tuo
 nome e la chiave SSH che dimostra chi sei (dal tuo agente SSH o da `~/.ssh`).
 Quando l'host ti fa entrare, la finestra strumenti Live Collab mostra i file del progetto;
 aprili da lì (`Enter`, un doppio clic, o clic destro ▸ Apri).
@@ -125,7 +125,7 @@ un punto nel colore di ogni persona presente.
 ## Agenti IA
 
 Un agente IA che lavora tramite il tuo Editora — Claude Code o un altro client del
-[server MCP di Editora](/docs/mcp), o il pannello Agente IA — partecipa alla
+[server MCP di Editora](/docs/mcp), o la finestra strumenti Agente IA — partecipa alla
 sessione come partecipante a sé. Quando modifica un file condiviso, tutti vedono
 il suo testo tinto nel suo colore, il suo cursore con il suo nome, come
 **Claude Code · Hana**, e una riga per esso nella finestra strumenti Live Collab che
@@ -141,7 +141,7 @@ L'agente di un ospite può modificare solo se l'ospite può modificare, non se g
 Impostazioni → Live Collab:
 
 - **Il tuo nome**: ciò che vedono gli altri. Vuoto usa il tuo nome di autore.
-- **Chiave SSH per unirti**: la chiave che Live Collab: partecipa sceglie per prima.
+- **Chiave SSH per unirti**: la chiave che Live Collab: Partecipa sceglie per prima.
 - **Porta** e **Ascolta su**: dove ascolta la tua sessione quando ospiti (`0`:
   qualsiasi porta libera; vuoto: tutte le interfacce di rete).
 - **Indirizzo negli inviti**: l'indirizzo che gli ospiti usano per raggiungerti, quando non è

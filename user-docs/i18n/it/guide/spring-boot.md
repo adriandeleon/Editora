@@ -20,7 +20,7 @@ per il suo language server, l'esecuzione e il debug (*Debug tramite strumento di
 
 ## Creare un progetto Spring Boot
 
-**File → Nuovo progetto → Nuovo progetto Spring Boot…** (oppure **Spring Boot: nuovo
+**File → Nuovo progetto → Nuovo progetto Spring Boot…** (oppure **Spring Boot: Nuovo
 progetto…** nella palette dei comandi, oppure **Nuovo → Progetto Spring Boot…** su una cartella
 nell'albero del progetto) crea un nuovo progetto con
 [Spring Initializr](https://start.spring.io), il servizio dietro il generatore di
@@ -63,7 +63,7 @@ raggiungerlo e non apre nulla. Per un progetto da un archetipo Maven, usa invece
 
 ### Aggiungere starter a un progetto
 
-**Spring Boot: aggiungi starter…** nella palette dei comandi (oppure **Aggiungi starter…** nella
+**Spring Boot: Aggiungi starter…** nella palette dei comandi (oppure **Aggiungi starter…** nella
 finestra strumenti Spring Boot) aggiunge starter al progetto in cui ti trovi, come
 l'*Edit Starters* di IntelliJ IDEA:
 
@@ -115,7 +115,7 @@ Boot: imposta URL di Initializr…**).
 
 Se la tua azienda gestisce un proprio Spring Initializr, con starter e valori
 predefiniti propri, imposta il suo indirizzo in **Impostazioni → Strumenti di build → Maven → URL
-di Spring Initializr** (oppure esegui **Spring Boot: imposta URL di Initializr…** nella palette
+di Spring Initializr** (oppure esegui **Spring Boot: Imposta URL di Initializr…** nella palette
 dei comandi), per esempio `https://start.example.com`. Il Nuovo progetto Spring Boot
 successivo legge invece quell'Initializr, crea il progetto con esso, e lo indica
 nel modulo e nella barra di stato. Svuota il campo per tornare a
@@ -158,7 +158,7 @@ invece che dal server YAML, come in VS Code.
 Il server è un unico programma Java, di circa 98 MB, scaricato da
 `cdn.spring.io` di Spring e verificato con l'hash che Editora si aspetta. Installalo dal
 banner sul primo file di configurazione Spring Boot che apri, dalla sua scheda in
-Impostazioni → LSP (**Spring Boot**), oppure con **Installa: language server…**.
+Impostazioni → LSP (**Spring Boot**), oppure con **Installa: Language server…**.
 Non ha alcun comando finché non è installato. L'installatore imposta il suo comando a
 `java … -jar` con il jar scaricato. Editora lo esegue con il JDK scelto per
 Maven, Gradle ed Esegui, che deve essere Java 21 o successivo.
@@ -375,7 +375,7 @@ parte.
   imposta una porta. Un `POST`, `PUT` o `PATCH`
   riceve un corpo JSON da compilare, e una variabile di percorso come `{id}` viene lasciata a
   te da sostituire.
-- **Aggiorna** (la freccia della barra degli strumenti), oppure **Spring Boot: aggiorna struttura**
+- **Aggiorna** (la freccia della barra degli strumenti), oppure **Spring Boot: Aggiorna struttura**
   (`springBoot.refresh`), interroga di nuovo il server per la scheda in cui ti trovi. Raramente serve: quando salvi un file Java la
   finestra interroga di nuovo da sé, mantenendo l'albero come l'hai lasciato (ripiegamento,
   selezione, scorrimento) finché non arriva la nuova struttura.
@@ -433,7 +433,7 @@ risposta può richiedere un minuto mentre il server indicizza il progetto.
 ## Convertire tra .properties e YAML
 
 Con un `application.properties` aperto, **Strumenti → Spring Boot → Converti
-.properties in YAML**, oppure **Spring Boot: converti .properties in
+.properties in YAML**, oppure **Spring Boot: Converti .properties in
 YAML** (`springBoot.propertiesToYaml`) lo trasforma in `application.yml`, con le
 stesse impostazioni: il testo del file diventa lo YAML e il file viene rinominato. **Spring
 Boot: converti YAML in .properties** (`springBoot.yamlToProperties`) fa il

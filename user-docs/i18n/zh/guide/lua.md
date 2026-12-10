@@ -7,7 +7,7 @@ source: 887508a09ea9
 Lua 的代码智能来自 **lua-language-server**，调试来自
 **Local Lua Debugger**，即 VS Code 的 Local Lua Debugger 扩展所用的调试器。
 
-![编辑器中的 shelf.lua，结构面板列出其局部函数 item、checkout 和 parse_quantity，以及每个函数开始的行号](/screenshots/docs/lang-lua.png "一个 Lua 脚本及其在结构面板中的大纲。")
+![编辑器中的 shelf.lua，“结构”工具窗口列出其局部函数 item、checkout 和 parse_quantity，以及每个函数开始的行号](/screenshots/docs/lang-lua.png "一个 Lua 脚本及其在“结构”工具窗口中的大纲。")
 
 ## 语言服务器
 

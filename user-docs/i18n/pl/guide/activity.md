@@ -12,7 +12,7 @@ pasku stanu.
 Używaj jej, gdy Editora działa wolno, wentylatory przyspieszają albo serwer języka
 wydaje się zawieszony: pokazuje, czy kosztem jest sama Editora, serwer języka
 ponownie indeksujący projekt, budowanie, program w terminalu czy wtyczka.
-[Doctor](/docs/doctor) odpowiada na inne pytanie — czy Twoje narzędzia są
+[Doctor](/docs/doctor) odpowiada na inne pytanie — czy twoje narzędzia są
 zainstalowane i skonfigurowane.
 
 Karta odświeża się co 2 sekundy, dopóki to na nią patrzysz. Gdy jest zamknięta,

@@ -5,7 +5,7 @@ source: 204f9d1a622f
 ---
 
 Editora 认识 Dart：语法着色、注释、缩进和折叠、
-结构面板和转到符号、代码片段、新建文件模板以及文件
+结构工具窗口和转到符号、代码片段、新建文件模板以及文件
 图标。其余功能来自 Dart SDK，或 Flutter 内附带的 SDK：安装
 其中之一，并把 `dart`（以及用于 Flutter 应用的 `flutter`）放到 `PATH` 中。
 
@@ -41,7 +41,7 @@ Editora 认识 Dart：语法着色、注释、缩进和折叠、
 用**文件: 带参数运行…** 设置的参数会传给程序。Dart 运行
 配置以同样的方式运行和调试。
 
-![编辑器中的 bin/shelf_sample.dart，main 旁边有运行标记，结构面板列出 main，运行面板显示程序的 total 和 restock 行以及 Process finished with exit code 0](/screenshots/docs/lang-dart.png "在 Dart 程序上使用“运行文件”。")
+![编辑器中的 bin/shelf_sample.dart，main 旁边有运行标记，结构工具窗口列出 main，“运行”工具窗口显示程序的 total 和 restock 行以及 Process finished with exit code 0](/screenshots/docs/lang-dart.png "在 Dart 程序上使用“运行文件”。")
 
 ## 测试
 

@@ -63,7 +63,7 @@ i suoi avvisi. Un server che si è bloccato o è stato fermato conserva il suo u
 non termina un altro dello stesso tipo.
 
 Le modifiche esterne ai file vengono inoltrate ai server in esecuzione, così il modello del
-progetto di un server resta aggiornato dopo un `git checkout`, un cambio di branch, una build da riga di comando
+progetto di un server resta aggiornato dopo un `git checkout`, un cambio di ramo, una build da riga di comando
 o una modifica in un editor esterno. In una finestra senza progetto, e per un
 server la cui cartella è fuori dal progetto, Editora sorveglia da sé la cartella del server
 (tranne le cartelle nascoste, `node_modules`, `__pycache__` e gli ambienti virtuali),
@@ -163,7 +163,7 @@ server abilitato in un unico posto.
 
 Un linguaggio per cui Editora non ha un server può averne uno tuo: qualsiasi programma che
 parli il Language Server Protocol su standard input e output. Esegui
-**LSP: Modifica i server di linguaggio** (`lsp.editCustomServers`); apre
+**LSP: Modifica i language server** (`lsp.editCustomServers`); apre
 `language-servers.json` nella [cartella di configurazione](/docs/configuration#config-directory),
 scritto con un esempio commentato la prima volta:
 
@@ -233,7 +233,7 @@ i righelli, i comandi di build e i programmi del debugger; vedi
 Poiché quei comandi sono programmi che girano sulla tua macchina, valgono solo
 in una **cartella attendibile**. In una cartella non attendibile i comandi dei server del progetto
 (e ogni tentativo di riattivare un server che hai disattivato) vengono ignorati finché non
-esegui *Progetto: considera attendibili le impostazioni di questo progetto* (`lsp.trustProjectSettings`).
+esegui *Progetto: Rendi attendibili le impostazioni di questo progetto* (`lsp.trustProjectSettings`).
 
 Impostazioni → LSP mostra i tuoi comandi. Quando il progetto nella finestra
 sostituisce un server, la scheda di quel server lo dice: quale comando esegue il progetto,
@@ -275,7 +275,7 @@ build, quindi il server aspetta invece di avviarsi su una cartella non esaminata
 Un file di uno di questi linguaggi lo dice, con **Rendi attendibile** e **Non
 ora**. Il pulsante rende subito attendibile la cartella; **Cosa consente la fiducia?**
 accanto al messaggio elenca tutto ciò che la fiducia permette di eseguire alla cartella, e lo chiede lì.
-**Area di lavoro: considera attendibile questa cartella** pone la stessa domanda. Fino ad allora la barra
+**Area di lavoro: Rendi attendibile questa cartella** pone la stessa domanda. Fino ad allora la barra
 di stato dice che il server gira senza la build del progetto (solo controlli di sintassi).
 Rendere attendibile la cartella riavvia il server con la build; togliere la fiducia in Impostazioni → Avanzate →
 Cartelle attendibili lo ferma di nuovo. Un file isolato senza una build accanto avvia il suo
@@ -339,7 +339,7 @@ canali:
 Ci sono tre punti di accesso: un pulsante **Installa…** per ogni server in **Impostazioni → LSP**, un
 **banner** nell'editor quando apri un file il cui server manca (disattiva il suggerimento
 con `view.toggleInstallPrompts`; il suo **Non ora** vale per ogni file di
-quel tipo nella finestra), e il selettore **Installa: language server…**
+quel tipo nella finestra), e il selettore **Installa: Language server…**
 (`install.languageServer`). Dopo l'installazione, il server viene rilevato automaticamente
 e si attiva senza riavvio. Editora non installa mai i runtime sottostanti
 (Node, Python, Go, …); se ne manca uno ti dice quale installare prima.
@@ -350,7 +350,7 @@ trovato: indica il programma che Editora ha cercato, e il suo pulsante apre il p
 comando è impostato (la scheda del server in Impostazioni → LSP, o `language-servers.json`
 per uno dei tuoi). **Non ora** funziona come per l'installazione.
 
-**LSP: attiva/disattiva server…** e **LSP: imposta comando del server…** elencano ogni server per
+**LSP: Attiva/disattiva server…** e **LSP: Imposta comando del server…** elencano ogni server per
 nome, i tuoi per ultimi; sceglierne uno dei tuoi apre `language-servers.json`, dove si trovano il suo
 interruttore e il suo comando. Un comando che imposti lì e che non è né nel tuo
 `PATH` né un file eseguibile viene comunque salvato (potrebbe essere pensato per un host
@@ -440,7 +440,7 @@ WSL, e gli altri language server, ricevono comunque un server per finestra.
 
 jdtls mantiene un indice per ogni cartella Java che hai aperto, in
 `jdtls-workspaces` nella tua cartella di configurazione: circa 40 MB ciascuno, e spesso molto di più.
-**LSP: svuota le cache degli indici Java** (`lsp.clearJavaIndexCaches`) elimina ogni
+**LSP: Svuota le cache degli indici Java** (`lsp.clearJavaIndexCaches`) elimina ogni
 indice che nessun server in esecuzione sta usando e riporta lo spazio liberato; quelli
 in uso vengono mantenuti e conteggiati. jdtls ricostruisce l'indice di un progetto la volta successiva in cui il
 progetto viene aperto. Funziona anche con LSP disattivato.
@@ -479,7 +479,7 @@ di un percorso su questa macchina.
   cade, viene usato il `python3` dell'host.
 - Anche **Java** funziona: jdtls gira sull'host con i JDK dell'host e mantiene il suo
   indice in `~/.cache/editora` lì.
-  *LSP: svuota le cache degli indici Java* svuota solo gli indici su questa macchina.
+  *LSP: Svuota le cache degli indici Java* svuota solo gli indici su questa macchina.
 - I file modificati sull'host, per esempio da `git pull` in un terminale, raggiungono il
   server quando la finestra di Editora torna in primo piano, e ogni minuto mentre
   ci resta. Ogni controllo elenca fino a 300 cartelle e 5.000 file, e salta
@@ -500,7 +500,7 @@ impostato in Impostazioni → LSP viene usato lì solo quando è un semplice nom
   dall'altra parte viene fermato e i suoi file si riaprono su quello giusto.
 - **Java**: jdtls gira all'interno con i JDK trovati lì, e mantiene il suo indice in
   `~/.cache/editora` all'interno, quindi viene conservato tra i riavvii di Editora finché
-  dura il container. *LSP: svuota le cache degli indici Java* svuota solo gli indici
+  dura il container. *LSP: Svuota le cache degli indici Java* svuota solo gli indici
   su questa macchina.
 - **Python**: a Pyright all'interno viene comunicato l'ambiente virtuale del progetto con il
   nome che ha all'interno, come su un host remoto.

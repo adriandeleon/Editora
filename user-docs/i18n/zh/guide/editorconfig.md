@@ -4,7 +4,7 @@ description: "Editora 遵循项目的 .editorconfig 来设置缩进、行尾符�
 source: ec6f2e534037
 ---
 
-Editora 会读取项目的 [`.editorconfig`](https://editorconfig.org)，让你的文件遵循项目的约定，而不必逐个文件地调整。它**默认开启**；可以在**设置 → 编辑器 → 缩进**中或用 *视图: 切换 EditorConfig 支持* 来开关它。
+Editora 会读取项目的 [`.editorconfig`](https://editorconfig.org)，让你的文件遵循项目的约定，而不必逐个文件地调整。它**默认开启**；可以在**设置 → 编辑器 → 缩进**中或用 *视图: 切换 EditorConfig 支持* 来开启或关闭它。
 
 ## 解析方式
 

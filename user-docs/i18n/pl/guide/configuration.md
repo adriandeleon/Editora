@@ -41,11 +41,11 @@ w każdym języku.
   przygaszone, gdy jest wyłączony, z notką „Włącz „…”, aby zmienić te
   ustawienia.” Dotyczy to każdej strony. Wyłączony przełącznik jest rysowany
   tak, by był widoczny w każdym motywie, a nieaktywny jest szary.
-- Edytory list (Fragmenty kodu, Szablony, Skróty, Narzędzia zewnętrzne i
+- Edytory list (Fragmenty kodu, Szablony, Skróty tekstowe, Narzędzia zewnętrzne i
   witryny w Zdalne) też zapisują każdą zmianę na bieżąco; tylko Makra mają
   Zapisz i Przywróć. Usunięcie wpisu z listy najpierw pyta (Usunąć „…”?), z
   Anuluj jako przyciskiem domyślnym.
-- Każda lista na stronie (Skróty, Narzędzia zewnętrzne, Makra i ich kroki,
+- Każda lista na stronie (Skróty tekstowe, Narzędzia zewnętrzne, Makra i ich kroki,
   Szablony, Fragmenty kodu, słownik osobisty, Zaufane foldery, listy paska
   narzędzi, witryny w Zdalne, renderery typów i pozostałe) ma menu kontekstowe z
   tym, co jej przyciski robią z wierszem: Edytuj…, Zmień nazwę…, Przesuń w górę i
@@ -318,7 +318,7 @@ a nie dopasowywana.
   projekt** można zmieniać tylko wiersze wymienione powyżej; każdy pokazuje
   wartość projektu albo twoją jako punkt wyjścia, a zmiana jest zapisywana do
   pliku projektu z zachowaniem reszty jego zawartości. Wiersz, który ustawia
-  projekt, mówi „Ustaw dla tego projektu” i ma **Użyj mojego ustawienia**, które
+  projekt, mówi „Ustawione dla tego projektu” i ma **Użyj mojego ustawienia**, które
   usuwa wartość projektu. Dopóki folder nie jest zaufany, pasek to mówi i ma
   **Zaufaj folderowi…**, a wiersze mówią, że wartość nie jest stosowana, dopóki
   folder nie zostanie zaufany.
@@ -393,7 +393,7 @@ folderze:
 | Klucz | Wiersz w Ustawieniach | Domyślnie |
 | --- | --- | --- |
 | `eslintEnabled` | Sprawdzaj za pomocą ESLint | `true` |
-| `jsFormatter` | Formatter: `auto` (Automatycznie), `prettier`, `biome` lub `server` (Serwer TypeScript) | `auto` |
+| `jsFormatter` | Formater: `auto` (Automatycznie), `prettier`, `biome` lub `server` (Serwer TypeScript) | `auto` |
 | `jsOrganizeImportsOnSave` | Porządkuj importy przy zapisie | `false` |
 | `eslintFixOnSave` | Stosuj poprawki ESLint przy zapisie | `false` |
 | `jsFormatOnSave` | Formatuj przy zapisie | `false` |

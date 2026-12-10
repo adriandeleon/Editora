@@ -14,7 +14,7 @@ installeert hem voor je; zie [taalservers](/docs/lsp#servers-are-auto-detected-n
 
 ## Uitvoeren
 
-**Bestand uitvoeren** (`file.run`: `C-c r` in de Emacs-sneltoetsenset, Ctrl+Shift+B (⌘⇧B op macOS) in VS Code) op een C- of C++-bestand met
+**Bestand uitvoeren** (`file.run`: `C-c r` in het Emacs-sneltoetsenschema, Ctrl+Shift+B (⌘⇧B op macOS) in VS Code) op een C- of C++-bestand met
 een `main` bouwt het programma zoals [Bestand debuggen](#debugging) het bouwt (CMake, Make,
 of het bestand alleen), met dezelfde vertrouwensvraag, en voert het dan uit in het venster **Uitvoeren**
 met de argumenten die zijn ingesteld met **Bestand: Uitvoeren met argumenten…**
@@ -57,8 +57,8 @@ CTest wordt niet uitgevoerd: het testprogramma draait rechtstreeks.
 
 C en C++ worden gedebugd met dezelfde [CodeLLDB](/docs/rust#debugging) als Rust, of
 met GDB als je daarvoor kiest. **Debuggen: Starten / Hervatten** (`debug.start`:
-`C-c C-d d` in de Emacs-sneltoetsenset, F5 in de sneltoetsensets van VS Code, CUA en Sublime Text,
-Shift+F9 (⌃D op macOS) in de sneltoetsenset van IntelliJ IDEA) of **Bestand debuggen** in het rechtermuisknopmenu van de editor bouwt het programma
+`C-c C-d d` in het Emacs-sneltoetsenschema, F5 in de sneltoetsenschema's van VS Code, CUA en Sublime Text,
+Shift+F9 (⌃D op macOS) in het sneltoetsenschema van IntelliJ IDEA) of **Bestand debuggen** in het rechtermuisknopmenu van de editor bouwt het programma
 eerst, in de Debug-console, nadat Editora de bewerkte C- en C++-bestanden van het project
 heeft opgeslagen:
 

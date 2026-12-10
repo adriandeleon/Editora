@@ -14,7 +14,7 @@ ihn für Sie; siehe [Sprachserver](/docs/lsp#servers-are-auto-detected-never-bun
 
 ## Ausführen
 
-<a id="running-php-files"></a>*Datei ausführen* (`file.run`: `C-c r` in der Emacs-Tastaturbelegung, Ctrl+Shift+B (⌘⇧B unter macOS) in VS Code) führt eine PHP-Datei als das aus,
+<a id="running-php-files"></a>*Datei ausführen* (`file.run`: `C-c r` in der Emacs-Tastenbelegung, Ctrl+Shift+B (⌘⇧B unter macOS) in VS Code) führt eine PHP-Datei als das aus,
 was sie ist:
 
 - ein **Skript** läuft als `php file` in seinem Ordner;
@@ -45,8 +45,8 @@ oder `@test` markiert ist. An anderer Stelle in der Datei laufen alle ihre Tests
 
 PHP wird mit [Xdebug](https://xdebug.org) debuggt, über PHP Debug
 (vscode-php-debug), den Adapter, den VS Code verwendet. **Debuggen: Starten / Fortsetzen**
-(`debug.start`: `C-c C-d d` in der Emacs-Tastaturbelegung, F5 in den Tastaturbelegungen VS Code, CUA und
-Sublime Text, Shift+F9 (⌃D unter macOS) in der Tastaturbelegung IntelliJ IDEA) oder **Datei debuggen** führt die Datei so aus, wie [Datei ausführen](#running)
+(`debug.start`: `C-c C-d d` in der Emacs-Tastenbelegung, F5 in den Tastenbelegungen VS Code, CUA und
+Sublime Text, Shift+F9 (⌃D unter macOS) in der Tastenbelegung IntelliJ IDEA) oder **Datei debuggen** führt die Datei so aus, wie [Datei ausführen](#running)
 sie ausführt, mit für diesen Lauf eingeschaltetem Xdebug, und hält an Ihren Haltepunkten:
 
 - ein **Skript** läuft mit den Argumenten, die **Datei: Mit Argumenten ausführen…** festgelegt hat;

@@ -465,7 +465,7 @@ quand la compilation a trouvé des erreurs. Avec **Fichiers ouverts**
 sélectionné, les problèmes ne viennent que
 des fichiers que vous avez ouverts, donc une erreur de compilation dans un
 fichier auquel vous n’avez pas touché n’est
-pas listée. Fichiers ouverts est le réglage par défaut, donc la fenêtre n’en
+pas listée. Fichiers ouverts est le paramètre par défaut, donc la fenêtre n’en
 liste davantage que si vous le demandez.
 Avec **Projet entier** sélectionné, enregistrer un fichier Java lance une
 compilation

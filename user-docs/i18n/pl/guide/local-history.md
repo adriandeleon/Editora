@@ -160,4 +160,4 @@ usunięciem nie liczą się też do limitu rewizji na plik i, razem z najnowszą
 pliku, przetrwają limit wieku: są przechowywane sześć razy dłużej (co
 najmniej 180 dni). Obniżenie limitu najpierw pyta, gdy usunęłoby istniejącą
 historię, podając, ile migawek z ilu plików zniknie. Historia lokalna jest domyślnie włączona,
-tylko lokalna i wyłączona w trybie uproszczonego interfejsu.
+tylko lokalna i wyłączona w trybie prostego interfejsu.

@@ -26,7 +26,7 @@ Java krijgt code-intelligentie van Eclipse JDT LS (`jdtls`), voert een compact b
   versie ze heeft, zegt Doctor welk pakket ze toevoegt, op basis van de JDK waarmee de build
   compileert (de `<release>` van de compiler-plug-in, een parent-pom, een Gradle-toolchain
   of versiecatalogus). De
-  standaard-JDK voor je projecten, waarop ook Gradle draait, is Instellingen → Build-tools
+  standaard-JDK voor je projecten, waarop ook Gradle draait, is Instellingen → Buildtools
   → Standaard-JDK, anders de JDK van de `java` op je `PATH`, anders
   `JAVA_HOME`, anders de nieuwste geïnstalleerde JDK. Het is de JDK waarop een Java-bestand zonder
   buildtool draait, dus jdtls bouwt een los bestand of een gewone map voor de
@@ -49,7 +49,7 @@ Java krijgt code-intelligentie van Eclipse JDT LS (`jdtls`), voert een compact b
   hierboven). Zodra een bibliotheek haar bronnen heeft, tonen alle open tabbladen ervan ze
   meteen. Om de bronnen van elke dependency vooraf op te halen, zet je Instellingen → LSP →
   **Bibliotheekbronnen downloaden wanneer een Java-project wordt geïmporteerd** aan (standaard uit;
-  alleen Maven), of voer je **Beeld: Bibliotheekbronnen downloaden bij import in- of uitschakelen** uit
+  alleen Maven), of voer je **Beeld: Bibliotheekbronnen downloaden bij import in-/uitschakelen** uit
   (`view.toggleJavaDownloadSources`). Het geldt bij de volgende import; **LSP: Java-werkruimte opschonen
   en opnieuw starten** past het nu toe. De eerste keer dat een Maven-project importeert
   terwijl het uit staat, biedt een Java-bestand ervan het één keer aan (aanvulling toont `arg0` voor de
@@ -161,7 +161,7 @@ wordt gevraagd welke imports de geplakte tekst nodig heeft; ze worden voor je to
 voor namen die de geplakte tekst gebruikt. Alleen de
 taalserver kan dit, omdat het de typeresolver nodig heeft. Een antwoord dat
 een race met je typen verloor, wordt weggegooid in plaats van toegepast op tekst waarvoor het niet
-berekend is. In de Emacs-sneltoetsenset krijgen een yank (`C-y`) en elke `M-y` de imports
+berekend is. In het Emacs-sneltoetsenschema krijgen een yank (`C-y`) en elke `M-y` de imports
 die hun tekst nodig heeft, elk item van de kill ring met het bestand waaruit het werd geknipt, en `M-y`
 blijft werken nadat die imports zijn toegevoegd.
 
@@ -216,7 +216,7 @@ organiseren en Opmaken.
 
 ## Uitvoeren
 
-**Bestand uitvoeren** (`file.run`: `C-c r` in de Emacs-sneltoetsenset, Ctrl+Shift+B (⌘⇧B op macOS) in VS Code) voert een compact bronbestand
+**Bestand uitvoeren** (`file.run`: `C-c r` in het Emacs-sneltoetsenschema, Ctrl+Shift+B (⌘⇧B op macOS) in VS Code) voert een compact bronbestand
 uit, een programma uit één bestand (`java File.java`) of een `java --source`-shebangscript.
 In een Maven- of Gradle-project krijgt elke `main` een ▶ in de marge en
 draait die met het classpath van het project. Een JavaFX-applicatie draait ook: haar JavaFX-jars
@@ -277,7 +277,7 @@ de fouten als links naar hun regels (met paden relatief aan het project), geeft 
 statusbalk hun aantal, en toont het venster Debuggen "Niet gestart: de
 build is mislukt". Als het project niet kon worden geïmporteerd, zegt de console dat
 in plaats daarvan; als de fouten een Java-versie noemen, kies dan een andere standaard-JDK in
-**Instellingen → Build-tools**. Als de build niet kan draaien, start het programma toch,
+**Instellingen → Buildtools**. Als de build niet kan draaien, start het programma toch,
 en waarschuwt de console je als een classbestand ontbreekt of ouder is dan de
 bron ervan.
 
@@ -422,7 +422,7 @@ werd vervangen:
   een herstart, en de console zegt dat;
 - voor een bestand zonder Maven of Gradle draait het programma een oudere Java dan die waarvoor de
   code is gebouwd ("het programma draait op Java N, maar de code is gebouwd voor
-  Java M"): kies de JDK van het programma als standaard-JDK in **Instellingen → Build-tools**,
+  Java M"): kies de JDK van het programma als standaard-JDK in **Instellingen → Buildtools**,
   of herstart de sessie;
 - de Java-taalserver kon het project niet bouwen;
 - de sessie draait klassen die met `javac` zijn gecompileerd, omdat de Java-taalserver

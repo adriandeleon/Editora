@@ -10,10 +10,10 @@ Clojure dostaje analizę kodu od `clojure-lsp`, uruchamia pliki przez Clojure CL
 
 ## Serwer języka
 
-Serwerem Clojure jest clojure-lsp. Editora używa `clojure-lsp` z Twojego `PATH`
+Serwerem Clojure jest clojure-lsp. Editora używa `clojure-lsp` z twojego `PATH`
 albo instaluje własną kopię z karty serwera w Ustawienia → LSP, z banera w
 pliku Clojure lub poleceniem **Instalacja: Serwer języka…**. Instalowana jest
-natywna wersja dla Twojej platformy (Linux i macOS na x64 i arm64, Windows na
+natywna wersja dla twojej platformy (Linux i macOS na x64 i arm64, Windows na
 x64), przypięta do jednego wydania i sprawdzana względem jej sumy SHA-256.
 
 Obsługuje pliki `.clj`, `.cljs`, `.cljc` i `.edn`, oferując diagnostykę clj-kondo,
@@ -58,7 +58,7 @@ Uruchomienie w folderze projektu wczytuje własny plik projektu, który może
 uruchamiać własny kod: Leiningen wykonuje `project.clj` i jego wtyczki, alias
 `deps.edn`
 może dodać opcje JVM, takie jak `-javaagent`, a Babashka odczytuje `bb.edn`.
-Dlatego Uruchom i Debuguj na pliku takiego projektu najpierw proszą Cię o
+Dlatego Uruchom i Debuguj na pliku takiego projektu najpierw proszą cię o
 [zaufanie folderowi](/docs/trusted-folders), tak jak
 [okno zadań](/docs/build-tools#clojure) narzędzia; odmowa niczego nie
 uruchamia, a Uruchom ponownie pyta znowu, jeśli w międzyczasie cofnąłeś
@@ -70,14 +70,14 @@ wyjątku do pliku tymczasowego i wypisuje tylko podsumowanie; Uruchom ustawia
 `clojure.main.report=stderr`, więc cały raport trafia do konsoli Uruchamianie, a
 jego ramki są linkami.
 
-Editora szuka `clojure`, `lein` i `bb` w Twoim `PATH`. Gdy brakuje tego, którego
+Editora szuka `clojure`, `lein` i `bb` w twoim `PATH`. Gdy brakuje tego, którego
 potrzebuje plik, Uruchom informuje o tym, zamiast cokolwiek uruchamiać. W
 Windows Clojure CLI najlepiej używać w WSL; zobacz
 [Uruchamianie w kontenerze lub WSL](/docs/run-debug#running-in-a-container-or-wsl).
 
 Polecenie `clojure` z pakietu `clojure` w Debianie i Ubuntu (oraz w Fedorze)
 nie jest Clojure CLI: uruchamia tylko `clojure.main`, bez `-M`,
-bez bibliotek z `deps.edn` i bez aliasów. Gdy to ono jest poleceniem `clojure` w Twoim
+bez bibliotek z `deps.edn` i bez aliasów. Gdy to ono jest poleceniem `clojure` w twoim
 `PATH`, Uruchom i Debuguj uruchamiają plik na `java` z plikiem jar Clojure z tego pakietu
 i `clojure.main` (`java -cp <jar>:src clojure.main -m my-app.core`),
 a pasek stanu o tym informuje. Projekt `deps.edn` z listą bibliotek nie może
@@ -106,7 +106,7 @@ konfiguracji uruchomienia skryptu Clojure używa pliku, argumentów, folderu,
 - **Punkty przerwania** działają w funkcjach przestrzeni nazw i w formach
   najwyższego poziomu skryptu. Clojure kompiluje `src/my_app/core.clj` do klas, które podają
   `core.clj` jako swoje źródło, i po tym punkt przerwania je znajduje.
-- **Praca krokowa** przechodzi od wiersza do wiersza Twojego kodu i przeskakuje
+- **Praca krokowa** przechodzi od wiersza do wiersza twojego kodu i przeskakuje
   środowisko uruchomieniowe Clojure oraz `clojure.core`.
 - **Ramki** mają nazwy takie, jakie Clojure nadaje funkcji, na przykład
   `my-app.core/greet` (a nie nazwę klasy `my_app.core$greet`).
@@ -115,7 +115,7 @@ konfiguracji uruchomienia skryptu Clojure używa pliku, argumentów, folderu,
   zmienną lokalną można odczytać także po jej ostatnim użyciu. Wartość jest
   wyświetlana jako jej klasa, na przykład `PersistentVector`; rozwiń ją, aby
   zobaczyć jej pola. Aby ją wyświetlić, nic w programie nie jest wywoływane.
-- **Wyjątki**: wyjątek, który opuszcza Twój kod nieprzechwycony, zatrzymuje
+- **Wyjątki**: wyjątek, który opuszcza twój kod nieprzechwycony, zatrzymuje
   program tam, gdzie został zgłoszony; domyślnie włączone, tak jak w Groovy.
 
 Skryptów Babashka nie da się debugować: `bb` to program natywny, bez maszyny
@@ -123,7 +123,7 @@ JVM, do której debuger mógłby się dołączyć. Debugowanie informuje o tym i
 niczego nie uruchamia; uruchom skrypt albo debuguj ten sam kod przez Clojure
 CLI.
 
-Debuger widzi klasy, do których skompilowano Twoje pliki w chwili, gdy program
+Debuger widzi klasy, do których skompilowano twoje pliki w chwili, gdy program
 je wczytał. Funkcja przedefiniowana z REPL jest kompilowana ponownie do nowej
 klasy, więc punkt przerwania ustawiony przed przedefiniowaniem w niej się nie
 zatrzymuje, a kod obliczony w REPL nie ma pliku, w którym mógłby się zatrzymać.

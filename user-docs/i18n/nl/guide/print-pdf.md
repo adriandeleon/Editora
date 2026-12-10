@@ -14,7 +14,7 @@ editor ook gebruikt.
 
 ## Opdrachten
 
-| Actie | Opdracht | Emacs-toets | Andere sneltoetsensets |
+| Actie | Opdracht | Emacs-toets | Andere sneltoetsenschema's |
 | --- | --- | --- | --- |
 | De tekst van het huidige bestand afdrukken | `editor.print` | (palet) | CUA: Ctrl+P |
 | De tekst van het huidige bestand exporteren naar PDF | `editor.exportPdf` | (palet) | — |
@@ -25,10 +25,10 @@ editor ook gebruikt.
 | Een lopende PDF-export annuleren | `file.cancelPdfExport` | (palet) | — |
 | Het laatst geëxporteerde bestand openen | `file.openLastExport` | (palet) | — |
 
-De kolom **Emacs-toets** is de standaardsneltoetsenset van Emacs; **Andere sneltoetsensets** geeft
-de toetscombinaties die de sneltoetsensets van CUA, Sublime Text, VS Code en IntelliJ IDEA koppelen (— waar
+De kolom **Emacs-toets** is het standaardsneltoetsenschema van Emacs; **Andere sneltoetsenschema's** geeft
+de toetscombinaties die de sneltoetsenschema's van CUA, Sublime Text, VS Code en IntelliJ IDEA koppelen (— waar
 geen enkele dat doet). Op macOS gebruiken die meestal ⌘ voor Ctrl; het
-[sneltoetsenoverzicht](/keybindings) toont elke sneltoetsenset.
+[sneltoetsenoverzicht](/keybindings) toont elk sneltoetsenschema.
 
 **Afdrukken…** voor het huidige bestand staat in het menu **Bestand**, en
 **Exporteren naar PDF…** onder **Bestand ▸ Exporteren**, bij de exportformaten

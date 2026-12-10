@@ -22,7 +22,7 @@ opent **Code-intelligentie voor shellscripts inschakelen?** met **Inschakelen** 
 
 Opstartbestanden van zsh (`.zshrc`, `.zshenv`, `.zprofile`, `.zlogin`, `.zlogout`)
 worden niet op de Bash-server geopend. ShellCheck heeft geen zsh-modus en zou
-fouten melden in geldige zsh, dus deze bestanden krijgen kleuring en invouwen maar geen
+fouten melden in geldige zsh, dus deze bestanden krijgen kleuring en vouwen maar geen
 taalserver. Een zsh-script (een `.zsh`-bestand, een zsh-shebang of een regel
 `# shellcheck shell=zsh`) blijft op de server voor aanvulling, hover en
 symbolen, maar niets lint het: de fout "only supports sh/bash" van ShellCheck wordt
@@ -228,8 +228,8 @@ script van een andere shell, zoals zsh of fish, kan dat niet; gebruik
 
 Een Bash-script wordt gedebugd met bashdb, via Bash Debug (vscode-bash-debug),
 de adapter van de Bash Debug-extensie van VS Code. **Debuggen: Starten / Hervatten**
-(`debug.start`: `C-c C-d d` in de Emacs-sneltoetsenset, F5 in de sneltoetsensets van VS Code, CUA en
-Sublime Text, Shift+F9 (⌃D op macOS) in de sneltoetsenset van IntelliJ IDEA) of **Bestand debuggen** voert het script uit onder de bashdb die
+(`debug.start`: `C-c C-d d` in het Emacs-sneltoetsenschema, F5 in de sneltoetsenschema's van VS Code, CUA en
+Sublime Text, Shift+F9 (⌃D op macOS) in het sneltoetsenschema van IntelliJ IDEA) of **Bestand debuggen** voert het script uit onder de bashdb die
 Bash Debug meelevert, in de map van het script, met de argumenten die zijn ingesteld met **Bestand: Uitvoeren
 met argumenten…**, en draait tot je eerste breakpoint. Stap over, Stap in en
 Stap uit gaan regel voor regel, en de uitvoer van het script komt in de Debug-console.

@@ -219,7 +219,7 @@ wenn die Datei bereits existiert:
   [Lokalen Verlauf](/docs/local-history) fest (*Vor HTTP-Antwort*), und es lässt die Datei in Ruhe, wenn die Datei
   im Editor mit ungespeicherten Änderungen geöffnet ist.
 
-Der Tab **Hinweise** der Antwort berichtet, was mit jedem Ziel geschehen ist: welche Dateien
+Der Tab **Notizen** der Antwort berichtet, was mit jedem Ziel geschehen ist: welche Dateien
 geschrieben oder ersetzt wurden und welche nicht und warum.
 
 ## Von der Kommandozeile

@@ -20,7 +20,7 @@ e si ferma lì, a meno che un breakpoint lungo il percorso non lo fermi prima.
 breakpoint o logpoint lungo il percorso lo ferma, in nessun file. I breakpoint sulle eccezioni
 fermano comunque il programma. I breakpoint tornano attivi alla sosta successiva, ovunque
 sia: la riga del cursore, un'eccezione o Pausa. I suoi tasti sono `C-c C-d S-u` nella
-mappa dei tasti Emacs e Ctrl+Alt+F9 (⌥⌘F9 su macOS) nella mappa dei tasti IntelliJ IDEA;
+mappatura dei tasti Emacs e Ctrl+Alt+F9 (⌥⌘F9 su macOS) nella mappatura dei tasti IntelliJ IDEA;
 è anche in **Esegui ▸ Passo passo** e, mentre il programma è in pausa, nel
 menu contestuale dell'editor.
 
@@ -167,7 +167,7 @@ può essere una sottoclasse del tipo della variabile, nel tuo codice o in quello
 offerto dove il language server del file sa trovare un tipo per nome.
 
 Ognuna di queste voci è anche un comando che agisce sulla riga selezionata, quindi le si può
-assegnare un tasto in Impostazioni → Scorciatoie: **Debug: Copia il valore selezionato**
+assegnare un tasto in Impostazioni → Mappature tasti: **Debug: Copia il valore selezionato**
 (`debug.copySelectedValue`), **Debug: Copia il nome selezionato**
 (`debug.copySelectedName`), **Debug: Copia la variabile selezionata come espressione**
 (`debug.copySelectedExpression`), **Debug: Aggiungi la selezione alle espressioni di controllo…**
@@ -268,7 +268,7 @@ seguirla a ogni sosta (`debug.watchEvaluated`). **Debug: Vai al campo di valutaz
 
 #### La finestra Valuta
 
-**Debug: valuta espressione** (`debug.evaluate`: Alt+F8 nella mappa dei tasti IntelliJ IDEA,
+**Debug: Valuta espressione** (`debug.evaluate`: Alt+F8 nella mappatura dei tasti IntelliJ IDEA,
 `C-c C-d x` in Emacs, e nel menu contestuale dell'editor mentre il
 programma è in pausa) apre una finestra **Valuta**. Si apre con la selezione,
 o l'espressione al cursore, pronta da valutare o da sovrascrivere. La finestra
@@ -294,7 +294,7 @@ Per digitare invece nel campo di valutazione in Variabili, usa
 Il campo di valutazione e il campo della finestra Valuta sono piccoli editor di codice:
 
 - Sono **evidenziati** nel linguaggio in cui il programma è fermo.
-- Accettano i tasti di movimento e di modifica della tua **mappa dei tasti**. Nella mappa dei tasti Emacs
+- Accettano i tasti di movimento e di modifica della tua **mappatura dei tasti**. Nella mappatura dei tasti Emacs
   sono `C-a` e `C-e`, `M-f` e `M-b`, `C-d`, `C-k`, `M-d`, `M-DEL`,
   `C-w`, `M-w` e `C-y`, e `C-/` per annullare.
 - Il **completamento** elenca ciò che il debugger sa completare: premi Ctrl+Space, o
@@ -358,7 +358,7 @@ in Variabili. Aggiungine una con **Aggiungi alle espressioni di controllo** nel 
 pulsante accanto al [campo di valutazione](#the-evaluate-field-in-variables), la
 finestra Valuta, il menu contestuale dell'editor in pausa (**Debug: Aggiungi
 l'espressione al cursore alle espressioni di controllo…**, `debug.addWatchAtCaret`), o
-*Debug: aggiungi espressione di controllo* (`C-c C-d w`). Delete, o **Debug: Rimuovi l'espressione di controllo selezionata**
+*Debug: Aggiungi espressione di controllo* (`C-c C-d w`). Delete, o **Debug: Rimuovi l'espressione di controllo selezionata**
 (`debug.removeSelectedWatch`), rimuove l'espressione di controllo selezionata, e
 [Annulla l'ultima rimozione](/docs/undo-history#undo-last-removal) la rimette al suo posto, in pausa
 o no. **Modifica controllo…** (`debug.editSelectedWatch`) ne cambia l'espressione.
@@ -437,7 +437,7 @@ gli altri suoi figli, come i campi di un elenco Java, vengono omessi.
 
 ### Valori esadecimali
 
-**Debug: mostra i numeri in esadecimale** (`debug.toggleHex`), anche in
+**Debug: Mostra i numeri in esadecimale** (`debug.toggleHex`), anche in
 **Esegui ▸ Debugger** e come voce di spunta nel menu contestuale dell'albero Variabili,
 mostra
 i valori interi in esadecimale in Variabili, nelle espressioni di controllo, nel popup al passaggio del mouse e nei valori

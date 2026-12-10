@@ -231,7 +231,7 @@ Babashka (`.bb`) e il project.clj di Leiningen.
   letterali di carattere (`\(`) ed espressioni regolari (`#"…"`) vengono saltate.
 - Digitare `'` o un backtick inserisce solo quel carattere: sono il
   quote di Clojure, non delimitatori di stringa.
-- Il pannello Struttura elenca il namespace e le forme di primo livello `def`, `defn`,
+- La finestra strumenti Struttura elenca il namespace e le forme di primo livello `def`, `defn`,
   `defmacro`, `defmulti`, `deftest`, `defprotocol` e `defrecord`, con il
   vettore dei parametri di una funzione accanto al suo nome.
 
@@ -395,7 +395,7 @@ popup. Nel popup, **Up** / **Down** e `C-n` / `C-p` spostano la selezione, e
 Il popup del codice è in stile IntelliJ: icone per tipo (classe, metodo, parola chiave,
 snippet e così via), i caratteri corrispondenti evidenziati, gli elementi deprecati
 barrati, e un **popup di documentazione** accanto all'elenco. Il popup della documentazione compare
-automaticamente e si attiva o disattiva con `C-q` (*Modifica: attiva/disattiva documentazione completamento*).
+automaticamente e si attiva o disattiva con `C-q` (*Modifica: Attiva/disattiva documentazione completamento*).
 Si allarga per contenere una firma lunga, e si restringe accanto all'elenco dove lo schermo
 è stretto.
 

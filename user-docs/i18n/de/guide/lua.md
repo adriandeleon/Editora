@@ -26,8 +26,8 @@ Eine Lua-Datei hat kein ▶ und kein Datei ausführen. Führen Sie ein Skript un
 
 ## Debuggen
 
-**Debuggen: Starten / Fortsetzen** (`debug.start`: `C-c C-d d` in der Emacs-Tastaturbelegung,
-F5 in den Tastaturbelegungen VS Code, CUA und Sublime Text, Shift+F9 (⌃D unter macOS) in der Tastaturbelegung IntelliJ IDEA) auf einem `.lua`-Skript
+**Debuggen: Starten / Fortsetzen** (`debug.start`: `C-c C-d d` in der Emacs-Tastenbelegung,
+F5 in den Tastenbelegungen VS Code, CUA und Sublime Text, Shift+F9 (⌃D unter macOS) in der Tastenbelegung IntelliJ IDEA) auf einem `.lua`-Skript
 debuggt es, in seinem Ordner, mit den Argumenten, die mit **Datei: Mit Argumenten ausführen…** gesetzt wurden:
 
 - **Haltepunkte**, mit Bedingungen.

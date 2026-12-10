@@ -110,7 +110,7 @@ ma l'ultima schermata è sempre completa, e la console segnala che parte dell'ou
 è stata saltata. Quando la console raggiunge il suo limite di dimensione, scarta l'output
 più vecchio e lo segnala in cima. **Termina input** nell'intestazione della console, o
 `Ctrl+D` nel campo di input vuoto, chiude l'input del programma, così un ciclo che
-legge righe fino alla fine dell'input può terminare (*Esegui: termina l’input del programma*,
+legge righe fino alla fine dell'input può terminare (*Esegui: Termina l’input del programma*,
 `run.endInput`).
 
 Mentre un programma è in esecuzione, un piccolo **indicatore di attività** gira accanto allo stato della finestra Esecuzione,
@@ -147,7 +147,7 @@ traccia non Java.
 
 Passa **argomenti del programma** per file con `file.runWithArgs` (ricordati tra
 un'esecuzione e l'altra e riusati dal debugger), e ripeti l'ultima esecuzione con `run.rerun`.
-Ripeti salva prima il file che esegue, anche quando un'altra scheda è in primo piano. *Esegui: cerca
+Ripeti salva prima il file che esegue, anche quando un'altra scheda è in primo piano. *Esegui: Cerca
 nell’output* (`run.findInOutput`) apre una barra di ricerca sulla console Esecuzione, con ogni
 corrispondenza evidenziata.
 
@@ -156,7 +156,7 @@ timestamp, il livello, l'id del processo, il thread, il logger, le eccezioni che
 messaggio nomina, e i frame di uno stack trace con le loro posizioni `File.java:12`.
 I formati di Spring Boot, Logback, Log4j, java.util.logging e del `logging` di Python
 vengono letti così come sono; una riga che il programma ha colorato da sé mantiene i propri colori.
-Il pulsante **Filtra** (l'imbuto), o *Esegui: filtra l’output*
+Il pulsante **Filtra** (l'imbuto), o *Esegui: Filtra l’output*
 (`run.filterOutput`), apre la barra dei filtri del [visualizzatore di log](/docs/log-viewer) sulla
 console: un livello minimo, uno schema di righe da mostrare e uno da nascondere. Una
 riga ERROR mantiene il suo stack trace, e l'output che arriva mentre è impostato un filtro
@@ -188,7 +188,7 @@ predefinito modificato raggiunge subito un language server in esecuzione, senza 
 
 ### Esegui con traccia
 
-**Esegui: esegui con traccia** (`run.trace`, anche nel menu Esegui e nel menu contestuale
+**Esegui: Esegui con traccia** (`run.trace`, anche nel menu Esegui e nel menu contestuale
 dell'editor su uno script di shell) esegue lo script di shell attivo con `-x`,
 mantenendo l'interprete dello shebang. Con bash, ogni comando viene stampato prima
 di essere eseguito, con il suo file e la sua riga:
@@ -270,7 +270,7 @@ con i breakpoint. Un ▶ verde compare anche nel margine accanto a ogni
 *Esegui '….main()'* e *Debug di '….main()'* (**Debug: Esegui il debug della classe principale al
 cursore**, `debug.mainClassAtCaret`).
 
-**Esegui: esegui il contesto al cursore** (`run.context`; Ctrl+Shift+F10, o ⌃⇧R su
+**Esegui: Esegui il contesto al cursore** (`run.context`; Ctrl+Shift+F10, o ⌃⇧R su
 macOS, nelle mappe IntelliJ) esegue ciò in cui si trova il cursore: il test al
 cursore (l'intera classe di test quando il cursore è sopra la sua dichiarazione), altrimenti il
 `main` della classe come fa il suo ▶, altrimenti il file. Una classe Java che non ha né l'uno né l'altro lo segnala.
@@ -485,7 +485,7 @@ disponibile come **Esegui: Modifica configurazioni di esecuzione…** (`run.edit
 
 Senza alcuna configurazione selezionata, il menu a discesa indica invece l'ultima esecuzione, come
 *HelloApp (ultima esecuzione)* dopo un ▶ nel margine, e il suo pulsante **Esegui** la avvia
-di nuovo, come fa **Esegui: ripeti ultima** (`run.rerun`). Salvala con **Esegui: Salva configurazione
+di nuovo, come fa **Esegui: Ripeti ultima** (`run.rerun`). Salvala con **Esegui: Salva configurazione
 di esecuzione…** per conservarla.
 
 Avviare un file o una configurazione apre sempre e porta in primo piano la finestra strumenti
@@ -501,7 +501,7 @@ finestra Nessun progetto non mostra mai il gruppo, e i suoi comandi delle config
 di aprire un progetto.
 
 Ogni configurazione **diventa anche un vero comando**, quindi compare nella palette
-per nome e le si può assegnare una scorciatoia da tastiera propria in Impostazioni → Scorciatoie, allo
+per nome e le si può assegnare una scorciatoia da tastiera propria in Impostazioni → Mappature tasti, allo
 stesso modo delle [macro](/docs/macros) e degli
 [strumenti esterni](/docs/external-tools) salvati.
 

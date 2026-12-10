@@ -39,7 +39,7 @@ String und nicht in einer CSV-/TSV-Datei; dort rückt es wie gewohnt ein. Ein Na
 nach einem `.` getippt wird, ist ein Member, kein Auslöser, sodass Tab nach `self.property`,
 `re.match` oder `os.s` nie ein Snippet erweitert, in keiner Sprache.
 
-In Markdown und Klartext, wo Auslöser wie `code`, `link`, `bold` oder
+In Markdown und reinem Text, wo Auslöser wie `code`, `link`, `bold` oder
 `note` auch gewöhnliche Wörter sind, achtet Tab darauf, keinen mitten
 in einem Satz zu erweitern:
 
@@ -54,13 +54,13 @@ Die Vervollständigungsliste bietet das Snippet auch mitten im Satz an, sodass S
 auswählen können.
 
 Ein vollständig ausgetippter Auslöser hat Vorrang vor anderen Vervollständigungen. In Markdown und
-Klartext wird über ihm kein Wörterbuch- oder KI-Inline-Vorschlag angezeigt, sodass Tab
+reinem Text wird über ihm kein Wörterbuch- oder KI-Inline-Vorschlag angezeigt, sodass Tab
 das Snippet erweitert. Mit einem Sprachserver ist das Snippet des Auslösers die erste
 und hervorgehobene Zeile der Vervollständigungsliste, sodass Tab oder Enter es übernimmt.
 
 Die mitgelieferten Snippets `date` und `time` sind gewöhnliche Wörter, sodass Tab allein sie
 in Ruhe lässt. Sie werden in der Vervollständigungsliste und in der Liste **Snippet: Einfügen…**
-angeboten, und in Markdown und Klartext als Inline-Vorschlag am Ende einer
+angeboten, und in Markdown und reinem Text als Inline-Vorschlag am Ende einer
 Zeile (`date → Current date (YYYY-MM-DD)`), den Tab übernimmt.
 
 ### Shell-Snippets
@@ -208,7 +208,7 @@ Eine `pom.xml` (oder jede Datei, die
 XML-Snippets eigene: `dep` (eine Abhängigkeit mit Gruppe, Artefakt und Version), `depm` (eine
 Abhängigkeit ohne Version, verwaltet von einem Parent oder einer BOM), `dept` (eine
 Abhängigkeit im Test-Scope), `bom` (ein BOM-Import für `<dependencyManagement>`),
-`plugin` (ein Plugin mit einem `<configuration>`-Block), `exec` (eine `<execution>`,
+`plugin` (ein Plug-in mit einem `<configuration>`-Block), `exec` (eine `<execution>`,
 die ein Goal an eine Phase bindet), `profile` (ein Profil, das durch eine Property aktiviert wird),
 `prop` (ein `<properties>`-Eintrag, dessen Name im schließenden Tag gespiegelt wird),
 `module` und `repo`. Sie stehen in `maven-pom.json`, Ihre eigenen gehören also in

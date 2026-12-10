@@ -47,7 +47,7 @@ generatorem projektów Springa. Formularz pyta o:
 **Utwórz** (lub <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, <kbd>Cmd</kbd>+<kbd>Enter</kbd>
 w macOS) pobiera projekt ze start.spring.io, rozpakowuje go do
 folderu i otwiera w osobnym oknie. Formularz pozostaje otwarty podczas pobierania;
-jeśli się ono nie powiedzie, przyczyna pojawia się w formularzu, a wszystkie Twoje wybory nadal
+jeśli się ono nie powiedzie, przyczyna pojawia się w formularzu, a wszystkie twoje wybory nadal
 tam są, by spróbować ponownie. Projekt Java otwiera się na swojej klasie
 aplikacji, z konfiguracją uruchomienia **Spring Boot**, która najpierw buduje projekt
 jego własnym wrapperem Maven lub Gradle. Projekt Kotlin lub Groovy otwiera się na swoim
@@ -79,12 +79,12 @@ oknie narzędzi Spring Boot) dodaje startery do projektu, w którym jesteś, pod
    podprojektu Gradle, z `pluginManagement` w `settings.gradle`,
    z katalogu wersji (`gradle/libs.versions.toml`) lub z `gradle.properties`.
    Formularz podaje plik, z którego ją odczytano. Gdy nic jej nie podaje (firmowy
-   nadrzędny pom z repozytorium), Editora pyta Cię o wersję, zamiast
+   nadrzędny pom z repozytorium), Editora pyta cię o wersję, zamiast
    użyć najnowszej z Initializr, której startery mogą nie istnieć w wersji Spring Boot
-   Twojego buildu.
+   twojego buildu.
 3. Okno wyboru jest takie samo jak w Nowy projekt Spring Boot: startery pogrupowane według kategorii z
    opisami, wyszukiwanie, w którym **Enter** wybiera wyróżnione dopasowanie, a
-   **Down** przechodzi do listy, oraz Twoje wybory wyświetlane jako żetony. Startery, które
+   **Down** przechodzi do listy, oraz twoje wybory wyświetlane jako żetony. Startery, które
    build już ma, łącznie z tymi, które build Gradle podaje przez swój katalog
    wersji (`libs.spring.boot.starter.web`), są zaznaczone i oznaczone *w
    buildzie*. Wybierz te do dodania i kliknij **Przejrzyj zmiany**.
@@ -108,12 +108,12 @@ Initializr zna tylko wersje Spring Boot, które oferuje nowym projektom (4.0
 i nowsze w start.spring.io w chwili pisania). W przypadku starszego projektu,
 na przykład na Spring Boot 3, karta podaje, które wersje obsługuje ten Initializr
 i co możesz zrobić: dodać startery ręcznie, przenieść build na
-wersję, którą obsługuje, lub użyć Initializr, który nadal obsługuje Twoją (**Spring
+wersję, którą obsługuje, lub użyć Initializr, który nadal obsługuje twoją (**Spring
 Boot: Ustaw adres URL Initializr…**).
 
-### Własny Initializr Twojej firmy
+### Własny Initializr twojej firmy
 
-Jeśli Twoja firma prowadzi własny Spring Initializr z własnymi starterami i
+Jeśli twoja firma prowadzi własny Spring Initializr z własnymi starterami i
 ustawieniami domyślnymi, ustaw jego adres w **Ustawienia → Narzędzia budowania → Maven → Adres URL
 Spring Initializr** (lub uruchom **Spring Boot: Ustaw adres URL Initializr…** w palecie
 poleceń), na przykład `https://start.example.com`. Następne Nowy projekt Spring
@@ -127,7 +127,7 @@ jego wrapper buildu uruchamiany. Inny adres nie jest używany: pole w Ustawienia
 i podaje przyczynę, a polecenie informuje o tym na pasku stanu. To, co oferuje Initializr,
 jest odczytywane ponownie po godzinie, więc wersja, którą on wycofa, przestaje być oferowana
 bez ponownego uruchamiania. Z tego samego powodu import ustawień zostawia
-Twój obecny adres, a agent AI połączony przez MCP nie może go zmienić.
+twój obecny adres, a agent AI połączony przez MCP nie może go zmienić.
 
 ## Które pliki
 
@@ -183,7 +183,7 @@ Spring Boot.
 
 Zależności projektu muszą być pobrane, aby serwer znał ich
 klucze: zbuduj projekt raz lub pozwól serwerowi rozwiązać je przy starcie.
-Klucz pochodzący z Twojej własnej klasy `@ConfigurationProperties` jest znany, gdy
+Klucz pochodzący z twojej własnej klasy `@ConfigurationProperties` jest znany, gdy
 projekt zostanie skompilowany z procesorem konfiguracji Spring Boot.
 
 ## W plikach Java
@@ -234,7 +234,7 @@ linkiem do informacji o wydaniu:
 - **Akceptuj** stosuje ją do otwartego `pom.xml` jako jeden krok, który można cofnąć. Zapisz
   pom, aby build jej użył.
 - **Edytuj** pozwala najpierw zmienić proponowany tekst; **Akceptuj** stosuje wtedy
-  Twój.
+  twój.
 - **Odrzuć** lub zamknięcie karty niczego nie zmienia.
 
 Propozycja pochodzi od serwera Spring Boot. Gdy zainstalowany jest serwer języka XML
@@ -319,7 +319,7 @@ projekt jej nie ma.
 
 Karta łączy się, gdy aplikacja startuje, i odłącza się, gdy ta się kończy. Trwa to
 kilka sekund po starcie, gdy aplikacja się uruchamia: karta o tym informuje. Aby znaleźć
-aplikację, serwer Spring Boot przegląda procesy Java Twojego użytkownika
+aplikację, serwer Spring Boot przegląda procesy Java twojego użytkownika
 (przez attach API JDK) i łączy się tylko z tym, który uruchomiła Editora.
 Odczytuje dane na żywo z aplikacji uruchomionej z konsoli Uruchamianie. Aplikacja uruchomiona w
 karcie Terminala lub we wdrożeniu nie jest połączona.
@@ -374,8 +374,8 @@ indziej.
   nie loguje się tylko w tym celu i nie używa zamiast tego zmiennych tego komputera). 8080, gdy nic
   nie ustawia portu. `POST`, `PUT` lub `PATCH`
   dostaje treść JSON do wypełnienia, a zmienna ścieżki, taka jak `{id}`, zostaje
-  do zastąpienia przez Ciebie.
-- **Odśwież** (strzałka na pasku narzędzi) lub **Spring Boot: odśwież strukturę**
+  do zastąpienia przez ciebie.
+- **Odśwież** (strzałka na pasku narzędzi) lub **Spring Boot: Odśwież strukturę**
   (`springBoot.refresh`) ponownie pyta serwer o bieżącą kartę. Rzadko jest to potrzebne: gdy zapisujesz plik Java,
   okno samo pyta ponownie, zachowując drzewo takie, jakie je zostawiłeś (zwinięcie,
   zaznaczenie, przewinięcie), dopóki nie nadejdzie nowa struktura.
@@ -432,11 +432,11 @@ odpowiedź może zająć minutę, gdy serwer indeksuje projekt.
 
 ## Konwersja między .properties a YAML
 
-Przy otwartym `application.properties` **Narzędzia → Spring Boot → zamień
-.properties na YAML** lub **Spring Boot: zamień .properties na
+Przy otwartym `application.properties` **Narzędzia → Spring Boot → Zamień
+.properties na YAML** lub **Spring Boot: Zamień .properties na
 YAML** (`springBoot.propertiesToYaml`) zamienia go na `application.yml` z
 tymi samymi ustawieniami: tekst pliku staje się YAML, a nazwa pliku zostaje zmieniona. **Spring
-Boot: zamień YAML na .properties** (`springBoot.yamlToProperties`) działa
+Boot: Zamień YAML na .properties** (`springBoot.yamlToProperties`) działa
 odwrotnie. Każde z nich jest oferowane tylko wtedy, gdy aktywny jest plik rodzaju, z którego
 konwertuje. Konwersję wykonuje serwer Spring Boot, tak jak w VS Code i Eclipse,
 i jest ona jedną edycją: **Cofnij** ją wycofuje.

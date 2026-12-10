@@ -254,7 +254,7 @@ di nuovo.
   altrimenti la prima scheda Java aperta. Senza file Java aperti, la barra di stato
   ti chiede di aprirne uno, perché il debugger trova le classi del programma tramite
   quel file. L'indirizzo viene aggiunto all'elenco Collega del progetto, così
-  **Debug: ricollega** vi ritorna.
+  **Debug: Ricollega** vi ritorna.
 - **Node.js** si collega tramite vscode-js-debug, come fa
   [Collegarsi a un programma in esecuzione](/docs/javascript-typescript#debugging).
 - **Python** si connette al debugpy dentro il programma, quindi Editora non ha bisogno

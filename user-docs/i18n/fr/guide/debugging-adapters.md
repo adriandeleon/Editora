@@ -20,7 +20,7 @@ installations sont trois commandes de la palette :
 | --- | --- | --- |
 | **Installer : Prise en charge de Java** (`install.javaSupport`) | jdtls et le plugin java-debug de Microsoft | `tar`, et un JDK pour exécuter `jdtls` |
 | **Installer : Prise en charge de Python (Pyright, debugpy)** (`install.pythonSupport`) | Pyright et debugpy | Python avec `pip` pour debugpy ; Node.js avec `npm` pour Pyright |
-| **Installer : prise en charge de TypeScript / JavaScript (Node.js)** (`install.jsSupport`) | `typescript-language-server` 5.3.0 avec TypeScript 5.9.3, et vscode-js-debug v1.117.0 | Node.js avec `npm`, et `tar` |
+| **Installer : Prise en charge de TypeScript / JavaScript (Node.js)** (`install.jsSupport`) | `typescript-language-server` 5.3.0 avec TypeScript 5.9.3, et vscode-js-debug v1.117.0 | Node.js avec `npm`, et `tar` |
 
 Les cartes Java et Python de la page **Paramètres → Débogage** ont le même
 bouton **Installer…** ; le bouton **Installer…** de la carte JavaScript n’installe que
@@ -65,7 +65,7 @@ d’aide pour chacun :
 **Paramètres → Débogage** affiche la carte d’un seul langage à la fois : choisissez-le dans
 **Langage**, sous **Activer le débogage (DAP)**. Les cartes communes à tous les langages
 suivent. Une recherche dans les Paramètres ignore ce choix et affiche les
-réglages correspondants de tous les langages.
+paramètres correspondants de tous les langages.
 
 La carte de chaque langage a une ligne **Détecté**, par exemple
 *debugpy : trouvé (/usr/bin/python3)* (l’interpréteur qui a debugpy) ou
@@ -75,7 +75,7 @@ et C++ utilisent le chemin de CodeLLDB de Rust, ou le **Chemin de GDB**), et cha
 Java un interrupteur qui active ou désactive le débogage
 de ce langage. Tant que **Activer le débogage (DAP)** est désactivé, les cartes sont grisées et
 une note invite à l’activer. Python n’a pas de champ de chemin à cet endroit : debugpy s’exécute sous
-un interpréteur Python, et l’**Interpréteur Python (par défaut pour Exécuter, Déboguer et l'intelligence du code)**
+un interpréteur Python, et l’**Interpréteur Python (par défaut pour Exécuter, Déboguer et l’intelligence du code)**
 se trouve sur la carte Python de **Paramètres → LSP**, qui reste
 modifiable quand le débogage est désactivé. C’est le Python utilisé quand un projet n’a pas
 d’interpréteur à lui, et celui qui exécute debugpy quand l’interpréteur du projet
@@ -89,7 +89,7 @@ là.
 ## Vos propres adaptateurs de débogage
 
 Tout programme qui parle le Debug Adapter Protocol peut déboguer dans Editora, comme
-`lldb-dap` ou le débogueur propre à un langage. **Déboguer : Modifier les adaptateurs de débogage**
+`lldb-dap` ou le débogueur propre à un langage. **Débogage : Modifier les adaptateurs de débogage**
 (`debug.editCustomAdapters`, dans **Exécuter ▸ Débogueur**) ouvre
 `debug-adapters.json` dans votre [dossier de configuration](/docs/configuration#config-directory),
 écrit avec un exemple commenté la première fois. Chaque adaptateur indique :

@@ -62,7 +62,7 @@ im Modus für große Dateien, ohne ihren Sprachserver (siehe
   Element oder Attribut, das an eine XSD gebunden ist, springt es zur Deklaration in der XSD.
   Eine `pom.xml` auf dem Maven-Server bekommt dasselbe: F12 auf ihrem Schema-Ort oder
   auf einem Element, das die Maven-Erweiterung nicht behandelt, springt zum POM-Schema.
-- **Dokumentation anzeigen** und **Problem an der Einfügemarke zeigen** zeigen das ganze Problem
+- **Dokumentation anzeigen** und **Problem am Cursor zeigen** zeigen das ganze Problem
   an der Cursorposition über jeder Dokumentation, einschließlich der Liste von lemminx mit den
   Elementen oder Werten, die dort erlaubt sind.
 - **Dokument formatieren** formatiert über den Server, mit den XML-Standardwerten von VS Code
@@ -162,7 +162,7 @@ wenn der Server startet (auch der Maven-Server für `pom.xml` bekommt sie), und 
   Dateien außerhalb bekommen die Zuordnungen, deren Schema ein absoluter Pfad oder eine
   URL ist. Dasselbe gilt für einen relativen Katalogpfad.
 - **Langen Text umbrechen** bricht Text und lange Tags an der Füllspalte des Editors um
-  (der Spalte, an der Absatz auffüllen umbricht). Aus wird nichts umgebrochen, aber Folgen von
+  (der Spalte, an der *Absatz umbrechen* den Text umbricht). Aus wird nichts umgebrochen, aber Folgen von
   Leerzeichen und Zeilenumbrüchen im Text eines Elements werden trotzdem zusammengefasst. Die Einrückung
   folgt immer der der Datei.
 - **Text unverändert lassen in** nennt die Elemente, deren Text der Server nie
@@ -255,10 +255,10 @@ Doctor statt *gefunden* und *OK*.
 
 Eine `pom.xml` bekommt den **Maven-bewussten Server**: JVM-lemminx plus die
 Erweiterung lemminx-maven, angezeigt als **lemminx-maven** in Einstellungen, Doctor und
-Statusleiste. Er bietet Vervollständigung für Abhängigkeiten, Plugins und GAV, Vervollständigung von
-`<scope>`, `<packaging>`, Phasen, Goals und Parametern in der `<configuration>` von Plugins,
+Statusleiste. Er bietet Vervollständigung für Abhängigkeiten, Plug-ins und GAV, Vervollständigung von
+`<scope>`, `<packaging>`, Phasen, Goals und Parametern in der `<configuration>` von Plug-ins,
 Hover mit der verwalteten Version einer Abhängigkeit und dem Ort, an dem sie verwaltet wird,
-Gehe zur Definition auf Parents, Properties, Modulen und Plugins, Mavens eigene
+Gehe zur Definition auf Parents, Properties, Modulen und Plug-ins, Mavens eigene
 Prüfungen (ein Artefakt, das sich nicht auflösen lässt, eine fehlende oder doppelte verwaltete
 Version, ein fehlendes Modul) und Refactorings wie *Extract as new property*.
 Alle anderen XML-Dateien behalten das schnelle native lemminx, und die
@@ -275,8 +275,8 @@ wird als Information statt als Fehler angezeigt, und `${…}`-Property-Einträge
 fehlen in einer Artefakt-Vervollständigung, es sei denn, Sie haben `$` getippt.
 
 **Ordnervertrauen.** Um das Maven-Modell einer POM zu bauen, lädt lemminx-maven die
-Parents, BOMs, Plugins und Erweiterungen, die die POM nennt, aus den Repositorys, die die
-POM nennt, und lädt Plugin-Code in seine JVM. Daher bedient es eine POM nur in einem
+Parents, BOMs, Plug-ins und Erweiterungen, die die POM nennt, aus den Repositorys, die die
+POM nennt, und lädt Plug-in-Code in seine JVM. Daher bedient es eine POM nur in einem
 [vertrauenswürdigen Ordner](/docs/trusted-folders): Dem Ordner, auf dem es laufen würde
 (der Spitze des Reaktors), muss vertraut werden. Jede andere `pom.xml` wird mit dem
 reinen XML-Server bearbeitet, der sie gegen das mitgelieferte POM-Schema validiert und
@@ -336,7 +336,7 @@ schlägt jeder Hover auf einem im Schema dokumentierten Element fehl.
 - **Struktur** benennt ein `dependency`, `plugin`, `exclusion` oder `extension` nach
   seinem `groupId:artifactId` und ein `profile`, `execution`, `repository` oder
   `pluginRepository` nach seiner `id`, auf dem Maven-Server wie auf dem XML-Server.
-- **Hover** auf einem Plugin oder einer Abhängigkeit verlinkt auf die POM, in der es verwaltet wird;
+- **Hover** auf einem Plug-in oder einer Abhängigkeit verlinkt auf die POM, in der es verwaltet wird;
   der Link öffnet diese POM an der verwaltenden Zeile. Jeder `file:`-Link,
   der auf `#L28` oder `#L28,22` endet, öffnet die Datei an dieser Zeile und Spalte, es sei denn,
   eine Markdown-Überschrift hat denselben Namen.

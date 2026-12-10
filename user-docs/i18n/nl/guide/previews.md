@@ -17,7 +17,7 @@ schakelaar met 3 modi verschijnt ook rechtsboven in elk bestand met een voorbeel
 
 ## Gestructureerde data en API-documentatie
 
-- `.json`, `.yaml` en `.toml` tonen een inklapbare **databoom** met kleuren per type.
+- `.json`, `.yaml` en `.toml` tonen een opvouwbare **databoom** met kleuren per type.
 - JSON Lines (`.jsonl`, `.ndjson`, `.jsonlines`) toont de records als een boom
   met het regelnummer als sleutel; een regel die geen enkele JSON-waarde is, toont in plaats daarvan
   een link ernaartoe.

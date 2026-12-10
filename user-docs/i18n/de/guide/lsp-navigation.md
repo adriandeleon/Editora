@@ -21,7 +21,7 @@ Was ein [Sprachserver](/docs/lsp) beiträgt, um sich im Code zurechtzufinden und
 | Aufrufhierarchie | `lsp.callHierarchy` | `C-c l c` | IntelliJ: Ctrl+Alt+H |
 | Typhierarchie | `lsp.typeHierarchy` | `C-c l h` | IntelliJ: Ctrl+H |
 | Nächstes / vorheriges Problem | `lsp.nextProblem`, `lsp.previousProblem` | `M-g M-n`, `M-g M-p` | CUA, Sublime Text, VS Code: F8; IntelliJ: F2 |
-| Problem an der Einfügemarke zeigen | `lsp.problemAtCaret` | `C-c l e` | IntelliJ: Ctrl+F1 |
+| Problem am Cursor zeigen | `lsp.problemAtCaret` | `C-c l e` | IntelliJ: Ctrl+F1 |
 
 Die Spalte **Emacs-Taste** ist die Standard-Tastenbelegung Emacs; **Andere Tastenbelegungen** nennt
 die Tastenkombinationen, die die Tastenbelegungen CUA, Sublime Text, VS Code und IntelliJ IDEA belegen (— wo
@@ -116,7 +116,7 @@ Doppelklick springt zu jedem Eintrag, auch zu einem aus dem JDK oder einer Bibli
 
 **Nächstes Problem** und **Vorheriges Problem** bewegen den Cursor zum nächsten oder
 vorherigen Fehler der Datei, am Ende wieder von vorn (zu ihren Warnungen, wenn sie keine Fehler hat), und sagen,
-was er ist; **Problem an der Einfügemarke zeigen** nennt das Problem unter dem Cursor oder das
+was er ist; **Problem am Cursor zeigen** nennt das Problem unter dem Cursor oder das
 schwerste in seiner Zeile. In einer Logdatei gehen sie stattdessen durch deren Warnungen und Fehler
 (siehe [den Log-Viewer](/docs/log-viewer)). Die Tastenbelegungen CUA und Sublime
 legen sie auf F8 und Shift+F8, wie VS Code.

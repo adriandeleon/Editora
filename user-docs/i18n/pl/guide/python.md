@@ -17,7 +17,7 @@ jest wyłączone w Ustawienia → LSP.
 
 ### Interpreter Pythona
 
-Pyright analizuje Twój kod przy użyciu interpretera Pythona i potrafi rozwiązać tylko
+Pyright analizuje twój kod przy użyciu interpretera Pythona i potrafi rozwiązać tylko
 pakiety zainstalowane w tym interpreterze. Editora wybiera jeden interpreter na
 plik i używa go tak samo do uruchamiania, debugowania, testów, Pyright i Formatuj dokument.
 Wygrywa pierwsze dopasowanie:
@@ -135,7 +135,7 @@ własne do **Akcji kodu** i żarówki przy problemie w Pythonie:
   zdefiniowana. Najpierw idą własne propozycje importu Pyright; gdy nie ma żadnych,
   wbudowana lista popularnych nazw i modułów biblioteki standardowej dostarcza
   import. Nowy wiersz trafia za importy pliku albo do istniejącego
-  jednowierszowego `from pathlib import …`. Moduł Twojego projektu, do którego nic w
+  jednowierszowego `from pathlib import …`. Moduł twojego projektu, do którego nic w
   pliku jeszcze nie sięga, nie jest proponowany.
 - **Usuń nieużywany import sys** na wyblakłym imporcie, po jednej nazwie naraz.
 - **Ignoruj reportAssignmentType w tym wierszu**, w grupie **Wyłącz**, przy
@@ -198,7 +198,7 @@ z nich:
 4. folder `.venv`, `venv`, `env` lub `.env` zawierający `pyvenv.cfg`, szukany
    od folderu skryptu w górę do folderu głównego projektu;
 5. **Interpreter Pythona** na karcie Python w **Ustawienia → LSP**;
-6. `python3`, potem `python`, w Twoim `PATH`. W Windows: program uruchamiający `py`
+6. `python3`, potem `python`, w twoim `PATH`. W Windows: program uruchamiający `py`
    (`py -3`), potem `python`, nigdy skrót ze Sklepu Microsoft.
 
 **Shebang**, który prosi o konkretnego Pythona, jest respektowany, tak jak respektowałby go

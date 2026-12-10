@@ -128,8 +128,8 @@ kommentierten Beispiel angelegt:
   von INI zu ihr verschiebt.
 - `lineComment` und `blockComment` sind das, was **Kommentar umschalten** schreibt.
 - `indentation` ist `braces` (die Voreinstellung: Enter rückt nach `{` ein, und Blöcke
-  falten an ihren Klammern), `indent` (Enter behält die Einrückung der Zeile, und eine
-  Zeile faltet die darunter eingerückten Zeilen) oder `none`.
+  lassen sich an ihren Klammern einklappen), `indent` (Enter behält die Einrückung der Zeile, und eine
+  Zeile klappt die darunter eingerückten Zeilen ein) oder `none`.
 - Ein Eintrag ohne `grammar` fügt nur Namen zu einer Sprache hinzu, die eine hat, einer von Editora
   oder einer eigenen: Der zweite Eintrag oben öffnet eine `Jenkinsfile` als Groovy.
 
@@ -212,9 +212,9 @@ Sprachserver, das Ausführen und das Debuggen.
 **Scala**-Dateien sind `.scala`, Scala-CLI- und Ammonite-Skripte (`.sc`), sbt-Builds
 (`.sbt`) und Mill-Builds (`.mill`). Die optionalen Klammern von Scala 3 werden verstanden:
 Enter rückt nach einer Zeile ein, die einen Block öffnet (`class Shelf:`, `def f =`,
-`case x =>`, `if … then`, `for … do`, `match`, `else`), und ein solcher Block faltet sich
-von seiner ersten Zeile bis zum Ende seiner Einrückung, durch seinen `end`-Marker hindurch, wenn
-er einen hat. Scala-2-Code im Klammerstil faltet an seinen Klammern, und ein `'symbol`-Literal
+`case x =>`, `if … then`, `for … do`, `match`, `else`), und ein solcher Block wird
+von seiner ersten Zeile bis zum Ende seiner Einrückung eingeklappt, durch seinen `end`-Marker hindurch, wenn
+er einen hat. Scala-2-Code im Klammerstil wird an seinen Klammern eingeklappt, und ein `'symbol`-Literal
 wird nicht als Beginn eines Strings gelesen.
 
 **Clojure**-Dateien sind `.clj`, ClojureScript-`.cljs`, gemeinsame `.cljc` (und die
@@ -227,7 +227,7 @@ wird nicht als Beginn eines Strings gelesen.
   `let`, `when`, `ns`, `with-…` und Ähnliches) sitzt zwei Leerzeichen eingerückt, und die
   Elemente eines Vektors oder einer Map stehen nach der Klammer bündig. Tab setzt eine Zeile genau auf diese
   Einrückung und zieht eine zu tief eingerückte Zeile zurück.
-- Jede Form, die sich über mehrere Zeilen erstreckt, lässt sich falten. Klammern in Strings, Kommentaren,
+- Jede Form, die sich über mehrere Zeilen erstreckt, lässt sich einklappen. Klammern in Strings, Kommentaren,
   Zeichenliteralen (`\(`) und regulären Ausdrücken (`#"…"`) werden übersprungen.
 - Das Tippen von `'` oder einem Backtick fügt nur dieses Zeichen ein: Sie sind das Quote von
   Clojure, keine String-Begrenzer.
@@ -305,7 +305,7 @@ Manche Dateien öffnen sich als Python unter einem anderen Namen. Sie bekommen d
 SCons-Build-Skripte (`SConstruct`, `SConscript`) und eine Python-Startdatei
 (`.pythonrc`, `.pythonstartup`) öffnen sich als Python selbst.
 
-Ohne [Sprachserver](/docs/lsp) falten sich Python-Dateien trotzdem nach Einrückung
+Ohne [Sprachserver](/docs/lsp) lassen sich Python-Dateien trotzdem nach Einrückung einklappen
 und bekommen fixiertes Scrollen (siehe [Bearbeiten](/docs/editing#python)), das Werkzeugfenster
 Struktur listet Klassen, Funktionen und Methoden nach Einrückung verschachtelt auf, und
 [Zu Symbol im Projekt springen](/docs/code-navigation#go-to-symbol-in-project) findet
@@ -343,8 +343,8 @@ als JSON.
 
 Ohne [Sprachserver](/docs/lsp):
 
-- **Falten.** Geschweifte Klammern falten in jeder JavaScript- und TypeScript-Datei. In
-  JavaScript-, JSX- und TSX-Dateien falten auch runde Klammern, die sich über Zeilen erstrecken (ein
+- **Falten.** Geschweifte Klammern lassen sich in jeder JavaScript- und TypeScript-Datei einklappen. In
+  JavaScript-, JSX- und TSX-Dateien lassen sich auch runde Klammern einklappen, die sich über Zeilen erstrecken (ein
   `return (` … `);`-Block oder ein umbrochener Aufruf), ebenso jedes JSX-Element,
   das über mehrere Zeilen geschrieben ist, vom öffnenden Tag bis zum schließenden Tag auf
   derselben Einrückung.

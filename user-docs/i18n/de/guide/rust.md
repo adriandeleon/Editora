@@ -21,7 +21,7 @@ Workspaces teilen sich einen Server.
 
 ## Ausführen
 
-**Datei ausführen** (`file.run`: `C-c r` in der Emacs-Tastaturbelegung, Ctrl+Shift+B (⌘⇧B unter macOS) in VS Code) führt eine Rust-Datei aus, die
+**Datei ausführen** (`file.run`: `C-c r` in der Emacs-Tastenbelegung, Ctrl+Shift+B (⌘⇧B unter macOS) in VS Code) führt eine Rust-Datei aus, die
 ein `fn main` hat, aus ihrem Cargo-Paket, der nächstgelegenen `Cargo.toml` über ihr. Eine
 Datei außerhalb eines Pakets wird nicht ausgeführt; die Statuszeile sagt das. Editora speichert die
 bearbeiteten Rust-Dateien des Pakets, führt `cargo build` (`cargo build --example name`
@@ -53,8 +53,8 @@ Rust wird mit [CodeLLDB](https://github.com/vadimcn/codelldb) debuggt, LLDB
 mit den Formatierern von Rust, so wie VS Code es mit rust-analyzer debuggt. Eine Rust-Datei wird
 aus ihrem Cargo-Paket debuggt, der nächstgelegenen `Cargo.toml` über ihr; außerhalb eines
 Pakets sagt Debuggen das. **Debuggen: Starten / Fortsetzen** (`debug.start`:
-`C-c C-d d` in der Emacs-Tastaturbelegung, F5 in den Tastaturbelegungen VS Code, CUA und Sublime Text,
-Shift+F9 (⌃D unter macOS) in der Tastaturbelegung IntelliJ IDEA) oder **Datei debuggen** im Kontextmenü des Editors debuggt, je
+`C-c C-d d` in der Emacs-Tastenbelegung, F5 in den Tastenbelegungen VS Code, CUA und Sublime Text,
+Shift+F9 (⌃D unter macOS) in der Tastenbelegung IntelliJ IDEA) oder **Datei debuggen** im Kontextmenü des Editors debuggt, je
 nachdem, wo der Cursor steht:
 
 - in einer `#[test]`-Funktion (oder `#[tokio::test]` und dergleichen): diesen Test allein,

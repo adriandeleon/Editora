@@ -9,7 +9,7 @@ PowerShell को कोड इंटेलिजेंस और डीबग�
 (PowerShell 7) पर चलता है। Editora इनमें से कोई भी इंस्टॉल नहीं करता; देखें
 [PSES इंस्टॉल करना](#installing-pses)।
 
-![एडिटर में shelf.ps1, उसके param ब्लॉक और आइटम की सूची के साथ, और Invoke-Checkout, ConvertTo-Quantity और Invoke-Restock फ़ंक्शन दिखाता संरचना पैनल](/screenshots/docs/lang-powershell.png "एक PowerShell स्क्रिप्ट और संरचना पैनल में उसकी रूपरेखा।")
+![एडिटर में shelf.ps1, उसके param ब्लॉक और आइटम की सूची के साथ, और Invoke-Checkout, ConvertTo-Quantity और Invoke-Restock फ़ंक्शन दिखाती संरचना टूल विंडो](/screenshots/docs/lang-powershell.png "एक PowerShell स्क्रिप्ट और संरचना टूल विंडो में उसकी रूपरेखा।")
 
 ## लैंग्वेज सर्वर
 
@@ -47,7 +47,7 @@ VS Code, CUA और Sublime Text कीमैप में F5, IntelliJ IDEA क
 अपना `script`, कोई फ़ाइल या कमांड, अपने `args` और `cwd` के साथ उसी
 तरह चलाता है। चल रहे PowerShell से अटैच करना समर्थित नहीं है।
 
-डीबग सेशन में PSES का अपना कोई कंसोल नहीं होता (उसके कंसोल को असली
+डीबग सत्र में PSES का अपना कोई कंसोल नहीं होता (उसके कंसोल को असली
 टर्मिनल चाहिए), इसलिए स्क्रिप्ट लपेटकर चलती है: उसकी स्ट्रीम मिलाकर
 PSES के स्टैंडर्ड एरर में लिखी जाती हैं, जिसे डीबग कंसोल दिखाता है। जो स्क्रिप्ट
 `Read-Host` से इनपुट पढ़ती है, उसे कोई इनपुट नहीं मिलता।

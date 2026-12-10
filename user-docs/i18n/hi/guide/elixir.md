@@ -7,7 +7,7 @@ source: ebb2422c9752
 Elixir को कोड इंटेलिजेंस और डीबगिंग ElixirLS से मिलती है, जो सर्वर और
 डीबगर दोनों एक में है, और वह Mix से चलता है।
 
-![एडिटर में lib/shelf.ex, उसके moduledoc के साथ एक defmodule, और Shelf मॉड्यूल के फ़ंक्शन दिखाता संरचना पैनल: main, checkout, parse_quantity और प्राइवेट parse_or और format](/screenshots/docs/lang-elixir.png "एक Elixir मॉड्यूल और संरचना पैनल में उसकी रूपरेखा।")
+![एडिटर में lib/shelf.ex, उसके moduledoc के साथ एक defmodule, और Shelf मॉड्यूल के फ़ंक्शन दिखाती संरचना टूल विंडो: main, checkout, parse_quantity और प्राइवेट parse_or और format](/screenshots/docs/lang-elixir.png "एक Elixir मॉड्यूल और संरचना टूल विंडो में उसकी रूपरेखा।")
 
 ## लैंग्वेज सर्वर
 

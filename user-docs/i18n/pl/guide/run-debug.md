@@ -132,7 +132,7 @@ folder JDK.
 Nazwa pochodzi od tego samego programu, który uruchamia uruchomienie, zapytanego w folderze
 uruchomienia i z jego środowiskiem. Dlatego pokazuje JDK konfiguracji uruchomienia, `python`
 środowiska wirtualnego, wersję wybraną przez pyenv i własne środowisko zdalnego hosta lub kontenera,
-a nie to, co jest pierwsze w Twoim
+a nie to, co jest pierwsze w twoim
 PATH. Pojawia się chwilę po uruchomieniu (program na nią nie
 czeka), zostaje po zakończeniu programu i jest zastępowana przy następnym uruchomieniu. Zwykły
 skrypt `sh` i skompilowany program nie pokazują środowiska, podobnie jak
@@ -140,7 +140,7 @@ polecenie przed startem konfiguracji.
 
 Kliknięta ramka **Java** w konsoli Uruchamianie, testów lub budowania jest rozwiązywana przez
 serwer języka, więc ramka wewnątrz zależności lub JDK otwiera swoje źródło,
-zamiast zgłaszać „nie znaleziono”. Ramki z Twojego własnego kodu otwierają się jak zwykle, a
+zamiast zgłaszać „nie znaleziono”. Ramki z twojego własnego kodu otwierają się jak zwykle, a
 dopasowanie po nazwie pliku obsługuje wszystko, czego serwer nie umie umiejscowić, oraz każdy
 ślad spoza Javy.
 
@@ -172,7 +172,7 @@ JDK wymienionego wyżej. Editora sprawdza przed uruchomieniem dokładnie ten lau
 który wybrała, a shebang w pliku bez rozszerzenia może zażądać nowszego wydania źródeł.
 
 JDK, który uruchamia Javę, to własny JDK projektu, gdy go wskazuje, w przeciwnym razie
-**Ustawienia → Narzędzia budowania → Domyślny JDK**, a w przeciwnym razie `java` z Twojego `PATH`.
+**Ustawienia → Narzędzia budowania → Domyślny JDK**, a w przeciwnym razie `java` z twojego `PATH`.
 Projekt wskazuje go w `.sdkmanrc`; w `jkit.toml`, `.tool-versions` lub
 `.java-version`, gdy zainstalowany jest [jkit](/docs/build-tools#jkit); albo w
 `.editora/settings.json` w zaufanym folderze (zobacz
@@ -296,20 +296,20 @@ Są pod tym dwie ścieżki, wybierane automatycznie:
   profile i flagi okna Maven są dołączane (jego przełącznik *Reactor* nie:
   ścieżka zapasowa decyduje o tym sama). Uruchamiany Maven to ten, który uruchamia
   okno Maven (`./mvnw` po zaufaniu, nadpisanie polecenia, w przeciwnym razie `mvn` z
-  Twojego `PATH`), w konsoli Uruchamianie: jego wyjście tam płynie, Zatrzymaj go kończy, a
+  twojego `PATH`), w konsoli Uruchamianie: jego wyjście tam płynie, Zatrzymaj go kończy, a
   drugie uruchomienie jest odrzucane, dopóki on działa. Gdy się nie powiedzie, pasek stanu cytuje
   pierwszy wiersz `[ERROR]` Maven. Classpath programu zawiera tylko zakresy compile i
   runtime; klasa w `src/test` dostaje testowy classpath. Program
   działa na `java` Domyślnego JDK; gdy żaden nie jest wybrany, na
   `$JAVA_HOME/bin/java`, tej, którą kompilował Maven, a tylko bez
-  `JAVA_HOME` na `java` z Twojego `PATH`.
+  `JAVA_HOME` na `java` z twojego `PATH`.
 
 Ścieżka zapasowa kompiluje w ramach rozwiązywania classpath, a w projekcie Maven lub
 Gradle na tym komputerze ścieżka serwera języka też **najpierw buduje**:
 `compile` Maven (`test-compile` dla klasy w `src/test`) lub
 `compileJava` Gradle (`compileTestJava`) działa w konsoli Uruchamianie lub Debugowanie przed
 startem, przez wrapper projektu po zaufaniu, nadpisanie polecenia lub
-narzędzie z Twojego `PATH`. Kompilacja Maven buduje z katalogu głównego reaktora z
+narzędzie z twojego `PATH`. Kompilacja Maven buduje z katalogu głównego reaktora z
 `-pl <module> -am`, gdy katalog główny wymienia moduł, w przeciwnym razie sam moduł, i
 przekazuje zaznaczone profile i flagi okna Maven, tak jak ścieżka zapasowa.
 Nieudany build przerywa start, więc świeży klon nie
@@ -477,7 +477,7 @@ otworzyć jej skrypt Bash i [debugować go tam](/docs/shell#debugging), albo uż
 ### Selektor na pasku narzędzi
 
 Pasek narzędzi ma listę rozwijaną konfiguracji z przyciskami **Uruchom**, **Debuguj** i **Zatrzymaj**
-obok; Twój wybór jest zapamiętywany między ponownymi uruchomieniami. Lista kończy się pozycją
+obok; twój wybór jest zapamiętywany między ponownymi uruchomieniami. Lista kończy się pozycją
 **Edytuj konfiguracje…**, która otwiera osobne okno Konfiguracje uruchomienia
 z już zaznaczoną konfiguracją, którą wybrałeś. To samo okno jest
 dostępne jako **Uruchamianie: Edytuj konfiguracje uruchomienia…** (`run.editConfigs`).
@@ -516,9 +516,9 @@ zwykle jest to build.
 
 Krok może zamiast programu wskazać narzędzie budowania: `maven:compile` lub
 `gradle:compileJava` uruchamia ten cel lub zadanie przez własny Maven lub
-Gradle projektu (jego wrapper po zaufaniu, nadpisanie polecenia, w przeciwnym razie narzędzie z Twojego
+Gradle projektu (jego wrapper po zaufaniu, nadpisanie polecenia, w przeciwnym razie narzędzie z twojego
 `PATH`), rozwiązywany w czasie uruchomienia, więc zapisana konfiguracja nie zamraża
-polecenia, które przestaje działać, gdy Twój Maven zmieni miejsce. Projekt wygenerowany przez
+polecenia, które przestaje działać, gdy twój Maven zmieni miejsce. Projekt wygenerowany przez
 [Nowy projekt Maven](/docs/maven#new-maven-project) zapisuje `maven:compile`
 i zostawia pusty katalog roboczy, co oznacza katalog główny projektu. Zapisana
 konfiguracja Java buduje się i działa w module, do którego należy nazwa jej projektu (`artifactId` z pom)
@@ -595,7 +595,7 @@ Zanim go zatwierdzisz:
 
 - **Ścieżki maszyny też jadą z plikiem.** JDK (`jdkHome`), ścieżka interpretera lub Node.js
   (`interpreter`) czy plik klucza wdrożenia są zapisywane tak, jak je ustawiłeś,
-  więc ścieżka, która istnieje tylko na Twoim komputerze, zawiedzie u kolegi. Zostaw
+  więc ścieżka, która istnieje tylko na twoim komputerze, zawiedzie u kolegi. Zostaw
   je puste, aby używać domyślnych ustawień każdej maszyny. Interpreter Pythona może też być
   ścieżką względną wobec katalogu głównego projektu, taką jak `.venv/bin/python`.
 - **Wartości środowiska są zapisywane tak, jak je wpisano.** Nie umieszczaj sekretów w
@@ -624,10 +624,10 @@ na uruchamianie w folderze tego pliku. Plik Python, powłoki, Node.js, Groovy, K
 Clojure, który nie jest jeszcze zapisany, też dostaje konfigurację swojego typu, a
 plik, którego żaden typ nie uruchamia (notatka, plik C#), dostaje konfigurację Java. Pole **Typ** pokazuje
 każdy typ z ikoną, którą jego pliki mają na kartach i w drzewie Projekt. Dla pliku Java
-wstępnie wypełnia klasę główną z aktywnego pliku Java (lub tej, którą Twój build Gradle
+wstępnie wypełnia klasę główną z aktywnego pliku Java (lub tej, którą twój build Gradle
 deklaruje jako `mainClass`, `mainClass.set(…)` lub starsze `mainClassName`), nazywa
 konfigurację po tej klasie i stawia kursor w polu, które wciąż
-wymaga Twojej uwagi. Dwukrotne dodanie z tego samego pliku daje „App” i „App (2)”, a nie
+wymaga twojej uwagi. Dwukrotne dodanie z tego samego pliku daje „App” i „App (2)”, a nie
 dwa wpisy o tej samej nazwie.
 
 **Uruchamianie: Zapisz konfigurację uruchomienia…** zapisuje klasę główną aktywnego pliku Java lub
@@ -638,7 +638,7 @@ Zostaje pusty, gdy tym folderem jest katalog główny projektu, oraz dla skryptu
 folderu pakietu.
 
 Uruchomienie **niekompletnej** konfiguracji otwiera jej formularz na polu, które trzeba
-wypełnić, zamiast podawać problem i zostawiać Cię z jego szukaniem. Argumenty VM
+wypełnić, zamiast podawać problem i zostawiać cię z jego szukaniem. Argumenty VM
 i zmienne środowiskowe dotyczą zarówno uruchamiania, jak i debugowania. Zanim konfiguracja
 skryptu się uruchomi, Editora zapisuje ten skrypt, jeśli ma niezapisane zmiany na dowolnej
 karcie.

@@ -7,7 +7,7 @@ source: 766d1287bc0e
 C# получает анализ кода от `csharp-ls`, запускает тесты через `dotnet test` и
 отлаживается через netcoredbg.
 
-![Program.cs в редакторе с операторами верхнего уровня и панель «Структура» со списком класса Shelf и его членов WriteLine, ParseQuantity и Run](/screenshots/docs/lang-csharp.png "Программа на C# и её структура на панели «Структура».")
+![Program.cs в редакторе с операторами верхнего уровня и окно «Структура» со списком класса Shelf и его членов WriteLine, ParseQuantity и Run](/screenshots/docs/lang-csharp.png "Программа на C# и её структура в окне «Структура».")
 
 ## Языковой сервер
 
@@ -50,11 +50,11 @@ Emacs, F5 в раскладках VS Code, CUA и Sublime Text, Shift+F9 (⌃D �
 
 Если отклонить вопрос о доверии, ничего не собирается и не запускается. Программа запускается на `dotnet` в папке проекта с аргументами, заданными командой
 **Файл: Запустить с аргументами…**; её вывод попадает в консоль отладки.
-Исключение, которое ваш код не обрабатывает, останавливает её, как в Visual Studio: [точка останова на исключениях](/docs/debugging-breakpoints#exception-breakpoints) **C#:
+Исключение, которое ваш код не обрабатывает, останавливает её, как в Visual Studio: [точка останова по исключениям](/docs/debugging-breakpoints#exception-breakpoints) **C#:
 user-unhandled exceptions** по умолчанию
 включена, а **C#: all exceptions** останавливает на каждом выбросе.
 
-netcoredbg сам не записывает [точки журнала](/docs/debugging-breakpoints#logpoints), поэтому их записывает Editora:
+netcoredbg сам не записывает [logpoint](/docs/debugging-breakpoints#logpoints), поэтому их записывает Editora:
 программа ненадолго приостанавливается при каждом срабатывании, пока сообщение записывается в
 консоль отладки.
 

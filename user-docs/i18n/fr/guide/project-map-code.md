@@ -37,7 +37,7 @@ les références, les appelants, les appelés, les implémentations, les superty
 Aller à la définition du type, Aller à la super-méthode, **Afficher la hiérarchie d’appels**, **Afficher la hiérarchie
 des types** et **Graphe des symboles**, voir [Suivre le code](#following-the-code)) ;
 **Dans l’éditeur** ▸ ; et **Test / sujet associé**, **Historique de la déclaration** et
-**Afficher l'historique Git du fichier**.
+**Afficher l’historique Git du fichier**.
 
 **Nombre d’utilisations.** Une ligne de méthode, de classe ou de champ, dans les colonnes Structure de la carte
 et dans celles d’une carte, indique combien de fois elle est utilisée (*12 utilisations*, *aucune utilisation*), comme
@@ -133,7 +133,7 @@ l’élargit pas ; ouvrir ou fermer une ligne la réajuste.
 Une carte de code se lit comme l’éditeur. Elle affiche la coloration sémantique et les
 indications en ligne du serveur de langage, et épingle les en-têtes de la classe ou de la méthode dans laquelle vous
 avez fait défiler le texte, comme le fait le [défilement épinglé](/docs/code-navigation#sticky-scroll) ;
-chacun suit son réglage dans l’éditeur.
+chacun suit son paramètre dans l’éditeur.
 
 - **La gouttière.** À côté de chaque numéro de ligne, une carte affiche le point d’arrêt, le
   signet et la barre de modification Git de la ligne, et un **▶** sur un test JUnit ou une méthode Java
@@ -183,7 +183,7 @@ chacun suit son réglage dans l’éditeur.
   d’appels, Afficher la hiérarchie des types et Graphe des symboles), **Documentation rapide** et
   **Dans l’éditeur** ▸ ;
 - **Test / sujet associé**, **Dépendances**, un sous-menu **Git** ▸
-  (Historique de la déclaration, Afficher l'historique Git du fichier, Annoter, Copier le permalien), Ajouter un
+  (Historique de la déclaration, Afficher l’historique Git du fichier, Annoter, Copier le permalien), Ajouter un
   signet et Ajouter une note ;
 - un sous-menu **Carte** ▸ (la colonne Structure de la carte, Déclaration précédente et Déclaration
   suivante, Afficher dans la structure, Épingler la carte, Déplacer vers un espace libre).
@@ -233,7 +233,7 @@ super-méthode, Rechercher les utilisations, Hiérarchie des appels et Hiérarch
   au premier plan.
 - **Aller au fichier et Aller au symbole.** Tapés dans la fenêtre de la carte, le chercheur de fichiers
   (`file.find` ou `nav.gotoFile` ; `Ctrl+P` dans VS Code, `Ctrl+Shift+N` dans IntelliJ, `C-x C-f` dans
-  Emacs) et Aller au symbole dans l'espace de travail (`lsp.gotoSymbol`) s’ouvrent par-dessus la carte, et
+  Emacs) et Aller au symbole dans l’espace de travail (`lsp.gotoSymbol`) s’ouvrent par-dessus la carte, et
   ce que vous choisissez s’y ouvre en carte, son nom sélectionné. Le chercheur démarre dans
   le dossier de la carte où vous êtes, Aller au symbole interroge le serveur de langage
   de cette carte, et Précédent revient à la carte d’où vous veniez. Sans serveur
@@ -272,7 +272,7 @@ liste au clavier.
 - **Test / sujet associé**, dans le menu d’une ligne de fichier et d’une carte, trouve le
   test du fichier, ou la classe que teste un test, et l’affiche sur la carte ; quand il y en a
   plusieurs, vous en choisissez un.
-- **Afficher l'historique Git du fichier** dans le sous-menu **Git** ▸ d’une carte affiche le journal du fichier. Le
+- **Afficher l’historique Git du fichier** dans le sous-menu **Git** ▸ d’une carte affiche le journal du fichier. Le
   menu d’un dossier propose Git ▸ **Afficher l’historique Git**, le
   [journal Git](/docs/git#git-log) de ce dossier.
 - **Rechercher dans le dossier…**, dans le menu d’un dossier, cherche dans le texte du dossier sur la
@@ -380,7 +380,7 @@ projet.
 
 Quand une session de débogage se met en pause pendant que la fenêtre de la carte est ouverte, la carte ouvre la carte
 de la méthode où elle s’est arrêtée, marque la ligne avec la ligne d’exécution ambre et la flèche
-de l’éditeur (en rouge sur une exception), et affiche la **Pile d'appels** à côté.
+de l’éditeur (en rouge sur une exception), et affiche la **Pile d’appels** à côté.
 
 - Cliquez sur un cadre à cet endroit, ou appuyez sur `Enter`, pour l’afficher dans le débogueur ; la carte
   suit.

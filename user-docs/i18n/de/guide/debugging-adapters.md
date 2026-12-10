@@ -18,7 +18,7 @@ Installationen gibt es als drei Befehle der Befehlspalette:
 
 | Befehl | Installiert | Benötigt |
 | --- | --- | --- |
-| **Installieren: Java-Sprachunterstützung** (`install.javaSupport`) | jdtls und das java-debug-Plugin von Microsoft | `tar` und ein JDK, um `jdtls` auszuführen |
+| **Installieren: Java-Sprachunterstützung** (`install.javaSupport`) | jdtls und das java-debug-Plug-in von Microsoft | `tar` und ein JDK, um `jdtls` auszuführen |
 | **Installieren: Python-Sprachunterstützung (Pyright, debugpy)** (`install.pythonSupport`) | Pyright und debugpy | Python mit `pip` für debugpy; Node.js mit `npm` für Pyright |
 | **Installieren: TypeScript-/JavaScript-Sprachunterstützung (Node.js)** (`install.jsSupport`) | `typescript-language-server` 5.3.0 mit TypeScript 5.9.3 und vscode-js-debug v1.117.0 | Node.js mit `npm` sowie `tar` |
 
@@ -48,14 +48,14 @@ Statusleiste, wo Sie es einschalten.
 
 Diese Laufzeiten installiert Editora nicht für Sie. Ein heruntergeladener Server oder Adapter
 wird gegen eine festgelegte SHA-256-Prüfsumme oder die von seinem Herausgeber genannte geprüft (Open VSX
-für das java-debug-Plugin), und einer, der nicht übereinstimmt, wird nicht installiert. Er
+für das java-debug-Plug-in), und einer, der nicht übereinstimmt, wird nicht installiert. Er
 wird neben der installierten Version entpackt und ersetzt sie erst, wenn er
 vollständig ist, sodass eine fehlgeschlagene Installation die funktionierende an ihrem Platz lässt.
 
 Um einen Adapter stattdessen von Hand zu installieren, hat das Editora-Repository für jeden ein
 Hilfsskript:
 
-- **Java**: das java-debug-Plugin von Microsoft (auf `jdtls` aufgesetzt),
+- **Java**: das java-debug-Plug-in von Microsoft (auf `jdtls` aufgesetzt),
   `scripts/install-java-debug.sh`. Bringt Ihre `jdtls`-Distribution java-debug bereits
   mit und lädt es selbst (die von Homebrew tut das), erkennt Editora das und braucht
   keine zweite Kopie.
@@ -144,13 +144,13 @@ Die Haltepunkte einer entfernten Datei bleiben über erneute Verbindungen hinweg
   Debug-Konsole, aber es kann dort keine getippte Eingabe lesen.
 - **Java** in einem Maven- oder Gradle-Projekt läuft über das `jdtls` des Hosts: Debuggen,
   Hauptklasse debuggen, Anhängen (wobei `localhost` der Host ist), Test debuggen und eine
-  gespeicherte Konfiguration. Editora kopiert sein java-debug-Plugin nach
+  gespeicherte Konfiguration. Editora kopiert sein java-debug-Plug-in nach
   `~/.cache/editora` auf dem Host. Eine Java-Datei außerhalb eines Projekts wird für den Debugger
   auf dem Host kompiliert.
 
 Die Orte der Adapter lassen sich pro Host unter Einstellungen → Remote festlegen (**Python zum
 Debuggen**, **JavaScript-Debugger (vscode-js-debug)**, **Node.js**,
-**java-debug-Plugin (JAR)**). Andere
+**java-debug-Plug-in (JAR)**). Andere
 Sprachen lassen sich auf einem Host noch nicht debuggen.
 
 Eine Java-Konfiguration, die auf einer [Bereitstellung](/docs/deployments#debugging-on-a-deployment) läuft,
@@ -164,7 +164,7 @@ oder [in einer WSL-Distribution](/docs/remote#tools-in-wsl-windows), wird dort d
 wie auf einem entfernten Host: Python mit dem dort installierten debugpy (das Programm unter
 der dortigen virtuellen Umgebung des Projekts, wie Ausführen sie verwendet), JavaScript mit
 vscode-js-debug und `node` dort und Java über das dort laufende jdtls, mit
-dem java-debug-Plugin von Editora, das nach `~/.cache/editora` kopiert wird. Eine Java-Datei außerhalb
+dem java-debug-Plug-in von Editora, das nach `~/.cache/editora` kopiert wird. Eine Java-Datei außerhalb
 eines Projekts wird dort für den Debugger kompiliert. Der Port des Debuggers darin wird
 von hier aus erreicht, wie auch immer das Netzwerk des Containers aussieht, über ein Relais, das darin
 `nc`, `bash` oder `python3` braucht (siehe

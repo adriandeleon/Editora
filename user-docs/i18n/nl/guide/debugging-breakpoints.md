@@ -11,7 +11,7 @@ op de strook om er een te zetten of te verwijderen; elk soort hieronder heeft ee
 
 ## Breakpoint bewerken
 
-**Breakpoint bewerken** (`debug.editBreakpoint`, `C-c C-d e` in de sneltoetsenset van Emacs,
+**Breakpoint bewerken** (`debug.editBreakpoint`, `C-c C-d e` in het sneltoetsenschema van Emacs,
 ook in het rechtsklikmenu van een breakpoint) is een formulier met een **voorwaarde**, een **aantal hits**, een **logbericht**
 (dat er een [logpoint](#logpoints) van maakt dat logt en nooit onderbreekt), een
 schakelaar **Ingeschakeld**, **Verwijderen na hit**, dat er een
@@ -67,7 +67,7 @@ lambda begint of, in JavaScript en TypeScript, een functie, heeft het menu ook
 **Op de regel stoppen** en **Stoppen in lambda n** (zie
 [Lambdabreakpoints](#lambda-breakpoints)). Het rechtsklikmenu van de editor heeft een
 submenu **Breakpoints** met elke breakpointactie voor de regel: Breakpoint
-aan/uit, Tijdelijk breakpoint in-/uitschakelen, Opnamebreakpoint in-/uitschakelen,
+in-/uitschakelen, Tijdelijk breakpoint in-/uitschakelen, Opnamebreakpoint in-/uitschakelen,
 Lambdabreakpoint in-/uitschakelen op een regel waar een lambda begint, Logpoint toevoegen, Getriggerd
 breakpoint toevoegen, Breakpoint bewerken, Breakpoint naar groep verplaatsen, Breakpoint
 in-/uitschakelen, en daarna Breakpoints… en Breakpoints dempen. Terwijl het programma
@@ -93,7 +93,7 @@ niet terug kan waar het was (het bestand is gesloten, de regel luidt anders,
 of er staat een nieuw breakpoint op), zegt het dat en verandert het niets. Een gewoon
 breakpoint wordt niet bijgehouden: een klik zet het weer.
 
-**Debuggen: Breakpoints…** (`C-c C-d l`; Ctrl+Shift+F8 in de sneltoetsenset van IntelliJ,
+**Debuggen: Breakpoints…** (`C-c C-d l`; Ctrl+Shift+F8 in het sneltoetsenschema van IntelliJ,
 ⇧⌘F8 op macOS) toont elk breakpoint. Elke rij heeft het margesymbool voor het soort, het bestand,
 de regel en de code, en daaronder wat het doet (de voorwaarde of het logbericht) en
 de map, relatief aan het project (geen voor een bestand in de projectmap), of met
@@ -103,7 +103,7 @@ shelf.js:12 wordt geraakt*, en een breakpoint in een [groep](#breakpoint-groups)
 *Groep: checkout*. Typ om te filteren, op bestand, code of groepsnaam; Enter springt
 naar het geselecteerde breakpoint, Alt+E schakelt het in of uit, Alt+D verwijdert het,
 Alt+G zet de hele groep ervan aan of uit, en Alt+M dempt ze allemaal. Deze toetsen zijn
-eigen aan de lijst in elke sneltoetsenset: in Emacs start Alt+G hier niet de `M-g`-toetsen
+eigen aan de lijst in elk sneltoetsenschema: in Emacs start Alt+G hier niet de `M-g`-toetsen
 om ergens naartoe te gaan. Java-[methode-breakpoints
 en veld-watchpoints](#method-breakpoints-and-field-watchpoints)
 staan na de regelbreakpoints.
@@ -128,7 +128,7 @@ en VS Code noemt ze logpoints.
 
 Om er in één stap een toe te voegen, **Shift+klik** je op de breakpointmarge van de regel,
 zoals in IntelliJ, of voer je **Debuggen: Logpoint toevoegen…** (`debug.addLogpoint`;
-`C-c C-d g` in de sneltoetsenset van Emacs) uit op de cursorregel. Het staat ook in het
+`C-c C-d g` in het sneltoetsenschema van Emacs) uit op de cursorregel. Het staat ook in het
 submenu **Breakpoints** van het rechtsklikmenu van de editor en in **Uitvoeren ▸ Breakpoints**. Een klein formulier,
 *Logpoint toevoegen* met het bestand en de regel in de titel, vraagt alleen om het
 **Logbericht**. Zet een expressie tussen accolades om de waarde ervan op te nemen:
@@ -173,7 +173,7 @@ bewaard in [Debuggeschiedenis](/docs/debugging-threads#debug-history).
 
 Een tijdelijk breakpoint wordt verwijderd zodra het programma erop stopt, dus het stopt
 het programma maar één keer. **Debuggen: Tijdelijk breakpoint in-/uitschakelen**
-(`C-c C-d 1`; Ctrl+Alt+Shift+F8 in de sneltoetsenset van IntelliJ, ⌥⇧⌘F8 op macOS) werkt
+(`C-c C-d 1`; Ctrl+Alt+Shift+F8 in het sneltoetsenschema van IntelliJ, ⌥⇧⌘F8 op macOS) werkt
 op de cursorregel:
 
 - op een regel zonder breakpoint voegt het een tijdelijk breakpoint toe;
@@ -360,8 +360,8 @@ op `items.filter((item) => item.price < 1)` stopt een lambdabreakpoint in
 **Debuggen: Lambdabreakpoint in-/uitschakelen** (`debug.toggleLambdaBreakpoint`) zet een
 breakpoint dat stopt binnen de lambda waarin de cursor staat, of de eerste op
 de regel van de cursor, elke keer dat de body ervan draait, met de parameters van de lambda in
-Variabelen. De toetsen zijn Shift+F9 (⇧F9 op macOS) in de sneltoetsensets van VS Code, CUA en Sublime
-Text en `C-c C-d S-l` in de sneltoetsenset van Emacs. Het staat in
+Variabelen. De toetsen zijn Shift+F9 (⇧F9 op macOS) in de sneltoetsenschema's van VS Code, CUA en Sublime
+Text en `C-c C-d S-l` in het sneltoetsenschema van Emacs. Het staat in
 **Uitvoeren ▸ Breakpoints**, en in het submenu **Breakpoints** van het rechtsklikmenu van de editor op
 een regel waar een lambda begint.
 
@@ -376,7 +376,7 @@ voor Java-, JavaScript- en TypeScript-bestanden zijn.
 
 Klik met rechts op de stip van een breakpoint op een regel met lambda's om te kiezen waar het
 stopt, in elke combinatie: **Op de regel stoppen** (**Debuggen: Stoppen op de
-regel aan- of uitzetten**, `debug.toggleStopOnLine`, op de regel van de cursor), en **Stoppen in lambda 1**,
+regel in-/uitschakelen**, `debug.toggleStopOnLine`, op de regel van de cursor), en **Stoppen in lambda 1**,
 **Stoppen in lambda 2**… voor elke lambda die op de regel begint, van links geteld,
 elk gevolgd door het begin van de lambda.
 Er blijft er minstens één aan: als geen enkele lambda is aangevinkt, stopt het breakpoint weer op de
@@ -444,14 +444,14 @@ hun regel; een positie na een regeleinde dat je daar typt of verwijdert, vervalt
 
 In Java kan een breakpoint op een methode of een veld staan in plaats van op een regel.
 
-**Debuggen: Methode-breakpoint aan/uit** (`debug.toggleMethodBreakpoint`,
+**Debuggen: Methode-breakpoint in-/uitschakelen** (`debug.toggleMethodBreakpoint`,
 `C-c C-d S-m`) stopt het programma als de methode waarin de cursor staat wordt betreden,
 voordat de body ervan draait. Het geldt voor elke overload met die naam in die klasse, maar
-niet voor de methode in een subklasse. **Debuggen: Veld-watchpoint aan/uit**
+niet voor de methode in een subklasse. **Debuggen: Veld-watchpoint in-/uitschakelen**
 (`debug.toggleFieldWatchpoint`, `C-c C-d S-w`) stopt het programma als het
 veld dat op de cursorregel is gedeclareerd een waarde krijgt, in elke instantie van de klasse.
 Voer een van beide opnieuw uit op dezelfde methode of hetzelfde veld om het te verwijderen; de statusbalk zegt
-wat er is toegevoegd of verwijderd. Beide staan in **Uitvoeren ▸ Breakpoints**. De sneltoetsenset van IntelliJ IDEA
+wat er is toegevoegd of verwijderd. Beide staan in **Uitvoeren ▸ Breakpoints**. Het sneltoetsenschema van IntelliJ IDEA
 heeft er geen toetsen voor.
 
 Buiten een methode of veld vragen ze er een op naam: de klasse, `#`, en de

@@ -14,7 +14,7 @@ per te; vedi [language server](/docs/lsp#servers-are-auto-detected-never-bundled
 
 ## Esecuzione
 
-**Esegui file** (`file.run`: `C-c r` nella mappa dei tasti Emacs, Ctrl+Shift+B (⌘⇧B su macOS) in VS Code) esegue un file Go che ha
+**Esegui file** (`file.run`: `C-c r` nella mappatura dei tasti Emacs, Ctrl+Shift+B (⌘⇧B su macOS) in VS Code) esegue un file Go che ha
 `package main` e una `func main()`. Editora salva il file, e gli altri file Go modificati
 del modulo, poi compila il programma con `go build` nella sua cartella di cache
 e lo esegue nella cartella del file:
@@ -26,7 +26,7 @@ e lo esegue nella cartella del file:
 Il comando di build e l'output del programma scorrono nella finestra **Esecuzione**.
 **File: Esegui con argomenti…** (`file.runWithArgs`) chiede gli argomenti
 del programma; vengono conservati per quel file e usati da ogni Esegui file successivo.
-**Esegui: ripeti ultima** lo compila ed esegue di nuovo. Le build Go non ti chiedono di
+**Esegui: Ripeti ultima** lo compila ed esegue di nuovo. Le build Go non ti chiedono di
 [rendere attendibile la cartella](/docs/trusted-folders). Un file su un
 [host remoto](/docs/remote) non viene eseguito.
 
@@ -37,7 +37,7 @@ binario di test del pacchetto (`go test -c`) ed esegue la funzione di test in cu
 (`-test.run ^Name$ -test.v`), o tutti i test del pacchetto quando il cursore
 è fuori da una funzione di test. Una funzione `Benchmark…` gira da sola come benchmark
 (`-test.run ^$ -test.bench ^Name$`). Il suo output va nella finestra Esecuzione.
-**Esegui: ripeti ultima** esegue di nuovo lo stesso test. Esegui file su un file `_test.go` esegue
+**Esegui: Ripeti ultima** esegue di nuovo lo stesso test. Esegui file su un file `_test.go` esegue
 i test del pacchetto.
 
 **Esegui i test** (`test.run`) in un modulo Go esegue `go test -json ./...` e riempie
@@ -48,8 +48,8 @@ si possono eseguire di nuovo. Il debug di un test è descritto in [Debug](#debug
 
 Il debug di Go si fa con [Delve](https://github.com/go-delve/delve), il debugger
 che usa l'estensione Go di VS Code. Fai il debug di un file Go con **Debug: Avvia / Continua**
-(`debug.start`: `C-c C-d d` nella mappa dei tasti Emacs, F5 nelle mappe dei tasti VS Code, CUA e
-Sublime Text, Shift+F9 (⌃D su macOS) nella mappa dei tasti IntelliJ IDEA), oppure con
+(`debug.start`: `C-c C-d d` nella mappatura dei tasti Emacs, F5 nelle mappature dei tasti VS Code, CUA e
+Sublime Text, Shift+F9 (⌃D su macOS) nella mappatura dei tasti IntelliJ IDEA), oppure con
 **Debug del file** nel menu contestuale dell'editor:
 
 - Un file di un modulo (un `go.mod` nella sua cartella o sopra) fa il debug del suo

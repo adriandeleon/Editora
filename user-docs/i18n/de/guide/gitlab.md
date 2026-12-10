@@ -133,8 +133,8 @@ Diff-Diskussionen, die schon am Merge Request hängen, sind auf ihren Zeilen mar
 **Antworten** und **Erledigt** / **Wieder öffnen**. Eine Diskussion auf einem früheren Head wird
 als veraltet aufgeführt, mit ihrer ursprünglichen Zeile.
 
-GitLab führt keine Markierung „angesehen“ pro Benutzer, die `glab` lesen kann, daher hat der Review-Tab
-keine Kästchen **Angesehen** und keinen Link **Änderungen seit deinem letzten Review**.
+GitLab führt keine Markierung „Angesehen“ pro Benutzer, die `glab` lesen kann, daher hat der Review-Tab
+keine Kästchen **Angesehen** und keinen Link **Änderungen seit Ihrem letzten Review**.
 
 ## Pipeline-Status in der Statusleiste
 

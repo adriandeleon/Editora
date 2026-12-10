@@ -35,7 +35,7 @@ dell'editor. Esegui e Debug restano al livello principale del menu.
 L'intelligenza del codice viene dal language server **tinymist**. Editora può
 installarlo per te: fai clic su **Installa** nel banner che compare quando apri un
 file `.typ` senza di esso, usa **Installa…** accanto a esso in **Impostazioni → LSP**, o esegui
-**Installa: language server…** (`install.languageServer`); vedi
+**Installa: Language server…** (`install.languageServer`); vedi
 [Installazione con un clic](/docs/lsp#one-click-install). Per installarlo tu stesso, usa
 `brew install tinymist` o un binario dalle
 [release di tinymist](https://github.com/Myriad-Dreamin/tinymist/releases) nel

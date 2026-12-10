@@ -22,7 +22,7 @@ die Tastenkombinationen, die die Tastenbelegungen CUA, Sublime Text, VS Code und
 keine es tut). Unter macOS verwenden diese meist ⌘ statt Ctrl; die
 [Tastenkürzel-Referenz](/keybindings) listet jede Tastenbelegung auf.
 
-![Eine .http-Datei mit einer GET-Anfrage und ihrem Antwort-Handler, daneben der Antwortbereich: eine Schaltfläche Ausführen, eine Statusplakette 200 OK, die Antwortauswahl, die Tabs Body, Header, Anfrage und Hinweise sowie der formatierte JSON-Body](/screenshots/docs/http-response.png "Eine Anfrage ausführen: Die Antwort öffnet sich neben der Datei.")
+![Eine .http-Datei mit einer GET-Anfrage und ihrem Antwort-Handler, daneben der Antwortbereich: eine Schaltfläche Ausführen, eine Statusplakette 200 OK, die Antwortauswahl, die Tabs Body, Header, Anfrage und Notizen sowie der formatierte JSON-Body](/screenshots/docs/http-response.png "Eine Anfrage ausführen: Die Antwort öffnet sich neben der Datei.")
 
 In den anderen Tastenbelegungen ist Anfrage ausführen `Ctrl+Alt+R`, Alle ausführen ist
 `Ctrl+Alt+Shift+Enter` und Abbrechen ist `Ctrl+Alt+K` (`Option+Cmd+R`,
@@ -92,9 +92,9 @@ eine Anfrage läuft.
 | **Header** | Das Protokoll und den Status (`HTTP/2 200 OK`), dann die Header als Tabelle aus Name und Wert, mit ihrer Anzahl auf dem Tab |
 | **Tests** | Die [Tests](/docs/http-client-scripts) der Anfrage, das Log der Skripte und einen etwaigen Fehler; die Anzahl lautet bestanden von gesamt, rot, wenn einer fehlgeschlagen ist |
 | **Anfrage** | Die Anfrage, wie sie gesendet wurde, mit ausgefüllten Variablen, und die Adresse, bei der eine Weiterleitung geendet hat |
-| **Hinweise** | Die Warnungen (nicht aufgelöste Variablen, übersprungene Skripte, Header, die nicht gesendet werden konnten, eine Weiterleitung zu einem anderen Host, die eigene Header mitnahm) und die Dateien, die `>>` geschrieben hat; die Anzahl ist bernsteinfarben, wenn es eine Warnung gibt |
+| **Notizen** | Die Warnungen (nicht aufgelöste Variablen, übersprungene Skripte, Header, die nicht gesendet werden konnten, eine Weiterleitung zu einem anderen Host, die eigene Header mitnahm) und die Dateien, die `>>` geschrieben hat; die Anzahl ist bernsteinfarben, wenn es eine Warnung gibt |
 
-Header, Tests und Hinweise erscheinen nur, wenn sie etwas enthalten. Ein Lauf
+Header, Tests und Notizen erscheinen nur, wenn sie etwas enthalten. Ein Lauf
 öffnet sich auf **Tests**, wenn ein Test oder ein Skript fehlgeschlagen ist, und auf **Body**, wenn die
 Anfrage keine Antwort bekommen hat; Warnungen wechseln nie den Tab. Andernfalls bleibt ein Tab, den Sie gewählt haben,
 über Läufe hinweg, solange die Antwort ihn hat. Die Pfeiltasten, Home und End wechseln

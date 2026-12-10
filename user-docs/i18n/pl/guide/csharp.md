@@ -12,7 +12,7 @@ jest debugowany za pomocą netcoredbg.
 ## Serwer języka
 
 Serwerem języka C# jest `csharp-ls`. Editora znajduje go w PATH lub instaluje
-go za Ciebie; zobacz [serwery języka](/docs/lsp#servers-are-auto-detected-never-bundled).
+go za ciebie; zobacz [serwery języka](/docs/lsp#servers-are-auto-detected-never-bundled).
 
 ## Uruchamianie
 
@@ -50,7 +50,7 @@ pliki C# projektu, a potem go debuguje:
 
 Odrzucenie pytania o zaufanie niczego nie buduje ani nie uruchamia. Program działa na `dotnet` w folderze projektu, z argumentami ustawionymi przez
 **Plik: Uruchom z argumentami…**; jego wyjście trafia do konsoli debugowania.
-Wyjątek, którego Twój kod nie obsługuje, zatrzymuje go, jak w Visual Studio:
+Wyjątek, którego twój kod nie obsługuje, zatrzymuje go, jak w Visual Studio:
 [punkt przerwania na wyjątku](/docs/debugging-breakpoints#exception-breakpoints) **C#:
 user-unhandled exceptions** jest domyślnie włączony, a **C#: all exceptions** zatrzymuje się przy każdym rzuceniu.
 

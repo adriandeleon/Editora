@@ -43,7 +43,7 @@ votre `PATH`.
 
 ## Structure et pliage
 
-Un fichier `.typ` **se plie et se structure par section**. Les titres (`=`, `==`, …) pilotent
+Un fichier `.typ` **se replie et se structure par section**. Les titres (`=`, `==`, …) pilotent
 les deux, si bien que la fenêtre Structure se lit comme la table des matières du document et
 qu’une section se replie d’un bloc. Le pliage aux crochets `#align` / `#table` fonctionne
 toujours à côté, et un long listing intégré se replie à sa clôture ` ``` `,

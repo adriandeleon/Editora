@@ -35,7 +35,7 @@ ouvre aussi le dossier en surbrillance comme projet.
 La fenêtre d’outils **Projet** affiche l’arborescence des dossiers avec la navigation au clavier, un
 filtre qui cherche dans tout le projet par nom de fichier, des icônes par type de fichier, et des
 actions au clic droit : nouveau fichier, **nouveau dossier**, nouveau à partir d’un modèle, renommer, afficher,
-**Afficher sur la carte**, ouvrir un terminal, Afficher l'historique local, et indexer/annuler dans Git. Le
+**Afficher sur la carte**, ouvrir un terminal, Afficher l’historique local, et indexer/annuler dans Git. Le
 menu d’un dossier propose aussi **Rechercher dans le dossier…** et Git ▸ **Afficher l’historique Git**.
 Taper dans le filtre met en surbrillance le premier résultat, si bien qu’Enter l’ouvre et que Down
 continue à partir de là. La **racine du projet a aussi son propre menu** (sans renommer,
@@ -51,7 +51,7 @@ Au clavier, **F2** renomme et **Delete** supprime le fichier sélectionné, et
 la **touche Menu** ou **Shift+F10** ouvre le menu contextuel de la ligne sélectionnée (également dans
 les fenêtres d’outils Signets, Notes, TODO, Journal Git et Structure). Renommer ou
 déplacer un fichier ou un dossier conserve ses signets, ses notes personnelles, ses points d’arrêt, l’état
-de ses replis et ses autres réglages par fichier.
+de ses replis et ses autres paramètres par fichier.
 Les signets et les notes sont propres à chaque projet. Fermer un projet vous ramène à la
 session globale, sans projet.
 
@@ -94,7 +94,7 @@ complet.
 
 ### Démarrer un projet à partir d’un modèle
 
-**Nouveau projet à partir d'un modèle** (`project.newFromTemplate`) crée un nouveau dossier
+**Nouveau projet à partir d’un modèle** (`project.newFromTemplate`) crée un nouveau dossier
 à partir d’un modèle de plusieurs fichiers et l’ouvre comme projet dans sa propre fenêtre ; voir
 [Démarrer un projet](/docs/snippets-templates#starting-a-project).
 
@@ -126,7 +126,7 @@ Choisissez **Ce projet** (le titre de la fenêtre nomme alors aussi le projet)
 pour modifier les valeurs du projet sur les mêmes lignes que celles que vous utilisez pour
 les vôtres ; la modification est écrite dans `.editora/settings.json`. Dans **Tous les projets**, une ligne
 que le projet définit indique « Remplacé par ce projet », et dans **Ce projet** elle indique
-« Défini pour ce projet » et propose **Utiliser mon réglage**.
+« Défini pour ce projet » et propose **Utiliser mon paramètre**.
 
 **Projet : Modifier les paramètres du projet…** (`project.editSettings`) crée le fichier
 avec un exemple et l’ouvre. L’apparence, les raccourcis clavier et les polices restent personnels,
@@ -166,7 +166,7 @@ et disparaît quand il se ferme.
 Les onglets d’image, de PDF et hexadécimaux sont des onglets comme les autres : leur menu contextuel propose
 Fermer, Fermer les autres onglets, Fermer tous les onglets, Fermer les onglets non modifiés, Fermer les onglets à
 gauche et à droite, Afficher sur la carte, Afficher dans le gestionnaire de fichiers, Ouvrir un terminal ici,
-Copier le chemin et Épingler l'onglet, et une épingle est conservée après un redémarrage. Un diff, une revue de
+Copier le chemin et Épingler l’onglet, et une épingle est conservée après un redémarrage. Un diff, une revue de
 pull request, un aperçu Markdown, un terminal déplacé dans l’éditeur, la page Bienvenue et Doctor
 ont aussi les lignes Fermer, après les leurs. L’infobulle d’un onglet est le chemin complet du fichier
 et, en dessous, son état Git (« Git : modifié », « Git : non suivi »), et les onglets d’image, de PDF
@@ -178,7 +178,7 @@ que la navigation coûte un onglet plutôt qu’un par coup d’œil. Le modifie
 explicitement, le rend permanent. Voir
 [onglets d’aperçu](/docs/code-navigation#preview-tabs).
 
-Vous avez fermé un onglet par erreur ? **Tampon : Rouvrir l'onglet fermé** (`buffer.reopenClosed`)
+Vous avez fermé un onglet par erreur ? **Tampon : Rouvrir l’onglet fermé** (`buffer.reopenClosed`)
 fait revenir le fichier dont vous avez fermé l’onglet en dernier, avec le curseur là où il était.
 Exécutez-la de nouveau pour le précédent, jusqu’aux 20 derniers onglets fermés dans la fenêtre
 pendant cette session. Un fichier supprimé entre-temps est ignoré, et un fichier de nouveau ouvert
@@ -217,7 +217,7 @@ en garde une copie. Le curseur, la position de défilement et les replis restent
 et le fichier est lu dans l’[encodage choisi pour lui](#file-encodings), s’il y en a un. Un
 tampon sans titre ou un fichier qui n’existe plus sur le disque n’a rien vers quoi revenir,
 et la barre d’état le signale. La commande se trouve dans le menu **Fichier** sous Enregistrer en tant
-qu'administrateur.
+qu’administrateur.
 
 ## Encodages de fichiers
 
@@ -231,7 +231,7 @@ le réencoderait. Si vous tapez un caractère que l’encodage de remplacement n
 barre d’état nomme le caractère et sa ligne, et le fichier peut de nouveau être enregistré
 une fois le caractère retiré.
 
-Cliquez sur l’encodage dans la barre d’état (*Tampon : Changer l'encodage…*,
+Cliquez sur l’encodage dans la barre d’état (*Tampon : Changer l’encodage…*,
 `buffer.chooseEncoding`) pour le corriger, ou utilisez depuis la palette les deux commandes qu’il
 propose :
 
@@ -247,11 +247,11 @@ ISO-2022-JP, GB18030, GBK, Big5, EUC-KR, windows-1251 et KOI8-R,
 suivis de tous les autres encodages disponibles. La liste est la même sur tous les
 systèmes d’exploitation.
 
-- **Rouvrir avec l'encodage…** relit le fichier depuis le disque dans l’encodage que vous
+- **Rouvrir avec l’encodage…** relit le fichier depuis le disque dans l’encodage que vous
   choisissez. Si les octets n’y sont pas valides, rien ne change, et la barre d’état
   nomme la première ligne et la première colonne qui n’ont pas pu être lues. S’il y a des modifications non enregistrées,
   la commande demande d’abord confirmation, et l’historique local en garde une copie.
-- **Enregistrer avec l'encodage…** fixe l’encodage dans lequel le fichier est écrit à partir de son prochain
+- **Enregistrer avec l’encodage…** fixe l’encodage dans lequel le fichier est écrit à partir de son prochain
   enregistrement, quoi que dise le `.editorconfig`. L’onglet apparaît comme modifié jusqu’à ce que vous
   enregistriez ; choisir l’encodage que le fichier a déjà sur le disque le rend de nouveau propre.
   Si le texte contient un caractère que l’encodage ne peut pas stocker, la commande refuse

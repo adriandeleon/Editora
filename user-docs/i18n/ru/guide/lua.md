@@ -7,7 +7,7 @@ source: 887508a09ea9
 Lua получает анализ кода от **lua-language-server**, а отладку — от
 **Local Lua Debugger**, отладчика расширения Local Lua Debugger для VS Code.
 
-![shelf.lua в редакторе и панель «Структура» со списком его локальных функций item, checkout и parse_quantity и строкой, с которой начинается каждая](/screenshots/docs/lang-lua.png "Скрипт Lua и его структура на панели «Структура».")
+![shelf.lua в редакторе и окно «Структура» со списком его локальных функций item, checkout и parse_quantity и строкой, с которой начинается каждая](/screenshots/docs/lang-lua.png "Скрипт Lua и его структура в окне «Структура».")
 
 ## Языковой сервер
 

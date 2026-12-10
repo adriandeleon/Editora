@@ -574,7 +574,7 @@ możesz zostawić działające czaty i wrócić, gdy któryś cię potrzebuje. W
 
 ### Układ agenta
 
-**Widok: układ agenta** (w AI → Czaty, `Ctrl+Shift+H`, `Cmd+Shift+H` na Macu)
+**Widok: Układ agenta** (w AI → Czaty, `Ctrl+Shift+H`, `Cmd+Shift+H` na Macu)
 oddaje czatowi Agenta AI całe okno, na czas, gdy delegujesz zadanie, zamiast
 pisać kod samodzielnie. Nic się nie uruchamia ponownie: to samo okno, bufory, serwery
 języka i czat. Pasek narzędzi i paski okien narzędzi znikają; pasek menu,
@@ -596,7 +596,7 @@ pokazuje ci plik albo otwierasz go z wiersza narzędzia lub z **Przejrzyj**, edy
 pojawia się obok czatu; układ pozostaje włączony. **Agent: Przejdź do czatu**
 (`Ctrl+Shift+J`), przycisk u góry czatu lub kliknięcie wiersza czatu na pasku
 stanu zamyka to, co jest obok czatu, i znów oddaje mu okno.
-Uruchom ponownie **Widok: układ agenta**, aby opuścić układ. Każde okno zapamiętuje go
+Uruchom ponownie **Widok: Układ agenta**, aby opuścić układ. Każde okno zapamiętuje go
 razem ze swoim projektem; tryb Zen i tryb eksperta go kończą, a on kończy je.
 
 `Ctrl+Shift+U` rozpoczyna nowy czat, a `Ctrl+Shift+.` pokazuje lub ukrywa listę

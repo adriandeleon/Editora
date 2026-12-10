@@ -15,7 +15,7 @@ Lua dostaje analizę kodu od **lua-language-server**, a debugowanie od
 uzupełnianie, podpowiedzi po najechaniu, przejście do definicji, odwołania, zmiana nazwy i symbole dokumentu.
 Editora znajduje go w Twoim `PATH` lub pod poleceniem ustawionym na karcie Lua w
 **Ustawienia → LSP**; przycisk **Zainstaluj…** na karcie pobiera jego wydanie
-dla Twojego systemu do Twojego folderu konfiguracji
+dla twojego systemu do twojego folderu konfiguracji
 (zobacz [Instalacja jednym kliknięciem](/docs/lsp#one-click-install)).
 
 ## Uruchamianie
@@ -39,7 +39,7 @@ debuguje go, w jego folderze, z argumentami ustawionymi przez **Plik: Uruchom z 
 - Zgłoszony błąd **zatrzymuje** program tam, gdzie został zgłoszony.
 - **Wyjście skryptu** pojawia się w konsoli debugowania.
 
-Skrypt działa na `lua` z Twojego `PATH`; gdy go nie ma, Editora bierze
+Skrypt działa na `lua` z twojego `PATH`; gdy go nie ma, Editora bierze
 pierwszy znaleziony z `lua5.4`, `lua5.3`, `luajit`, `lua5.2` i `lua5.1`.
 
 Konfiguracja **launch.json** typu `lua-local` z `request: launch`

@@ -41,7 +41,7 @@ e osservare:
 | `file:///…` | Il testo in tempo reale di ogni file aperto nella finestra, modifiche non salvate incluse |
 | `editora://diagnostics` | La diagnostica dei language server di ogni file aperto, per percorso (JSON) |
 | `editora://reviews` | I [thread di revisione](/docs/code-review) aperti del repository della finestra (JSON) |
-| `editora://git/status` | Lo stato Git della finestra: branch, upstream, avanti/indietro, file modificati (JSON) |
+| `editora://git/status` | Lo stato Git della finestra: ramo, upstream, avanti/indietro, file modificati (JSON) |
 
 Solo i file aperti sono risorse: un file che non è aperto in Editora non si può leggere
 in questo modo. Un agente che osserva le risorse viene avvisato quando apri o chiudi un file
@@ -101,7 +101,7 @@ attende la tua risposta, fino a 4 minuti.
   sovrascritto.
 
 Ogni modifica di un agente viene proposta così, a meno che tu non disattivi **Impostazioni → Server
-MCP → Chiedi prima di applicare le modifiche di un agente** (o non esegua **MCP: chiedi prima di
+MCP → Chiedi prima di applicare le modifiche di un agente** (o non esegua **MCP: Chiedi prima di
 applicare le modifiche degli agenti** dalla palette): anche `edit_buffer` attende la tua risposta,
 e un rifiuto torna all'agente come errore con il tuo motivo.
 È attivo per impostazione predefinita, e l'aggiornamento che l'ha reso tale l'ha attivato anche per un'installazione
@@ -117,13 +117,13 @@ e fare push, quindi **Non eseguire** è il pulsante predefinito.
 
 - **Esegui** lo esegue questa volta; sul comando successivo dell'agente la domanda viene posta di nuovo.
 - **Consenti sempre** lo esegue e ricorda quel comando: da quel momento un agente lo esegue
-  senza chiedere. **MCP: dimentica i comandi degli agenti sempre consentiti**
+  senza chiedere. **MCP: Dimentica i comandi degli agenti sempre consentiti**
   fa ripartire la domanda per tutti.
 - **Non eseguire**, chiudere la domanda o nessuna risposta entro 4 minuti non esegue nulla,
   e l'agente riceve un errore che lo dice.
 
 Per eseguire i comandi degli agenti senza chiedere, disattiva **Impostazioni → Server MCP → Chiedi
-prima di eseguire i comandi di un agente** (o esegui **MCP: chiedi prima di eseguire i comandi
+prima di eseguire i comandi di un agente** (o esegui **MCP: Chiedi prima di eseguire i comandi
 degli agenti**).
 
 `save_buffer` attende la scrittura. Il suo risultato è `saved` solo quando il file è
@@ -242,7 +242,7 @@ la cui **cartella di progetto** lo contiene. Quando nessuna finestra lo ha, un f
 Git** si apre comunque, senza alcun passaggio da parte tua: il repository diventa un
 progetto in una finestra propria, come farebbe **Apri cartella**, e la finestra
 viene in primo piano così vedi cosa ha aperto l'agente. `add_review_comment` fa lo
-stesso per un file che nessuna finestra ha, prima di scrivere il commento. Rivedere un branch
+stesso per un file che nessuna finestra ha, prima di scrivere il commento. Rivedere un ramo
 in checkout in un altro worktree funziona e basta. Con i Progetti disattivati, il file
 si apre invece nella finestra del server.
 
@@ -271,7 +271,7 @@ Attivare i plugin e installarli sono decisioni tue, mai di un agente,
 e lo stesso vale per rendere attendibile una cartella. `execute_command` rifiuta ogni comando il cui id
 menziona trust (come `workspace.trustFolder` e
 `lsp.trustProjectSettings`) e li esclude da `list_commands`.
-`execute_command` rifiuta **Vista: attiva/disattiva plugin** (`view.togglePlugins`) e
+`execute_command` rifiuta **Vista: Attiva/disattiva plugin** (`view.togglePlugins`) e
 ogni comando **Plugin:**: sfogliare e installare (`plugins.browse`,
 `plugins.installFromDisk`), il requisito del registro firmato
 (`plugins.toggleRequireSignature`) e l'indirizzo del registro
@@ -303,7 +303,7 @@ Ogni strumento convalida i suoi argomenti prima di fare qualsiasi cosa:
 1. Attivalo in **Impostazioni → Server MCP** (o esegui **Vista: Attiva/disattiva il server MCP**,
    `view.toggleMcp`) e accetta l'avviso sulla sicurezza.
 2. Fai clic su **Copia comando di connessione** nella pagina delle Impostazioni, fai clic sull'indicatore
-   **MCP** nella barra di stato, oppure esegui **MCP: copia comando di connessione** (`mcp.copyEndpoint`).
+   **MCP** nella barra di stato, oppure esegui **MCP: Copia comando di connessione** (`mcp.copyEndpoint`).
    Copia una riga come questa, con il launcher della tua installazione:
 
    ```bash
@@ -345,14 +345,14 @@ con un'altra cartella di configurazione, imposta `EDITORA_CONFIG_DIR` su quella 
 già fare per Editora). Il server e gli hook del plugin le passano entrambi.
 
 Gli hook del plugin dicono a Editora quando Claude Code sta per modificare un file e
-quando il suo turno finisce, così **Agente: rivedi le modifiche** mostra ogni turno. Un turno che
+quando il suo turno finisce, così **Agente: Rivedi le modifiche** mostra ogni turno. Un turno che
 interrompi finisce quando invii il prompt successivo; un subagente che finisce non conclude
 il turno.
 
 ### Connessione via HTTP
 
 Per un agente che si connette a un URL invece di avviare un programma, **Copia comando
-HTTP** (**MCP: copia comando HTTP**, `mcp.copyHttpEndpoint`) copia un
+HTTP** (**MCP: Copia comando HTTP**, `mcp.copyHttpEndpoint`) copia un
 comando `claude mcp add --transport http` con l'URL dell'endpoint e il token. Quel
 comando è valido solo finché il server non si ferma o non riceve un nuovo token: copialo di nuovo
 dopo un riavvio.
@@ -374,7 +374,7 @@ cartella come suo **Config folder**.
 
 Claude Code può anche connettersi a un editor come fanno i suoi plugin per VS Code e JetBrains.
 **Impostazioni → Server MCP → Lascia che Claude Code si connetta come a un IDE**
-(o **Claude Code: attiva o disattiva la connessione IDE**) attiva questa funzione per ogni finestra,
+(o **Claude Code: Attiva o disattiva la connessione IDE**) attiva questa funzione per ogni finestra,
 insieme all'interruttore del server MCP:
 
 - La finestra scrive un file di blocco in `~/.claude/ide` (`$CLAUDE_CONFIG_DIR/ide`
@@ -389,7 +389,7 @@ insieme all'interruttore del server MCP:
   Code sta creando compare come nuovo. Se rispondi invece in Claude Code, la scheda
   si chiude. In modalità auto Claude Code non chiede, quindi non si apre alcun diff.
 - Ciò che selezioni viene inviato a Claude Code mentre lo selezioni, così sa cosa significa
-  "questo". **Claude Code: invia la selezione** invia le righe selezionate come
+  "questo". **Claude Code: Invia la selezione** invia le righe selezionate come
   menzione @. Claude Code può anche chiedere i file aperti, la diagnostica (con i
   loro intervalli) e lo stato di modifica non salvata, e può aprire e salvare file.
 

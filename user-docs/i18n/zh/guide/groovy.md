@@ -6,7 +6,7 @@ source: 82061bb00516
 
 Groovy 的代码智能来自 `gls`；它可以从边栏运行脚本和类，并在 Java 调试器上进行调试。
 
-![编辑器中的 shelf.groovy，第 1 行有运行标记，下面是商品列表；“结构”面板列出了 checkout 和 parseQuantity 方法及其返回类型](/screenshots/docs/lang-groovy.png "Groovy 脚本及其在“结构”面板中的大纲。")
+![编辑器中的 shelf.groovy，第 1 行有运行标记，下面是商品列表；“结构”工具窗口列出了 checkout 和 parseQuantity 方法及其返回类型](/screenshots/docs/lang-groovy.png "Groovy 脚本及其在“结构”工具窗口中的大纲。")
 
 ## 语言服务器
 

@@ -17,7 +17,7 @@ eerst wordt bereikt: een gewoon bestand krijgt alle 50, een groot bestand houdt 
 Het budget wordt gedeeld door **alle geopende bestanden samen** (64 miljoen tekens), en de
 oudste checkpoints verdwijnen eerst. Een tabblad sluiten geeft zijn checkpoints meteen vrij.
 
-Gewoon ongedaan maken (**Bewerken: Ongedaan maken**, `C-/` in de Emacs-sneltoetsenset,
+Gewoon ongedaan maken (**Bewerken: Ongedaan maken**, `C-/` in het Emacs-sneltoetsenschema,
 `Ctrl+Z` in de andere, `Cmd+Z` op macOS) draait een woord of een regel tegelijk terug, niet
 een hele typereeks. Een stap voor ongedaan maken eindigt na typen dat eindigt op een spatie
 of een regeleinde, na verwijderen over een spatie heen, en na een pauze van 400
@@ -31,7 +31,7 @@ stap. Een tabblad sluiten geeft zijn stappen voor ongedaan maken meteen vrij.
 
 ## De pop-up (aanbevolen)
 
-`undoHistory.jump` (`M-g v` in de Emacs-sneltoetsenset) opent de checkpoints van de actieve buffer als een
+`undoHistory.jump` (`M-g v` in het Emacs-sneltoetsenschema) opent de checkpoints van de actieve buffer als een
 filterbare pop-up, elk met een voorbeeld van de cursorregel en het tijdstip van vastleggen.
 Typ om te filteren en kies er dan een om naar die staat terug te springen. De sprong is één
 herstelactie die ongedaan kan worden gemaakt, dus je kunt hem terugdraaien (`edit.undo`).

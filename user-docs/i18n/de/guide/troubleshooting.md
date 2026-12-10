@@ -289,7 +289,7 @@ zeigt **Nicht geprüft**. Ein `PKGBUILD` zeigt absichtlich kein SC2034 oder SC21
 Die eigenen Warnungen des Servers, etwa über ein Hilfsprogramm, das er nicht finden konnte, stehen im
 Anwendungsprotokoll (siehe unten).
 
-## Java-Debugging startet nicht oder übernimmt keine Änderungen
+## Java-Debuggen startet nicht oder übernimmt keine Änderungen
 
 Lautet die Statuszeile des Debug-Fensters *Nicht gestartet: Der Import ist fehlgeschlagen*, konnte
 der Java-Sprachserver das Maven- oder Gradle-Projekt nicht importieren, daher wurde nichts

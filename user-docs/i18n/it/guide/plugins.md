@@ -14,7 +14,7 @@ strumenti, voci del menu dell'editor e segmenti della barra di stato. Sfoglia il
 
 ## Installazione
 
-1. Attiva i plugin in **Impostazioni → Plugin** (oppure con **Vista: attiva/disattiva plugin**,
+1. Attiva i plugin in **Impostazioni → Plugin** (oppure con **Vista: Attiva/disattiva plugin**,
    `view.togglePlugins`). I plugin sono disattivati nella modalità UI semplice.
 2. **Sfoglia plugin…** (o il comando `plugins.browse`) installa dal
    registro ufficiale; **Installa da file…** (`plugins.installFromDisk`)
@@ -64,8 +64,8 @@ plugin e, quando ha dati salvati, avvisando che vengono eliminati anche quelli. 
 per ultimo, quindi una cartella che non si riesce a eliminare del tutto resta in elenco e si può
 rimuovere di nuovo.
 
-Da tastiera, **Plugin: attiva plugin…**, **Plugin: disattiva plugin…**
-e **Plugin: rimuovi plugin…** nella palette dei comandi scelgono un plugin e fanno
+Da tastiera, **Plugin: Attiva plugin…**, **Plugin: Disattiva plugin…**
+e **Plugin: Rimuovi plugin…** nella palette dei comandi scelgono un plugin e fanno
 ciò che fanno la casella di controllo e **Rimuovi** della sua riga.
 
 Esporta configurazione esclude i dati salvati dai plugin, a meno che tu non selezioni
@@ -138,7 +138,7 @@ e che tu abbia dato il consenso.
 
 - **Registro firmato.** L'`index.json` del registro viene verificato con una
   chiave pubblica Ed25519 inclusa in Editora. **Richiedi un registro firmato**
-  (Impostazioni → Plugin, attivo per impostazione predefinita; **Plugin: attiva/disattiva richiesta di firma**,
+  (Impostazioni → Plugin, attivo per impostazione predefinita; **Plugin: Attiva/disattiva richiesta di firma**,
   `plugins.toggleRequireSignature`) blocca la consultazione e l'installazione da un
   registro la cui firma manca o non è valida. Un `.zip` che installi
   da file non viene controllato. Un registro tuo
@@ -147,7 +147,7 @@ e che tu abbia dato il consenso.
 - **Checksum.** Un plugin scaricato dal registro deve corrispondere allo SHA-256
   indicato nell'indice, e deve essere il plugin e la versione che la sua voce nomina. Il
   registro e i suoi download sono solo HTTPS. Il campo **URL del registro** e
-  **Plugin: imposta URL del registro…** accettano solo un indirizzo `https://`: qualsiasi altro
+  **Plugin: Imposta URL del registro…** accettano solo un indirizzo `https://`: qualsiasi altro
   viene rifiutato (il campo diventa rosso) e il registro in uso resta. Un `.zip`
   installato da file non ha un checksum da confrontare. La lettura dell'indice di un registro si ferma
   dopo un minuto e la lettura di un download dopo cinque minuti, quindi un server che

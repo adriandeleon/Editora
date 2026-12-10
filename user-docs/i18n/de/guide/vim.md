@@ -18,7 +18,7 @@ nicht funktioniert oder sich anders als Vim verhält.
 
 - Wählen Sie auf der Karte für den ersten Start auf der Willkommensseite **Vim (Alpha)**. Das schaltet den Vim-Modus
   über der VS-Code-Tastenbelegung ein.
-- Oder schalten Sie **Einstellungen → Tastenkürzel → Vim → Vim-Modus** ein, über der Tastenbelegung, die
+- Oder schalten Sie **Einstellungen → Tastenbelegungen → Vim → Vim-Modus** ein, über der Tastenbelegung, die
   darüber ausgewählt ist.
 - Oder führen Sie **Tastenbelegung: Vim-Modus ein/aus (Alpha)** (`vim.toggleVimMode`) aus der Palette aus.
 
@@ -45,7 +45,7 @@ durch Neovim 0.10 geschickt, und Editora muss mit demselben Text, Cursor und Mod
   (`A`–`Z` hängen an), `0`–`9`, `-`, `_` (verwerfen) sowie `+` / `*` für die
   Zwischenablage des Systems. `:set clipboard=unnamedplus` macht die Zwischenablage zum Standard.
 - **Operatoren:** `d`, `c`, `y`, `>`, `<`, `g~`, `gu`, `gU`, `gc` (kommentieren,
-  über „Kommentar umschalten“ von Editora), `gq` (umbrechen, über „Bereich auffüllen“), `=`
+  über „Kommentar umschalten“ von Editora), `gq` (umbrechen, über „Bereich umbrechen“), `=`
   (neu einrücken, über „Zeilen neu einrücken“) und die verdoppelten Formen (`dd`, `yy`, `cc`,
   `>>`, `gcc`, `gUU`, `==`).
 - **Bewegungen:** `h j k l`, `w b e ge` und ihre WORD-Formen, `0 ^ $ g_ |`,
@@ -156,7 +156,7 @@ source ~/.vimrc
   `exists()`, `len()`, `empty()`, `toupper()`, `tolower()`, `repeat()` und ein
   paar weitere. Eigene Vimscript-Funktionen (`function!`) werden nicht gelesen.
 - **Eine Datei für jeden Editor:** Zeilen, die der Vim-Modus nicht verwenden kann, werden übersprungen und
-  einmal im Nachrichtenprotokoll gezählt; Plugin- und Anzeigezeilen (`Plug`,
+  einmal im Nachrichtenprotokoll gezählt; Plug-in- und Anzeigezeilen (`Plug`,
   `syntax`, `colorscheme`, `autocmd`, …) werden stillschweigend übergangen. Zeilen innerhalb von
   `if has('editora')` (oder `has('ide')` von IdeaVim) werden gelesen, andere `if`-Blöcke
   nicht, sodass `if has('nvim')`-Abschnitte Neovim gehören.
@@ -180,7 +180,7 @@ Die Befehle von vim-surround sind eingebaut (`:set nosurround` schaltet sie aus)
 `Ctrl+W` gefolgt von `s` oder `v` teilt den Editor, `w`, `p` oder `h j k l`
 wechselt in die andere Hälfte, `q` oder `c` schließt die Teilung, und `o` behält nur diese
 eine. `Ctrl+W` gehört im Normal-Modus Editora, bis Sie es unter
-**Einstellungen → Tastenkürzel → Vim** an Vim geben.
+**Einstellungen → Tastenbelegungen → Vim** an Vim geben.
 
 ## Mehrere Cursor
 
@@ -248,7 +248,7 @@ die sie einschalten.
   `s` / `Z`. Solange es an ist, sind `s` und `S` nicht mehr die Ersetzungsbefehle
   von Vim; verwenden Sie `cl` und `cc`.
 - **easymotion:** `<leader><leader>` gefolgt von `w`, `b`, `e`, `ge`, `W`, `B`,
-  `E` oder `gE` beschriftet jedes sichtbare Wort (**Gehe zu: AceJump Wort**). `j` oder `k`
+  `E` oder `gE` beschriftet jedes sichtbare Wort (**Gehe zu: AceJump-Wort**). `j` oder `k`
   beschriftet jede sichtbare Zeile, und `f`, `F`, `t`, `T` oder `s` fragt zuerst nach einem
   Zeichen. Tippen Sie eine Beschriftung, um zu springen. Die Beschriftungen decken den ganzen sichtbaren
   Text ab, nicht nur eine Richtung, und sie folgen keinem Operator.
@@ -257,7 +257,7 @@ die sie einschalten.
 
 Manche Control-Tasten bedeuten für Vim etwas anderes als für Ihre Tastenbelegung: `Ctrl+D`
 scrollt in Vim und fügt in VS Code den nächsten Treffer hinzu, `Ctrl+P` bewegt in Vim nach oben und
-öffnet in den meisten Editoren Dateien. **Einstellungen → Tastenkürzel → Vim** listet jede Control-Taste
+öffnet in den meisten Editoren Dateien. **Einstellungen → Tastenbelegungen → Vim** listet jede Control-Taste
 auf, die der Vim-Modus kennt, für den Normal-Modus und für den Einfüge-Modus, und lässt Sie jede
 einzelne Vim oder Editora geben; **Tastenbelegung: Ctrl-Taste für Vim festlegen…** (`vim.setControlKey`)
 tut dasselbe aus der Palette. Eine Editora gegebene Taste tut, was die Tastenbelegung
@@ -277,4 +277,4 @@ bei Editora.
 - `=` in Python und reinem Text.
 - In Textfeldern: Blockauswahlen (ein Feld hat eine Auswahl), die Suchhervorhebung
   und `:`-Befehle, die auf Dateien wirken.
-- Die Lua-Plugins von Neovim, die außerhalb des Umfangs liegen.
+- Die Lua-Plug-ins von Neovim, die außerhalb des Umfangs liegen.

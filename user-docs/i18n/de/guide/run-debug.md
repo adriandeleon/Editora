@@ -500,7 +500,7 @@ Fenster ohne Projekt zeigt die Gruppe nie, und seine Befehle für Ausführungsko
 dass Sie ein Projekt öffnen sollen.
 
 Jede Konfiguration **wird außerdem zu einem echten Befehl**, erscheint also in der Palette
-unter ihrem Namen und kann unter Einstellungen → Tastenkürzel ein eigenes Tastenkürzel bekommen, genauso
+unter ihrem Namen und kann unter Einstellungen → Tastenbelegungen ein eigenes Tastenkürzel bekommen, genauso
 wie gespeicherte [Makros](/docs/macros) und
 [externe Werkzeuge](/docs/external-tools).
 

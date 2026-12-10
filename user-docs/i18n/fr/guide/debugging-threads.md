@@ -18,12 +18,12 @@ et les relire. Editora conserve les arrêts lui-même et ne demande rien au déb
 donc cela fonctionne avec le débogueur de chaque langage.
 
 - **Précédent** et **Suivant**, les boutons ‹ et › de la barre d’outils de la fenêtre Débogage
-  (ou **Déboguer : Précédent (historique)** et **Déboguer : Suivant (historique)**), vont à l’arrêt d’avant ou d’après
+  (ou **Débogage : Précédent (historique)** et **Débogage : Suivant (historique)**), vont à l’arrêt d’avant ou d’après
   celui affiché.
-- **Déboguer : Afficher l’historique…** (`debug.showHistory`) liste les arrêts, chacun avec
+- **Débogage : Afficher l’historique…** (`debug.showHistory`) liste les arrêts, chacun avec
   son numéro, son heure, la raison de l’arrêt et son emplacement. Choisissez-en un pour y revenir.
 
-![La liste Historique de débogage : Arrêt 7, point d’arrêt, main.checkout — shelf.go:46, puis les arrêts 6 à 1, chacun un point d’arrêt dans main.checkout à shelf.go:42, avec l’heure de chaque arrêt](/screenshots/docs/debug-history-list.png "Déboguer : Afficher l’historique… liste les arrêts de la session, du plus récent au plus ancien.")
+![La liste Historique de débogage : Arrêt 7, point d’arrêt, main.checkout — shelf.go:46, puis les arrêts 6 à 1, chacun un point d’arrêt dans main.checkout à shelf.go:42, avec l’heure de chaque arrêt](/screenshots/docs/debug-history-list.png "Débogage : Afficher l’historique… liste les arrêts de la session, du plus récent au plus ancien.")
 
 Un arrêt précédent s’affiche en lecture seule. Un bandeau au-dessus de la fenêtre Débogage indique de quel
 arrêt il s’agit, quand et où il s’est produit, et que les valeurs sont celles d’alors ;
@@ -59,7 +59,7 @@ La pile d’appels montre un thread à la fois, celui choisi dans la liste déro
 au-dessus d’elle (**Débogage : Choisir le thread…**, `debug.chooseThread`, l’ouvre
 au clavier). Le commutateur **Threads** à côté de cette liste déroulante
 (`debug.toggleThreadsView`) remplace les cadres et la liste déroulante par tous les
-threads du programme. **Déboguer : Threads**
+threads du programme. **Débogage : Threads**
 (`debug.threads`, aussi dans **Exécuter ▸ Débogueur**) ouvre la fenêtre Débogage sur cette vue.
 Désactivez le commutateur pour revoir les cadres.
 
@@ -99,7 +99,7 @@ programme, pas un seul thread.
 
 ## Vidage des threads
 
-**Débogage : vidage des threads** (`debug.threadDump`, aussi dans **Exécuter ▸ Débogueur** et les
+**Débogage : Vidage des threads** (`debug.threadDump`, aussi dans **Exécuter ▸ Débogueur** et les
 menus contextuels de la [vue des threads](#threads-view) et de la pile d’appels)
 affiche chaque thread du programme avec sa pile d’appels, dans une fenêtre à part,
 comme le fait Get Thread Dump d’IntelliJ IDEA. Les threads sont listés à gauche
@@ -131,7 +131,7 @@ goroutines de Go sont listées comme des threads.
 
 ## Piles parallèles
 
-**Débogage : piles parallèles** (`debug.parallelStacks`, à côté du vidage des threads dans
+**Débogage : Piles parallèles** (`debug.parallelStacks`, à côté du vidage des threads dans
 **Exécuter ▸ Débogueur** et les menus de la vue des threads et de la pile d’appels) dessine la pile d’appels
 de chaque thread sous forme d’un seul arbre, comme le fait la fenêtre Parallel Stacks de Visual Studio.
 Les appels les plus externes sont en bas. Les threads passés par les mêmes
@@ -152,8 +152,8 @@ sont comptés dans une note. Vérifié avec Python, Java et Go.
 Pour C, C++, Rust et Go, la troisième zone de la fenêtre Débogage affiche le code machine
 et la mémoire du programme en plus de sa console, comme VS Code, Visual
 Studio et IntelliJ. Trois boutons dans l’en-tête de la zone basculent entre
-**Console** (`debug.showConsoleArea`), **Désassemblage** et **Mémoire**. **Déboguer : Afficher le désassemblage**
-(`debug.showDisassembly`) et **Déboguer : Afficher la mémoire** (`debug.showMemory`), aussi
+**Console** (`debug.showConsoleArea`), **Désassemblage** et **Mémoire**. **Débogage : Afficher le désassemblage**
+(`debug.showDisassembly`) et **Débogage : Afficher la mémoire** (`debug.showMemory`), aussi
 dans **Exécuter ▸ Débogueur**, ouvrent la fenêtre Débogage sur elles. Les deux vues ont besoin d’un
 débogueur qui les propose : CodeLLDB, qui débogue Rust, C et C++, GDB, qui
 débogue C et C++, et Delve, qui débogue Go, le font. Avec un autre débogueur, la vue indique qu’elle ne le peut pas.
@@ -167,10 +167,10 @@ d’appels.
 
 ![shelf.go en pause à la ligne 39 dans un programme Go, avec la vue Désassemblage de la fenêtre Débogage ouverte à côté de Variables : des instructions machine comme CALL main.discountFor(SB) et MOVSD_XMM X0, 0x58(SP) avec leurs adresses, des suites étiquetées shelf.go:37, shelf.go:38 et shelf.go:39, et l’instruction où se trouve le cadre mise en évidence](/screenshots/docs/debug-disassembly.png "La vue Désassemblage : les instructions autour de la ligne arrêtée, chaque suite étiquetée avec sa ligne du source.")
 
-Tant que la liste Désassemblage a le clavier, **Pas par-dessus** et **Pas dans**
+Tant que la liste Désassemblage a le clavier, **Passer par-dessus** et **Entrer**
 avancent d’une instruction à la fois au lieu d’une ligne, comme dans la vue
-Disassembly de VS Code. **Déboguer : Passer l’instruction**
-(`debug.stepOverInstruction`) et **Déboguer : Entrer dans l’instruction**
+Disassembly de VS Code. **Débogage : Passer par-dessus l’instruction**
+(`debug.stepOverInstruction`) et **Débogage : Entrer dans l’instruction**
 (`debug.stepIntoInstruction`), dans **Exécuter ▸ Pas à pas**, le font depuis n’importe où ; Entrer
 dans l’instruction suit un appel jusque dans la fonction appelée. Avec un débogueur qui
 n’avance que par ligne, elles le signalent dans la barre d’état.
@@ -214,7 +214,7 @@ propose pas de points d’arrêt de données, donc la commande le signale dans c
 Dans la vue Désassemblage, cliquez dans la marge avant l’adresse d’une instruction,
 appuyez sur F9 ou utilisez le menu contextuel de la ligne pour placer un point d’arrêt sur cette seule
 instruction machine. Le programme s’y arrête, et la vue Désassemblage s’ouvre
-dessus. **Modifier le point d'arrêt…** sur la ligne lui donne une condition et un nombre de passages,
+dessus. **Modifier le point d’arrêt…** sur la ligne lui donne une condition et un nombre de passages,
 comme pour un point d’arrêt de ligne. La liste Points d’arrêt affiche aussi les points d’arrêt
 d’instruction de la session : Enter ouvre la vue Désassemblage sur l’un d’eux, et
 Alt+D le supprime. Une adresse appartient à une exécution du programme, donc les points d’arrêt
@@ -226,7 +226,7 @@ Pendant qu’une session tourne, deux listes montrent ce que le programme a char
 **Exécuter ▸ Débogueur** et dans la palette, où elles sont grisées quand aucune session ne
 tourne.
 
-**Déboguer : Sources chargées…** (`debug.loadedSources`), comme Loaded Scripts de
+**Débogage : Sources chargées…** (`debug.loadedSources`), comme Loaded Scripts de
 VS Code, liste les scripts et les fichiers source que le programme a chargés : les fichiers de votre
 projet d’abord, puis les autres fichiers, puis le code que le débogueur n’a qu’en
 mémoire, comme les modules propres à Node.js (`<node_internals>/…`) et le code exécuté
@@ -234,15 +234,15 @@ via `eval`. Tapez pour la filtrer. Enter sur un fichier l’ouvre dans son ongle
 les points d’arrêt fonctionnent comme partout. Enter sur du code en mémoire l’ouvre en lecture seule, avec
 le texte que donne le débogueur, comme le décrit [Code sans fichier](#code-without-a-file).
 
-![La liste Déboguer : Sources chargées… sur une session JavaScript en pause : shelf.js marqué dossier du projet en premier, puis \<node_internals\>/_http_agent, _http_client, async_hooks, buffer et d’autres, chacun marqué lecture seule, depuis le débogueur · ignoré par skipFiles](/screenshots/docs/debug-loaded-sources.png "Les sources chargées dans une session Node.js : le fichier du projet d’abord, puis les modules propres à Node.js.")
+![La liste Débogage : Sources chargées… sur une session JavaScript en pause : shelf.js marqué dossier du projet en premier, puis \<node_internals\>/_http_agent, _http_client, async_hooks, buffer et d’autres, chacun marqué lecture seule, depuis le débogueur · ignoré par skipFiles](/screenshots/docs/debug-loaded-sources.png "Les sources chargées dans une session Node.js : le fichier du projet d’abord, puis les modules propres à Node.js.")
 
-**Déboguer : Modules…** (`debug.modules`), comme la fenêtre Modules de Visual Studio,
+**Débogage : Modules…** (`debug.modules`), comme la fenêtre Modules de Visual Studio,
 liste les bibliothèques, assemblies ou modules que le programme a chargés, votre code
 d’abord. Chaque ligne affiche ce qu’en dit le débogueur : si ses symboles sont
 chargés, sa version, s’il s’agit de votre code ou de code optimisé, sa plage d’adresses,
 et son chemin. Enter ou Alt+C copie le chemin du module.
 
-![La liste Déboguer : Modules… sur une session C# en pause dans Checkout.cs : Shelf.dll en premier avec Symbols loaded. et son chemin dans le dossier bin/Debug/net10.0 du projet, puis System.Collections.dll, System.Console.dll, System.Linq.dll, System.Private.CoreLib.dll, System.Runtime.dll et System.Runtime.InteropServices.dll, chacun avec Symbols not found. et son chemin dans le runtime partagé .NET](/screenshots/docs/debug-modules.png "Les modules dans une session C# : l’assembly du programme d’abord, avec ses symboles chargés, puis les assemblies .NET qu’il utilise.")
+![La liste Débogage : Modules… sur une session C# en pause dans Checkout.cs : Shelf.dll en premier avec Symbols loaded. et son chemin dans le dossier bin/Debug/net10.0 du projet, puis System.Collections.dll, System.Console.dll, System.Linq.dll, System.Private.CoreLib.dll, System.Runtime.dll et System.Runtime.InteropServices.dll, chacun avec Symbols not found. et son chemin dans le runtime partagé .NET](/screenshots/docs/debug-modules.png "Les modules dans une session C# : l’assembly du programme d’abord, avec ses symboles chargés, puis les assemblies .NET qu’il utilise.")
 
 Quelle liste remplit chaque débogueur :
 

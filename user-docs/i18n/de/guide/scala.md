@@ -54,7 +54,7 @@ lässt [Doctor](/docs/doctor) Metals erwarten.
 
 sbt und Mill kompilieren und führen den eigenen Scala-Code des Builds aus (`build.sbt` und
 `project/`, `build.mill` oder `build.sc`), und Scala CLI führt bei einem Projektordner
-die Makros und Compiler-Plugins jeder Quelle dort aus. Daher fragt der erste Lauf in
+die Makros und Compiler-Plug-ins jeder Quelle dort aus. Daher fragt der erste Lauf in
 einem Ordner, dem Sie nicht vertraut haben, ob Sie
 [dem Ordner vertrauen](/docs/trusted-folders), wie die
 [Build-Werkzeuge](/docs/build-tools) es tun, und Debuggen ebenso; Ablehnen führt nichts aus.

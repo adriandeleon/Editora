@@ -4,8 +4,8 @@ description: "Dart et Flutter : l’intelligence du code du serveur d’analyse 
 source: 204f9d1a622f
 ---
 
-Editora connaît Dart : coloration syntaxique, commentaires, indentation et repli, le
-panneau Structure et Aller au symbole, les extraits, un modèle Nouveau fichier et son
+Editora connaît Dart : coloration syntaxique, commentaires, indentation et repli, la
+fenêtre d’outils Structure et Aller au symbole, les extraits, un modèle Nouveau fichier et son
 icône de fichier. Le reste vient du SDK Dart, ou de celui inclus dans Flutter : installez
 l’un ou l’autre et mettez `dart` (et `flutter`, pour les applications Flutter) dans votre `PATH`.
 
@@ -18,7 +18,7 @@ n’en est pas une.
 
 <a id="code-intelligence"></a>Le propre serveur d’analyse de Dart (`dart language-server`) est le
 [serveur de langage](/docs/lsp) de Dart : erreurs et avertissements, complétion, navigation,
-renommage et mise en forme. Sa carte est **Dart** dans **Paramètres → LSP** ;
+renommage et formatage. Sa carte est **Dart** dans **Paramètres → LSP** ;
 une commande vide lance le `dart` de votre `PATH`.
 
 Un `analysis_options.yaml` peut nommer des plugins d’analyse, que le serveur exécute : dans
@@ -41,7 +41,7 @@ Un fichier Dart avec un `main` de niveau supérieur a un ▶ sur cette ligne. **
 Les arguments définis par **Fichier : Exécuter avec des arguments…** vont au programme. Les configurations
 d’exécution Dart s’exécutent et se déboguent de la même façon.
 
-![bin/shelf_sample.dart dans l’éditeur avec un marqueur d’exécution à côté de main, le panneau Structure listant main, et le panneau Exécuter avec les lignes total et restock du programme et Processus terminé avec le code de sortie 0](/screenshots/docs/lang-dart.png "Exécuter le fichier sur un programme Dart.")
+![bin/shelf_sample.dart dans l’éditeur avec un marqueur d’exécution à côté de main, la fenêtre d’outils Structure listant main, et la fenêtre d’outils Exécuter avec les lignes total et restock du programme et Processus terminé avec le code de sortie 0](/screenshots/docs/lang-dart.png "Exécuter le fichier sur un programme Dart.")
 
 ## Tests
 

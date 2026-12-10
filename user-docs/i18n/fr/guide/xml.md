@@ -81,7 +81,7 @@ en mode gros fichier, sans son serveur de langage (voir
   et y lient le document avec `xsi:noNamespaceSchemaLocation`, un DOCTYPE
   ou `xml-model`. Ces corrections ne sont proposées que tant que
   [Fichiers sans grammaire](#xml-settings) signale quelque chose ; **XML : Générer une
-  grammaire…** les propose quel que soit son réglage. *Bind to existing
+  grammaire…** les propose quel que soit son paramètre. *Bind to existing
   grammar/schema* fait ce que fait **XML : Lier à une grammaire…**. Une correction qui ne peut pas
   être appliquée ferme tout onglet qu’elle a ouvert. Les grammaires générées et les corrections sont indentées
   comme le fichier, tel qu’il est indenté maintenant et non à son ouverture.
@@ -115,7 +115,7 @@ régénéré par un build, ou changé par un pull ou un checkout) revalide les f
 XML ouverts qui l’utilisent, y compris quand son dossier est replié dans l’arborescence du projet,
 quand le schéma lui-même est ouvert dans un onglet en arrière-plan, et après que vous l’avez rechargé.
 
-![config.xml avec une balise fermante mal tapée à la ligne 11 et la fenêtre Problèmes listant l’erreur du serveur XML : The element type author must be terminated by the matching end-tag </author> (ETagRequired) ; la barre d’état affiche LSP: lemminx](/screenshots/docs/xml-problems.png "Une erreur de bonne formation de lemminx, dans l’éditeur et dans Problèmes.")
+![config.xml avec une balise fermante mal tapée à la ligne 11 et la fenêtre Problèmes listant l’erreur du serveur XML : The element type author must be terminated by the matching end-tag </author> (ETagRequired) ; la barre d’état affiche LSP : lemminx](/screenshots/docs/xml-problems.png "Une erreur de bonne formation de lemminx, dans l’éditeur et dans Problèmes.")
 
 ### Paramètres XML
 
@@ -127,7 +127,7 @@ changement atteint le serveur en cours sans redémarrage.
 
 | Paramètre | Choix | Par défaut |
 | --- | --- | --- |
-| **Télécharger les schémas** | Jamais · Seulement dans les dossiers de confiance · Toujours | Seulement dans les dossiers de confiance |
+| **Télécharger les schémas** | Jamais · Seulement dans les dossiers approuvés · Toujours | Seulement dans les dossiers approuvés |
 | **Fichiers sans grammaire** | Rien · Indication · Avertissement | Rien |
 | **Catalogues XML** | Fichiers de catalogue OASIS, séparés par des points-virgules | aucun |
 | **Associations de schémas** | Entrées `pattern=schema`, séparées par des points-virgules | aucune |
@@ -140,7 +140,7 @@ changement atteint le serveur en cours sans redémarrage.
 
 - **Télécharger les schémas** décide si lemminx peut récupérer sur Internet les XSD, DTD et
   grammaires RELAX NG qu’un fichier désigne (`xsi:schemaLocation`, DOCTYPE, `xml-model`),
-  y compris en http non chiffré. Avec *Seulement dans les dossiers de confiance*, un
+  y compris en http non chiffré. Avec *Seulement dans les dossiers approuvés*, un
   fichier dans un [dossier approuvé](/docs/trusted-folders) reçoit ses
   schémas, et approuver un dossier active les téléchargements pour lui. Les fichiers hors du
   projet ouvert ne sont jamais dans un dossier approuvé. Quand un schéma n’a pas été téléchargé
@@ -168,7 +168,7 @@ changement atteint le serveur en cours sans redémarrage.
 - **Garder le texte tel quel dans** nomme les éléments dont le serveur ne remet jamais en forme
   le texte : par défaut le `xsl:text` de XSLT et ses voisins, et les éléments verbatim DocBook et HTML
   comme `pre` et `programlisting`. Un élément avec
-  `xml:space="preserve"` est toujours gardé tel qu’écrit. Une liste vide remet en forme
+  `xml:space="preserve"` est toujours gardé tel qu’écrit. Une liste vide reformate
   le texte de chaque élément.
 - Les paramètres **Attributs**, **Éléments vides** et **Espace avant />**,
   comme Couper, ne s’appliquent que via le serveur.
@@ -319,7 +319,7 @@ le dépôt Eclipse et Maven Central, chacune figée par version et somme de cont
 dans un seul dossier. Il démarre ensuite le serveur et lui envoie une requête de survol avant
 de garder l’installation. Un serveur qui ne peut pas répondre est refusé avec la raison,
 et l’installation précédente reste en place. Quand la commande que vous avez définie pour le
-serveur pointe vers un programme absent, la bannière propose **Réglages…**
+serveur pointe vers un programme absent, la bannière propose **Paramètres…**
 à la place. L’installation laisse vide la commande dans les Paramètres, et une commande vide
 lance la copie propre à Editora : **Rétablir la valeur par défaut** la garde donc.
 

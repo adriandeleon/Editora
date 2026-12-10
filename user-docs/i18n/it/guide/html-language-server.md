@@ -29,14 +29,14 @@ righe.
 ## Installarlo
 
 **Installa** nel banner di un file HTML, **Installa…** nella scheda HTML in
-Impostazioni → LSP, **Installa…** di Doctor, o **Installa: language server…**
+Impostazioni → LSP, **Installa…** di Doctor, o **Installa: Language server…**
 (`install.languageServer`) esegue npm per mettere **vscode-langservers-extracted
 4.10.0** nella cartella di Editora, `plugins/lsp/web` dentro la
 [cartella di configurazione](/docs/configuration), non `npm install -g`. La 4.10.0 è la
 versione con cui Editora è testato, non l'ultima di npm. Servono solo Node.js e npm.
 Il banner dice cosa fa Installa prima che tu faccia clic:
 
-> Il server di linguaggio HTML non è installato. Installa aggiunge
+> Il language server HTML non è installato. Installa aggiunge
 > vscode-langservers-extracted 4.10.0 con npm (richiede Node.js) nella cartella
 > di Editora; lo stesso pacchetto porta i server HTML, CSS e JSON.
 
@@ -54,14 +54,14 @@ dopo `document.` non si completa nulla e non c'è aiuto sui parametri.
 Quando il server HTML in uso è una copia del genere, la prima pagina HTML aperta da una finestra
 lo segnala in un banner, una volta:
 
-> Questa copia del server di linguaggio HTML (da una precedente installazione npm) non riesce
+> Questa copia del language server HTML (da una precedente installazione npm) non riesce
 > a caricare le librerie di TypeScript, quindi il JavaScript in \<script\> non ha il completamento
-> del DOM né della libreria standard. Aggiorna installa la copia di Editora, che le ha.
+> del DOM né della libreria standard. Installa aggiornamento mette al suo posto la copia di Editora, che le ha.
 
-Il suo **Aggiorna** installa la copia di Editora e sposta su di essa i server in esecuzione.
+Il suo pulsante **Installa aggiornamento** installa la copia di Editora e vi sposta i server in esecuzione.
 Il banner non viene mostrato quando il comando HTML è tuo.
 Anche la riga HTML di [Doctor](/docs/doctor) avvisa di una copia del genere
-e offre **Aggiorna**.
+e offre **Installa aggiornamento**.
 
 Con i comandi HTML, CSS e JSON lasciati vuoti in Impostazioni → LSP, Editora
 esegue prima la propria copia, poi una nel tuo `PATH`. Un comando che imposti tu vince

@@ -193,7 +193,7 @@ Les fichiers `.java` d’un projet Spring Boot gardent jdtls comme serveur de la
 
 - **Autocomplétion des clés de configuration** dans `@Value("${…}")` : tapez
   `@Value("${server.` pour chaque clé sous `server.`.
-- **Beans et mappings de requêtes dans Aller au symbole dans l'espace de travail** : cherchez `@/`
+- **Beans et mappings de requêtes dans Aller au symbole dans l’espace de travail** : cherchez `@/`
   pour lister chaque mapping de requête (`@/orders -- GET`), et `@+` pour lister chaque
   bean, chacun avec son stéréotype (`@RestController`, `@Service`, …). En choisir
   un ouvre sa déclaration.
@@ -277,7 +277,7 @@ ses configurations dans `.editora/run-configurations.json` n’en reçoit aucune
 
 **Exécuter : Enregistrer la configuration…** (`run.saveConfig`) sur une classe annotée
 `@SpringBootApplication` crée une configuration Application Spring Boot. Dans la
-fenêtre Configurations d'exécution d’un projet Spring Boot, **Ajouter** en crée une aussi.
+fenêtre Configurations d’exécution d’un projet Spring Boot, **Ajouter** en crée une aussi.
 
 Les données en direct ont besoin de l’actuator (`spring-boot-starter-actuator`) dans le
 build du projet. Sans lui, l’application tourne comme d’habitude, et l’onglet Application en cours le dit
@@ -375,7 +375,7 @@ ailleurs.
   ne fixe de port. Un `POST`, `PUT` ou `PATCH`
   reçoit un corps JSON à remplir, et une variable de chemin comme `{id}` est laissée à
   remplacer par vous.
-- **Actualiser** (la flèche de la barre d’outils), ou **Spring Boot : actualiser la structure**
+- **Actualiser** (la flèche de la barre d’outils), ou **Spring Boot : Actualiser la structure**
   (`springBoot.refresh`), interroge à nouveau le serveur pour l’onglet où vous êtes. Vous en avez rarement besoin : quand vous enregistrez un fichier Java, la
   fenêtre interroge à nouveau d’elle-même, en gardant l’arbre comme vous l’avez laissé (replis,
   sélection, défilement) jusqu’à l’arrivée de la nouvelle structure.
@@ -433,10 +433,10 @@ réponse peut prendre une minute pendant que le serveur indexe le projet.
 ## Convertir entre .properties et YAML
 
 Avec un `application.properties` ouvert, **Outils → Spring Boot → Convertir
-.properties en YAML**, ou **Spring Boot : convertir .properties en
+.properties en YAML**, ou **Spring Boot : Convertir .properties en
 YAML** (`springBoot.propertiesToYaml`) le transforme en `application.yml`, avec les
-mêmes réglages : le texte du fichier devient le YAML et le fichier est renommé. **Spring
-Boot : convertir YAML en .properties** (`springBoot.yamlToProperties`) fait
+mêmes paramètres : le texte du fichier devient le YAML et le fichier est renommé. **Spring
+Boot : Convertir YAML en .properties** (`springBoot.yamlToProperties`) fait
 l’inverse. Chacune n’est proposée que lorsqu’un fichier du type à partir duquel elle convertit est
 actif. La conversion est celle du serveur Spring Boot, comme dans VS Code et Eclipse,
 et c’est une seule modification : **Annuler** la reprend.

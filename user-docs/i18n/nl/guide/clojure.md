@@ -77,7 +77,7 @@ zonder `deps.edn`-bibliotheken en zonder aliassen. Waar dat de `clojure` op je
 en `clojure.main` (`java -cp <jar>:src clojure.main -m my-app.core`),
 en de statusbalk zegt dat. Een `deps.edn`-project dat bibliotheken vermeldt, kan
 niet zo draaien, en Uitvoeren zegt wat je moet installeren. Doctor markeert zo'n `clojure` onder
-Build-tools. Om de echte CLI te krijgen, volg je
+Buildtools. Om de echte CLI te krijgen, volg je
 [Install Clojure](https://clojure.org/guides/install_clojure).
 
 ## Tests

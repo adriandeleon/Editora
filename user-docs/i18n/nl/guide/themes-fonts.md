@@ -63,7 +63,7 @@ thema in plaats van vaste waarden te zijn die maar bij één achtergrond passen:
 | Olijf / violet | Niet gevolgd / hernoemd in Git |
 | Lavendelblauw | Een sneltoets, en alleen ooit een sneltoets |
 
-Toetsenbordlabels (in het opdrachtpalet, op de Welkomstpagina, in menu's, en op de pagina Sneltoetsen
+Toetsenbordlabels (in het opdrachtpalet, op de Welkomstpagina, in menu's, en op de pagina Sneltoetsenschema's
 en in de sneltoetsvelden van het venster Instellingen) nemen hun kleuren over van het
 app-thema, wat het editorthema ook is, zodat ze op elk meegeleverd thema
 leesbaar blijven.
@@ -75,7 +75,7 @@ een lichte pagina in GitHub-stijl kunt lezen in een donkere editor.
 **Gebruikersthema's**: zet je eigen thema-CSS in een map `themes/` (app- en editorthema) of
 `editor-themes/` (alleen editor) in je [configuratiemap](/docs/configuration),
 en het verschijnt in de kiezer onder zijn bestandsnaam. De rij **Je eigen thema's** op de
-pagina Weergave heeft de links **Themamap openen** en **Thema-s opnieuw laden**;
+pagina Weergave heeft de links **Themamap openen** en **Thema's opnieuw laden**;
 *Thema: Gebruikersthema's opnieuw laden* (`theme.reloadUserThemes`) doet hetzelfde herladen vanuit
 het palet, zonder herstart.
 
@@ -110,7 +110,7 @@ Zoom de editortekst in of uit, los van de ingestelde lettergrootte:
 
 De opdrachten zijn **Beeld: Tekst inzoomen**, **Beeld: Tekst uitzoomen** en **Beeld:
 Tekstzoom herstellen** (`view.textZoomIn`, `view.textZoomOut`, `view.textZoomReset`),
-onder **Beeld → Zoomen** in de menubalk. Ctrl+muiswiel zoomt ook, en de statusbalk
+onder **Beeld → Zoom** in de menubalk. Ctrl+muiswiel zoomt ook, en de statusbalk
 heeft knoppen `−` / `+`. Als de actieve buffer een Markdown-voorbeeld is, zoomen
 dezelfde gebaren het voorbeeld in plaats van de editortekst, en met een afbeelding of een
 PDF in het actieve tabblad zoomen ze die, zoals de knoppen `−`, `+` en `1:1` doen. Het
@@ -131,7 +131,7 @@ houdt zijn eigen [tekstzoom](#text-zoom), zodat de twee los van elkaar in te ste
 | Uitzoomen | `view.uiZoomOut` (**Beeld: Interface uitzoomen**) |
 | Terug naar 100% | `view.uiZoomReset` (**Beeld: Interfacezoom herstellen**) |
 
-Ze staan onder **Beeld → Zoomen**, naast de opdrachten van de tekstzoom, en hebben geen
+Ze staan onder **Beeld → Zoom**, naast de opdrachten van de tekstzoom, en hebben geen
 standaardtoets. **Interfacezoom** op de pagina Weergave van Instellingen stelt dezelfde
 waarde in. Een wijziging geldt meteen voor elk geopend venster en blijft bewaard
 tussen sessies.

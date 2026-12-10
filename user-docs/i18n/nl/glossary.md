@@ -26,7 +26,7 @@ Use these exact words for page titles, link text that names a guide page, and si
 | activity | Activity | Activiteit |
 | ai | AI assistance | AI-ondersteuning |
 | bookmarks-notes | Bookmarks & notes | Bladwijzers en notities |
-| build-tools | Build tools | Build-tools |
+| build-tools | Build tools | Buildtools |
 | c-cpp | C & C++ | C & C++ |
 | cli | Command line | Opdrachtregel |
 | clojure | Clojure | Clojure |
@@ -68,7 +68,7 @@ Use these exact words for page titles, link text that names a guide page, and si
 | introduction | Introduction | Inleiding |
 | java | Java | Java |
 | javascript-typescript | JavaScript & TypeScript | JavaScript & TypeScript |
-| keymaps | Keymaps & keybindings | Sneltoetsensets en sneltoetsen |
+| keymaps | Keymaps & keybindings | Sneltoetsenschema's en sneltoetsen |
 | kotlin | Kotlin | Kotlin |
 | languages | Highlighting, completion & spelling | Kleuring, aanvullen en spelling |
 | live-collaboration | Live Collab | Live Collab |

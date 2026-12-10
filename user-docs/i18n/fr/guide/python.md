@@ -1,6 +1,6 @@
 ---
 title: "Python"
-description: "Pyright et l’interpréteur Python, les sous-projets et la mise en forme, l’exécution de scripts, et le débogage de Python avec debugpy."
+description: "Pyright et l’interpréteur Python, les sous-projets et le formatage, l’exécution de scripts, et le débogage de Python avec debugpy."
 source: 17408a7a12e0
 ---
 
@@ -10,7 +10,7 @@ Python tire son intelligence du code de Pyright, exécute un script depuis sa ga
 
 Les fichiers Python utilisent **Pyright** (`pyright-langserver --stdio`). Si les serveurs
 de langage sont désactivés (Paramètres → LSP), le premier fichier Python qu’une fenêtre ouvre demande
-**Activer l'intelligence de code Python ?** avec **Activer** et **Plus tard**. La proposition vient
+**Activer l’intelligence de code Python ?** avec **Activer** et **Plus tard**. La proposition vient
 une fois par fenêtre et suit le même interrupteur que les bannières d’installation
 (`view.toggleInstallPrompts`). Elle n’est pas affichée tant que **Activer Python (Pyright)**
 est désactivé dans Paramètres → LSP.
@@ -37,7 +37,7 @@ La première correspondance l’emporte :
    indique. D’ici là, les étapes suivantes répondent, et l’infobulle de l’élément d’état indique
    que l’environnement du dossier attend l’approbation ;
 5. **Paramètres → LSP → Python → Interpréteur Python (par défaut pour Exécuter, Déboguer et
-   l'intelligence du code)**, qui peut être un chemin ou un simple nom comme python3.12
+   l’intelligence du code)**, qui peut être un chemin ou un simple nom comme python3.12
    cherché dans le `PATH` ;
 6. le Python du système dans le `PATH` (`python3`, puis `python` ; sous Windows `py -3`,
    puis `python`, jamais le raccourci du Microsoft Store).
@@ -45,8 +45,8 @@ La première correspondance l’emporte :
 Un élément de la barre d’état sur les fichiers Python montre le résultat et sa raison, par exemple
 `Python 3.13.5 (.venv)`, `Python 3.12.4 (PATH)` ou `Python 3.13.5 (picked)`.
 C’est l’interpréteur avec lequel Pyright analyse. Survolez-le pour voir la commande complète.
-Cliquez dessus, appuyez sur Enter après l’avoir atteint avec Tab, ou lancez **Python : choisir
-l'interpréteur** (`python.selectInterpreter`), pour en choisir un autre : **Détecter
+Cliquez dessus, appuyez sur Enter après l’avoir atteint avec Tab, ou lancez **Python : Choisir
+l’interpréteur** (`python.selectInterpreter`), pour en choisir un autre : **Détecter
 automatiquement** (l’ordre ci-dessus), celui en cours d’utilisation, les environnements du projet,
 chaque Python du `PATH`, ou **Parcourir…** pour n’importe quel fichier. La ligne d’un environnement nomme
 son dossier, par exemple `Python 3.13.5 — .venv` ou
@@ -59,8 +59,8 @@ il est enregistré comme chemin relatif. Dans une fenêtre sans projet, il s’a
 tous les fichiers Python isolés de cette fenêtre.
 
 La carte **Python** de Paramètres → LSP contient l’interpréteur par défaut, une
-ligne **Python : choisir l'interpréteur** dont le bouton **Choisir…** ouvre le même
-sélecteur pour le projet de cette fenêtre, et **Formater à l'enregistrement (Ruff/Black)**. La carte
+ligne **Python : Choisir l’interpréteur** dont le bouton **Choisir…** ouvre le même
+sélecteur pour le projet de cette fenêtre, et **Formater à l’enregistrement (Ruff/Black)**. La carte
 peut être modifiée avec les serveurs de langage et le débogage désactivés.
 
 Pyright reçoit l’interpréteur, si bien que les paquets du `.venv` d’un projet se résolvent
@@ -69,7 +69,7 @@ Il en va de même d’un environnement virtuel créé pendant que le projet est 
 `pyvenv.cfg` est écrit, et d’un paquet qui y est installé avec `pip install` :
 ses imports se résolvent en quelques secondes, sans redémarrage.
 Un `pyrightconfig.json` ou une section `[tool.pyright]` avec `venvPath` et `venv`
-l’emporte toujours dans Pyright, et des réglages comme `pythonVersion` ou
+l’emporte toujours dans Pyright, et des paramètres comme `pythonVersion` ou
 `typeCheckingMode` y ont aussi leur place.
 [Doctor](/docs/doctor) affiche le même interpréteur dans sa
 ligne **Interpréteur Python**, dont le bouton **Paramètres…** ouvre la carte Python.
@@ -85,7 +85,7 @@ Dans une fenêtre de projet, la racine du projet est la racine, sauf pour un
 sous-projet Python : un dossier dans le projet avec son propre `pyproject.toml`,
 `setup.py`, `setup.cfg` ou `pyrightconfig.json`, comme un `backend/` à côté d’un
 `frontend/`. C’est un dossier d’espace de travail à part entière, avec son propre `.venv`, son propre
-`src/` et ses propres réglages `[tool.pyright]`, et l’élément de la barre d’état sur ses
+`src/` et ses propres paramètres `[tool.pyright]`, et l’élément de la barre d’état sur ses
 fichiers nomme ce `.venv`. Le projet et ses sous-projets partagent un seul processus
 Pyright : chaque sous-projet y est ajouté comme dossier d’espace de travail (voir
 [Racines d’espace de travail et durée de vie](/docs/lsp#workspace-roots-and-lifetime)). Un membre d’un espace de travail uv (sous un `pyproject.toml` avec
@@ -107,7 +107,7 @@ Les projets distants gardent un seul serveur à la racine du projet.
 - **Aller à la définition** dans la bibliothèque standard, les site-packages (le `.venv`
   propre au projet compris) ou les stubs fournis avec Pyright ouvre ce fichier en mode
   Affichage, sur le serveur du projet, et sans les erreurs de type propres à la bibliothèque.
-  La barre d’état indique **Lecture seule**, et **Activer l'édition** dans la barre du mode
+  La barre d’état indique **Lecture seule**, et **Activer l’édition** dans la barre du mode
   Affichage le rend modifiable.
 - Un tampon **sans titre** réglé sur Python est aussi analysé. Dans une fenêtre de projet, il
   voit les modules du projet. Une fois enregistré, son fichier prend le relais.
@@ -122,9 +122,9 @@ serveur Python ci-dessous, donne des indications intégrées et une coloration s
 
 Pour utiliser un autre serveur, définissez la commande Python dans **Paramètres → LSP**, par exemple
 `basedpyright-langserver --stdio`. Si cette commande est introuvable, la bannière
-la nomme et propose **Réglages…**, au lieu d’installer Pyright.
+la nomme et propose **Paramètres…**, au lieu d’installer Pyright.
 
-![shelf.py avec le curseur sur un appel à checkout et la carte de survol de Pyright : def checkout(shelf: tuple[Item, ...], limit: int) -> tuple[list[str], float] et sa docstring ; la barre d’état affiche LSP: pyright-langserver et Python 3.13.5 (PATH)](/screenshots/docs/python-hover.png "Le survol de Pyright : la signature déduite et la docstring.")
+![shelf.py avec le curseur sur un appel à checkout et la carte de survol de Pyright : def checkout(shelf: tuple[Item, ...], limit: int) -> tuple[list[str], float] et sa docstring ; la barre d’état affiche LSP : pyright-langserver et Python 3.13.5 (PATH)](/screenshots/docs/python-hover.png "Le survol de Pyright : la signature déduite et la docstring.")
 
 ### Corrections rapides Python
 
@@ -144,7 +144,7 @@ siennes aux **Actions de code** et à l’ampoule sur un problème Python :
   règle au commentaire ignore existant de la ligne. Il n’est pas proposé sur une ligne qui
   se termine dans une chaîne ou par une barre oblique inverse.
 
-### Mettre en forme Python
+### Formater Python
 
 Pyright ne met pas en forme. **LSP : Formater le document** (`lsp.formatDocument`) sur un
 fichier Python exécute **Ruff** (`ruff format`) ou, à défaut, **Black**, en leur
@@ -156,29 +156,29 @@ modification annulable, et la barre d’état nomme l’outil, par exemple
 `Formatted with ruff`. Cela fonctionne aussi avec les serveurs de langage désactivés.
 
 Si aucun n’est installé, la barre d’état le dit ; installez-en un dans l’environnement
-du projet (`pip install ruff`). Un serveur Python qui met en forme lui-même, comme
+du projet (`pip install ruff`). Un serveur Python qui formate lui-même, comme
 `ruff server`, garde la tâche. La ligne **Formateur Python** de Doctor indique quel
 outil Formater le document utilisera. Un formateur absent y est facultatif, et ne donne un
-avertissement que tant que Formater à l'enregistrement est activé.
+avertissement que tant que Formater à l’enregistrement est activé.
 
 Le texte reste tel qu’il était, et la barre d’état dit pourquoi, quand :
 
 - le formateur n’affiche rien pour un fichier qui n’est pas vide, ce qui signifie généralement
-  que le fichier correspond à son réglage `force-exclude` ;
+  que le fichier correspond à son paramètre `force-exclude` ;
 - le résultat dépasse 10 Mo ;
-- le tampon est restreint (*Élargissez le tampon pour le mettre en forme*) ou en lecture seule ;
-- le fichier est sur une autre machine (*Ruff et Black ne peuvent pas encore mettre en forme un fichier
-  situé sur une autre machine*). Un serveur Python qui met en forme lui-même met quand même en forme
+- le tampon est restreint (*Élargissez le tampon pour le formater*) ou en lecture seule ;
+- le fichier est sur une autre machine (*Ruff et Black ne peuvent pas encore formater un fichier
+  situé sur une autre machine*). Un serveur Python qui formate lui-même formate quand même
   les fichiers distants.
 
 Un formateur qui écrit des fins de ligne CRLF n’ajoute pas de lignes vides, et le fichier est
-enregistré avec ses propres fins de ligne. Une mise en forme qui se termine après un changement d’onglet
+enregistré avec ses propres fins de ligne. Un formatage qui se termine après un changement d’onglet
 arrive quand même dans son propre fichier.
 
-**Formater à l'enregistrement (Ruff/Black)** sur la carte Python de Paramètres → LSP met en forme un
+**Formater à l’enregistrement (Ruff/Black)** sur la carte Python de Paramètres → LSP formate un
 fichier Python avec Ruff ou Black après son enregistrement, puis l’enregistre de nouveau. C’est
 désactivé par défaut, ne s’exécute qu’après un enregistrement explicite (jamais après l’enregistrement automatique), et
-utilise Ruff ou Black même quand un serveur Python qui met en forme est en cours d’exécution. Sans
+utilise Ruff ou Black même quand un serveur Python qui formate est en cours d’exécution. Sans
 formateur trouvé, un enregistrement le signale dans la barre d’état.
 
 ## Exécution
@@ -186,8 +186,8 @@ formateur trouvé, un enregistrement le signale dans la barre d’état.
 <a id="running-scripts"></a>Exécuter, les [configurations d’exécution](/docs/run-debug#run-configurations) Python, le
 [lanceur de tests](/docs/test-runner) et le débogueur utilisent tous le même
 Python. L’élément de la barre d’état sur un fichier Python indique lequel et pourquoi, par
-exemple `Python 3.13.5 (.venv)` ; cliquez dessus, ou utilisez **Python : choisir
-l'interpréteur** (`python.selectInterpreter`), pour en choisir un autre pour le projet
+exemple `Python 3.13.5 (.venv)` ; cliquez dessus, ou utilisez **Python : Choisir
+l’interpréteur** (`python.selectInterpreter`), pour en choisir un autre pour le projet
 (voir [L’interpréteur Python](#the-python-interpreter)). Le premier
 de ceux-ci l’emporte :
 

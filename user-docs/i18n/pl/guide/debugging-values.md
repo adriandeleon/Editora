@@ -219,7 +219,7 @@ pokazuje wszystkie wątki naraz. Po zakończeniu programu wiersz stanu
 zachowuje „Zakończono z kodem N”.
 
 Głęboki stos najpierw wyświetla 50 górnych ramek, a potem wiersz taki jak
-*… jeszcze 250 ramek (kliknij, aby je wyświetlić)*: wybranie go wyświetla ramki poniżej,
+*… więcej ramek: 250 (kliknij, aby je wyświetlić)*: wybranie go wyświetla ramki poniżej,
 łącznie do 1000. Praca krokowa pozostaje szybka w głębokiej rekurencji lub stosie frameworka.
 
 **Kopiuj stos wywołań**, w menu kontekstowym stosu wywołań, kopiuje cały stos pokazanego

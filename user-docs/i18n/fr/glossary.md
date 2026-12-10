@@ -108,7 +108,7 @@ Use these exact words for page titles, link text that names a guide page, and si
 | troubleshooting | Troubleshooting | Dépannage |
 | trusted-folders | Trusted folders | Dossiers approuvés |
 | typst | Typst | Typst |
-| undo-history | Undo History | Historique d'annulation |
+| undo-history | Undo History | Historique d’annulation |
 | vim | Vim mode | Mode Vim |
 | workspace-layout | Layout, windows & focus modes | Disposition, fenêtres et modes de concentration |
 | workspace | Projects, windows & files | Projets, fenêtres et fichiers |

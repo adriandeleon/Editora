@@ -22,7 +22,7 @@ Elixir-code in de `~H`- en `~L`-sigils van een Elixir-bestand.
 
 ## Uitvoeren
 
-*Bestand uitvoeren* (`file.run`: `C-c r` in de Emacs-sneltoetsenset, Ctrl+Shift+B (⌘⇧B op macOS) in VS Code) in een Mix-project (de
+*Bestand uitvoeren* (`file.run`: `C-c r` in het Emacs-sneltoetsenschema, Ctrl+Shift+B (⌘⇧B op macOS) in VS Code) in een Mix-project (de
 dichtstbijzijnde map met een `mix.exs`) voert in de map van het project uit:
 
 - een testbestand (`…_test.exs`): `mix test` erop;
@@ -50,8 +50,8 @@ beschreven onder [Debuggen](#debugging).
 
 Elixir wordt gedebugd met ElixirLS (de debugger van de ElixirLS-extensie van VS Code),
 die een Mix-taak met de modules van je project uitvoert onder de debugger van Erlang.
-**Debuggen: Starten / Hervatten** (`debug.start`: `C-c C-d d` in de
-Emacs-sneltoetsenset, F5 in de sneltoetsensets van VS Code, CUA en Sublime Text, Shift+F9 (⌃D op macOS) in de sneltoetsenset van IntelliJ IDEA) of **Bestand debuggen** in een
+**Debuggen: Starten / Hervatten** (`debug.start`: `C-c C-d d` in het
+Emacs-sneltoetsenschema, F5 in de sneltoetsenschema's van VS Code, CUA en Sublime Text, Shift+F9 (⌃D op macOS) in het sneltoetsenschema van IntelliJ IDEA) of **Bestand debuggen** in een
 Mix-project (een map met een `mix.exs`):
 
 - op een testbestand (`…_test.exs`) voert `mix test` erop uit. **Test bij cursor debuggen**

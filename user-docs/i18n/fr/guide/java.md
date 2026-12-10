@@ -50,9 +50,9 @@ Java tire son intelligence du code d’Eclipse JDT LS (`jdtls`), exécute un fic
   aussitôt. Pour récupérer d’avance les sources de chaque dépendance, activez Paramètres → LSP →
   **Télécharger les sources des bibliothèques à l’import d’un projet Java** (désactivé par défaut ;
   Maven uniquement), ou lancez **Affichage : Activer/désactiver le téléchargement des sources des bibliothèques à l’import**
-  (`view.toggleJavaDownloadSources`). Le réglage s’applique au prochain import ; **LSP : Nettoyer l’espace de travail Java
+  (`view.toggleJavaDownloadSources`). Le paramètre s’applique au prochain import ; **LSP : Nettoyer l’espace de travail Java
   et redémarrer** l’applique tout de suite. La première fois qu’un projet Maven s’importe
-  avec le réglage désactivé, son fichier Java le propose une fois (l’autocomplétion montre `arg0` pour les
+  avec le paramètre désactivé, son fichier Java le propose une fois (l’autocomplétion montre `arg0` pour les
   paramètres d’une méthode de bibliothèque tant que les sources ne sont pas là) : **Télécharger les sources**
   l’active et importe le projet à nouveau ; **Pas maintenant** le laisse désactivé.
 - **Un import qui échoue dit pourquoi.** Quand jdtls ne peut pas importer le projet, la barre
@@ -80,7 +80,7 @@ Java tire son intelligence du code d’Eclipse JDT LS (`jdtls`), exécute un fic
   Gradle partagent un serveur, même sans projet ouvert. Un simple dossier de fichiers `.java`
   avec des paquetages, et sans fichier de build, reçoit le bon dossier source dès qu’un
   fichier s’ouvre. Les fichiers Java gardent leur serveur jusqu’à 50 000 lignes.
-- **Le style de code du projet.** Les réglages d’import d’IntelliJ dans le
+- **Le style de code du projet.** Les paramètres d’import d’IntelliJ dans le
   `.editorconfig` du projet (`ij_java_imports_layout`,
   `ij_java_class_count_to_use_import_on_demand`,
   `ij_java_names_count_to_use_import_on_demand`) fixent l’ordre des imports et le moment où
@@ -90,7 +90,7 @@ Java tire son intelligence du code d’Eclipse JDT LS (`jdtls`), exécute un fic
   Modifier le profil, ou le supprimer, s’applique sans redémarrer le serveur,
   y compris pour un profil gardé dans le `.settings` d’Eclipse ou dans un dossier `config`, et un
   profil supprimé pendant qu’Editora était fermé ne formate plus à l’ancienne. Un
-  projet qui a déjà un dossier `.settings` d’Eclipse y reçoit les réglages du compilateur
+  projet qui a déjà un dossier `.settings` d’Eclipse y reçoit les paramètres du compilateur
   de jdtls (un `org.eclipse.jdt.core.prefs` commité change) ;
   un projet qui n’en a pas n’en reçoit aucun.
 - **Lombok.** Pour un projet dont le build déclare Lombok, jdtls tourne avec lui comme
@@ -286,7 +286,7 @@ quand **Compiler avant Exécuter et Déboguer** est activé (par défaut) : Mave
 ou `test-compile` pour une classe sous `src/test` ; Gradle `compileJava` ou
 `compileTestJava`. La compilation s’exécute dans la console de débogage, via le même Maven
 ou Gradle que celui de l’arbre des tâches, et une compilation qui échoue annule le lancement. Avec le
-réglage désactivé, ils compilent avec le serveur de langage Java, comme Déboguer sur un fichier.
+paramètre désactivé, ils compilent avec le serveur de langage Java, comme Déboguer sur un fichier.
 Dans un projet Gradle, le serveur de langage Java compile aussi après Gradle, puisque
 le programme s’exécute à partir des fichiers de classe qu’il écrit, si bien que le programme exécute le code
 que vous avez modifié. Le démon Gradle que cette compilation démarre s’arrête après 10 minutes
@@ -353,11 +353,11 @@ bouton **Installer…** pour ce qui manque.
 
 ### Pas à pas dans du code Java
 
-Entrer ignore les classes du JDK (`java.*`, `javax.*`, `jdk.*`, `sun.*`, `com.sun.*`
+« Entrer » ignore les classes du JDK (`java.*`, `javax.*`, `jdk.*`, `sun.*`, `com.sun.*`
 et quelques autres) et les méthodes synthétiques, et les variables d’un cadre incluent les champs
 statiques de sa classe. Vous pouvez désactiver l’un ou l’autre sur la carte Java de
-**Paramètres → Débogage** : **Entrer ignore les classes du JDK et les méthodes synthétiques**
-et **Afficher les champs statiques dans Variables**. Pour qu’Entrer passe aussi par-dessus vos propres classes ou
+**Paramètres → Débogage** : **« Entrer » ignore les classes du JDK et les méthodes synthétiques**
+et **Afficher les champs statiques dans Variables**. Pour que « Entrer » passe aussi par-dessus vos propres classes ou
 celles d’une bibliothèque, ajoutez-les à [Ne pas entrer](/docs/debugging-values#dont-step-into).
 
 Quand vous entrez malgré tout dans du code du JDK ou d’une bibliothèque, ou cliquez sur un tel cadre dans la
@@ -389,7 +389,7 @@ tous.
 Par défaut, un point d’arrêt, une exception ou un pas n’arrête que le thread qui
 l’a atteint, et les autres threads du programme continuent de tourner. Pour tous les arrêter, activez
 **Suspendre tous les threads quand l’un s’arrête** sur la carte Java de **Paramètres →
-Débogage** (désactivé par défaut). Continuer reprend alors chaque thread. Le réglage
+Débogage** (désactivé par défaut). Continuer reprend alors chaque thread. Le paramètre
 prend effet à la session de débogage suivante.
 
 Pour mettre en pause ou reprendre un seul thread et laisser les autres tels quels, utilisez la
@@ -441,7 +441,7 @@ sur la carte Java de **Paramètres → Débogage** :
 
 | Choix | Ce que fait un enregistrement |
 | --- | --- |
-| **À l'enregistrement** (par défaut) | charge la modification quand vous enregistrez vous-même un fichier ; l’enregistrement automatique, non |
+| **À l’enregistrement** (par défaut) | charge la modification quand vous enregistrez vous-même un fichier ; l’enregistrement automatique, non |
 | **Seulement avec « Débogage : Appliquer les modifications du code »** | affiche une indication dans la barre d’état ; lancez **Débogage : Appliquer les modifications du code** (`C-c C-d h`, Exécuter ▸ Débogueur) pour charger les modifications enregistrées |
 | **Jamais** | rien ; Débogage : Appliquer les modifications du code indique que c’est désactivé |
 
@@ -456,7 +456,7 @@ l’accepterait ; la console vous dit alors de redémarrer.
 ## Déboguer via l’outil de build
 
 Certaines applications sont faites pour être démarrées par l’outil de build plutôt que par une simple
-commande `java`. **Débogage : Déboguer via l'outil de build** (`debug.viaBuild`) lance
+commande `java`. **Débogage : Déboguer via l’outil de build** (`debug.viaBuild`) lance
 l’application dans une JVM suspendue via Gradle (`run` ou `bootRun`) ou, pour un projet Maven
 Spring Boot, `spring-boot:run` avec un agent JDWP. Editora
 surveille la sortie du build pour y trouver la bannière JDWP et attache le débogueur quand

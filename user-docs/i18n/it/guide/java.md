@@ -16,7 +16,7 @@ Java riceve l'intelligenza del codice da Eclipse JDT LS (`jdtls`), esegue dal ma
   [Server che caricano la build di un progetto](/docs/lsp#servers-that-load-a-projects-build).
 - **Quale jdtls.** L'installazione scarica jdtls **1.63.0**. [Doctor](/docs/doctor)
   indica la versione installata e avvisa quando è più vecchia, con un pulsante
-  [Aggiorna…](/docs/doctor#update-for-servers-older-than-editoras)
+  [Installa aggiornamento…](/docs/doctor#update-for-servers-older-than-editoras)
   che installa la 1.63.0 e riavvia il server su di essa.
 - **Quale JDK.** jdtls stesso richiede un Java recente (25 per jdtls 1.63, letto
   dal jdtls installato), e riceve quello che Editora trova anche quando `JAVA_HOME` è
@@ -49,8 +49,8 @@ Java riceve l'intelligenza del codice da Eclipse JDT LS (`jdtls`), esegue dal ma
   sopra). Una volta che una libreria ha i suoi sorgenti, ogni sua scheda aperta li mostra
   subito. Per scaricare in anticipo i sorgenti di ogni dipendenza, attiva Impostazioni → LSP →
   **Scarica i sorgenti delle librerie quando si importa un progetto Java** (disattivato per impostazione predefinita;
-  solo Maven), oppure esegui **Visualizza: Attiva/disattiva il download dei sorgenti delle librerie all’importazione**
-  (`view.toggleJavaDownloadSources`). Si applica alla prossima importazione; **LSP: pulisci l’area di lavoro
+  solo Maven), oppure esegui **Vista: Attiva/disattiva il download dei sorgenti delle librerie all’importazione**
+  (`view.toggleJavaDownloadSources`). Si applica alla prossima importazione; **LSP: Pulisci l’area di lavoro
   Java e riavvia** lo applica subito. La prima volta che un progetto Maven viene importato
   con l'opzione disattivata, il suo file Java la propone una volta (il completamento mostra `arg0` per i
   parametri di un metodo di libreria finché i sorgenti non ci sono): **Scarica sorgenti**
@@ -75,7 +75,7 @@ Java riceve l'intelligenza del codice da Eclipse JDT LS (`jdtls`), esegue dal ma
   `.classpath` e `.settings/` di Eclipse nella propria area di lavoro, non nel tuo progetto.
 - **I file di build si sincronizzano al salvataggio.** Una modifica a `pom.xml` o `build.gradle` raggiunge
   il classpath quando la salvi, anche quella di un modulo in una cartella che non hai mai espanso,
-  e così una fatta fuori da Editora (un `git pull`, un cambio di branch).
+  e così una fatta fuori da Editora (un `git pull`, un cambio di ramo).
 - **Un server per build.** I file dei moduli di uno stesso reactor Maven o di una stessa build
   Gradle condividono un server anche senza un progetto aperto. Una semplice cartella di file `.java`
   con package, e senza file di build, ottiene la cartella dei sorgenti giusta appena
@@ -105,7 +105,7 @@ Java riceve l'intelligenza del codice da Eclipse JDT LS (`jdtls`), esegue dal ma
   valore dal JDK o da una libreria non è una "unchecked conversion", e
   ridefinire un metodo di libreria non annotato (`Application.start(Stage)`) in un
   package `@NullMarked` non è una "illegal redefinition", come con NullAway.
-- **Ripartire da zero.** **LSP: pulisci l’area di lavoro Java e riavvia**
+- **Ripartire da zero.** **LSP: Pulisci l’area di lavoro Java e riavvia**
   (`lsp.cleanJavaWorkspace`) elimina l'indice jdtls del progetto e il
   classpath che aveva ricavato, poi importa di nuovo il progetto: il rimedio per un indice
   obsoleto o corrotto.
@@ -161,7 +161,7 @@ viene chiesto di quali import ha bisogno il testo incollato; vengono aggiunti pe
 per i nomi che il testo incollato usa. Solo il
 language server può farlo, perché serve il risolutore dei tipi. Una risposta che
 ha perso la gara con la tua digitazione viene scartata invece di essere applicata a un testo per cui non era
-stata calcolata. Nella mappa dei tasti Emacs, uno yank (`C-y`) e ogni `M-y` ricevono gli import
+stata calcolata. Nella mappatura dei tasti Emacs, uno yank (`C-y`) e ogni `M-y` ricevono gli import
 di cui il loro testo ha bisogno, ogni voce del kill ring con il file da cui è stata tagliata, e `M-y`
 continua a funzionare dopo che quegli import sono arrivati.
 
@@ -216,7 +216,7 @@ import e Formatta.
 
 ## Esecuzione
 
-**Esegui file** (`file.run`: `C-c r` nella mappa dei tasti Emacs, Ctrl+Shift+B (⌘⇧B su macOS) in VS Code) esegue un file sorgente
+**Esegui file** (`file.run`: `C-c r` nella mappatura dei tasti Emacs, Ctrl+Shift+B (⌘⇧B su macOS) in VS Code) esegue un file sorgente
 compatto, un programma a file singolo (`java File.java`) o uno script shebang
 `java --source`. In un progetto Maven o Gradle, ogni `main` riceve un ▶ nel margine e
 gira con il classpath del progetto. Funziona anche un'applicazione JavaFX: i suoi jar JavaFX
@@ -341,7 +341,7 @@ con il progetto, quindi c'è ancora dopo un riavvio. Quando all'indirizzo non as
 la console di debug mostra l'opzione `-agentlib:jdwp` che avvia una JVM
 in ascolto su di esso.
 
-**Debug: ricollega** (`debug.reattach`, `C-c C-d S-a`) si collega di nuovo
+**Debug: Ricollega** (`debug.reattach`, `C-c C-d S-a`) si collega di nuovo
 all'ultimo indirizzo a cui questo progetto si è collegato, senza chiedere. Prima del primo collegamento,
 la barra di stato dice di usare Collega a un programma in esecuzione. Ricollega si trova in
 **Esegui ▸ Avvia e collega**.

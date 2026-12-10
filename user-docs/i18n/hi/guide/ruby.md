@@ -42,7 +42,7 @@ Bundler चलाता है, दोनों फ़ोल्डर का ह
 जैसे कोई controller, या Rack ऐप की `app.rb` में दबाने पर, डीबग
 ऐप परोसता है।
 
-![एडिटर में Ruby सैंपल की shelf.rb, पंक्ति 1 पर रन मार्कर, उसके checkout और parse_quantity मेथड दिखाता संरचना पैनल, और नीचे स्क्रिप्ट के आउटपुट और Process finished with exit code 0 के साथ रन पैनल](/screenshots/docs/lang-ruby.png "किसी Ruby स्क्रिप्ट पर फ़ाइल चलाएँ: आउटपुट रन पैनल में जाता है।")
+![एडिटर में Ruby सैंपल की shelf.rb, पंक्ति 1 पर रन मार्कर, उसके checkout और parse_quantity मेथड दिखाती संरचना टूल विंडो, और नीचे स्क्रिप्ट के आउटपुट और Process finished with exit code 0 के साथ चलाएँ टूल विंडो](/screenshots/docs/lang-ruby.png "किसी Ruby स्क्रिप्ट पर फ़ाइल चलाएँ: आउटपुट चलाएँ टूल विंडो में जाता है।")
 
 ## टेस्ट
 

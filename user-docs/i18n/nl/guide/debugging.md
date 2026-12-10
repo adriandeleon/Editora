@@ -36,13 +36,13 @@ het debuggen van tests en de eigenaardigheden van elke taal staan op de pagina d
 ## Debuggen starten
 
 1. **Zet een breakpoint** op de regel waar het programma moet stoppen: klik op de
-   strook links van de regelnummers, of gebruik **Debuggen: Breakpoint aan/uit**
+   strook links van de regelnummers, of gebruik **Debuggen: Breakpoint in-/uitschakelen**
    (`debug.toggleBreakpoint`) op de regel van de cursor. De toets is F9 in de
-   sneltoetsensets van VS Code, CUA en Sublime Text, Ctrl+F8 (⌘F8 op macOS) in de
-   sneltoetsenset van IntelliJ IDEA, en `C-c C-b` in Emacs. Een stip markeert de regel.
+   sneltoetsenschema's van VS Code, CUA en Sublime Text, Ctrl+F8 (⌘F8 op macOS) in het
+   sneltoetsenschema van IntelliJ IDEA, en `C-c C-b` in Emacs. Een stip markeert de regel.
 2. **Start het programma** onder de debugger met **Debuggen: Starten / Hervatten**
-   (`debug.start`): F5 in de sneltoetsensets van VS Code, CUA en Sublime Text, Shift+F9
-   (⌃D op macOS) in de sneltoetsenset van IntelliJ IDEA, en `C-c C-d d` in Emacs. Het
+   (`debug.start`): F5 in de sneltoetsenschema's van VS Code, CUA en Sublime Text, Shift+F9
+   (⌃D op macOS) in het sneltoetsenschema van IntelliJ IDEA, en `C-c C-d d` in Emacs. Het
    debugt het huidige bestand, zoals **Bestand debuggen** in het rechtsklikmenu van de editor
    doet. In een Maven- of Gradle-project kiest **Debuggen: Main-klasse debuggen…**
    (`debug.mainClass`) in plaats daarvan een hoofdklasse.
@@ -85,7 +85,7 @@ elkaar; als het smal is, staan ze onder elkaar. Een diepe aanroepstack toont eer
 frames, en meer als je erom vraagt ([De aanroepstack](/docs/debugging-values#the-call-stack)). De
 console laat lange regels doorlopen.
 Hij wordt bij elke start gewist en blijft bewaard nadat de sessie eindigt, en zijn
-rechtsklikmenu heeft **Console wissen**. De Zoeken-toets van je sneltoetsenset in de console,
+rechtsklikmenu heeft **Console wissen**. De Zoeken-toets van je sneltoetsenschema in de console,
 of **Debuggen: Zoeken in console** (`debug.findInConsole`) vanaf elke plek, opent
 een zoekbalk erboven die zoekt terwijl je typt: Enter gaat naar de volgende overeenkomst,
 Shift+Enter naar de vorige, en de opdracht opnieuw uitvoeren gaat ook naar de
@@ -137,7 +137,7 @@ Stoppen en Herstarten hebben Shift nodig, zodat een verdwaalde `k` of `r` die je
 niets met het programma doet. De toetsen gelden niet terwijl je typt in het evaluatieveld of
 het invoerveld van de console.
 Stappen houdt de focus in het venster Debuggen, zodat je steeds opnieuw kunt stappen.
-De tooltip van een werkbalkknop toont zowel de toets in je sneltoetsenset als de toets in het
+De tooltip van een werkbalkknop toont zowel de toets in je sneltoetsenschema als de toets in het
 venster Debuggen, bijvoorbeeld "Stap over (F10 · in dit venster: N)".
 
 ### Programma-invoer in de Debug-console
@@ -151,7 +151,7 @@ Het veld doet een van twee dingen, en de prompt zegt welk:
   regel telt ook).
 - Terwijl het **gepauzeerd** is, evalueert Enter een expressie.
 
-Het veld neemt de bewerkingstoetsen van je sneltoetsenset over, zoals de
+Het veld neemt de bewerkingstoetsen van je sneltoetsenschema over, zoals de
 [evaluatievelden](/docs/debugging-values#typing-an-expression) dat doen.
 
 Beëindig de invoer met `Ctrl+D` in het veld, het rechtsklikmenu van de console, of
@@ -222,7 +222,7 @@ Expressies die je evalueert terwijl het programma gepauzeerd is, klappen hoe dan
 ## Opdrachten en menu's
 
 Elke debuggeractie is een opdracht, dus staat ze in het palet en kun je haar een
-toets geven onder Instellingen → Sneltoetsen.
+toets geven onder Instellingen → Sneltoetsenschema's.
 
 Als een bestand niet kan worden gedebugd omdat de debugger ervan niet is geïnstalleerd, en
 Editora hem kan installeren, toont het bestand een banner met een knop **Installeren**.
@@ -236,7 +236,7 @@ de muis op de rij zet:
 
 - Een rij die maar voor sommige talen is, noemt ze: **Main-klasse debuggen (Java)…**,
   **Aan externe Delve koppelen (Go)…**, **Luisteren naar Xdebug (PHP)**, **Debuggen in
-  browser (JavaScript)…**, **Methode-breakpoint aan/uit (Java)**. Ze is grijs
+  browser (JavaScript)…**, **Methode-breakpoint in-/uitschakelen (Java)**. Ze is grijs
   terwijl een bestand van een andere taal, of een sessie van een andere debugger, vooraan
   staat. Zonder debugbaar bestand en zonder sessie blijven de startrijen actief.
 - De breakpointrijen zijn grijs in een bestand waarin de debugger niet kan stoppen.
@@ -244,7 +244,7 @@ de muis op de rij zet:
   instappen, de instructiestappen, Stackframe herstarten, Disassembly, Geheugen, Geladen
   bronnen, Modules en logpoints, afhankelijk van de debugger.
 
-| Actie | Opdracht | Emacs-toets | Andere sneltoetsensets |
+| Actie | Opdracht | Emacs-toets | Andere sneltoetsenschema's |
 | --- | --- | --- | --- |
 | Starten / hervatten | `debug.start` | `C-c C-d d` | CUA, Sublime Text, VS Code: F5; IntelliJ: Shift+F9 |
 | Hervatten | `debug.continue` | `C-c C-d c` | IntelliJ: F9 |
@@ -262,13 +262,13 @@ de muis op de rij zet:
 | Stap in de code van een frame laten overslaan ([Hier niet in stappen](/docs/debugging-values#dont-step-into)) | `debug.dontStepIntoFrame` | (palet) | — |
 | [Stap terug of achterwaarts hervatten](/docs/debugging-values#stepping-backward) | `debug.stepBack`, `debug.reverseContinue` | (palet) | — |
 | GDB het programma laten opnemen ([Uitvoering opnemen](/docs/debugging-values#stepping-backward)) | `debug.toggleRecording` | (palet) | — |
-| Breakpoint aan/uit | `debug.toggleBreakpoint` | `C-c C-b` | CUA, Sublime Text, VS Code: F9; IntelliJ: Ctrl+F8 |
-| Tijdelijk breakpoint aan/uit | `debug.toggleTemporaryBreakpoint` | `C-c C-d 1` | IntelliJ: Ctrl+Alt+Shift+F8 |
-| [Opnamebreakpoint](/docs/debugging-breakpoints#recording-breakpoints) aan/uit | `debug.toggleRecordingBreakpoint` | (palet) | — |
-| Methode-breakpoint aan/uit (Java) | `debug.toggleMethodBreakpoint` | `C-c C-d S-m` | — |
-| Veld-watchpoint aan/uit (Java) | `debug.toggleFieldWatchpoint` | `C-c C-d S-w` | — |
-| [Lambdabreakpoint](/docs/debugging-breakpoints#lambda-breakpoints) aan/uit (Java, JavaScript, TypeScript) | `debug.toggleLambdaBreakpoint` | `C-c C-d S-l` | CUA, Sublime Text, VS Code: Shift+F9 |
-| [Inline breakpoint](/docs/debugging-breakpoints#inline-breakpoints) aan/uit (JavaScript, TypeScript, Java) | `debug.toggleInlineBreakpoint` | (palet) | — |
+| Breakpoint in-/uitschakelen | `debug.toggleBreakpoint` | `C-c C-b` | CUA, Sublime Text, VS Code: F9; IntelliJ: Ctrl+F8 |
+| Tijdelijk breakpoint in-/uitschakelen | `debug.toggleTemporaryBreakpoint` | `C-c C-d 1` | IntelliJ: Ctrl+Alt+Shift+F8 |
+| [Opnamebreakpoint](/docs/debugging-breakpoints#recording-breakpoints) in-/uitschakelen | `debug.toggleRecordingBreakpoint` | (palet) | — |
+| Methode-breakpoint in-/uitschakelen (Java) | `debug.toggleMethodBreakpoint` | `C-c C-d S-m` | — |
+| Veld-watchpoint in-/uitschakelen (Java) | `debug.toggleFieldWatchpoint` | `C-c C-d S-w` | — |
+| [Lambdabreakpoint](/docs/debugging-breakpoints#lambda-breakpoints) in-/uitschakelen (Java, JavaScript, TypeScript) | `debug.toggleLambdaBreakpoint` | `C-c C-d S-l` | CUA, Sublime Text, VS Code: Shift+F9 |
+| [Inline breakpoint](/docs/debugging-breakpoints#inline-breakpoints) in-/uitschakelen (JavaScript, TypeScript, Java) | `debug.toggleInlineBreakpoint` | (palet) | — |
 | Breakpoint bewerken | `debug.editBreakpoint` | `C-c C-d e` | — |
 | Een [logpoint](/docs/debugging-breakpoints#logpoints) toevoegen | `debug.addLogpoint` | `C-c C-d g` | — |
 | Een [getriggerd breakpoint](/docs/debugging-breakpoints#triggered-breakpoints) toevoegen dat op een ander wacht | `debug.addTriggeredBreakpoint` | (palet) | — |
@@ -314,10 +314,10 @@ de muis op de rij zet:
 | Het pad van een adapter instellen | `debug.setAdapterPath` | (palet) | — |
 | Een instelling van **Instellingen → Debugging** wijzigen | `debug.changeSetting` | (palet) | — |
 
-De kolom **Emacs-toets** is de standaardsneltoetsenset van Emacs; **Andere sneltoetsensets** geeft
-de toetscombinaties die de sneltoetsensets van CUA, Sublime Text, VS Code en IntelliJ IDEA koppelen (— waar
+De kolom **Emacs-toets** is het standaardsneltoetsenschema van Emacs; **Andere sneltoetsenschema's** geeft
+de toetscombinaties die de sneltoetsenschema's van CUA, Sublime Text, VS Code en IntelliJ IDEA koppelen (— waar
 geen enkele dat doet). Op macOS gebruiken die meestal ⌘ voor Ctrl; het
-[sneltoetsenoverzicht](/keybindings) toont elke sneltoetsenset, en
+[sneltoetsenoverzicht](/keybindings) toont elk sneltoetsenschema, en
 [Debuggertoetsen](/docs/keymaps#debugger-keys) vergelijkt ze.
 
 De stapopdrachten zijn ook
@@ -333,7 +333,7 @@ en Herstarten. De rest staat in vier submenu's:
   ([Java](/docs/java#stepping-through-java-code)), Uitvoeren tot cursor, Uitvoeren tot
   cursor forceren, Stackframe herstarten, Hier niet in stappen, en Uitvoering opnemen, Stap terug
   en Achterwaarts hervatten.
-- **Breakpoints**: Breakpoint aan/uit en de andere soorten breakpoints (met
+- **Breakpoints**: Breakpoint in-/uitschakelen en de andere soorten breakpoints (met
   logpoints en getriggerde breakpoints), Breakpoint bewerken, de lijst met breakpoints,
   groepen, exporteren en importeren, Breakpoints dempen, de exception-breakpoints en
   Exception-breakpoint toevoegen.
@@ -357,7 +357,7 @@ De rest van de debugger heeft eigen pagina's:
 Voor het versturen van HTTP-verzoeken vanuit `.http`-bestanden, zie de
 [HTTP-client](/docs/http-client). Voor taken van Maven, Gradle, npm, Cargo, Go, sbt,
 Mill, Scala CLI, Clojure CLI, Leiningen en Babashka, zie
-[Build-tools](/docs/build-tools). De eerste build in een map, met of zonder wrapper,
+[Buildtools](/docs/build-tools). De eerste build in een map, met of zonder wrapper,
 vraagt je eerst [de map te vertrouwen](/docs/trusted-folders),
 omdat de build code uitvoert die de repository levert; alleen voor Go-builds wordt dat niet
 gevraagd, omdat `go build` nooit de code van een module uitvoert.

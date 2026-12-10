@@ -47,7 +47,7 @@ les sessions.
 deux sessions ou plus tournent, les termine toutes ; c’est aussi dans le menu **Exécuter** et dans
 la palette sous le nom **Débogage : Arrêter toutes les sessions** (`debug.stopAll`). Une session qui
 se termine garde son onglet et sa sortie, marquée *terminée*, jusqu’à ce que vous fermiez l’onglet avec
-son ×, ou avec **Déboguer : Fermer la session terminée** (`debug.closeEndedSession`) pendant
+son ×, ou avec **Débogage : Fermer la session terminée** (`debug.closeEndedSession`) pendant
 qu’elle est affichée. **Débogage : Changer de session de débogage…** (`debug.switchSession`) choisit au
 clavier la session à afficher. Une fenêtre conserve jusqu’à huit sessions : au-delà,
 une nouvelle prend la place de la plus ancienne session terminée.
@@ -59,7 +59,7 @@ session tourne est déboguée à côté d’elle, comme dans VS Code, sans deman
 
 ## Configurations launch.json
 
-**Déboguer : Démarrer une configuration…** (`debug.startConfiguration`, dans **Exécuter ▸ Lancer
+**Débogage : Démarrer une configuration…** (`debug.startConfiguration`, dans **Exécuter ▸ Lancer
 et attacher**) liste les configurations du `.vscode/launch.json` du projet, ou
 du plus proche au-dessus du fichier actif, et ses [ensembles](#compounds), et
 démarre celle que vous choisissez comme le ferait VS Code. Une configuration démarrée pendant qu’une
@@ -105,7 +105,7 @@ pour Python ou Node.js est envoyée telle quelle : ses
   `${userHome}` et `${pathSeparator}` sont remplies. `${input:id}` demande
   sa valeur une fois par démarrage, sous forme de liste où choisir (`pickString`) ou de champ de saisie
   (`promptString`), avant que quoi que ce soit ne s’exécute. `${command:…}` et `${config:…}` nomment
-  les commandes et les réglages propres à VS Code : ils sont donc refusés avec un message.
+  les commandes et les paramètres propres à VS Code : ils sont donc refusés avec un message.
 - **`preLaunchTask` :** une tâche de `.vscode/tasks.json` qui est une commande `shell` ou
   `process` s’exécute d’abord, dans la console de débogage, après qu’Editora a enregistré les
   fichiers modifiés du dossier. La commande est le propre code du dossier : dans un dossier
@@ -161,7 +161,7 @@ serveur et son client, par exemple. Il vient du `.vscode/launch.json` du projet,
 ou des configurations d’exécution enregistrées du projet lui-même.
 
 Un **ensemble launch.json** est une entrée `compounds`, lue comme VS Code la lit.
-**Déboguer : Démarrer une configuration…** le liste à côté des configurations, sous la forme
+**Débogage : Démarrer une configuration…** le liste à côté des configurations, sous la forme
 *ensemble · 2 configurations* :
 
 ```json
@@ -187,10 +187,10 @@ ensemble nomme une configuration absente du fichier, rien ne démarre, et la
 barre d’état nomme celle qui manque.
 
 Un **ensemble de configurations d’exécution** débogue ensemble les
-[configurations d’exécution](/docs/run-debug#run-configurations) enregistrées du projet. **Déboguer : Modifier
+[configurations d’exécution](/docs/run-debug#run-configurations) enregistrées du projet. **Débogage : Modifier
 les ensembles…** (`debug.editCompounds`, dans **Exécuter ▸ Lancer et attacher**) ouvre la
 fenêtre **Ensembles** : les ensembles du projet à gauche et, pour celui
-sélectionné, son **Nom**, les **Configurations d'exécution à déboguer ensemble** à cocher,
+sélectionné, son **Nom**, les **Configurations d’exécution à déboguer ensemble** à cocher,
 et **En arrêter une les arrête toutes**. **Ajouter** (`debug.addCompound`) crée un ensemble, **Supprimer**
 le supprime, et **Déboguer** le démarre. Chaque modification est enregistrée au fur et à mesure, avec
 le projet. Les configurations cochées démarrent dans l’ordre où les configurations
@@ -198,9 +198,9 @@ d’exécution sont listées, chacune déboguée comme **Déboguer une configura
 enregistrée** la débogue : chacune doit donc être d’un type qui peut être débogué (voir
 [Ce qu’une configuration peut lancer](/docs/run-debug#what-a-configuration-can-launch)).
 
-![La fenêtre Ensembles : un ensemble nommé Server and worker à gauche ; à droite son Nom, la liste Configurations d’exécution à déboguer ensemble avec API server et Restock worker cochées et Web client et Price check non cochées, En arrêter une les arrête toutes coché, et les boutons Ajouter, Supprimer, Déboguer et Fermer](/screenshots/docs/debug-compounds.png "Un ensemble de deux configurations d’exécution enregistrées, créé dans Déboguer : Modifier les ensembles….")
+![La fenêtre Ensembles : un ensemble nommé Server and worker à gauche ; à droite son Nom, la liste Configurations d’exécution à déboguer ensemble avec API server et Restock worker cochées et Web client et Price check non cochées, En arrêter une les arrête toutes coché, et les boutons Ajouter, Supprimer, Déboguer et Fermer](/screenshots/docs/debug-compounds.png "Un ensemble de deux configurations d’exécution enregistrées, créé dans Débogage : Modifier les ensembles….")
 
-**Déboguer : Démarrer un ensemble…** (`debug.startCompound`, dans **Exécuter ▸ Lancer et attacher**) liste
+**Débogage : Démarrer un ensemble…** (`debug.startCompound`, dans **Exécuter ▸ Lancer et attacher**) liste
 les deux sortes, celles du projet d’abord. Tapez pour filtrer ; **Nouvel ensemble…**, en dernier dans
 la liste, ouvre la fenêtre Ensembles sur un nouvel ensemble.
 
@@ -211,7 +211,7 @@ lui-même ne termine que sa propre session.
 
 ## Attacher à un processus
 
-**Déboguer : Attacher à un processus…** (`debug.attachToProcess`, dans **Exécuter ▸ Lancer et
+**Débogage : Attacher à un processus…** (`debug.attachToProcess`, dans **Exécuter ▸ Lancer et
 attacher**) liste les programmes Java, Node.js, Python, Go, Rust, C et C++
 en cours d’exécution sur cette machine sous votre utilisateur, pour que vous puissiez vous attacher à l’un d’eux sans taper son adresse.
 C’est aussi la dernière ligne, *Un programme de cette machine…*, de la
@@ -266,12 +266,12 @@ de nouveau.
   distributions ne font pas par défaut ; `sudo sysctl kernel.yama.ptrace_scope=0`
   le règle jusqu’au prochain redémarrage. Pas sous Windows.
 - **Rust, C et C++** attachent [CodeLLDB](/docs/rust#debugging) au processus par
-  son identifiant de processus. Le même réglage `ptrace_scope` s’applique. Un programme macOS garde ses informations de débogage
+  son identifiant de processus. Le même paramètre `ptrace_scope` s’applique. Un programme macOS garde ses informations de débogage
   hors de l’exécutable : il n’y est donc pas listé.
 
 ## S’attacher à un programme distant
 
-**Déboguer : S’attacher à un programme distant…** (`debug.attachRemote`, aussi dans **Exécuter ▸
+**Débogage : S’attacher à un programme distant…** (`debug.attachRemote`, aussi dans **Exécuter ▸
 Lancer et attacher**) débogue un programme C, C++ ou Rust qui s’exécute sur une autre
 machine, dans un conteneur ou sur une carte sous un serveur de débogage : démarrez-le là-bas
 avec `gdbserver :2345 ./app` (ou `lldb-server gdbserver :2345 ./app`). Editora
@@ -301,7 +301,7 @@ CodeLLDB (une configuration `lldb` a le `sourceMap` propre à CodeLLDB) :
 
 ## S’attacher à un programme Go distant
 
-**Déboguer : S’attacher à un Delve distant…** (`debug.attachRemoteGo`, aussi dans **Exécuter ▸
+**Débogage : S’attacher à un Delve distant…** (`debug.attachRemoteGo`, aussi dans **Exécuter ▸
 Lancer et attacher**) débogue un programme Go qui s’exécute sous le serveur sans interface
 de Delve sur une autre machine, dans un conteneur ou sur celle-ci. Démarrez-le là-bas avec :
 
@@ -344,7 +344,7 @@ s’attache de la même façon, comme dans VS Code ; son `substitutePath` fait c
 
 ## Ouvrir un core dump
 
-**Déboguer : Ouvrir un core dump…** (`debug.openCoreDump`, aussi dans **Exécuter ▸ Lancer et
+**Débogage : Ouvrir un core dump…** (`debug.openCoreDump`, aussi dans **Exécuter ▸ Lancer et
 attacher**) ouvre le fichier core qu’un programme **Go**, **C**, **C++** ou **Rust**
 a laissé en plantant, ou un core produit avec `gcore`, comme le font GoLand et CLion. Choisissez
 le fichier core ; sous Linux, le programme dont il est la mémoire est nommé dans le
@@ -362,7 +362,7 @@ thread est là avec sa pile d’appels et ses variables, et
 arrêt.
 
 Un core est la mémoire d’un programme terminé : il ne peut donc pas s’exécuter. Continuer,
-les pas, Exécuter jusqu'au curseur, Aller à la ligne, Redémarrer le cadre et Reprendre le thread sont
+les pas, Exécuter jusqu’au curseur, Aller à la ligne, Redémarrer le cadre et Reprendre le thread sont
 désactivés, et leurs infobulles et la palette de commandes disent pourquoi. Une
 [configuration launch.json](#launchjson-configurations) qui ouvre un core, comme
 le `"mode": "core"` de Delve, est traitée de la même façon.

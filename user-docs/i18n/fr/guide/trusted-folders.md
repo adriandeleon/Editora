@@ -15,7 +15,7 @@ chacune attend que vous approuviez le dossier. L’approbation est une seule lis
 | D’appliquer les [paramètres versionnés](/docs/workspace#settings-a-project-can-commit) du projet (`.editora/settings.json`), y compris les commandes de serveur de langage, les commandes de build et les chemins du débogueur | Vos propres paramètres s’appliquent |
 | Aux serveurs de langage de [charger le build du projet](/docs/lsp#servers-that-load-a-projects-build) ou ses propres paquets (Java, Kotlin, Groovy, Scala, Rust, Ruby, C#, Clojure, Dart, Elixir, Astro, Terraform, PHP) | Java démarre sans son build Maven ou Gradle ; les autres attendent |
 | Au [serveur Maven `pom.xml`](/docs/xml#pomxml-and-the-maven-server) de résoudre les parents, les plugins et les dépôts | Le pom est modifié avec le serveur XML simple |
-| Au serveur XML de télécharger les schémas que nomme un fichier (avec *Télécharger les schémas* sur *Seulement dans les dossiers de confiance*) | Aucun schéma n’est téléchargé |
+| Au serveur XML de télécharger les schémas que nomme un fichier (avec *Télécharger les schémas* sur *Seulement dans les dossiers approuvés*) | Aucun schéma n’est téléchargé |
 | À [ESLint](/docs/javascript-typescript#eslint) de charger la configuration et les plugins du projet, et à Prettier ou Biome de formater | ESLint signale une fois qu’il ne s’exécute pas ; le formateur *Auto* utilise le serveur TypeScript, et un choix explicite de Prettier ou Biome indique qu’il a besoin de l’approbation |
 | Aux [gestionnaires de réponses](/docs/http-client-scripts#response-handlers) d’un fichier `.http` de s’exécuter et de lire les [secrets](/docs/http-client#secrets-and-trusted-folders) depuis l’environnement ou `.env` | Editora demande avant la première exécution |
 | À la [récupération automatique en arrière-plan](/docs/git) de Git de s’exécuter (aussi après que vous y avez vous-même fait un fetch, un pull ou un push) | Aucune récupération en arrière-plan |
@@ -50,7 +50,7 @@ y compris quand le fichier d’approbation ne peut pas être lu. La même questi
 *Charger toutes les tâches…* de Gradle, le build qui précède Exécuter et Déboguer, et le
 repli de classpath de Maven.
 
-![La boîte de dialogue Lancer un build dans le dossier java ? : un build dans ce dossier exécute du code que le dossier fournit lui-même, les plugins du pom.xml qu’il exécuterait listés par coordonnées, un avertissement indiquant qu’un build peut lire, modifier ou supprimer vos fichiers, le chemin du dossier, et les boutons Annuler et Faire confiance au dossier et exécuter](/screenshots/docs/trust-folder.png "Avant le premier build dans un dossier, Editora liste ce qui s’exécuterait et demande.")
+![La boîte de dialogue Lancer un build dans le dossier java ? : un build dans ce dossier exécute du code que le dossier fournit lui-même, les plugins du pom.xml qu’il exécuterait listés par coordonnées, un avertissement indiquant qu’un build peut lire, modifier ou supprimer vos fichiers, le chemin du dossier, et les boutons Annuler et Approuver le dossier et exécuter](/screenshots/docs/trust-folder.png "Avant le premier build dans un dossier, Editora liste ce qui s’exécuterait et demande.")
 
 Refuser signifie qu’**aucun build** ne s’exécute. Editora ne se rabat pas sur le
 `mvn` ou le `gradle` de votre `PATH`, car ce ne serait pas plus sûr : un `pom.xml` ou un
@@ -74,7 +74,7 @@ Elle couvre aussi deux fonctions XML. Le
 parents, les plugins et les dépôts que nomme un pom et peut exécuter leur code, donc un
 `pom.xml` dans un dossier non approuvé est modifié avec le serveur XML simple jusqu’à ce que vous
 l’approuviez. Avec [Télécharger les schémas](/docs/xml#xml-settings) laissé sur *Seulement dans les
-dossiers de confiance*, le serveur XML ne télécharge les schémas que nomme un fichier que dans un
+dossiers approuvés*, le serveur XML ne télécharge les schémas que nomme un fichier que dans un
 dossier approuvé. Dans chacun de ces cas, le fichier propose **Approuver le dossier**, et
 **Espace de travail : Approuver ce dossier** dans la palette approuve le dossier du fichier actif :
 le projet ouvert quand le fichier s’y trouve, sinon le projet Maven propre au pom. Il

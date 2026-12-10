@@ -6,13 +6,13 @@ source: bbd802d6db58
 
 Clojure riceve l'intelligenza del codice da `clojure-lsp`, esegue i file con la Clojure CLI, Leiningen o Babashka, e fa il debug con il debugger Java.
 
-![src/shelf/core.clj nell'editor con un segno di esecuzione sulla forma ns, e il pannello Struttura che elenca il namespace shelf.core, items, checkout e parse-quantity con i loro vettori di argomenti](/screenshots/docs/lang-clojure.png "Un namespace Clojure e il suo schema nel pannello Struttura.")
+![src/shelf/core.clj nell'editor con un segno di esecuzione sulla forma ns, e la finestra strumenti Struttura che elenca il namespace shelf.core, items, checkout e parse-quantity con i loro vettori di argomenti](/screenshots/docs/lang-clojure.png "Un namespace Clojure e il suo schema nella finestra strumenti Struttura.")
 
 ## Language server
 
 Il server Clojure è clojure-lsp. Editora usa il `clojure-lsp` del tuo `PATH`,
 oppure installa una propria copia dalla scheda del server in Impostazioni → LSP, dal banner su un
-file Clojure, oppure con **Installa: language server…**. L'installazione è la build nativa
+file Clojure, oppure con **Installa: Language server…**. L'installazione è la build nativa
 per la tua piattaforma (Linux e macOS su x64 e arm64, Windows su x64), fissata a
 una release e verificata con il suo SHA-256.
 

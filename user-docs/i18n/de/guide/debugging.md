@@ -155,7 +155,7 @@ Das Feld versteht die Bearbeitungstasten Ihrer Tastenbelegung, wie es die
 [Auswertungsfelder](/docs/debugging-values#typing-an-expression) tun.
 
 Beenden Sie die Eingabe mit `Ctrl+D` im Feld, über das Rechtsklickmenü der Konsole oder mit
-*Debug: Programmeingabe beenden (EOF)* (`debug.endProgramInput`).
+*Debuggen: Programmeingabe beenden (EOF)* (`debug.endProgramInput`).
 
 In diesem Modus startet Editora das Programm selbst, statt es dem
 Debugger zu überlassen, und beendet es bei Stoppen, Neu starten, einem neuen Start, einem fehlgeschlagenen Start oder
@@ -167,7 +167,7 @@ und stderr geschrieben werden, können in beliebiger Reihenfolge erscheinen.
 Das ist **standardmäßig an**. Der Schalter **Das debuggte Programm in der Debug-Konsole
 ausführen (Programmeingabe)** steht auf der Karte **Debuggte Programme** von
 **Einstellungen → Debuggen** (oder verwenden Sie
-*Debug: Programmeingabe in der Debug-Konsole umschalten*,
+*Debuggen: Programmeingabe in der Debug-Konsole umschalten*,
 `debug.toggleProgramConsole`) und gilt ab dem nächsten Start. Er betrifft
 ein gestartetes Java- oder Rust-Programm sowie ein Python- oder JavaScript-Programm,
 das auf diesem Computer gestartet wird; eine Python- oder JavaScript-Datei auf einem entfernten Host, in WSL oder in einem
@@ -222,11 +222,11 @@ Ausdrücke, die Sie auswerten, während das Programm angehalten ist, klappen in 
 ## Befehle und Menüs
 
 Jede Debugger-Aktion ist ein Befehl, daher steht sie in der Befehlspalette und kann unter
-Einstellungen → Tastenkürzel eine Taste bekommen.
+Einstellungen → Tastenbelegungen eine Taste bekommen.
 
 Lässt sich eine Datei nicht debuggen, weil ihr Debugger nicht installiert ist, und
 kann Editora ihn installieren, zeigt die Datei ein Banner mit einer Schaltfläche **Installieren**.
-**Debug: Debug-Adapter-Protokoll anzeigen** (`debug.showAdapterLog`) öffnet, was der
+**Debuggen: Debug-Adapter-Protokoll anzeigen** (`debug.showAdapterLog`) öffnet, was der
 Debugger der letzten Sitzung in seine Fehlerausgabe geschrieben hat; endet eine Sitzung,
 weil sich ihr Debugger beendet hat, nennt die Meldung den Debugger und fügt seine letzten
 Zeilen an.

@@ -14,7 +14,7 @@ voor je; zie [taalservers](/docs/lsp#servers-are-auto-detected-never-bundled).
 
 ## Uitvoeren
 
-**Bestand uitvoeren** (`file.run`: `C-c r` in de Emacs-sneltoetsenset, Ctrl+Shift+B (⌘⇧B op macOS) in VS Code) voert een Go-bestand uit dat
+**Bestand uitvoeren** (`file.run`: `C-c r` in het Emacs-sneltoetsenschema, Ctrl+Shift+B (⌘⇧B op macOS) in VS Code) voert een Go-bestand uit dat
 `package main` en een `func main()` heeft. Editora slaat het bestand en de andere
 bewerkte Go-bestanden van de module op, bouwt het programma dan met `go build` naar zijn
 cachemap en voert het uit in de map van het bestand:
@@ -48,8 +48,8 @@ opnieuw kunnen worden uitgevoerd. Een test debuggen wordt beschreven onder [Debu
 
 Go wordt gedebugd met [Delve](https://github.com/go-delve/delve), de debugger die
 de Go-extensie van VS Code gebruikt. Debug een Go-bestand met **Debuggen: Starten / Hervatten**
-(`debug.start`: `C-c C-d d` in de Emacs-sneltoetsenset, F5 in de sneltoetsensets van VS Code, CUA en
-Sublime Text, Shift+F9 (⌃D op macOS) in de sneltoetsenset van IntelliJ IDEA), of met
+(`debug.start`: `C-c C-d d` in het Emacs-sneltoetsenschema, F5 in de sneltoetsenschema's van VS Code, CUA en
+Sublime Text, Shift+F9 (⌃D op macOS) in het sneltoetsenschema van IntelliJ IDEA), of met
 **Bestand debuggen** in het rechtermuisknopmenu van de editor:
 
 - Een bestand van een module (een `go.mod` in zijn map of erboven) debugt zijn

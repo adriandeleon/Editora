@@ -6,7 +6,7 @@ source: 82061bb00516
 
 Groovy tire son intelligence du code de `gls`, exécute les scripts et les classes depuis la gouttière, et se débogue sur le débogueur Java.
 
-![shelf.groovy dans l’éditeur avec un marqueur d’exécution à la ligne 1, la liste des articles, et le panneau Structure listant les méthodes checkout et parseQuantity avec leurs types de retour](/screenshots/docs/lang-groovy.png "Un script Groovy et son plan dans le panneau Structure.")
+![shelf.groovy dans l’éditeur avec un marqueur d’exécution à la ligne 1, la liste des articles, et la fenêtre d’outils Structure listant les méthodes checkout et parseQuantity avec leurs types de retour](/screenshots/docs/lang-groovy.png "Un script Groovy et son plan dans la fenêtre d’outils Structure.")
 
 ## Serveur de langage
 

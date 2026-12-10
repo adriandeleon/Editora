@@ -228,8 +228,8 @@ Skript einer anderen Shell, etwa zsh oder fish, nicht; verwenden Sie
 
 Ein Bash-Skript wird mit bashdb debuggt, über Bash Debug (vscode-bash-debug),
 den Adapter der Erweiterung Bash Debug von VS Code. **Debuggen: Starten / Fortsetzen**
-(`debug.start`: `C-c C-d d` in der Emacs-Tastaturbelegung, F5 in den Tastaturbelegungen VS Code, CUA und
-Sublime Text, Shift+F9 (⌃D unter macOS) in der Tastaturbelegung IntelliJ IDEA) oder **Datei debuggen** führt das Skript unter dem bashdb aus, das
+(`debug.start`: `C-c C-d d` in der Emacs-Tastenbelegung, F5 in den Tastenbelegungen VS Code, CUA und
+Sublime Text, Shift+F9 (⌃D unter macOS) in der Tastenbelegung IntelliJ IDEA) oder **Datei debuggen** führt das Skript unter dem bashdb aus, das
 Bash Debug mitliefert, im Ordner des Skripts, mit den Argumenten, die mit **Datei: Mit Argumenten
 ausführen…** gesetzt wurden, und läuft bis zu Ihrem ersten Haltepunkt. Überspringen, Hineinspringen und
 Heraustreten gehen Zeile für Zeile, und die Ausgabe des Skripts erreicht die Debug-Konsole.

@@ -144,8 +144,8 @@ L'anteprima può anche stare in una scheda tutta sua:
 | Blocca la scheda di anteprima sul suo file, o lasciala di nuovo seguire | `view.toggleMarkdownPreviewLock` |
 
 Una scheda di anteprima segue il file Markdown attivo (la sua intestazione dice *Segue*)
-finché non la blocchi sul file che mostra (*Bloccata*). *Markdown: apri anteprima a
-lato* si trova anche nel menu **Visualizza**.
+finché non la blocchi sul file che mostra (*Bloccata*). *Markdown: Apri anteprima a
+lato* si trova anche nel menu **Vista**.
 
 ### Immagini remote
 
@@ -409,14 +409,14 @@ finestra, come un unico passo di annullamento.
 
 - **Lint**: un'ampia parte delle regole di markdownlint più tre regole
   proprie di Editora si presenta come sottolineature ondulate nel testo con messaggi al passaggio del mouse, **strisce sulla barra di scorrimento e
-  sulla minimappa**, un conteggio dei problemi nella barra di stato e una finestra strumenti **Markdown Lint**.
+  sulla minimappa**, un conteggio dei problemi nella barra di stato e una finestra strumenti **Lint Markdown**.
   La **correzione automatica** (`markdownLint.fix`) corregge i problemi
   meccanici sicuri in un'unica modifica annullabile e riporta quanti ne ha corretti e quanti richiedono una
   modifica manuale. Disattiva le singole regole in *Impostazioni → Markdown →
   Linting* o con
   `markdownLint.toggleRule`, usa i commenti inline `<!-- markdownlint-disable -->`,
-  o una configurazione markdownlint del progetto. Attivo per impostazione predefinita; attivalo o disattivalo con *Vista: attiva/disattiva
-  Markdown Lint*.
+  o una configurazione markdownlint del progetto. Attivo per impostazione predefinita; attivalo o disattivalo con *Vista: Attiva/disattiva
+  Lint Markdown*.
 - **Matematica LaTeX**: vedi [Matematica LaTeX](#latex-math) più sotto.
 - **Incolla e trascinamento di immagini**: vedi [Immagini e incolla](#images-and-pasting).
 - **Incolla intelligente di link**: incolla un URL su una selezione per racchiuderla come
@@ -424,7 +424,7 @@ finestra, come un unico passo di annullamento.
 - **Modifica delle tabelle**: **Tab** / **Shift-Tab** si spostano tra le celle delle tabelle con barre verticali, e
   **Enter** sull'ultima riga aggiunge una riga, riallineando mentre procedi.
 
-![lint.md con sottolineature ondulate sotto i suoi problemi voluti e sotto la finestra strumenti Markdown Lint: lint.md 18 problemi, poi righe come Ln 1:1 MD041 First line in a file should be a top-level heading e Ln 6:1 MD001 Heading levels should increment by one level at a time; la barra di stato conta 18 problemi di lint](/screenshots/docs/markdown-lint.png "Problemi di lint come sottolineature ondulate, un conteggio nella barra di stato e la finestra Markdown Lint con la regola dietro ciascuno.")
+![lint.md con sottolineature ondulate sotto i suoi problemi voluti e sotto la finestra strumenti Lint Markdown: lint.md 18 problemi, poi righe come Ln 1:1 MD041 First line in a file should be a top-level heading e Ln 6:1 MD001 Heading levels should increment by one level at a time; la barra di stato conta 18 problemi di lint](/screenshots/docs/markdown-lint.png "Problemi di lint come sottolineature ondulate, un conteggio nella barra di stato e la finestra Lint Markdown con la regola dietro ciascuno.")
 
 ### Regole di lint
 
@@ -462,7 +462,7 @@ il codice (delimitato, indentato o annidato in elenchi e citazioni), i blocchi e
 e il front matter YAML o TOML esattamente come sono scritti.
 
 Ogni regola ha una **gravità** (Avviso per impostazione predefinita, oppure Errore o Suggerimento), impostata accanto
-a essa in Impostazioni → Markdown → Linting o con **Markdown Lint: Imposta la gravità di una
+a essa in Impostazioni → Markdown → Linting o con **Lint Markdown: Imposta la gravità di una
 regola…** (`markdownLint.setRuleSeverity`). **Correggi i problemi di lint al salvataggio** applica le correzioni
 sicure ogni volta che un file Markdown viene salvato.
 
@@ -482,9 +482,9 @@ sicure ogni volta che un file Markdown viene salvato.
 | Ripeti il lint del file attivo | `markdownLint.refresh` | (palette) |
 
 Le stesse azioni si trovano nel menu del clic destro dell'editor su un problema e nella
-finestra strumenti **Markdown Lint** (`tool.markdownLint`), che segue la scheda attiva,
+finestra strumenti **Lint Markdown** (`tool.markdownLint`), che segue la scheda attiva,
 mostra il nome del file, ha un pulsante **Correggi** e offre **Copia** nel menu di
-ogni riga. **Markdown Lint: prima i più gravi** (`markdownLint.toggleBySeverity`) elenca gli errori
+ogni riga. **Lint Markdown: Prima i più gravi** (`markdownLint.toggleBySeverity`) elenca gli errori
 prima degli avvisi e dei suggerimenti. I comandi `Markdown Lint: … Selected Issue`
 (correggi, copia, disabilita per la sua riga, file o progetto, apri la documentazione della regola) agiscono
 sulla riga selezionata lì. *Lint Markdown: Analizza il progetto* elenca i risultati raggruppati per file. *Disabilita … per questo

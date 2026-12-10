@@ -10,7 +10,7 @@ z marginesu i jest debugowany za pomocą rdbg.
 ## Serwer języka
 
 Serwerem języka Ruby jest `ruby-lsp`. Editora znajduje go w PATH lub instaluje
-go za Ciebie; zobacz [serwery języka](/docs/lsp#servers-are-auto-detected-never-bundled).
+go za ciebie; zobacz [serwery języka](/docs/lsp#servers-are-auto-detected-never-bundled).
 
 Uruchamia się tylko w [zaufanym folderze](/docs/trusted-folders): wczytuje
 każdy dodatek Ruby LSP (`ruby_lsp/**/addon.rb`) w folderze i uruchamia Bundler na
@@ -59,7 +59,7 @@ Ruby jest debugowany za pomocą rdbg, debugera gemu `debug` Ruby, który Ruby 3.
 i nowsze dostarczają. **Debugowanie: Start / Kontynuuj** (`debug.start`: `C-c C-d d` w
 mapie klawiszy Emacs, F5 w mapach klawiszy VS Code, CUA i Sublime Text, Shift+F9 (⌃D w macOS) w mapie klawiszy IntelliJ IDEA) lub **Debuguj
 plik** uruchamia plik pod rdbg tak, jak uruchamia go [Uruchom plik](#running), i zatrzymuje się na
-Twoich punktach przerwania:
+twoich punktach przerwania:
 
 - **skrypt** działa z `ruby` i argumentami ustawionymi przez **Plik: Uruchom z
   argumentami…**;
@@ -70,9 +70,9 @@ Twoich punktach przerwania:
   `test "…"`, w którym jest kursor (`-n test_name`);
 - aplikacja **Rails**: Debugowanie na kontrolerze, modelu lub innym pliku w `app/` lub
   `config/` startuje `bin/rails server`, a każde wysłane do niego żądanie zatrzymuje się na
-  Twoich punktach przerwania. Zatrzymaj kończy serwer;
+  twoich punktach przerwania. Zatrzymaj kończy serwer;
 - aplikacja **Rack**, taka jak **Sinatra**: Debugowanie na jej `app.rb` (lub `config.ru`)
-  startuje jej serwer pod `rackup`, a żądanie zatrzymuje się w Twoich trasach w ten sam
+  startuje jej serwer pod `rackup`, a żądanie zatrzymuje się w twoich trasach w ten sam
   sposób.
 
 W Ruby 4.0 i nowszym serwer uruchamiany pod `bundle exec` potrzebuje gemu `debug`
@@ -86,9 +86,9 @@ i **Ruby: RuntimeError**, są domyślnie wyłączone, jak w VS Code.
 ## Instalowanie rdbg
 
 Editora znajduje `rdbg` tak, jak ustawiono na karcie **Ruby (rdbg)** w **Ustawienia →
-Debugowanie**, w przeciwnym razie w PATH, a dalej w Twoich własnych folderach gemów (takich jak
+Debugowanie**, w przeciwnym razie w PATH, a dalej w twoich własnych folderach gemów (takich jak
 `~/.local/share/gem/ruby/*/bin`). Przycisk **Zainstaluj…** na karcie uruchamia
-`gem install --user-install debug`, co umieszcza go w Twoim folderze gemów, bo
+`gem install --user-install debug`, co umieszcza go w twoim folderze gemów, bo
 własny folder gemów systemowego Ruby należy do roota.
 
 Konfiguracja `rdbg` w [launch.json](/docs/debugging-sessions#launchjson-configurations) może też uruchomić

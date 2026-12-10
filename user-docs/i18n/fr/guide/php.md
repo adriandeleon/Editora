@@ -32,7 +32,7 @@ qu’il est :
 [Déboguer PHP](#debugging)). Utilisé dans un fichier de classe d’une application web, Déboguer
 sert l’application dont ce fichier fait partie.
 
-![shelf.php dans l’éditeur, le panneau Structure listant la classe Item et les fonctions checkout et parseQuantity avec leurs types de retour, et le panneau Exécuter avec la sortie du script et Process finished with exit code 0](/screenshots/docs/lang-php.png "Un script PHP lancé avec Exécuter le fichier.")
+![shelf.php dans l’éditeur, la fenêtre Structure listant la classe Item et les fonctions checkout et parseQuantity avec leurs types de retour, et la fenêtre Exécuter avec la sortie du script et Process finished with exit code 0](/screenshots/docs/lang-php.png "Un script PHP lancé avec Exécuter le fichier.")
 
 ## Tests
 
@@ -63,7 +63,7 @@ de PHP (exceptions, erreurs, avertissements, notices, dépréciations, ou tout) 
 défaut.
 
 PHP n’a pas d’attachement à un processus : Xdebug se connecte à un débogueur qui l’écoute.
-**Déboguer : Écouter Xdebug** (`debug.listenXdebug`, aussi dans **Exécuter ▸ Lancer et
+**Débogage : Écouter Xdebug** (`debug.listenXdebug`, aussi dans **Exécuter ▸ Lancer et
 attacher**) met PHP Debug à l’écoute sur le port de Xdebug, 9003, sans
 launch.json. Le PHP que vous lancez vous-même s’arrête alors à vos points d’arrêt : une requête
 à votre propre serveur web, ou un script lancé avec `XDEBUG_SESSION` défini, quand Xdebug

@@ -23,15 +23,15 @@ es anders zu starten.
 ## Ausführen
 
 Ein `.ps1`-Skript hat ein ▶ in seiner ersten Zeile. **Datei ausführen** (`file.run`: `C-c r`
-in der Emacs-Tastaturbelegung, Ctrl+Shift+B (⌘⇧B unter macOS) in VS Code) führt es mit
+in der Emacs-Tastenbelegung, Ctrl+Shift+B (⌘⇧B unter macOS) in VS Code) führt es mit
 `pwsh -NoLogo -NoProfile -File` aus, in seinem Ordner, mit den Argumenten, die mit
 **Datei: Mit Argumenten ausführen…** gesetzt wurden. Unter Windows ohne `pwsh` führt es das
 `powershell` von Windows PowerShell aus. Ein Modul (`.psm1`) oder eine Datendatei (`.psd1`) hat kein ▶.
 
 ## Debuggen
 
-**Debuggen: Starten / Fortsetzen** (`debug.start`: `C-c C-d d` in der Emacs-Tastaturbelegung,
-F5 in den Tastaturbelegungen VS Code, CUA und Sublime Text, Shift+F9 (⌃D unter macOS) in der Tastaturbelegung IntelliJ IDEA) auf einer `.ps1` debuggt sie auf PSES,
+**Debuggen: Starten / Fortsetzen** (`debug.start`: `C-c C-d d` in der Emacs-Tastenbelegung,
+F5 in den Tastenbelegungen VS Code, CUA und Sublime Text, Shift+F9 (⌃D unter macOS) in der Tastenbelegung IntelliJ IDEA) auf einer `.ps1` debuggt sie auf PSES,
 in ihrem Ordner, mit ihren Argumenten:
 
 - **Haltepunkte**, mit Bedingungen, Trefferzahlen und Protokollmeldungen, und

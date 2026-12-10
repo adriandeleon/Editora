@@ -172,7 +172,7 @@ de hierboven genoemde JDK nodig. Editora controleert vóór het uitvoeren de exa
 heeft gekozen, en een shebang zonder extensie kan een nieuwere bronrelease vragen.
 
 De JDK die Java uitvoert, is die van het project als het er een noemt, anders
-**Instellingen → Build-tools → Standaard-JDK**, anders de `java` in je `PATH`. Een
+**Instellingen → Buildtools → Standaard-JDK**, anders de `java` in je `PATH`. Een
 project noemt hem in `.sdkmanrc`; in `jkit.toml`, `.tool-versions` of
 `.java-version` als [jkit](/docs/build-tools#jkit) is geïnstalleerd; of in
 `.editora/settings.json` in een vertrouwde map (zie
@@ -270,7 +270,7 @@ die met breakpoints. Een groene ▶ verschijnt ook in de marge naast elke
 debuggen**, `debug.mainClassAtCaret`).
 
 **Uitvoeren: Context bij cursor uitvoeren** (`run.context`; Ctrl+Shift+F10, of ⌃⇧R op
-macOS, in de IntelliJ-sneltoetsensets) voert uit waar de cursor in staat: de test bij de
+macOS, in de IntelliJ-sneltoetsenschema's) voert uit waar de cursor in staat: de test bij de
 cursor (de hele testklasse als de cursor boven de declaratie ervan staat), anders de
 `main` van de klasse zoals zijn ▶ dat doet, anders het bestand. Een Java-klasse zonder een van beide meldt dat.
 
@@ -315,7 +315,7 @@ neemt de aangevinkte profielen en vlaggen van het venster Maven mee, zoals de te
 Een mislukte build breekt het starten af, zodat een verse kloon
 niet stopt met `ClassNotFoundException` en een bewerkt bestand nooit het
 vorige binaire bestand uitvoert. Om deze build over te slaan, zet je **Bouwen vóór Uitvoeren en Debuggen** uit
-in **Instellingen → Build-tools** (het staat standaard aan); een uitvoerconfiguratie met een eigen
+in **Instellingen → Buildtools** (het staat standaard aan); een uitvoerconfiguratie met een eigen
 [stap vóór het starten](#a-step-before-the-launch) houdt die stap en wordt niet
 twee keer gebouwd. Een start die zonder de build draaide, toont een hint om te bouwen als
 de JVM de hoofdklasse niet kan vinden.
@@ -443,7 +443,7 @@ Een configuratie voor een **npm-script** voert `<manager> run <name>` uit, met d
 na `--`. De beheerder is die welke het project gebruikt (npm, pnpm, yarn of bun), zoals
 in het venster [Pakketscripts](/docs/build-tools#npm-and-other-package-managers),
 dus een lid van een pnpm-werkruimte draait ook pnpm. De npm-opdracht die is ingesteld in
-Instellingen → Build-tools geldt alleen als die dezelfde beheerder noemt, of een
+Instellingen → Buildtools geldt alleen als die dezelfde beheerder noemt, of een
 wrapperscript is. Een pakketscript voert ook zijn `pre`- en `post`-scripts uit, dus
 vragen Uitvoeren en Debuggen op een npm-configuratie je eerst
 [de map te vertrouwen](/docs/trusted-folders), zoals het venster Pakketscripts
@@ -500,7 +500,7 @@ venster Geen project toont de groep nooit, en de opdrachten voor uitvoerconfigur
 dat je een project moet openen.
 
 Elke configuratie **wordt ook een echte opdracht**, dus verschijnt ze in het palet
-op naam en kan ze een eigen sneltoets krijgen in Instellingen → Sneltoetsen, op
+op naam en kan ze een eigen sneltoets krijgen in Instellingen → Sneltoetsenschema's, op
 dezelfde manier als opgeslagen [macro's](/docs/macros) en
 [externe tools](/docs/external-tools) werken.
 

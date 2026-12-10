@@ -56,12 +56,12 @@ funzionare non funziona, e usa **Copia rapporto** per incollare l'intero rapport
 in una segnalazione di errore. Ogni riga e ogni pulsante sono descritti in
 [Doctor](/docs/doctor).
 
-### Aggiorna… per i server più vecchi di quelli di Editora
+### Installa aggiornamento… per i server più vecchi di quelli di Editora
 
 Un server o uno strumento che Editora installa alla versione con cui è testato
-riceve un pulsante **Aggiorna…** in Doctor quando la tua copia è più vecchia.
+riceve un pulsante **Installa aggiornamento…** in Doctor quando la tua copia è più vecchia.
 Vedi
-[Aggiorna… per i server più vecchi di quelli di Editora](/docs/doctor#update-for-servers-older-than-editoras).
+[Installa aggiornamento… per i server più vecchi di quelli di Editora](/docs/doctor#update-for-servers-older-than-editoras).
 
 ## Un language server si avvia ma non fa nulla
 
@@ -97,9 +97,9 @@ abbia finito di avviarsi.
 che il server ha risposto senza modifiche, o con modifiche che nel complesso non
 cambiano nulla (una pagina HTML che finisce già come chiede il suo
 `insert_final_newline` di EditorConfig, per esempio); non resta nessun passo di
-annullamento. Altrimenti dice *Formattazione non riuscita: il server di
-linguaggio non ha risposto in tempo*, *Formattazione non riuscita: il server di
-linguaggio si è fermato prima di rispondere*, oppure *Formattazione non
+annullamento. Altrimenti dice *Formattazione non riuscita: il language
+server non ha risposto in tempo*, *Formattazione non riuscita: il language
+server si è fermato prima di rispondere*, oppure *Formattazione non
 riuscita:* seguito dall'errore del server.
 
 ## Java mostra errori su ogni import, o un server non si avvia mai
@@ -172,7 +172,7 @@ server:
   di stato dice che le funzioni JavaScript e TypeScript sono spente perché
   *TypeScript 7.0.2 non ha tsserver*, e avvisa anche la riga di Doctor.
 
-In entrambi i casi, fai clic su **Aggiorna…** nella riga di Doctor, oppure su
+In entrambi i casi, fai clic su **Installa aggiornamento…** nella riga di Doctor, oppure su
 **Installa…** nella scheda. Il TypeScript di Editora viene allora usato anche da
 un server che hai installato tu, tranne in una cartella attendibile che ha il
 proprio. Quale TypeScript gira, e in quale ordine, è descritto in
@@ -180,7 +180,7 @@ proprio. Quale TypeScript gira, e in quale ordine, è descritto in
 
 Quando la barra di stato dice che *l'unico TypeScript qui è quello di questa
 cartella, e la cartella non è attendibile*, rendi attendibile la cartella con
-*Progetto: considera attendibili le impostazioni di questo progetto*
+*Progetto: Rendi attendibili le impostazioni di questo progetto*
 (`lsp.trustProjectSettings`) oppure installa il TypeScript di Editora.
 
 ## Troppi file aperti in un grande progetto JavaScript
@@ -356,10 +356,10 @@ console di debug.
 Il **registro messaggi** (fai clic sul messaggio della barra di stato, oppure
 `view.messageLog`) conserva una cronologia della sessione dei messaggi
 temporanei della barra di stato. Il menu del clic destro di un messaggio ha
-**Copia** (*Registro messaggi: copia*, `messageLog.copySelected`); anche Ctrl+C
-(⌘C), o la scorciatoia di copia della tua mappa dei tasti (`M-w` in Emacs),
-copia. Esc, o la scorciatoia di annullamento della tua mappa dei tasti (`C-g` in
-Emacs), lo chiude. *Registro messaggi: svuota* lo svuota.
+**Copia** (*Registro messaggi: Copia*, `messageLog.copySelected`); anche Ctrl+C
+(⌘C), o la scorciatoia di copia della tua mappatura dei tasti (`M-w` in Emacs),
+copia. Esc, o la scorciatoia di annullamento della tua mappatura dei tasti (`C-g` in
+Emacs), lo chiude. *Registro messaggi: Svuota* lo svuota.
 
 ## Segnalare un problema
 
@@ -368,7 +368,7 @@ finestra del log dell'applicazione) prepara una segnalazione di errore dal log
 dell'applicazione di questa sessione e di quella precedente. Elenca anche la
 versione di Editora, il Java su cui gira, il tuo sistema operativo e i tuoi
 plugin, e chiude quel blocco con una riga *Settings:* che dice come è configurato
-Editora: il tema, la lingua, la mappa dei tasti, lo zoom dell'interfaccia, la
+Editora: il tema, la lingua, la mappatura dei tasti, lo zoom dell'interfaccia, la
 dimensione del carattere, quali barre sono visibili e quali funzioni sono attive
 (language server, debug, Git, plugin, IA e così via). Quella riga non contiene
 percorsi, indirizzi o chiavi. Prima che tu la veda, Editora sostituisce ciò che
@@ -434,7 +434,7 @@ ciascuno legge le modifiche dell'altro solo all'avvio. Riavvia quello che sembra
 non aggiornato. Vedi
 [Configurazione](/docs/configuration#two-editors-on-one-config-folder).
 
-## La sincronizzazione delle impostazioni mostra "Sync ⚠"
+## La sincronizzazione delle impostazioni mostra "Sinc. ⚠"
 
 Il segmento della barra di stato significa che l'ultima sincronizzazione
 automatica è fallita; fai clic su di esso per aprire **Impostazioni →
@@ -514,9 +514,9 @@ terminale con `-Dprism.verbose=true` nelle sue opzioni Java.
 ## Ripristinare o isolare la configurazione
 
 - **Ripristina valori predefiniti** in **Impostazioni → Avanzate** reimposta ogni
-  preferenza, compresa la scelta della mappa dei tasti, che torna a Emacs. Lo
+  preferenza, compresa la scelta della mappatura dei tasti, che torna a Emacs. Lo
   zoom del testo viene mantenuto, e le tue riassegnazioni dei tasti restano
-  memorizzate con la mappa dei tasti in cui le hai fatte, così si applicano di
+  memorizzate con la mappatura dei tasti in cui le hai fatte, così si applicano di
   nuovo quando torni a essa.
   Le preferenze precedenti vengono prima salvate come
   `settings.json.before-reset-<date>.bak` nella cartella di configurazione, e la

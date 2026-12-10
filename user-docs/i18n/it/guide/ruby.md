@@ -19,7 +19,7 @@ hai reso attendibile lo dice, con **Rendi attendibile**.
 
 ## Esecuzione
 
-<a id="running-ruby-files"></a>*Esegui file* (`file.run`: `C-c r` nella mappa dei tasti Emacs, Ctrl+Shift+B (⌘⇧B su macOS) in VS Code) su un file Ruby esegue ciò che il file è, nella cartella del progetto (la più vicina
+<a id="running-ruby-files"></a>*Esegui file* (`file.run`: `C-c r` nella mappatura dei tasti Emacs, Ctrl+Shift+B (⌘⇧B su macOS) in VS Code) su un file Ruby esegue ciò che il file è, nella cartella del progetto (la più vicina
 con un `Gemfile`) e con `bundle exec` una volta installato il bundle:
 
 - un file **RSpec** (`…_spec.rb`) esegue `rspec` su di esso;
@@ -42,7 +42,7 @@ Un server resta in ascolto su `127.0.0.1`, e la barra di stato ne indica l'indir
 di un'app Rails, come un controller, o nell'`app.rb` di un'app Rack, Debug
 serve l'app.
 
-![shelf.rb dell'esempio Ruby nell'editor, un segno di esecuzione alla riga 1, il pannello Struttura che elenca i suoi metodi checkout e parse_quantity, e sotto il pannello Esecuzione con l'output dello script e Process finished with exit code 0](/screenshots/docs/lang-ruby.png "Esegui file su uno script Ruby: l'output va nel pannello Esecuzione.")
+![shelf.rb dell'esempio Ruby nell'editor, un segno di esecuzione alla riga 1, la finestra strumenti Struttura che elenca i suoi metodi checkout e parse_quantity, e sotto la finestra strumenti Esecuzione con l'output dello script e Process finished with exit code 0](/screenshots/docs/lang-ruby.png "Esegui file su uno script Ruby: l'output va nella finestra strumenti Esecuzione.")
 
 ## Test
 
@@ -57,7 +57,7 @@ risultati riempiono [Risultati dei test](/docs/test-runner).
 
 Il debug di Ruby si fa con rdbg, il debugger della gem `debug` di Ruby, che Ruby 3.1
 e successivi includono. **Debug: Avvia / Continua** (`debug.start`: `C-c C-d d` nella
-mappa dei tasti Emacs, F5 nelle mappe dei tasti VS Code, CUA e Sublime Text, Shift+F9 (⌃D su macOS) nella mappa dei tasti IntelliJ IDEA) o **Debug
+mappatura dei tasti Emacs, F5 nelle mappature dei tasti VS Code, CUA e Sublime Text, Shift+F9 (⌃D su macOS) nella mappatura dei tasti IntelliJ IDEA) o **Debug
 del file** esegue il file con rdbg come lo esegue [Esegui file](#running), e si ferma ai
 tuoi breakpoint:
 

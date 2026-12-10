@@ -272,8 +272,8 @@ beschreven aan het einde van [Debuggen](#debugging).
 ## Debuggen
 
 Debug een Python-bestand met **Debuggen: Starten / Hervatten** (`debug.start`:
-`C-c C-d d` in de Emacs-sneltoetsenset, F5 in de sneltoetsensets van VS Code, CUA en Sublime Text,
-Shift+F9 (⌃D op macOS) in de sneltoetsenset van IntelliJ IDEA), of met
+`C-c C-d d` in het Emacs-sneltoetsenschema, F5 in de sneltoetsenschema's van VS Code, CUA en Sublime Text,
+Shift+F9 (⌃D op macOS) in het sneltoetsenschema van IntelliJ IDEA), of met
 **Bestand debuggen** in het rechtermuisknopmenu van de editor, naast **Bestand uitvoeren**. Het
 programma draait zoals [Uitvoeren](#running) het uitvoert: onder dezelfde
 interpreter (de virtuele omgeving van het project, de interpreter die voor het project is gekozen,

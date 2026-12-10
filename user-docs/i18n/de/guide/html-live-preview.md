@@ -24,7 +24,7 @@ Der Globus erscheint bei `.html`-, `.htm`- und `.xhtml`-Dateien und bei einer Da
 anhand ihrer ersten Zeilen oder ihrer Modeline als HTML öffnet, nicht bei Vorlagen oder
 [verschlüsselten Dateien](#encrypted-files). Eine neue, unbenannte
 Seite muss einmal gespeichert werden, damit ihre Stylesheets und Bilder einen Ordner haben, aus dem sie
-geladen werden: *Speichere zuerst die HTML-Datei, damit ihre Ressourcen geladen werden können.*
+geladen werden: *Speichern Sie zuerst die HTML-Datei, damit ihre Ressourcen geladen werden können.*
 
 Die Vorschau folgt einer Datei zu ihrem neuen Namen. Nach **Speichern unter**, **Datei
 verschlüsseln…** oder einem Umbenennen (aus dem Tab-Menü oder dem Projektbaum, einschließlich eines verschobenen Ordners,
@@ -127,7 +127,7 @@ Bis zu 32 Websites werden gleichzeitig bereitgestellt; darüber hinaus wird die 
 beendet. Jedes **Öffnen** öffnet einen neuen Browser-Tab. Die Tabs funktionieren weiter, bis der
 Server stoppt: wenn die Vorschau ausgeschaltet oder das Fenster geschlossen wird. Die Adresse
 ändert sich bei jedem Start des Servers. Ein Tab, dessen Server gestoppt hat, wartet eine Weile
-und sagt dann *Der Vorschauserver von Editora wurde beendet. Öffne die Vorschau erneut
+und sagt dann *Der Vorschauserver von Editora wurde beendet. Öffnen Sie die Vorschau erneut
 aus Editora.*
 
 ## Browser

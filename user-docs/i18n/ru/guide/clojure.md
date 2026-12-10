@@ -6,7 +6,7 @@ source: bbd802d6db58
 
 Анализ кода Clojure получает от `clojure-lsp`, запускает файлы через Clojure CLI, Leiningen или Babashka и отлаживается отладчиком Java.
 
-![src/shelf/core.clj в редакторе с маркером запуска на форме ns и панель «Структура», где перечислены пространство имён shelf.core, items, checkout и parse-quantity с векторами аргументов](/screenshots/docs/lang-clojure.png "Пространство имён Clojure и его структура в панели «Структура».")
+![src/shelf/core.clj в редакторе с маркером запуска на форме ns и окно «Структура», где перечислены пространство имён shelf.core, items, checkout и parse-quantity с векторами аргументов](/screenshots/docs/lang-clojure.png "Пространство имён Clojure и его структура в окне «Структура».")
 
 ## Языковой сервер
 
@@ -23,7 +23,7 @@ classpath у собственного инструмента проекта (`cl
 `bb print-deps` или `npx shadow-cljs classpath`), который ищет в том же
 `PATH`, что Editora передаёт каждому языковому серверу. Без этого инструмента он всё равно работает
 с собственными файлами проекта. В папке, которой вы не доверяете, `project.clj`,
-`build.boot`, `shadow-cljs.edn` или `.lsp/config.edn` заставляют сервер ждать, пока вы ей не доверитесь
+`build.boot`, `shadow-cljs.edn` или `.lsp/config.edn` заставляют сервер ждать, пока вы не доверите папку
 (см. [Серверы, которые загружают сборку проекта](/docs/lsp#servers-that-load-a-projects-build)).
 
 Сервер работает на каждый корень проекта: папку с `deps.edn`, `project.clj`,

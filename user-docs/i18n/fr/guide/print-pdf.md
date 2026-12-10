@@ -1,6 +1,6 @@
 ---
 title: Impression et export PDF
-description: "Imprimez ou exportez n’importe quel fichier, une sélection, un aperçu rendu, un tableau CSV, une image ou la Carte du projet, avec un aperçu avant impression et des réglages de page."
+description: "Imprimez ou exportez n’importe quel fichier, une sélection, un aperçu rendu, un tableau CSV, une image ou la Carte du projet, avec un aperçu avant impression et des paramètres de page."
 source: 9285a07a9035
 ---
 
@@ -118,7 +118,7 @@ Un PDF ouvert dans un onglet se recharge quand un export remplace son fichier.
 son papier, son orientation et ses marges dans Mise en page, donc plusieurs d’entre elles ne s’appliquent qu’au
 PDF.
 
-| Réglage | S’applique à |
+| Paramètre | S’applique à |
 | --- | --- |
 | **Inclure les numéros de ligne** | Texte source, imprimé et exporté |
 | **Coloration syntaxique** | Texte source, imprimé et exporté |
@@ -134,7 +134,7 @@ PDF.
   marge, donc l’orientation et les marges ne s’y appliquent pas, et ils n’ont pas de
   pied de page.
 - Les PDF Mermaid, Graphviz, PlantUML et Typst sont dimensionnés par leurs outils et ignorent
-  ces réglages.
+  ces paramètres.
 
 Les trois cases à cocher sont aussi des commandes de la palette (`view.togglePdfLineNumbers`,
 `view.togglePdfSyntaxHighlighting`, `view.togglePageFooter`), et

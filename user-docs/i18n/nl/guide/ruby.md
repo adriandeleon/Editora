@@ -19,7 +19,7 @@ niet hebt vertrouwd, zegt dat, met **Map vertrouwen**.
 
 ## Uitvoeren
 
-<a id="running-ruby-files"></a>*Bestand uitvoeren* (`file.run`: `C-c r` in de Emacs-sneltoetsenset, Ctrl+Shift+B (⌘⇧B op macOS) in VS Code) op een Ruby-bestand voert het uit naar wat het is, in de map van het project (de dichtstbijzijnde
+<a id="running-ruby-files"></a>*Bestand uitvoeren* (`file.run`: `C-c r` in het Emacs-sneltoetsenschema, Ctrl+Shift+B (⌘⇧B op macOS) in VS Code) op een Ruby-bestand voert het uit naar wat het is, in de map van het project (de dichtstbijzijnde
 met een `Gemfile`) en onder `bundle exec` zodra de bundle is geïnstalleerd:
 
 - een **RSpec**-bestand (`…_spec.rb`) voert `rspec` erop uit;
@@ -57,7 +57,7 @@ resultaten vullen [Testresultaten](/docs/test-runner).
 
 Ruby wordt gedebugd met rdbg, de debugger van de `debug`-gem van Ruby, die Ruby 3.1
 en nieuwer meeleveren. **Debuggen: Starten / Hervatten** (`debug.start`: `C-c C-d d` in
-de Emacs-sneltoetsenset, F5 in de sneltoetsensets van VS Code, CUA en Sublime Text, Shift+F9 (⌃D op macOS) in de sneltoetsenset van IntelliJ IDEA) of **Bestand
+het Emacs-sneltoetsenschema, F5 in de sneltoetsenschema's van VS Code, CUA en Sublime Text, Shift+F9 (⌃D op macOS) in het sneltoetsenschema van IntelliJ IDEA) of **Bestand
 debuggen** voert het bestand uit onder rdbg zoals [Bestand uitvoeren](#running) het uitvoert, en stopt bij
 je breakpoints:
 

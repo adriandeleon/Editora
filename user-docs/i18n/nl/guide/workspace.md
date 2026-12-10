@@ -132,10 +132,10 @@ Kies **Dit project** (de titel van het venster noemt dan ook het project) om de
 waarden van het project te wijzigen in dezelfde rijen die je voor
 je eigen waarden gebruikt; de wijziging wordt naar `.editora/settings.json` geschreven. In **Alle projecten** zegt een rij
 die het project instelt "Overschreven door dit project", en in **Dit project** zegt ze
-"Instellen voor dit project" en biedt ze **Mijn instelling gebruiken** aan.
+"Ingesteld voor dit project" en biedt ze **Mijn instelling gebruiken** aan.
 
 **Project: Projectinstellingen bewerken…** (`project.editSettings`) maakt het bestand
-met een voorbeeld en opent het. Weergave, sneltoetsenset en lettertypen blijven
+met een voorbeeld en opent het. Weergave, sneltoetsenschema en lettertypen blijven
 persoonlijk, omdat het uitchecken van een repository niet de editor van iemand anders
 moet omgooien. De hele lijst, de sleutels van het bestand en de vertrouwensregels staan
 in [Configuratie](/docs/configuration#inside-a-project). Uitvoerconfiguraties hebben
@@ -198,22 +198,22 @@ tabbladen sluiten* en de andere sluitopties in het tabbladmenu, of de **×** van
 tabblad), niet de tabbladen die verdwijnen als een venster sluit of je van project
 wisselt, en het brengt alleen bestanden terug, geen diff- of voorbeeldtabbladen; een
 afbeeldings-, PDF- of hextabblad komt terug in de viewer waarin het stond. Het is `Ctrl+Shift+T` (`⇧⌘T` op macOS) in
-de sneltoetsensets van VS Code, Sublime Text en CUA, en het staat in het menu **Bestand**
+de sneltoetsenschema's van VS Code, Sublime Text en CUA, en het staat in het menu **Bestand**
 onder **Map openen…**; in IntelliJ IDEA blijft `Ctrl+Shift+T` Ga naar test, dus daar is
-het, net als in de Emacs-sneltoetsenset, een paletopdracht.
+het, net als in het Emacs-sneltoetsenschema, een paletopdracht.
 
 ## Opslaan en terugzetten
 
-| Actie | Opdracht | Emacs-toets | Andere sneltoetsensets |
+| Actie | Opdracht | Emacs-toets | Andere sneltoetsenschema's |
 | --- | --- | --- | --- |
 | Elk gewijzigd bestand in het venster opslaan | `file.saveAll` | `C-x s` | VS Code: Ctrl+K S |
 | Niet-opgeslagen wijzigingen weggooien en het bestand opnieuw lezen | `file.revert` | (palet) | — |
 
-De kolom **Emacs-toets** is de standaard Emacs-sneltoetsenset; **Andere
-sneltoetsensets** geeft de toetscombinaties die de sneltoetsensets CUA, Sublime Text,
+De kolom **Emacs-toets** is het standaard Emacs-sneltoetsenschema; **Andere
+sneltoetsenschema's** geeft de toetscombinaties die de sneltoetsenschema's CUA, Sublime Text,
 VS Code en IntelliJ IDEA koppelen (— waar geen dat doet). Op macOS gebruiken die meestal
-⌘ in plaats van Ctrl; het [sneltoetsenoverzicht](/keybindings) toont elke
-sneltoetsenset.
+⌘ in plaats van Ctrl; het [sneltoetsenoverzicht](/keybindings) toont elk
+sneltoetsenschema.
 
 **Bestand: Alles opslaan** slaat elk gewijzigd bestand op dat in het venster open is,
 in al zijn editorgroepen, precies zoals *Bestand: Opslaan* dat voor elk bestand zou
@@ -221,7 +221,7 @@ doen, zodat een bestand dat beheerdersrechten nodig heeft, de Markdown-correctie
 het opslaan en de controle op een bestand dat op schijf is gewijzigd allemaal gelden.
 Naamloze buffers worden overgeslagen. Als het klaar is, geeft één regel in de
 statusbalk het aantal: hoeveel er zijn opgeslagen, hoeveel niet konden, en hoeveel
-naamloze buffers zijn overgeslagen. In de sneltoetsenset van VS Code is het `Ctrl+K S` (`⌥⌘S`
+naamloze buffers zijn overgeslagen. In het sneltoetsenschema van VS Code is het `Ctrl+K S` (`⌥⌘S`
 op macOS), en het staat in het menu **Bestand** onder Opslaan als.
 
 **Bestand: Bestand terugzetten** leest het bestand opnieuw van schijf. Het vraagt
@@ -286,7 +286,7 @@ het bestand.
 
 Geen van de drie heeft een standaardtoets of een plek in het menu **Bestand**; bereik
 ze vanuit de statusbalk of het palet, en koppel ze aan een toets in Instellingen →
-Sneltoetsen als je ze vaak gebruikt.
+Sneltoetsenschema's als je ze vaak gebruikt.
 
 ## Externe wijzigingen opmerken
 
@@ -296,7 +296,7 @@ opnieuw wilt laden of je eigen versie wilt houden. Als de buffer niet-opgeslagen
 wijzigingen heeft, zegt de vraag dat en is **Mijn versie behouden** de standaard, zodat
 Enter je eigen versie houdt; zonder niet-opgeslagen wijzigingen is **Opnieuw laden** de
 standaard. De projectboom scant ook opnieuw bij het focussen, zodat bestanden die buiten
-de editor zijn toegevoegd of verwijderd verschijnen, met behoud van je uitgeklapte
+de editor zijn toegevoegd of verwijderd verschijnen, met behoud van je uitgevouwen
 mappen en selectie, en een map wordt elke keer dat je haar opent opnieuw ingelezen.
 
 Een bestand dat buiten Editora is **verwijderd**, houdt zijn tabblad en zijn tekst: het

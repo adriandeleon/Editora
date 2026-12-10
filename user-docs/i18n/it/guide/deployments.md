@@ -107,7 +107,7 @@ lavora. Il debug su una distribuzione è solo per Java.
 Una distribuzione invia solo i file il cui **contenuto** è cambiato dall'ultima distribuzione
 in quella cartella. Editora ricorda, su questo computer, cosa vi ha messo ogni distribuzione,
 e chiede all'host le dimensioni e le date dei file della cartella con un solo comando. Così una
-distribuzione in cui non è cambiato nulla costa un solo scambio, e un cambio di branch che ha
+distribuzione in cui non è cambiato nulla costa un solo scambio, e un cambio di ramo che ha
 toccato solo le date dei file non invia nulla. I file viaggiano come un unico flusso compresso verso
 il `tar` dell'host (file per file via SFTP quando l'host non ha `tar`), e mantengono
 le loro date di modifica locali.

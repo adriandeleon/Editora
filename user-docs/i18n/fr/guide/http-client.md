@@ -107,7 +107,7 @@ chemins `>>`. Les variables viennent de :
 
 Une variable qui ne peut pas être résolue (une faute de frappe, aucun environnement sélectionné, une requête
 que le fichier n’a pas) est soulignée pendant la saisie ; survolez-la pour en voir la raison.
-Quand l’un des environnements du fichier la définit, une correction rapide **Utiliser l'environnement dev**
+Quand l’un des environnements du fichier la définit, une correction rapide **Utiliser l’environnement dev**
 sélectionne cet environnement : elle se trouve dans le menu contextuel et dans la fenêtre contextuelle
 des actions de code (`lsp.codeActions`), qui sert un fichier `.http` sans
 serveur de langage. Avec un autre environnement sélectionné, la raison indique quels
@@ -130,7 +130,7 @@ la première exécution d’un fichier part déjà dans cet environnement :
   n’a été trouvé à côté du fichier.
 - **La barre d’état** affiche le même choix (« Env. : dev », ou « Aucun environnement ») pour
   le fichier `.http` actif ; cliquez dessus pour le même menu.
-- **HTTP : Sélectionner l'environnement** (`http.selectEnvironment`) ouvre le menu au
+- **HTTP : Sélectionner l’environnement** (`http.selectEnvironment`) ouvre le menu au
   clavier, y compris avant toute exécution. Les touches fléchées et Enter choisissent ; Escape revient
   à l’éditeur.
 

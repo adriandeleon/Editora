@@ -14,7 +14,7 @@ für Sie; siehe [Sprachserver](/docs/lsp#servers-are-auto-detected-never-bundled
 
 ## Ausführen
 
-**Datei ausführen** (`file.run`: `C-c r` in der Emacs-Tastaturbelegung, Ctrl+Shift+B (⌘⇧B unter macOS) in VS Code) führt eine Go-Datei aus, die
+**Datei ausführen** (`file.run`: `C-c r` in der Emacs-Tastenbelegung, Ctrl+Shift+B (⌘⇧B unter macOS) in VS Code) führt eine Go-Datei aus, die
 `package main` und ein `func main()` hat. Editora speichert die Datei und die anderen
 bearbeiteten Go-Dateien des Moduls, baut dann das Programm mit `go build` in seinen Cache-Ordner
 und führt es im Ordner der Datei aus:
@@ -48,8 +48,8 @@ erneut ausgeführt werden können. Das Debuggen eines Tests ist unter [Debuggen]
 
 Go wird mit [Delve](https://github.com/go-delve/delve) debuggt, dem Debugger,
 den die Go-Erweiterung von VS Code verwendet. Debuggen Sie eine Go-Datei mit **Debuggen: Starten / Fortsetzen**
-(`debug.start`: `C-c C-d d` in der Emacs-Tastaturbelegung, F5 in den Tastaturbelegungen VS Code, CUA und
-Sublime Text, Shift+F9 (⌃D unter macOS) in der Tastaturbelegung IntelliJ IDEA) oder mit
+(`debug.start`: `C-c C-d d` in der Emacs-Tastenbelegung, F5 in den Tastenbelegungen VS Code, CUA und
+Sublime Text, Shift+F9 (⌃D unter macOS) in der Tastenbelegung IntelliJ IDEA) oder mit
 **Datei debuggen** im Kontextmenü des Editors:
 
 - Eine Datei eines Moduls (eine `go.mod` in ihrem Ordner oder darüber) debuggt ihr

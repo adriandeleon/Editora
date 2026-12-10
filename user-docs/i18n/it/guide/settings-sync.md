@@ -28,7 +28,7 @@ computer su cui sono stati creati. Anche la scheda **Cosa sincronizzare** lo dic
 ### Scorciatoie
 
 **Scorciatoie** sincronizza le scorciatoie che hai cambiato nella
-[pagina Scorciatoie](/docs/keymaps#rebinding-commands): ogni riassegnazione, ogni scorciatoia
+[pagina Mappature tasti](/docs/keymaps#rebinding-commands): ogni riassegnazione, ogni scorciatoia
 che hai rimosso e ogni ripristino. Copre le modifiche fatte in **ogni
 mappatura**: Editora tiene un insieme per mappatura valido per tutti i sistemi, quindi una combinazione che
 cambi su un Mac viene cambiata anche su Linux e Windows (Ctrl su uno è Cmd sull'altro
@@ -168,7 +168,7 @@ il repository viene riconosciuto dall'URL che hai inserito.
 
 Una sincronizzazione automatica non chiede mai una password o una passphrase e non apre mai una
 finestra di dialogo. Se non riesce, il motivo compare una volta nella barra di stato e un
-segmento **Sync ⚠** resta lì finché una sincronizzazione non riesce; facendoci clic si apre
+segmento **Sinc. ⚠** resta lì finché una sincronizzazione non riesce; facendoci clic si apre
 Impostazioni → Sincronizzazione. Una sincronizzazione che avvii tu con Sincronizza ora può usare il tuo credential
 helper di Git.
 
@@ -191,6 +191,6 @@ Quando due processi di Editora condividono una cartella di configurazione (vedi
 
 - [Snippet e modelli](/docs/snippets-templates) e
   [Configurazione](/docs/configuration) descrivono i file che vengono sincronizzati.
-- [Mappe dei tasti e scorciatoie](/docs/keymaps) descrive come riassegnare un comando.
+- [Mappature tasti e scorciatoie](/docs/keymaps) descrive come riassegnare un comando.
 - **Esporta configurazione…** crea un archivio una tantum dell'intera cartella
   di configurazione; vedi [Esportazione e ripristino](/docs/configuration#export-and-reset).

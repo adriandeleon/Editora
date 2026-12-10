@@ -9,7 +9,7 @@ se compose de deux parties : des actions ponctuelles rapides, et un agent intég
 
 ## L’activer
 
-1. Activez **Activer l'IA** dans **Paramètres → IA** (ou `view.toggleAiEnabled`). Cet
+1. Activez **Activer l’IA** dans **Paramètres → IA** (ou `view.toggleAiEnabled`). Cet
    interrupteur général commande tout ce qui se trouve sur cette page : tant qu’il est désactivé, toutes les fonctions
    d’IA sont désactivées, quel que soit leur propre paramètre.
 2. Activez la partie que vous voulez : les **Actions IA** (`view.toggleAi`), l’**Agent
@@ -129,7 +129,7 @@ fournisseur répond : un *Connecté* vert, ou un *Ne fonctionne pas* rouge avec 
 Ouvrir les Paramètres n’envoie aucune requête. Editora ne vérifie que pendant que la page Actions IA
 est affichée, avec une toute petite requête, et réaffiche un résultat des trois dernières
 minutes au lieu de demander deux fois. **Tester la connexion** à côté de la pastille
-vérifie toujours à nouveau. Tant que **Activer l'IA** ou **Actions IA** est désactivé, la pastille est
+vérifie toujours à nouveau. Tant que **Activer l’IA** ou **Actions IA** est désactivé, la pastille est
 grise et nomme l’interrupteur désactivé, les lignes de la page sont grisées, et une note
 indique quel interrupteur activer.
 
@@ -378,7 +378,7 @@ fournisseur à un autre :
 - Chaque prompt porte une courte description de ce que vous regardez : le
   fichier actif, la ligne du curseur et la méthode ou la classe qui l’entoure, la
   sélection, les fichiers ouverts, et l’endroit où s’est arrêté un débogueur en pause. Ainsi « que fait
-  ceci ? » fonctionne sans coller de code. **Inclure le contexte de l'éditeur dans les invites**
+  ceci ? » fonctionne sans coller de code. **Inclure le contexte de l’éditeur dans les invites**
   désactive cela aussi.
 - **Il explore le projet comme vous le feriez dans l’éditeur :** le **plan** d’un
   fichier, la source d’un symbole (**read_symbol**), la **définition**,
@@ -574,7 +574,7 @@ pouvez ainsi laisser des discussions tourner et revenir quand l’une d’elles 
 
 ### Disposition agent
 
-**Affichage : disposition agent** (sous IA → Discussions, `Ctrl+Shift+H`, `Cmd+Shift+H` sur Mac)
+**Affichage : Disposition agent** (sous IA → Discussions, `Ctrl+Shift+H`, `Cmd+Shift+H` sur Mac)
 donne toute la fenêtre à la discussion de l’Agent IA, pour quand vous déléguez une tâche plutôt
 que de la coder vous-même. Rien ne redémarre : la même fenêtre, les mêmes tampons, serveurs de
 langage et discussion. La barre d’outils et les bandes des fenêtres d’outils se masquent ; la barre de menus,
@@ -596,7 +596,7 @@ vous montre un fichier, ou que vous en ouvrez un depuis une ligne d’outil ou *
 vient à côté de la discussion ; la disposition reste active. **Agent : Aller à la discussion**
 (`Ctrl+Shift+J`), le bouton en haut de la discussion, ou un clic sur la ligne de discussion de la barre
 d’état ferme ce qui est à côté de la discussion et lui redonne la fenêtre.
-Exécutez de nouveau **Affichage : disposition agent** pour quitter la disposition. Chaque fenêtre la retient
+Exécutez de nouveau **Affichage : Disposition agent** pour quitter la disposition. Chaque fenêtre la retient
 avec son projet ; les modes Zen et Expert y mettent fin, et elle met fin à ceux-ci.
 
 `Ctrl+Shift+U` démarre une nouvelle discussion et `Ctrl+Shift+.` affiche ou masque la liste
@@ -670,7 +670,7 @@ garde les 20 derniers, moins pour les très gros fichiers), les boutons de sa ba
   qui sont en lecture seule, déjà dans leur état d’origine, ou supprimés. Annuler un tour plus ancien
   reprend aussi ce que les tours suivants ont modifié dans les mêmes fichiers ; la question
   nomme ces tours.
-- **Agent : relire les modifications depuis la dernière relecture** ne montre que ce que les agents ont modifié
+- **Agent : Relire les modifications depuis la dernière relecture** ne montre que ce que les agents ont modifié
   depuis que vous avez ouvert pour la dernière fois l’une de ces revues. Chaque fichier est affiché tel que vous l’avez vu
   alors, face au fichier actuel. Un fichier que vous n’avez jamais examiné est affiché depuis avant
   la première écriture de l’agent, et un fichier sans rien de nouveau depuis est laissé de côté. Chaque
@@ -681,8 +681,8 @@ garde les 20 derniers, moins pour les très gros fichiers), les boutons de sa ba
   voulez voir. **Non validé** correspond à toutes les modifications depuis le dernier commit, nouveaux fichiers
   compris. **Branche** correspond à ce que cette branche modifie depuis qu’elle a quitté la branche par défaut
   (celle d’origin, sinon main, master, trunk ou develop), modifications non validées
-  comprises, comme le montrerait sa pull request. **Agent : relire les modifications non
-  validées** et **Agent : relire les modifications de la branche** ouvrent ces deux revues depuis la
+  comprises, comme le montrerait sa pull request. **Agent : Relire les modifications non
+  validées** et **Agent : Relire les modifications de la branche** ouvrent ces deux revues depuis la
   palette de commandes.
 
 Les 20 derniers tours sont gardés tant que la fenêtre est ouverte, pour un total d’environ
@@ -698,7 +698,7 @@ fichier écrit pendant qu’il n’était pas ouvert reçoit déjà une ligne *A
 
 Commandes : `tool.agent` (la fenêtre d’outils), `agent.addSelection`, `agent.copyLastAnswer`, `agent.reviewNext`, `agent.peekChange`, `agent.keepChange`, `agent.undoChange`, `agent.nextChange`, `agent.previousChange`, `agent.keepFile`, `agent.undoFile`, `agent.fixProblemAtCaret`, `agent.permission.allow`, `agent.permission.allowAlways`, `agent.permission.reject`, `agent.reviewChanges`, `agent.reviewSinceLastReview`, `agent.reviewUncommitted`, `agent.reviewBranch`, `agent.revertTurn`, `agent.newSession`,
 `agent.resumeSession`, `agent.selectClient`, `agent.selectMode`,
-`agent.selectModel`, `agent.stop`. L’IA est soumise à un interrupteur général **Activer l'IA**
+`agent.selectModel`, `agent.stop`. L’IA est soumise à un interrupteur général **Activer l’IA**
 (désactivé par défaut) dans **Paramètres → IA**.
 
 ![L’onglet Agent MCP : modifications (2 fichiers) : un bouton Annuler le tour, les deux fichiers modifiés avec chacun une case à cocher et 0 sur 2 vus, et un diff côte à côte du premier fichier, avant l’agent à gauche et l’arbre de travail à droite](/screenshots/docs/agent-review-changes.png "Tout ce qu’un agent a modifié en un tour, fichier par fichier.")
@@ -754,7 +754,7 @@ Choisissez un fournisseur dans les Paramètres :
   pastille verte dont toutes les actions échoueraient. Avec Codex ou le Claude Code CLI
   sélectionné, la page Actions IA affiche la note propre à ce fournisseur sous
   **Fournisseur** et masque les lignes du point de terminaison, de la clé d’API et du modèle en ligne, et les entrées
-  **IA : Définir le point de terminaison**, **IA : Définir la clé d'API…** et **IA : Définir le modèle de complétion** du menu IA sont
+  **IA : Définir le point de terminaison**, **IA : Définir la clé d’API…** et **IA : Définir le modèle de complétion** du menu IA sont
   grisées. La complétion en ligne est indisponible avec ce fournisseur, qui ne prend
   ni clé d’API ni point de terminaison.
 
@@ -782,7 +782,7 @@ du système** : le trousseau macOS (Keychain), le Gestionnaire d’identificatio
 Service sous Linux (GNOME Keyring ou KWallet, via libsecret). Une clé trouvée dans
 `settings.json` alors qu’un trousseau est disponible passe dans le trousseau au démarrage ;
 elle ne quitte le fichier qu’après que le trousseau l’a stockée et a renvoyé le
-même texte. La note sous **Clé d'API** sur la page Actions IA
+même texte. La note sous **Clé d’API** sur la page Actions IA
 indique où se trouvent les clés.
 
 Là où aucun trousseau ne répond (libsecret n’est pas installé, ou aucun Secret Service
@@ -856,7 +856,7 @@ externes de l’Agent IA, dont le Claude Code CLI, envoient ce que vous et leurs
   jusqu’à 4 000 caractères avant et 1 000 après, une fois par pause de frappe. Elle
   ne demande que lorsque le curseur est en fin de ligne.
 
-L’**Agent IA** reçoit votre prompt. Avec **Inclure le contexte de l'éditeur dans les invites**
+L’**Agent IA** reçoit votre prompt. Avec **Inclure le contexte de l’éditeur dans les invites**
 activé (par défaut ; `view.toggleAgentContext`), chaque prompt est aussi précédé
 du chemin du fichier actif, de la ligne du curseur et des 200 premiers caractères de toute
 sélection. Tout ce que l’agent lit d’autre, il le demande lui-même, dans les limites

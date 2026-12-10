@@ -4,7 +4,7 @@ description: "Het toolvenster Maven: wat de boom leest, profielen, modules, elk 
 source: 44eb6b318416
 ---
 
-Onderdeel van [Build-tools](/docs/build-tools).
+Onderdeel van [Buildtools](/docs/build-tools).
 
 ![Het toolvenster Maven naast een geopende pom.xml: een werkbalk, de buildroot gemarkeerd als Vertrouwd, een zoekveld, de Lifecycle-fasen van clean tot deploy, en de profielen van het project](/screenshots/docs/maven.png "Het toolvenster Maven toont de lifecycle-fasen en de profielen die de pom declareert.")
 
@@ -60,7 +60,7 @@ javafx-maven-plugin, spring-boot-maven-plugin of exec-maven-plugin, heeft alleen
 `<configuration>` en geen executions, dus die lezing geeft hem geen rij, en
 `javafx:run` zou alleen bereikbaar zijn door het te typen in *Aangepast uitvoeren…*.
 
-Elke plug-in krijgt daarom een **ingevouwen sectie met elk goal dat hij biedt**,
+Elke plug-in krijgt daarom een **samengevouwen sectie met elk goal dat hij biedt**,
 gelezen uit de eigen descriptor van de plug-in, met de beschrijving van elk goal (zonder
 Javadoc-opmaak) als tooltip. Omdat de goals uit de
 descriptor komen en niet uit een ingebouwde tabel met bekende goals, dekt de sectie
@@ -106,10 +106,10 @@ Het submenu **Uitvoeren ▸ Bouwen** bevat *Acties tonen*, *Aangepaste goal(s) u
 *Laatste opnieuw uitvoeren*, *Maven stoppen* en *pom.xml vernieuwen*, en daarna de toolvensters Maven en Uitvoer,
 zodat ze zowel vanuit het menu als vanuit de strook en het
 palet bereikbaar zijn.
-**Laatste opnieuw uitvoeren** heeft in geen enkele sneltoetsenset een standaardtoets. De IntelliJ-sneltoetsenset koppelt het
+**Laatste opnieuw uitvoeren** heeft in geen enkel sneltoetsenschema een standaardtoets. Het IntelliJ-sneltoetsenschema koppelt het
 venster Uitvoer aan `Alt+Shift+B` (`⌥⇧B`), zoals IntelliJ IDEA doet; de andere
-sneltoetsensets koppelen standaard niets, en elke `maven.*`-opdracht kan worden gekoppeld
-in [Sneltoetsensets en sneltoetsen](/docs/keymaps).
+sneltoetsenschema's koppelen standaard niets, en elke `maven.*`-opdracht kan worden gekoppeld
+in [Sneltoetsenschema's en sneltoetsen](/docs/keymaps).
 
 ## De Uitvoer-console
 
@@ -167,7 +167,7 @@ Nieuw Maven-project…**), in het submenu **Nieuw ▸** van de projectboom op ee
 map vraagt. Het voert je eigen Maven uit (de opdrachtoverschrijving, anders `mvn` in je
 `PATH`), nooit een wrapper die in de doelmap wordt gevonden, en meldt het voordat de
 wizard opent als er geen is. Die Maven draait op de **Standaard-JDK** die is gekozen
-onder Build-tools, en tijdens het genereren opent het venster Uitvoer op een tabblad **Nieuw
+onder Buildtools, en tijdens het genereren opent het venster Uitvoer op een tabblad **Nieuw
 project** en verschijnt er een achtergrondtaak in de statusbalk.
 
 De archetypekiezer begint met een **samengestelde lijst van acht** die genereren en
@@ -197,7 +197,7 @@ afgeleid van de group- en artifact-id in kleine letters, zoals IntelliJ dat doet
 **Maken** nog blokkeert, en zodra het formulier volledig is, zegt hij *\<folder\> wordt
 gemaakt*, met een relatieve of `~`-locatie omgezet naar de map die ermee wordt bedoeld.
 De map mag bestaan als hij leeg is; een map met bestanden erin wordt geweigerd. Een
-ingevouwen sectie **Geavanceerd** neemt de project-`<url>`, de Java-release
+samengevouwen sectie **Geavanceerd** neemt de project-`<url>`, de Java-release
 (voor het quickstart-archetype wordt die doorgegeven als de eigen
 `javaCompilerVersion` van het archetype) en de hieronder beschreven optie **Dependencies en plug-ins bijwerken
 naar de nieuwste versies**. Zodra het archetype in je lokale

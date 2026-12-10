@@ -194,7 +194,7 @@ Server oder der Schlüssel es braucht, so wie `ssh` im Terminal fragt:
   sofern der Server nicht sagt, dass sie angezeigt werden darf.
 
 Eine Antwort, die nicht akzeptiert wird, wird erneut erfragt, und der Dialog sagt **Das
-wurde nicht akzeptiert. Versuche es erneut.** Nur dieselbe erneut gestellte Frage zählt als
+wurde nicht akzeptiert. Versuchen Sie es erneut.** Nur dieselbe erneut gestellte Frage zählt als
 Wiederholung: Bei einem Server, der in Runden fragt (ein Passwort, dann ein Code), erscheint die Frage nach dem Code
 als neue Frage. Ein Passwort und die Passphrase jedes Schlüssels haben drei
 Versuche. Wenn Sie eine Passphrase abbrechen, wird dieser Schlüssel übersprungen, und die Anmeldung geht mit dem nächsten Weg
@@ -301,7 +301,7 @@ und das [Terminal](/docs/terminal#terminals-on-a-host-in-a-container-or-in-wsl),
 das eine Shell auf dem Host öffnet, wenn Sie danach fragen. Editora startet keinen
 KI-Agenten auf dem Host. Es schreibt auf dem Host nur
 dort, wo diese Werkzeuge schreiben, sowie in `~/.cache/editora` (den Index des Java-Sprachservers,
-das java-debug-Plugin und für das Debuggen kompilierte Klassen).
+das java-debug-Plug-in und für das Debuggen kompilierte Klassen).
 
 ### Was auf dem Host läuft
 
@@ -321,7 +321,7 @@ Die Werkzeuge sind die, die der eigene `PATH` des Hosts findet. Findet er das fa
 oder gar keines, legen Sie den Befehl für diesen Host unter **Einstellungen → Remote → Dieser Host** fest:
 **Git**, **GitHub CLI**, **ripgrep**, **JDK-Verzeichnis**, **Maven**, **Node.js**,
 **Python für Ausführen und Tests**, **Python zum Debuggen**, **JavaScript-Debugger
-(vscode-js-debug)**, **java-debug-Plugin (JAR)** und **Sprachserver**, eine
+(vscode-js-debug)**, **java-debug-Plug-in (JAR)** und **Sprachserver**, eine
 `server = command`-Zeile pro Server (zum Beispiel
 `python = basedpyright-langserver --stdio`). Befehle und Pfade sind so, wie der Host
 sie kennt; eine Änderung gilt für den nächsten Befehl oder Server, der dort gestartet wird.
@@ -496,10 +496,10 @@ drei lässt sich der Port nicht erreichen, und die Debug-Sitzung meldet, warum.
 ### Dateien von Editora im Container
 
 Editora legt seine Arbeitsdateien in `~/.cache/editora` im Home-Verzeichnis des Containers ab:
-den Index des Java-Sprachservers, das java-debug-Plugin, das es mitliefert, die Klassen, die es
+den Index des Java-Sprachservers, das java-debug-Plug-in, das es mitliefert, die Klassen, die es
 kompiliert, um eine Java-Datei außerhalb eines Projekts zu debuggen, und die
 ignore-revs-Konfiguration von Blame. So übersteht der Index einen Neustart von Editora, und Debuggen funktioniert bei einer
-einzelnen Java-Datei und mit dem eigenen java-debug-Plugin von Editora, wie auf einem SSH-Host. Der
+einzelnen Java-Datei und mit dem eigenen java-debug-Plug-in von Editora, wie auf einem SSH-Host. Der
 Ordner lebt so lange wie der Container: Ein neu erstellter Container beginnt
 ohne ihn, und jdtls baut seinen Index erneut auf.
 
@@ -550,7 +550,7 @@ Eine Datei in der Distribution wird ihren Werkzeugen über ihren Linux-Pfad übe
 (`/home/ana/app/…`), und eine Datei auf einem Windows-Laufwerk über ihren `/mnt/c/…`-Pfad
 (die Standardeinbindung der Laufwerke in WSL). Der
 erste Befehl kann warten, während WSL die Distribution startet. Die Arbeitsdateien von Editora,
-etwa der Index des Java-Sprachservers und das java-debug-Plugin, liegen
+etwa der Index des Java-Sprachservers und das java-debug-Plug-in, liegen
 in `~/.cache/editora` im Home-Verzeichnis der Distribution. Der Port eines Debuggers in der
 Distribution wird wie in einem Container erreicht, über ein Relay, das dort `nc`,
 `bash` oder `python3` braucht. Wird Editora abgeschossen, stoppt der nächste Start, was es

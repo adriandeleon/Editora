@@ -167,7 +167,7 @@ eine Unterklasse des Variablentyps sein kann, in Ihrem Code oder dem des JDK; es
 angeboten, wo der Sprachserver der Datei einen Typ anhand seines Namens finden kann.
 
 Jede dieser Zeilen ist auch ein Befehl, der auf die ausgewählte Zeile wirkt, sodass ihm
-unter Einstellungen → Tastenkürzel eine Taste zugewiesen werden kann: **Debuggen: Ausgewählten Wert kopieren**
+unter Einstellungen → Tastenbelegungen eine Taste zugewiesen werden kann: **Debuggen: Ausgewählten Wert kopieren**
 (`debug.copySelectedValue`), **Debuggen: Ausgewählten Namen kopieren**
 (`debug.copySelectedName`), **Debuggen: Ausgewählte Variable als Ausdruck kopieren**
 (`debug.copySelectedExpression`), **Debuggen: Ausgewähltes zu Überwachungen hinzufügen…**
@@ -345,7 +345,7 @@ Debugger von Python wird der Aufruf nach einem Zeitlimit gestoppt: Das Programm 
 in derselben Zeile pausiert, und der nächste Ausdruck wird dort ausgewertet. Legen Sie es
 mit **Zeitlimit** unter **Ausdrücke auswerten** in
 **Einstellungen → Debuggen** fest: standardmäßig 10 s, oder 5 s, 30 s, 60 s, 300 s oder
-**Das des Debuggers** (das eigene Limit jedes Debuggers). Es gilt ab der nächsten Sitzung.
+**Vorgabe des Debuggers** (das eigene Limit jedes Debuggers). Es gilt ab der nächsten Sitzung.
 
 CodeLLDB stoppt einen solchen Aufruf in einer Überwachung oder beim Überfahren mit der Maus von selbst. Die Debugger für Java,
 JavaScript und Go haben kein einstellbares Limit: Nach 30 Sekunden hört Editora
@@ -505,7 +505,7 @@ auf ein anderes verweisen.
 
 **Anzeigen als ▸ JSON**, **Anzeigen als ▸ XML** und **Anzeigen als ▸ Text** im
 Kontextmenü einer Zeile unter Variablen, einer Überwachung oder eines Auswertungsergebnisses, die eine
-Zeichenkette enthält, öffnen den ganzen Text der Zeichenkette in einem schreibgeschützten Tab, sodass Sie ihn falten,
+Zeichenkette enthält, öffnen den ganzen Text der Zeichenkette in einem schreibgeschützten Tab, sodass Sie ihn einklappen,
 durchsuchen und kopieren können. JSON und XML werden formatiert und hervorgehoben; Text öffnet ihn so,
 wie er ist. Der Tab ist nach der Zeile benannt, etwa *order (JSON)*. Eine Zeichenkette, die
 kein gültiges JSON oder XML ist, öffnet sich als Text, und die Statuszeile sagt, warum, etwa

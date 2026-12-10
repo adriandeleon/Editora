@@ -14,7 +14,7 @@ Modifica molti punti contemporaneamente, alla maniera di VS Code.
 
 ![Shelf.java con ogni occorrenza di Item selezionata insieme: ogni occorrenza evidenziata con il proprio cursore, lungo l'elenco di esempio e nei metodi sotto](/screenshots/docs/multiple-cursors.png "Seleziona tutte le occorrenze trasforma ogni Item del file in un cursore.")
 
-- **Aggiungi un cursore all'occorrenza successiva** della selezione
+- **Aggiungi cursore all'occorrenza successiva** della selezione
   (`edit.addCaretNextOccurrence`: `Ctrl+D` nelle mappature VS Code e Sublime,
   `⌘D` su macOS; `Alt+J` in IntelliJ, `Ctrl+G` su macOS), oppure **sopra** /
   **sotto** la riga corrente (`edit.addCaretAbove` / `Below`: `Ctrl+Alt+Up` /
@@ -407,7 +407,7 @@ una selezione la lascia com'è.
 La **navigazione per sottoparole** si sposta e cancella per parti camelCase e snake_case:
 attraversando `getUserName` si passa per `get`, `User`, `Name`, e gli acronimi si dividono
 correttamente (`HTMLParser` dà `HTML` e `Parser`). Non hanno un tasto predefinito, quindi
-assegnali da Impostazioni → Scorciatoie se vuoi il `Ctrl+Alt+←/→` di VS Code.
+assegnali da Impostazioni → Mappature tasti se vuoi il `Ctrl+Alt+←/→` di VS Code.
 
 **Converti rientro** riscrive gli spazi *iniziali* dell'intero file tra
 tabulazioni e spazi. L'allineamento all'interno di una riga e il contenuto delle stringhe restano com'erano, e
@@ -486,14 +486,14 @@ ricerca, sostituzione, macro e Seleziona tutto vedono solo la regione. L'editor 
 dove stai guardando: una fascia ambra sopra il testo indica le righe
 accessibili (*Ristretto alle righe 32–36 di 81*) e ha un pulsante **Allarga**, e il
 margine mantiene i numeri di riga del file mentre è ristretto, così la prima riga della regione
-mostra ancora 32, non 1. **Ln** nella barra di stato e i numeri di riga del pannello Struttura
+mostra ancora 32, non 1. **Ln** nella barra di stato e i numeri di riga della finestra strumenti Struttura
 contano allo stesso modo. Il badge ambra **Ristretto · Allarga** nella barra
 di stato mostra anch'esso lo stato e allarga con un clic. Il salvataggio scrive sempre l'intero file.
 Il supporto del language server è sospeso mentre il buffer è ristretto, segnalibri, note e
 breakpoint smettono di essere conservati finché non allarghi, e la cronologia di annullamento viene scartata al
 confine del restringimento (le modifiche fatte mentre è ristretto si annullano normalmente).
 
-Il pannello **Struttura** (`tool.structure`) restringe per simbolo con un solo
+La finestra strumenti **Struttura** (`tool.structure`) restringe per simbolo con un solo
 interruttore alla fine della sua riga di ordinamento: **Restringi al blocco**. Un clic restringe
 l'editor al blocco proprio del simbolo scelto — su un metodo indentato, il metodo
 stesso — e attiva la modalità; se nessuna riga è scelta, si usa il blocco attorno alla
@@ -508,7 +508,7 @@ allarga e ci va. In Markdown, l'interruttore restringe un titolo alla sua
 sezione. È disattivato per un file che non può essere ristretto e nascosto nella modalità UI
 semplice. Da tastiera, `f` lo inverte mentre lo schema ha il focus, e il
 comando `structure.narrowFold` può essere assegnato in qualsiasi mappatura. L'interruttore rispecchia
-il buffer: acceso in ambra mentre è stato il pannello a restringerlo, spento con un bordo ambra
+il buffer: acceso in ambra mentre è stata la finestra strumenti a restringerlo, spento con un bordo ambra
 mentre è stata una combinazione come `C-x n n` (un clic restringe allora al blocco
 invece). Allargare in qualsiasi modo — il badge, la fascia, `C-x n w` — termina la
 modalità. `C-x n d` e `C-x n f` cercano la loro definizione e il loro blocco nell'intero
@@ -608,8 +608,8 @@ Aprire un file **binario** (un eseguibile, un archivio, un `.class` e così via)
 dump `offset | hex | ASCII` in sola lettura invece di testo incomprensibile. PDF e immagini
 sono l'eccezione: si aprono nei loro visualizzatori di pagine e di immagini. I binari
 vengono rilevati in base al contenuto, e i file grandi mostrano la loro prima porzione con una
-nota di troncamento. *Vista: apri come esadecimale* (`view.openAsHex`) forza l'apertura dei byte di qualsiasi file
-in esadecimale, e *Vista: apri come testo* torna indietro.
+nota di troncamento. *Vista: Apri come esadecimale* (`view.openAsHex`) forza l'apertura dei byte di qualsiasi file
+in esadecimale, e *Vista: Apri come testo* torna indietro.
 
 Il menu del clic destro del dump ha **Copia** e **Seleziona tutto**, e Modifica → Copia e
 Seleziona tutto, con i loro tasti, agiscono su di esso mentre ha la tastiera. La sua scheda è una
@@ -680,7 +680,7 @@ tipi di file dell'elenco **Tipi di file** della pagina Ortografia (`java`, `pyth
 essere letto, come una colonna oltre 1000 o un nome che nessun tipo di file ha, rende il campo
 rosso con il motivo nel suo suggerimento, e nulla viene salvato finché non lo correggi. Entrambe
 le righe sono in grigio mentre **Mostra righelli** è disattivato. Dalla palette,
-*Editor: imposta righelli…* (`editor.setRulers`) imposta l'elenco globale e *Editor: imposta
+*Editor: Imposta righelli…* (`editor.setRulers`) imposta l'elenco globale e *Editor: Imposta
 righelli per questo linguaggio…* (`editor.setLanguageRulers`) imposta il linguaggio del file
 corrente, dove una risposta vuota torna ai righelli globali. Un
 `.editorconfig` può spostare il primo righello o nasconderli tutti; vedi

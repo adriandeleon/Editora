@@ -10,7 +10,7 @@ z CMake, Make lub pojedynczego pliku i są debugowane za pomocą CodeLLDB lub GD
 ## Serwer języka
 
 Serwerem języka C i C++ jest `clangd`. Editora znajduje go w PATH lub
-instaluje go za Ciebie; zobacz [serwery języka](/docs/lsp#servers-are-auto-detected-never-bundled).
+instaluje go za ciebie; zobacz [serwery języka](/docs/lsp#servers-are-auto-detected-never-bundled).
 
 ## Uruchamianie
 
@@ -34,7 +34,7 @@ marginesie, a pierwszy wiersz ma jeden dla całego pliku:
 - **doctest:** `TEST_CASE`, `TEST_CASE_FIXTURE`, `SCENARIO` i
   `TEST_CASE_TEMPLATE`.
 
-Test utworzony przez własne makro Twojego projektu nie jest widoczny.
+Test utworzony przez własne makro twojego projektu nie jest widoczny.
 
 Jego program jest budowany tak, jak buduje go [Debuguj plik](#debugging) (CMake, Make lub
 sam plik), a potem uruchamiany z własnym filtrem testu: `--gtest_filter` dla
@@ -50,7 +50,7 @@ Wyniki wypełniają [Wyniki testów](/docs/test-runner): każdy test
 zaliczony, niezaliczony lub pominięty, nieudane sprawdzenie z wartościami i sekcją oraz
 wiersz, który otwiera wiersz, w którym wystąpił błąd. **Uruchom testy ponownie**, **Uruchom ponownie nieudane testy** i
 **Uruchom ten test ponownie** najpierw ponownie budują program. Editora nie instaluje
-frameworków testowych; znajduje je `find_package` z CMake (lub Twój Makefile).
+frameworków testowych; znajduje je `find_package` z CMake (lub twój Makefile).
 CTest nie jest uruchamiany: program testowy działa bezpośrednio.
 
 ## Debugowanie

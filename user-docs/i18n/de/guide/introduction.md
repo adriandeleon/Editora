@@ -131,7 +131,7 @@ Integrationen:
 
 - **[KI-Unterstützung](/docs/ai)**: KI-Aktionen und ein eingebetteter Coding-Agent.
 - **[MCP-Server](/docs/mcp)**: einen LLM-Agenten den Editor beobachten und steuern lassen.
-- **[Plugins](/docs/plugins)**: Erweiterungen installieren und schreiben.
+- **[Plug-ins](/docs/plugins)**: Erweiterungen installieren und schreiben.
 
 Hilfe:
 

@@ -6,12 +6,12 @@ source: 82061bb00516
 
 Groovy riceve l'intelligenza del codice da `gls`, esegue dal margine script e classi, e fa il debug con il debugger Java.
 
-![shelf.groovy nell'editor con un segno di esecuzione alla riga 1, l'elenco degli articoli, e il pannello Struttura che elenca i metodi checkout e parseQuantity con i loro tipi di ritorno](/screenshots/docs/lang-groovy.png "Uno script Groovy e il suo schema nel pannello Struttura.")
+![shelf.groovy nell'editor con un segno di esecuzione alla riga 1, l'elenco degli articoli, e la finestra strumenti Struttura che elenca i metodi checkout e parseQuantity con i loro tipi di ritorno](/screenshots/docs/lang-groovy.png "Uno script Groovy e il suo schema nella finestra strumenti Struttura.")
 
 ## Language server
 
 Il server Groovy è `gls`, del progetto gvy. Installalo dalla sua scheda in Impostazioni → LSP, dal banner
-su un file `.groovy`, oppure con **Installa: language server…**. Non ha alcun comando finché
+su un file `.groovy`, oppure con **Installa: Language server…**. Non ha alcun comando finché
 non è installato. L'installatore imposta il suo comando a `java -jar` con il
 jar scaricato, ed Editora lo esegue con il JDK scelto per Maven, Gradle ed
 Esegui, non con il primo `java` del tuo `PATH`.

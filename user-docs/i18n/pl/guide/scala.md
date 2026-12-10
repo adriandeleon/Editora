@@ -15,7 +15,7 @@ z jego karty w Ustawienia → LSP, z banera w pliku `.scala` lub poleceniem
 **Instalacja: Serwer języka…**. Do czasu instalacji nie ma polecenia: instalator
 ustawia je na `java` z opcjami JVM serwera Metals i pobranymi plikami jar, a
 Editora uruchamia je na JDK wybranym dla Maven, Gradle i Uruchom, a nie na
-pierwszym `java` w Twoim `PATH`.
+pierwszym `java` w twoim `PATH`.
 
 Metals pracuje na buildzie, który znajdzie w katalogu głównym obszaru roboczego:
 buildzie sbt (`build.sbt`), buildzie Mill (`build.mill` lub `build.sc` z Mill 0.x),
@@ -41,7 +41,7 @@ głównym projektu sprawia, że [Doctor](/docs/doctor) oczekuje serwera Metals.
 
 - Plik buildu **sbt** (z `build.sbt` powyżej) uruchamia swoją klasę główną
   przez sbt, w konsoli sbt [okna Wyjście](/docs/build-tools):
-  `sbt "runMain demo.hello"` z Twoimi argumentami, z katalogu głównego buildu
+  `sbt "runMain demo.hello"` z twoimi argumentami, z katalogu głównego buildu
   (najwyższego folderu z `build.sbt`).
 - Plik buildu **Mill** uruchamia się przez Mill w ten sam sposób:
   `./mill app.runMain demo.hello`, gdzie `app` to moduł, którego folder `src`
@@ -56,7 +56,7 @@ głównym projektu sprawia, że [Doctor](/docs/doctor) oczekuje serwera Metals.
 sbt i Mill kompilują i uruchamiają własny kod Scala buildu (`build.sbt` i
 `project/`, `build.mill` lub `build.sc`), a Scala CLI z folderem projektu
 uruchamia makra i wtyczki kompilatora każdego znajdującego się tam źródła.
-Dlatego pierwsze uruchomienie w folderze, któremu nie zaufałeś, prosi Cię o
+Dlatego pierwsze uruchomienie w folderze, któremu nie zaufałeś, prosi cię o
 [zaufanie folderowi](/docs/trusted-folders), tak jak
 [narzędzia budowania](/docs/build-tools), i tak samo robi Debugowanie; odmowa
 niczego nie uruchamia. Plik, który Scala CLI uruchamia samodzielnie, jest
@@ -64,7 +64,7 @@ uruchamiany bez pytania.
 
 Scala CLI działa na JDK wybranym w Ustawieniach do budowania i uruchamiania,
 który Editora przekazuje jako `JAVA_HOME`. Editora szuka go jako `scala-cli` w
-Twoim `PATH`, potem jako `scala` (polecenie `scala` to Scala CLI od Scali 3.5),
+twoim `PATH`, potem jako `scala` (polecenie `scala` to Scala CLI od Scali 3.5),
 a potem jako `scalacli` i `scala` z SDKMAN. Gdy żadnego nie ma, Uruchom
 informuje, że Scala CLI nie jest zainstalowane, zamiast cokolwiek uruchamiać.
 Pierwsze uruchomienie danej wersji Scali pobiera jej kompilator, więc trwa

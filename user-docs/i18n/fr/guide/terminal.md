@@ -16,7 +16,7 @@ l’éditeur.
 
 ## Ouvrir un terminal
 
-**Fenêtre d'outils : Terminal** (`tool.terminal`) affiche la fenêtre d’outils et démarre un
+**Fenêtre d’outils : Terminal** (`tool.terminal`) affiche la fenêtre d’outils et démarre un
 shell s’il n’y en a aucun. Quand le Terminal est ouvert mais que le clavier est
 ailleurs, elle déplace le clavier dans le terminal ; lancez-la depuis le
 terminal pour masquer la fenêtre. Les shells d’un Terminal masqué continuent de tourner, et la
@@ -56,9 +56,9 @@ affiche le dossier complet. Les onglets de même titre sont numérotés : `proje
 `project (2)`. Le nom du programme est lu sur cet ordinateur, donc un onglet sur un hôte,
 dans un conteneur ou dans WSL affiche son dossier à la place.
 
-Le menu contextuel d’un onglet contient **Renommer l'onglet…**, **Nouveau terminal**, **Fermer**,
-**Fermer les autres onglets**, **Fermer les onglets à droite**, **Déplacer l'onglet à gauche**,
-**Déplacer l'onglet à droite** et [**Déplacer dans l'éditeur**](#a-terminal-in-an-editor-tab).
+Le menu contextuel d’un onglet contient **Renommer l’onglet…**, **Nouveau terminal**, **Fermer**,
+**Fermer les autres onglets**, **Fermer les onglets à droite**, **Déplacer l’onglet à gauche**,
+**Déplacer l’onglet à droite** et [**Déplacer dans l’éditeur**](#a-terminal-in-an-editor-tab).
 **Terminal : Fermer les autres terminaux** (`terminal.closeOthers`) et **Terminal :
 Fermer les terminaux à droite** (`terminal.closeRight`) font la même chose depuis la
 palette. Un onglet renommé garde son nom quoi que définisse son shell ;
@@ -78,11 +78,11 @@ Editora pendant qu’un shell exécute un programme
 
 ## Un terminal dans un onglet de l’éditeur
 
-**Déplacer dans l'éditeur**, dans le menu contextuel d’un onglet de terminal, dans le menu Fenêtre
-ou sous la forme **Terminal : déplacer dans l'éditeur** (`terminal.moveToEditor`), affiche le
+**Déplacer dans l’éditeur**, dans le menu contextuel d’un onglet de terminal, dans le menu Fenêtre
+ou sous la forme **Terminal : Déplacer dans l’éditeur** (`terminal.moveToEditor`), affiche le
 terminal sélectionné comme un onglet de l’éditeur à côté de vos fichiers, comme le fait le terminal
 d’IntelliJ. Son shell continue de tourner et garde ce qu’il a affiché. Sans terminal ouvert,
-Déplacer dans l'éditeur en ouvre un nouveau dans l’éditeur.
+Déplacer dans l’éditeur en ouvre un nouveau dans l’éditeur.
 
 Le menu contextuel de l’onglet de l’éditeur le renomme, le ferme, ou le remet en place avec
 **Déplacer dans la fenêtre Terminal** (`terminal.moveToToolWindow`), qui ouvre le
@@ -105,7 +105,7 @@ Pour utiliser plutôt l’application de terminal de votre système, activez **P
 l’application de terminal de votre système, et la fenêtre d’outils Terminal n’est pas touchée.
 
 Sur un fichier ou un dossier d’un [projet distant](/docs/remote), Ouvrir un terminal ici
-ouvre un terminal sur cet hôte, dans ce dossier, quel que soit le réglage du
+ouvre un terminal sur cet hôte, dans ce dossier, quel que soit le paramètre du
 terminal du système. En [mode interface simple](/docs/workspace-layout#focus-modes), les menus
 contextuels allégés ne le proposent pas ; la commande fonctionne toujours.
 
@@ -132,7 +132,7 @@ ou sinon le vôtre :
 - **Windows :** PowerShell 7 (`pwsh`) quand il est installé, sinon Windows
   PowerShell, sinon l’invite de commandes (`%COMSPEC%`, `cmd.exe`).
 
-Le réglage prend un chemin ou un programme de votre `PATH`, suivi d’éventuels
+Le paramètre prend un chemin ou un programme de votre `PATH`, suivi d’éventuels
 arguments, comme `/bin/bash --norc` ou `pwsh -NoLogo`. Un shell nommé sans
 arguments démarre comme shell de connexion (sous Windows, seuls bash et zsh le font). Quand
 le shell qu’il nomme est introuvable ou ne peut pas être lancé, le terminal démarre votre propre shell
@@ -344,10 +344,10 @@ sélection primaire. Cela utilise `wl-copy` et `wl-paste` sous Wayland, ou `xcli
 le presse-papiers.
 
 Le menu contextuel du terminal contient Copier, Coller, Tout sélectionner, Copier la sortie de la dernière
-commande, Effacer l'historique, Nouveau terminal ici et Rechercher…, et, sur un lien, Ouvrir le
+commande, Effacer l’historique, Nouveau terminal ici et Rechercher…, et, sur un lien, Ouvrir le
 lien et Copier l’adresse du lien (voir
 [Ouvrir des fichiers et des liens](#open-files-and-links-from-the-output)). Effacer
-l'historique supprime l’historique et garde ce qui est à l’écran.
+l’historique supprime l’historique et garde ce qui est à l’écran.
 
 Un collage est du texte, jamais des frappes : les caractères de contrôle du presse-papiers sont
 retirés, donc un collage ne peut pas lancer une commande tout seul ni terminer trop tôt le collage
@@ -453,7 +453,7 @@ fond et de texte de l’éditeur derrière et devant. Changer de thème recolore
 aussitôt les terminaux ouverts.
 
 Pour donner au terminal ses propres couleurs, choisissez un jeu de couleurs dans **Paramètres →
-Terminal → Thème**. **Thème de l'éditeur**, la valeur par défaut, est le comportement ci-dessus. Les
+Terminal → Thème**. **Thème de l’éditeur**, la valeur par défaut, est le comportement ci-dessus. Les
 autres choix sont des jeux de couleurs de terminal fixes, listés sous les titres **Clairs** et
 **Sombres** :
 
@@ -501,19 +501,19 @@ un programme**.
 ## Paramètres
 
 **Paramètres → Terminal** (sous Langages et outils), ou **Terminal : Modifier un
-réglage…** (`terminal.changeSetting`) pour en choisir un depuis la palette :
+paramètre…** (`terminal.changeSetting`) pour en choisir un depuis la palette :
 
-| Réglage | Par défaut | Ce qu’il fait |
+| Paramètre | Par défaut | Ce qu’il fait |
 | --- | --- | --- |
 | Shell | (vide) | Le shell à démarrer sur cet ordinateur, avec d’éventuels arguments. Vide utilise votre propre shell ; voir [Où démarre un shell](#where-a-shell-starts). |
 | Intégration du shell | Activé | Démarre bash et zsh avec l’[intégration du shell](#shell-integration) d’Editora. |
 | Saisie anticipée | Activé | Affiche la frappe avant qu’un shell lent ne la renvoie ; voir [Taper sur une connexion lente](#typing-over-a-slow-connection). |
 | « Ouvrir un terminal ici » utilise le terminal du système | Désactivé | Désactivé : [Ouvrir un terminal ici](#open-terminal-here) ouvre un onglet dans la fenêtre d’outils Terminal. Activé : lance l’application de terminal de votre système. |
-| Thème | Thème de l'éditeur | Les couleurs du terminal. Thème de l'éditeur suit le thème de l’éditeur ; tout autre choix est un jeu de couleurs fixe. Voir [Couleurs et police](#colors-and-font). |
+| Thème | Thème de l’éditeur | Les couleurs du terminal. Thème de l’éditeur suit le thème de l’éditeur ; tout autre choix est un jeu de couleurs fixe. Voir [Couleurs et police](#colors-and-font). |
 | Taille du texte | 0 | La taille du texte du terminal, de 6 à 72. 0 utilise la taille de l’éditeur. |
 | Curseur | Bloc | Bloc, Souligné ou Barre. |
 | Clignoter au caractère de cloche | Activé | Fait clignoter le terminal quand un programme fait sonner la cloche, et marque son onglet quand il n’est pas visible. |
-| Lignes d'historique | 5 000 | Lignes d’historique gardées au-dessus de l’écran, jusqu’à 50 000. Chaque terminal peut utiliser environ 1 Mo par 1 000 lignes. |
+| Lignes d’historique | 5 000 | Lignes d’historique gardées au-dessus de l’écran, jusqu’à 50 000. Chaque terminal peut utiliser environ 1 Mo par 1 000 lignes. |
 | Commandes qui atteignent Editora | `tool.*, palette.show, search.everywhere, terminal.*` | Voir [Touches](#keys). |
 | Touche Option comme Méta (macOS) | Désactivé | Activé : Option+touche est la touche Méta du shell. Désactivé : Option tape les caractères de votre disposition. Voir [Alt et Option](#alt-and-option). |
 | Confirmer le collage de plusieurs lignes | Activé | Demande avant de coller plusieurs lignes dans un programme qui exécuterait chacune aussitôt ; voir [Copier et coller](#copy-and-paste). |
@@ -536,8 +536,8 @@ du shell et l’historique s’appliquent à partir du prochain terminal que vou
   clairs, un thème d’éditeur sombre, ou un
   [thème de terminal](#colors-and-font) sombre.
 - Sans [intégration du shell](#shell-integration) (un autre shell, un bash ou un
-  zsh sous Windows comme Git Bash, un réglage Shell avec ses propres arguments,
-  ou le réglage désactivé), Editora ne lit le dossier actuel d’un shell que sous Linux et macOS.
+  zsh sous Windows comme Git Bash, un paramètre Shell avec ses propres arguments,
+  ou le paramètre désactivé), Editora ne lit le dossier actuel d’un shell que sous Linux et macOS.
   Sous Windows, les titres d’onglets ne suivent alors pas le dossier, et seuls les chemins absolus
   et les URL de la sortie deviennent des liens, pas les chemins relatifs. Un terminal sur un hôte
   a besoin de l’intégration du shell pour connaître le dossier.

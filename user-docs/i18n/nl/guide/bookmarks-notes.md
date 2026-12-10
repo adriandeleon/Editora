@@ -24,7 +24,7 @@ een compacte bladwijzerindicator na de naam van het bestand of de map.
 
 | Actie | Opdracht | Emacs-toets |
 | --- | --- | --- |
-| Bladwijzer aan/uit | `bookmarks.toggle` | `C-c m` |
+| Bladwijzer in-/uitschakelen | `bookmarks.toggle` | `C-c m` |
 | Volgende / vorige in bestand | `bookmarks.next` / `previous` | `C-c ]` / `C-c [` |
 | Springen (over bestanden heen) | `bookmarks.jump` | `M-g b` |
 | Een geheugensteun instellen | `bookmarks.setMnemonic` | (palet) |
@@ -43,7 +43,7 @@ locatie. Een geheugensteun toewijzen die al in gebruik is, verplaatst hem, zonde
 
 Elk van de tien cijfers krijgt een eigen opdracht, `bookmarks.gotoMnemonic0` tot en met
 `bookmarks.gotoMnemonic9`, zodat je elk aan één toetscombinatie kunt koppelen in
-**Instellingen → Sneltoetsen** en met één toetsaanslag zonder vraag kunt springen.
+**Instellingen → Sneltoetsenschema's** en met één toetsaanslag zonder vraag kunt springen.
 Letters werken ook als geheugensteun en zijn bereikbaar via de bladwijzerkiezer; alleen
 de cijfers hebben een eigen koppelbare opdracht.
 
@@ -90,7 +90,7 @@ Voeg er een toe via het rechtsklikmenu van de editor (*Persoonlijke notitie toev
 selectie toevoegen*) of met `C-c n`. Een stuk tekst met een notitie krijgt een zachte markering en een amberkleurige beginmarkering
 waarop je kunt **klikken om te bewerken**, en als je erboven beweegt, zie je de tekst van de notitie, weergegeven als
 Markdown. De tekst van een notitie bewerk je in een dialoogvenster met meerdere regels (Ctrl/Cmd+Enter slaat op)
-dat de cursortoetsen van je sneltoetsenset volgt.
+dat de cursortoetsen van je sneltoetsenschema volgt.
 
 Je kunt ook een notitie op de eerste regel van een bestand zetten, of een notitie direct aan een map hangen,
 vanuit het menu van de projectboom of de Kaart. Een indicator na de naam maakt paden met een notitie

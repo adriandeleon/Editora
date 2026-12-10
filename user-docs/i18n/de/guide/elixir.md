@@ -22,7 +22,7 @@ Elixir in den Sigils `~H` und `~L` einer Elixir-Datei.
 
 ## Ausführen
 
-*Datei ausführen* (`file.run`: `C-c r` in der Emacs-Tastaturbelegung, Ctrl+Shift+B (⌘⇧B unter macOS) in VS Code) führt in einem Mix-Projekt (dem
+*Datei ausführen* (`file.run`: `C-c r` in der Emacs-Tastenbelegung, Ctrl+Shift+B (⌘⇧B unter macOS) in VS Code) führt in einem Mix-Projekt (dem
 nächstgelegenen Ordner mit einer `mix.exs`) im Ordner des Projekts aus:
 
 - eine Testdatei (`…_test.exs`): `mix test` darauf;
@@ -51,7 +51,7 @@ unter [Debuggen](#debugging) beschrieben.
 Elixir wird mit ElixirLS debuggt (dem Debugger der ElixirLS-Erweiterung von VS Code),
 das eine Mix-Aufgabe mit den Modulen Ihres Projekts unter dem Debugger von Erlang
 ausführt. **Debuggen: Starten / Fortsetzen** (`debug.start`: `C-c C-d d` in der
-Emacs-Tastaturbelegung, F5 in den Tastaturbelegungen VS Code, CUA und Sublime Text, Shift+F9 (⌃D unter macOS) in der Tastaturbelegung IntelliJ IDEA) oder **Datei debuggen** in einem
+Emacs-Tastenbelegung, F5 in den Tastenbelegungen VS Code, CUA und Sublime Text, Shift+F9 (⌃D unter macOS) in der Tastenbelegung IntelliJ IDEA) oder **Datei debuggen** in einem
 Mix-Projekt (einem Ordner mit einer `mix.exs`):
 
 - führt auf einer Testdatei (`…_test.exs`) `mix test` darauf aus. **Test an Cursorposition debuggen**

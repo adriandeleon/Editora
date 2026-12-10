@@ -174,11 +174,11 @@ unberührt lässt: [Java](/docs/java#java-only-assists),
 
 Wo ein Server läuft, **stammt das Falten von Code aus dem eigenen Verständnis des Servers
 von der Datei** statt aus dem Abtasten von Klammern und Einrückung: Ein Importblock
-faltet sich als ein Bereich, Javadoc- und Blockkommentare falten sich, und mehrzeilige Ausdrücke
+wird als ein Bereich eingeklappt, Javadoc- und Blockkommentare lassen sich einklappen, und mehrzeilige Ausdrücke
 sind richtig verschachtelt. [Auswahl erweitern und
 verkleinern](/docs/editing#expand-and-shrink-selection) verwendet dieselbe Quelle und
 beachtet daher Strings und Kommentare, statt Klammern zu erraten.
 
 Beide fallen auf das eingebaute Verhalten zurück, wann immer LSP ausgeschaltet ist, die Datei auf einem
-[entfernten Host](/docs/remote) liegt, der keine Befehle ausführen darf, oder der Server keines von beiden bietet; eine Datei lässt sich mit einem Server also nie schlechter falten
+[entfernten Host](/docs/remote) liegt, der keine Befehle ausführen darf, oder der Server keines von beiden bietet; eine Datei lässt sich mit einem Server also nie schlechter einklappen
 als ohne.

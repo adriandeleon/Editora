@@ -19,7 +19,7 @@ L’onglet se met à jour toutes les 2 secondes tant que c’est l’onglet affi
 Quand il est fermé, caché derrière un autre onglet, ou que sa fenêtre est
 réduite, il ne mesure rien.
 
-![L’onglet Activité : Heap 120 Mo sur 2,00 Go, Mémoire, CPU, ramasse-miettes, threads, tampons et retard du thread de l’interface en haut ; les boutons Arrêter, Redémarrer, Annuler la tâche et Copier le rapport ; la liste montre les programmes lancés par Editora, avec Editora lui-même et le bash d’un terminal, déplié jusqu’au sleep 600 qu’il exécute, chacun avec PID, CPU, mémoire et temps ; le panneau Terminal en dessous exécute sleep 600](/screenshots/docs/activity.png "Activité avec un terminal ouvert : bash compte le sleep qu’il a lancé, et se déplie pour le montrer.")
+![L’onglet Activité : Heap 120 Mo sur 2,00 Go, Mémoire, CPU, ramasse-miettes, threads, tampons et retard du thread de l’interface en haut ; les boutons Arrêter, Redémarrer, Annuler la tâche et Copier le rapport ; la liste montre les programmes lancés par Editora, avec Editora lui-même et le bash d’un terminal, déplié jusqu’au sleep 600 qu’il exécute, chacun avec PID, CPU, mémoire et temps ; la fenêtre d’outils Terminal en dessous exécute sleep 600](/screenshots/docs/activity.png "Activité avec un terminal ouvert : bash compte le sleep qu’il a lancé, et se déplie pour le montrer.")
 
 ## Les chiffres du haut
 

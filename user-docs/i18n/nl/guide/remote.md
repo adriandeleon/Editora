@@ -145,7 +145,7 @@ in plaats van wanneer de TCP-timeout van het systeem afgaat.
 
 Opgeslagen sites hebben drie plekken naast de kiezer in het palet:
 
-- Een toolvenster **Externe sites** (`tool.remote`; `M-g r` in de Emacs-sneltoetsenset) dat elke opgeslagen
+- Een toolvenster **Externe sites** (`tool.remote`; `M-g r` in het Emacs-sneltoetsenschema) dat elke opgeslagen
   site toont, met Nieuw, Verbinden en Verwijderen.
 - Een pagina **Instellingen → Extern** (`remote.settings`) om sites toe te
   voegen, te bewerken en te verwijderen: label, host, poort, gebruiker,
@@ -317,7 +317,7 @@ en verliest ze ook niet.
 
 De schakelaar voor alle hosts is **Opdrachten op de externe host uitvoeren** op
 Instellingen → Extern, onder de opgeslagen sites, ook **Extern: Opdrachten op de
-host in- of uitschakelen**
+host in-/uitschakelen**
 (`remote.toggleExecution`). Hij staat standaard aan; uitgezet voert geen enkele
 host iets uit, wat hij ook mocht, en de sectie **Deze host** van elke site is
 grijs. Hem weer aanzetten met een externe map open

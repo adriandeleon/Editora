@@ -92,7 +92,7 @@ und *Ansicht: Automatisches Tag-Umbenennen umschalten* (`view.toggleAutoRenameTa
 
 ## Kommentare und Einrückung
 
-**Bearbeiten: Kommentar umschalten** (`edit.toggleComment`; `M-;` in der Emacs-Tastaturbelegung,
+**Bearbeiten: Kommentar umschalten** (`edit.toggleComment`; `M-;` in der Emacs-Tastenbelegung,
 Ctrl+/ in den anderen, ⌘/ unter macOS) verwendet die Syntax der Stelle, an der die Auswahl steht:
 
 - `<!-- -->` im Markup,
@@ -174,8 +174,8 @@ oder `'<pre>'` enthält, beendet es nicht, da das nur `</script>` tut.
 
 ## Falten und Struktur
 
-Elemente, die sich über mehrere Zeilen erstrecken, lassen sich falten. Ohne den Sprachserver faltet Editora
-sie selbst: Tag-Namen passen in beliebiger Groß- und Kleinschreibung (`<DIV>`…`</div>`), leere
+Elemente, die sich über mehrere Zeilen erstrecken, lassen sich einklappen. Ohne den Sprachserver übernimmt Editora
+das Einklappen selbst: Tag-Namen passen in beliebiger Groß- und Kleinschreibung (`<DIV>`…`</div>`), leere
 Elemente öffnen nichts, und der Inhalt von `<script>` und `<style>` wird übersprungen,
 sodass ein Skript mit `a < b` die Faltungen darunter nicht stört. Läuft der Server,
 werden seine Faltbereiche verwendet (siehe
@@ -253,8 +253,8 @@ aus.
 
 ## Links folgen
 
-**Gehe zur Definition** (`lsp.gotoDefinition`: `M-.` in der Emacs-Tastaturbelegung, F12 in
-den Tastaturbelegungen VS Code, CUA und Sublime, Ctrl+B in der von IntelliJ) oder **Ctrl/Cmd-Klick**
+**Gehe zur Definition** (`lsp.gotoDefinition`: `M-.` in der Emacs-Tastenbelegung, F12 in
+den Tastenbelegungen VS Code, CUA und Sublime, Ctrl+B in der von IntelliJ) oder **Ctrl/Cmd-Klick**
 auf ein Attribut `href`, `src`, `poster`, `action` oder ein ähnliches öffnet die Datei, die es
 nennt. Das funktioniert mit oder ohne HTML-Sprachserver und auch bei ausgeschaltetem LSP.
 
@@ -372,8 +372,8 @@ Diese Richtung liest die indizierten Seiten des Projekts, daher braucht sie den
 
 ## Formatierung
 
-**Dokument formatieren** (`lsp.formatDocument`: `C-c l f` in der Emacs-Tastaturbelegung,
-Shift+Alt+F in den Tastaturbelegungen VS Code, CUA und Sublime, Ctrl+Alt+L in der von IntelliJ)
+**Dokument formatieren** (`lsp.formatDocument`: `C-c l f` in der Emacs-Tastenbelegung,
+Shift+Alt+F in den Tastenbelegungen VS Code, CUA und Sublime, Ctrl+Alt+L in der von IntelliJ)
 formatiert eine HTML-Datei mit oder ohne den Sprachserver.
 
 **Mit dem Server** wird sein Formatierer verwendet, mit den Einstellungen auf der

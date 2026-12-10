@@ -109,7 +109,7 @@ mais le dernier écran est toujours complet, et la console indique qu’une part
 a été sautée. Quand la console atteint sa taille limite, elle supprime la sortie la plus ancienne
 et l’indique en haut. **Terminer l’entrée** dans l’en-tête de la console, ou
 `Ctrl+D` dans le champ de saisie vide, ferme l’entrée du programme, pour qu’une boucle qui
-lit des lignes jusqu’à la fin de l’entrée puisse se terminer (*Exécuter : terminer l’entrée du programme*,
+lit des lignes jusqu’à la fin de l’entrée puisse se terminer (*Exécuter : Terminer l’entrée du programme*,
 `run.endInput`).
 
 Pendant qu’un programme tourne, un petit **indicateur d’activité** tourne à côté de l’état de la fenêtre Exécuter,
@@ -187,7 +187,7 @@ JDK par défaut modifié atteint aussitôt un serveur de langage en cours d’ex
 
 ### Exécuter avec trace
 
-**Exécuter : exécuter avec trace** (`run.trace`, aussi dans le menu Exécuter et dans le menu
+**Exécuter : Exécuter avec trace** (`run.trace`, aussi dans le menu Exécuter et dans le menu
 contextuel de l’éditeur sur un script shell) exécute le script shell actif avec `-x`,
 en gardant l’interpréteur du shebang. Sous bash, chaque commande est imprimée avant
 de s’exécuter, avec son fichier et sa ligne :
@@ -269,7 +269,7 @@ avec des points d’arrêt. Un ▶ vert apparaît aussi dans la gouttière à c�
 *Exécuter '….main()'* et *Déboguer '….main()'* (**Débogage : Déboguer la classe principale
 au curseur**, `debug.mainClassAtCaret`).
 
-**Exécuter : exécuter le contexte du curseur** (`run.context` ; Ctrl+Shift+F10, ou ⌃⇧R sous
+**Exécuter : Exécuter le contexte du curseur** (`run.context` ; Ctrl+Shift+F10, ou ⌃⇧R sous
 macOS, dans les jeux de raccourcis IntelliJ) exécute ce dans quoi se trouve le curseur : le test au
 curseur (toute la classe de test quand le curseur est au-dessus de sa déclaration), sinon le
 `main` de la classe comme le fait son ▶, sinon le fichier. Une classe Java qui n’a ni l’un ni l’autre le signale.
@@ -382,7 +382,7 @@ projet est copié avant l’exécution. **Déploiements…** à côté ouvre la 
 
 ### Ce qu’une configuration peut lancer
 
-Choisissez un **Type** dans la fenêtre **Configurations d'exécution** du projet :
+Choisissez un **Type** dans la fenêtre **Configurations d’exécution** du projet :
 
 | Type | Lance |
 | --- | --- |
@@ -478,7 +478,7 @@ d’ouvrir son script Bash et de [le déboguer là](/docs/shell#debugging), ou d
 
 La barre d’outils porte une liste déroulante de configurations avec **Exécuter**, **Déboguer** et **Arrêter**
 à côté ; votre choix est mémorisé d’un redémarrage à l’autre. La liste se termine par
-**Modifier les configurations…**, qui ouvre la fenêtre séparée Configurations d'exécution
+**Modifier les configurations…**, qui ouvre la fenêtre séparée Configurations d’exécution
 avec la configuration que vous aviez sélectionnée déjà choisie. La même fenêtre est
 disponible avec **Exécuter : Modifier les configurations d’exécution…** (`run.editConfigs`).
 
@@ -606,14 +606,14 @@ Avant de le commiter :
 
 ### Les créer et les modifier
 
-La fenêtre **Configurations d'exécution** (`run.editConfigs`, ou **Modifier les
+La fenêtre **Configurations d’exécution** (`run.editConfigs`, ou **Modifier les
 configurations…** dans la liste déroulante de la barre d’outils) est un éditeur maître-détail de la
 liste, et
 **Exécuter : Enregistrer la configuration…** en crée une depuis la palette ;
-**Exécuter : Configuration d'exécution…** en exécute une et **Exécuter : Supprimer la configuration…**
+**Exécuter : Configuration d’exécution…** en exécute une et **Exécuter : Supprimer la configuration…**
 en supprime une.
 
-![La fenêtre Configurations d'exécution avec une entrée hello.py dans la liste et son formulaire : Nom, Type (Script Python), Script, Interpréteur, Options de l’interpréteur, Arguments du programme, Répertoire de travail, Environnement, Avant le lancement, Console et Exécuter sur](/screenshots/docs/run-configurations.png "Ajouter part du fichier ouvert : ici une configuration de script Python, préremplie à partir de hello.py.")
+![La fenêtre Configurations d’exécution avec une entrée hello.py dans la liste et son formulaire : Nom, Type (Script Python), Script, Interpréteur, Options de l’interpréteur, Arguments du programme, Répertoire de travail, Environnement, Avant le lancement, Console et Exécuter sur](/screenshots/docs/run-configurations.png "Ajouter part du fichier ouvert : ici une configuration de script Python, préremplie à partir de hello.py.")
 
 **Ajouter** (`run.addConfig`) part du fichier que vous regardez plutôt que d’une
 entrée vide. Pour un script Python, Node.js ou shell actif, il ajoute une configuration

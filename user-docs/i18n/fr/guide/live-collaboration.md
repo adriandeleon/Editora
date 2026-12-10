@@ -27,9 +27,9 @@ est chiffrée de bout en bout.
 
 ## Héberger
 
-Ouvrez le projet et exécutez **Live Collab : partager le projet**. Editora commence à
+Ouvrez le projet et exécutez **Live Collab : Partager le projet**. Editora commence à
 écouter et copie un lien d’invitation dans le presse-papiers ; envoyez-le à un invité.
-Chaque lien vaut pour une personne, une fois, pendant dix minutes : **Copier l'invitation**
+Chaque lien vaut pour une personne, une fois, pendant dix minutes : **Copier l’invitation**
 en crée un autre.
 
 Quand un invité arrive, Editora vous demande s’il faut le laisser entrer : comme
@@ -63,7 +63,7 @@ Un fichier qu’un invité ouvre s’ouvre de votre côté dans un onglet en arr
 quand plus aucun invité n’a le fichier ouvert (ou que vous arrêtez le partage), sauf si vous l’avez
 regardé ou s’il a des modifications non enregistrées. Un invité peut avoir jusqu’à 64 fichiers ouverts à
 la fois. L’enregistrement vous revient :
-**Enregistrer** dans l’onglet d’un invité vous demande d’enregistrer, avec vos réglages (encodage, fins de
+**Enregistrer** dans l’onglet d’un invité vous demande d’enregistrer, avec vos paramètres (encodage, fins de
 ligne, formatage à l’enregistrement), et l’onglet de l’invité indique quand votre copie a des modifications
 non enregistrées. Fermer l’onglet d’un fichier de votre côté met fin aux copies de ce fichier chez les invités.
 
@@ -76,7 +76,7 @@ et les enregistrez vous-même.
 
 ### Via un hôte SSH
 
-Quand vos invités ne peuvent pas atteindre votre ordinateur, exécutez **Live Collab : partager le projet
+Quand vos invités ne peuvent pas atteindre votre ordinateur, exécutez **Live Collab : Partager le projet
 via un hôte SSH…** et indiquez un hôte SSH sur lequel vous et eux pouvez tous vous connecter :
 `host`, `user@host:port`, ou un `Host` de votre `~/.ssh/config`. Editora s’y connecte
 comme il le fait pour les [fichiers distants](/docs/remote) et redirige un port de cet hôte vers
@@ -161,6 +161,6 @@ Paramètres → Live Collab :
 - Admettre un **éditeur** revient à lui confier du code qui s’exécute sur votre
   machine, comme vous le feriez pour quelqu’un qui peut pousser sur votre dépôt : il peut
   modifier n’importe quel fichier source partagé, et ce qu’il modifie s’exécute quand vous faites un build, testez
-  ou lancez le programme. Les fichiers de réglages de build et d’exécution doivent être enregistrés par vous (voir plus haut), mais vérifiez
+  ou lancez le programme. Les fichiers de paramètres de build et d’exécution doivent être enregistrés par vous (voir plus haut), mais vérifiez
   ce qu’un éditeur a modifié avant de lancer quoi que ce soit. Admettez comme spectateurs les personnes en qui vous n’avez pas
   autant confiance.

@@ -11,7 +11,7 @@ sur la bande pour en poser ou en retirer un ; chaque sorte ci-dessous a sa propr
 
 ## Modifier le point d’arrêt
 
-**Modifier le point d'arrêt** (`debug.editBreakpoint`, `C-c C-d e` dans le jeu de raccourcis Emacs,
+**Modifier le point d’arrêt** (`debug.editBreakpoint`, `C-c C-d e` dans le jeu de raccourcis Emacs,
 aussi dans le menu contextuel d’un point d’arrêt) est un formulaire avec une **condition**, un **nombre de passages**, un **message
 de journal** (qui le transforme en [logpoint](#logpoints) qui journalise et ne suspend jamais), un
 interrupteur **Activé**, **Supprimer une fois atteint**, qui en fait un
@@ -60,7 +60,7 @@ désactivé, supprimé une fois atteint, enregistré dans l’historique de déb
 point d’arrêt. Un nombre de
 passages s’arrête à ce passage en Java aussi : `3` s’arrête la troisième fois que la ligne s’exécute.
 
-Faites un clic droit sur un symbole pour **Modifier le point d'arrêt…**, **Activer le point d’arrêt** ou
+Faites un clic droit sur un symbole pour **Modifier le point d’arrêt…**, **Activer le point d’arrêt** ou
 **Désactiver le point d’arrêt**, **Supprimer le point d’arrêt**, **Ajouter un point d’arrêt déclenché…**,
 **Déplacer le point d’arrêt dans un groupe…** et **Points d’arrêt…** ; sur une ligne qui commence une
 lambda ou, en JavaScript et TypeScript, une fonction, le menu propose aussi
@@ -93,7 +93,7 @@ ne peut pas revenir à sa place (le fichier a été fermé, la ligne contient au
 ou un nouveau point d’arrêt s’y trouve), elle le signale et ne change rien. Un point d’arrêt
 simple n’est pas mémorisé : un clic le repose.
 
-**Déboguer : Points d’arrêt…** (`C-c C-d l` ; Ctrl+Shift+F8 dans le jeu de raccourcis IntelliJ,
+**Débogage : Points d’arrêt…** (`C-c C-d l` ; Ctrl+Shift+F8 dans le jeu de raccourcis IntelliJ,
 ⇧⌘F8 sous macOS) liste tous les points d’arrêt. Chaque ligne a le symbole de la gouttière pour sa sorte, son fichier,
 sa ligne et son code, et en dessous ce qu’il fait (sa condition ou son message de journal) et
 son dossier, relatif au projet (aucun pour un fichier à la racine du projet), ou avec
@@ -108,14 +108,14 @@ déplacement `M-g`. Les
 [points d’arrêt de méthode et points de surveillance de champ](#method-breakpoints-and-field-watchpoints) Java
 sont listés après les points d’arrêt de ligne.
 
-**Déboguer : Rendre les points d’arrêt muets** (`C-c C-d m`) désactive tous les points d’arrêt sans
+**Débogage : Rendre les points d’arrêt muets** (`C-c C-d m`) désactive tous les points d’arrêt sans
 les retirer, jusqu’à ce que vous relanciez la commande. Elle empêche aussi les points d’arrêt sur exceptions
 d’arrêter le programme ; vos choix pour les exceptions interceptées et non interceptées reviennent quand vous
 la désactivez. Tant que les points d’arrêt sont muets, chaque symbole est estompé, le survol d’un symbole indique
 qu’aucun d’eux n’arrête le programme, Rendre les points d’arrêt muets est coché dans
 Exécuter ▸ Points d’arrêt, et la ligne d’état de la fenêtre Débogage indique « points d’arrêt muets ».
 Editora conserve ce choix pour chaque projet : un projet muet l’est donc toujours
-quand vous le rouvrez. **Déboguer : Activer / désactiver le point d’arrêt** (`C-c C-d t`)
+quand vous le rouvrez. **Débogage : Activer / désactiver le point d’arrêt** (`C-c C-d t`)
 bascule le point d’arrêt de la ligne du curseur. Ces commandes se trouvent dans
 **Exécuter ▸ Points d’arrêt**.
 
@@ -148,7 +148,7 @@ gouttière bascule toujours un point d’arrêt ordinaire.
 
 Chaque fois que la ligne s’exécute, le message, avec les valeurs remplies, apparaît dans
 la console de la fenêtre Débogage. Une condition ou un nombre de passages, réglé dans
-**Modifier le point d'arrêt**, décide quelles exécutions de la ligne journalisent.
+**Modifier le point d’arrêt**, décide quelles exécutions de la ligne journalisent.
 
 Un message peut aussi dire où il s’est exécuté, avec les jetons de tracepoint de Visual Studio :
 `$FUNCTION` pour la fonction ou la méthode, `$CALLER` pour celle qui l’a appelée,
@@ -172,7 +172,7 @@ conservé dans l’[historique de débogage](/docs/debugging-threads#debug-histo
 ## Points d’arrêt temporaires
 
 Un point d’arrêt temporaire est supprimé dès que le programme s’y arrête : il n’arrête donc
-le programme qu’une fois. **Déboguer : Activer/désactiver un point d’arrêt temporaire**
+le programme qu’une fois. **Débogage : Activer/désactiver un point d’arrêt temporaire**
 (`C-c C-d 1` ; Ctrl+Alt+Shift+F8 dans le jeu de raccourcis IntelliJ, ⌥⇧⌘F8 sous macOS) agit
 sur la ligne du curseur :
 
@@ -182,11 +182,11 @@ sur la ligne du curseur :
 - sur une ligne avec un point d’arrêt temporaire, il le supprime.
 
 La commande se trouve aussi dans **Exécuter ▸ Points d’arrêt** et dans le sous-menu **Points d’arrêt**
-du menu contextuel de l’éditeur. Dans **Modifier le point d'arrêt**, **Supprimer une fois atteint** rend n’importe quel point d’arrêt
+du menu contextuel de l’éditeur. Dans **Modifier le point d’arrêt**, **Supprimer une fois atteint** rend n’importe quel point d’arrêt
 temporaire, ou le rend de nouveau ordinaire.
 
 Le point d’un point d’arrêt temporaire porte un « 1 » (celui qui a une condition ou un nombre de passages
-affiche plutôt les barres « = »), et son survol et sa ligne dans **Déboguer : Points d’arrêt…**
+affiche plutôt les barres « = »), et son survol et sa ligne dans **Débogage : Points d’arrêt…**
 indiquent *Supprimé une fois atteint*. Quand le programme s’y arrête, Editora le supprime, y compris
 de la session en cours, et la barre d’état indique *Point d’arrêt temporaire de la ligne
 N atteint et supprimé.* Un point d’arrêt temporaire avec une condition ou un nombre de passages n’est
@@ -206,7 +206,7 @@ sans avancer pas à pas dans chacun. C’est ce que font les tracepoints de Visu
 les points d’arrêt non suspensifs d’IntelliJ, avec les valeurs conservées au lieu d’être
 journalisées.
 
-**Déboguer : Activer/désactiver un point d’arrêt d’enregistrement** (`debug.toggleRecordingBreakpoint`, dans
+**Débogage : Activer/désactiver un point d’arrêt d’enregistrement** (`debug.toggleRecordingBreakpoint`, dans
 **Exécuter ▸ Points d’arrêt** et le sous-menu **Points d’arrêt** du menu contextuel de l’éditeur) agit
 sur la ligne du curseur :
 
@@ -215,7 +215,7 @@ sur la ligne du curseur :
   en gardant sa condition et son nombre de passages ;
 - sur une ligne avec un point d’arrêt d’enregistrement, il le supprime.
 
-Dans **Modifier le point d'arrêt**, **Enregistrer et continuer** transforme n’importe quel point d’arrêt en
+Dans **Modifier le point d’arrêt**, **Enregistrer et continuer** transforme n’importe quel point d’arrêt en
 point d’arrêt d’enregistrement, ou l’inverse. Un point d’arrêt d’enregistrement est dessiné en violet avec un anneau,
 et son survol indique *Enregistré dans l’historique de débogage ; le programme continue*. Une
 condition ou un nombre de passages décide toujours quand il enregistre. Un logpoint n’arrête jamais
@@ -237,7 +237,7 @@ arrivée, par exemple. C’est le triggered breakpoint de VS Code, le
 *Disable until hitting the following breakpoint* d’IntelliJ IDEA et le *Only
 enable when the following breakpoint is hit* de Visual Studio.
 
-**Déboguer : Ajouter un point d’arrêt déclenché…** (`debug.addTriggeredBreakpoint`) agit sur
+**Débogage : Ajouter un point d’arrêt déclenché…** (`debug.addTriggeredBreakpoint`) agit sur
 la ligne du curseur. Il liste les autres points d’arrêt de ligne, avec leur fichier, leur ligne et
 leur code ; choisissez celui à attendre. La ligne reçoit un point d’arrêt si elle n’en a pas,
 et un point d’arrêt ordinaire garde sa condition et son nombre de passages. Le point d’arrêt qu’il attend
@@ -247,10 +247,10 @@ d’autres, celui-ci : deux points d’arrêt ne s’attendent donc jamais l’u
 autre point d’arrêt à attendre, la barre d’état dit de poser d’abord celui-là. La
 commande se trouve dans la palette, dans **Exécuter ▸ Points d’arrêt**, dans le sous-menu **Points d’arrêt**
 du menu contextuel de l’éditeur et dans le menu de gouttière d’un point d’arrêt. Dans **Modifier le
-point d'arrêt**, le champ **Attendre** fait la même chose ; choisissez *Aucun autre
+point d’arrêt**, le champ **Attendre** fait la même chose ; choisissez *Aucun autre
 point d’arrêt* pour ne plus attendre.
 
-![shelf.js avec des points d’arrêt aux lignes 12 et 13 et, à la ligne 21, un point d’arrêt portant un sablier ; par-dessus l’éditeur, la liste Déboguer : Ajouter un point d’arrêt déclenché… pour la ligne 21 avec shelf.js:12 const subtotal = item.price * item.qty; coché et shelf.js:13 total += subtotal; en dessous](/screenshots/docs/debug-triggered-breakpoint.png "Un point d’arrêt déclenché à la ligne 21 attend celui de la ligne 12.")
+![shelf.js avec des points d’arrêt aux lignes 12 et 13 et, à la ligne 21, un point d’arrêt portant un sablier ; par-dessus l’éditeur, la liste Débogage : Ajouter un point d’arrêt déclenché… pour la ligne 21 avec shelf.js:12 const subtotal = item.price * item.qty; coché et shelf.js:13 total += subtotal; en dessous](/screenshots/docs/debug-triggered-breakpoint.png "Un point d’arrêt déclenché à la ligne 21 attend celui de la ligne 12.")
 
 Un point d’arrêt déclenché porte un sablier sur son point, et son survol indique
 *Attend que shelf.js:12 soit atteint*. Pendant qu’une session tourne et que son déclencheur n’a pas
@@ -278,7 +278,7 @@ que pour ceux qui vous intéressent, comme le font les filtres de points d’arr
   `worker-*`.
 - **Seulement si appelé depuis :** s’arrête seulement quand la fonction qui a appelé celle-ci
   correspond, comme `OrderService.save`.
-- **Seulement sur l'objet marqué :** s’arrête seulement quand `this` (`self` en Python, Ruby
+- **Seulement sur l’objet marqué :** s’arrête seulement quand `this` (`self` en Python, Ruby
   et Rust, `$this` en PHP) est l’objet auquel vous avez donné cette étiquette avec
   [Marquer l’objet](/docs/debugging-values#marking-objects).
 
@@ -304,14 +304,14 @@ Les points d’arrêt peuvent être placés dans des groupes nommés, comme dans
 activé ou désactivé d’un coup : les points d’arrêt d’un bogue, ou d’une partie du
 programme, peuvent rester posés pendant que vous travaillez sur autre chose.
 
-**Déboguer : Déplacer le point d’arrêt dans un groupe…** (`debug.moveBreakpointToGroup`) demande
+**Débogage : Déplacer le point d’arrêt dans un groupe…** (`debug.moveBreakpointToGroup`) demande
 le groupe du point d’arrêt de la ligne du curseur : choisissez l’un des groupes existants,
 tapez un nouveau nom, ou laissez vide pour aucun. La commande se trouve dans **Exécuter ▸ Points d’arrêt**, dans le
 sous-menu **Points d’arrêt** du menu contextuel de l’éditeur et dans le menu de gouttière d’un point d’arrêt. Sur
-une ligne sans point d’arrêt, la barre d’état le signale. Dans **Modifier le point d'arrêt**,
+une ligne sans point d’arrêt, la barre d’état le signale. Dans **Modifier le point d’arrêt**,
 le champ **Groupe** fait la même chose.
 
-**Déboguer : Activer/désactiver un groupe de points d’arrêt…** (`debug.toggleBreakpointGroup`)
+**Débogage : Activer/désactiver un groupe de points d’arrêt…** (`debug.toggleBreakpointGroup`)
 liste les groupes, chacun avec son nombre de points d’arrêt, coché (✓) quand tous
 sont activés et marqué – quand seuls certains le sont. Choisir un groupe active tous ses
 points d’arrêt, ou les désactive tous quand ils sont déjà tous activés. Une session en cours en est
@@ -319,14 +319,14 @@ informée aussitôt. Les points d’arrêt des fichiers qui ne sont pas ouverts 
 les points d’arrêt de méthode et les points de surveillance de champ entrés dans un groupe depuis
 [un fichier importé](#exporting-and-importing-breakpoints).
 
-Dans **Déboguer : Points d’arrêt…**, chaque ligne nomme son groupe, taper le nom d’un groupe
+Dans **Débogage : Points d’arrêt…**, chaque ligne nomme son groupe, taper le nom d’un groupe
 liste ses points d’arrêt, et Alt+G active ou désactive le groupe de la ligne sélectionnée.
 
 ![La liste Points d’arrêt par-dessus shelf.js : shelf.js:12 et shelf.js:13, creux, marqués Désactivé · Groupe : checkout, et shelf.js:21 marqué Attend que shelf.js:12 soit atteint · Groupe : report ; la ligne des touches se termine par Alt+G groupe oui/non et Alt+M tous muets](/screenshots/docs/debug-breakpoint-groups.png "La liste Points d’arrêt avec le groupe checkout désactivé.")
 
 ## Exporter et importer des points d’arrêt
 
-**Déboguer : Exporter les points d’arrêt…** (`debug.exportBreakpoints`) écrit vos
+**Débogage : Exporter les points d’arrêt…** (`debug.exportBreakpoints`) écrit vos
 points d’arrêt dans un fichier que vous pouvez conserver, ou partager avec un collègue, comme le fait
 l’Export Breakpoints de Visual Studio. Quand certains points d’arrêt sont dans des groupes, la commande demande d’abord
 s’il faut les écrire tous ou ceux d’un seul groupe. Le fichier conserve pour chaque
@@ -336,7 +336,7 @@ les points d’arrêt de méthode et les points de surveillance de champ. Les fi
 relativement à celui-ci : le fichier fonctionne donc dans une autre copie du projet. Le code d’une
 ligne d’un [fichier chiffré](/docs/encrypted-files) en est exclu.
 
-**Déboguer : Importer des points d’arrêt…** (`debug.importBreakpoints`) repose les points d’arrêt
+**Débogage : Importer des points d’arrêt…** (`debug.importBreakpoints`) repose les points d’arrêt
 d’un tel fichier. Chacun va sur la ligne où se trouve son code aujourd’hui : les modifications
 faites depuis l’export ne le placent donc pas sur la mauvaise ligne. Une ligne qui a déjà un
 point d’arrêt garde le sien, et les points d’arrêt des fichiers absents sont
@@ -357,7 +357,7 @@ et TypeScript, il en va de même pour les fonctions fléchées et les expression
 sur `items.filter((item) => item.price < 1)`, un point d’arrêt dans la lambda s’arrête dans
 `item.price < 1` une fois pour chaque élément.
 
-**Déboguer : Activer/désactiver un point d’arrêt dans la lambda** (`debug.toggleLambdaBreakpoint`) pose un
+**Débogage : Activer/désactiver un point d’arrêt dans la lambda** (`debug.toggleLambdaBreakpoint`) pose un
 point d’arrêt qui s’arrête dans la lambda où se trouve le curseur, ou dans la première de
 la ligne du curseur, chaque fois que son corps s’exécute, avec les paramètres de la lambda dans
 Variables. Ses touches sont Shift+F9 (⇧F9 sous macOS) dans les jeux de raccourcis VS Code, CUA et Sublime
@@ -410,7 +410,7 @@ Un point d’arrêt de ligne s’arrête là où sa ligne commence. Sur `load();
 s’arrête avant que `load()` s’exécute. Un point d’arrêt en ligne s’arrête plutôt à une position plus loin dans
 la ligne : avant `render(items)`, une fois que `load()` s’est exécuté.
 
-**Déboguer : basculer le point d’arrêt en ligne** (`debug.toggleInlineBreakpoint`) en pose un
+**Débogage : Basculer le point d’arrêt en ligne** (`debug.toggleInlineBreakpoint`) en pose un
 au curseur. La commande se trouve dans le sous-menu **Points d’arrêt** du menu contextuel de l’éditeur dans
 les fichiers Java, JavaScript et TypeScript, et dans la palette de commandes ; elle n’a pas de
 touche à elle. L’endroit où il va dépend du débogueur :
@@ -445,10 +445,10 @@ abandonnée.
 
 En Java, un point d’arrêt peut porter sur une méthode ou un champ plutôt que sur une ligne.
 
-**Déboguer : Activer/désactiver un point d’arrêt de méthode** (`debug.toggleMethodBreakpoint`,
+**Débogage : Activer/désactiver un point d’arrêt de méthode** (`debug.toggleMethodBreakpoint`,
 `C-c C-d S-m`) arrête le programme à l’entrée dans la méthode où se trouve le curseur,
 avant que son corps s’exécute. Il couvre toutes les surcharges de ce nom dans cette classe, mais
-pas la méthode d’une sous-classe. **Déboguer : Activer/désactiver un point de surveillance de champ**
+pas la méthode d’une sous-classe. **Débogage : Activer/désactiver un point de surveillance de champ**
 (`debug.toggleFieldWatchpoint`, `C-c C-d S-w`) arrête le programme quand le
 champ déclaré sur la ligne du curseur est affecté, dans n’importe quelle instance de la classe.
 Relancez l’une ou l’autre sur la même méthode ou le même champ pour le retirer ; la barre d’état indique
@@ -467,7 +467,7 @@ un champ de `this` ou d’un objet que vous avez déplié. Une variable locale n
 surveillée, et la barre d’état le signale.
 
 Les points d’arrêt de méthode et les points de surveillance de champ sont enregistrés par projet avec les points d’arrêt
-de ligne, et chaque session Java les reçoit. **Déboguer : Points d’arrêt…** les liste
+de ligne, et chaque session Java les reçoit. **Débogage : Points d’arrêt…** les liste
 après les points d’arrêt de ligne, comme *Point d’arrêt de méthode* ou *Point de surveillance de champ,
 s’arrête sur : affectation*. Là, Alt+E en active ou désactive un, Alt+D le supprime,
 et Enter ouvre la méthode ou le champ, trouvé par le serveur de langage Java.
@@ -499,7 +499,7 @@ débogueur Java a des points d’arrêt de méthode et des points de surveillanc
 
 ## Points d’arrêt sur exceptions
 
-**Débogage : Points d'arrêt sur exceptions** (`debug.toggleExceptionBreakpoints`) liste
+**Débogage : Points d’arrêt sur exceptions** (`debug.toggleExceptionBreakpoints`) liste
 les filtres d’exceptions du débogueur pour le langage de la session en cours (ou
 celui du fichier actif, quand aucune session ne tourne). Une coche marque ceux qui sont
 activés ; en choisir un l’active ou le désactive, y compris pendant une session.
@@ -526,7 +526,7 @@ n’a pas d’exceptions.
 
 Certains débogueurs acceptent une condition sur leurs propres filtres d’exceptions : les
 Exceptions interceptées et non interceptées du débogueur JavaScript, par exemple.
-**Déboguer : condition de filtre d’exceptions…** (`debug.exceptionFilterCondition`)
+**Débogage : Condition de filtre d’exceptions…** (`debug.exceptionFilterCondition`)
 propose les filtres du débogueur de la session en cours qui en acceptent une et demande
 la condition, que le débogueur vérifie quand une exception est levée : il
 ne s’arrête que si la condition est vraie. Ce qu’une condition peut nommer dépend du
@@ -543,14 +543,14 @@ Ce n’est pas la condition d’un
 celle du débogueur : seuls les débogueurs qui en proposent une en ont donc, et ce n’est qu’une fois
 qu’une session a démarré qu’Editora peut savoir lesquels de ses filtres en acceptent une.
 
-**Déboguer : Arrêter sur les exceptions interceptées** s’arrête partout où une exception est levée,
-même une exception que le programme intercepte. **Déboguer : Arrêter sur les exceptions non interceptées** s’arrête sur
+**Débogage : Arrêter sur les exceptions interceptées** s’arrête partout où une exception est levée,
+même une exception que le programme intercepte. **Débogage : Arrêter sur les exceptions non interceptées** s’arrête sur
 une exception que rien n’intercepte. Les deux se trouvent dans Exécuter ▸ Points d’arrêt, cochés quand ils sont actifs,
 et dans le menu du bouton ⚠ de la barre d’outils de la fenêtre Débogage. Tant que l’un d’eux est
 actif, le ⚠ est dessiné dans la couleur d’accentuation, et son infobulle indique lesquels sont actifs.
 Ils agissent sur le langage de la session en cours, ou sinon sur celui du fichier actif, et
 Editora conserve votre choix pour chaque projet. Pour ne vous arrêter que sur certaines classes d’exceptions
-Java, listez-les, séparées par des virgules, dans **Points d'arrêt d'exception : seulement ces classes**
+Java, listez-les, séparées par des virgules, dans **Points d’arrêt d’exception : seulement ces classes**
 sur la carte Java de **Paramètres → Débogage** (par exemple
 java.lang.IllegalStateException). Laissé vide, les deux s’arrêtent sur toute exception.
 
@@ -591,7 +591,7 @@ Une exception que rien n’intercepte arrête toujours le programme, et tant que
 interceptées** est actif, chaque exception l’arrête comme avant. Si la condition ne peut pas être
 évaluée, le programme s’arrête et la barre d’état dit pourquoi.
 
-Les points d’arrêt d’exception sont listés dans **Débogage : Points d'arrêt sur exceptions**, après
+Les points d’arrêt d’exception sont listés dans **Débogage : Points d’arrêt sur exceptions**, après
 les filtres propres au débogueur. Choisissez-en un pour le modifier, le désactiver ou le supprimer.
 Ils sont conservés par projet, avec les autres points d’arrêt, et fonctionnent avec tous les
 langages dont le débogueur s’arrête sur les exceptions.
@@ -622,7 +622,7 @@ le ✕ de la carte ou un clic n’importe où ailleurs la ferme, de même que Co
 le choix d’un autre cadre dans la pile d’appels, ou la fin de la session. Elle suit sa
 ligne quand vous faites défiler, et se ferme quand la ligne sort de l’écran.
 
-**Déboguer : Afficher l’exception** (`debug.showException`, dans **Exécuter ▸ Débogueur** quand
+**Débogage : Afficher l’exception** (`debug.showException`, dans **Exécuter ▸ Débogueur** quand
 le programme est en pause) rouvre la carte. Si un autre cadre est affiché, elle revient
 d’abord au cadre qui a levé l’exception. Quand le programme ne s’est pas arrêté sur une
 exception, la barre d’état le signale.

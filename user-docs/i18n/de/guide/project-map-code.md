@@ -154,14 +154,14 @@ tut; jedes folgt seiner Editor-Einstellung.
   nummeriert, wie die Datei ihre Zeilen nummeriert, sodass eine Deklarationskarte die
   Zeilennummern ihrer Datei behält; die passende Klammer und Anfang / Ende der Definition
   funktionieren ebenfalls.
-- **Falten.** Eine Karte faltet wie der Editor, um mehr von einer Datei unterzubringen: Der
-  Rand hat die Pfeile des Editors (▾ offen, ▸ gefaltet; klicken Sie auf einen, um seinen
-  Block umzuschalten), und die Tasten Ihrer Tastenbelegung für Faltung umschalten, Falten, Entfalten, Alles einklappen und Alles ausklappen
+- **Einklappen.** Eine Karte klappt wie der Editor ein, um mehr von einer Datei unterzubringen: Der
+  Rand hat die Pfeile des Editors (▾ offen, ▸ eingeklappt; klicken Sie auf einen, um seinen
+  Block umzuschalten), und die Tasten Ihrer Tastenbelegung für Faltung umschalten, Einklappen, Ausklappen, Alles einklappen und Alles ausklappen
   wirken auf die Karte (`view.toggleFold`, `view.fold`, `view.unfold`,
-  `view.foldAll`, `view.unfoldAll`). **Rümpfe falten** (das Kartenmenü oder Alles
-  einklappen) faltet die Rümpfe – die Methoden einer Klasse, die Funktionen eines Skripts – und lässt
+  `view.foldAll`, `view.unfoldAll`). **Rümpfe einklappen** (das Kartenmenü oder Alles
+  einklappen) klappt die Rümpfe ein – die Methoden einer Klasse, die Funktionen eines Skripts – und lässt
   die Deklaration um sie herum offen, sodass die Gestalt des Codes übrig bleibt;
-  **Alles entfalten** öffnet sie wieder. Ein Halt des Debuggers in einem gefalteten Rumpf öffnet
+  **Alles ausklappen** öffnet sie wieder. Ein Halt des Debuggers in einem eingeklappten Rumpf öffnet
   diese Faltung.
 - **Springen.** In einer Dateikarte bewegen `Alt+Page Up` / `Alt+Page Down` den Cursor
   zur Deklaration davor oder danach. Nächstes Problem und Vorheriges Problem
@@ -174,7 +174,7 @@ tut; jedes folgt seiner Editor-Einstellung.
 **Das Kontextmenü der Karte** enthält, in dieser Reihenfolge:
 
 - Kopieren, Alles auswählen, **In Karte suchen…** und **Zu Zeile springen…**, dann **Rümpfe
-  falten** und **Alles entfalten**, wenn sich der Text der Karte falten lässt (eine Deklarationskarte
+  einklappen** und **Alles ausklappen**, wenn sich der Text der Karte einklappen lässt (eine Deklarationskarte
   stellt **Eingegrenzt öffnen** an den Anfang);
 - die Code-Fragen: **Gehe zur Definition** und **Verweise als Karten zeigen**, ein
   Untermenü **Navigieren** ▸ (Gehe zur Deklaration, Gehe zur Typdefinition, Implementierungen

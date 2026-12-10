@@ -7,7 +7,7 @@ source: 766d1287bc0e
 C# tire son intelligence du code de `csharp-ls`, exécute ses tests avec `dotnet test`, et
 se débogue avec netcoredbg.
 
-![Program.cs dans l’éditeur avec ses instructions de niveau supérieur, et le panneau Structure listant la classe Shelf avec ses membres WriteLine, ParseQuantity et Run](/screenshots/docs/lang-csharp.png "Un programme C# et son plan dans le panneau Structure.")
+![Program.cs dans l’éditeur avec ses instructions de niveau supérieur, et la fenêtre d’outils Structure listant la classe Shelf avec ses membres WriteLine, ParseQuantity et Run](/screenshots/docs/lang-csharp.png "Un programme C# et son plan dans la fenêtre d’outils Structure.")
 
 ## Serveur de langage
 

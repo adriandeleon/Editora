@@ -124,7 +124,7 @@ und [Installation](/docs/html-language-server#installing-it) auf der HTML-Seite.
 Außerdem gibt es einen **Maven-fähigen Server für `pom.xml`** (JVM-lemminx plus die
 Erweiterung lemminx-maven), der in den Einstellungen, in Doctor und in
 der Statusleiste als **lemminx-maven** erscheint, wo der XML-Server **lemminx** heißt. Eine `pom.xml` in einem vertrauenswürdigen
-Ordner bekommt von ihm Vervollständigung für Abhängigkeiten, Plugins und GAV, während jede andere XML-Datei
+Ordner bekommt von ihm Vervollständigung für Abhängigkeiten, Plug-ins und GAV, während jede andere XML-Datei
 beim schnellen nativen lemminx bleibt; siehe
 [pom.xml und der Maven-Server](/docs/xml#pomxml-and-the-maven-server).
 
@@ -263,7 +263,7 @@ nicht [vertraut](/docs/trusted-folders) haben, hält Editora das zurück:
 | Ruby (Ruby LSP) | Wartet immer: Der Server lädt jedes Ruby-LSP-Add-on (`ruby_lsp/**/addon.rb`) irgendwo im Ordner und führt Bundler für ein `Gemfile` hier oder in einem übergeordneten Ordner aus. |
 | C# (csharp-ls) | Wartet, wenn der Ordner oder ein Ordner bis zu zwei Ebenen tiefer eine Solution, eine Projektdatei oder `Directory.Build.props`/`.targets` hat oder ein übergeordneter Ordner `Directory.Build.props`/`.targets` hat. |
 | Clojure (clojure-lsp) | Wartet, wenn der Ordner eine `project.clj`, `build.boot`, `shadow-cljs.edn` oder `.lsp/config.edn` hat (die den Classpath-Befehl nennen kann). Eine `deps.edn` oder `bb.edn` wird als Daten gelesen und hält ihn nicht zurück. |
-| Dart (Analyseserver) | Wartet, wenn der Ordner oder ein übergeordneter Ordner eine `analysis_options.yaml` hat, die Analyzer-Plugins nennen kann, die der Server ausführt. |
+| Dart (Analyseserver) | Wartet, wenn der Ordner oder ein übergeordneter Ordner eine `analysis_options.yaml` hat, die Analyzer-Plug-ins nennen kann, die der Server ausführt. |
 | Elixir (ElixirLS) | Wartet, wenn der Ordner eine `mix.exs` hat: Der Server kompiliert das Mix-Projekt, und `mix.exs` ist Elixir-Code. |
 | Astro (astro-ls) | Wartet, wenn der Ordner oder ein übergeordneter Ordner ein `node_modules` hat: Der Server lädt daraus die Framework-Pakete des Projekts und Prettier. |
 | Terraform (terraform-ls) | Wartet, wenn ein Modul bis zu drei Ebenen tiefer einen `.terraform`-Ordner hat: Der Server startet die dort installierten Provider für ihre Schemas. |

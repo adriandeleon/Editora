@@ -39,7 +39,7 @@ sono al primo livello; il resto è un livello più sotto:
   **Genera con l’IA** per quelle che scrivono qualcosa altrove: un messaggio di commit,
   una descrizione di pull request, una regex, un comando di shell;
 - **Rivedi con l’agente** (Rivedi le modifiche, Dall'ultima revisione, Non registrate,
-  Branch e Invia i commenti di revisione all’agente), **Modifiche dell’agente nel file** e
+  Ramo e Invia i commenti di revisione all’agente), **Modifiche dell’agente nel file** e
   **Annulla il turno**, per ciò che un agente ha modificato;
 - l'interruttore generale dell'IA e tre sottomenu di impostazioni, ognuno con l'interruttore
   della sua parte in cima: quello dell'agente, quello del provider delle Azioni IA (con il
@@ -72,7 +72,7 @@ IA**:
 | Suggerire nomi per il simbolo sotto il cursore, poi rinominarlo | `ai.suggestName` |
 | Scrivere un'espressione regolare da una descrizione, nella barra di ricerca | `ai.regexFromDescription` |
 | Scrivere un comando di shell da una descrizione, al prompt del terminale | `ai.shellCommandFromDescription` |
-| Scrivere la descrizione di una pull request dal diff del branch | `ai.generatePrDescription` |
+| Scrivere la descrizione di una pull request dal diff del ramo | `ai.generatePrDescription` |
 | Fermare la generazione in corso | `ai.cancel` |
 | Verificare la connessione al provider | `ai.testConnection` |
 
@@ -204,7 +204,7 @@ il nono, l'[Agente di Editora](#editora-agent), è integrato.
   `.git/`, e può leggere ma non scrivere la cartella `.editora/` del progetto
   (i comandi dei suoi language server, le configurazioni di esecuzione condivise e le revisioni).
 - Quando il progetto della finestra cambia (per esempio, se i Progetti vengono disattivati),
-  la sessione finisce e il pannello lo dice. Il prompt successivo avvia una nuova sessione
+  la sessione finisce e la finestra strumenti lo dice. Il prompt successivo avvia una nuova sessione
   nella nuova cartella, chiedendo prima se quella cartella non è attendibile.
 - In un [file grande senza annullamento](/docs/undo-history#files-without-undo), una
   modifica dell'agente è preceduta da una copia nella cronologia locale, o rifiutata quando non se ne può
@@ -243,7 +243,7 @@ il nono, l'[Agente di Editora](#editora-agent), è integrato.
   Enter o Tab allega, Esc lo chiude. Un file o un simbolo viene inviato come link
   che l'agente legge; la selezione, i problemi e le modifiche Git vengono inviati come testo.
 - **📎 Allega file** aggiunge al prompt file da qualsiasi punto del disco; puoi
-  anche trascinare file sul pannello, o incollarli (o uno screenshot) nel
+  anche trascinare file sulla finestra strumenti, o incollarli (o uno screenshot) nel
   prompt. Ognuno compare come chip. Un file di testo va con il prompt come testo
   (fino a 256 KB); un'immagine (PNG, JPEG, GIF, WebP, fino a 5 MB) va come immagine
   a un agente che legge le immagini, come Claude Code. Un file troppo
@@ -273,7 +273,7 @@ il nono, l'[Agente di Editora](#editora-agent), è integrato.
   ogni pulsante del compositore (le × dei chip, **@ Aggiungi contesto**, **📎 Allega
   file**) e, nella trascrizione, il **Copia** di una risposta e l'**Inserisci** e il **Nuova
   scheda** di un blocco di codice, che compaiono quando la tastiera è su di essi.
-- In un pannello agganciato stretto, il modello e ciò che la sessione ha usato passano su una riga
+- In una finestra strumenti agganciata stretta, il modello e ciò che la sessione ha usato passano su una riga
   propria sotto i pulsanti.
 - L'intestazione mostra il titolo della sessione (il suo primo prompt). Sotto il prompt
   ci sono la modalità, il modello, ciò che la sessione ha usato e speso, e una barra di
@@ -284,14 +284,14 @@ il nono, l'[Agente di Editora](#editora-agent), è integrato.
   al suo pulsante Copia.
 - Mentre un turno è in corso, la barra di stato dice cosa sta facendo l'agente (*Agente:
   Read Foo.java*); diventa ambra mentre l'agente attende la tua risposta.
-  Fai clic per mostrare il pannello.
+  Fai clic per mostrare la finestra strumenti.
 - All'agente si può chiedere dal punto in cui si trova il problema: **Correggi con l’Agente IA** su una
   riga della finestra Problemi, **Agente: Correggi il problema al cursore**
   (`agent.fixProblemAtCaret`) nell'editor, e **Chiedi all’Agente IA di questo
   errore** su un test fallito in Risultati dei test (invia l'errore e lo
-  stack trace). Il pannello si apre, e il prompt viene inviato, o attende il
+  stack trace). La finestra strumenti si apre, e il prompt viene inviato, o attende il
   turno in corso. Il **Correggi con l’agente** di un commento di revisione attende allo stesso modo.
-- Quando è ancora vuoto, il pannello propone modi per iniziare con il file attivo
+- Quando è ancora vuoto, la finestra strumenti propone modi per iniziare con il file attivo
   e il progetto (spiegare il file, correggerne i problemi, rivedere le tue modifiche
   non registrate). Quando l'Agente di Editora non ha una chiave API, propone invece **Configura**,
   che apre la sua pagina delle Impostazioni.
@@ -384,11 +384,11 @@ provider a un altro:
   il sorgente di un simbolo (**read_symbol**), **definizione**,
   **riferimenti** e **hover** dal language server, **simboli
   dell'area di lavoro**, e per il resto **read_file**, **search**, **list_files**,
-  **diagnostics** e **git status**. Ogni chiamata è una riga nel pannello.
+  **diagnostics** e **git status**. Ogni chiamata è una riga nella finestra strumenti.
 - **Modifica il codice** con **edit_file** (testo esatto, sostituito una volta a meno che non
   chieda ogni occorrenza), **write_file** (un file nuovo, o uno corto per
   intero) e **rename_symbol** (la rinomina del language server, tra più file;
-  **LSP: annulla l’ultimo refactoring** la annulla). Le sue modifiche seguono le regole sopra per
+  **LSP: Annulla l’ultimo refactoring** la annulla). Le sue modifiche seguono le regole sopra per
   ogni agente: un file aperto riceve una modifica annullabile e non salvata, un file non
   aperto viene scritto dopo una copia nella cronologia locale, e nulla che non abbia letto viene
   sovrascritto. Dopo ogni modifica riceve gli **errori e avvisi del
@@ -445,7 +445,7 @@ provider a un altro:
   con la sua nota accanto, da percorrere con la barra del percorso (un percorso non salvato e di sola lettura:
   nel progetto non viene scritto nulla). Nessuno di questi cambia un file
   da solo, quindi la modalità Piano li mantiene.
-- **Modalità**, nell'elenco delle modalità del pannello: **Modifica** (la predefinita) cambia i file
+- **Modalità**, nell'elenco delle modalità della finestra strumenti: **Modifica** (la predefinita) cambia i file
   senza chiedere; **Chiedi** chiede prima di ogni modifica, con **Consenti per questa
   chat** per smettere di chiedere; **Piano** si limita a guardare e descrive le modifiche.
 - Le ricerche nel language server aprono il file in una **scheda in background**, mai in quella
@@ -469,7 +469,7 @@ provider a un altro:
   d'ambiente i cui nomi indicano un segreto. All'agente viene detto che dei valori sono stati nascosti, e una
   scrittura che rimetterebbe un segnaposto in un file viene rifiutata, così un vero
   segreto non viene mai sovrascritto con esso. Ciò che scrivi tu viene inviato così come l'hai
-  scritto. Le righe degli strumenti nel pannello mostrano ciò che ha visto il modello.
+  scritto. Le righe degli strumenti nella finestra strumenti mostrano ciò che ha visto il modello.
 - **Supera i momenti difficili del provider.** Un limite di frequenza, un server sovraccarico
   o in errore o una connessione caduta vengono ritentati fino ad altre tre
   volte, attendendo 1, 2 e poi 4 secondi (o quanto chiede il provider, al massimo
@@ -483,14 +483,14 @@ provider a un altro:
   nulla viene chiesta una volta la sua risposta.
 - L'`AGENTS.md` e il `CLAUDE.md` del progetto vengono dati al modello come
   istruzioni del progetto.
-- L'intestazione del pannello mostra cosa la chat ha usato e speso finora, per esempio
+- L'intestazione della finestra strumenti mostra cosa la chat ha usato e speso finora, per esempio
   *$0.0031 · 12k / 128k token*. Il costo usa la cifra del provider quando
   la fornisce (OpenRouter), altrimenti il suo prezzo di listino; un modello senza prezzo noto
   mostra solo i token.
 - **Tetto di spesa per chat** (predefinito $0.50; 0 per nessuno): una volta che una chat l'ha speso,
   l'agente si ferma e lo dice invece di inviare il prompt successivo. Avvia una nuova
   chat, o alza il tetto.
-- L'elenco dei modelli nell'intestazione del pannello cambia il modello per il resto della
+- L'elenco dei modelli nell'intestazione della finestra strumenti cambia il modello per il resto della
   chat. Un'impostazione cambiata nelle Impostazioni vale dalla chat successiva.
 - **Le chat vengono conservate tra un avvio e l'altro.** Riaprine una dall'elenco della cronologia (**Agente:
   Riprendi sessione**, o `/history`) e i suoi prompt, le risposte e le righe degli strumenti tornano,
@@ -512,7 +512,7 @@ provider a un altro:
 
 ### Chat
 
-La colonna **Chat** a sinistra del pannello Agente IA elenca le chat di questo progetto,
+La colonna **Chat** a sinistra della finestra strumenti Agente IA elenca le chat di questo progetto,
 dalla più recente, con quando è stata usata l'ultima volta e quale agente l'ha eseguita; quella
 aperta è contrassegnata. Fai clic su una (o selezionala e premi Enter) per riaprirla, con
 la sua trascrizione quando l'agente la riproduce (l'Agente di Editora lo fa). Scrivi in
@@ -522,8 +522,8 @@ elimina anche la sua copia salvata, quindi non si può più riaprire. **Tutte le
 elenco vuoto, apre il selettore con le chat di ogni progetto (**Agente: Riprendi
 sessione**).
 
-La colonna compare da sola quando il pannello è largo, come nel
-[layout agente](#agent-layout); il pulsante con l'orologio nell'intestazione del pannello (o
+La colonna compare da sola quando la finestra strumenti è larga, come nel
+[layout agente](#agent-layout); il pulsante con l'orologio nell'intestazione della finestra strumenti (o
 **Agente: Mostra o nascondi l’elenco delle chat**) la mostra o la nasconde, e quella scelta poi resta.
 Vengono conservate le 40 chat più recenti.
 
@@ -538,8 +538,8 @@ in primo piano, e il passo successivo prosegue da lì.
 **Agente: Nuova chat in un worktree…** (anche **Nuova chat in un worktree…** nella colonna
 Chat) avvia una chat che lavora separata dai tuoi file: chiede cosa deve fare
 l'agente, crea per lui un worktree Git accanto al repository
-(`<repo>-agent-<task>`, su un nuovo branch `agent/<task>` dal branch su cui
-sei; quando un branch con quel nome è rimasto da una chat precedente, viene preso il nome
+(`<repo>-agent-<task>`, su un nuovo ramo `agent/<task>` dal ramo su cui
+sei; quando un ramo con quel nome è rimasto da una chat precedente, viene preso il nome
 libero successivo, `agent/<task>-2` e così via), lo apre in una finestra propria nel [layout agente](#agent-layout) e
 vi invia il compito come primo prompt. Avviane quante vuoi; ognuna lavora
 per conto suo mentre continui a lavorare, e nessuna tocca i file delle altre o
@@ -547,24 +547,24 @@ i tuoi. Un progetto che hai reso attendibile rende attendibili anche i suoi work
 
 **Agente: Sposta chat in un worktree…** fa lo stesso per una chat già avviata,
 quando si rivela più grande di quanto pensavi. Crea il worktree dal
-branch su cui sei, con il nome del titolo della chat, sposta lì le tue modifiche non registrate
+ramo su cui sei, con il nome del titolo della chat, sposta lì le tue modifiche non registrate
 (anche i file nuovi; lasciano questa cartella), e la stessa chat continua nella
 finestra del worktree, con tutta la sua cronologia. Questa finestra inizia una nuova chat.
 Funziona per le chat dell'Agente di Editora, tra un turno e l'altro, con ogni file aperto salvato.
 
-Anche la colonna Chat della finestra principale elenca queste chat, ognuna con il suo branch e
+Anche la colonna Chat della finestra principale elenca queste chat, ognuna con il suo ramo e
 se il suo agente è **al lavoro** o **ti aspetta** (per una domanda che ha fatto).
 Fare clic su una porta la sua finestra in primo piano (o la apre, riaprendo la chat). Il
 menu di una chat in un worktree aggiunge:
 
 - **Unisci in \<branch\>**: fa il commit di tutto ciò che la chat ha cambiato nel suo worktree
   (con il titolo della chat come messaggio, eseguendo i tuoi hook di commit) e unisce
-  il suo branch nel branch su cui sei, come fa **Git: Unisci nel ramo corrente…**, dopo
+  il suo ramo nel ramo su cui sei, come fa **Git: Unisci nel ramo corrente…**, dopo
   avertelo chiesto. Non mentre il suo agente è ancora al lavoro, e non mentre dei file nella
   finestra del suo worktree non sono salvati (il commit prende ciò che è su disco): salvali
   prima.
 - **Rimuovi worktree…**: chiude la sua finestra (chiedendo del lavoro non salvato) e
-  rimuove il worktree, chiedendo prima, come fa **Git: Gestisci alberi di lavoro…**. Il branch
+  rimuove il worktree, chiedendo prima, come fa **Git: Gestisci alberi di lavoro…**. Il ramo
   resta.
 
 Quando l'agente di una finestra che non stai usando ti chiede qualcosa o finisce
@@ -574,7 +574,7 @@ puoi lasciare le chat in esecuzione e tornare quando una ha bisogno di te. Disat
 
 ### Layout agente
 
-**Visualizza: layout agente** (in IA → Chat, `Ctrl+Shift+H`, `Cmd+Shift+H` su Mac)
+**Vista: Layout agente** (in IA → Chat, `Ctrl+Shift+H`, `Cmd+Shift+H` su Mac)
 dà alla chat dell'Agente IA l'intera finestra, per quando deleghi un compito invece
 di scrivere il codice tu stesso. Nulla si riavvia: la stessa finestra, gli stessi buffer, language
 server e chat. La barra degli strumenti e le strisce delle finestre strumenti si nascondono; la barra dei menu,
@@ -596,7 +596,7 @@ ti mostra un file, o ne apri uno da una riga di strumento o da **Rivedi**, l'edi
 compare accanto alla chat; il layout resta attivo. **Agente: Vai alla chat**
 (`Ctrl+Shift+J`), il pulsante in cima alla chat, o un clic sulla riga della chat nella barra
 di stato chiude ciò che sta accanto alla chat e le restituisce la finestra.
-Esegui di nuovo **Visualizza: layout agente** per uscire dal layout. Ogni finestra lo ricorda
+Esegui di nuovo **Vista: Layout agente** per uscire dal layout. Ogni finestra lo ricorda
 con il suo progetto; le modalità Zen ed Expert lo terminano, e lui termina loro.
 
 `Ctrl+Shift+U` avvia una nuova chat e `Ctrl+Shift+.` mostra o nasconde l'elenco
@@ -609,14 +609,14 @@ l'ultima chat del progetto (vedi [Riga di comando](/docs/cli#flags)).
 Tre comandi mettono del codice nel prompt che stai scrivendo, senza inviarlo, così
 puoi aggiungere la tua domanda sotto:
 
-- **Agente: aggiungi la selezione al prompt**: le righe selezionate, o la riga del cursore,
+- **Agente: Aggiungi la selezione al prompt**: le righe selezionate, o la riga del cursore,
   con il percorso del file e i numeri di riga.
 - **Aggiungi il thread di revisione al prompt dell’agente**: il [thread di revisione](/docs/code-review)
   al cursore, i suoi commenti e le sue righe come sono ora.
-- **Diff: aggiungi la modifica al prompt dell’agente**: la modifica al cursore di un diff (spostalo
+- **Diff: Aggiungi la modifica al prompt dell’agente**: la modifica al cursore di un diff (spostalo
   con la modifica successiva e precedente del diff), come hunk unificato.
 
-Ognuno apre il pannello Agente IA e aggiunge un blocco dopo ciò che hai già
+Ognuno apre la finestra strumenti Agente IA e aggiunge un blocco dopo ciò che hai già
 scritto. Per far correggere subito un thread all'agente, usa invece **Correggi il thread di
 revisione con l’agente**.
 
@@ -659,30 +659,30 @@ conserva gli ultimi 20, meno per file molto grandi), i pulsanti della sua barra 
   che un agente ha scritto mentre era chiuso è già su disco). Puoi anche chiedere
   all'Agente di Editora di salvare: il suo strumento **save_file** salva i file che nomini, come
   una modifica (la modalità Chiedi chiede prima, la modalità Piano non salva).
-- **Agente: rivedi le modifiche** apre l'ultimo turno che ha modificato file come un'unica
+- **Agente: Rivedi le modifiche** apre l'ultimo turno che ha modificato file come un'unica
   scheda di revisione: ogni file prima del turno, rispetto al file ora. Il lato destro
   è il tuo file, quindi puoi ritirare una singola modifica dal lato sinistro, come in qualsiasi
   diff del tuo file.
-- **Annulla il turno**, sopra quella revisione (o **Agente: annulla il turno**), riporta ogni
+- **Annulla il turno**, sopra quella revisione (o **Agente: Annulla il turno**), riporta ogni
   file modificato dal turno com'era prima del turno, dopo aver chiesto. Ogni file
   riceve una modifica annullabile, e non viene salvato nulla. Un file creato dal turno
   viene lasciato a te da eliminare. La barra di stato conta i file riportati indietro, escluso quello
   di sola lettura, già com'era o eliminato. Annullare un turno più vecchio
   ritira anche ciò che i turni successivi hanno cambiato negli stessi file; la domanda
   nomina quei turni.
-- **Agente: rivedi le modifiche dall’ultima revisione** mostra solo ciò che gli agenti hanno cambiato
+- **Agente: Rivedi le modifiche dall’ultima revisione** mostra solo ciò che gli agenti hanno cambiato
   dopo che hai aperto l'ultima di queste revisioni. Ogni file viene mostrato come lo vedevi
   allora, rispetto al file ora. Un file che non hai mai rivisto viene mostrato da prima della
   prima scrittura dell'agente, e un file senza nulla di nuovo da allora viene escluso. Ogni
   revisione di modifiche di agenti che apri conta come aver visto i suoi file.
 - **Il selettore di ambito** sta in cima a queste revisioni: **Ultimo turno**, **Dalla
-  revisione**, **Non registrate** e **Branch**. Scegline uno e la sua revisione si apre al
+  revisione**, **Non registrate** e **Ramo**. Scegline uno e la sua revisione si apre al
   posto di quella in cui sei, così la revisione accanto alla chat segue ciò che
   vuoi vedere. **Non registrate** è ogni modifica dall'ultimo commit, file nuovi
-  inclusi. **Branch** è ciò che questo branch cambia da quando ha lasciato il branch
+  inclusi. **Ramo** è ciò che questo ramo cambia da quando ha lasciato il ramo
   predefinito (quello di origin, altrimenti main, master, trunk o develop), modifiche non registrate
-  incluse, come lo mostrerebbe la sua pull request. **Agente: rivedi le modifiche non
-  registrate** e **Agente: rivedi le modifiche del branch** aprono queste due dalla
+  incluse, come lo mostrerebbe la sua pull request. **Agente: Rivedi le modifiche non
+  registrate** e **Agente: Rivedi le modifiche del ramo** aprono queste due dalla
   palette dei comandi.
 
 Gli ultimi 20 turni vengono conservati finché la finestra è aperta, per un totale massimo di
@@ -831,8 +831,8 @@ strumenti gli fornite.
   lato.
 - **Regex da descrizione** e **Comando shell da descrizione** inviano ciò che
   hai scritto (e, per il comando, la shell abituale della tua piattaforma).
-- **Scrivi descrizione della pull request** invia gli oggetti dei commit del branch e
-  il suo diff dei commit rispetto al branch di base (`git diff base...HEAD`).
+- **Scrivi descrizione della pull request** invia gli oggetti dei commit del ramo e
+  il suo diff dei commit rispetto al ramo di base (`git diff base...HEAD`).
 - **Spiega con l’IA** su una scheda della [Mappa del progetto](/docs/project-map-code#explain-with-ai)
   invia il codice mostrato dalla scheda; **Spiega la cartella con l’IA** invia
   l'elenco della cartella (fino a 200 nomi, esclusi quelli nascosti) e i primi 16 KB

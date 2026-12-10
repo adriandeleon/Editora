@@ -11,7 +11,7 @@ platte tekst die je met de hand kunt bewerken.
 ## Het venster Instellingen
 
 Open het met **Beeld: Instellingen** (`view.settings`: `Ctrl+,` in de
-sneltoetsensets CUA, Sublime en VS Code, `Ctrl+Alt+S` in IntelliJ, `⌘,` in alle
+sneltoetsenschema's CUA, Sublime en VS Code, `Ctrl+Alt+S` in IntelliJ, `⌘,` in alle
 vier op macOS). De zijbalk groepeert de pagina's, elk met een pictogram voor de
 naam (pagina's met een pictogram elders in Editora, zoals Git of Terminal,
 gebruiken hetzelfde); een pagina waarvan de functie nog in bèta is (AI, AI-agent,
@@ -62,7 +62,7 @@ minimale breedte van 900 px.
 - De knoppen en links van het venster die iets doen, zijn ook opdrachten, zoals
   **Instellingen: Alles terugzetten naar standaard…**, **Instellingen: Back-up
   van instellingen herstellen…**, **Instellingen: Help voor getoonde pagina
-  openen** en **Instellingen: Alleen gewijzigde aan- of uitzetten**.
+  openen** en **Instellingen: Alleen gewijzigde in-/uitschakelen**.
 - De pagina Editor is ingedeeld in Weergave, Bewerken, Klembord, Inspringing en
   Opslaan, gevolgd door Prestaties, Logs, CSV, Bestandsvoorbeelden en Exporteren
   en afdrukken. Updates, Vertrouwde mappen en
@@ -158,7 +158,7 @@ namen gevonden: *zoom* vindt Lettergrootte, *line endings* en *crlf* de
 EditorConfig-rij (end of line), *encoding* de charset ervan, *hotkey* en
 *keybinding* de sneltoetsen, *colour scheme* de thema's, *soft wrap* de rijen
 voor regelafbreking, en *gutter* de regelnummers. Een opdrachtnaam vindt de
-pagina Sneltoetsen en zet je woorden in het sneltoetsfilter daar.
+pagina Sneltoetsenschema's en zet je woorden in het sneltoetsfilter daar.
 
 - `Ctrl+F` (`Cmd+F` op macOS) gaat van overal in het venster naar het zoekvak.
   Een letter of cijfer typen terwijl de zijbalk de focus heeft, begint een
@@ -213,7 +213,7 @@ proces.
 
 | Bestand | Bevat |
 | --- | --- |
-| `settings.json` | Voorkeuren: lettertype, thema, sneltoetsenset, tabgrootte, weergaveopties, automatisch opslaan, aangepaste sneltoetsen. Nooit AI-API-sleutels |
+| `settings.json` | Voorkeuren: lettertype, thema, sneltoetsenschema, tabgrootte, weergaveopties, automatisch opslaan, aangepaste sneltoetsen. Nooit AI-API-sleutels |
 | `workspace-state.json` | Sessie van het venster zonder project: open bestanden, vouwingen, indeling van de toolvensters, venstergeometrie, en de [Python-interpreter](/docs/python#the-python-interpreter) die is gekozen voor losse bestanden |
 | `windows/<id>.json` | Sessie van elk extra venster zonder project |
 | `recent-files.json` | Lijst met recente bestanden |
@@ -302,7 +302,7 @@ Het `.editora/settings.json` van een project kan alleen dit instellen:
 }
 ```
 
-Weergave, sneltoetsenset en lettertypen blijven persoonlijk, want het uitchecken
+Weergave, sneltoetsenschema en lettertypen blijven persoonlijk, want het uitchecken
 van een repository zou de editor van iemand anders niet moeten omgooien. Het
 verwijderen van witruimte aan het regeleinde en de laatste nieuwe regel bestaan
 alleen per project: voor jezelf worden ze aan `.editorconfig` overgelaten. Een
@@ -331,7 +331,7 @@ waarde buiten het bereik wordt genegeerd in plaats van passend gemaakt.
   de hierboven genoemde rijen worden gewijzigd; elk toont de waarde van het
   project, of de jouwe als beginpunt, en een wijziging wordt naar het bestand van
   het project geschreven, waarbij de rest ervan blijft staan. Een rij die het
-  project instelt, zegt "Instellen voor dit project" en heeft **Mijn instelling
+  project instelt, zegt "Ingesteld voor dit project" en heeft **Mijn instelling
   gebruiken**, dat de waarde van het project verwijdert. Zolang de map niet
   wordt vertrouwd, zegt de balk dat en heeft die **Map vertrouwen…**, en zeggen
   de rijen dat de waarde pas wordt toegepast als de map wordt vertrouwd.
@@ -398,7 +398,7 @@ WSL-distributie de tools van een project mag uitvoeren, wordt bewaard in
 
 `nodePath` is de Node.js die Uitvoeren, uitvoerconfiguraties, Debuggen, Package
 Scripts, de taalservers en HTTP-scripts gebruiken. Het is het veld **Node.js**
-op een eigen kaart onder **Instellingen → Build-tools**, naast npm. Leeg (de
+op een eigen kaart onder **Instellingen → Buildtools**, naast npm. Leeg (de
 standaard) betekent automatisch: de versie uit `.nvmrc` of `.node-version` van
 een project wanneer nvm die heeft, anders `node` op het PATH.
 
@@ -591,14 +591,14 @@ de plaats is achtergebleven nog steeds alleen standaardwaarden bevat.
   → Geavanceerd) vraagt het eerst, en **Annuleren** is de standaardknop. Het
   dialoogvenster somt op wat wordt teruggezet en wat behouden blijft, en noemt de
   back-up die het gaat schrijven.
-  - Teruggezet: instellingen voor weergave, editor en taal, de gekozen
-    sneltoetsenset (terug naar Emacs), tool- en serveropdrachten, opties voor AI
+  - Teruggezet: instellingen voor weergave, editor en taal, het gekozen
+    sneltoetsenschema (terug naar Emacs), tool- en serveropdrachten, opties voor AI
     en taalservers, externe tools, TODO-patronen, de werkbalkindeling, en
     plug-ins (uitgeschakeld).
   - Behouden: AI-API-sleutels, de Sync-verbinding, opgeslagen externe sites,
-    tekstzoom, je eigen sneltoetsen (bewaard bij de sneltoetsenset waarin je ze
+    tekstzoom, je eigen sneltoetsen (bewaard bij het sneltoetsenschema waarin je ze
     hebt gemaakt; sneltoetsen van macro's, externe tools en
-    uitvoerconfiguraties gaan mee naar de standaardsneltoetsenset), fragmenten,
+    uitvoerconfiguraties gaan mee naar het standaardsneltoetsenschema), fragmenten,
     sjablonen, afkortingen, macro's en het persoonlijke woordenboek. Een limiet
     van Lokale geschiedenis die hoger is dan de standaard, blijft ook behouden,
     zodat terugzetten nooit revisies verwijdert.
@@ -610,7 +610,7 @@ de plaats is achtergebleven nog steeds alleen standaardwaarden bevat.
 - **Configuratie importeren…** (Instellingen → Geavanceerd, of *Configuratie:
   Importeren uit zip*, `config.import`) leest een zip die met Configuratie
   exporteren is gemaakt. Het dialoogvenster somt de onderdelen op: voorkeuren,
-  de sneltoetsenset en sneltoetsen, externe tools, fragmenten,
+  het sneltoetsenschema en sneltoetsen, externe tools, fragmenten,
   bestandssjablonen, afkortingen, het persoonlijke woordenboek, macro's, je eigen
   thema's, externe sites, bladwijzers, notities en breakpoints, en plug-ins. Bij
   elk onderdeel staat of de zip het bevat en wat het hier zou vervangen,
@@ -653,7 +653,7 @@ de plaats is achtergebleven nog steeds alleen standaardwaarden bevat.
 
 ## Meer
 
-- Sneltoetsensets en sneltoetsen aanpassen: [Sneltoetsensets en sneltoetsen](/docs/keymaps).
+- Sneltoetsenschema's en sneltoetsen aanpassen: [Sneltoetsenschema's en sneltoetsen](/docs/keymaps).
 - Thema's, lettertypen en zoom: [Thema's en lettertypen](/docs/themes-fonts).
 - Fragmenten en sjablonen: [Fragmenten en sjablonen](/docs/snippets-templates).
 - Dezelfde fragmenten, afkortingen, sjablonen, hetzelfde woordenboek en dezelfde

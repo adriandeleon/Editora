@@ -56,7 +56,7 @@ ersetzt.
 ## Ausführen
 
 Jedes Werkzeug, das Sie anlegen, wird ein eigener Befehl in der Palette (unter
-[Einstellungen → Tastenkürzel](/docs/keymaps) auf eine Taste legbar). Außerdem gibt es **Externe Werkzeuge: Ausführen…**
+[Einstellungen → Tastenbelegungen](/docs/keymaps) auf eine Taste legbar). Außerdem gibt es **Externe Werkzeuge: Ausführen…**
 (`externalTool.run`, eine Auswahl) und **Letztes erneut ausführen** (`externalTool.rerunLast`).
 Werkzeuge laufen außerhalb des UI-Threads, ein Werkzeug, das nach 2 Minuten noch läuft, wird gestoppt,
 und Konsolenausgabe erscheint im

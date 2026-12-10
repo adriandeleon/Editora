@@ -130,7 +130,7 @@ oder in einer Datei, die im Modus für große Dateien geöffnet ist.
 **Fixiertes Scrollen** heftet die Köpfe der umschließenden Bereiche über dem sichtbaren Ausschnitt
 an, sodass Sie tief in einer langen Methode noch die Klasse, die Methode und den Block sehen, zu dem
 die Stelle gehört. Ein Klick auf eine angeheftete Zeile springt zu diesem Kopf. Die Köpfe sind die
-Blöcke, die sich falten lassen, in Python ergeben sie sich also aus der Einrückung und brauchen keinen
+Blöcke, die sich einklappen lassen, in Python ergeben sie sich also aus der Einrückung und brauchen keinen
 Sprachserver.
 
 Zwei Regeln sorgen dafür, dass es nicht im Weg ist:
@@ -164,7 +164,7 @@ zurück, statt einen Fehler zu melden.
 
 Braucht einen [Sprachserver](/docs/lsp) für die Datei.
 
-![Ein Einsichtsfenster über Main.java mit der Methode checkout aus Shelf.java in Zeile 39, die Definitionszeile hervorgehoben zwischen den umgebenden Zeilen, unten „Eingabe zum Öffnen · Esc zum Schließen“](/screenshots/docs/peek-definition.png "Definition einsehen bei einem Aufruf von checkout: der Rumpf der Methode, gelesen, ohne Main.java zu verlassen.")
+![Ein Einsichtsfenster über Main.java mit der Methode checkout aus Shelf.java in Zeile 39, die Definitionszeile hervorgehoben zwischen den umgebenden Zeilen, unten „Enter zum Öffnen · Esc zum Schließen“](/screenshots/docs/peek-definition.png "Definition einsehen bei einem Aufruf von checkout: der Rumpf der Methode, gelesen, ohne Main.java zu verlassen.")
 
 ## Definition im geteilten Fenster öffnen
 
@@ -258,4 +258,4 @@ Emacs-Tastenbelegung Standardtastenfolgen. Definition einsehen ist in der
 (`Alt+F12`) belegt, und Zugehörige Datei in IntelliJ (`Ctrl+Shift+T`) und Emacs
 (`C-c S-t`). Zu Symbol im Projekt springen, Zuletzt besuchte Stellen und Definition im geteilten
 Fenster öffnen haben keine Standardtastenfolge. Belegen Sie die, die Sie verwenden, unter
-**Einstellungen → Tastenkürzel**.
+**Einstellungen → Tastenbelegungen**.

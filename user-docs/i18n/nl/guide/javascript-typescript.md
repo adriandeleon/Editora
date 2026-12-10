@@ -228,7 +228,7 @@ TypeScript-taalserver gebruiken allemaal dezelfde Node.js. De eerste van deze wi
    `~/.nvm`. Een versie zoals
    `20` of `20.11` kiest de nieuwste passende installatie; een alias zoals `lts/*`
    wordt niet gevolgd;
-3. het veld **Node.js** op de kaart **Node.js** onder **Instellingen → Build-tools**;
+3. het veld **Node.js** op de kaart **Node.js** onder **Instellingen → Buildtools**;
 4. `node` op je `PATH` (het `PATH` van de loginshell, dus de standaard van nvm, fnm
    of Volta telt mee).
 
@@ -347,7 +347,7 @@ precies zo gestart als Uitvoeren het start: dezelfde Node.js, vlaggen, omgeving 
 map, en voor TypeScript de tsx van het project of het gecompileerde bestand (zie
 [Node.js-scripts](#running)). Die Node.js wordt gekozen zoals beschreven in
 [Welke Node.js draait](#running): die van een configuratie zelf, dan de
-`.nvmrc` of `.node-version` van een project, dan de kaart **Node.js** onder **Instellingen → Build-tools**,
+`.nvmrc` of `.node-version` van een project, dan de kaart **Node.js** onder **Instellingen → Buildtools**,
 dan `node` op je `PATH`. De eerste regel van de Debug-console is de opdracht die draait. Als dat
 een gecompileerd bestand is dat ouder is dan de bron, zegt een rode regel dat: bouw het project
 eerst om je laatste wijzigingen te debuggen. De kaart **JavaScript** onder **Instellingen →

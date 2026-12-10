@@ -24,7 +24,7 @@ Java bekommt seine Code-Intelligenz von Eclipse JDT LS (`jdtls`), führt eine ko
   auf dem es läuft, und dessen Version. Von zwei JDKs derselben Version bekommt ein Projekt das
   mit den Quellen, sodass Parameternamen und Dokumentation des JDK erscheinen; hat kein JDK dieser
   Version sie, sagt Doctor, welches Paket sie hinzufügt, und liest dazu das JDK, mit dem der Build
-  kompiliert (das `<release>` des Compiler-Plugins, ein Eltern-POM, eine Gradle-Toolchain
+  kompiliert (das `<release>` des Compiler-Plug-ins, ein Eltern-POM, eine Gradle-Toolchain
   oder ein Versionskatalog). Das
   Standard-JDK für Ihre Projekte, auf dem auch Gradle läuft, ist Einstellungen → Build-Werkzeuge →
   Standard-JDK, sonst das JDK des `java` in Ihrem `PATH`, sonst
@@ -161,7 +161,7 @@ wird gefragt, welche Importe der eingefügte Text braucht; sie werden für Sie h
 für Namen, die der eingefügte Text verwendet. Das kann nur der
 Sprachserver, weil dafür die Typauflösung nötig ist. Eine Antwort, die das Rennen gegen Ihr Tippen
 verloren hat, wird verworfen, statt auf Text angewendet zu werden, für den sie nicht
-berechnet wurde. In der Emacs-Tastaturbelegung bekommen ein Yank (`C-y`) und jedes `M-y` die Importe,
+berechnet wurde. In der Emacs-Tastenbelegung bekommen ein Yank (`C-y`) und jedes `M-y` die Importe,
 die ihr Text braucht, jeder Eintrag im Kill-Ring mit der Datei, aus der er ausgeschnitten wurde, und `M-y`
 funktioniert weiter, nachdem diese Importe eingetragen sind.
 
@@ -216,7 +216,7 @@ organisieren und Formatieren.
 
 ## Ausführen
 
-**Datei: Ausführen** (`file.run`: `C-c r` in der Emacs-Tastaturbelegung, Ctrl+Shift+B (⌘⇧B unter macOS) in VS Code) führt eine kompakte Quelldatei,
+**Datei: Ausführen** (`file.run`: `C-c r` in der Emacs-Tastenbelegung, Ctrl+Shift+B (⌘⇧B unter macOS) in VS Code) führt eine kompakte Quelldatei,
 ein Programm aus einer einzigen Datei (`java File.java`) oder ein `java --source`-Shebang-Skript
 aus. In einem Maven- oder Gradle-Projekt bekommt jede `main` ein ▶ in der Randspalte und
 läuft mit dem Klassenpfad des Projekts. Auch eine JavaFX-Anwendung läuft: Ihre JavaFX-JARs
@@ -466,7 +466,7 @@ dort *Hauptklasse debuggen*. Zwei Fälle werden in der Statusleiste angesprochen
 ersetzt den Debug-Agenten, den Editora übergibt, daher warnt der Start vorab, und ein
 Build, der nach 45 Sekunden noch ohne Banner läuft, meldet, dass die Anwendung womöglich
 ohne den Agenten gestartet ist, und verweist auf *Hauptklasse debuggen* oder die Konfiguration
-des Plugins.
+des Plug-ins.
 
 Bei [Test debuggen](/docs/test-runner) und Über Build-Tool debuggen, in
 Maven und in Gradle, lauscht jede JVM, die der Build startet, auf einem freien Port, sodass ein

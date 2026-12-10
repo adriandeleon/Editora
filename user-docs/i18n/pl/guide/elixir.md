@@ -49,7 +49,7 @@ opisane w części [Debugowanie](#debugging).
 ## Debugowanie
 
 Elixir jest debugowany za pomocą ElixirLS (debugera rozszerzenia ElixirLS dla
-VS Code), który uruchamia zadanie Mix z modułami Twojego projektu pod debugerem
+VS Code), który uruchamia zadanie Mix z modułami twojego projektu pod debugerem
 Erlanga. **Debugowanie: Start / Kontynuuj** (`debug.start`: `C-c C-d d` w mapie klawiszy
 Emacs, F5 w mapach klawiszy VS Code, CUA i Sublime Text, Shift+F9 (⌃D w macOS) w mapie klawiszy IntelliJ IDEA) lub **Debuguj plik** w
 projekcie Mix (folderze z `mix.exs`):
@@ -65,7 +65,7 @@ projekcie Mix (folderze z `mix.exs`):
   stronę w przeglądarce, a punkt przerwania w kontrolerze, LiveView lub plugu
   zatrzymuje się, podczas gdy to żądanie czeka. Serwer działa, dopóki nie naciśniesz **Zatrzymaj**.
 
-Punkty przerwania zatrzymują się w modułach i testach Twojego projektu, z ich zmiennymi.
+Punkty przerwania zatrzymują się w modułach i testach twojego projektu, z ich zmiennymi.
 ElixirLS uruchamia tylko zadania Mix, więc skrypt spoza projektu Mix nie jest debugowany:
 Editora o tym informuje, a *Uruchom plik* uruchamia go przez `elixir`. Debugowanie zadaje to samo
 pytanie o zaufanie co Uruchom plik. Pierwsze uruchomienie debugowania projektu najpierw kompiluje go
@@ -74,7 +74,7 @@ jest w tym czasie widoczne w konsoli debugowania. Naciśnięte, gdy serwer języ
 jeszcze się uruchamia, Debugowanie najpierw na niego czeka (pasek stanu o tym informuje): oba startują
 z tej samej instalacji ElixirLS, a debuger ElixirLS zawodzi, gdy startuje
 obok niego. Na obciążonym komputerze debuger ElixirLS czasem zatrzymuje się podczas
-startu, zanim Twój program się uruchomi (wyścig w samym ElixirLS): Editora uruchamia go
+startu, zanim twój program się uruchomi (wyścig w samym ElixirLS): Editora uruchamia go
 ponownie jeden raz, a konsola debugowania o tym informuje.
 
 ## Instalowanie ElixirLS
@@ -83,7 +83,7 @@ Editora znajduje ElixirLS tak, jak ustawiono na karcie **Elixir (ElixirLS)** w *
 Debugowanie** (jego `debug_adapter.sh` lub folder rozpakowanego wydania), w przeciwnym razie we
 własnej instalacji, a dalej w rozszerzeniu ElixirLS dla VS Code. Przycisk **Zainstaluj…** na karcie
 pobiera ElixirLS 0.31.1, który jest też
-[serwerem języka](/docs/lsp) Elixir. ElixirLS potrzebuje Elixira i Erlanga w Twoim `PATH`;
+[serwerem języka](/docs/lsp) Elixir. ElixirLS potrzebuje Elixira i Erlanga w twoim `PATH`;
 jego pierwszy start go kompiluje, co trwa minutę lub dwie. Debian i Ubuntu
 dzielą Erlanga na pakiety: debuger potrzebuje `erlang-debugger`, a pierwszy
 start potrzebuje `erlang-dev` (`sudo apt install erlang-dev erlang-debugger`).
