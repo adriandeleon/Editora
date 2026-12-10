@@ -163,6 +163,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ADE: one plan card, and the cards' keys.** A plan to approve is now one card in the transcript: the plan
+  itself, then **Implement**, **Approve only**, **Reject** and **Open plan** (an agent's own answers under **More**).
+  It stays after you answer and says how; the Plan pane keeps the approved plan while the agent carries it out. A
+  plan that waits keeps its agent from being stopped as idle and still offers its buttons when you come back to the
+  chat, and a rejected plan no longer comes back. The ADE's Terminal pane lets the window's own keys through (side
+  panes, sessions, Toggle Split View, the plan and permission answers); a `-` entry in Settings → Terminal keeps one
+  for the shell. The permission card's Reject is no longer the loudest button, a command shows once, **Reject with a
+  reason…** tells the agent what to do instead, and an answered card folds to one line. A prompt card has a ↶ button
+  for Rewind, whose question names files from the chat's folder. Alt+↑ / Alt+↓ move between the transcript's cards,
+  and the Menu key opens the one reached ([docs/ade-transcript.md](docs/ade-transcript.md#the-plan-card)).
+
 - **ADE: Linux re-check fixes.** A chat squashed or cherry-picked into its base from the session header no longer
   goes back under **Ready to merge** on the next refresh or launch; only work after it makes it ready again. After
   such a squash the Diff pane's Branch scope empties at once, as the header does, with no Refresh. The New session
