@@ -135,20 +135,31 @@ UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-20
 
 `KeepAwake` counts what works: each ADE chat while its turn runs (`busyChanged`), and each IDE window while its agent
 is WORKING (`AgentOpsHost.agentActivity`). The first to start calls `KeepAwake.inhibitor.hold(true)`, the last to
-stop `hold(false)`. Editora has no way yet to ask the OS for this, so the inhibitor does nothing; it is the hook.
-What each platform needs, for whoever fills it:
+stop `hold(false)`. The inhibitor is `power/SleepInhibitor.forCurrentOs()`, which asks the OS through the JDK's
+foreign-function API (no new dependency):
 
-- **Linux:** an inhibitor lock from logind, `org.freedesktop.login1.Manager.Inhibit("sleep:idle", "Editora",
-  "An agent is working", "block")` over D-Bus; the lock holds while its file descriptor is open. `systemd-inhibit`
-  wraps the same call for a child process, which suits nothing here. Without logind (some containers, WSL) there is
-  nothing to ask.
-- **macOS:** `IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep, …)` from IOKit, released by
-  `IOPMAssertionRelease`; through FFM, as the JNA-to-FFM work does elsewhere. `caffeinate -i -w <pid>` is the
-  process-based fallback.
-- **Windows:** `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)` from kernel32, called again with
-  `ES_CONTINUOUS` alone to release. It is per thread, so one long-lived thread must own it.
+- **Linux** (`LinuxSleepLock`): a logind inhibitor lock,
+  `org.freedesktop.login1.Manager.Inhibit("sleep:idle", "Editora", "An agent is working", "block")` on the system
+  bus through libsystemd's sd-bus (`libsystemd.so.0`). logind answers with a file descriptor and holds the lock while
+  it is open: Editora keeps a close-on-exec copy (so a terminal or agent it starts does not inherit the lock) and
+  closes it to release. `systemd-inhibit --list` shows the lock while it is held. Without libsystemd, a system bus or
+  logind (some containers, WSL), or where polkit refuses, nothing is held.
+- **macOS** (`MacSleepLock`): `IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep,
+  kIOPMAssertionLevelOn, "Editora: an agent is working", &id)` from IOKit, released by `IOPMAssertionRelease(id)`.
+  `pmset -g assertions` lists it.
+- **Windows** (`WindowsSleepLock`): `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)` from kernel32,
+  then `ES_CONTINUOUS` alone to release. `powercfg /requests` lists it under SYSTEM.
 
-None of them keeps a closed laptop lid from sleeping, and none should be held while no turn runs.
+Every OS call runs on one long-lived daemon thread, `editora-keep-awake`: Windows keeps the state per thread (and
+drops it when the thread ends), and a D-Bus round trip has no place on the FX thread. `hold` returns at once. The
+calls are bound on the first hold, so startup pays nothing. A call that fails never reaches a session: the first
+failure is logged once at INFO (later ones at FINE) and the machine is simply not held; a library that is missing is
+not looked for again. The tests run with `-Deditora.keepAwake=off`, which holds nothing. The native access this needs
+is granted to the `com.editora` module by the launchers' `--enable-native-access` (the tests run on the class path,
+which already has it).
+
+None of them keeps a closed laptop lid from sleeping, the display may still turn off, and none is held while no turn
+runs. A process that ends lets go of all three. There is no setting to turn it off yet.
 
 ## The transcript and the composer
 
@@ -298,6 +309,11 @@ row of the list's right-click menu is tagged with the command that does the same
 - `AdeAlwaysAllowFxTest`, with the fake agent's `#runask` command request: an "Always allow in this project" answered in
   the ADE reaches `settings.json` (`AdeChatPlace.Owner.saveSettings`; ADE review round 2, P7).
 - `AdeAttentionPolicyTest`: the notification modes, the settings' defaults and leniency, keep-awake's hold and release.
+- `power/SleepInhibitorTest`: the call chosen for each OS, the `off` switch, and the fall-backs over a fake native
+  layer (a missing library logs once and holds nothing, a refused hold is asked again, a failed release still lets
+  go, one thread survives a failure); the other OSes' real calls fail to bind and hold nothing.
+- `power/LinuxSleepLockTest`: against the real logind, where one grants the lock: `systemd-inhibit --list` shows it
+  while held and not after, and its descriptor is close-on-exec. Skipped otherwise.
 - `KeymapsTest`: every keymap binds the ADE commands once, at the design's chords. `KeyDispatcherTest`: a chord whose
   command the window lacks falls through.
 - `AdeSidebarKeysFxTest`: the list's keys, double-click and right-click rows; the composer's keys.
