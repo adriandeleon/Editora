@@ -49,22 +49,26 @@ that makes the window jump away from the chat you just opened.
     its agent, because `sessions/<id>.jsonl` is never written; with it come a read-only view, find, search across
     chats and export.
 
-### Decisions for adl
+### Decisions for adl (taken 2026-12-10)
 
-1. **Turning AI on from the ADE (U1).** May the ADE's first-run card switch AI and the AI Agent on itself (with the
-   same "what is sent where" line as the IDE), or must it send the user to the IDE's Settings?
-2. **Plan approval (U2).** One card with Implement / Approve only / Reject / Open plan and the agent's own options
-   under "More", instead of two controls?
-3. **Prompt queue or steer (U4).** While a turn runs, should Send queue the prompt for after the turn (Air, Codex
-   default) or send it into the running turn (Claude Code's steer)? Recommendation: queue, with Send now on the row.
-4. **Trust (U6).** Ask once about the project and its agent worktrees, trusting the project folder, instead of each
-   worktree folder?
-5. **Busy chats (L6, L7, W1).** Should Archive ask when the chat is working, should Quit count ADE turns when an IDE
-   window is open, and should Push refuse while a turn runs or push only the commits?
-6. **Terminal chords (U8).** Which ADE chords pass through the Terminal pane by default (proposed: `tool.ade*`,
-   `ade.*`, the three permission answers, Toggle Split View)?
-7. **Order of work (L11).** Split `AdeSessions` (B17) before or after the lifecycle fixes (B4)? Before costs two days
-   but puts L1, L4 and L10 behind one disposed guard.
+adl took all seven on 2026-12-10, each as recommended. Section 5's batches carry them.
+
+1. **Turning AI on from the ADE (U1): yes.** The ADE's first-run card turns AI and the AI Agent on in place, with the
+   IDE's "what is sent where" line. It does not send the user to the IDE's Settings (B6).
+2. **Plan approval (U2): one card.** It has Implement / Approve only / Reject / Open plan, with the agent's own
+   options under More, in place of today's two controls (B5).
+3. **Prompt queue or steer (U4): queue.** While a turn runs, Send queues the prompt for after the turn. Each queued
+   row has "Send now", which steers it into the running turn. There is no separate steer mode (B8).
+4. **Trust (U6): once per project.** Trusting the project also covers its agent worktrees, so the user is asked once
+   (B6, done with B14 in the worktree files).
+5. **Busy chats (L6, L7, W1): all three guards.**
+   - Archive asks when the chat is working (B15).
+   - Quit counts ADE turns even with an IDE window open (B15).
+   - Push refuses while a turn runs and says why (B2).
+6. **Terminal chords (U8): as proposed.** `tool.ade*`, `ade.*`, the three permission answers and Toggle Split View
+   pass through the Terminal pane by default (B11).
+7. **Order of work (L11): lifecycle fixes first.** B4 goes before the `AdeSessions` split (B17). B17 waits until the
+   other fix PRs have merged.
 
 ## 2. Feature matrix
 
@@ -702,25 +706,28 @@ estimate in focused days (the usual regression test per fix, guard tests, and a 
 that touch `AdeSessions` (B1, B4, B6) should go one after another to keep conflicts small; the others can run in
 parallel.
 
+adl's decisions of 2026-12-10 (section 1) are written into the rows below. None changes an estimate: the queue
+drops the steer mode, and B17 moves to the end.
+
 | # | Batch | Findings | Main files | Estimate |
 |---|---|---|---|---|
 | B1 | **Replay guard** | T1, T2 | `AdeSessions.followBusy`, `AdeAttention` | 0.5 d |
-| B2 | **Ways back and PR safety** | W1, W2, W7, W11, round 2 W2 (part) | `AdeWaysBack*`, `AdeHeaderActions`, `AdePrWatch`, `AdeWorktreeFlow` | 1.5 d |
+| B2 | **Ways back and PR safety** | W1 (Push refuses while a turn runs, decision 5), W2, W7, W11, round 2 W2 (part) | `AdeWaysBack*`, `AdeHeaderActions`, `AdePrWatch`, `AdeWorktreeFlow` | 1.5 d |
 | B3 | **Claude CLI resume and processes** | L2, L5; a `FakeAcpAgent` resume-replay scenario | `AgentSession.resume`, `claudecli/ClaudeCodeAgent`, test fake | 1 d |
 | B4 | **Lifecycle robustness** | L1, L4, L10, round 2 S2, round 2 K4 (with the panes' half) | `AgentCoordinator.deleteChat`, `AdeSessions`, `AdeWorktreeFlow`, `AdeController`, `AdePanes`, `SessionCatalog` | 1.5 d |
 | B5 | **Plan approval, one card** | U2, L3, T5, T9, T15, round 2 K3 | `AdeTurnCards`, `AdePlanApproval`, `AdePlanPane`, `TranscriptEvent` (a plan-wait event), catalogs | 2.5 d |
-| B6 | **First run and trust** | U1, U6, U11, U12 | `AdeEmptyStates`, `AdeNewSessionDialog`, `AdeWorktreeFlow` (trust), `AdeController` title, `AdeWindows` | 1.5 d |
+| B6 | **First run and trust** | U1 (the card turns AI on, decision 1), U6 (once per project, decision 4), U11, U12 | `AdeEmptyStates`, `AdeNewSessionDialog`, `AdeWorktreeFlow` (trust), `AdeController` title, `AdeWindows` | 1.5 d |
 | B7 | **Composer parity** | U4 (mentions, attachments, slash commands, prompt history) | `AdeComposer`, reuse from `AgentPanel`, `AdeChatPlace` | 3 d |
-| B8 | **Prompt queue / steer** | U4 (queue) | `AdeComposer`, `AdeChatActions`, `AgentSession` | 2 d |
+| B8 | **Prompt queue** | U4: queue, with Send now on the row (decision 3); no steer mode | `AdeComposer`, `AdeChatActions`, `AgentSession` | 2 d |
 | B9 | **Context and usage; model and mode wording** | U5, U13 (and an effort chip where offered) | `AdeTranscript` (stop dropping the events), `AdeComposer`, `AdeSessionHeader`, `AdeAgentChoices` | 1.5 d |
 | B10 | **Transcript perf and memory** | T3, T4, T6, T12, T14 | `AdeTranscript`, `AdeTranscriptEntry`, `TranscriptEvent`, `TranscriptModel` | 2.5 d, perf A/B |
-| B11 | **Keyboard and cards** | U8, U9, U10, T10, T11 | `AdeTerminalPane`, `AgentPermissionCard` (ADE side), `AdeTranscript*`, `AdeTurnCards` | 2 d |
+| B11 | **Keyboard and cards** | U8 (the proposed pass-through set, decision 6), U9, U10, T10, T11 | `AdeTerminalPane`, `AgentPermissionCard` (ADE side), `AdeTranscript*`, `AdeTurnCards` | 2 d |
 | B12 | **Split view at default size** | U3, re-check N3 | `AdeSides`, `AdeComposer`, `AdeSessionHeader`, `AdeController` | 1 d |
 | B13 | **Panes: perf and wording** | U7, U14, T7, T8, T13, W3, W12, round 2 K2, L4, D4 | `AdeDiffPane`, `AdeFilesPane`, `AdeRunTestPane`, `AdeProblemsPane`, `AdeTerminalPane`, `AdeFolderPane`, `AdeTurnActions` | 2 d |
 | B14 | **Worktree lows** | W4, W5, W6, W8, W9, W10, W13, W14, round 2 K5 | `AdeWorktree*`, `AdeRewind`, `WindowManager` | 1.5 d |
-| B15 | **Lifecycle lows and decisions** | L6, L7, L8, L9 | `AdeSessions`, `WindowManager`, `SessionCatalog`, `AdeNewSessionDialog` | 1 d |
+| B15 | **Lifecycle lows** | L6 (Archive asks), L7 (Quit counts ADE turns), decision 5, L8, L9 | `AdeSessions`, `WindowManager`, `SessionCatalog`, `AdeNewSessionDialog` | 1 d |
 | B16 | **Transcript log, find and search** | U17, U16 | `session/` (write `sessions/<id>.jsonl` through `SecretRedactor`), `AdeEmptyStates` (read-only view), `AdeTranscript` + the IDE find bar, a "Search chats" over the logs | 4 d |
-| B17 | **`AdeSessions` split** | L11 | `AdeSessions` → `AdeChatLifecycle` | 2 d |
+| B17 | **`AdeSessions` split** | L11; after B4 and after the other fix PRs merge (decision 7) | `AdeSessions` → `AdeChatLifecycle` | 2 d |
 | B18 | **Docs** | U15, plus each batch's own doc lines | `user-docs/guide/ade.md`, `docs/subsystems/ade.md`, `ade-transcript.md`, `ade-sessions.md` | 0.5 d |
 
 **Total:** about 31 focused days. B1–B4 (4.5 days) fix every High and the Medium correctness findings; with B5 and
