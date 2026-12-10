@@ -152,7 +152,7 @@ docker.host=unix:///run/user/1000/podman/podman.sock
 ```
 
 Mettez votre propre identifiant d’utilisateur à la place de `1000` (`id -u`). Docker Desktop, et le
-socket propre de Docker sous Linux, ne demandent aucun réglage.
+socket propre de Docker sous Linux, ne demandent aucun paramètre.
 
 La première exécution télécharge chaque image, ce qui peut prendre un moment. Testcontainers journalise le
 téléchargement et le démarrage du conteneur via SLF4J, si bien qu’un `slf4j-simple` de portée test

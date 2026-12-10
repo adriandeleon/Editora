@@ -61,11 +61,11 @@ qu’exécute une compilation Scala CLI, et les scripts `pre` et `post` de npm, 
 d’installation et un yarn que le dépôt livre via le `yarnPath` de `.yarnrc.yml`. Ainsi,
 le **premier build, de quelque type que ce soit**, dans un dossier que vous n’avez pas approuvé demande une fois,
 qu’il doive exécuter le lanceur du dépôt ou votre propre `mvn`, `sbt`,
-`mill`, `lein`, `cargo` ou `npm`. La boîte de dialogue **Confiance de l'espace de travail** liste ce qu’elle
+`mill`, `lein`, `cargo` ou `npm`. La boîte de dialogue **Confiance de l’espace de travail** liste ce qu’elle
 a trouvé : le script de lancement, les coordonnées des plugins du pom (les huit premiers, puis
 « et *n* autres »), les fichiers `.mvn/`, les scripts de build Gradle, les fichiers de build sbt et Mill
 avec un méta-build `mill-build/`, les fichiers d’options du lanceur
-(`.jvmopts`, `.sbtopts`, `.mill-jvm-opts`, `.lein-classpath`), les réglages de Cargo et du
+(`.jvmopts`, `.sbtopts`, `.mill-jvm-opts`, `.lein-classpath`), les paramètres de Cargo et du
 gestionnaire de paquets (`.cargo/config.toml`, `rust-toolchain.toml`,
 `.npmrc`, `.yarnrc.yml`, `.pnpmfile.cjs`), et un
 `.editora/settings.json` de projet qui remplace la commande de build, avec la commande qu’il
@@ -131,7 +131,7 @@ installation et demande où garder ce choix : `jkit.toml` (écrit par `jkit pin`
 lu par jkit partout), `.sdkmanrc`, ou les paramètres de projet d’Editora. Un nouveau
 `jkit.toml` prend le relais, pour jkit, du `.sdkmanrc`, du `.tool-versions` et du
 `.java-version` du dossier : les versions qu’ils fixaient y sont donc d’abord copiées.
-Choisir **Le mien (Réglages), pas celui du projet** retire le choix du projet des trois.
+Choisir **Le mien (Paramètres), pas celui du projet** retire le choix du projet des trois.
 
 ### jkit
 
@@ -146,22 +146,22 @@ sont grisées.
 | --- | --- |
 | Installer un JDK / GraalVM / Maven / Gradle / sbt avec jkit… | `jkit search`, `jkit install` |
 | Synchroniser le projet avec jkit | `jkit sync` (d’abord un essai à blanc ; les builds que jkit ne peut pas vérifier seulement si vous le dites) |
-| Afficher l'état de jkit | `jkit status` : la version fixée de chaque outil, ce qu’il choisit, et les conseils de jkit |
+| Afficher l’état de jkit | `jkit status` : la version fixée de chaque outil, ce qu’il choisit, et les conseils de jkit |
 | Mettre à jour les installations de jkit | `jkit upgrade` (la build la plus récente de chaque version installée) |
 | Afficher les installations de jkit… / Choisir la version par défaut de jkit… / Supprimer une installation jkit… | `jkit list`, `jkit use --global`, `jkit remove` |
 | Supprimer les anciennes builds de jkit… | `jkit prune` |
-| Réglages de jkit… / Choisir le fournisseur de JDK ou de GraalVM par défaut de jkit… / Activer ou désactiver le changement de jkit au cd | `jkit config` |
-| Vérifier l'installation de jkit (et le réseau) | `jkit doctor` |
+| Paramètres de jkit… / Choisir le fournisseur de JDK ou de GraalVM par défaut de jkit… / Activer ou désactiver le changement de jkit au cd | `jkit config` |
+| Vérifier l’installation de jkit (et le réseau) | `jkit doctor` |
 | Ajouter jkit à mon shell… | `jkit hook --install` |
 | Mettre à jour jkit | `jkit self-update` |
 
 **Paramètres → Outils de build → jkit** définit le programme jkit (vide, il cherche `jkit` dans le
-`PATH`), indique s’il a été trouvé, et propose des liens vers **Réglages de jkit…** et
-**Vérifier l'installation**. Les propres réglages de jkit (les fournisseurs par défaut, le changement au `cd`)
+`PATH`), indique s’il a été trouvé, et propose des liens vers **Paramètres de jkit…** et
+**Vérifier l’installation**. Les propres paramètres de jkit (les fournisseurs par défaut, le changement au `cd`)
 se trouvent dans le `~/.jkit/config.toml` de jkit ; une valeur définie par une variable d’environnement
 y l’emporte et est affichée sans pouvoir être modifiée. La section Outils de build de
 [Doctor](/docs/doctor) a une ligne jkit avec le premier problème que trouve `jkit doctor`.
-Editora a besoin de jkit 0.4.0 ou plus récent pour ses réglages et **Mettre à jour jkit** ; un jkit plus ancien
+Editora a besoin de jkit 0.4.0 ou plus récent pour ses paramètres et **Mettre à jour jkit** ; un jkit plus ancien
 le signale.
 
 Dans un [projet distant](/docs/remote#allowing-a-host-to-run-commands), les builds et les exécutions de tests Maven,
@@ -292,7 +292,7 @@ Les exécutions s’affichent dans l’onglet **Scripts du paquet** de la fenêt
 les couleurs qu’imprime le script et le Node.js sous lequel il tourne, comme
 **Node.js 24.18.1**. L’onglet, et la console Exécuter d’une configuration de script npm,
 commencent par la ligne de commande exécutée, et la barre d’état nomme
-le gestionnaire qui a tourné, par exemple *pnpm s'est terminé avec succès*.
+le gestionnaire qui a tourné, par exemple *pnpm s’est terminé avec succès*.
 
 Les scripts utilisent le même Node.js qu’[Exécuter](/docs/javascript-typescript#running) : le
 dossier de ce Node.js passe en premier dans le `PATH` du script, et c’est le npm à côté qui s’exécute.

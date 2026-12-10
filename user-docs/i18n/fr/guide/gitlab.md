@@ -46,7 +46,7 @@ commande qui trouve `glab` absent ou déconnecté vérifie à nouveau.
 
 ## La fenêtre d’outils GitLab
 
-**Fenêtre d'outils : GitLab** (`tool.gitlab`) ouvre une fenêtre semblable à celle de GitHub, avec
+**Fenêtre d’outils : GitLab** (`tool.gitlab`) ouvre une fenêtre semblable à celle de GitHub, avec
 quatre segments :
 
 - **Merge requests** : un double-clic (ou **Examiner le diff**) ouvre la merge request dans
@@ -97,8 +97,8 @@ bloqué) est affiché tel que GitLab le donne. Editora n’interroge pas périod
 ## Jobs et artefacts d’un pipeline
 
 Le menu de la ligne d’un pipeline contient aussi **Afficher les jobs…** et **Télécharger les artefacts…**, pour
-tout pipeline, quel que soit son état. Ils se trouvent dans la palette sous **GitLab : afficher les jobs
-du pipeline sélectionné** (`gitlab.showRunJobs`) et **GitLab : télécharger les artefacts du
+tout pipeline, quel que soit son état. Ils se trouvent dans la palette sous **GitLab : Afficher les jobs
+du pipeline sélectionné** (`gitlab.showRunJobs`) et **GitLab : Télécharger les artefacts du
 pipeline sélectionné** (`gitlab.downloadRunArtifacts`).
 
 **Afficher les jobs…** liste les jobs du pipeline, chacun avec son stage, son état et la durée
@@ -141,7 +141,7 @@ n’a pas de cases **Vu** ni de lien **Modifications depuis votre dernière revu
 Sur une branche avec une merge request ouverte, la barre d’état affiche les jobs du pipeline
 de tête, résumés comme sur GitHub (✓, ✗ ou ○ avec les nombres), et interroge GitLab
 tant que l’un d’eux est en attente. Les merge requests sont écrites comme GitLab les écrit
-(`!12`), ici et partout ailleurs dans Editora. Cliquez dessus (ou exécutez **GitLab : afficher les vérifications de la merge request**,
+(`!12`), ici et partout ailleurs dans Editora. Cliquez dessus (ou exécutez **GitLab : Afficher les vérifications de la merge request**,
 `gitlab.showChecks`) pour la liste des jobs, avec un lien vers chacun et le journal de ceux
 en échec.
 

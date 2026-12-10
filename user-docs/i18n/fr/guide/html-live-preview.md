@@ -14,9 +14,9 @@ seule cette machine peut joindre. La page se recharge pendant que vous modifiez.
   navigateur utilisé la dernière fois, ou celui choisi dans les Paramètres.
 - **Aperçu HTML : Ouvrir dans le navigateur…** (`htmlPreview.openIn`) choisit l’un des
   navigateurs détectés.
-- L’aperçu est **activé par défaut**. Désactivez-le avec **Activer l'aperçu HTML en
+- L’aperçu est **activé par défaut**. Désactivez-le avec **Activer l’aperçu HTML en
   direct** sur la carte **Aperçu HTML** de Paramètres → Web, ou avec *Affichage :
-  Activer/désactiver l'aperçu HTML en direct* (`view.toggleHtmlPreview`). **Ouvrir l’aperçu dans**,
+  Activer/désactiver l’aperçu HTML en direct* (`view.toggleHtmlPreview`). **Ouvrir l’aperçu dans**,
   sur la même carte, choisit le navigateur (celui du système tant que vous n’en avez pas
   choisi un).
 
@@ -24,7 +24,7 @@ Le globe apparaît sur les fichiers `.html`, `.htm` et `.xhtml` et sur un fichie
 en HTML d’après ses premières lignes ou sa modeline, pas sur les gabarits ni sur les
 [fichiers chiffrés](#encrypted-files). Une nouvelle page sans titre
 doit être enregistrée une fois, pour que ses feuilles de style et ses images aient un dossier d’où se
-charger : *Enregistre d'abord le fichier HTML pour que ses ressources se chargent.*
+charger : *Enregistre d’abord le fichier HTML pour que ses ressources se chargent.*
 
 L’aperçu suit un fichier sous son nouveau nom. Après **Enregistrer sous…**, **Chiffrer le
 fichier…** ou un renommage (depuis le menu de l’onglet ou l’arborescence Projet, y compris un dossier déplacé avec
@@ -93,8 +93,8 @@ Une page placée directement dans votre dossier personnel, Téléchargements, Bu
 (aussi leurs formes OneDrive, sous `~/OneDrive` ou les dossiers que désigne `%OneDrive%`
 sous Windows), dans un dossier temporaire (`/tmp`, `/var/tmp`, `/dev/shm`,
 le `/private/tmp` de macOS et celui du système), ou à la racine d’un disque, est
-refusée, parce que tout le dossier serait servi : *… n'est pas servi : le serveur d'aperçu
-expose tout le dossier du fichier. Déplace d'abord le fichier HTML dans son propre
+refusée, parce que tout le dossier serait servi : *… n’est pas servi : le serveur d’aperçu
+expose tout le dossier du fichier. Déplace d’abord le fichier HTML dans son propre
 dossier.* Quand le projet est votre dossier personnel, ce sont plutôt les règles d’un fichier isolé
 qui s’appliquent.
 
@@ -128,7 +128,7 @@ Jusqu’à 32 sites sont servis à la fois ; au-delà, celui servi le moins réc
 s’arrête. Chaque **Ouvrir** ouvre un nouvel onglet du navigateur. Les onglets continuent de fonctionner jusqu’à ce que le
 serveur s’arrête : quand l’aperçu est désactivé ou que la fenêtre se ferme. L’adresse
 change à chaque démarrage du serveur. Un onglet dont le serveur s’est arrêté espace ses tentatives
-puis indique *Le serveur d'aperçu d'Editora s'est arrêté. Rouvre l'aperçu
+puis indique *Le serveur d’aperçu d’Editora s’est arrêté. Rouvre l’aperçu
 depuis Editora.*
 
 ## Navigateurs
@@ -147,7 +147,7 @@ web** de Doctor liste ce qui a été trouvé.
 
 Si le navigateur que vous avez choisi n’est plus installé, **Ouvrir** utilise le navigateur par défaut
 du système et indique *Brave est introuvable, le navigateur par défaut a donc ouvert
-l'aperçu à …*. Votre choix est conservé : Paramètres → Web l’affiche donc comme *Brave
+l’aperçu à …*. Votre choix est conservé : Paramètres → Web l’affiche donc comme *Brave
 (introuvable)* jusqu’à ce que vous en choisissiez un autre ou le réinstalliez.
 
 ## Messages d’état
@@ -155,11 +155,11 @@ l'aperçu à …*. Votre choix est conservé : Paramètres → Web l’affiche d
 La barre d’état indique ce qui s’est passé :
 
 - *Ouverture dans Firefox…*, puis *Aperçu HTML sur http://127.0.0.1:…*.
-- *Impossible de démarrer le serveur d'aperçu : …* pour un problème de serveur.
-- *Impossible d'ouvrir le navigateur : …* pour un navigateur qui n’a pas pu être lancé.
-- *Brave est introuvable, le navigateur par défaut a donc ouvert l'aperçu à …* quand le
+- *Impossible de démarrer le serveur d’aperçu : …* pour un problème de serveur.
+- *Impossible d’ouvrir le navigateur : …* pour un navigateur qui n’a pas pu être lancé.
+- *Brave est introuvable, le navigateur par défaut a donc ouvert l’aperçu à …* quand le
   navigateur choisi a disparu.
-- *Firefox s'est fermé aussitôt (code de sortie 1). L'aperçu est à …*, avec
+- *Firefox s’est fermé aussitôt (code de sortie 1). L’aperçu est à …*, avec
   l’adresse à ouvrir à la main.
 
 ## Fichiers chiffrés
@@ -167,7 +167,7 @@ La barre d’état indique ce qui s’est passé :
 L’aperçu ne sert jamais un [fichier chiffré](/docs/encrypted-files), parce que
 chaque script exécuté par la page, y compris un script de CDN ou d’analyse d’audience, pourrait lire
 ce qu’on lui donne. Une page chiffrée n’a pas de globe, et les commandes Aperçu HTML
-indiquent *L'aperçu HTML en direct ne sert pas les fichiers chiffrés : tout script de la page
+indiquent *L’aperçu HTML en direct ne sert pas les fichiers chiffrés : tout script de la page
 pourrait lire le texte déchiffré.* Le texte déchiffré d’un fichier chiffré
 que vous avez ouvert n’atteint jamais l’aperçu, et le fichier chiffré lui-même est
 introuvable.
@@ -180,5 +180,5 @@ Le texte tapé avant le chiffrement et jamais enregistré en clair n’est pas s
 ## Fichiers distants
 
 L’aperçu ne sert que des fichiers locaux. Un fichier sur un [hôte SFTP](/docs/remote) n’a
-pas de globe, et les commandes Aperçu HTML indiquent *L'aperçu HTML en direct ne sert que des fichiers
+pas de globe, et les commandes Aperçu HTML indiquent *L’aperçu HTML en direct ne sert que des fichiers
 locaux ; ce fichier est sur un hôte distant.*

@@ -8,15 +8,15 @@ Fait partie de [Débogage](/docs/debugging), qui démarre une session, décrit l
 
 ## Pas à pas
 
-Pas par-dessus, Pas dans et Pas hors font avancer le programme d’une ligne à la fois, Continuer
+« Passer par-dessus », « Entrer » et « Sortir » font avancer le programme d’une ligne à la fois, Continuer
 l’exécute jusqu’au point d’arrêt suivant, et Pause l’arrête là où il est ; leurs touches sont
 dans [Commandes et menus](/docs/debugging#commands-and-menus).
 
 ### Forcer l’exécution jusqu’au curseur
 
-**Exécuter jusqu'au curseur** (`debug.runToCursor`) exécute le programme jusqu’à la ligne du curseur
+**Exécuter jusqu’au curseur** (`debug.runToCursor`) exécute le programme jusqu’à la ligne du curseur
 et s’y arrête, sauf si un point d’arrêt en chemin l’arrête avant.
-**Forcer l’exécution jusqu’au curseur** (`debug.forceRunToCursor`) exécute jusqu’à la ligne du curseur comme Exécuter jusqu'au curseur, mais aucun
+**Forcer l’exécution jusqu’au curseur** (`debug.forceRunToCursor`) exécute jusqu’à la ligne du curseur comme Exécuter jusqu’au curseur, mais aucun
 point d’arrêt ni point de journalisation en chemin ne l’arrête, dans aucun fichier. Les points d’arrêt sur exceptions
 arrêtent toujours le programme. Les points d’arrêt reviennent à l’arrêt suivant, où qu’il
 soit : la ligne du curseur, une exception ou Pause. Ses touches sont `C-c C-d S-u` dans
@@ -25,7 +25,7 @@ elle est aussi dans **Exécuter ▸ Pas à pas** et, pendant que le programme es
 menu contextuel de l’éditeur.
 
 Pendant que le programme est en pause, pointer sur un numéro de ligne le transforme en flèche,
-et son infobulle nomme la ligne : cliquez dessus pour exécuter jusqu’à cette ligne, comme le fait Exécuter jusqu'au curseur,
+et son infobulle nomme la ligne : cliquez dessus pour exécuter jusqu’à cette ligne, comme le fait Exécuter jusqu’au curseur,
 ou faites Shift+clic pour y arriver en passant tous les points d’arrêt en chemin, comme le fait Forcer
 l’exécution jusqu’au curseur.
 
@@ -44,7 +44,7 @@ défaut), le désactive.
 
 ### Ne pas entrer
 
-**Ne pas entrer**, dans **Paramètres → Débogage**, liste le code que Pas dans
+**Ne pas entrer**, dans **Paramètres → Débogage**, liste le code que « Entrer »
 passe par-dessus : un pas qui y aboutit en ressort aussitôt. Une entrée peut nommer :
 
 - une classe ou un paquet : `com.shop.util.*`
@@ -105,7 +105,7 @@ propose quand vous le choisissez comme serveur C# ; la plupart des serveurs ne l
 Editora affiche les valeurs du serveur au lieu de sa propre estimation.
 Les expressions qu’il nomme ne sont affichées que si leur évaluation ne peut pas modifier votre
 programme. Survoler un nom affiche sa valeur une fois que la
-souris s’immobilise ; les noms dans les commentaires et les chaînes sont ignorés. **Déboguer : Afficher la valeur au
+souris s’immobilise ; les noms dans les commentaires et les chaînes sont ignorés. **Débogage : Afficher la valeur au
 curseur** (`C-c C-d v`) fait la même chose au clavier.
 
 Une valeur simple, comme un nombre, s’affiche sur une ligne. Un objet, un tableau ou une
@@ -263,7 +263,7 @@ programme avance ; **Effacer le résultat**, dans le menu de la ligne du résult
 le supprime plus tôt (`debug.clearResult`).
 
 Le bouton à côté du champ ajoute l’expression aux [espions](#watches), pour que vous
-puissiez la suivre à chaque arrêt (`debug.watchEvaluated`). **Débogage : Aller au champ d'évaluation**
+puissiez la suivre à chaque arrêt (`debug.watchEvaluated`). **Débogage : Aller au champ d’évaluation**
 (`debug.focusEvaluate`) place le clavier dans le champ depuis n’importe où.
 
 #### La fenêtre Évaluer
@@ -287,7 +287,7 @@ avancé, le dernier résultat reste lisible mais ne se déplie plus ; évaluez d
 nouvel arrêt.
 
 Pour taper plutôt dans le champ d’évaluation de Variables, utilisez
-[Aller au champ d'évaluation](#the-evaluate-field-in-variables).
+[Aller au champ d’évaluation](#the-evaluate-field-in-variables).
 
 #### Taper une expression
 
@@ -313,7 +313,7 @@ n’affiche aucune valeur ; évaluez une expression seule pour en voir une.
 Pendant que le programme est en pause, l’**autocomplétion** fonctionne dans le
 [champ d’évaluation](#the-evaluate-field-in-variables) au-dessus de Variables, la
 [fenêtre Évaluer](#the-evaluate-window), le champ de saisie de la console de débogage, les
-invites Ajouter un espion et Modifier l'espion, et la condition et le message de journal d’un point d’arrêt.
+invites Ajouter un espion et Modifier l’espion, et la condition et le message de journal d’un point d’arrêt.
 Appuyez sur Ctrl+Space, ou tapez `.`, pour lister ce que le débogueur peut compléter dans le
 cadre arrêté. Continuez à taper pour réduire la liste, utilisez Up et Down pour vous y déplacer,
 Enter ou Tab pour insérer l’élément sélectionné, et Esc pour la fermer. Dans un champ qui
@@ -357,17 +357,17 @@ Un espion est une expression évaluée à chaque arrêt et listée sous **Espion
 dans Variables. Ajoutez-en un avec **Ajouter aux espions** dans le menu d’une ligne de Variables, le
 bouton à côté du [champ d’évaluation](#the-evaluate-field-in-variables), la
 fenêtre Évaluer, le menu contextuel de l’éditeur pendant une pause (**Débogage : Ajouter
-l'expression au curseur aux espions…**, `debug.addWatchAtCaret`), ou
-*Débogage : Ajouter une surveillance* (`C-c C-d w`). Delete, ou **Débogage : Supprimer l'espion sélectionné**
+l’expression au curseur aux espions…**, `debug.addWatchAtCaret`), ou
+*Débogage : Ajouter un espion* (`C-c C-d w`). Delete, ou **Débogage : Supprimer l’espion sélectionné**
 (`debug.removeSelectedWatch`), supprime l’espion sélectionné, et
 [Annuler la dernière suppression](/docs/undo-history#undo-last-removal) le remet à sa place, en pause
-ou non. **Modifier l'espion…** (`debug.editSelectedWatch`) change son expression.
+ou non. **Modifier l’espion…** (`debug.editSelectedWatch`) change son expression.
 
 Le menu contextuel d’une ligne d’espion propose :
 
-- **Suspendre l'espion** : l’espion reste listé, marqué *(suspendu)*, mais n’est pas
+- **Suspendre l’espion** : l’espion reste listé, marqué *(suspendu)*, mais n’est pas
   évalué à chaque arrêt. Utilisez-le pour une expression lente ou dont vous
-  n’avez besoin que de temps en temps. **Reprendre l'espion** l’évalue de nouveau à chaque arrêt.
+  n’avez besoin que de temps en temps. **Reprendre l’espion** l’évalue de nouveau à chaque arrêt.
   Un espion suspendu reste suspendu dans les sessions suivantes. Les deux sont
   `debug.pauseSelectedWatch`.
 - **Évaluer une fois** (`debug.evaluateSelectedWatchOnce`), sur un espion suspendu
@@ -387,12 +387,12 @@ Une valeur épinglée est une expression conservée sur une ligne et affichée �
 ligne à chaque arrêt, comme les DataTips épinglés de Visual Studio et les espions en ligne
 d’IntelliJ, pour que vous puissiez la suivre à côté du code plutôt que dans Espions.
 
-**Déboguer : Épingler la valeur à la ligne** (`debug.pinValue`, dans **Exécuter ▸ Débogueur**) épingle la
+**Débogage : Épingler la valeur à la ligne** (`debug.pinValue`, dans **Exécuter ▸ Débogueur**) épingle la
 sélection, ou l’expression au curseur, à la ligne du curseur. Sans l’une ni l’autre,
 elle demande une expression. La relancer sur la même expression la désépingle.
 **Épingler à la ligne** dans le menu contextuel de la [fenêtre contextuelle de valeur](#inspecting-values),
 affiché sous la forme *Épingler `total` à la ligne 12*, épingle l’expression de la fenêtre contextuelle à la ligne pour laquelle elle
-s’est ouverte (`debug.pinShownValue`). Une ligne contient au plus quatre valeurs épinglées. **Déboguer : Désépingler les valeurs
+s’est ouverte (`debug.pinShownValue`). Une ligne contient au plus quatre valeurs épinglées. **Débogage : Désépingler les valeurs
 de la ligne** (`debug.unpinLine`) supprime toutes les valeurs épinglées à la ligne du curseur. La
 barre d’état indique ce qui a été épinglé ou désépinglé, et
 [Annuler la dernière suppression](/docs/undo-history#undo-last-removal) remet une valeur, ou les
@@ -442,7 +442,7 @@ ses autres enfants, comme les champs d’une liste Java, sont omis.
 affiche
 les valeurs entières en hexadécimal dans Variables, les espions, la fenêtre contextuelle de survol et les valeurs
 en ligne, donc `255` se lit `0xff`. Relancez-la pour revenir au décimal. Les valeurs
-sont récupérées de nouveau aussitôt, et le réglage vaut pour les sessions suivantes jusqu’à ce que vous le
+sont récupérées de nouveau aussitôt, et le paramètre vaut pour les sessions suivantes jusqu’à ce que vous le
 désactiviez ou quittiez Editora. Basculer ne marque pas chaque nombre comme
 [modifié](#inspecting-values).
 
@@ -482,8 +482,8 @@ d’évaluation, la fenêtre contextuelle de valeur et l’[historique de débog
 objet réapparaît dans une autre variable, un champ ou une collection, vous pouvez voir que c’est
 celui que vous avez marqué. Sur une ligne marquée, le menu propose **Modifier la marque…** et
 **Retirer la marque**, et dès qu’un objet est marqué, **Retirer toutes les marques**. **Débogage :
-Marquer l'objet sélectionné…** (`debug.markSelectedObject`) et **Débogage : Retirer la marque de
-l'objet sélectionné** (`debug.unmarkSelectedObject`) le font pour la ligne sélectionnée.
+Marquer l’objet sélectionné…** (`debug.markSelectedObject`) et **Débogage : Retirer la marque de
+l’objet sélectionné** (`debug.unmarkSelectedObject`) le font pour la ligne sélectionnée.
 
 ![Shelf.java en pause à la ligne 48 dans checkout, et les Variables de la fenêtre Débogage en dessous : l’espion items.get(0) et la variable locale item affichent tous deux [pencil] Item@11 "Item[sku=A-1, name=Pencil, quantity=12, price=0.4]"](/screenshots/docs/debug-mark-object.png "L’objet marqué pencil, reconnu dans un espion et une variable.")
 

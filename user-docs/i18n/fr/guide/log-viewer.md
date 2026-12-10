@@ -105,7 +105,7 @@ les entrées correspondantes** apparaît dans la barre.
 - **Ouvrir par la fin** : les très gros journaux s’ouvrent en lecture seule à la fin, pour que vous n’attendiez pas
   qu’un fichier de plusieurs gigaoctets se charge depuis le début.
 
-Les journaux s’ouvrent en **mode Affichage** (lecture seule avec un bandeau *Activer l'édition*) par
+Les journaux s’ouvrent en **mode Affichage** (lecture seule avec un bandeau *Activer l’édition*) par
 défaut, puisqu’ils sont faits pour être lus.
 
 ### Ce que fait Suivre pendant que vous lisez

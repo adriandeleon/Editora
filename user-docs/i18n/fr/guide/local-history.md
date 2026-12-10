@@ -23,7 +23,7 @@ et chaque ligne dit pourquoi :
 | Ligne | Quand |
 | --- | --- |
 | *Modification externe* | Avant qu’un onglet soit rechargé parce que le fichier a changé sur le disque, et avant que **Déchiffrer vers un fichier** remplace un fichier existant |
-| *Avant Rétablir* | Avant que **Fichier : Rétablir le fichier** ou **Rouvrir avec l'encodage** abandonne des modifications non enregistrées |
+| *Avant Rétablir* | Avant que **Fichier : Rétablir le fichier** ou **Rouvrir avec l’encodage** abandonne des modifications non enregistrées |
 | *Avant Remplacer dans les fichiers* | Avant que Remplacer dans les fichiers, ou **Mettre à jour les versions** de Maven, réécrive un fichier qui n’est pas ouvert |
 | *Avant une mise à jour des liens* | Avant qu’une [mise à jour des liens Markdown](/docs/markdown) réécrive un fichier qui n’est pas ouvert |
 | *Avant une modification par l’agent IA* | Avant que l’[agent IA](/docs/ai) écrive un fichier qui n’est pas ouvert |
@@ -33,7 +33,7 @@ et chaque ligne dit pourquoi :
 | *Avant ‹opération› (sans annulation)* | Avant une modification en masse dans un [fichier sans annulation](/docs/undo-history#files-without-undo) |
 
 Les actions **Rollback** et **Abandonner** de Git sur des fichiers suivis conservent aussi d’abord le texte
-actuel, et sont refusées si cette copie ne peut pas être faite. **Enregistrer en tant qu'administrateur**
+actuel, et sont refusées si cette copie ne peut pas être faite. **Enregistrer en tant qu’administrateur**
 conserve la version qu’il remplace, comme un enregistrement ordinaire.
 
 Une modification d’un serveur de langage qui supprime des dossiers copie au plus 200 de leurs fichiers.
@@ -65,10 +65,10 @@ fenêtre s’efface, et elle revient sur le prochain onglet qui a un fichier loc
 ![La fenêtre d’outils Historique local à côté d’un fichier Java : les révisions du fichier de la plus récente à la plus ancienne sous des intitulés de jour, chacune avec son heure et sa raison, celle sélectionnée affichée en diff côte à côte avec le texte actuel, avec Restaurer](/screenshots/features/local-file-history.png "Historique local : chaque enregistrement et enregistrement automatique du fichier, chacun à un diff près.")
 
 **Git ▸ Historique local** contient la fenêtre d’outils, **Poser un libellé…** et **Modifications
-récentes…**, et *Afficher l'historique local* se trouve dans le menu contextuel d’un onglet et dans
+récentes…**, et *Afficher l’historique local* se trouve dans le menu contextuel d’un onglet et dans
 l’arborescence du projet. L’historique local s’active
-dans **Paramètres → Espace de travail → Historique local** (*Activer l'Historique local*). Le journal
-Git par fichier est une commande distincte, [Afficher l'historique Git du fichier](/docs/git#git-log).
+dans **Paramètres → Espace de travail → Historique local** (*Activer l’Historique local*). Le journal
+Git par fichier est une commande distincte, [Afficher l’historique Git du fichier](/docs/git#git-log).
 
 Sélectionnez une révision pour obtenir un diff côte à côte avec le fichier actuel ; le diff
 suit les modifications que vous faites dans l’éditeur. **Ignorer les espaces**
@@ -102,7 +102,7 @@ Il reprend davantage de l’historique local d’IntelliJ :
   (dans une fenêtre sans projet, de tous les fichiers). En choisir une l’ouvre ; pour un
   fichier supprimé, cela ouvre la vue de dossier avec cette révision sélectionnée.
 - Une **vue de dossier** : faites un clic droit sur un dossier dans l’arborescence du projet et choisissez *Afficher
-  l'historique local* pour lister chaque fichier qu’il contient qui a un historique, avec les **fichiers
+  l’historique local* pour lister chaque fichier qu’il contient qui a un historique, avec les **fichiers
   supprimés barrés et marqués d’un badge**, et un filtre qui correspond au nom d’un fichier ou
   au libellé, à la raison ou à l’heure d’une révision. F2 (ou le menu de la ligne) définit le
   libellé d’une révision, et Suppr sur une ligne de fichier supprime l’historique de ce fichier après confirmation.
@@ -111,7 +111,7 @@ Il reprend davantage de l’historique local d’IntelliJ :
   écrasé, et un fichier ouvert dans n’importe quelle fenêtre est restauré dans son onglet, là-bas.
   La vue reste affichée, en gardant votre position, pendant que vous restaurez plusieurs fichiers, et le
   menu d’une ligne de fichier propose *Supprimer l’historique…* pour ce seul fichier
-  (`localHistory.purgeSelectedFile`). *Historique local : Revenir à l'historique du fichier*
+  (`localHistory.purgeSelectedFile`). *Historique local : Revenir à l’historique du fichier*
   (`history.backToFile`) la quitte. Supprimer un fichier texte de 5 Mo au plus dans
   Editora en prend d’abord un instantané, que vous l’ayez ouvert ou non, si bien qu’une
   suppression accidentelle est récupérable.
@@ -137,7 +137,7 @@ restauration depuis la vue de dossier qui écrase un fichier sur le disque stock
 ce qu’elle remplace (*Avant une restauration*).
 
 L’historique local d’un fichier est le même dans toutes les fenêtres, quelle que soit la fenêtre de projet
-qui l’a enregistré, et un panneau ouvert suit les enregistrements, libellés et suppressions faits dans
+qui l’a enregistré, et une fenêtre d’outils ouverte suit les enregistrements, libellés et suppressions faits dans
 une autre fenêtre.
 
 Les instantanés sont dédupliqués par contenu et stockés compressés en gzip dans votre dossier de

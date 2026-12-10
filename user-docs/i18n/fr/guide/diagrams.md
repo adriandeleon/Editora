@@ -25,7 +25,7 @@ variables d’environnement qui ressemblent à des secrets.
 Exportez un diagramme en **SVG**, **PNG** ou **PDF** avec `diagram.export` (aussi dans
 le menu contextuel de l’aperçu). *Fichier : Imprimer l’aperçu…*
 (`preview.print`) l’imprime avec un [aperçu avant impression](/docs/print-pdf#print-preview).
-Le PDF est dimensionné par Graphviz ou PlantUML : les réglages de page PDF ne s’y appliquent donc pas,
+Le PDF est dimensionné par Graphviz ou PlantUML : les paramètres de page PDF ne s’y appliquent donc pas,
 et les diagrammes imprimés sont toujours clairs.
 
 ## Activation

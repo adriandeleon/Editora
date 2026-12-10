@@ -456,7 +456,7 @@ est conservée à côté (`<id>.json.v2.bak`, par exemple).
 
 ### Démarrer un projet
 
-**Nouveau projet à partir d'un modèle** (`project.newFromTemplate`) utilise un modèle multi-fichiers
+**Nouveau projet à partir d’un modèle** (`project.newFromTemplate`) utilise un modèle multi-fichiers
 pour démarrer un projet. Choisissez le modèle, puis saisissez un **Nom du projet**
 et un **Emplacement** ; l’assistant affiche le dossier qu’il crée. Editora crée
 `<location>/<name>`, y écrit les fichiers du modèle, et ouvre le dossier comme
@@ -468,7 +468,7 @@ la valeur par défaut de `${packageName}`.
 
 Le modèle **Python Project** écrit une disposition `src` : `src/<package>/` avec
 `__init__.py` et `main.py`, un `tests/test_main.py` qui s’exécute avec `unittest` ou
-pytest, un `pyproject.toml` avec une commande console pour `main()` et les réglages de pytest
+pytest, un `pyproject.toml` avec une commande console pour `main()` et les paramètres de pytest
 qui trouvent `src/`, un `.gitignore` et un README. Les commandes du README
 fonctionnent sur le projet tout juste créé : créez un environnement virtuel avec
 `python3 -m venv .venv`, installez-y le paquet avec `pip install -e .`,

@@ -12,7 +12,7 @@ texte en clair n’est jamais écrit sur le disque, et Editora le tient à l’�
 copierait sinon le texte d’un fichier ouvert.
 
 Editora utilise le `gpg` que vous avez installé, sur cette machine, avec votre propre
-trousseau, vos réglages de confiance, vos cartes à puce et votre cache de phrases secrètes. Il ne vous demande jamais
+trousseau, vos paramètres de confiance, vos cartes à puce et votre cache de phrases secrètes. Il ne vous demande jamais
 d’exporter une clé. Si GnuPG n’est pas encore installé, voir
 [Installer GnuPG](#install-gnupg).
 
@@ -48,7 +48,7 @@ Cliquez sur l’élément, ou lancez **Chiffrement : Afficher les détails du ch
 (`crypto.showInfo`), pour la fiche de détails, **Chiffré avec GnuPG** :
 
 - **Lisible par** : chaque personne pour qui le fichier est chiffré, marquée **Vous** pour
-  vos propres clés, et **Vérifiée** ou **Non vérifiée** selon vos réglages de confiance
+  vos propres clés, et **Vérifiée** ou **Non vérifiée** selon vos paramètres de confiance
   GnuPG. Une personne dont la clé publique n’est pas dans votre trousseau est marquée
   **Clé absente du trousseau** ; un fichier à phrase secrète affiche **Toute personne ayant la
   phrase secrète**.
@@ -223,7 +223,7 @@ simple n’a pas de menu Outils, elles sont donc dans la palette.
 | Arrêter un déchiffrement en cours | `crypto.cancelDecrypt` |
 | Mettre à la corbeille l’original non chiffré que nomme le bandeau de l’onglet | `crypto.trashOriginal` |
 | Définir le programme `gpg` | `crypto.setGpgPath` |
-| Modifier un réglage de chiffrement depuis la palette | `crypto.changeSetting` |
+| Modifier un paramètre de chiffrement depuis la palette | `crypto.changeSetting` |
 
 Aucune n’a de touche par défaut ; associez-en une dans [Clavier et raccourcis](/docs/keymaps/).
 
@@ -334,7 +334,7 @@ se trouvent vos clés.
 
 **Paramètres ▸ Chiffrement** :
 
-| Réglage | Ce qu’il fait |
+| Paramètre | Ce qu’il fait |
 | --- | --- |
 | **Chemin de gpg** | Laissez vide pour chercher `gpg` dans le PATH et dans les dossiers d’installation habituels (GPG Suite, Gpg4win, Git for Windows). La page indique quel `gpg` a été trouvé. |
 | **Toujours inclure ma clé** | Activé par défaut : un fichier que vous chiffrez pour d’autres personnes est aussi chiffré pour vous. |
@@ -350,7 +350,7 @@ se trouvent vos clés.
 - **Demande de phrase secrète** : le pinentry qu’utilise gpg-agent. Un avertissement signifie que GnuPG
   ne peut pas afficher sa demande dans Editora (un pinentry en terminal, ou aucun), donc Editora
   demande à sa place ; il indique comment en installer un graphique. Avec **Editora**
-  choisi dans les Paramètres, la ligne indique *Editora demande (Réglages)*.
+  choisi dans les Paramètres, la ligne indique *Editora demande (Paramètres)*.
 
 ## Installer GnuPG
 

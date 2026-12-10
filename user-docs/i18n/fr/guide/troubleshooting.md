@@ -99,10 +99,10 @@ démarrage du serveur ne comptent pas non plus.
 signifie que le serveur a répondu sans modifications, ou avec des modifications
 qui, ensemble, ne changent rien (une page HTML qui se termine déjà comme le
 demande son `insert_final_newline` EditorConfig, par exemple) ; aucune étape
-d’annulation n’est laissée. Sinon il indique *Échec de la mise en forme : le
-serveur de langage n’a pas répondu à temps*, *Échec de la mise en forme : le
-serveur de langage s’est arrêté avant de répondre*, ou *Échec de la mise en
-forme :* suivi de l’erreur propre au serveur.
+d’annulation n’est laissée. Sinon il indique *Échec du formatage : le
+serveur de langage n’a pas répondu à temps*, *Échec du formatage : le
+serveur de langage s’est arrêté avant de répondre*, ou *Échec du
+formatage :* suivi de l’erreur propre au serveur.
 
 ## Java affiche des erreurs sur chaque import, ou un serveur ne démarre jamais
 
@@ -138,7 +138,7 @@ Laissé vide, ils tournent sur le `node` du `PATH`. Le `.nvmrc` ou le
 pour le projet ne peut pas les casser ; seul le serveur TypeScript suit le
 fichier de version du projet (via nvm), comme le fait
 [l’exécution](/docs/javascript-typescript#running). Une ligne de serveur qui
-avertirait d’un Node.js manquant ne le fait pas quand ce réglage en nomme un qui
+avertirait d’un Node.js manquant ne le fait pas quand ce paramètre en nomme un qui
 existe.
 
 L’installation utilise le npm situé à côté de ce Node.js quand il y en a un,
@@ -152,7 +152,7 @@ allés : *npm l’a installé, mais Editora ne trouve pas yaml-language-server :
 l’a placé dans …/bin. Ajoutez ce dossier au PATH, ou choisissez le Node.js de
 cet endroit dans Paramètres → Outils de build → Node.js, puis réessayez*.
 
-La ligne **Prérequis d'installation** de Doctor compte aussi ce Node.js et le
+La ligne **Prérequis d’installation** de Doctor compte aussi ce Node.js et le
 npm situé à côté, donc une machine sans `node` ni `npm` dans le `PATH` n’est pas
 signalée comme en manquant ; ils sont listés comme *npm, node (depuis
 Paramètres → Outils de build → Node.js)*.
@@ -216,7 +216,7 @@ signifie que Pyright regarde un autre Python que celui où se trouve le paquet.
 - Regardez l’élément de l’interpréteur dans la barre d’état, par exemple
   `Python 3.13.5 (PATH)`. `(PATH)` signifie qu’aucun environnement de projet n’a
   été trouvé.
-- Cliquez dessus, ou lancez **Python : choisir l'interpréteur**
+- Cliquez dessus, ou lancez **Python : Choisir l’interpréteur**
   (`python.selectInterpreter`), et choisissez l’environnement du projet, ou
   **Parcourir…** jusqu’au `python` de l’environnement. Le serveur prend le
   changement en compte immédiatement. La barre d’état montre l’interpréteur
@@ -248,12 +248,12 @@ inchangé, la barre d’état dit pourquoi :
 - **Aucun formateur Python trouvé** : installez `ruff` ou `black` dans
   l’environnement du projet ou dans votre `PATH`.
 - **n’a rien renvoyé : le texte reste tel quel** : le formateur a ignoré le
-  fichier, en général parce qu’il correspond au réglage `force-exclude` de Black
+  fichier, en général parce qu’il correspond au paramètre `force-exclude` de Black
   ou de Ruff.
 - **le résultat dépasse 10 Mo** : la sortie a été tronquée, donc elle n’est pas
   appliquée.
-- **Élargissez le tampon pour le mettre en forme** : le tampon est rétréci.
-- **Ruff et Black ne peuvent pas encore mettre en forme un fichier situé sur une
+- **Élargissez le tampon pour le formater** : le tampon est rétréci.
+- **Ruff et Black ne peuvent pas encore formater un fichier situé sur une
   autre machine** : le fichier est sur un hôte distant, dans WSL ou dans un
   conteneur. Un serveur de langage Python qui formate le formate quand même.
 
@@ -467,7 +467,7 @@ règle `charset` d’un `.editorconfig` dit le contraire. Un fichier dans un aut
 encodage s’ouvre quand même sans perdre aucun octet, mais son texte accentué ou
 non latin peut sembler illisible, et l’encodage dans la barre d’état est dessiné
 dans la couleur d’avertissement. Cliquez dessus et choisissez **Rouvrir avec
-l'encodage…** avec le véritable encodage du fichier (Shift_JIS, windows-1251,
+l’encodage…** avec le véritable encodage du fichier (Shift_JIS, windows-1251,
 GBK, etc.). Editora retient ce choix pour ce fichier. Voir
 [Encodages des fichiers](/docs/workspace#file-encodings).
 
@@ -485,7 +485,7 @@ coûteuses sur un fichier au-delà de ces tailles, et le dit :
 | Plus que la mémoire restante (en général un deuxième ou troisième très gros fichier) | En lecture seule, sous forme d’un extrait de son début ; fermez d’autres gros onglets et rouvrez-le pour le modifier |
 
 Un fichier en Mode Affichage pour l’une de ces raisons se modifie avec
-**Activer l'édition** ; la barre d’état indique alors **Modifiable, sans
+**Activer l’édition** ; la barre d’état indique alors **Modifiable, sans
 annulation** tant que l’annulation est désactivée.
 
 Dans un fichier :

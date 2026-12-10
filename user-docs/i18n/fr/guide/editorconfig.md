@@ -5,9 +5,9 @@ source: ec6f2e534037
 ---
 
 Editora lit le [`.editorconfig`](https://editorconfig.org) d’un projet pour que vos
-fichiers suivent les conventions du projet sans réglage fichier par fichier. Il est **activé par
+fichiers suivent les conventions du projet sans paramètre fichier par fichier. Il est **activé par
 défaut** ; activez-le ou désactivez-le dans **Paramètres → Éditeur → Indentation** ou avec *Affichage :
-Activer/désactiver la prise en charge d'EditorConfig*.
+Activer/désactiver la prise en charge d’EditorConfig*.
 
 ## Fonctionnement de la résolution
 
@@ -40,8 +40,8 @@ dit : il nomme l’ancien encodage, le nouveau, et la règle `charset` à l’or
 changement. Il indique aussi quand `insert_final_newline = false` a laissé de côté des sauts de ligne
 en fin de fichier.
 
-Un encodage que vous choisissez vous-même avec *Tampon : Rouvrir avec l'encodage…* ou *Tampon :
-Enregistrer avec l'encodage…* l’emporte sur `charset` : Editora lit et écrit ce fichier dans
+Un encodage que vous choisissez vous-même avec *Tampon : Rouvrir avec l’encodage…* ou *Tampon :
+Enregistrer avec l’encodage…* l’emporte sur `charset` : Editora lit et écrit ce fichier dans
 votre choix, et s’en souvient pour ce fichier. Voir
 [Encodages de fichiers](/docs/workspace#file-encodings).
 
@@ -95,9 +95,9 @@ Les autres fichiers aux fins de ligne CRLF ne sont pas concernés. Pour converti
 ## Sans .editorconfig
 
 L’unité d’indentation est normalement déduite pour chaque fichier. Vous pouvez l’imposer avec la préférence globale
-**Style d'indentation** (Détecter depuis le fichier / Espaces / Tabulations) dans **Paramètres → Éditeur →
+**Style d’indentation** (Détecter depuis le fichier / Espaces / Tabulations) dans **Paramètres → Éditeur →
 Indentation**, ou
-la commande *Éditeur : Définir le style d'indentation…*. En présence d’un `.editorconfig`, son
+la commande *Éditeur : Définir le style d’indentation…*. En présence d’un `.editorconfig`, son
 `indent_style` l’emporte sur la préférence globale.
 
 La commande *EditorConfig : Ouvrir le fichier actif* (`editorConfig.openActive`, aussi le

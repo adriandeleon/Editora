@@ -42,7 +42,7 @@ exemple *http://127.0.0.1:3000 est servi.*
 `app/` ou `config/` d’une application Rails, comme un contrôleur, ou dans le `app.rb` d’une application Rack, Déboguer
 sert l’application.
 
-![shelf.rb de l’exemple Ruby dans l’éditeur, un marqueur d’exécution à la ligne 1, le panneau Structure listant ses méthodes checkout et parse_quantity, et le panneau Exécuter en dessous avec la sortie du script et Processus terminé avec le code de sortie 0](/screenshots/docs/lang-ruby.png "Exécuter le fichier sur un script Ruby : la sortie va dans le panneau Exécuter.")
+![shelf.rb de l’exemple Ruby dans l’éditeur, un marqueur d’exécution à la ligne 1, la fenêtre Structure listant ses méthodes checkout et parse_quantity, et la fenêtre Exécuter en dessous avec la sortie du script et Processus terminé avec le code de sortie 0](/screenshots/docs/lang-ruby.png "Exécuter le fichier sur un script Ruby : la sortie va dans la fenêtre Exécuter.")
 
 ## Tests
 

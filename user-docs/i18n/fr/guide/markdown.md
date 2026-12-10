@@ -9,7 +9,7 @@ un ensemble complet d’aides à l’édition. Les fichiers qui se terminent par
 `.mkd`, `.mkdn`, `.mdwn`, `.mdx`, `.Rmd` et `.qmd` s’ouvrent tous comme Markdown.
 
 Cette page couvre l’[aperçu](#live-preview), l’[édition](#editing),
-les [tableaux](#tables), la [mise en forme](#formatting),
+les [tableaux](#tables), le [formatage](#formatting),
 l’[autocomplétion et la navigation](#completion-and-navigation),
 les [liens, liens wiki et rétroliens](#links-wiki-links-and-backlinks),
 l’[analyse lint](#linting-math-and-editing-aids), [Mermaid](#mermaid-diagrams),
@@ -69,7 +69,7 @@ dans son coin supérieur droit, à côté du langage : un clic copie le code
 du bloc, et une coche indique que cela a fonctionné. Un bloc ` ```console ` ou ` ```shell-session ` est affiché comme une session
 de terminal : l’invite (`$ `, `# `, `user@host:~$ `, `(venv) $ `) est atténuée, la
 commande qui la suit est colorée comme du shell, et les lignes qu’elle a affichées restent en texte brut. Une image manquante affiche son texte alternatif, et une image locale qui change
-sur le disque est rechargée. Un document vide affiche *Rien à afficher pour l'instant*. La
+sur le disque est rechargée. Un document vide affiche *Rien à afficher pour l’instant*. La
 fenêtre d’outils Structure affiche le plan des titres `#`…`######` du document pour une
 navigation rapide.
 
@@ -121,7 +121,7 @@ e-mail garde la mise en forme.
 
 Le menu contextuel propose **Copier** (quand il y a une sélection), **Tout copier**,
 **Tout sélectionner**, **Aller à la ligne source**, **Agrandir** (sur une image), **Copier
-l'adresse du lien** (sur un lien), **Copier le bloc de code** (sur un bloc de code) et **Copier en
+l’adresse du lien** (sur un lien), **Copier le bloc de code** (sur un bloc de code) et **Copier en
 HTML**, puis les exports et **Imprimer…**.
 
 | Action | Commande |
@@ -144,7 +144,7 @@ L’aperçu peut aussi vivre dans un onglet à lui :
 | Verrouiller l’onglet d’aperçu sur son fichier, ou le laisser suivre à nouveau | `view.toggleMarkdownPreviewLock` |
 
 Un onglet d’aperçu suit le fichier Markdown actif (son en-tête indique *Suit*)
-jusqu’à ce que vous le verrouilliez sur le fichier qu’il affiche (*Verrouillé*). *Markdown : Ouvrir l'aperçu sur le
+jusqu’à ce que vous le verrouilliez sur le fichier qu’il affiche (*Verrouillé*). *Markdown : Ouvrir l’aperçu sur le
 côté* se trouve aussi dans le menu **Affichage**.
 
 ### Images distantes
@@ -304,14 +304,14 @@ Les tableaux fonctionnent avec le CSV et les tableurs :
 
 Voir [CSV & TSV](/docs/csv) pour modifier directement les fichiers de données.
 
-## Mise en forme
+## Formatage
 
-*Markdown : Mettre en forme le document* (`markdown.formatDocument`) donne au document une forme
+*Markdown : Formater le document* (`markdown.formatDocument`) donne au document une forme
 cohérente sans changer ce qu’il dit : marqueurs et numérotation des listes,
 style de l’emphase et du gras, titres ATX, style des lignes horizontales, lignes vides autour des blocs,
 tableaux alignés, et aucun espace en fin de ligne. Le code, le front matter et le HTML restent
-exactement tels qu’écrits, et mettre en forme un document déjà mis en forme ne change rien.
-*Markdown : Mettre en forme la sélection* (`markdown.formatSelection`) fait de même pour les
+exactement tels qu’écrits, et formater un document déjà formaté ne change rien.
+*Markdown : Formater la sélection* (`markdown.formatSelection`) fait de même pour les
 lignes sélectionnées, ou la ligne du curseur.
 
 *Markdown : Ajouter/mettre à jour les numéros de titre* (`markdown.numberHeadings`) écrit
@@ -462,7 +462,7 @@ le code (délimité, indenté, ou imbriqué dans des listes et des citations), l
 et le front matter YAML ou TOML exactement tels qu’écrits.
 
 Chaque règle a une **gravité** (Avertissement par défaut, ou Erreur ou Indication), réglée à côté
-d’elle dans Paramètres → Markdown → Analyse (lint) ou avec **Markdown Lint : Définir la gravité d'une
+d’elle dans Paramètres → Markdown → Analyse (lint) ou avec **Markdown Lint : Définir la gravité d’une
 règle…** (`markdownLint.setRuleSeverity`). **Corriger les problèmes de lint à l’enregistrement** applique les corrections
 sûres chaque fois qu’un fichier Markdown est enregistré.
 
@@ -484,7 +484,7 @@ sûres chaque fois qu’un fichier Markdown est enregistré.
 Les mêmes actions se trouvent dans le menu contextuel de l’éditeur sur un problème et dans la
 fenêtre d’outils **Markdown Lint** (`tool.markdownLint`), qui suit l’onglet actif,
 affiche le nom du fichier, a un bouton **Corriger les problèmes**, et propose **Copier** dans le
-menu de chaque ligne. **Les plus graves d'abord** (`markdownLint.toggleBySeverity`) liste les erreurs
+menu de chaque ligne. **Les plus graves d’abord** (`markdownLint.toggleBySeverity`) liste les erreurs
 avant les avertissements et les indications. Les commandes `Markdown Lint: … Selected Issue`
 (Corriger, Copier, Désactiver pour sa ligne, son fichier ou le projet, Ouvrir la documentation de la règle) agissent
 sur la ligne sélectionnée là. *Analyser le projet* liste ses résultats groupés par fichier. *Désactiver pour ce
@@ -658,7 +658,7 @@ comme une image surdimensionnée, qui ne peut pas être coupé.
 | Largeur du texte de l’aperçu (pixels ; 0 est la largeur intégrée) | 0 | `markdown.setPreviewWidth` |
 | Faire défiler l’éditeur et l’aperçu ensemble | Activé | `view.toggleMarkdownScrollSync` |
 | Masquer le front matter dans l’aperçu | Désactivé | `view.toggleMarkdownFrontMatter` |
-| Thème de l’aperçu (Suit le thème de l'application / Clair / Sombre) | Suit le thème de l'application | `view.toggleMarkdownPreviewTheme` |
+| Thème de l’aperçu (Suit le thème de l’application / Clair / Sombre) | Suit le thème de l’application | `view.toggleMarkdownPreviewTheme` |
 | Charger les images distantes dans l’aperçu | Demander pour chaque document | `markdown.setRemoteImagePolicy` |
 | Rendre les mathématiques LaTeX ($…$, $$…$$) | Activé | `view.toggleMath` |
 | **Export HTML** | | |

@@ -131,7 +131,7 @@ cette colonne, comme le faisaient déjà les lignes de trace de pile. Son en-tê
 - **Exécution précédente** garde l’exécution d’avant celle-ci derrière une bascule, pour qu’un échec
   puisse être comparé avec le build d’avant sans relancer ; Effacer la supprime.
   Les boutons de l’en-tête sont aussi des commandes : *Sortie : Vider la sortie*
-  (`buildOutput.clear`), *Sortie : Afficher l'exécution précédente* (`buildOutput.previousRun`)
+  (`buildOutput.clear`), *Sortie : Afficher l’exécution précédente* (`buildOutput.previousRun`)
   et *Sortie : Arrêter la tâche de la sortie* (`buildOutput.stop`).
 - **Enregistrer la sortie…** écrit la console dans un fichier (`maven-output.txt` est
   proposé).
@@ -188,7 +188,7 @@ du code tiers, et l’assistant demande donc avant que Maven le télécharge et 
 question nomme le dépôt de l’archétype ; **Générer** l’autorise une fois,
 **Faire confiance et générer** évite aussi la question pour cet archétype jusqu’à la fermeture
 d’Editora, et **Annuler** revient au formulaire en gardant vos champs.
-**Maven : Définir l'URL du catalogue d'archétypes…** (`maven.setArchetypeCatalogUrl`) fait pointer
+**Maven : Définir l’URL du catalogue d’archétypes…** (`maven.setArchetypeCatalogUrl`) fait pointer
 *Charger le catalogue complet…* ailleurs (`https` uniquement).
 
 Le formulaire demande ensuite le nom, l’emplacement et les coordonnées. Le paquet est
@@ -201,7 +201,7 @@ section **Avancé** repliée accepte l’`<url>` du projet, la release Java
 (pour l’archétype quickstart, elle est passée comme le paramètre
 `javaCompilerVersion` propre à l’archétype) et l’option **Mettre à jour les dépendances et les plugins vers les dernières
 versions** décrite plus bas. Une fois l’archétype dans votre dépôt
-local, une section **Propriétés de l'archétype** liste les propriétés que
+local, une section **Propriétés de l’archétype** liste les propriétés que
 l’archétype déclare (une version de JavaFX ou de JUnit, par exemple) avec leurs valeurs par défaut ; une
 valeur que vous laissez vide garde ce qu’écrit l’archétype.
 
@@ -251,7 +251,7 @@ Elle a trois limites :
   configuration de plugin, un filtre de ressources) est laissée telle quelle, de même qu’un nom que
   les propres `<properties>` du pom ne déclarent pas, comme `${project.version}`.
 
-Le pied de la boîte de dialogue compte ce qui n’a pas été vérifié et pourquoi : *3 versions n'ont pas été
+Le pied de la boîte de dialogue compte ce qui n’a pas été vérifié et pourquoi : *3 versions n’ont pas été
 vérifiées : 2 par propriété, 1 héritée*. Une dépendance ou un plugin sans
 `<version>` propre est *hérité* : sa version vient d’un parent ou d’un
 BOM, et en écrire une changerait la façon dont il est résolu. Dans un module, la boîte de dialogue

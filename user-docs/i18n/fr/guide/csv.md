@@ -44,7 +44,7 @@ Les actions de la grille sont aussi des commandes, qui agissent sur la cellule a
 | Placer le curseur de l’éditeur sur le texte de la cellule active | `csv.revealFocusedCell` |
 
 Elle est activée par défaut pour les fichiers CSV/TSV (**Paramètres → Éditeur → CSV**, ou *Affichage :
-Basculer l'aperçu en grille CSV*).
+Basculer l’aperçu en grille CSV*).
 
 ## Impression et export
 
@@ -60,7 +60,7 @@ l’aperçu…* / *Fichier : Exporter l’aperçu en PDF…* impriment ou export
 tableau d’un fichier CSV.
 
 Tant que la grille est affichée, les quatre **produisent ce que montre la grille** : seulement les
-lignes que le filtre laisse visibles, dans l’ordre de tri affiché, avec le réglage
+lignes que le filtre laisse visibles, dans l’ordre de tri affiché, avec le paramètre
 *La première ligne est un en-tête* de la grille. Quand un filtre est actif, la barre d’état indique
 le nombre de lignes, pour qu’un export partiel ne soit pas pris pour le fichier entier. Depuis
 le mode source, la grille masquée, elles produisent le **fichier entier** avec la ligne 1 comme

@@ -259,7 +259,7 @@ et `bb.edn`), les scripts Babashka (`.bb`) et le project.clj de Leiningen.
   et des regex (`#"…"`) sont ignorés.
 - Taper `'` ou un accent grave n’insère que ce caractère : ce sont des
   guillemets de citation Clojure, pas des délimiteurs de chaîne.
-- Le panneau Structure liste l’espace de noms et les formes `def`, `defn`,
+- La fenêtre d’outils Structure liste l’espace de noms et les formes `def`, `defn`,
   `defmacro`, `defmulti`, `deftest`, `defprotocol` et `defrecord` de premier
   niveau, avec le vecteur de paramètres d’une fonction à côté de son nom.
 

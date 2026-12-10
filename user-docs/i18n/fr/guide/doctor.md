@@ -39,7 +39,7 @@ fichier de ce langage est ouvert, le projet contient le fichier marqueur de
 l’outil, ou vous avez défini sa commande. Le reste apparaît comme **Non
 installé** et n’est pas compté. La ligne **Formateur Python** (Ruff ou Black)
 est facultative de la même façon : elle n’est un avertissement que tant que
-**Formater à l'enregistrement (Ruff/Black)** est activé. Les problèmes et les
+**Formater à l’enregistrement (Ruff/Black)** est activé. Les problèmes et les
 avertissements sont regroupés sous **À traiter** en haut ; les sections où tout
 est OK se replient en une ligne.
 
@@ -57,7 +57,7 @@ l’interface, et seulement quand vous ouvrez ou actualisez l’écran.
 Les boutons d’une ligne sont aussi des commandes, qui agissent sur la ligne où
 se trouve le clavier : **Doctor : Installer ou mettre à jour l’outil de la
 vérification** (`doctor.installRow`), **Ouvrir les instructions d’installation
-de la vérification** (`doctor.howToInstallRow`), **Ouvrir les réglages de la
+de la vérification** (`doctor.howToInstallRow`), **Ouvrir les paramètres de la
 vérification** (`doctor.openRowSettings`) et **Vider le cache de la
 vérification** (`doctor.clearRow`) ; **Copier la vérification**
 (`doctor.copyRow`), **Copier le chemin de la vérification**
@@ -135,7 +135,7 @@ utilise alors le TypeScript d’Editora. Voir
 
 ## ESLint, Prettier et Biome
 
-Pour un projet avec un `package.json` à sa racine, **Mise en forme et analyse**
+Pour un projet avec un `package.json` à sa racine, **Formatage et analyse**
 contient une ligne **ESLint**, une ligne **Prettier** et une ligne **Biome**.
 Chacune lit l’outil dans le `node_modules` du projet et sa version dans le
 `package.json` de l’outil ; rien n’est exécuté.
@@ -203,11 +203,11 @@ vscode-langservers-extracted est installé avec npm dans `plugins/lsp/web`, dans
 le dossier de configuration d’Editora, en version 4.10.0. Pour une copie à vous,
 Doctor lit la version dans son `package.json`.
 
-## Rechercher de nouvelles versions
+## Rechercher des versions plus récentes
 
 Editora installe beaucoup d’autres serveurs et outils dans leur dernière
 version, donc il n’y a pas de version testée à laquelle comparer. **Rechercher
-de nouvelles versions**, dans l’en-tête de Doctor, demande à l’endroit où chacun
+des versions plus récentes**, dans l’en-tête de Doctor, demande à l’endroit où chacun
 est publié (npm, le proxy de modules Go, GitHub et HashiCorp) sa dernière
 version. Cela couvre Pyright, les serveurs YAML, Dockerfile, TOML et Astro,
 gopls, clangd, lua-language-server, tinymist, terraform-ls et la CLI Mermaid

@@ -29,7 +29,7 @@ chaque commande en indique la raison.
 ### Prérequis et hôtes
 
 - **`gh` 2.50 ou plus récent** est nécessaire pour l’[indicateur des vérifications dans la barre d’état](#ci-checks-in-the-status-bar)
-  et **GitHub : afficher les vérifications de la pull
+  et **GitHub : Afficher les vérifications de la pull
   request**. Avec un `gh` plus ancien, tout le reste fonctionne ; les Paramètres, Doctor et la
   commande des vérifications indiquent quelle version est nécessaire.
 - **`gh` 2.81 ou plus récent** est nécessaire pour le nom du compte dans la
@@ -101,7 +101,7 @@ la vue de revue de GitHub :
 
 L’onglet porte aussi les liens *Ouvrir sur GitHub*, *Envoyer une revue…* et *Actualiser*
 (`github.openReviewedPr`, `github.submitReview`, `github.refreshReviewedPr`),
-et **Ouvrir les fichiers** correspond à **GitHub : ouvrir tous les fichiers examinés**
+et **Ouvrir les fichiers** correspond à **GitHub : Ouvrir tous les fichiers examinés**
 (`github.openReviewedFiles`) dans la palette. Une
 pull request d’un seul fichier ouvre le même onglet, si bien que sa description et ces liens
 restent accessibles. Relancer la commande sur une pull request que vous avez déjà ouverte
@@ -230,10 +230,10 @@ Le formulaire part de ce que contient la branche :
 - **Branche de base** est un sélecteur qui liste les branches du dépôt distant, avec la
   branche par défaut du dépôt sélectionnée. Vous pouvez aussi taper un nom de branche ; le laisser
   vide utilise la branche par défaut.
-- **Relecteurs**, **Assignes** et **Etiquettes** acceptent des valeurs séparées par des virgules, et
+- **Relecteurs**, **Assignés** et **Étiquettes** acceptent des valeurs séparées par des virgules, et
   **Créer en brouillon** ouvre la pull request comme brouillon.
 - Quand la branche n’a pas de branche amont, ou qu’elle est en avance sur celle-ci, une case **Pousser la branche … vers
-  origin au prealable** est proposée, déjà cochée, pour que la pull request
+  origin au préalable** est proposée, déjà cochée, pour que la pull request
   inclue vos commits les plus récents.
 
 Le formulaire reste ouvert pendant que `gh` s’exécute. Si la création échoue, il garde ce que vous avez tapé.
@@ -254,9 +254,9 @@ La fenêtre d’outils **GitHub** (`M-g p`, ou `tool.github`) a quatre segments 
 - **Notifications**, vos notifications GitHub pour ce dépôt ; voir
   [Notifications](#notifications).
 
-**GitHub : afficher les pull requests** (`github.showPrs`), **GitHub : afficher les issues**
+**GitHub : Afficher les pull requests** (`github.showPrs`), **GitHub : Afficher les issues**
 (`github.showIssues`), **GitHub : Afficher les exécutions de workflow** (`github.showRuns`) et
-**GitHub : afficher les notifications** (`github.showNotifications`) ouvrent la fenêtre sur un
+**GitHub : Afficher les notifications** (`github.showNotifications`) ouvrent la fenêtre sur un
 segment donné. Les menus des lignes s’ouvrent aussi avec la touche Menu,
 et les boutons des segments sont accessibles avec Tab. Une roue d’attente dans la barre d’outils s’affiche
 pendant que `gh` travaille.
@@ -271,8 +271,8 @@ d’onglet, y compris vers l’onglet Bienvenue.
 Une ligne sous la barre d’outils indique ce que regarde la fenêtre :
 
 - L’**URL du dépôt**, telle que `gh` l’a résolue pour ce dossier. Cliquez dessus pour ouvrir
-  le dépôt sur GitHub ; faites un clic droit pour copier l’URL. **GitHub : ouvrir le
-  dépôt sur GitHub** (`github.openRepository`) et **GitHub : copier l'URL du
+  le dépôt sur GitHub ; faites un clic droit pour copier l’URL. **GitHub : Ouvrir le
+  dépôt sur GitHub** (`github.openRepository`) et **GitHub : Copier l’URL du
   dépôt** (`github.copyRepositoryUrl`) font la même chose depuis la palette.
   Les listes et toutes les actions sur les exécutions s’adressent à ce dépôt.
 - La **branche** extraite.
@@ -317,27 +317,27 @@ La fenêtre s’ouvre avec le focus dans le filtre et la première ligne sélect
 Ces commandes agissent sur la ligne sélectionnée dans la fenêtre d’outils, si bien qu’elles peuvent être exécutées
 depuis la palette ou associées à des touches :
 
-- **GitHub : ouvrir sur GitHub la ligne sélectionnée** (`github.openSelected`) ouvre la
+- **GitHub : Ouvrir sur GitHub la ligne sélectionnée** (`github.openSelected`) ouvre la
   pull request, l’issue ou l’exécution sélectionnée dans le navigateur.
-- **GitHub : examiner la pull request sélectionnée** (`github.reviewSelectedPr`) et
-  **GitHub : récupérer la pull request sélectionnée** (`github.checkoutSelectedPr`)
+- **GitHub : Examiner la pull request sélectionnée** (`github.reviewSelectedPr`) et
+  **GitHub : Récupérer la pull request sélectionnée** (`github.checkoutSelectedPr`)
   examinent ou récupèrent la pull request sélectionnée.
-- **GitHub : voir le journal des échecs de l'exécution sélectionnée** (`github.viewSelectedRunLog`)
+- **GitHub : Voir le journal des échecs de l’exécution sélectionnée** (`github.viewSelectedRunLog`)
   affiche le journal des jobs en échec de l’exécution sélectionnée.
 - **GitHub : Afficher les jobs de l’exécution sélectionnée** (`github.showRunJobs`) et **GitHub :
   Télécharger les artefacts de l’exécution sélectionnée** (`github.downloadRunArtifacts`) entrent dans le détail
   de l’exécution sélectionnée ; voir [Jobs et artefacts d’une exécution](#a-runs-jobs-and-artifacts).
 
-- **GitHub : relancer l'exécution sélectionnée** (`github.rerunRun`) relance
+- **GitHub : Relancer l’exécution sélectionnée** (`github.rerunRun`) relance
   l’exécution sélectionnée. Une exécution encore en cours doit d’abord se terminer ou être annulée.
-- **GitHub : relancer les jobs en échec de l'exécution sélectionnée** (`github.rerunFailedJobs`)
+- **GitHub : Relancer les jobs en échec de l’exécution sélectionnée** (`github.rerunFailedJobs`)
   ne relance que les jobs en échec d’une exécution en échec.
-- **GitHub : annuler l'exécution sélectionnée** (`github.cancelRun`) annule une exécution en file d’attente
+- **GitHub : Annuler l’exécution sélectionnée** (`github.cancelRun`) annule une exécution en file d’attente
   ou en cours, après avoir demandé : une exécution annulée ne peut pas être reprise, seulement relancée
   depuis le début.
-- **GitHub : copier l'URL de la ligne sélectionnée** (`github.copyUrl`) copie l’URL GitHub
+- **GitHub : Copier l’URL de la ligne sélectionnée** (`github.copyUrl`) copie l’URL GitHub
   de la pull request, de l’issue, de l’exécution ou de la notification sélectionnée.
-- **GitHub : marquer la notification sélectionnée comme lue** (`github.markNotificationRead`)
+- **GitHub : Marquer la notification sélectionnée comme lue** (`github.markNotificationRead`)
   marque la notification sélectionnée comme lue sur GitHub.
 
 Sans ligne sélectionnée, chacune le signale et vous demande d’abord de sélectionner une ligne.
@@ -358,9 +358,9 @@ navigateur (une exécution de workflow ou une suite de checks ouvre la page Acti
 Ouvrir une notification la marque comme lue sur GitHub. Le menu de la ligne propose **Marquer comme
 lue**, ouvrir sur GitHub et copier l’URL.
 
-- **GitHub : marquer la notification sélectionnée comme lue** (`github.markNotificationRead`)
+- **GitHub : Marquer la notification sélectionnée comme lue** (`github.markNotificationRead`)
   marque la ligne sélectionnée comme lue sans l’ouvrir.
-- **GitHub : marquer toutes les notifications comme lues** (`github.markAllNotificationsRead`)
+- **GitHub : Marquer toutes les notifications comme lues** (`github.markAllNotificationsRead`)
   marque comme lues toutes les notifications de ce dépôt, puis les liste à nouveau.
 
 Les notifications nécessitent un jeton `gh` avec la portée `notifications` (ou `repo`). Quand
@@ -432,13 +432,13 @@ L’indicateur nécessite `gh` 2.50 ou plus récent.
 
 ### La liste des vérifications
 
-Cliquez sur l’indicateur, ou exécutez **GitHub : afficher les vérifications de la pull request**
+Cliquez sur l’indicateur, ou exécutez **GitHub : Afficher les vérifications de la pull request**
 (`github.showChecks`), pour ouvrir une liste des vérifications de la pull request. Les vérifications en échec
 viennent en premier, puis celles en attente. Chaque ligne affiche l’état de la vérification, son nom et
 son workflow, avec :
 
 - **Ouvrir**, qui ouvre cette vérification sur GitHub.
-- **Voir le journal d'échec**, sur un job GitHub Actions en échec, qui charge le journal dans
+- **Voir le journal d’échec**, sur un job GitHub Actions en échec, qui charge le journal dans
   l’onglet **CI** comme décrit dans [Lire une exécution CI en échec](#reading-a-failed-ci-run).
   Une vérification signalée par un service externe n’a pas de
   journal que `gh` puisse récupérer, et ne propose donc que le lien.
@@ -464,7 +464,7 @@ ne sont pas écrits dans la transcription **GitHub** de la console Sortie.
 
 **Git ▸ GitHub** est un sous-menu qui contient les commandes GitHub : la fenêtre d’outils et
 ses segments, créer, examiner, récupérer et envoyer une revue, la liste des vérifications
-et le journal des échecs CI, les actions sur les exécutions, **Ouvrir le fichier sur GitHub**, **copier l'URL de la
+et le journal des échecs CI, les actions sur les exécutions, **Ouvrir le fichier sur GitHub**, **copier l’URL de la
 ligne sélectionnée** et **Actualiser**.
 
 ## Commandes
@@ -476,22 +476,22 @@ ligne sélectionnée** et **Actualiser**.
 | GitHub : Récupérer la pull request… | `github.checkoutPr` |
 | GitHub : Créer une pull request… | `github.createPr` |
 | GitHub : Ouvrir le fichier sur GitHub | `github.openOnGitHub` |
-| GitHub : afficher les pull requests | `github.showPrs` |
-| GitHub : afficher les issues | `github.showIssues` |
+| GitHub : Afficher les pull requests | `github.showPrs` |
+| GitHub : Afficher les issues | `github.showIssues` |
 | GitHub : Afficher les exécutions de workflow | `github.showRuns` |
-| GitHub : afficher les notifications | `github.showNotifications` |
-| GitHub : marquer la notification sélectionnée comme lue | `github.markNotificationRead` |
-| GitHub : marquer toutes les notifications comme lues | `github.markAllNotificationsRead` |
-| GitHub : afficher les vérifications de la pull request | `github.showChecks` |
+| GitHub : Afficher les notifications | `github.showNotifications` |
+| GitHub : Marquer la notification sélectionnée comme lue | `github.markNotificationRead` |
+| GitHub : Marquer toutes les notifications comme lues | `github.markAllNotificationsRead` |
+| GitHub : Afficher les vérifications de la pull request | `github.showChecks` |
 | GitHub : Voir le journal des échecs CI… | `github.viewRunLog` |
-| GitHub : relancer l'exécution sélectionnée | `github.rerunRun` |
-| GitHub : relancer les jobs en échec de l'exécution sélectionnée | `github.rerunFailedJobs` |
-| GitHub : annuler l'exécution sélectionnée | `github.cancelRun` |
+| GitHub : Relancer l’exécution sélectionnée | `github.rerunRun` |
+| GitHub : Relancer les jobs en échec de l’exécution sélectionnée | `github.rerunFailedJobs` |
+| GitHub : Annuler l’exécution sélectionnée | `github.cancelRun` |
 | GitHub : Afficher les jobs de l’exécution sélectionnée | `github.showRunJobs` |
 | GitHub : Télécharger les artefacts de l’exécution sélectionnée | `github.downloadRunArtifacts` |
-| GitHub : copier l'URL de la ligne sélectionnée | `github.copyUrl` |
+| GitHub : Copier l’URL de la ligne sélectionnée | `github.copyUrl` |
 | GitHub : Actualiser | `github.refresh` |
-| Fenêtre d'outils : GitHub | `tool.github` (`M-g p`) |
+| Fenêtre d’outils : GitHub | `tool.github` (`M-g p`) |
 | GitHub : Activer/désactiver | `view.toggleGithub` |
 
 ## Limites

@@ -6,7 +6,7 @@ source: 7e017d9531c0
 
 Kotlin tire son intelligence du code du Kotlin LSP de JetBrains, exécute les fichiers `.kt` et les scripts `.kts` depuis la gouttière, et se débogue sur le débogueur Java.
 
-![ShelfTest.kt dans l’éditeur avec des marqueurs d’exécution dans la gouttière à côté de la classe de test et de chaque méthode de test, et le panneau Structure listant les tests par leurs noms entre accents graves](/screenshots/docs/lang-kotlin.png "Une classe de test JUnit 5 en Kotlin : chaque test a son propre marqueur d’exécution.")
+![ShelfTest.kt dans l’éditeur avec des marqueurs d’exécution dans la gouttière à côté de la classe de test et de chaque méthode de test, et la fenêtre d’outils Structure listant les tests par leurs noms entre accents graves](/screenshots/docs/lang-kotlin.png "Une classe de test JUnit 5 en Kotlin : chaque test a son propre marqueur d’exécution.")
 
 ## Serveur de langage
 

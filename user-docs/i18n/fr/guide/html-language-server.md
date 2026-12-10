@@ -1,6 +1,6 @@
 ---
 title: Serveur de langage HTML
-description: "Installer le serveur de langage HTML, la complétion, le survol et les vérifications qu’il ajoute, le sélecteur de couleur, ses réglages, et ce qu’il ne fait pas."
+description: "Installer le serveur de langage HTML, la complétion, le survol et les vérifications qu’il ajoute, le sélecteur de couleur, ses paramètres, et ce qu’il ne fait pas."
 source: f42e420f7a7a
 ---
 
@@ -122,14 +122,14 @@ propre forme (`#f00` reste à trois chiffres quand la nouvelle couleur s’y pr�
 ## Paramètres → LSP → HTML
 
 La carte HTML de Paramètres → LSP contient l’interrupteur du serveur, sa commande et sa ligne
-**Détecté**, et deux groupes de réglages propres au serveur :
+**Détecté**, et deux groupes de paramètres propres au serveur :
 
-| Réglage | Par défaut | Ce qu’il fait |
+| Paramètre | Par défaut | Ce qu’il fait |
 | --- | --- | --- |
-| **Mise en forme (serveur HTML)** | | |
+| **Formatage (serveur HTML)** | | |
 | Couper les lignes à la colonne | 120 | Formater le document coupe les lignes plus longues que cela ; 0 ne coupe jamais. Le `max_line_length` de l’EditorConfig d’un fichier l’emporte |
-| Attributs lors de la mise en forme | Couper seulement si la ligne est trop longue | La disposition des attributs d’un élément : aussi *Un par ligne après le premier*, *Un par ligne, alignés sur le premier*, *Un par ligne, chacun sur une nouvelle ligne*, *Couper si trop longue, alignés sur le premier*, *Laisser tels qu'écrits* et *Laisser tels qu'écrits, alignés sur le premier* |
-| Laisser le contenu tel quel dans | `pre`, `code`, `textarea` | Les éléments dont Formater le document laisse le contenu exactement tel qu’écrit, séparés par des virgules. Le code d’un `<script>` est toujours mis en forme comme du JavaScript, jamais comme du HTML |
+| Attributs lors du formatage | Couper seulement si la ligne est trop longue | La disposition des attributs d’un élément : aussi *Un par ligne après le premier*, *Un par ligne, alignés sur le premier*, *Un par ligne, chacun sur une nouvelle ligne*, *Couper si trop longue, alignés sur le premier*, *Laisser tels qu’écrits* et *Laisser tels qu’écrits, alignés sur le premier* |
+| Laisser le contenu tel quel dans | `pre`, `code`, `textarea` | Les éléments dont Formater le document laisse le contenu exactement tel qu’écrit, séparés par des virgules. Le code d’un `<script>` est toujours formaté comme du JavaScript, jamais comme du HTML |
 | **Code intégré (serveur HTML)** | | |
 | Vérifier les scripts intégrés | Activé | Signaler les problèmes dans les éléments `<script>` d’un fichier HTML |
 | Vérifier les styles intégrés | Activé | Signaler les problèmes dans les éléments `<style>` d’un fichier HTML |
@@ -142,7 +142,7 @@ Une recherche de *attribute quotes* dans les Paramètres le trouve.
 Un projet peut les définir pour tous ceux qui l’ouvrent, avec un objet `html` dans son
 `.editora/settings.json` (voir
 [Configuration](/docs/configuration#inside-a-project)). Il utilise les noms des
-réglages `html.*` de VS Code, sans le préfixe `html.` :
+paramètres `html.*` de VS Code, sans le préfixe `html.` :
 
 ```json
 {
@@ -172,10 +172,10 @@ Les clés sont un objet `format` (`wrapLineLength`, `wrapAttributes`,
 `hover` (`documentation`, `references`) et `completion`
 (`attributeDefaultValue`). `format.endWithNewline` n’est pas envoyé au serveur :
 c’est le choix propre d’Editora pour le saut de ligne final quand l’EditorConfig du fichier ne dit
-rien (voir [Mise en forme](/docs/html#formatting)). Une clé que le projet omet garde votre
-propre réglage.
+rien (voir [Formatage](/docs/html#formatting)). Une clé que le projet omet garde votre
+propre paramètre.
 
-Les réglages `html` du projet s’appliquent dès que sa fenêtre ouvre une page, la
+Les paramètres `html` du projet s’appliquent dès que sa fenêtre ouvre une page, la
 première comprise, si bien que Formater le document les utilise dès le départ.
 
 Une clé qu’Editora n’utilise pas, ou une valeur du mauvais type, est ignorée, et la
@@ -188,7 +188,7 @@ qui suit toujours l’interrupteur **Fermeture automatique des balises HTML/XML*
 Rien dans l’objet n’exécute de programme : il s’applique donc aussi dans les dossiers non approuvés.
 Il ne s’applique
 qu’aux fichiers propres du projet : une page d’un autre dossier ouverte dans la même
-fenêtre garde vos réglages. Le `max_line_length` et le
+fenêtre garde vos paramètres. Le `max_line_length` et le
 `insert_final_newline` de l’EditorConfig d’un fichier l’emportent toujours.
 
 ## Gabarits HTML
@@ -218,9 +218,9 @@ Le langage de gabarit lui-même n’est pas compris. Il n’y a pas de compléti
 variables ou des filtres du gabarit, et un élément ouvert dans une branche `{% if %}`
 et fermé dans une autre se lit comme deux éléments distincts.
 
-**Les gabarits ne sont jamais mis en forme par le serveur.** Il ne voit que le texte masqué :
-la mise en forme remplacerait donc le code de gabarit par des blancs. **Formater le document**
-et la mise en forme à l’enregistrement laissent un gabarit tel quel.
+**Les gabarits ne sont jamais formatés par le serveur.** Il ne voit que le texte masqué :
+le formatage remplacerait donc le code de gabarit par des blancs. **Formater le document**
+et le formatage à l’enregistrement laissent un gabarit tel quel.
 
 ## Ce qu’il ne fait pas
 
@@ -231,4 +231,4 @@ et la mise en forme à l’enregistrement laissent un gabarit tel quel.
   les fichiers locaux manquants.
 - **Pas d’Emmet côté serveur.** Editora développe lui-même les abréviations Emmet ; voir
   [Emmet](/docs/html#emmet).
-- **Pas de mise en forme des HTML Templates.** Voir [Gabarits HTML](#html-templates).
+- **Pas de formatage des HTML Templates.** Voir [Gabarits HTML](#html-templates).

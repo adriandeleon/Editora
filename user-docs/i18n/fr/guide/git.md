@@ -32,7 +32,7 @@ inactive.
   avec indexer, désindexer, abandonner et une zone de commit (Ctrl/Cmd+Enter pour valider).
   Voir [La fenêtre Commit](#the-commit-window).
 - Une fenêtre d’outils **Journal Git** (`C-x v S-l`), l’historique Git du fichier actif
-  (**Afficher l'historique Git du fichier**, `git.fileHistory`, `C-x v l`), des **annotations blame** dans
+  (**Afficher l’historique Git du fichier**, `git.fileHistory`, `C-x v l`), des **annotations blame** dans
   une colonne de la gouttière (à activer ou désactiver avec `git.toggleBlame`), et les **remisages**
   (`git.stashes`).
 
@@ -125,7 +125,7 @@ IDEA, ⌘K sur macOS) liste les fichiers **Indexés**, **Modifications** et
 **Non suivis**, chaque ligne avec son nombre de lignes ajoutées et supprimées. Son en-tête
 indique combien de commits attendent d’être poussés ou tirés, ou que la branche
 n’a pas encore été publiée. Quand il n’y a rien à valider mais que la branche a
-des commits qui manquent à sa branche amont, la liste le dit sous *Rien à valider — l'arbre de travail
+des commits qui manquent à sa branche amont, la liste le dit sous *Rien à valider — l’arbre de travail
 est propre* (*2 commits à pousser vers origin/main*) avec un bouton **Push** ; une
 branche sans branche amont garde seulement le `↑ publish` de l’en-tête.
 
@@ -187,7 +187,7 @@ fichiers en conflit dans leur propre groupe **Conflits**. Chacun dispose de :
   résolution complète enregistre le fichier et l’indexe, ce qui le retire du groupe.
 - Des actions qui gardent un côté en entier. Elles sont nommées selon ce que les côtés signifient dans
   l’opération en cours : **Accepter la nôtre** / **Accepter la leur** dans une fusion,
-  **Garder la version de l'amont (ours)** / **Garder la version de mon commit (theirs)** dans un rebase, et
+  **Garder la version de l’amont (ours)** / **Garder la version de mon commit (theirs)** dans un rebase, et
   **Accepter la version du commit (theirs)** dans un cherry-pick ou un revert.
 - **Marquer comme résolu**, pour un fichier que vous avez corrigé à la main.
 
@@ -209,7 +209,7 @@ comment `git.pull` intègre les commits distants :
 - **Rebase** rejoue vos commits locaux par-dessus les commits distants.
 - **Fusion** réunit les deux historiques par un commit de fusion.
 
-`git.pullRebase` et `git.pullMerge` font le pull d’une seule façon, quel que soit le réglage.
+`git.pullRebase` et `git.pullMerge` font le pull d’une seule façon, quel que soit le paramètre.
 Les pulls en rebase et en fusion transportent les modifications non validées avec `--autostash` et
 indiquent ce qu’il en est advenu ; si leur réapplication provoque des conflits, elles restent dans le
 remisage et les conflits apparaissent dans la fenêtre Commit.
@@ -437,7 +437,7 @@ en charge davantage à mesure que vous faites défiler, une page à la fois, si 
 - **Enter** sur un commit (`git.log.reviewCommit`) ouvre tout ce qu’il a changé comme
   une seule revue multifichier. Avec deux commits sélectionnés, **Comparer les commits sélectionnés**
   (`git.log.compareSelected`) passe en revue la différence entre eux.
-- Le menu contextuel d’un commit contient Copier le hash, Basculer (checkout), Nouvelle branche à partir d'ici…, Nouvelle
+- Le menu contextuel d’un commit contient Copier le hash, Basculer (checkout), Nouvelle branche à partir d’ici…, Nouvelle
   étiquette…, Annuler le commit, Cherry-pick, Réinitialiser la branche actuelle ici et Créer
   un patch…. Annuler (revert) ou faire un cherry-pick d’un commit de fusion demande d’abord quel parent est
   la ligne principale. Les commandes de palette `Git Log: …` correspondantes agissent sur le commit sélectionné
@@ -446,7 +446,7 @@ en charge davantage à mesure que vous faites défiler, une page à la fois, si 
 
 ### Historique Git d’un fichier
 
-**Afficher l'historique Git du fichier** (`git.fileHistory` ; `C-x v l`, ou Ctrl+Alt+Shift+H dans les
+**Afficher l’historique Git du fichier** (`git.fileHistory` ; `C-x v l`, ou Ctrl+Alt+Shift+H dans les
 autres jeux de raccourcis, ⌃⇧⌘H sur macOS) liste les commits qui ont modifié le fichier actif, dans la fenêtre d’outils
 Journal Git sous une puce **Historique Git : nom**. Il se trouve aussi dans le menu d’un onglet, dans
 l’arborescence du projet et dans **Git ▸ Historique et blame**.
@@ -504,7 +504,7 @@ la ligne du curseur.
 - **Détecter les lignes déplacées et copiées** (`git.blame.detectMoves`) suit les lignes
   déplacées ou copiées à l’intérieur des fichiers et entre eux (`git blame -M -C`).
 - Un fichier `.git-blame-ignore-revs` à la racine du dépôt est utilisé automatiquement
-  quand le réglage `blame.ignoreRevsFile` de Git ne nomme aucun fichier. Un `blame.ignoreRevsFile`
+  quand le paramètre `blame.ignoreRevsFile` de Git ne nomme aucun fichier. Un `blame.ignoreRevsFile`
   dans votre configuration Git globale qui nomme un fichier absent de ce dépôt est
   ignoré, si bien qu’il n’empêche pas le blame ici. Il en va de même sur un
   [hôte distant](#repositories-on-a-remote-host), où c’est la configuration Git de l’hôte
@@ -545,8 +545,8 @@ affiche les modifications d’un remisage sous forme de revue, et chaque remisag
 supprimé, transformé en branche, ou voir son nom copié. `git.stashPop` applique
 et retire le dernier remisage, `git.unstash` applique celui que vous choisissez, et
 `git.stashDrop` en supprime un. Les autres actions choisissent chacune d’abord un remisage : **Désempiler
-et supprimer un remisage…** (`git.stashPopChosen`), **Afficher les modifications d'un remisage…** (`git.stashShow`),
-**Créer une branche depuis un remisage…** (`git.stashBranch`) et **Copier le nom d'un remisage…**
+et supprimer un remisage…** (`git.stashPopChosen`), **Afficher les modifications d’un remisage…** (`git.stashShow`),
+**Créer une branche depuis un remisage…** (`git.stashBranch`) et **Copier le nom d’un remisage…**
 (`git.stashCopyName`).
 
 Un remisage qui s’applique avec des conflits est conservé, et les fichiers en conflit apparaissent dans
@@ -598,7 +598,7 @@ propre `gh` de l’hôte, connecté sur celui-ci.
 
 Un dépôt dans un projet dont les outils [s’exécutent dans un conteneur](/docs/remote#tools-in-a-container)
 ou [dans une distribution WSL](/docs/remote#tools-in-wsl-windows) fonctionne de la même façon,
-avec le `git` qui s’y trouve ainsi que sa configuration et ses identifiants. Les réglages
+avec le `git` qui s’y trouve ainsi que sa configuration et ses identifiants. Les paramètres
 ignore-revs du blame y fonctionnent comme sur un hôte.
 
 ## Ce qui s’exécute automatiquement

@@ -1,6 +1,6 @@
 ---
 title: HTML
-description: "Fermeture et renommage automatiques des balises, commentaires et indentation dans style et script, liens à suivre, vérification du balisage, gabarits et mise en forme."
+description: "Fermeture et renommage automatiques des balises, commentaires et indentation dans style et script, liens à suivre, vérification du balisage, gabarits et formatage."
 source: 645205c73e42
 ---
 
@@ -36,9 +36,9 @@ gabarit reçoit le commentaire propre au moteur ; voir
 [Commentaires et indentation](#comments-and-indentation)). Le serveur de langage HTML
 lit un HTML Template avec ses balises de gabarit masquées, si bien que le
 HTML qui les entoure a la complétion, le survol, les paires de balises et la structure, et que la
-syntaxe du gabarit n’est jamais signalée comme une erreur. Les gabarits ne sont pas mis en forme
+syntaxe du gabarit n’est jamais signalée comme une erreur. Les gabarits ne sont pas formatés
 (voir [Gabarits HTML sur le serveur](/docs/html-language-server#html-templates)).
-Les fichiers Handlebars ont la complétion, le survol et la mise en forme du serveur tels
+Les fichiers Handlebars ont la complétion, le survol et le formatage du serveur tels
 quels. Un gabarit nommé d’après le fichier qu’il produit,
 comme `nginx.conf.j2`, `config.yml.erb` ou `theme.css.liquid`, s’ouvre plutôt dans le langage de ce
 fichier, si bien qu’un gabarit Ansible ou Chef n’est pas qualifié de HTML.
@@ -172,8 +172,8 @@ ou `'<pre>'` ne le termine pas, puisque seul `</script>` le fait.
 
 ## Pliage et Structure
 
-Les éléments qui s’étendent sur plusieurs lignes se plient. Sans le serveur de langage, Editora
-les plie lui-même : les noms de balises correspondent quelle que soit la casse (`<DIV>`…`</div>`), les
+Les éléments qui s’étendent sur plusieurs lignes se replient. Sans le serveur de langage, Editora
+les replie lui-même : les noms de balises correspondent quelle que soit la casse (`<DIV>`…`</div>`), les
 éléments vides n’ouvrent rien, et le contenu de `<script>` et `<style>` est ignoré,
 si bien qu’un script contenant `a < b` ne casse pas les plis qui suivent. Quand le serveur
 tourne, ses plages de pliage sont utilisées (voir
@@ -348,7 +348,7 @@ La syntaxe de gabarit ne compte que dans le balisage propre de la page, pas dans
 contient comme données : une page qui affiche `{% if %}` dans un `<pre>` ou un `<code>` (ou un
 `<textarea>`, un commentaire, un `<style>` ou un `<script>`), ou qui garde un gabarit Underscore
 dans un `<script type="text/template">`, est quand même vérifiée pour les éléments
-non fermés, et se met quand même en forme.
+non fermés, et se formate quand même.
 
 Avec le serveur de langage HTML, ces avertissements rejoignent les propres
 diagnostics du serveur dans la fenêtre Problèmes et le compteur de problèmes, avec `editora` comme
@@ -368,33 +368,33 @@ Ce sens-là lit les pages indexées du projet : il lui faut donc
 l’[index des symboles](/docs/code-navigation#go-to-symbol-in-project). Voir
 [Aller au fichier associé](/docs/code-navigation#go-to-related-file).
 
-## Mise en forme
+## Formatage
 
 **Formater le document** (`lsp.formatDocument` : `C-c l f` dans le keymap Emacs,
 Shift+Alt+F dans les keymaps VS Code, CUA et Sublime, Ctrl+Alt+L dans celui d’IntelliJ)
-met en forme un fichier HTML avec ou sans le serveur de langage.
+formate un fichier HTML avec ou sans le serveur de langage.
 
-**Avec le serveur**, son formateur est utilisé, avec les réglages de la
+**Avec le serveur**, son formateur est utilisé, avec les paramètres de la
 [carte HTML](/docs/html-language-server#settings--lsp--html) :
 
 - Le contenu de `<pre>`, `<code>` et `<textarea>` est laissé exactement tel qu’écrit,
   si bien que les exemples de code et la valeur par défaut d’un textarea gardent leurs espaces. Le code
-  d’un `<script>` n’est jamais remis en forme comme du HTML ; il est mis en forme comme du JavaScript.
+  d’un `<script>` n’est jamais reformaté comme du HTML ; il est formaté comme du JavaScript.
 - Editora garde lui-même le saut de ligne final, plutôt que le serveur : le fichier
   se termine par un saut de ligne quand le `insert_final_newline` de son EditorConfig le demande, sinon quand
   l’objet `html` du projet définit `format.endWithNewline`, sinon s’il en avait un
-  avant. Ainsi aucune ligne vide n’apparaît avant chaque `</style>`, et mettre en forme une
-  page déjà mise en forme indique *Déjà formaté* et ne laisse aucune étape d’annulation,
+  avant. Ainsi aucune ligne vide n’apparaît avant chaque `</style>`, et formater une
+  page déjà formatée indique *Déjà formaté* et ne laisse aucune étape d’annulation,
   avec `insert_final_newline = true` aussi.
 - Le code d’un `<script>` reçoit l’espacement JavaScript de VS Code
-  (`function f() { return 1 }`), et un `<style>` la mise en forme CSS de VS Code.
+  (`function f() { return 1 }`), et un `<style>` le formatage CSS de VS Code.
 - Les longues lignes sont coupées au `max_line_length` de l’EditorConfig du fichier (jamais, pour
   `off`), sinon à **Couper les lignes à la colonne** (120 par défaut).
 - L’indentation est celle du fichier : `indent_style` et
   `indent_size` d’EditorConfig, sinon ce que le fichier utilise déjà.
 
-**Formater la sélection** ne met en forme que les lignes sélectionnées. Quand le serveur dépasse
-le délai, s’arrête ou refuse, la barre d’état indique *Échec de la mise en forme : …* avec la raison
+**Formater la sélection** ne formate que les lignes sélectionnées. Quand le serveur dépasse
+le délai, s’arrête ou refuse, la barre d’état indique *Échec du formatage : …* avec la raison
 plutôt que *Déjà formaté*.
 
 **Sans le serveur** (LSP désactivé, ou aucun serveur HTML en marche), le formateur propre
@@ -403,7 +403,7 @@ l’unité d’indentation du fichier.
 
 - Seuls les éléments de bloc ont leur propre ligne. Tout le reste reste dans la
   ligne de texte où il se trouve : `<select>`, `<textarea>`, `<svg>`, `<video>`, les éléments
-  personnalisés et un commentaire au milieu d’un mot (`foo<!-- x -->bar`), si bien que la mise en forme
+  personnalisés et un commentaire au milieu d’un mot (`foo<!-- x -->bar`), si bien que le formatage
   n’ajoute aucune espace à la page rendue.
 - Le contenu de `<pre>` et `<textarea>` est gardé exactement. Le code d’un
   `<style>`, ou d’un `<script>` JavaScript ou JSON, garde ses propres indentations
@@ -417,20 +417,20 @@ l’unité d’indentation du fichier.
   d’un niveau, et l’accolade `}` qui le termine s’aligne sur son `@`.
 - Vos sauts de ligne autour du texte sont gardés, ainsi qu’une ligne vide au plus d’affilée.
 
-Il indique *Mis en forme avec le formateur HTML intégré*. Quand une balise, un commentaire,
-un script ou un `<pre>` reste ouvert, il indique *Non mis en forme : une balise, un commentaire, un script
+Il indique *Formaté avec le formateur HTML intégré*. Quand une balise, un commentaire,
+un script ou un `<pre>` reste ouvert, il indique *Non formaté : une balise, un commentaire, un script
 ou un \<pre\> n’est pas fermé* et ne change rien.
 
-**Les pages de gabarit ne sont pas mises en forme**, avec ou sans le serveur : une page `.html`
+**Les pages de gabarit ne sont pas formatées**, avec ou sans le serveur : une page `.html`
 qui utilise une syntaxe de gabarit (Django, Jinja, Hugo, Handlebars, ERB : `{% %}`,
 `<% %>`, `{{#each}}`, `{{ if }}`…) dans son propre balisage, comme pour la
-[vérification du balisage](#markup-checks), est laissée telle quelle avec *Non mis en forme : cette page
+[vérification du balisage](#markup-checks), est laissée telle quelle avec *Non formaté : cette page
 utilise une syntaxe de gabarit*, puisqu’un formateur casserait ses balises. Dans un fichier HTML
 Template (Jinja, Twig, ERB…), qu’aucun serveur ne lit, Formater le document indique
 *Aucun formateur disponible pour ce fichier*, avec LSP activé ou désactivé. Les fichiers Handlebars
-(`.hbs`) sont toujours mis en forme avec le serveur.
+(`.hbs`) sont toujours formatés avec le serveur.
 
 ## Plus sur HTML
 
-- [Serveur de langage HTML](/docs/html-language-server) : installer le serveur de langage HTML, la complétion, le survol et les vérifications qu’il ajoute, le sélecteur de couleur, ses réglages, et ce qu’il ne fait pas.
+- [Serveur de langage HTML](/docs/html-language-server) : installer le serveur de langage HTML, la complétion, le survol et les vérifications qu’il ajoute, le sélecteur de couleur, ses paramètres, et ce qu’il ne fait pas.
 - [Aperçu en direct HTML](/docs/html-live-preview) : ouvrir une page HTML dans votre navigateur depuis le serveur local d’Editora et la faire recharger pendant la saisie, pour les fichiers locaux, chiffrés et distants.

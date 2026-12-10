@@ -7,7 +7,7 @@ source: ebb2422c9752
 Elixir tire son intelligence du code et son débogage d’ElixirLS, serveur et
 débogueur à la fois, et s’exécute avec Mix.
 
-![lib/shelf.ex dans l’éditeur, un defmodule avec son moduledoc, et le panneau Structure listant les fonctions du module Shelf : main, checkout, parse_quantity et les privées parse_or et format](/screenshots/docs/lang-elixir.png "Un module Elixir et son plan dans le panneau Structure.")
+![lib/shelf.ex dans l’éditeur, un defmodule avec son moduledoc, et la fenêtre d’outils Structure listant les fonctions du module Shelf : main, checkout, parse_quantity et les privées parse_or et format](/screenshots/docs/lang-elixir.png "Un module Elixir et son plan dans la fenêtre d’outils Structure.")
 
 ## Serveur de langage
 

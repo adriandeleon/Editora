@@ -9,13 +9,13 @@ PowerShell tire son intelligence du code et son débogage de PowerShell Editor S
 (PowerShell 7). Editora n’installe ni l’un ni l’autre ; voir
 [Installer PSES](#installing-pses).
 
-![shelf.ps1 dans l’éditeur, avec son bloc param et la liste des articles, et le panneau Structure listant les fonctions Invoke-Checkout, ConvertTo-Quantity et Invoke-Restock](/screenshots/docs/lang-powershell.png "Un script PowerShell et son plan dans le panneau Structure.")
+![shelf.ps1 dans l’éditeur, avec son bloc param et la liste des articles, et la fenêtre Structure listant les fonctions Invoke-Checkout, ConvertTo-Quantity et Invoke-Restock](/screenshots/docs/lang-powershell.png "Un script PowerShell et son plan dans la fenêtre Structure.")
 
 ## Serveur de langage
 
 <a id="code-intelligence"></a>PSES est le [serveur de langage](/docs/lsp) de PowerShell : diagnostics de
 PSScriptAnalyzer (un alias dans un script, une variable inutilisée), complétion,
-survol, aller à la définition, références, renommage, mise en forme, symboles du document et
+survol, aller à la définition, références, renommage, formatage, symboles du document et
 repli. Une **Commande du serveur PowerShell** vide sous **Paramètres → LSP** démarre
 PSES depuis l’endroit où le débogueur le trouve, sur `pwsh` ; définissez votre propre commande pour
 le démarrer autrement.

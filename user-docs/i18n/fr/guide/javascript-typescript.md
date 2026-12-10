@@ -1,6 +1,6 @@
 ---
 title: JavaScript & TypeScript
-description: "Le serveur TypeScript, ESLint et la mise en forme, l’exécution de scripts Node.js et Deno, les tests Jest, Vitest, Deno et node:test, et le débogage du code Node.js, Deno et navigateur."
+description: "Le serveur TypeScript, ESLint et le formatage, l’exécution de scripts Node.js et Deno, les tests Jest, Vitest, Deno et node:test, et le débogage du code Node.js, Deno et navigateur."
 source: 952a52043b46
 ---
 
@@ -9,7 +9,7 @@ JavaScript et TypeScript tirent leur intelligence du code de `typescript-languag
 ## Serveur de langage
 
 Les fichiers JavaScript et TypeScript utilisent **typescript-language-server**, qui exécute
-le `tsserver` de TypeScript lui-même. **Installer…** sur sa carte (ou *Installer : prise en charge
+le `tsserver` de TypeScript lui-même. **Installer…** sur sa carte (ou *Installer : Prise en charge
 de TypeScript / JavaScript (Node.js)*, `install.jsSupport`) installe
 typescript-language-server **5.3.0** et TypeScript **5.9.3** avec npm dans
 `plugins/lsp/typescript` sous le dossier de configuration d’Editora. Rien n’est installé
@@ -32,16 +32,16 @@ dessus. TypeScript 5.9 n’a aucun de ces deux problèmes.
    que vous avez installé vous-même ou une commande que vous avez définie.
 3. Le TypeScript installé à côté du serveur.
 
-La ligne **TypeScript** de la carte montre celui qui est utilisé, par exemple *celui d'Editora,
+La ligne **TypeScript** de la carte montre celui qui est utilisé, par exemple *celui d’Editora,
 …*. Tant qu’un fichier JavaScript ou TypeScript est actif, le segment LSP de la barre d’état
-le nomme aussi, par exemple **LSP: TypeScript 5.9.3**.
+le nomme aussi, par exemple **LSP : TypeScript 5.9.3**.
 
 Quand le seul TypeScript trouvé est en version 6 ou plus récente, la ligne TypeScript de la carte et
 [Doctor](/docs/troubleshooting#typescript-features-are-off-or-show-false-errors)
 avertissent : *TypeScript 6.0.3 : ignore les paquets @types*, ou *TypeScript
-7.0.2 n'a pas de tsserver*. Sans TypeScript doté d’un `tsserver` (seulement un
+7.0.2 n’a pas de tsserver*. Sans TypeScript doté d’un `tsserver` (seulement un
 TypeScript 7, ou aucun), Editora ne démarre pas le serveur. La barre
-d’état le dit, la solution en premier : *Installez TypeScript 5.9 (Réglages → LSP) : TypeScript
+d’état le dit, la solution en premier : *Installez TypeScript 5.9 (Paramètres → LSP) : TypeScript
 7.0.2 n’a pas de tsserver*. Le bandeau d’installation du fichier propose **Installer**, qui ajoute
 le TypeScript 5.9.3 d’Editora et typescript-language-server 5.3.0 dans son propre
 dossier avec npm ; votre propre TypeScript n’est pas modifié. Le **Plus tard** du bandeau
@@ -55,7 +55,7 @@ ne l’utilise donc que dans un dossier approuvé, et l’invitation à approuve
 le TypeScript d’Editora est utilisé, sinon celui qui est à côté du serveur. Quand le
 TypeScript propre au dossier a une autre version majeure que celui qui tourne, la
 barre d’état le dit une fois, quand le serveur est prêt : *Ce dossier a TypeScript
-5.4.5, mais Editora exécute ici 5.9.3 tant que le dossier n'est pas approuvé*, puisque les résultats
+5.4.5, mais Editora exécute ici 5.9.3 tant que le dossier n’est pas approuvé*, puisque les résultats
 peuvent différer du `tsc` propre au dossier. Quand la copie du dossier est la seule
 disponible, le serveur attend que vous lanciez *Projet : Approuver les paramètres de ce projet*
 (`lsp.trustProjectSettings`). Sans projet, la barre d’état indique que seul
@@ -107,7 +107,7 @@ avec un `package.json` qui liste des `"workspaces"`, un `pnpm-workspace.yaml`, o
 au-dessus, ni hors d’un projet ouvert. Les scripts qui n’ont rien de tout cela au-dessus
 d’eux partagent un même serveur, où qu’ils soient, au lieu d’en démarrer un chacun.
 
-![main.ts avec le curseur sur checkout et la carte de survol du serveur TypeScript : (alias) checkout(shelf: readonly Item[], limit: number): Receipt, importé de ./shelf.ts ; la barre d’état affiche LSP: TypeScript 6.0.3](/screenshots/docs/ts-hover.png "Le survol du serveur TypeScript sur une fonction importée.")
+![main.ts avec le curseur sur checkout et la carte de survol du serveur TypeScript : (alias) checkout(shelf: readonly Item[], limit: number): Receipt, importé de ./shelf.ts ; la barre d’état affiche LSP : TypeScript 6.0.3](/screenshots/docs/ts-hover.png "Le survol du serveur TypeScript sur une fonction importée.")
 
 ### Le TypeScript propre à un dossier et l’invitation à approuver
 
@@ -157,12 +157,12 @@ indique *Configuration ESLint trouvée, mais ESLint n’est pas installé*.
 Les problèmes d’ESLint ne s’affichent que tant que **Activer LSP (serveurs de langage)** est activé.
 **ESLint : Corriger tous les problèmes**, les corrections à l’enregistrement et Prettier ou Biome fonctionnent
 même désactivé. Pour arrêter ESLint, désactivez **Vérifier avec ESLint** (voir
-[les réglages](#eslint-and-formatting-settings)).
+[les paramètres](#eslint-and-formatting-settings)).
 
-### Mettre en forme JavaScript et TypeScript
+### Formater JavaScript et TypeScript
 
 **Formater le document** (`lsp.formatDocument`) sur un fichier JavaScript ou TypeScript
-utilise le réglage **Formateur** :
+utilise le paramètre **Formateur** :
 
 - **Automatique** (par défaut) : le **Prettier** du projet quand le projet l’utilise
   (un fichier de configuration Prettier, une clé `prettier` dans `package.json`, ou
@@ -178,7 +178,7 @@ Node.js du projet, et seulement dans un dossier approuvé. Avec **Automatique**,
 ou un outil manquant laisse le fichier au serveur. Avec **Prettier** ou
 **Biome**, un outil qui ne peut pas s’exécuter en donne la raison dans la barre d’état et laisse le
 texte tel quel. Le résultat est une seule modification annulable, et la barre d’état nomme
-l’outil, par exemple *Mis en forme avec Prettier*. Quand l’outil échoue, la barre
+l’outil, par exemple *Formaté avec Prettier*. Quand l’outil échoue, la barre
 d’état affiche sa première ligne d’erreur et le texte reste tel qu’il était.
 
 Avec une sélection, Formater le document donne à Prettier la plage de la sélection. Biome,
@@ -188,23 +188,23 @@ ou l’absence d’outil, laisse la plage au serveur.
 
 Trois interrupteurs rangent un fichier JavaScript ou TypeScript après son enregistrement, dans cet
 ordre : **Organiser les imports à l’enregistrement**, **Appliquer les corrections ESLint à l’enregistrement** et
-**Mettre en forme à l’enregistrement**. Ils s’exécutent après un enregistrement explicite, jamais après l’enregistrement automatique.
+**Formater à l’enregistrement**. Ils s’exécutent après un enregistrement explicite, jamais après l’enregistrement automatique.
 Quand ils modifient le fichier, Editora l’enregistre de nouveau, et une seule annulation reprend toutes
 leurs modifications. Une étape est sautée si vous tapez dans le fichier pendant qu’elle s’exécute.
 Organiser les imports a besoin du serveur TypeScript. Les trois sont désactivés par défaut.
 
-### Réglages ESLint et mise en forme
+### Paramètres ESLint et formatage
 
-Le groupe **ESLint et mise en forme** de la carte TypeScript / JavaScript dans
+Le groupe **ESLint et formatage** de la carte TypeScript / JavaScript dans
 **Paramètres → LSP** contient :
 
-| Réglage | Valeurs | Par défaut |
+| Paramètre | Valeurs | Par défaut |
 |---|---|---|
 | **Vérifier avec ESLint** | Activé · Désactivé | Activé |
 | **Formateur** | Automatique · Prettier · Biome · Serveur TypeScript | Automatique |
 | **Organiser les imports à l’enregistrement** | Activé · Désactivé | Désactivé |
 | **Appliquer les corrections ESLint à l’enregistrement** | Activé · Désactivé | Désactivé |
-| **Mettre en forme à l’enregistrement** | Activé · Désactivé | Désactivé |
+| **Formater à l’enregistrement** | Activé · Désactivé | Désactivé |
 
 Ils s’appliquent à toutes les fenêtres à la fois.
 
@@ -234,7 +234,7 @@ serveur de langage TypeScript utilisent tous le même Node.js. Le premier de ceu
 
 Quand un `.nvmrc` demande une version que nvm n’a pas, l’exécution continue avec
 le Node.js suivant de la liste, et la console Exécuter le dit d’abord, par exemple
-*.nvmrc demande Node.js 18, que nvm n’a pas : utilisation à la place de réglage
+*.nvmrc demande Node.js 18, que nvm n’a pas : utilisation à la place de paramètre
 Node.js*.
 
 Sur un hôte distant, dans WSL ou dans un conteneur, Exécuter, le ▶ d’un fichier de test et Déboguer
@@ -247,13 +247,13 @@ le `node` de l’hôte. Une version que le nvm de l’hôte n’a pas, ou un ali
 `lts/*`, se rabat sur ces deux-là, et la console Exécuter le dit.
 
 Les autres serveurs de langage npm d’Editora (HTML, CSS, JSON, YAML, Bash, Pyright…)
-sautent l’étape 2 : ils tournent sur le réglage **Node.js**, sinon `node` de votre `PATH`, si bien
+sautent l’étape 2 : ils tournent sur le paramètre **Node.js**, sinon `node` de votre `PATH`, si bien
 qu’un ancien Node.js épinglé par un projet ne peut pas les casser.
 
 L’infobulle de la puce d’environnement d’exécution de la fenêtre Exécuter se termine par l’origine du choix de ce Node.js,
 par exemple *Choisi par : .nvmrc, via nvm*, sur un hôte aussi.
 [Doctor](/docs/doctor) a une ligne **Node.js** qui nomme le
-Node.js utilisé et la raison de ce choix, par exemple *réglage Node.js* ou
+Node.js utilisé et la raison de ce choix, par exemple *paramètre Node.js* ou
 *.nvmrc, via nvm*.
 
 **Où il s’exécute.** Un script s’exécute dans le dossier de son paquet : le dossier le plus proche au-dessus
@@ -368,12 +368,12 @@ Node.js v24.18.1)*.
   flux de stdout pour garder cet ordre. Le programme peut lire les lignes que vous y tapez
   (voir
   [Entrée du programme dans la console de débogage](/docs/debugging#program-input-in-the-debug-console)).
-- Les modules propres à Node.js sont ignorés : Step Into n’y entre donc pas. Dans la
+- Les modules propres à Node.js sont ignorés : « Entrer » n’y entre donc pas. Dans la
   pile d’appels, les cadres propres à Node.js se replient en une ligne, par exemple *… 7 cadres de
   code d’exécution ou de bibliothèque (cliquer pour les afficher)* ; cliquez dessus pour les voir.
 - Le code exécuté via `eval` s’ouvre en lecture seule là où il s’arrête, et accepte des
   points d’arrêt pour la session (voir [Code sans fichier](/docs/debugging-threads#code-without-a-file)).
-  **Déboguer : Sources chargées…** liste les scripts du programme
+  **Débogage : Sources chargées…** liste les scripts du programme
   ([Sources et modules chargés](/docs/debugging-threads#loaded-sources-and-modules)).
 - Les [points d’arrêt lambda](/docs/debugging-breakpoints#lambda-breakpoints) s’arrêtent dans les fonctions fléchées et les
   expressions de fonction à chaque exécution.
@@ -428,7 +428,7 @@ n’installe que vscode-js-debug v1.117.0, une version testée avec Editora.
 
 ## Déboguer dans un navigateur
 
-**Déboguer : Déboguer dans le navigateur…** (`debug.browser`, dans **Exécuter ▸ Lancer et attacher**)
+**Débogage : Déboguer dans le navigateur…** (`debug.browser`, dans **Exécuter ▸ Lancer et attacher**)
 ouvre une page web dans Chrome, Edge ou un autre navigateur Chromium (Chromium, Brave,
 Vivaldi) sous vscode-js-debug, ou dans Firefox sous vscode-firefox-debug, comme le fait VS
 Code. Les points d’arrêt dans les scripts
@@ -442,7 +442,7 @@ page…**, qui demande une URL, comme le `localhost:5173` de votre serveur de d�
 l’[aperçu en direct](/docs/html-live-preview) et ouvre la page dans le
 navigateur. Un fichier HTML accepte des points d’arrêt dans ses scripts en ligne.
 
-**Déboguer : Attacher au navigateur…** (`debug.attachBrowser`, aussi dans **Exécuter ▸ Lancer
+**Débogage : Attacher au navigateur…** (`debug.attachBrowser`, aussi dans **Exécuter ▸ Lancer
 et attacher**), ou **Débogage : Attacher à un programme en cours…** sur un fichier HTML,
 s’attache à un Chrome ou un Edge démarré avec `--remote-debugging-port=9222` ; il
 demande le port. Avec Firefox choisi, il s’attache à un Firefox démarré avec

@@ -6,7 +6,7 @@ source: 07d72af1515b
 
 Scala tire son intelligence du code de Metals, exécute les programmes et les scripts `.sc` depuis la gouttière, et se débogue via Metals.
 
-![Shelf.test.scala dans l’éditeur, une suite munit dont les tests vérifient le passage en caisse de l’étagère, et le panneau Structure listant la ShelfSuite et les appels Shelf, Pricing et Restock dans ses tests](/screenshots/docs/lang-scala.png "Une suite munit en Scala et son plan dans le panneau Structure.")
+![Shelf.test.scala dans l’éditeur, une suite munit dont les tests vérifient le passage en caisse de l’étagère, et la fenêtre Structure listant la ShelfSuite et les appels Shelf, Pricing et Restock dans ses tests](/screenshots/docs/lang-scala.png "Une suite munit en Scala et son plan dans la fenêtre Structure.")
 
 ## Serveur de langage
 

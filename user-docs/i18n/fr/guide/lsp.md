@@ -240,7 +240,7 @@ le désactive sans désactiver l’extension), et un langage que votre serveur s
 reste avec le vôtre. Le serveur d’une extension ne prend jamais un langage que
 sert l’un des serveurs d’Editora.
 
-### Réglages par projet
+### Paramètres par projet
 
 Un projet peut versionner un `.editora/settings.json` qui indique **quel serveur
 lancer pour un langage et s’il faut le lancer**, ce qui remplace votre

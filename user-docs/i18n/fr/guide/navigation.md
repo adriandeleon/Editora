@@ -41,7 +41,7 @@ sélecteurs annoncent leur ligne sélectionnée de la même façon.
 
 La palette donne aussi accès à chaque paramètre. La plupart des pages de Paramètres ont une commande qui
 liste les paramètres de la page avec leurs valeurs et modifie celui que vous choisissez, comme
-**Terminal : Modifier un réglage…** ou **Débogage : Modifier un réglage…** ; voir
+**Terminal : Modifier un paramètre…** ou **Débogage : Modifier un paramètre…** ; voir
 [La fenêtre Paramètres](/docs/configuration#the-settings-window).
 
 ![La palette de commandes sur un fichier Java après avoir tapé fold : Affichage : Replier, Tout replier, Basculer le repli et Replier le niveau 1 à 5, chacune avec sa combinaison, la description de la ligne en surbrillance en dessous et une ligne d’aide qui nomme les touches](/screenshots/docs/command-palette.png "La palette après avoir tapé fold : chaque commande correspondante, sa touche, et ce que fait celle en surbrillance.")
@@ -302,7 +302,7 @@ ou lancez la commande propre à la console depuis la palette :
 | Journal de l’application | `debugLog.find` |
 
 Aucune n’a de touche par défaut ; donnez-leur-en une sous Paramètres → Raccourcis clavier. Chacune
-affiche son panneau et ouvre la barre. La barre cherche à mesure que vous tapez, à partir de
+affiche sa fenêtre d’outils et ouvre la barre. La barre cherche à mesure que vous tapez, à partir de
 l’endroit où se trouvait le curseur à son ouverture, met en surbrillance chaque correspondance et affiche un compteur.
 Enter va à la correspondance suivante et Shift+Enter à la précédente, en revenant au début
 au besoin, et appuyer de nouveau sur Rechercher, ou relancer la commande, va aussi à la
@@ -354,7 +354,7 @@ qu’elle n’a pas pu lire.
 **Remplacer dans les fichiers** réécrit les correspondances dans tout le projet après une confirmation :
 les tampons ouverts sont modifiés en mémoire (annulable) et les fichiers fermés sont réécrits sur
 le disque, en conservant leurs fins de ligne. La recherche est relancée ensuite pour actualiser le
-panneau.
+fenêtre d’outils.
 
 Il existe aussi une **fenêtre surgissante Rechercher dans les fichiers** légère (`search.inFilesPopup`) si vous
 préférez une recherche rapide, pensée pour le clavier, sans ouvrir la fenêtre d’outils.
@@ -404,11 +404,11 @@ vous tapez, une plage manuelle est suivie à travers vos modifications, et elle 
 redémarrage à l’autre** avec le reste de votre session. **Supprimer les plages de pliage manuelles** les efface
 pour le fichier, après confirmation ; le texte lui-même ne change pas.
 
-**Plier tous les commentaires de bloc** et **Plier tous les marqueurs `#region`** replient exactement
+**Replier tous les commentaires de bloc** et **Replier tous les marqueurs `#region`** replient exactement
 ceux-ci. Les familles de marqueurs reconnues sont `//#region`, `//region`, `#region`,
 `# region`, `#pragma region`, `<!-- #region -->` et `--region` ; Markdown et
 Markwhen sont exclus, car `# region` y est un titre valide.
-**Tout plier sauf le curseur** réduit tout sauf le bloc où vous vous trouvez. Tout
+**Tout replier sauf le curseur** réduit tout sauf le bloc où vous vous trouvez. Tout
 replier, Tout déplier et les autres laissent le curseur là où il était, ou le placent sur le
 repli qui le masque désormais.
 
@@ -475,5 +475,5 @@ et les deux sont dans le menu **Fenêtre** :
 ## Fermer les fenêtres d’outils
 
 `M-g` ferme une fenêtre d’outils qui a le focus (n’importe laquelle) et rend le focus à
-l’éditeur. *Affichage : Fermer la fenêtre d'outils active* (`view.closeFocusedToolWindow`,
+l’éditeur. *Affichage : Fermer la fenêtre d’outils active* (`view.closeFocusedToolWindow`,
 `C-x 0`) fait la même chose en tant que commande ordinaire.

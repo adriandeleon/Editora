@@ -24,7 +24,7 @@ qu’Editora lui-même envoie sur le réseau :
   sur vos fichiers ; GitHub voit votre adresse IP, comme pour toute requête, et
   la version d’Editora dans le User-Agent. C’est une case à cocher dans
   **Paramètres → Avancé → Mises à jour**, ou démarrez avec
-  `-Deditora.updateCheck=off`. **À propos d'Editora** affiche la réponse sous
+  `-Deditora.updateCheck=off`. **À propos d’Editora** affiche la réponse sous
   la version, quand la dernière vérification a répondu, et un lien **Vérifier
   maintenant**.
 - **GitHub, via votre propre `gh`.** Quand la [CLI GitHub](/docs/github) est
@@ -38,7 +38,7 @@ qu’Editora lui-même envoie sur le réseau :
   projet, et le serveur XML récupère les schémas que nomme un fichier
   (Paramètres → LSP → XML : *Télécharger les schémas*).
 - **Ce sur quoi vous cliquez.** Installer un serveur de langage ou un débogueur,
-  **Rechercher de nouvelles versions** dans Doctor, **Mettre à jour les
+  **Rechercher des versions plus récentes** dans Doctor, **Mettre à jour les
   versions** de Maven, les images distantes dans un aperçu Markdown (il demande
   d’abord), le registre des extensions, et tout ce que vous exécutez.
 - **Les fonctions d’IA**, désactivées par défaut. Si vous les activez, le texte
@@ -51,7 +51,7 @@ Les outils qu’Editora lance pour vous (exécutions, builds, terminal, serveurs
 langage) sont vos propres programmes. Le SDK .NET et PowerShell reçoivent
 l’instruction de désactiver leur télémétrie (`DOTNET_CLI_TELEMETRY_OPTOUT=1`,
 `POWERSHELL_TELEMETRY_OPTOUT=1`) sauf si vous définissez ces variables
-vous-même ; tout autre outil garde ses propres réglages.
+vous-même ; tout autre outil garde ses propres paramètres.
 
 La [Synchronisation des paramètres](/docs/settings-sync), désactivée elle aussi
 par défaut, envoie vos extraits, abréviations, modèles, dictionnaire et les
@@ -210,7 +210,7 @@ ne devriez installer que des extensions en qui vous avez confiance. Voir
 ## Où sont mes paramètres et comment les réinitialiser ?
 
 Dans un dossier de configuration (`~/.editora/` par défaut). Son chemin actuel
-figure dans **À propos d'Editora**. Vous pouvez l’exporter ou le réinitialiser
+figure dans **À propos d’Editora**. Vous pouvez l’exporter ou le réinitialiser
 aux valeurs par défaut depuis **Paramètres → Avancé**, et lancer une
 configuration jetable avec `--dev` ou `--config-dir`. Une réinitialisation
 enregistre d’abord les préférences précédentes sous

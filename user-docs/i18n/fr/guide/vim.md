@@ -27,7 +27,7 @@ Quand il est actif, l’extrémité gauche de la barre d’état affiche le mode
 (`NORMAL`, `INSERT`, `VISUAL`, …), la commande que vous êtes en train de taper,
 et `recording @a` pendant que `q` enregistre. En mode normal, le curseur est un
 bloc sur le caractère où il se trouve. Cliquez sur le mode pour ouvrir les
-réglages de Vim.
+paramètres de Vim.
 
 Le mode Vim fonctionne dans le texte de l’éditeur actif, dans les deux moitiés
 d’une division, dans les champs de texte d’Editora (voir

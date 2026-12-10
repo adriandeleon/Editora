@@ -50,7 +50,7 @@ serveurs de langage** réessaie une fois le problème corrigé.
 
 ### ShellCheck et shfmt
 
-Le serveur Bash trouve les problèmes avec **ShellCheck** et met en forme avec **shfmt**.
+Le serveur Bash trouve les problèmes avec **ShellCheck** et formate avec **shfmt**.
 Sans ShellCheck, un script n’a aucun diagnostic ; sans shfmt, **Formater le
 document** ne change rien. Editora indique si chacun est présent :
 
@@ -85,7 +85,7 @@ WSL, ShellCheck et shfmt sont ceux que trouve le `PATH` de ce côté.
 
 ### Options du serveur Bash
 
-La carte Bash / Shell contient aussi les réglages propres au serveur :
+La carte Bash / Shell contient aussi les paramètres propres au serveur :
 
 | Paramètre | Ce qu’il fait |
 | --- | --- |
@@ -102,7 +102,7 @@ La carte Bash / Shell contient aussi les réglages propres au serveur :
 
 Un projet peut définir les mêmes options pour tous ceux qui l’ouvrent, avec un objet `bashIde`
 dans son `.editora/settings.json` (voir
-[Réglages par projet](/docs/lsp#per-project-overrides)). Il utilise les noms de clés propres au
+[Paramètres par projet](/docs/lsp#per-project-overrides)). Il utilise les noms de clés propres au
 serveur, les mêmes que ceux de l’extension Bash IDE de VS Code :
 
 ```json
@@ -125,24 +125,24 @@ objet `shfmt` avec `path`, `languageDialect`, `simplifyCode`,
 `keepPadding`, `ignoreEditorconfig` et `additionalArguments`.
 `shellcheckExternalSources` et `backgroundAnalysisIgnore` demandent
 bash-language-server 5.7 ou plus récent. Une clé que le projet omet garde votre propre
-réglage, et une valeur du mauvais type est ignorée. `"shellcheckPath": ""` ou
+paramètre, et une valeur du mauvais type est ignorée. `"shellcheckPath": ""` ou
 `"shfmt": {"path": ""}` désactive cet outil pour le projet.
 
 Le `bashIde` d’un projet ne s’applique qu’aux scripts de ce projet. Un script
-d’un autre dossier ouvert dans la même fenêtre garde vos propres réglages. Le
+d’un autre dossier ouvert dans la même fenêtre garde vos propres paramètres. Le
 chemin de ShellCheck, le chemin de shfmt, le serveur explainshell et toute clé qu’Editora
 ne connaît pas nomment un programme à exécuter ou un endroit où envoyer votre code : ils ne
 s’appliquent donc que dans un dossier approuvé, comme les commandes de serveur d’un projet ; les autres
 clés s’appliquent toujours. Quand un projet remplace des options, la carte Bash / Shell
 indique lesquelles.
 
-### Mettre en forme, renommer et rechercher les références dans les scripts
+### Formater, renommer et rechercher les références dans les scripts
 
-- **Formater le document** dit pourquoi shfmt n’a pas pu mettre en forme un script, avec la ligne :
+- **Formater le document** dit pourquoi shfmt n’a pas pu formater un script, avec la ligne :
   *Formatage impossible : ligne 5 : `for` statement must end with `done`*. Un
   script `#!/bin/sh` qui utilise des tableaux ou `[[ ]]` est lu comme du sh POSIX, et le
   message suggère de passer le shebang à bash ou de régler le dialecte de shfmt.
-  Le serveur ne peut pas mettre en forme une sélection : Mettre en forme la sélection met donc en forme tout le
+  Le serveur ne peut pas formater une sélection : Formater la sélection formate donc tout le
   fichier et le dit.
 - **Renommer** fonctionne sur vos fonctions et variables, à travers les fichiers qui
   s’incluent les uns les autres par source. Sur une commande comme `echo`, `cd` ou `ls`, c’est refusé :
@@ -178,7 +178,7 @@ dépôt partagent un serveur dont la racine est dans le dossier de configuration
 `.shellcheckrc` à côté d’un tel script n’est donc pas lu ; utilisez des directives `# shellcheck`
 dans le script, ou un `~/.shellcheckrc`. Un `.shellcheckrc` dans un sous-dossier du projet n’est pas
 lu, car le serveur donne à ShellCheck le texte du script plutôt que son
-chemin. Mettez les réglages communs dans le
+chemin. Mettez les paramètres communs dans le
 `.shellcheckrc` racine, et utilisez `# shellcheck disable=SC2086` (ou d’autres
 directives `# shellcheck`) dans le script lui-même pour tout ce qui s’applique à
 un seul dossier ou fichier.
@@ -232,8 +232,8 @@ l’adaptateur de l’extension Bash Debug de VS Code. **Débogage : Démarrer /
 (`debug.start` : `C-c C-d d` dans le clavier Emacs, F5 dans les claviers VS Code, CUA et
 Sublime Text, Shift+F9 (⌃D sur macOS) dans le clavier IntelliJ IDEA) ou **Déboguer le fichier** exécute le script sous le bashdb que
 fournit Bash Debug, dans le dossier du script, avec les arguments définis par **Fichier : Exécuter
-avec des arguments…**, et s’exécute jusqu’à votre premier point d’arrêt. Pas par-dessus, Pas dans et
-Pas hors avancent ligne par ligne, et la sortie du script arrive dans la console de débogage.
+avec des arguments…**, et s’exécute jusqu’à votre premier point d’arrêt. « Passer par-dessus », « Entrer » et
+« Sortir » avancent ligne par ligne, et la sortie du script arrive dans la console de débogage.
 
 Un script est débogué quand son shebang nomme `bash` ou `sh`, ou quand il n’a pas de
 shebang. Un script d’un autre shell, comme un fichier `.zsh` ou `.fish` ou un

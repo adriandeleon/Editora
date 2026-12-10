@@ -25,7 +25,7 @@ dossier distant. Rien n’est installé sur l’hôte, et cette machine n’a be
 
 Les déploiements d’un projet sont listés dans la fenêtre **Déploiements** : **Exécuter →
 Déploiement → Modifier les déploiements…** (`deploy.edit`), ou **Déploiements…** à côté de
-**Exécuter sur** dans la fenêtre Configurations d'exécution. **Ajouter** en crée un et **Supprimer**
+**Exécuter sur** dans la fenêtre Configurations d’exécution. **Ajouter** en crée un et **Supprimer**
 en supprime un. Chaque champ est enregistré quand vous le quittez ; il n’y a pas de bouton Enregistrer.
 
 | Champ | Ce qu’il contient |
@@ -46,10 +46,10 @@ local.
 
 ## Exécuter sur un déploiement
 
-Dans la fenêtre **Configurations d'exécution** (`run.editConfigs`), **Exécuter sur** choisit
+Dans la fenêtre **Configurations d’exécution** (`run.editConfigs`), **Exécuter sur** choisit
 où une configuration s’exécute : **Cette machine** (par défaut), ou l’un des
 déploiements du projet. Les sélecteurs qui listent les configurations, comme **Exécuter : Configuration
-d'exécution…**, l’affichent après ce que la configuration lance :
+d’exécution…**, l’affichent après ce que la configuration lance :
 *com.example.App · sur app-server*.
 
 Quand vous **exécutez** une configuration qui s’exécute sur un déploiement, Editora :

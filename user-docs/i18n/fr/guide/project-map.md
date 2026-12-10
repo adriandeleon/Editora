@@ -148,10 +148,10 @@ fil d’Ariane.
   ses classes, méthodes ou titres. Voir [Structure d’un fichier](/docs/project-map-code#file-structure).
 
 Les fichiers cachés (commençant par un point) suivent **Paramètres → Espace de travail → Afficher les fichiers cachés dans
-l'arborescence du projet**, activé par défaut : `.github/`, `.editorconfig`,
+l’arborescence du projet**, activé par défaut : `.github/`, `.editorconfig`,
 `.gitignore` et `.env` sont des fichiers du projet. Le `.git` du dépôt lui-même n’est jamais
-listé, que le réglage soit activé ou non. La case **Afficher masqués** d’une colonne
-remplace le réglage pour ce seul dossier.
+listé, que le paramètre soit activé ou non. La case **Afficher masqués** d’une colonne
+remplace le paramètre pour ce seul dossier.
 
 ### Déplacement et zoom
 
@@ -349,7 +349,7 @@ et Documentation existent en un seul exemplaire chacune et ne comptent pas dans 
 - **Qui l’a modifié en dernier.** Dans un projet Git, la ligne d’état d’une carte se termine par la
   dernière modification de son fichier, ou des lignes d’une carte de déclaration : *Dernière modification : Ada,
   il y a 3 jours*. Survolez-la pour voir le sujet du commit. **Annoter**, dans le sous-menu **Git** ▸
-  du menu de la carte à côté de **Afficher l'historique Git du fichier**, ouvre le fichier avec les
+  du menu de la carte à côté de **Afficher l’historique Git du fichier**, ouvre le fichier avec les
   [annotations de blame](/docs/git#blame).
 
 ## Rechercher dans la carte
@@ -448,7 +448,7 @@ fichier que vous modifiez.
 
 Une ligne affichée, comme l’aboutissement d’une recherche ou un pas en arrière, apparaît au tiers
 de la hauteur avec les dossiers qui y mènent (en dézoomant jusqu’à 70 % au minimum quand
-cela en montre davantage), et clignote brièvement (sauf quand le réglage système de réduction des animations
+cela en montre davantage), et clignote brièvement (sauf quand le paramètre système de réduction des animations
 est activé).
 
 Dans une colonne, **tapez les premières lettres d’un nom** pour y sauter ; une pause d’une seconde

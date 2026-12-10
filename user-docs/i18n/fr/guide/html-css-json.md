@@ -46,4 +46,4 @@ valeurs de `compilerOptions`. Le schéma tsconfig couvre `tsconfig.json`,
 `tsconfig.*.json`, `tsconfig-*.json`, `jsconfig.json` et `jsconfig.*.json`.
 Les clés de premier niveau inconnues de `package.json` sont acceptées, puisque les outils y ajoutent les leurs.
 
-![widget.css dans l’éditeur et le panneau Structure listant ses règles avec leurs lignes : :root, body, .widget, .count, .count.negative et .buttons button](/screenshots/docs/lang-css.png "Les règles d’une feuille de style dans le panneau Structure.")
+![widget.css dans l’éditeur et la fenêtre d’outils Structure listant ses règles avec leurs lignes : :root, body, .widget, .count, .count.negative et .buttons button](/screenshots/docs/lang-css.png "Les règles d’une feuille de style dans la fenêtre d’outils Structure.")
