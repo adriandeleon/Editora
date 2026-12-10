@@ -206,8 +206,8 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     /** Which chats are ready to merge: worked out off the FX thread, from the catalog's chats. */
     private final AdeReadyToMerge readyToMerge;
 
-    /** Test seam: whether the ADE window has the focus (a notification for the session shown waits on it). */
-    java.util.function.BooleanSupplier windowFocused = () -> window != null && window.isFocused();
+    /** Next waiting, auto-advance, Ctrl+1…9 and the notifications; its {@code windowFocused} is a test seam. */
+    final AdeAttention attention;
 
     /** Test seam: answers the New session dialog instead of showing it. */
     @Nullable
@@ -240,6 +240,8 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                 new AdeChatSide(new BorderPane(), new AdeComposer(this::send, this::stop), otherHeader, otherTop);
         this.sides = new AdeSides(focused, parked, new AdeSplitView(focused.center, parked.center, this::focusSide));
         this.idle = new AdeIdleRelease(chats, sides, () -> disposed);
+        this.attention = new AdeAttention(
+                list, chats, sides, shared::getSettings, () -> echo, this::record, () -> window, () -> disposed);
         Function<WindowManager, AdePrHost> fake = prHostForTest;
         this.prHost = fake != null ? fake.apply(windows) : new AdePrServices(windows, shared::getSettings);
         this.prWatch = new AdePrWatch(prHost, this::windowFocused, prEvents());
@@ -388,12 +390,12 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         };
         this.registry = registry;
         registry.register(Command.of(NEW_SESSION, this::newSession));
-        registry.register(Command.of(FOCUS_CHAT, this::focusChat));
+        registry.register(Command.of(FOCUS_CHAT, attention::focusChat));
         registry.register(Command.of(PREVIOUS_CHAT, () -> step(-1)));
         registry.register(Command.of(NEXT_CHAT, () -> step(1)));
         registry.register(Command.of(STOP, this::stop));
         panes.register(registry);
-        registry.register(Command.of(AdePanes.TERMINAL_OUT, this::focusChat)); // a terminal pane's way out
+        registry.register(Command.of(AdePanes.TERMINAL_OUT, attention::focusChat)); // a terminal pane's way out
         registry.register(Command.of(OPEN_SESSION, () -> onSelected(SessionCatalogActions.OPEN)));
         registry.register(Command.of(RENAME_SESSION, () -> onSelected(SessionCatalogActions.RENAME)));
         registry.register(Command.of(ARCHIVE_SESSION, () -> onSelected(SessionCatalogActions.ARCHIVE)));
@@ -401,11 +403,11 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         registry.register(Command.of(TOGGLE_UNREAD, () -> onSelected(SessionCatalogActions.UNREAD)));
         registry.register(Command.of(DELETE_SESSION, () -> onSelected(SessionCatalogActions.DELETE)));
         registry.register(Command.of(SHOW_ARCHIVED, list::toggleArchived));
-        registry.register(Command.of(TOGGLE_SORT, this::toggleSort));
-        registry.register(Command.of(NEXT_WAITING, this::nextWaiting));
+        registry.register(Command.of(TOGGLE_SORT, list::toggleSort));
+        registry.register(Command.of(NEXT_WAITING, attention::nextWaiting));
         for (int n = 1; n <= GO_TO_COUNT; n++) {
             int nth = n;
-            registry.register(Command.of(GO_TO_SESSION + n, () -> goToSession(nth)));
+            registry.register(Command.of(GO_TO_SESSION + n, () -> attention.goToSession(nth)));
         }
         registry.register(Command.of(REWIND, this::rewindShown));
         registry.register(Command.of(SEND, () -> sides.focused.composer.submit())); // the focused side's composer
@@ -920,7 +922,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                 }
             } else if (event instanceof TranscriptEvent.PermissionSettled settled && settled.optionId() != null) {
                 // After the model's broadcast: moving on detaches this very view.
-                Platform.runLater(() -> answered(chat));
+                Platform.runLater(() -> attention.answered(chat));
             }
         };
         model.attach(follow);
@@ -1426,7 +1428,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                             r -> r.withStatus(ended).withUnread(!seen).withUpdatedAt(System.currentTimeMillis()));
                     chat.waiting = false;
                     if (ended != SessionRecord.Status.IDLE) {
-                        notice(
+                        attention.notice(
                                 chat,
                                 ended == SessionRecord.Status.FAILED
                                         ? AgentAttention.Notice.FAILED
@@ -1764,156 +1766,17 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         return sides.centerEntry(target);
     }
 
-    private void focusChat() {
-        if (sides.focused.center.getBottom() == sides.focused.composer) {
-            sides.focused.composer.focusInput();
-        } else {
-            list.focusList();
-        }
-    }
-
     private void step(int direction) {
         list.move(direction);
         list.focusList();
     }
 
-    // --- attention: next waiting, auto-advance, Ctrl+1…9, notifications (docs/ade-sessions.md) -------------------
-
-    /** Flips the list between the status and the project grouping; the choice is kept. */
-    void toggleSort() {
-        AdeSessionList.Sort next =
-                list.sort() == AdeSessionList.Sort.STATUS ? AdeSessionList.Sort.PROJECT : AdeSessionList.Sort.STATUS;
-        list.setSort(next);
-        keepSort(next);
-    }
+    // --- the list's grouping (attention, Ctrl+1…9 and the notifications: AdeAttention) -----------------------------
 
     /** Keeps the list's grouping in the settings, for every ADE window and the next launch. */
     private void keepSort(AdeSessionList.Sort sort) {
         shared.getSettings().setAdeSidebarSort(sort.id());
         shared.saveSettings();
-    }
-
-    /**
-     * Shows the next session waiting on you (a permission or a question), after the one selected in the list's order
-     * and round to the start; says so when none waits.
-     */
-    void nextWaiting() {
-        SessionRecord selected = list.selected();
-        SessionRecord next = nextWaiting(list.shownChats(), selected == null ? null : selected.id(), this::waits);
-        if (next == null) {
-            echo.say(tr("ade.session.noneWaiting"));
-            return;
-        }
-        bringForward(next);
-    }
-
-    /**
-     * Whether {@code r} waits on you: listed so, and, for a chat whose transcript this window holds, with a request
-     * still unanswered there (the catalog hears an answer a moment after the transcript does).
-     */
-    private boolean waits(SessionRecord r) {
-        if (r.status() != SessionRecord.Status.NEEDS_YOU) {
-            return false;
-        }
-        AdeChat chat = chats.get(r.id());
-        return chat == null || chat.transcript().pendingPermissions() > 0;
-    }
-
-    /**
-     * Pure: the first chat in {@code shown} (the list's order) after {@code fromId}, round to the start, that
-     * {@code waits}; never {@code fromId} itself. Null when none does.
-     */
-    static @Nullable SessionRecord nextWaiting(
-            List<SessionRecord> shown, @Nullable String fromId, java.util.function.Predicate<SessionRecord> waits) {
-        int from = -1;
-        for (int i = 0; i < shown.size(); i++) {
-            if (shown.get(i).id().equals(fromId)) {
-                from = i;
-                break;
-            }
-        }
-        for (int n = 1; n <= shown.size(); n++) {
-            SessionRecord r = shown.get(Math.floorMod(from + n, shown.size()));
-            if (!r.id().equals(fromId) && waits.test(r)) {
-                return r;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * The shown chat's permission was answered: when it asks nothing more and auto-advance is on (the setting), the
-     * next session waiting on you comes forward. The chat answered is still listed as waiting until the catalog
-     * hears it, so it is skipped by id.
-     */
-    private void answered(AdeChat chat) {
-        if (disposed
-                || !chat.id.equals(sides.focused.shownId)
-                || chat.transcript().pendingPermissions() > 0
-                || !shared.getSettings().isAdeAutoAdvance()) {
-            return;
-        }
-        chat.waiting = false;
-        SessionRecord next = nextWaiting(list.shownChats(), chat.id, this::waits);
-        if (next != null) {
-            bringForward(next);
-            echo.say(tr("ade.session.advanced", titleOf(next)));
-        }
-    }
-
-    /**
-     * Selects {@code record} in the list, which shows it, and puts the keyboard in its composer (or the list, for a
-     * chat not running). A permission card never takes the focus; its chords answer it from there.
-     */
-    private void bringForward(SessionRecord record) {
-        if (list.select(record.id())) {
-            focusChat();
-        }
-    }
-
-    /** Selects the {@code n}th session in the list as it is shown (1 is the first), and puts the keyboard on it. */
-    void goToSession(int n) {
-        List<SessionRecord> shown = list.shownChats();
-        if (n < 1 || n > shown.size()) {
-            echo.say(tr("ade.session.noNth", n));
-            return;
-        }
-        bringForward(shown.get(n - 1));
-    }
-
-    /**
-     * A desktop notification that {@code chat} waits on you, ended its turn or failed, as Settings say for that kind:
-     * off, unless you look at it (the ADE window has the focus and shows it, on either side of the split), or
-     * always. Only for chats the ADE runs: an IDE window notifies about its own.
-     */
-    private void notice(AdeChat chat, AgentAttention.Notice notice) {
-        if (chat.session == null || disposed) {
-            return;
-        }
-        Settings settings = shared.getSettings();
-        String mode = switch (notice) {
-            case NEEDS_YOU -> settings.getAdeNotifyNeedsYou();
-            case DONE -> settings.getAdeNotifyDone();
-            case FAILED -> settings.getAdeNotifyFailed();
-        };
-        boolean viewing = sides.showing(chat.id) && windowFocused.getAsBoolean(); // either side of the split
-        if (!AgentAttention.posts(AgentAttention.Mode.of(mode), viewing)) {
-            return;
-        }
-        // The record may not have heard the chat's first title yet (catalog writes land a moment later).
-        String title = record(chat.id)
-                .map(SessionRecord::title)
-                .filter(t -> !t.isBlank())
-                .orElse(chat.transcript().title());
-        if (title.isBlank()) {
-            title = tr("ade.session.untitled");
-        }
-        String body = switch (notice) {
-            case NEEDS_YOU -> tr("agent.notify.needsYou");
-            case DONE -> tr("agent.notify.done");
-            case FAILED -> tr("ade.notify.failed");
-        };
-        AgentOpsHost.poster.accept(tr("ade.notify.title", title), body);
     }
 
     private void answer(String kind) {
@@ -2265,7 +2128,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     }
 
     private static String titleOf(SessionRecord r) {
-        return r.title().isBlank() ? tr("ade.session.untitled") : r.title();
+        return AdeSessionList.titleOf(r);
     }
 
     void rename(SessionRecord record) {
@@ -2654,7 +2517,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         }
         if (needsYou && !chat.waiting) {
             chat.waiting = true;
-            notice(chat, AgentAttention.Notice.NEEDS_YOU);
+            attention.notice(chat, AgentAttention.Notice.NEEDS_YOU);
         } else if (!needsYou) {
             chat.waiting = false;
         }
@@ -2900,7 +2763,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
     // --- idle release (docs/ade-sessions.md, "Idle release"; AdeIdleRelease) -------------------------------------
 
-    /** Releases the agents of the chats idle past the delay, and over the cap (tests; {@link AdeIdleRelease#release}). */
+    /** Releases the chats idle past the delay, and those over the cap (tests; {@link AdeIdleRelease#release}). */
     void releaseIdle() {
         idle.release();
     }

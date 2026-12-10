@@ -25,7 +25,7 @@ import static com.editora.i18n.Messages.tr;
 final class AdeEmptyStates {
     private AdeEmptyStates() {}
 
-    /** A chat that is not open here, titled {@code title}: what it did, its folder, and Open, which runs {@code open}. */
+    /** A chat not open here, titled {@code title}: what it did, its folder, and Open, which runs {@code open}. */
     static VBox closed(String title, SessionRecord record, Runnable open) {
         Label heading = new Label(title);
         heading.getStyleClass().add("ade-empty-title");
