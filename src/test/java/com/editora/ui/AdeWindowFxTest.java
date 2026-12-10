@@ -262,6 +262,21 @@ class AdeWindowFxTest {
     }
 
     @Test
+    void theSideColumnsKeepTheirWidthsWhenTheWindowWasNarrowerThanTheirMinimums() throws Exception {
+        start();
+        FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));
+        AdeController ade = awaitAde();
+        awaitColumns(ade, 260, 480, "the saved widths at the start");
+        // Narrower than the columns' minimums together: SplitPaneSkin then sets every column from its minimum, a
+        // path of its own. Before the dividers were set after the skin's resize pass, the columns kept those
+        // minimums (sidebar 160, pane 280) once the window was wide again.
+        FxTestSupport.runOnFx(() -> ade.stage().setWidth(400));
+        FxTestSupport.awaitFxCondition(() -> columnWidths(ade)[0] < 200, "the columns laid out at their minimums");
+        FxTestSupport.runOnFx(() -> ade.stage().setWidth(1280));
+        awaitColumns(ade, 260, 480, "the saved widths once the window is wide again");
+    }
+
+    @Test
     void aHiddenSidebarGivesItsRoomToTheTranscript() throws Exception {
         start();
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));

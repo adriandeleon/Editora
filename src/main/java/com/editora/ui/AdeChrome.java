@@ -64,6 +64,11 @@ public final class AdeChrome {
             return bar.node();
         }
 
+        /** Sets where a grayed row chosen says why instead of running: the ADE window's echo area (KBD-04). */
+        public void sayUnavailableIn(java.util.function.Consumer<String> say) {
+            bar.setOnUnavailable(say);
+        }
+
         /** Re-reads every row's title and chord: after a keymap or locale change. */
         public void refresh() {
             bar.refresh();
@@ -105,8 +110,8 @@ public final class AdeChrome {
 
     /**
      * As {@link #menus(CommandRegistry, Supplier, List)}, with the rows whose command {@code unavailable} gives a
-     * message key for grayed, saying that sentence as the reason (KBD-04): the Session menu's card commands, which
-     * act only while their card shows.
+     * sentence for grayed, saying it as the reason (KBD-04): the Session menu's card commands, which act only while
+     * their card shows, and the session header's, which act only on a session they suit.
      */
     public static Menus menus(
             CommandRegistry registry,
@@ -134,9 +139,9 @@ public final class AdeChrome {
         return new Menus(bar);
     }
 
-    /** {@code key}, a reason's message key, as the menu bar's reason; null for none. */
-    private static Chrome.@Nullable DisabledReason reason(@Nullable String key) {
-        return key == null ? null : new Chrome.DisabledReason(key, null);
+    /** {@code sentence}, why a command cannot run, as the menu bar's reason; null for none. */
+    private static Chrome.@Nullable DisabledReason reason(@Nullable String sentence) {
+        return sentence == null ? null : Chrome.DisabledReason.saying("ade.why", sentence);
     }
 
     /** {@code def} as the menu bar's model has it. */

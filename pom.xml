@@ -726,6 +726,9 @@
                         <editora.updateCheck>off</editora.updateCheck>
                         <!-- No test puts a notification on the developer's desktop (DesktopNotifier.PROPERTY). -->
                         <editora.desktopNotifications>off</editora.desktopNotifications>
+                        <!-- No test keeps the developer's machine awake (SleepInhibitor.PROPERTY); the power tests
+                             build their own inhibitors. -->
+                        <editora.keepAwake>off</editora.keepAwake>
                         <!-- No test reaches the developer's real keychain: AI keys stay in the test's settings.json
                              (SecretStores.PROPERTY). The keychain tests use a fake store. -->
                         <editora.secretStore>none</editora.secretStore>
@@ -1169,7 +1172,7 @@
                 <configuration>
                     <mainClass>com.editora/com.editora.Launcher</mainClass>
                     <options>
-                        <option>--enable-native-access=javafx.graphics,com.sun.jna</option>
+                        <option>--enable-native-access=javafx.graphics,com.sun.jna,com.editora</option>
                         <!-- Let App.MacEventHandler reach the internal com.sun.glass.ui open-files hook (macOS
                              Finder "Open With"). Harmless on other OSes. Mirrored in the dist launcher. -->
                         <option>--add-exports</option>
@@ -2315,7 +2318,7 @@
                                         <modulePath>${project.build.directory}/mods</modulePath>
                                     </modulePaths>
                                     <javaOptions>
-                                        <javaOption>--enable-native-access=javafx.graphics,com.sun.jna</javaOption>
+                                        <javaOption>--enable-native-access=javafx.graphics,com.sun.jna,com.editora</javaOption>
                                         <!-- JNA loads its native library from the copy scripts/aot_build.java
                                              stages in $APPDIR/native, instead of unpacking it from its module
                                              into a temp folder at every launch. On macOS that fresh file is

@@ -15,6 +15,7 @@ and `AgentCoordinator` are package-private there.
 | `AdeReadyToMerge` | Which done chats are ready to merge: git asked off the FX thread, once per chat state |
 | `AdeComposer` | The prompt box under the transcript: Send, Stop, the agent's name |
 | `AdeNewSessionDialog` | New session: folder, agent, first prompt |
+| `AdeSessionHeader` | The line over the transcript: project, base → branch, +N −M, Review, the ways back |
 | `AdeChatPlace` | `AgentSession.Place` for a chat with no IDE window |
 | `AdeSplitView` | The middle column: one side, or two side by side, with the focused side marked |
 | `AdeIdleAgents` | Which chats let go of their agent: the idle delay and the cap on live external agents (pure, own clock) |
@@ -116,6 +117,57 @@ its earlier turns come back. Others are asked to `session/resume`, which only re
 The sidebar's toggle keeps the IDE's command id, `agent.toggleChats`, so one chord serves both windows. In the ADE it
 is titled **Toggle Sessions List**, after the sidebar's heading.
 
+## The session header
+
+One line over the shown chat's transcript (`AdeSessionHeader`):
+
+- **A worktree session**: the project's name, the base branch, an arrow, the worktree's branch, and +N −M: lines
+  added and removed against the base, uncommitted files included. It is the same comparison as the Diff pane's
+  branch scope (`GitService.workingChanges`), so the numbers match what Review shows.
+  Both read with `skipLanded` (`ChangesBase(base, true, true)`, `AdeSessionHeader.countedFrom`): after a squash or a
+  cherry-pick the branch's commits are still not in the base as commits, though their changes are, so a file whose
+  text the base's tip already has is left out: `+0 −0` until there is new work (M6 smoke S12).
+- **A project-folder session**: the project's name and its current branch, nothing more.
+
+The branch is a link: it opens the folder in an IDE window (`ade.session.openInIde`). **Review**
+(`ade.session.review`) shows the Diff pane. The **Branch** menu holds Merge into Base, Cherry-pick onto Base, Push,
+Hand Off to Project Folder and Open in IDE on a worktree session, and Hand Off to Worktree and Open in IDE on a
+project-folder session. Each row is tagged with its command (MENU-05). The ways back and Hand off are in
+[ade-worktrees.md](ade-worktrees.md). After a merge, squash or cherry-pick, the header adds a muted note (not green: it
+is not a pass, ICON-18): "Merged into main", "Squashed into main" or "Cherry-picked onto main".
+
+A row that cannot act now is grayed with the reason (KBD-04): the none-open, no-worktree, turn-running, wrong-way,
+agent-cannot-move and already-under-way refusals come from one place, `AdeSessions.headerReason`. The Branch menu
+asks it as it opens (`RowReasons.set`); the window's Session menu and the command palette ask it through
+`Content.unavailable`, the same sentence-giving hook the transcript cards' commands use, which `AdeChrome.menus` hands
+to the menu bar (`MainMenuBar.setMoreReasons`). A grayed Session row chosen anyway says "command: reason" in the echo
+area instead of running; the command run another way says the reason itself. On the macOS system menu bar the rows
+are only disabled.
+
+When the header is narrow (a split view's side, a small window) its parts give way in this order: the merged note,
+the counts, the base with its arrow, Review (its row then shows first in the Branch menu), and the project. The branch,
+the header's main fact, shrinks last, to an ellipsis, and the Branch menu always stays; the header's minimum width is
+the two of them, so a narrow side never clips them. The counts take no focus: the header's accessible text says them
+after where the chat works.
+
+The counts are read off the FX thread through the folder's project services, never per event:
+
+- when the chat is shown, when its turn ends, and when its change sets record a write (`AgentChangeSets.
+  setOnChanged`);
+- the first trigger starts an 800 ms timer and the ones until it fires join that read, so a burst of writes is one
+  read, and a long run of them reads at most once per 800 ms;
+- a read while one runs is not started; the running one is read again when it ends, and an answer for a chat that is
+  no longer shown is dropped (a generation counter).
+
+The header is part of the transcript's region: the region cycle (`window.other`) enters the transcript itself
+(`Content.centerEntry(target)`), not the header. With the split view open each side has its own header, and the cycle
+enters each side at its transcript.
+
+The centre column's top is a `VBox` (`ade-center-top`) that holds the header and, under it, the PR and checks banner
+(`AdePrBanner`, docs/ade-side-panes.md). The banner carries the pull request's state, so the header's slot for it
+(`AdeSessionHeader.prSlot()`, on the right before Review) stays empty: it is kept for a compact chip should the banner
+ever be folded into the header.
+
 ## Attention
 
 UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-2026-12.md).
@@ -141,20 +193,31 @@ UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-20
 
 `KeepAwake` counts what works: each ADE chat while its turn runs (`busyChanged`), and each IDE window while its agent
 is WORKING (`AgentOpsHost.agentActivity`). The first to start calls `KeepAwake.inhibitor.hold(true)`, the last to
-stop `hold(false)`. Editora has no way yet to ask the OS for this, so the inhibitor does nothing; it is the hook.
-What each platform needs, for whoever fills it:
+stop `hold(false)`. The inhibitor is `power/SleepInhibitor.forCurrentOs()`, which asks the OS through the JDK's
+foreign-function API (no new dependency):
 
-- **Linux:** an inhibitor lock from logind, `org.freedesktop.login1.Manager.Inhibit("sleep:idle", "Editora",
-  "An agent is working", "block")` over D-Bus; the lock holds while its file descriptor is open. `systemd-inhibit`
-  wraps the same call for a child process, which suits nothing here. Without logind (some containers, WSL) there is
-  nothing to ask.
-- **macOS:** `IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep, …)` from IOKit, released by
-  `IOPMAssertionRelease`; through FFM, as the JNA-to-FFM work does elsewhere. `caffeinate -i -w <pid>` is the
-  process-based fallback.
-- **Windows:** `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)` from kernel32, called again with
-  `ES_CONTINUOUS` alone to release. It is per thread, so one long-lived thread must own it.
+- **Linux** (`LinuxSleepLock`): a logind inhibitor lock,
+  `org.freedesktop.login1.Manager.Inhibit("sleep:idle", "Editora", "An agent is working", "block")` on the system
+  bus through libsystemd's sd-bus (`libsystemd.so.0`). logind answers with a file descriptor and holds the lock while
+  it is open: Editora keeps a close-on-exec copy (so a terminal or agent it starts does not inherit the lock) and
+  closes it to release. `systemd-inhibit --list` shows the lock while it is held. Without libsystemd, a system bus or
+  logind (some containers, WSL), or where polkit refuses, nothing is held.
+- **macOS** (`MacSleepLock`): `IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep,
+  kIOPMAssertionLevelOn, "Editora: an agent is working", &id)` from IOKit, released by `IOPMAssertionRelease(id)`.
+  `pmset -g assertions` lists it.
+- **Windows** (`WindowsSleepLock`): `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)` from kernel32,
+  then `ES_CONTINUOUS` alone to release. `powercfg /requests` lists it under SYSTEM.
 
-None of them keeps a closed laptop lid from sleeping, and none should be held while no turn runs.
+Every OS call runs on one long-lived daemon thread, `editora-keep-awake`: Windows keeps the state per thread (and
+drops it when the thread ends), and a D-Bus round trip has no place on the FX thread. `hold` returns at once. The
+calls are bound on the first hold, so startup pays nothing. A call that fails never reaches a session: the first
+failure is logged once at INFO (later ones at FINE) and the machine is simply not held; a library that is missing is
+not looked for again. The tests run with `-Deditora.keepAwake=off`, which holds nothing. The native access this needs
+is granted to the `com.editora` module by the launchers' `--enable-native-access` (the tests run on the class path,
+which already has it).
+
+None of them keeps a closed laptop lid from sleeping, the display may still turn off, and none is held while no turn
+runs. A process that ends lets go of all three. There is no setting to turn it off yet.
 
 ## The transcript and the composer
 
@@ -181,7 +244,10 @@ with the composer under it.
 [ade-ui-design.md](ade-ui-design.md)). It has no default chord yet: the keymaps belong to the sidebar and keys work,
 which gives it `Ctrl+Alt+\`, `⌘⌥\` and `C-M-\`.
 
-- Each side is a `BorderPane` with its own `AdeTranscript` (so its own end box) and its own `AdeComposer`.
+- Each side is a `BorderPane` with its own `AdeTranscript` (so its own end box), its own `AdeComposer` and its own
+  session header (`Side.header`, in its `Side.top` box); the header and its box swap with the focus like the rest.
+  The header's change-set and way-back refreshes go to the side showing the chat (`headerOf`), a side's turn end
+  refreshes its own header, and a catalog change refreshes both.
 - One side is focused. `AdeSessions` keeps the focused side's chat in the fields every command reads (`center`,
   `composer`, `view`, `shownId`) and the other side's in `parked`; focusing the other side swaps the two
   (`swapSides`). So Send, Stop, Allow, the plan actions and the sidebar act on the focused side without knowing
@@ -204,8 +270,9 @@ which gives it `Ctrl+Alt+\`, `⌘⌥\` and `C-M-\`.
 - The focused side is marked by more than colour (ACC-05): the strip over it has a filled dot, the word "focused" and
   bold text with a 3 px accent edge; the other side's has a hollow dot.
 - The region cycle (`window.other`, ACC-06) visits the left side, its task list, the right side and its task list
-  (`Content.centerRegions()`); moving to a side skips the task list pinned inside it. The card commands (Implement,
-  Review, Retry…) act on the focused side's cards, so a focus move tells the menu to read their availability again. Hiding the side pane gives the focus back to the focused side
+  (`Content.centerRegions()`); moving to a side enters its transcript, past its header, and skips the task list
+  pinned inside it. The card commands (Implement, Review, Retry…) act on the focused side's cards, so a focus move
+  tells the menu to read their availability again. Hiding the side pane gives the focus back to the focused side
   (`Content.focusedCenter()`).
 - Opening the split focuses a new, empty right side and moves the keyboard to the sidebar; the echo area says to pick
   a session (`ade.split.opened`) until one is picked, then clears (M6 smoke W5). Closing it keeps the focused side.
@@ -350,6 +417,9 @@ own model (round 2, A1).
 | `help.keyboardShortcuts` | The keymap's Toggle Comment key (Ctrl+/, ⌘/, Emacs `M-;`); no `C-h b`, since the pickers keep `C-h` for their docs key |
 | `ade.toggleSplit` | `Ctrl+Alt+\` (`⌘⌥\`, Emacs `C-M-\`) |
 | `ade.deleteSession`, `ade.toggleSort`, `ade.showArchived` | None |
+| `ade.session.review`, `ade.session.openInIde` | None |
+| `ade.session.merge`, `ade.session.cherryPick`, `ade.session.push` | None |
+| `ade.session.handOffToWorktree`, `ade.session.handOffToProject` | None |
 
 The chords are the tables in [ade-ui-design.md](ade-ui-design.md) ("Keyboard"), in all nine keymaps. Two rows of
 those tables are not bound: `ade.openInIde` and `ade.wrapUp.primary` are not commands yet (the Diff pane's Enter and
@@ -414,6 +484,11 @@ row of the list's right-click menu is tagged with the command that does the same
 - `AdeAlwaysAllowFxTest`, with the fake agent's `#runask` command request: an "Always allow in this project" answered in
   the ADE reaches `settings.json` (`AdeChatPlace.Owner.saveSettings`; ADE review round 2, P7).
 - `AdeAttentionPolicyTest`: the notification modes, the settings' defaults and leniency, keep-awake's hold and release.
+- `power/SleepInhibitorTest`: the call chosen for each OS, the `off` switch, and the fall-backs over a fake native
+  layer (a missing library logs once and holds nothing, a refused hold is asked again, a failed release still lets
+  go, one thread survives a failure); the other OSes' real calls fail to bind and hold nothing.
+- `power/LinuxSleepLockTest`: against the real logind, where one grants the lock: `systemd-inhibit --list` shows it
+  while held and not after, and its descriptor is close-on-exec. Skipped otherwise.
 - `KeymapsTest`: every keymap binds the ADE commands once, at the design's chords (`ade.toggleSplit` too, M6 S8).
   `KeyDispatcherTest`: a chord whose command the window lacks falls through. `AdeSplitViewFxTest`: the split's chord
   pressed in the window.

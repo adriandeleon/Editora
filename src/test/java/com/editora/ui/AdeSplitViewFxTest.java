@@ -202,25 +202,30 @@ class AdeSplitViewFxTest {
         String first = startChat(sessions, project, "first #echo");
         String second = startChat(sessions, other, "second #echo");
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.Node banner = sessions.prBanner();
-            assertSame(banner, sessions.split().left().getTop(), "over the one chat shown");
+            BorderPane left = sessions.split().left();
+            assertTrue(bannerOn(sessions, left), "over the one chat shown, under its header");
             assertEquals(second, sessions.prWatch.now().record().id());
 
             ade().registry().run(AdeSessions.TOGGLE_SPLIT);
-            assertNull(sessions.split().left().getTop(), "the focused side is empty: no banner on either");
-            assertNull(right(sessions).getTop());
+            assertFalse(bannerOn(sessions, left), "the focused side is empty: no banner on either");
+            assertFalse(bannerOn(sessions, right(sessions)));
             assertNull(sessions.prWatch.now().record(), "and nothing watched");
 
             assertTrue(sessions.list().select(first));
-            assertSame(banner, right(sessions).getTop(), "over the focused side's chat");
-            assertNull(sessions.split().left().getTop());
+            assertTrue(bannerOn(sessions, right(sessions)), "over the focused side's chat");
+            assertFalse(bannerOn(sessions, left));
             assertEquals(first, sessions.prWatch.now().record().id());
 
-            sessions.focusSide(sessions.split().left());
-            assertSame(banner, sessions.split().left().getTop(), "it moves with the focus");
-            assertNull(right(sessions).getTop());
+            sessions.focusSide(left);
+            assertTrue(bannerOn(sessions, left), "it moves with the focus");
+            assertFalse(bannerOn(sessions, right(sessions)));
             assertEquals(second, sessions.prWatch.now().record().id());
         });
+    }
+
+    /** Whether the one PR banner shows over {@code side}'s transcript: in the box over it, under its header. */
+    private static boolean bannerOn(AdeSessions sessions, BorderPane side) {
+        return side.getTop() != null && sessions.prBanner().getParent() == side.getTop();
     }
 
     @Test
@@ -275,6 +280,7 @@ class AdeSplitViewFxTest {
             ade().registry().run(AdeController.NEXT_REGION);
             assertTrue(inside(left, focusOwner()), "the sidebar, then the left side: " + focusOwner());
             assertTrue(sessions.split().leftFocused(), "the keyboard in a side focuses it");
+            assertTrue(inside(sessions.view(), focusOwner()), "its transcript, past its session header (#2204)");
             // The end box of a side with a finished turn is a region of its own: step past it if it shows.
             ade().registry().run(AdeController.NEXT_REGION);
             if (!inside(right, focusOwner())) {
@@ -283,6 +289,7 @@ class AdeSplitViewFxTest {
             assertTrue(inside(right, focusOwner()), "then the right side");
             assertFalse(sessions.split().leftFocused());
             assertEquals(first, sessions.shownId());
+            assertTrue(inside(sessions.view(), focusOwner()), "its transcript too, not its header");
 
             ade().registry().run(AdeController.PREVIOUS_REGION);
             if (!inside(left, focusOwner())) {
@@ -292,6 +299,39 @@ class AdeSplitViewFxTest {
             assertTrue(sessions.split().leftFocused());
             assertFalse(inside(sidebar, focusOwner()));
         });
+    }
+
+    /**
+     * #2204 × #2207 (merge rehearsal 2026-12-09, items 6 and 8): each side has its own session header naming its own
+     * chat's project, and the one PR banner sits under the focused side's header.
+     */
+    @Test
+    void eachSideHasItsOwnSessionHeader() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        String first = startChat(sessions, project, "first #echo");
+        startChat(sessions, other, "second #echo");
+        FxTestSupport.runOnFx(() -> {
+            ade().registry().run(AdeSessions.TOGGLE_SPLIT); // second on the left, the right focused
+            sessions.list().select(first);
+            AdeSessionHeader rightHeader = sessions.header();
+            assertEquals("project", rightHeader.projectText(), "the focused side's header names its chat's project");
+            assertSame(rightHeader, topOf(right(sessions)).getChildren().getFirst(), "over that side's transcript");
+            assertSame(topOf(right(sessions)), sessions.prBanner().getParent(), "the banner under the focused one");
+
+            sessions.focusSide(sessions.split().left());
+            AdeSessionHeader leftHeader = sessions.header();
+            assertNotSame(rightHeader, leftHeader, "each side has its own");
+            assertEquals("other", leftHeader.projectText());
+            assertEquals("project", rightHeader.projectText(), "the other side's still names its own chat");
+            assertSame(leftHeader, topOf(sessions.split().left()).getChildren().getFirst());
+            assertSame(
+                    topOf(sessions.split().left()), sessions.prBanner().getParent(), "the banner moved with the focus");
+        });
+    }
+
+    private static javafx.scene.layout.VBox topOf(BorderPane side) {
+        return (javafx.scene.layout.VBox) side.getTop();
     }
 
     @Test

@@ -54,6 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its own chord, and Ctrl+/ lists every key the window has. Desktop notifications tell you when a session needs you,
   finishes or fails: each off, only when you are not looking at that session (the default), or always
   ([docs/ade-sessions.md](docs/ade-sessions.md#attention)).
+  While any ADE session or IDE agent works, Editora keeps the machine from going to sleep (a logind inhibitor lock on
+  Linux, a power assertion on macOS, `SetThreadExecutionState` on Windows), and lets it sleep again when the last one
+  stops; the display may still turn off ([docs/ade-sessions.md](docs/ade-sessions.md#keeping-the-machine-awake)).
   The **Diff** pane switches between the chat's **Branch**, **Uncommitted** changes, changes **Since review** and the
   **Last turn**. **Mark as reviewed** (R) folds a file away until it changes again; the marks stay with the session.
   **Send all review comments** (S) sends every open review comment on the chat's files as one prompt, grouped by
@@ -71,6 +74,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   check failed, **Fix checks** drafts a prompt naming the failed checks with the end of their logs, and never sends
   it. A chat whose pull request is merged is archived, with Undo, and its worktree stays
   ([docs/ade-side-panes.md](docs/ade-side-panes.md#the-pr-pane)).
+  A line over the transcript says where the chat works: the project, the base branch → the worktree's branch and
+  **+N −M** against the base, or the project and its branch for a chat in the project folder. The branch opens that
+  folder in the IDE, **Review** opens the Diff pane, and its **Branch** menu takes the work back: **Merge into
+  Base** (a merge commit or a squash, the choice remembered), **Cherry-pick onto Base** or **Push**, each asked
+  first. A merge or cherry-pick is refused while the base has uncommitted changes or the change would conflict, so
+  the base is never left half merged; the chat is then marked merged and the worktree's removal offered.
+  **Hand Off to Worktree** and **Hand Off to Project Folder** move a chat and its uncommitted changes between the two, and its agent carries on
+  in the new folder; going back needs a clean project folder ([docs/ade-worktrees.md](docs/ade-worktrees.md)).
 - **ADE split view and idle agents.** **Session: Toggle Split View** (`Ctrl+Alt+\`, `⌘⌥\` on macOS) shows two sessions
   side by side, each with its own transcript and composer; the sidebar fills the focused side, which is marked by a dot
   and a word, and the window remembers the split. Opening it narrows the side pane, or hides it in a narrow window, so
@@ -395,6 +406,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cores. A server over the cap starts when another stops, and its status bar says so ("jdtls: Java is waiting for a
   free slot"); an idle one is stopped at once to make room. With several projects or agent worktrees open, the first
   one's diagnostics arrive in seconds instead of minutes ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#implemented)).
+
+- **An agent's questions keep a language server running.** A server with no file open used to stop three minutes
+  after its last file closed, even while an agent kept asking it for problems, references or symbols. Any request
+  now counts as use: the server stops once three minutes pass with no open file and no request, and one an agent
+  asked within that time is not stopped to make room for a waiting heavy server.
 
 - **Java projects share one library index.** jdtls keeps the indexes of the JDK and of your dependencies once, in
   `jdtls-shared-index` beside `jdtls-workspaces`, instead of in every project's workspace: each further project or

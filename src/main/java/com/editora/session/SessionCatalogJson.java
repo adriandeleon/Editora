@@ -69,6 +69,8 @@ final class SessionCatalogJson {
         if (r.baseTyped()) {
             o.put("baseTyped", true);
         }
+        putIfPresent(o, "merged", r.merged());
+        putIfPresent(o, "mergedHead", r.mergedHead());
         return o;
     }
 
@@ -128,7 +130,9 @@ final class SessionCatalogJson {
                 text(node, "forge"),
                 reviewed(node.get("reviewedFiles")),
                 text(node, "worktreeSnapshot"),
-                node.path("baseTyped").asBoolean(false));
+                node.path("baseTyped").asBoolean(false),
+                text(node, "merged"),
+                text(node, "mergedHead"));
     }
 
     /** The {@code reviewedFiles} object's text values, by path; entries of another type are skipped. */
