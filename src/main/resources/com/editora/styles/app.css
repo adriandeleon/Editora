@@ -8194,7 +8194,7 @@
    IDE panel's queued chip, with Send now, Edit and Remove. */
 .ade-queue-row {
     -fx-background-color: -color-bg-subtle;
-    -fx-border-color: -state-amber-emphasis;
+    -fx-border-color: -color-border-default;
     -fx-border-radius: 6;
     -fx-background-radius: 6;
     -fx-padding: 2 4 2 8;
