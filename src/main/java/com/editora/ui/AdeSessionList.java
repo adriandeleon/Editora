@@ -54,7 +54,8 @@ import static com.editora.i18n.Messages.tr;
  * project. Each chat row has its status glyph (its own shape and colour, ACC-05), its title — bold while unread — and
  * when it was used, by which agent; pinned chats lead their project. Headings fold, and the folds are kept in
  * {@code ade-state.json}. A filter box narrows the list by title, folder, branch or project name (FIND-03); archived
- * chats show only when asked. The status grouping (decision 8 in docs/ade-plan.md) is still offered.
+ * chats show only when asked. There is no status grouping (decision 3 of docs/ade-projects.md): Needs you does its job,
+ * and a chat ready to merge says so with its glyph.
  *
  * <p>Keys in the list (KBD-13): Enter opens a chat or folds a heading, F2 renames, Delete archives (or, for an
  * archived chat, deletes it after asking), Up and Down step over open headings, Left and Right fold and unfold one,
