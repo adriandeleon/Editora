@@ -110,6 +110,56 @@ class AdeNewSessionDialogLayoutFxTest {
         });
     }
 
+    /**
+     * Linux re-check 2026-12-10 (N2): the window kept the size it opened at when the worktree switch was flipped, so
+     * the hint was cut to one elided line with the switch turned on, and an empty band stayed with it turned off. The
+     * window fits its content again each time: as tall as a dialog opened in that state.
+     */
+    @Test
+    void theDialogFitsItsContentAsTheWorktreeSwitchFlips() throws Exception {
+        Path repo = Files.createDirectories(dir.resolve("proj"));
+        new ProcessBuilder("git", "init", "-q", "-b", "main")
+                .directory(repo.toFile())
+                .inheritIO()
+                .start()
+                .waitFor();
+        Opened fresh = open(repo, true);
+        double on = FxTestSupport.callOnFx(() -> fresh.window().getHeight());
+        FxTestSupport.runOnFx(fresh.dialog()::close);
+        Opened opened = open(repo, false);
+        javafx.stage.Window w = opened.window();
+        try {
+            double off = FxTestSupport.callOnFx(w::getHeight);
+            assertTrue(on > off + 1, "the hint takes room: " + off + " < " + on);
+            FxTestSupport.runOnFx(() -> opened.form().tree.worktree.setSelected(true));
+            FxTestSupport.awaitFxCondition(
+                    () -> Math.abs(w.getHeight() - on) <= 1, "the window grew for the hint, as tall as opened so");
+            FxTestSupport.runOnFx(() -> opened.form().tree.worktree.setSelected(false));
+            FxTestSupport.awaitFxCondition(
+                    () -> Math.abs(w.getHeight() - off) <= 1, "no empty band once the hint goes");
+        } finally {
+            FxTestSupport.runOnFx(opened.dialog()::close);
+        }
+    }
+
+    private record Opened(Dialog<Void> dialog, AdeNewSessionDialog.Form form, javafx.stage.Window window) {}
+
+    /** A New session dialog on {@code repo}, shown with the worktree switch {@code on} or off. */
+    private static Opened open(Path repo, boolean on) throws Exception {
+        return FxTestSupport.callOnFx(() -> {
+            Dialog<Void> dialog = Dialogs.styled(new Dialog<>());
+            dialog.getDialogPane().getButtonTypes().addAll(Dialogs.cancel());
+            AdeNewSessionDialog.Form form = new AdeNewSessionDialog.Form(
+                    List.of(repo),
+                    AcpAgentRegistry.AgentDef.CLAUDE,
+                    folder -> new AdeWorktreeChoice.Remembered(on, null),
+                    () -> null);
+            dialog.getDialogPane().setContent(form.grid);
+            dialog.show();
+            return new Opened(dialog, form, dialog.getDialogPane().getScene().getWindow());
+        });
+    }
+
     @Test
     void theWorktreeRowsLabelsAreDrawnWhole() throws Exception {
         Path repo = Files.createDirectories(dir.resolve("a-project-with-a-fairly-long-folder-name"));
