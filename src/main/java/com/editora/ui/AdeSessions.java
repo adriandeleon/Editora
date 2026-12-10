@@ -336,6 +336,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         if (disposed) {
             return;
         }
+        listedOnce = true;
         records = List.copyOf(all);
         list.setRecords(records);
         readyToMerge.update(records);
@@ -365,6 +366,53 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             });
         }
         restoreSplitWhenListed();
+        Path onProject = openOnProjectWhenListed;
+        if (onProject != null) {
+            openOnProjectWhenListed = null;
+            openOnProject(onProject);
+        }
+    }
+
+    /** Whether the catalog has been listed once: the sidebar has its chats. */
+    private boolean listedOnce;
+
+    /** The project an Open ADE asked to show before the catalog was listed. */
+    private @Nullable Path openOnProjectWhenListed;
+
+    /**
+     * Shows {@code project} in the sidebar (docs/ade-projects.md, section 5): its heading unfolded, and the chat shown
+     * if it is one of the project's, else the project's newest chat, else its heading, with the keys. Waits for the
+     * catalog's first listing.
+     */
+    @Override
+    public void openOnProject(Path project) {
+        if (disposed) {
+            return;
+        }
+        if (!listedOnce) {
+            openOnProjectWhenListed = project;
+            return;
+        }
+        projectsChanged(); // the IDE window that asked is open on it
+        AdeSessionList.Group heading = list.headingAt(project);
+        if (!list.reveal(heading.key())) {
+            return;
+        }
+        String shown = sides.focused.shownId;
+        SessionRecord current = shown == null ? null : record(shown).orElse(null);
+        if (current != null
+                && !current.archived()
+                && list.groupOf(current).key().equals(heading.key())) {
+            list.select(current.id());
+            return;
+        }
+        SessionRecord newest = list.newestIn(heading.key());
+        if (newest != null) {
+            list.select(newest.id()); // shows it, as a click does: no agent starts
+        } else {
+            list.selectGroup(heading.key());
+            list.focusList();
+        }
     }
 
     // --- Content -------------------------------------------------------------------------------------------------

@@ -160,6 +160,12 @@ public final class AdeController {
         default void restoreState(AdeWindowState state) {}
 
         /**
+         * Shows {@code project} in the sessions sidebar, as an IDE window's Open ADE or {@code editora --ade --project}
+         * asks: its heading unfolded and its newest chat selected, or the heading when it has none.
+         */
+        default void openOnProject(Path project) {}
+
+        /**
          * Where in region {@code target} of {@link #centerRegions} the region cycle enters: a side's transcript, past
          * the session header over it; null for the region's first control.
          */
@@ -393,6 +399,10 @@ public final class AdeController {
         if (project != null) {
             this.project = project;
             showProject();
+            Content filled = content;
+            if (built && !closed && filled != null) {
+                filled.openOnProject(project);
+            }
         }
         if (built && !closed) {
             if (stage.isIconified()) {
@@ -413,6 +423,10 @@ public final class AdeController {
         registerCommands();
         filled.register(registry, echoArea());
         filled.restoreState(read);
+        Path on = project;
+        if (on != null) {
+            filled.openOnProject(on); // after the restore: the project asked for wins over the chat kept
+        }
         MenuChords.setChords(keymap::displayChords); // an ADE-only launch has no IDE window to set it
 
         Region sessions = filled.sidebar();

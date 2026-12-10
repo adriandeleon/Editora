@@ -369,4 +369,49 @@ class AdeProjectsFxTest {
             assertTrue(sessions.list().shownChats().contains(kept));
         });
     }
+
+    /**
+     * docs/ade-projects.md, section 5: Window > Open ADE (and {@code editora --ade --project X}) opens the ADE on the
+     * IDE window's project: its newest chat selected, waiting for the catalog when the window is new; a project with no
+     * chat gets its heading selected, from under All projects too.
+     */
+    @Test
+    void openAdeOnAProjectSelectsItsNewestChatOrItsHeading() throws Exception {
+        start();
+        Path editora = Files.createDirectories(dir.resolve("editora"));
+        Path quiet = Files.createDirectories(dir.resolve("quiet"));
+        FxTestSupport.runOnFx(() -> {
+            fx.shared.projects().createOrGet("editora", editora);
+            fx.shared.projects().createOrGet("quiet", quiet);
+        });
+        long now = System.currentTimeMillis();
+        SessionRecord newest = SessionRecord.create("claude", editora.toString(), "newest here", now - 60_000);
+        fx.shared
+                .sessionCatalog(c -> {
+                    c.add(SessionRecord.create("claude", editora.toString(), "older here", now - 120_000));
+                    c.add(newest);
+                    c.add(SessionRecord.create("claude", dir.resolve("other").toString(), "newer elsewhere", now));
+                })
+                .get(30, java.util.concurrent.TimeUnit.SECONDS);
+
+        FxTestSupport.runOnFx(() -> fx.windowManager.openAde(editora)); // a new window: built, then listed
+        Await.until(
+                () -> onFx(() -> fx.windowManager.ade() != null
+                        && fx.windowManager.ade().content() instanceof AdeSessions s
+                        && s.list().selected() != null),
+                "a chat selected once the catalog is listed");
+        AdeSessions sessions = FxTestSupport.callOnFx(
+                () -> (AdeSessions) fx.windowManager.ade().content());
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(newest.id(), sessions.list().selected().id(), "the project's newest, not the newest anywhere");
+            assertEquals(newest.id(), sessions.shownId());
+
+            fx.windowManager.openAde(quiet); // the open window, brought forward on another project
+            AdeSessionList.Group heading = sessions.list().selectedGroup();
+            assertNotNull(heading, "no chat: its heading");
+            assertEquals("quiet", heading.name());
+            assertTrue(sessions.list().allProjectsOpen(), "All projects opened to show it");
+            assertEquals(newest.id(), sessions.shownId(), "the chat shown stays until another is picked");
+        });
+    }
 }

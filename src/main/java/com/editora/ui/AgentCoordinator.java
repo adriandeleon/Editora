@@ -247,6 +247,9 @@ final class AgentCoordinator implements AcpClient.Host {
         /** Opens the worktree at {@code folder} in its window (or brings it forward) and reopens its last chat. */
         default void openWorktreeChat(Path folder) {}
 
+        /** Opens the ADE window, or brings it forward, on this window's project (the Chats column's "N in ADE"). */
+        default void openAde() {}
+
         /**
          * Moves this window's chat into a new worktree at {@code place} (a new branch from the one checked out at
          * {@code root}): adds the worktree, carries the uncommitted changes over to it (they leave {@code root}),
@@ -1355,6 +1358,11 @@ final class AgentCoordinator implements AcpClient.Host {
             }
 
             @Override
+            public void openInAde() {
+                ops.openAde();
+            }
+
+            @Override
             public void rename(AgentSessionHistory.Entry entry) {
                 renameChat(entry);
             }
@@ -1383,9 +1391,13 @@ final class AgentCoordinator implements AcpClient.Host {
             return;
         }
         ObservableList<AgentSessionHistory.Entry> history = chatHistory;
-        panel.chats()
-                .setEntries(history == null ? List.of() : chatsFor(history, ops.projectRoot(), agentTrees.keySet()));
+        Path root = ops.projectRoot();
+        List<AgentSessionHistory.Entry> ours =
+                history == null ? List.of() : chatsFor(history, root, agentTrees.keySet());
+        panel.chats().setEntries(ours);
         panel.chats().setCurrent(session.sessionId());
+        // The catalog is the ADE's: this project's chats in it are the ones the ADE lists under the project.
+        panel.chats().setInAde(root == null ? 0 : ours.size());
     }
 
     /** The chats that ran in {@code root} (every chat when there is no project). Pure. */

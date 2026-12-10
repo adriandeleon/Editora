@@ -532,6 +532,62 @@ final class AdeSessionList extends VBox {
         return new Group(Kind.FOLDER, folderKey(folder), folderLabel(folder), 0, false, null, folder, false);
     }
 
+    /**
+     * The heading {@code folder}'s chats list under: its IDE project's (the longest root holding it), else an Other
+     * folders heading of its own.
+     */
+    Group headingAt(Path folder) {
+        String f = folder.toString();
+        Project p = matcher.projectOf(f);
+        if (p != null) {
+            return projectGroup(p, 0, false, false);
+        }
+        return new Group(Kind.FOLDER, folderKey(f), folderLabel(f), 0, false, null, f, false);
+    }
+
+    /**
+     * Unfolds heading {@code key}, and All projects when that is where the project waits; true when the list shows
+     * the heading (a filter may hide it, or it may have no chat to list).
+     */
+    boolean reveal(String key) {
+        boolean changed = collapsed.remove(key);
+        if (changed) {
+            refill();
+        }
+        if (!showsHeading(key) && key.startsWith("p:") && !allProjectsOpen) {
+            allProjectsOpen = true;
+            changed = true;
+            refill();
+        }
+        if (changed) {
+            actions.foldsChanged();
+        }
+        return showsHeading(key);
+    }
+
+    private boolean showsHeading(String key) {
+        for (Row row : list.getItems()) {
+            if (row instanceof Group g && g.key().equals(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The newest chat, not archived, under heading {@code key}; null for none. */
+    @Nullable
+    SessionRecord newestIn(String key) {
+        SessionRecord best = null;
+        for (SessionRecord r : records) {
+            if (!r.archived()
+                    && (best == null || r.updatedAt() > best.updatedAt())
+                    && groupOf(r).key().equals(key)) {
+                best = r;
+            }
+        }
+        return best;
+    }
+
     private static Group projectGroup(Project p, int count, boolean collapsed, boolean nested) {
         return new Group(Kind.PROJECT, projectKey(p), p.name(), count, collapsed, p.id(), p.root(), nested);
     }
