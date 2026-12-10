@@ -11,10 +11,10 @@ import javafx.scene.control.DialogPane;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 
-import com.editora.AppInfo;
-import com.editora.PautaConformance;
-import com.editora.PautaConformance.Entry;
-import com.editora.PautaConformance.Kind;
+import com.editora.base.AppInfo;
+import com.editora.base.PautaConformance;
+import com.editora.base.PautaConformance.Entry;
+import com.editora.base.PautaConformance.Kind;
 import com.editora.command.CommandRegistry;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;

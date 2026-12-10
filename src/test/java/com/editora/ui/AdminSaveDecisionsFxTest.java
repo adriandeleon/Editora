@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.scene.control.Label;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.config.ConfigManager;
 import com.editora.config.PathDisplay;
 import com.editora.editor.EditorBuffer;

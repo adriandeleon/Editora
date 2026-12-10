@@ -43,6 +43,7 @@ class PackageDependencyTest {
 
     private static final Set<String> EDITOR_MAY_REFERENCE = Set.of(
             // Shared foundations.
+            "base",
             "completion",
             "config",
             "editops",

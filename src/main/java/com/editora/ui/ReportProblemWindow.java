@@ -25,7 +25,7 @@ import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
-import com.editora.AppInfo;
+import com.editora.base.AppInfo;
 import com.editora.config.Settings;
 import com.editora.editor.UiZoom;
 import com.editora.io.StagedExport;

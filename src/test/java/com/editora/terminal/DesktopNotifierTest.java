@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.process.ProcessRunner;
 import org.junit.jupiter.api.Test;
 

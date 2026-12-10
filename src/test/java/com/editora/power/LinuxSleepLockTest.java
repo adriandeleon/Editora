@@ -7,7 +7,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 

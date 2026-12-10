@@ -35,8 +35,8 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
-import com.editora.AppInfo;
-import com.editora.Os;
+import com.editora.base.AppInfo;
+import com.editora.base.Os;
 import com.editora.config.PathDisplay;
 import com.editora.doctor.DoctorCheck;
 import com.editora.doctor.DoctorReport;

@@ -3,8 +3,8 @@ package com.editora.lsp;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.editora.process.ProgramArgs;
 import com.editora.run.JdkToolchain;
-import com.editora.run.ProgramArgs;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

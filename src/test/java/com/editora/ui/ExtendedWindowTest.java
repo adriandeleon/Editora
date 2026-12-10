@@ -1,6 +1,6 @@
 package com.editora.ui;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;

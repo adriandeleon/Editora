@@ -6,7 +6,7 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 
-import com.editora.AppInfo;
+import com.editora.base.AppInfo;
 import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
 import com.editora.diagram.DiagramKind;

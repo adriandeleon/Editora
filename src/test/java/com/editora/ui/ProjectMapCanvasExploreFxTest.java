@@ -32,7 +32,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.pdf.ImagePdfWriter;
 import com.editora.perf.OffFx;
 import org.apache.pdfbox.Loader;

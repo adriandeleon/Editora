@@ -18,7 +18,6 @@ import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.util.Duration;
 
-import com.editora.Os;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.ai.AiClient;
 import com.editora.ai.AiEndpoints;
@@ -26,6 +25,7 @@ import com.editora.ai.AiProvider;
 import com.editora.ai.AiRequests;
 import com.editora.ai.AiService;
 import com.editora.ai.AiStop;
+import com.editora.base.Os;
 import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
 import com.editora.github.Forge;

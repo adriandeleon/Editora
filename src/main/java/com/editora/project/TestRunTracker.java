@@ -17,7 +17,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.build.BuildService;
 import com.editora.build.BuildTool;
 import com.editora.config.Settings;

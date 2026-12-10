@@ -10,8 +10,8 @@ import javafx.scene.layout.HeaderBar;
 import javafx.scene.layout.StackPane;
 import javafx.stage.StageStyle;
 
-import com.editora.Os;
 import com.editora.ade.AdeController;
+import com.editora.base.Os;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
