@@ -60,3 +60,20 @@ runs:
         restore-keys: |
           maven-v1-${{ runner.os }}-${{ inputs.kind }}-
           maven-v1-${{ runner.os }}-suite-
+
+    # Until master has saved its first maven-v1 caches there are none to restore, and the runs that cross over
+    # (this change's own, the merge's) would start empty: the cold start this action exists to end. Those runs
+    # take the newest cache setup-java saved instead. Its path is setup-java's, absolute: a cache matches only
+    # the paths it was saved with. setup-java's caches go seven days after their last use, and this with them.
+    - name: Look for a restored Maven repository
+      id: found
+      shell: bash
+      run: echo "repository=$([ -d "$HOME/.m2/repository" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+
+    - name: Fall back to setup-java's last Maven cache (none from 2026-12-20)
+      if: steps.found.outputs.repository == 'no' && runner.os == 'Linux'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/.m2/repository
+        key: setup-java-Linux-x64-maven-
+        restore-keys: setup-java-Linux-x64-maven-

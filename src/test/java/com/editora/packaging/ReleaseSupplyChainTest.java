@@ -413,7 +413,7 @@ class ReleaseSupplyChainTest {
                 + "          maven-v1-${{ runner.os }}-${{ inputs.kind }}-\n"
                 + "          maven-v1-${{ runner.os }}-suite-\n";
         String[] steps = action.split("\n    - name: ");
-        assertEquals(3, steps.length, "maven-cache must have two steps: restore-and-save, and restore only");
+        assertTrue(steps.length >= 3, "maven-cache must start with two steps: restore-and-save, and restore only");
         String saves = steps[1];
         String restores = steps[2];
         // Without the fallback a pom change is an empty ~/.m2 for every job of the next runs (the bug above).
@@ -433,7 +433,9 @@ class ReleaseSupplyChainTest {
                         && restores.contains("uses: actions/cache/restore@"),
                 "every other run only restores it");
         Pattern pinned = Pattern.compile("(?m)^\\s*uses: [\\w.-]+/[\\w./-]+@[0-9a-f]{40}\\s+#\\s*v?\\d\\S*$");
-        assertEquals(2, pinned.matcher(action).results().count(), "pin each action to a full commit SHA");
+        long uses = Pattern.compile("(?m)^\\s*uses: ").matcher(action).results().count();
+        assertTrue(uses >= 2, "the scan is broken");
+        assertEquals(uses, pinned.matcher(action).results().count(), "pin each action to a full commit SHA");
     }
 
     @Test
