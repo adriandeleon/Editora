@@ -163,6 +163,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ADE: the first run works with AI off.** AI and the AI Agent are off in a fresh config, and the ADE used to make a
+  session that could not run and point at a Settings window it does not have. Its empty state and the New session
+  dialog now show **Turn on AI**, which turns both on as their Settings switches do, with a line on what the agent
+  sends where; **Start** waits until AI is on, and a prompt that cannot go says so with Turn on AI beside it. The
+  empty state also lists the agents found on this computer, and the sidebar's "No sessions yet" is centred.
+- **ADE: the title and Show IDE window follow the session shown.** The title bar and header name the session shown and
+  its project ("hello — No project"), not the project the window was opened on. **Show IDE window** opens the
+  session's folder (its worktree when it has one); **Window → Show IDE Window on the Project** opens its project.
+- **ADE: the split view at the default size.** Each side keeps its composer whole (Send no longer reads "…"); when the
+  two sides and the side pane do not fit, the side pane makes room and says so.
+- **ADE: the session header's +N −M follows a put-back.** After a hunk's Undo in the Diff pane or a rewind, the counts
+  are read again at once instead of at the next focus change. The sidebar's ages ("3 minutes ago") now tick.
 - **ADE: Linux re-check fixes.** A chat squashed or cherry-picked into its base from the session header no longer
   goes back under **Ready to merge** on the next refresh or launch; only work after it makes it ready again. After
   such a squash the Diff pane's Branch scope empties at once, as the header does, with no Refresh. The New session

@@ -33,13 +33,22 @@ from the ADE takes you to an IDE window.
 
 The ADE runs the agent you set up for the AI Agent panel:
 
-1. Turn on **Enable AI** and the **AI Agent** in **Settings → AI** (see
-   [Turning it on](/docs/ai#turning-it-on)).
+1. Turn on AI and the AI Agent. Both are off in a new Editora. While they are
+   off, the ADE's empty window and the **New session** dialog show **AI is off
+   in Editora** with a **Turn on AI** button, which turns on both, as
+   **Enable AI** and **Enable AI Agent** in **Settings → AI** do (see
+   [Turning it on](/docs/ai#turning-it-on)). The agent is a program on your
+   computer: it sends your prompts, and the files it reads, to its provider
+   (Anthropic, for Claude Code). **Start** stays off until AI is on.
 2. Install an ACP agent and check its command under **Settings → AI Agent**.
+   The ADE's empty window lists the agents it found on this computer.
 
-While AI or the agent is off, the ADE opens but starts no agent. Opening or
-sending to a chat says *AI Agent is disabled (enable it in Settings → AI
-Agent)*.
+If AI is turned off later, opening or sending to a chat says *AI is off, so no
+agent can run*, with **Turn on AI** beside it.
+
+When the ADE is the first window Editora ever opens, its empty window also asks
+which keys your fingers know, as the IDE's Welcome page does: pick a keymap, or
+keep the one there is.
 
 ## Opening the ADE
 
@@ -61,9 +70,11 @@ There is one ADE window per Editora. Open it any of these ways:
 
 The ADE's header has a **Show IDE window** button, and **Window → Show IDE
 Window** does the same. So does the chord that opened the ADE: `Ctrl+Alt+A`
-flips between the two windows. It shows the IDE window of the ADE's project
-when [Projects](/docs/workspace) are on, else the IDE window you used last,
-else a new one.
+flips between the two windows. It shows the IDE window on the folder of the
+chat you have open (its worktree, when it has one); with no chat open, on the
+ADE's project when [Projects](/docs/workspace) are on, else the IDE window you
+used last, else a new one. **Window → Show IDE Window on the Project** opens
+the chat's project instead of its worktree.
 
 ### How the two windows relate
 
@@ -105,7 +116,8 @@ open.
   stripe of buttons at the window's right edge.
 - **The header** carries the menus (File, Session, View, Window), the title,
   the **Alpha** pill and **Show IDE window**. On a Mac the menus are on the
-  system menu bar.
+  system menu bar. The title names the chat you have open and its project
+  (*hello — calc*, or *hello — No project*).
 - **The status bar** shows messages on its left, in amber when a chat waits on
   you and in red for an error. **View → Message Log** keeps them all.
 
@@ -224,6 +236,9 @@ earlier conversation comes back depends on the agent.
 **Agent: Next Chat** and **Agent: Previous Chat** (`Ctrl+Shift+]` and
 `Ctrl+Shift+[`) move through the list.
 
+While any chat works, Editora keeps the computer from going to sleep, so a
+long turn is not cut short.
+
 ### Idle sessions
 
 A chat's agent is a program running on your computer, and several of them use
@@ -262,9 +277,11 @@ other.
 - `Alt+PgDn` and `Alt+PgUp` (`C-x o` and `C-x O` in Emacs) visit both sides.
 - **Session: Toggle Split View** again closes the side that is not focused.
 
-Each side keeps room for its transcript and its composer: opening the split
-narrows the side pane, and in a narrow window hides it (its stripe button
-shows it again). Closing the split gives the pane its width back.
+Each side keeps room for its transcript and its whole composer, Send and the
+model and mode chips included: opening the split narrows the side pane, and
+when that is not enough (as at the window's default size) hides it and says
+so. Its stripe button shows it again. Closing the split gives the pane its
+width back.
 
 The ADE remembers the split, the chats on each side and where the divider is,
 and opens with them the next time. With the split closed, it opens with the
@@ -591,6 +608,11 @@ its lines.
 
 After Keep or Undo the next hunk is selected, so `K K K` walks the list.
 
+**Mark as reviewed** (`R`) on a file folds its hunks away in every scope until
+its text changes again; the chat remembers it. **Send comments** (`S`) sends
+every open review comment on the chat's files to its agent as one prompt,
+grouped by file and line.
+
 | Key | Does |
 | --- | --- |
 | K | Keep the hunk (a kept branch hunk: unkeep it) |
@@ -741,19 +763,18 @@ The ADE is for running and reviewing agents. For these, use an IDE window
 
 The ADE is alpha. These are coming:
 
-- review comments and **Mark as reviewed** in the Diff pane, and branch hunks
-  kept between sessions;
+- branch hunks kept between sessions;
 - choosing between the project folder and a new worktree in the composer
   itself, and a branch list for the base;
-- a keymap choice on the first start when the ADE is the only window;
-- keeping the computer awake while a chat works (Editora asks nothing of the
-  OS yet, so a long turn can be cut short by sleep).
+- a setting to stop the ADE keeping the computer awake while a chat works;
+- the design's first-run screen, with your recent projects to pick from.
 
 ## Troubleshooting
 
-**Nothing happens when I open or send to a chat.** The status bar says *AI
-Agent is disabled*: turn on **Enable AI** and the **AI Agent** in
-[Settings → AI](/docs/ai#turning-it-on), from an IDE window.
+**Nothing happens when I open or send to a chat.** The status bar says *AI is
+off, so no agent can run*: press **Turn on AI** beside it, or turn on
+**Enable AI** and the **AI Agent** in [Settings → AI](/docs/ai#turning-it-on)
+from an IDE window.
 
 **The agent did not start: the folder is not trusted.** You declined the trust
 question. Open the chat again and trust the folder, or trust it in
