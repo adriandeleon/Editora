@@ -322,6 +322,16 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
+    public void countInAde(Path root, java.util.function.IntConsumer then) {
+        com.editora.config.SharedConfig shared = mc.config.shared();
+        List<com.editora.config.Project> projects = shared.projects().list();
+        shared.sessionCatalog(catalog -> {
+            int n = AdeProjects.countIn(new AdeProjects.Matcher(projects), root, catalog.list());
+            javafx.application.Platform.runLater(() -> then.accept(n));
+        });
+    }
+
+    @Override
     public void openAde() {
         WindowManager windows = mc.windowManager;
         if (windows != null) {

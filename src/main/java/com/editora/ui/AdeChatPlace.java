@@ -129,8 +129,8 @@ final class AdeChatPlace implements AgentSession.Place {
     private final Owner owner;
     private final @Nullable Path folder;
 
-    /** The folder's bridge while the chat's agent runs; made when the agent starts. FX thread. */
-    private @Nullable FolderBridge bridge;
+    /** The folder's bridge while the chat's agent runs; made when the agent starts. Set on the FX thread. */
+    private volatile @Nullable FolderBridge bridge;
 
     private final Host host;
     private final Ops ops;
@@ -176,11 +176,27 @@ final class AdeChatPlace implements AgentSession.Place {
         return owner.configDir();
     }
 
+    /**
+     * What the composer attached, read as the IDE panel reads it ({@link AgentCoordinator#readAttachments}): a file
+     * or a symbol as a link, a file the user picked, pasted or dropped as its text or image, the Git changes of the
+     * chat's folder. Off the FX thread, one prompt at a time for every chat of the app (ADE review 2026-12-10, U4).
+     */
     @Override
     public CompletableFuture<List<AcpJson.Attachment>> attachments(
             List<AgentMention> mentions, @Nullable Path folder, boolean images, Consumer<String> skipped) {
-        return CompletableFuture.completedFuture(List.of()); // the ADE's composer attaches nothing yet
+        FolderBridge held = bridge; // only one made already: a new one is made on the FX thread
+        McpBridge reads = held == null ? null : held.bridge();
+        Path root = this.folder != null ? this.folder : folder;
+        return CompletableFuture.supplyAsync(
+                () -> AgentCoordinator.readAttachments(mentions, folder, images, skipped, reads, root), ATTACHMENTS);
     }
+
+    /** Reads what ADE prompts attach, off the FX thread: one daemon thread for the app, a prompt's worth at a time. */
+    private static final ExecutorService ATTACHMENTS = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "ade-attachments");
+        t.setDaemon(true);
+        return t;
+    });
 
     @Override
     public boolean shown(AgentSession s) {

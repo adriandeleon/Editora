@@ -36,7 +36,11 @@ final class AdeChoiceChip extends StackPane {
         button.getStyleClass()
                 .addAll(
                         "ade-composer-chip",
-                        kind == AdeAgentChoices.Kind.MODE ? "ade-composer-mode" : "ade-composer-model");
+                        switch (kind) {
+                            case MODE -> "ade-composer-mode";
+                            case MODEL -> "ade-composer-model";
+                            case EFFORT -> "ade-composer-effort";
+                        });
         button.setMinWidth(0);
         button.setMaxWidth(UiZoom.px(200));
         getChildren().add(button);
@@ -63,7 +67,7 @@ final class AdeChoiceChip extends StackPane {
         String current = shown.current() == null ? "" : shown.current();
         for (AdeAgentChoices.Option o : shown.options()) {
             boolean risky = mode && AdeAgentChoices.risky(o.id());
-            RadioMenuItem item = new RadioMenuItem(risky ? tr("ade.choice.riskyItem", o.name()) : o.name());
+            RadioMenuItem item = new RadioMenuItem(itemText(o, risky));
             item.setToggleGroup(group);
             item.setSelected(o.id().equals(current));
             item.setOnAction(e -> onPick.accept(kind, o.id()));
@@ -73,7 +77,7 @@ final class AdeChoiceChip extends StackPane {
         if (!shown.enabled()) {
             tip = String.valueOf(shown.why());
         } else {
-            tip = tr(mode ? "ade.choice.mode.tip" : "ade.choice.model.tip", shown.name());
+            tip = tr(key("tip"), shown.name());
             if (shown.risky()) {
                 tip += " " + tr("ade.choice.mode.risky", shown.name());
             }
@@ -83,7 +87,7 @@ final class AdeChoiceChip extends StackPane {
         }
         button.setDisable(!shown.enabled());
         ControlNames.tip(button, tip);
-        button.setAccessibleText(tr(mode ? "ade.choice.mode.accessible" : "ade.choice.model.accessible", shown.name()));
+        button.setAccessibleText(tr(key("accessible"), shown.name()));
         button.setAccessibleHelp(tip);
         Tooltip held = reason;
         if (shown.enabled()) {
@@ -98,6 +102,28 @@ final class AdeChoiceChip extends StackPane {
             held.setText(tip);
             Tooltip.install(this, held);
         }
+    }
+
+    /** The chip's message key {@code ade.choice.<kind>.<suffix>}. */
+    private String key(String suffix) {
+        return "ade.choice." + kind.name().toLowerCase(java.util.Locale.ROOT) + "." + suffix;
+    }
+
+    /**
+     * A menu row: the choice's name, ⚠ for a risky mode, and what the agent says of it after a dash, so the menu says
+     * what the picker says (ADE review 2026-12-10, U13). Pure.
+     */
+    static String itemText(AdeAgentChoices.Option o, boolean risky) {
+        String name = risky ? tr("ade.choice.riskyItem", o.name()) : o.name();
+        String about = o.description().strip();
+        return about.isEmpty() || about.equalsIgnoreCase(o.name()) ? name : tr("ade.choice.item", name, about);
+    }
+
+    /** The menu's rows as shown (tests). */
+    java.util.List<String> itemTexts() {
+        return button.getItems().stream()
+                .map(javafx.scene.control.MenuItem::getText)
+                .toList();
     }
 
     /** What the chip shows, or null while hidden (tests). */

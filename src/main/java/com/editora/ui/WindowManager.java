@@ -255,7 +255,7 @@ public class WindowManager {
         // The project list is one shared index too: a project added, removed or renamed in one window, or from the
         // ADE's sidebar, shows in every IDE window's project menu at once (docs/ade-projects.md, section 4). Weak, as
         // the hooks above: the index outlives a manager a test made.
-        shared.projects().addListener(() -> {
+        this.unlistenProjects = shared.projects().addListener(() -> {
             WindowManager manager = self.get();
             if (manager != null) {
                 manager.projectListChanged();
@@ -643,6 +643,17 @@ public class WindowManager {
 
     private ProjectManager projects() {
         return shared.projects();
+    }
+
+    /** Stops hearing the project list: {@link #dispose}. */
+    private final Runnable unlistenProjects;
+
+    /**
+     * Lets go of what this manager listens to in the shared config, which outlives it: the project list's listener
+     * (#2255 review, P4), as the ADE's sidebar lets go of its own. At the app's stop.
+     */
+    public void dispose() {
+        unlistenProjects.run();
     }
 
     /** The shared project list changed: every IDE window's project menu lists it again. FX thread (posted if not). */
@@ -2025,6 +2036,7 @@ public class WindowManager {
         AdeWindows ade = adeWindows;
         if (ade != null) {
             ade.ideWindowClosed(controller.agentCoordinator); // the ADE keeps no closed window reachable (L13)
+            ade.ideWindowsChanged(); // its sidebar's projects in use follow (#2255 review, P7)
         }
         if (windows.isEmpty() && !adeOpen()) {
             pluginManager.closeAll(); // last window gone — close every plugin class loader, freeing jar handles (#442)
@@ -3114,6 +3126,10 @@ public class WindowManager {
             focus(stage);
 
             windows.add(new Holder(key, stage, controller, config));
+            AdeWindows adeOpen = adeWindows;
+            if (adeOpen != null) {
+                adeOpen.ideWindowsChanged(); // the ADE's sidebar shows this window's project in use (P7)
+            }
             controller.statusBar().setSyncProblem(settingsSync.state().phase() == SettingsSync.Phase.PROBLEM);
             if (windows.size() == 2) {
                 // From here a preference changed in one window has another window to reach. Both reflect the

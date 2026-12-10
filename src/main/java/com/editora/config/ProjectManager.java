@@ -234,12 +234,20 @@ public class ProjectManager {
      * @return whether the index in memory is now the one on disk (queued, for an FX caller)
      */
     public boolean save() {
+        try {
+            return write();
+        } finally {
+            heardChange(); // after the write, or its queueing: a listener never sees a list not yet saved (P4)
+        }
+    }
+
+    private boolean write() {
         if (writeProtected() || holdingFailedIndex) {
             return false;
         }
         ConfigWriter queue = writer;
         if (queue != null) {
-            saveQueued(queue);
+            enqueue(queue);
             if (Platform.isFxApplicationThread() || queue.onWriterThread()) {
                 return true;
             }
@@ -269,6 +277,14 @@ public class ProjectManager {
      * the writer's thread. A failure is reported and retried by the writer like any queued store.
      */
     public void saveQueued(ConfigWriter writer) {
+        try {
+            enqueue(writer);
+        } finally {
+            heardChange();
+        }
+    }
+
+    private void enqueue(ConfigWriter writer) {
         if (writeProtected() || holdingFailedIndex) {
             return;
         }
@@ -293,8 +309,9 @@ public class ProjectManager {
     /**
      * Runs {@code listener} after each change to the project list: a project added ({@link #createOrGet} of a new
      * root), removed ({@link #delete}) or renamed ({@link #rename}). Not for the active project or the open-window
-     * set, which change on every focus. It runs on the thread that made the change, the FX thread in the app, before
-     * the caller saves; it only reads. The ADE's sidebar and New session dialog and the IDE windows' project menus
+     * set, which change on every focus. It runs once the change is saved or its save queued ({@link #save},
+     * {@link #saveQueued}, which every caller of those calls), on the thread that saves, the FX thread in the app; it
+     * only reads. Changes made before one save are heard once. The ADE's sidebar and New session dialog and the IDE windows' project menus
      * listen (docs/ade-projects.md, section 4). Returns what stops it listening, for a window that closes.
      */
     public Runnable addListener(Runnable listener) {
@@ -302,8 +319,24 @@ public class ProjectManager {
         return () -> listeners.remove(listener);
     }
 
-    /** Tells every listener the project list changed; one that throws is logged and the rest still run. */
+    /** Whether the project list changed since the listeners last heard: told at the next save (#2255 review, P4). */
+    private final java.util.concurrent.atomic.AtomicBoolean unheard = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /** Marks the project list changed; the listeners hear of it once the change is saved or queued. */
     private void changed() {
+        unheard.set(true);
+    }
+
+    /** How many listeners hear the project list (tests: a closed window or manager lets go of its own). */
+    public int listenerCount() {
+        return listeners.size();
+    }
+
+    /** Tells every listener of a change not heard yet; one that throws is logged and the rest still run. */
+    private void heardChange() {
+        if (!unheard.getAndSet(false)) {
+            return;
+        }
         for (Runnable l : listeners) {
             try {
                 l.run();

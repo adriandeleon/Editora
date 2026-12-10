@@ -251,6 +251,15 @@ final class AgentCoordinator implements AcpClient.Host {
         default void openAde() {}
 
         /**
+         * Hands {@code then}, on the FX thread, how many chats the ADE lists under the project of {@code root}: the
+         * catalog's chats not archived, placed as the ADE's sidebar places them (#2255 review, P3). Counted off the FX
+         * thread; asked only once the catalog is listed. None by default.
+         */
+        default void countInAde(Path root, java.util.function.IntConsumer then) {
+            then.accept(0);
+        }
+
+        /**
          * Moves this window's chat into a new worktree at {@code place} (a new branch from the one checked out at
          * {@code root}): adds the worktree, carries the uncommitted changes over to it (they leave {@code root}),
          * runs {@code moved} (the chat now belongs there), then opens the worktree in its window, which reopens the
@@ -782,6 +791,18 @@ final class AgentCoordinator implements AcpClient.Host {
         int lastLine = endPar + 1 + offset;
         addToPrompt(
                 AgentPromptBlocks.selection(path == null ? b.getTitle() : path.toString(), firstLine, lastLine, text));
+    }
+
+    /**
+     * Sends {@code text} with {@code attached} as if sent from the panel's composer (the ADE's composer, for a chat
+     * this window runs): read by the panel's own attachments path. FX thread.
+     */
+    void sendPrompt(String text, List<AgentMention> attached) {
+        if (attached.isEmpty()) {
+            sendPrompt(text);
+        } else {
+            panel().submit(text, attached);
+        }
     }
 
     void sendPrompt(String text) {
@@ -1396,8 +1417,19 @@ final class AgentCoordinator implements AcpClient.Host {
                 history == null ? List.of() : chatsFor(history, root, agentTrees.keySet());
         panel.chats().setEntries(ours);
         panel.chats().setCurrent(session.sessionId());
-        // The catalog is the ADE's: this project's chats in it are the ones the ADE lists under the project.
-        panel.chats().setInAde(root == null ? 0 : ours.size());
+        // The catalog is the ADE's: counted as its sidebar counts the project's heading, all the project's chats not
+        // archived, one started there and not run yet too (#2255 review, P3). Only once the catalog is listed: an
+        // IDE-only start opens no catalog for this.
+        if (root == null || history == null) {
+            panel.chats().setInAde(0);
+        } else {
+            AgentPanel shown = panel;
+            ops.countInAde(root, n -> {
+                if (panel == shown) {
+                    shown.chats().setInAde(n);
+                }
+            });
+        }
     }
 
     /** The chats that ran in {@code root} (every chat when there is no project). Pure. */
@@ -2011,8 +2043,22 @@ final class AgentCoordinator implements AcpClient.Host {
      */
     List<AcpJson.Attachment> attachments(
             List<AgentMention> mentions, @Nullable Path folder, boolean images, Consumer<String> skipped) {
+        return readAttachments(mentions, folder, images, skipped, ops.editorBridge(), ops.projectRoot());
+    }
+
+    /**
+     * What each mention sends, read with {@code bridge} (the problems; null: none reported) and {@code projectRoot}
+     * (the Git changes; null: {@code folder}'s). The IDE panel's and the ADE's composer's ({@link AdeChatPlace}), off
+     * the FX thread.
+     */
+    static List<AcpJson.Attachment> readAttachments(
+            List<AgentMention> mentions,
+            @Nullable Path folder,
+            boolean images,
+            Consumer<String> skipped,
+            com.editora.mcp.@Nullable McpBridge bridge,
+            @Nullable Path projectRoot) {
         List<AcpJson.Attachment> out = new ArrayList<>();
-        com.editora.mcp.@Nullable McpBridge bridge = ops.editorBridge();
         for (AgentMention m : mentions) {
             Path path = m.path();
             String name = path == null ? m.label() : relativeName(path, folder);
@@ -2050,7 +2096,7 @@ final class AgentCoordinator implements AcpClient.Host {
                     }
                 }
                 case GIT_DIFF -> {
-                    Path root = ops.projectRoot() != null ? ops.projectRoot() : folder;
+                    Path root = projectRoot != null ? projectRoot : folder;
                     String diff =
                             root == null ? "" : com.editora.git.GitService.workingDiffText(root, MAX_ATTACHMENT_CHARS);
                     out.add(new AcpJson.Attachment(
