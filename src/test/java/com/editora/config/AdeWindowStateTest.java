@@ -114,7 +114,7 @@ class AdeWindowStateTest {
             assertTrue(manager.shared().shutdown());
         }
         String written = Files.readString(dir.resolve("ade-state.json"));
-        assertTrue(written.contains("\"schemaVersion\" : 3"), written);
+        assertTrue(written.contains("\"schemaVersion\" : " + AdeWindowState.SCHEMA_VERSION), written);
         assertTrue(written.contains("\"statusBarVisible\" : false"), written);
     }
 
@@ -150,6 +150,53 @@ class AdeWindowStateTest {
         } finally {
             again.shared().shutdown();
         }
+    }
+
+    /** docs/ade-projects.md, section 1: the sidebar's folds outlive the window, and a v3 file has none folded. */
+    @Test
+    void aVersionThreeFileReadsWithNoHeadingFoldedAndKeepsTheFoldsOnceWritten() throws Exception {
+        Files.writeString(dir.resolve("ade-state.json"), """
+                {"schemaVersion": 3, "width": 1400, "height": 900, "split": true, "splitChats": ["a", ""]}
+                """);
+        ConfigManager manager = new ConfigManager(dir);
+        try {
+            manager.load();
+            AdeWindowState read = manager.shared().readAdeState();
+            assertEquals(java.util.List.of(), read.collapsedGroups, "absent in a v3 file: every heading open");
+            assertFalse(read.allProjectsOpen, "and All projects folded, as it starts");
+            assertTrue(read.split, "what v3 kept stays");
+            read.collapsedGroups = java.util.List.of("p:editora", "none");
+            read.allProjectsOpen = true;
+            manager.shared().saveAdeState(read);
+        } finally {
+            assertTrue(manager.shared().shutdown());
+        }
+        ConfigManager again = new ConfigManager(dir);
+        try {
+            again.load();
+            AdeWindowState read = again.shared().readAdeState();
+            assertEquals(java.util.List.of("p:editora", "none"), read.collapsedGroups);
+            assertTrue(read.allProjectsOpen);
+        } finally {
+            again.shared().shutdown();
+        }
+    }
+
+    @Test
+    void handEditedFoldsAreCleanedAndCapped() {
+        AdeWindowState s = new AdeWindowState();
+        java.util.List<String> keys = new java.util.ArrayList<>(java.util.List.of("p:a", " ", "p:a", "f:/x"));
+        s.collapsedGroups = keys;
+        s.sanitize();
+        assertEquals(java.util.List.of("p:a", "f:/x"), s.collapsedGroups);
+        java.util.List<String> many = new java.util.ArrayList<>();
+        for (int i = 0; i < AdeWindowState.MAX_COLLAPSED_GROUPS + 20; i++) {
+            many.add("p:" + i);
+        }
+        s.collapsedGroups = many;
+        s.sanitize();
+        assertEquals(AdeWindowState.MAX_COLLAPSED_GROUPS, s.collapsedGroups.size());
+        assertEquals("p:20", s.collapsedGroups.getFirst(), "the oldest are dropped");
     }
 
     @Test

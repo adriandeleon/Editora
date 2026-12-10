@@ -44,8 +44,9 @@ class AdeAttentionPolicyTest {
         assertEquals(Settings.ADE_NOTIFY_NOT_VIEWING, s.getAdeNotifyDone(), "a hand edit's typo");
         s.setAdeNotifyFailed(Settings.ADE_NOTIFY_ALWAYS);
         assertEquals(Settings.ADE_NOTIFY_ALWAYS, s.getAdeNotifyFailed());
+        // Decision 3 of docs/ade-projects.md: By status went; a "status" kept from before reads as the project tree.
         s.setAdeSidebarSort("status");
-        assertEquals(Settings.ADE_SORT_STATUS, s.getAdeSidebarSort());
+        assertEquals(Settings.ADE_SORT_PROJECT, s.getAdeSidebarSort());
         s.setAdeSidebarSort("mood");
         assertEquals(Settings.ADE_SORT_PROJECT, s.getAdeSidebarSort());
     }

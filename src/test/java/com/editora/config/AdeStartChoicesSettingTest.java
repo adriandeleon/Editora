@@ -68,7 +68,10 @@ class AdeStartChoicesSettingTest {
             assertEquals(Map.of(), read.getAdeKnownModes());
             assertEquals(Map.of(), read.getAdeKnownModels());
             assertEquals("emacs", read.getKeymap(), "the user's other choices are kept");
-            assertEquals(Settings.ADE_SORT_STATUS, read.getAdeSidebarSort());
+            assertEquals(
+                    Settings.ADE_SORT_PROJECT,
+                    read.getAdeSidebarSort(),
+                    "By status is gone: an old status reads as the project tree (docs/ade-projects.md)");
             assertEquals(
                     Settings.SCHEMA_VERSION,
                     new ObjectMapper().valueToTree(read).get("schemaVersion").asInt());

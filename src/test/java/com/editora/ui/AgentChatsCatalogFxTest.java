@@ -17,7 +17,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -42,7 +44,14 @@ class AgentChatsCatalogFxTest {
     @AfterEach
     void tearDown() throws Exception {
         if (fx != null) {
-            FxTestSupport.runOnFx(() -> fx.controller.agentCoordinator.shutdown());
+            FxTestSupport.runOnFx(() -> {
+                fx.controller.agentCoordinator.shutdown();
+                com.editora.ade.AdeController ade = fx.windowManager.ade();
+                if (ade != null) {
+                    ade.saveForQuit();
+                    ade.stage().close();
+                }
+            });
             fx.dispose();
         }
     }
@@ -180,5 +189,40 @@ class AgentChatsCatalogFxTest {
                         .count(),
                 "the resume found the record, and added none");
         assertEquals(r.id(), only.get().id());
+    }
+
+    /**
+     * docs/ade-projects.md, section 5: the Chats column's heading says how many of the project's chats the ADE has,
+     * and that link opens the ADE on the project with its newest chat selected.
+     */
+    @Test
+    void theChatsHeadingSaysHowManyAreInTheAdeAndOpensItOnTheProject() throws Exception {
+        AgentSessionsSidebar chats = start();
+        FxTestSupport.runOnFx(() -> assertFalse(chats.inAdeLink().isVisible(), "none in the ADE: no link"));
+        long now = System.currentTimeMillis();
+        SessionRecord older = chat("acp-a", project.toString(), "Older", now - 60_000);
+        SessionRecord newer = chat("acp-b", project.toString(), "Newer", now);
+        inCatalog(c -> {
+            c.add(older);
+            c.add(newer);
+            c.add(chat("acp-c", dir.resolve("elsewhere").toString(), "Another project", now + 1));
+        });
+        Await.until(() -> onFx(() -> chats.inAdeLink().isVisible()), "the link shows");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(tr("agent.chats.inAde", 2), chats.inAdeLink().getText(), "this project's two, not the other");
+            assertEquals(tr("agent.chats.inAdeTip", 2), chats.inAdeLink().getAccessibleText());
+            chats.inAdeLink().fire();
+        });
+        Await.until(
+                () -> onFx(() -> fx.windowManager.ade() != null
+                        && fx.windowManager.ade().isBuilt()
+                        && fx.windowManager.ade().content() instanceof AdeSessions s
+                        && s.list().selected() != null),
+                "the ADE opened, a chat selected");
+        FxTestSupport.runOnFx(() -> {
+            AdeSessions sessions = (AdeSessions) fx.windowManager.ade().content();
+            assertEquals(newer.id(), sessions.list().selected().id(), "the project's newest chat");
+            assertEquals(newer.id(), sessions.shownId(), "shown, as a click shows it");
+        });
     }
 }

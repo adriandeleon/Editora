@@ -94,7 +94,8 @@ open.
 
 ![The ADE window: the Sessions sidebar lists five chats under Editora and web, one working, one waiting on you and three done; the transcript shows a turn at work, with tool rows, the agent's reply and the task list pinned above the composer; the Plan pane on the right shows the same four tasks, two done](/screenshots/docs/ade-window.png "Five chats in two projects. The open one is working in its own worktree, with its plan beside it.")
 
-- **The sessions sidebar** on the left lists every chat, grouped by project.
+- **The sessions sidebar** on the left lists your IDE projects, each with its
+  chats.
   **Window → Toggle Chats List** (`Ctrl+Shift+.`) hides or shows it.
 - **The transcript** in the middle shows the open chat, with the
   [session header](#the-session-header) over it and the composer under it.
@@ -124,9 +125,11 @@ Session**; `Ctrl+Alt+J` in the IntelliJ IDEA keymap, `⇧⌘U` on a Mac).
 `Ctrl+Shift+U` works too, except in a text field on Linux, where the input
 method takes it for typing a Unicode character. The dialog asks for:
 
-- **Project folder**: the ADE's project, your open IDE projects and the
-  folders of recent chats are offered; **Browse…** picks another. Leave it
-  empty for a private, empty folder that only this chat uses.
+- **Project folder**: your IDE projects by name, in the sidebar's order, then
+  the other folders your chats use, then **None** for a private, empty folder
+  that only this chat uses. **Other folder…** picks another. The dialog opens
+  on the project of the row you are on in the sidebar, or of the chat you have
+  open.
 - **Own worktree**: whether the chat gets a Git worktree of its own (see
   [Worktrees](#worktrees)). It shows only for a folder in a Git repository.
 - **Agent**: one of the agents set up in **Settings → AI Agent**.
@@ -148,19 +151,31 @@ decline. A chat with no title takes one from its first prompt.
 
 ### The sidebar
 
-The sort button at the top of the list (its tooltip says how the list is
-grouped) switches the grouping, as does **Session: Group by Status or
-Project**. Editora remembers the choice. Start typing in the list to filter
-it.
+The sidebar shows your IDE projects, the same list as the IDE's project
+switcher, each with its chats. From the top:
 
-- **By project** (the default): each project has a heading; the project used
-  last comes first.
-- **By status**: **Needs you** (waiting on your answer, on a folder you have
-  not trusted yet, or failed),
-  **Working**, **Ready to merge** and **Done**, in that order. A chat is ready
-  to merge when its turn is done and its worktree branch has commits its base
-  branch does not have; Editora checks that in the background when a turn ends,
-  and again when you come back to the window.
+- **Needs you**: every chat waiting on your answer, on a folder you have not
+  trusted yet, or failed, from any project, each naming its project. It is
+  always open, so a folded project never hides a chat that needs you.
+- **Your projects in use**: those with chats, or with an IDE window open; the
+  one used last comes first. A project's heading shows its name, how many chats
+  it has, and a **+** that starts a new session in it.
+- **All projects (N)**: your other IDE projects, folded until you open it.
+- **Other folders**: chats in a folder that is not an IDE project. **Add as
+  project** on a folder's heading adds it to the IDE's projects; Editora never
+  does that by itself. A project you remove in the IDE keeps its chats; they
+  move here.
+- **No project**: chats in a private folder.
+
+Fold a heading with its arrow, a double-click, or `Left` and `Right`; Editora
+remembers what you fold. Right-click a heading for **New Session Here**,
+**Open in IDE**, **Add as Project** and **Collapse**. Start typing in the list
+to filter it: the filter matches chat titles, folders, branches and project
+names, and opens every heading while you type.
+
+**Window → Open ADE** in an IDE window opens the ADE on that window's project,
+with its newest chat selected. The IDE's chat list says how many of the
+project's chats the ADE has (**2 in ADE**); click it to do the same.
 
 In a group, pinned chats come first, then the newest. Each row shows the chat's title and
 its state, and a second line with **Pinned**, the branch, how long ago it was
@@ -171,6 +186,7 @@ used and the agent. A bold title means something happened you have not seen.
 | ◌ | Working: a turn is running |
 | ! | Waiting on you: the agent asked for permission |
 | ✓ | Done: the last turn finished |
+| ↑ | Ready to merge: done, and its worktree branch has commits its base branch does not have |
 | ⊗ | Failed: the last turn ended in an error |
 | (none) | Idle, or stopped |
 

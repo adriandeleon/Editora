@@ -149,7 +149,7 @@ class AdeWorktreeSessionsFxTest {
             assertFalse(form.request().worktree());
 
             tree.worktree.setSelected(true);
-            form.folder.getEditor().setText(plain.toString());
+            form.pick(plain);
             assertFalse(tree.row.isVisible(), "a folder with no Git: no switch");
             assertFalse(form.request().worktree(), "and no worktree, whatever the switch says");
         });
@@ -171,7 +171,7 @@ class AdeWorktreeSessionsFxTest {
                     () -> null);
             assertTrue(form.tree.worktree.isSelected());
             assertEquals("develop", form.tree.base.getText(), "the base the project's last session used");
-            form.folder.getEditor().setText(other.toString());
+            form.pick(other);
             assertFalse(form.tree.worktree.isSelected(), "that project's last session ran in the folder");
             assertEquals("", form.tree.base.getText());
         });

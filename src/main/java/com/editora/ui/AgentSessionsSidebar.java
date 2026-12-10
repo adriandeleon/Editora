@@ -26,6 +26,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import com.editora.config.AgentSessionHistory;
+import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
 
@@ -68,6 +69,9 @@ final class AgentSessionsSidebar extends VBox {
 
         /** Starts a chat in a new worktree of its own. */
         default void newInWorktree() {}
+
+        /** Opens the ADE on this window's project: the heading's "N in ADE" (docs/ade-projects.md, section 5). */
+        default void openInAde() {}
     }
 
     /** The column's width. */
@@ -79,6 +83,9 @@ final class AgentSessionsSidebar extends VBox {
     private final ListView<AgentSessionHistory.Entry> list = new ListView<>();
     private final Label empty = new Label();
     private final Hyperlink allChats = new Hyperlink(tr("agent.chats.all"));
+    /** "N in ADE": the ADE's chats in this window's project; opens the ADE on it. Hidden when there are none. */
+    private final Hyperlink inAde = new Hyperlink();
+
     private List<AgentSessionHistory.Entry> entries = List.of();
     private @Nullable String current;
     private Actions actions = new Actions() {
@@ -105,6 +112,15 @@ final class AgentSessionsSidebar extends VBox {
 
         Label title = new Label(tr("agent.chats.title"));
         title.getStyleClass().add("agent-chats-title");
+        inAde.getStyleClass().add("agent-chats-in-ade");
+        inAde.setOnAction(e -> actions.openInAde());
+        inAde.setMinWidth(Region.USE_PREF_SIZE);
+        inAde.managedProperty().bind(inAde.visibleProperty());
+        setInAde(0);
+        Region titleGap = new Region();
+        HBox.setHgrow(titleGap, Priority.ALWAYS);
+        HBox heading = new HBox(title, titleGap, inAde);
+        heading.setAlignment(Pos.CENTER_LEFT);
         search.setPromptText(tr("agent.chats.search"));
         search.setAccessibleText(tr("agent.chats.search"));
         search.getStyleClass().add("agent-chats-search");
@@ -161,7 +177,7 @@ final class AgentSessionsSidebar extends VBox {
         inWorktree.setOnAction(e -> actions.newInWorktree());
         CommandTips.name(inWorktree, "agent.newChatInWorktree");
 
-        getChildren().addAll(title, search, inWorktree, list, emptyBox, workspaceTitle, workspace);
+        getChildren().addAll(heading, search, inWorktree, list, emptyBox, workspaceTitle, workspace);
         show();
     }
 
@@ -222,6 +238,22 @@ final class AgentSessionsSidebar extends VBox {
 
     void setActions(Actions actions) {
         this.actions = actions;
+    }
+
+    /** Shows "N in ADE" for {@code count} chats of this window's project in the ADE; none hides it. */
+    void setInAde(int count) {
+        inAde.setVisible(count > 0);
+        String said = tr("agent.chats.inAde", count);
+        if (!said.equals(inAde.getText())) {
+            inAde.setText(said);
+            ControlNames.tip(inAde, tr("agent.chats.inAdeTip", count));
+            inAde.setAccessibleText(tr("agent.chats.inAdeTip", count));
+        }
+    }
+
+    /** The "N in ADE" link (tests): shown when the ADE has chats in this window's project. */
+    Hyperlink inAdeLink() {
+        return inAde;
     }
 
     /** The second line of a chat's row: when it was used, and which agent ran it. */

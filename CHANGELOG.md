@@ -122,6 +122,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   window keeps at most six external agents running while some are idle. A program still running in the ADE's Terminal
   pane is asked about before closing the window, quitting, or archiving or deleting the last session in its folder ends
   it ([docs/ade-sessions.md](docs/ade-sessions.md)).
+- **ADE: the IDE's projects in the sessions sidebar.** The sidebar lists the IDE's projects, each with its sessions:
+  those in use first, the rest under a folded **All projects**, and a **Needs you** group on top that a folded project
+  never hides. A heading's **+** starts a session there; folds are remembered. Chats in a folder that is no project
+  list under **Other folders**, with **Add as project**; a project removed in the IDE keeps its chats there. **New
+  session** picks a **Project** by name. **Window → Open ADE** opens on the window's project, and the IDE's chat list
+  says how many of its chats the ADE has. The By status grouping is gone; Ready to merge is a row's ↑
+  ([docs/ade-projects.md](docs/ade-projects.md)).
 
 ### Changed
 

@@ -1,7 +1,7 @@
 # ADE: the IDE's projects in the sessions sidebar (plan, 2026-12-10)
 
-Status: plan; adl took all four recommended decisions on 2026-12-10 (see [Decisions](#decisions)). Target branch:
-`feat/ade`, one PR.
+Status: built (2026-12-10), one PR against `feat/ade`; adl took all four recommended decisions on 2026-12-10 (see
+[Decisions](#decisions)). What the build changed from this plan is under [As built](#as-built).
 
 ## Problem
 
@@ -178,6 +178,26 @@ All in one PR against `feat/ade`, with commits in this order:
   - A sidebar with 50 projects and 500 chats rebuilds within the frame budget, checked by a guard-style timing test
     like the existing list tests.
   - The startup A/B is unchanged: the sidebar builds when the ADE opens, never on an IDE-only start.
+
+## As built
+
+- **No reload from another process.** `StoreSync` keeps another process's write to `projects.json` on disk and never
+  loads it into this one, so `ProjectManager`'s listener fires on an add, a remove or a rename made in this process
+  (any window), not on a reload.
+- **Rename.** The IDE has no rename for a project yet; `ProjectManager.rename` is the API the listener and the tests
+  use.
+- **"Open in an IDE window"** comes from the live IDE windows, read again whenever the ADE window comes to the front
+  and on every project-list change, not from a listener of its own.
+- **Needs you lifts, it does not copy.** A chat waiting on you lists under Needs you only (naming its project), not
+  under its project too; the project's count still includes it.
+- **New session's default** falls back to the ADE window's own project before the first project.
+- **Other folder…** stays a button beside the Project combo (the old Browse…), not an entry in it: an entry would
+  open a folder chooser as the keyboard moved past it.
+- **The setting.** `adeSidebarSort` stays in `settings.json`'s shape, so the settings schema is unchanged; any value,
+  an old `"status"` too, reads as the project tree.
+- **Folds** are kept in `ade-state.json` (schema 3 → 4): `collapsedGroups` and `allProjectsOpen`.
+- **Measured:** the tree for 50 projects and 500 chats rebuilds in about 0.2 ms (median of 41; the guard allows 4 ms,
+  a quarter of a frame); placing 500 chats takes about 1.7 ms once per change, each folder resolved once.
 
 ## Risks
 

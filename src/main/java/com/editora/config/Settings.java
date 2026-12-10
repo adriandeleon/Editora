@@ -651,7 +651,10 @@ public class Settings {
      * {@link #START_WITH_ADE} (the agent sessions window, alpha) or {@link #START_WITH_BOTH}. See docs/ade-launch.md.
      */
     private String startWith = START_WITH_IDE;
-    /** How the ADE's sessions sidebar groups its chats: {@code "project"} (the default) or {@code "status"}. */
+    /**
+     * How the ADE's sessions sidebar grouped its chats: always {@code "project"} now. Kept so settings.json keeps its
+     * shape and schema; see {@link #getAdeSidebarSort}.
+     */
     private String adeSidebarSort = ADE_SORT_PROJECT;
     /** After you answer a session waiting on you in the ADE, the next one waiting comes forward. */
     private boolean adeAutoAdvance = true;
@@ -4260,19 +4263,21 @@ public class Settings {
     /** The "Start with" values, in the order the Settings row and the palette list them. */
     public static final List<String> START_WITH_CHOICES = List.of(START_WITH_IDE, START_WITH_ADE, START_WITH_BOTH);
 
-    /** The ADE sidebar groups chats by lifecycle: Needs you, Working, Ready to merge, Done. */
-    public static final String ADE_SORT_STATUS = "status";
-    /** The ADE sidebar groups chats by project folder (the default). */
+    /** The ADE sidebar groups chats by project: its one grouping since the status grouping went. */
     public static final String ADE_SORT_PROJECT = "project";
 
-    /** How the ADE's sessions sidebar groups its chats: {@link #ADE_SORT_STATUS} or {@link #ADE_SORT_PROJECT}. */
+    /**
+     * How the ADE's sessions sidebar groups its chats: {@link #ADE_SORT_PROJECT}, whatever the file says. The By
+     * status grouping went with decision 3 of docs/ade-projects.md (a Needs you group sits over the projects); a
+     * {@code "status"} kept from before reads as the project tree, with no schema change. Nothing reads it.
+     */
     public String getAdeSidebarSort() {
-        return ADE_SORT_STATUS.equals(adeSidebarSort) ? ADE_SORT_STATUS : ADE_SORT_PROJECT;
+        return ADE_SORT_PROJECT;
     }
 
-    /** Sets the sidebar's grouping; anything but {@code "status"} is the project grouping. */
+    /** Kept for settings.json's shape: any value, {@code "status"} too, is the project tree. */
     public void setAdeSidebarSort(@Nullable String sort) {
-        this.adeSidebarSort = ADE_SORT_STATUS.equals(sort) ? ADE_SORT_STATUS : ADE_SORT_PROJECT;
+        this.adeSidebarSort = ADE_SORT_PROJECT;
     }
 
     public boolean isAdeAutoAdvance() {

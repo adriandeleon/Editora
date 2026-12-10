@@ -322,6 +322,14 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
+    public void openAde() {
+        WindowManager windows = mc.windowManager;
+        if (windows != null) {
+            windows.openAde(mc.windowProjectRoot()); // as Window > Open ADE: on this window's project
+        }
+    }
+
+    @Override
     public void openWorktreeChat(Path folder) {
         mc.gitWindows.branches.openWorktree(folder.toString());
         WindowManager windows = mc.windowManager;
