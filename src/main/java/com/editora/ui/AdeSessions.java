@@ -168,13 +168,6 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     private @Nullable Runnable unobserve;
     private List<SessionRecord> records = List.of();
     private final Map<String, AdeChat> chats = new LinkedHashMap<>();
-    /** The chat the middle column shows, by record id; null for none. */
-    private @Nullable String shownId;
-    /**
-     * The chat object the transcript is shown from, while one is: a chat shown from an IDE window and then made here
-     * keeps its id, so "already shown" is this object, not the id (ADE review 2026-12 round 2, A1).
-     */
-    private @Nullable AdeChat shownChat;
     /**
      * Plan comments that waited for a turn their chat could no longer take, by record id: put in its composer when it
      * is shown (round 2, A4).
@@ -185,12 +178,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     private final AdeSessionList list;
     /** The focused side of the middle column (docs/ade-sessions.md, "Split view"); {@link #parked} has the other. */
-    private BorderPane center = new BorderPane();
-
-    private AdeComposer composer;
-    private @Nullable AdeTranscript view;
+    private AdeChatSide focused;
     /** The side the focus is not on, with what it shows; on screen only while the split view is open. */
-    private final Side parked;
+    private AdeChatSide parked;
     /** The middle column: the focused side, and the parked one beside it while the split view is open. */
     private final AdeSplitView middle;
     /** The split view {@code ade-state.json} kept, shown once the catalog lists its chats. */
@@ -208,13 +198,6 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     final AdeWorktreeFlow worktrees;
 
     private final AdePaneServices paneServices;
-    /**
-     * The line over the focused side's transcript: project, base → branch, +N −M, Review, the ways back. The split
-     * view's other side has its own ({@link Side#header}); the two swap with the focus.
-     */
-    private AdeSessionHeader header;
-    /** What sits over the focused side's transcript: its session header, and the pull request's banner under it. */
-    private VBox top;
     /** The ways back and Hand off: asked, then run off the FX thread. */
     final AdeWaysBackFlow waysBack;
     /** The chat a hand off is moving, by record id: it takes no prompt until it has moved. */
@@ -264,7 +247,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
         list.setSort(AdeSessionList.Sort.of(shared.getSettings().getAdeSidebarSort()));
         this.readyToMerge = new AdeReadyToMerge(list::setReadyToMerge);
-        this.composer = new AdeComposer(this::send, this::stop);
+        AdeComposer composer = new AdeComposer(this::send, this::stop);
         idleTimer.setOnFinished(e -> releaseIdle());
         this.paneServices = new AdePaneServices(windows, shared, this::liveFolders, () -> window);
         this.reviews = new AdeReviewThreads(shared);
@@ -272,15 +255,16 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         panes.setPlanComments(this::commentOnPlan);
         this.worktrees = new AdeWorktreeFlow(shared, () -> echo, () -> window, tree -> windows.broadcastTrustChanged());
         this.waysBack = new AdeWaysBackFlow(waysBackHost());
-        this.header = new AdeSessionHeader(headerHost());
-        this.top = new VBox(header);
+        AdeSessionHeader header = new AdeSessionHeader(headerHost());
+        VBox top = new VBox(header);
         top.getStyleClass().add("ade-center-top");
+        this.focused = new AdeChatSide(new BorderPane(), composer, header, top);
         // The split view's other side has its own header; the one PR banner sits under the focused side's.
         AdeSessionHeader otherHeader = new AdeSessionHeader(headerHost());
         VBox otherTop = new VBox(otherHeader);
         otherTop.getStyleClass().add("ade-center-top");
-        this.parked = new Side(new BorderPane(), new AdeComposer(this::send, this::stop), otherHeader, otherTop);
-        this.middle = new AdeSplitView(center, parked.center, this::focusSide);
+        this.parked = new AdeChatSide(new BorderPane(), new AdeComposer(this::send, this::stop), otherHeader, otherTop);
+        this.middle = new AdeSplitView(focused.center, parked.center, this::focusSide);
         Function<WindowManager, AdePrHost> fake = prHostForTest;
         this.prHost = fake != null ? fake.apply(windows) : new AdePrServices(windows, shared::getSettings);
         this.prWatch = new AdePrWatch(prHost, this::windowFocused, prEvents());
@@ -288,9 +272,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         this.prBanner = new AdePrBanner(this::fixChecks, this::showPrPane);
         prBanner.listen(prWatch);
         panes.prParts(prWatch, prHost, snap -> openPr.open(snap.record(), snap.folder()));
-        top.getChildren().add(prBanner); // under the header: the pull request and its checks
+        focused.top.getChildren().add(prBanner); // under the header: the pull request and its checks
         this.worktrees.uses = worktreeUses();
-        for (BorderPane side : List.of(center, parked.center)) {
+        for (BorderPane side : List.of(focused.center, parked.center)) {
             side.getStyleClass().add("ade-center");
             side.setAccessibleRole(AccessibleRole.PARENT);
             side.setAccessibleText(tr("ade.transcript.title"));
@@ -358,13 +342,13 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (pending != null && list.select(pending)) {
             selectWhenListed = null;
         }
-        String shown = shownId;
+        String shown = focused.shownId;
         if (shown != null) {
             record(shown).ifPresent(r -> {
                 title.set(titleOf(r));
                 AdeChat chat = chats.get(shown);
-                if (chat != null && view != null) {
-                    header.show(r, chat.context(r).folder()); // the same chat: its names, and nothing read
+                if (chat != null && focused.view != null) {
+                    focused.header.show(r, chat.context(r).folder()); // the same chat: its names, and nothing read
                 }
                 prWatch.recordChanged(r);
             });
@@ -448,7 +432,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             registry.register(Command.of(GO_TO_SESSION + n, () -> goToSession(nth)));
         }
         registry.register(Command.of(REWIND, this::rewindShown));
-        registry.register(Command.of(SEND, () -> composer.submit())); // the focused side's composer
+        registry.register(Command.of(SEND, () -> focused.composer.submit())); // the focused side's composer
         registry.register(Command.of(TOGGLE_SPLIT, this::toggleSplit));
         registry.register(Command.of(ALLOW, () -> answer("allow_once")));
         registry.register(Command.of(ALLOW_ALWAYS, () -> answer("allow_always")));
@@ -487,7 +471,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      */
     private void cardCommand(CommandRegistry registry, String id, Predicate<AdeTranscript> run) {
         registry.register(Command.of(id, () -> {
-            AdeTranscript shown = view;
+            AdeTranscript shown = focused.view;
             String why = unavailable(id);
             if (shown == null || why != null) {
                 echo.say(why != null ? why : tr("ade.session.noneOpen"));
@@ -510,7 +494,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     /** The card commands' reasons (a card that does not show), then the session header's ({@link #headerReason}). */
     @Override
     public @Nullable String unavailable(String id) {
-        AdeTranscript shown = view;
+        AdeTranscript shown = focused.view;
         AdeTurnCards cards = shown == null ? null : shown.turnCards();
         String key = switch (id) {
             case IMPLEMENT_PLAN, APPROVE_PLAN, REJECT_PLAN, OPEN_PLAN ->
@@ -619,7 +603,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     private boolean mayEndTerminalsOf(String id, String header, String action) {
         Set<Path> keep = liveFolders(id);
         Path shownFolder = panes.folder(); // the pane keeps the folder it shows; not when that chat is the one going
-        if (shownFolder != null && !id.equals(shownId)) {
+        if (shownFolder != null && !id.equals(focused.shownId)) {
             keep.add(shownFolder);
         }
         List<String> busy = panes.busyTerminals(keep);
@@ -647,7 +631,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             return;
         }
         disposed = true;
-        AdeTranscript shown = view;
+        AdeTranscript shown = focused.view;
         if (shown != null) {
             shown.detach();
         }
@@ -828,8 +812,8 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (shownOnOtherSide(chat.id)) {
             return;
         }
-        AdeTranscript old = view;
-        if (old != null && shownChat == chat && center.getCenter() != null) {
+        AdeTranscript old = focused.view;
+        if (old != null && focused.shownChat == chat && focused.center.getCenter() != null) {
             return; // already shown
         }
         if (old != null) {
@@ -846,24 +830,25 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         transcript.setOnRewind(turn -> rewind(chat, turn));
         transcript.turnCards().setAsker(new AdeRecapAsker(new ChatRecapHost(chat)));
         transcript.setOnAvailabilityChanged(() -> {
-            if (view == transcript) {
+            if (focused.view == transcript) {
                 availabilityChanged.run();
             }
         });
         transcript.attach();
         VBox.setVgrow(transcript, Priority.ALWAYS);
-        view = transcript;
+        focused.view = transcript;
         availabilityChanged.run();
-        shownId = chat.id;
-        shownChat = chat;
+        focused.shownId = chat.id;
+        focused.shownChat = chat;
         restoreRefill(chat.id);
-        composer.setBusy(chat.transcript().busy());
-        composer.setAgent(chat.ide != null ? tr("ade.composer.agentInIde", chat.agentName()) : chat.agentName());
-        center.setTop(top);
-        center.setCenter(transcript);
-        center.setBottom(composer);
+        focused.composer.setBusy(chat.transcript().busy());
+        focused.composer.setAgent(
+                chat.ide != null ? tr("ade.composer.agentInIde", chat.agentName()) : chat.agentName());
+        focused.center.setTop(focused.top);
+        focused.center.setCenter(transcript);
+        focused.center.setBottom(focused.composer);
         AdePane.Context context = chat.context(record);
-        header.show(record, context.folder()); // this side's header
+        focused.header.show(record, context.folder()); // this side's header
         if (!inParked) { // the other side's chat: followFocused points the panes and the watch at the focused side's
             panes.followChat(context);
             prWatch.follow(record, context.folder());
@@ -874,8 +859,8 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         }
         String waiting = unsent.remove(chat.id);
         if (waiting != null) {
-            String typed = composer.text();
-            composer.setText(typed.isBlank() ? waiting : typed + "\n\n" + waiting);
+            String typed = focused.composer.text();
+            focused.composer.setText(typed.isBlank() ? waiting : typed + "\n\n" + waiting);
             echo.say(tr("ade.plan.notSent"));
         }
         idleChanged();
@@ -887,11 +872,11 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         }
         keepRefill();
         detachView();
-        shownId = record.id();
+        focused.shownId = record.id();
         VBox box = AdeEmptyStates.closed(titleOf(record), record, () -> open(record));
-        center.setTop(null);
-        center.setCenter(box);
-        center.setBottom(null);
+        focused.center.setTop(null);
+        focused.center.setCenter(box);
+        focused.center.setBottom(null);
         title.set(titleOf(record));
         idleChanged();
     }
@@ -899,14 +884,14 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     private void showEmpty() {
         keepRefill();
         detachView();
-        shownId = null;
+        focused.shownId = null;
         Region keymapCard = shared.getSettings().isKeymapChosen()
                 ? null
                 : AdeEmptyStates.keymapCard(keymap.activeName(), windows::chooseKeymapFromAde);
         VBox box = AdeEmptyStates.empty(keymap.displayChord(NEW_SESSION), this::newSession, keymapCard);
-        center.setTop(null);
-        center.setCenter(box);
-        center.setBottom(null);
+        focused.center.setTop(null);
+        focused.center.setCenter(box);
+        focused.center.setBottom(null);
         title.set("");
         idleChanged();
     }
@@ -916,7 +901,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (!disposed) {
             list.setSort(AdeSessionList.Sort.of(shared.getSettings().getAdeSidebarSort()));
         }
-        if (!disposed && shownId == null) {
+        if (!disposed && focused.shownId == null) {
             showEmpty(); // the New session chord, and the keymap question once it is answered
         }
         if (!disposed && middle.isOpen() && parked.shownId == null) {
@@ -925,23 +910,20 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     }
 
     private void detachView() {
-        shownChat = null;
+        focused.shownChat = null;
         unfollowBusy();
-        AdeTranscript old = view;
+        AdeTranscript old = focused.view;
         if (old != null) {
             old.detach();
-            view = null;
+            focused.view = null;
             availabilityChanged.run();
         }
-        header.show(null, null); // this side's header
+        focused.header.show(null, null); // this side's header
         if (!inParked) { // the PR watch and the panes follow the focused side only
             panes.follow(null);
             prWatch.follow(null, null);
         }
     }
-
-    /** Stops {@link #followBusy}'s view, if one is attached. */
-    private @Nullable Runnable busyUnfollow;
 
     /**
      * The composer's Send/Stop follows the shown chat's turns from its transcript: a chat an IDE window runs tells
@@ -950,8 +932,8 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     private void followBusy(AdeChat chat) {
         unfollowBusy();
         TranscriptModel model = chat.transcript();
-        AdeComposer side = composer; // this side's, which stays with it when the focus moves to the other side
-        AdeSessionHeader sideHeader = header; // and its header
+        AdeComposer side = focused.composer; // this side's, which stays with it when the focus moves to the other side
+        AdeSessionHeader sideHeader = focused.header; // and its header
         TranscriptView follow = event -> {
             if (event instanceof TranscriptEvent.Busy busy) {
                 side.setBusy(busy.busy());
@@ -965,12 +947,12 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             }
         };
         model.attach(follow);
-        busyUnfollow = () -> model.detach(follow);
+        focused.busyUnfollow = () -> model.detach(follow);
     }
 
     private void unfollowBusy() {
-        Runnable stop = busyUnfollow;
-        busyUnfollow = null;
+        Runnable stop = focused.busyUnfollow;
+        focused.busyUnfollow = null;
         if (stop != null) {
             stop.run();
         }
@@ -1011,7 +993,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (chat != null && !chat.needsResume(record)) {
             showChat(chat, record);
             list.select(record.id());
-            composer.focusInput();
+            focused.composer.focusInput();
             return;
         }
         AdeChat made = chat != null
@@ -1020,11 +1002,11 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         showChat(made, record);
         list.select(record.id());
         if (record.acpSessionId() == null) {
-            composer.focusInput(); // it never ran: the next prompt starts it
+            focused.composer.focusInput(); // it never ran: the next prompt starts it
             return;
         }
         if (resume(made, record, null)) {
-            composer.focusInput();
+            focused.composer.focusInput();
         }
     }
 
@@ -1290,7 +1272,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (!prompt.isBlank()) {
             send(prompt);
         } else {
-            composer.focusInput();
+            focused.composer.focusInput();
         }
     }
 
@@ -1325,14 +1307,14 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /** Sends {@code text} to the chat shown. FX thread. */
     void send(String text) {
-        String id = shownId;
-        if (id != null && id.equals(refillOf)) {
-            refillOf = null; // sent (or given back as any unsent prompt is): no longer a rewind's
+        String id = focused.shownId;
+        if (id != null && id.equals(focused.refillOf)) {
+            focused.refillOf = null; // sent (or given back as any unsent prompt is): no longer a rewind's
         }
         AdeChat chat = id == null ? null : chats.get(id);
         if (chat == null) {
             echo.say(tr("ade.session.noneOpen"));
-            composer.setText(text);
+            focused.composer.setText(text);
             return;
         }
         if (chat.transcript().busy()) {
@@ -1344,12 +1326,6 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         sendTo(chat, text);
     }
 
-    /**
-     * The chat whose rewound prompt the focused side's composer holds, or null (smoke S1 of the M6 checks); the other
-     * side's is {@link Side#refillOf}.
-     */
-    private @Nullable String refillOf;
-
     /** Rewound prompts kept for their chats while another is shown, by chat id. */
     private final Map<String, String> refills = new HashMap<>();
 
@@ -1358,25 +1334,25 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      * instead of going along, where Send would send it to the wrong chat. Other drafts are left as they are.
      */
     private void keepRefill() {
-        String owner = refillOf;
+        String owner = focused.refillOf;
         if (owner == null) {
             return;
         }
-        refillOf = null;
-        String text = composer.text();
+        focused.refillOf = null;
+        String text = focused.composer.text();
         if (!text.isBlank()) {
             refills.put(owner, text);
         }
-        composer.setText("");
+        focused.composer.setText("");
     }
 
     /** After the composer shows {@code id}'s chat: its kept rewound prompt is back, unless the composer holds text. */
     private void restoreRefill(String id) {
         String text = refills.get(id);
-        if (text != null && composer.text().isBlank()) {
+        if (text != null && focused.composer.text().isBlank()) {
             refills.remove(id);
-            composer.setText(text);
-            refillOf = id;
+            focused.composer.setText(text);
+            focused.refillOf = id;
         }
     }
 
@@ -1404,7 +1380,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                 // The window no longer runs this chat: the prompt is kept, and the chat shown as it now is (H1).
                 giveBack(chat, text);
                 chats.remove(chat.id);
-                if (known != null && chat.id.equals(shownId)) {
+                if (known != null && chat.id.equals(focused.shownId)) {
                     show(known);
                 }
                 return;
@@ -1425,7 +1401,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (known != null && chat.needsResume(known)) {
             // Its agent session is resumed rather than replaced by a new one; the prompt waits in the composer (H2).
             giveBack(chat, text);
-            if (chat.id.equals(shownId)) {
+            if (chat.id.equals(focused.shownId)) {
                 open(known);
             }
             return;
@@ -1501,7 +1477,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /** Stops the turn of the chat shown. */
     void stop() {
-        String id = shownId;
+        String id = focused.shownId;
         AdeChat chat = id == null ? null : chats.get(id);
         if (chat == null) {
             return;
@@ -1521,7 +1497,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /** The Rewind to here command: rewinds the chat shown to the prompt picked. */
     private void rewindShown() {
-        String id = shownId;
+        String id = focused.shownId;
         AdeChat chat = id == null ? null : chats.get(id);
         if (chat == null) {
             echo.say(tr("ade.session.noneOpen"));
@@ -1624,9 +1600,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                     public void rewound(@Nullable String prompt, String agentNote) {
                         chat.rewindNote = agentNote;
                         if (prompt != null) {
-                            if (chat.id.equals(shownId)) {
+                            if (chat.id.equals(focused.shownId)) {
                                 giveBack(chat, prompt);
-                                refillOf = chat.id;
+                                focused.refillOf = chat.id;
                             } else if (middle.isOpen() && chat.id.equals(parked.shownId)) {
                                 giveBack(chat, prompt); // the other side's composer
                                 parked.refillOf = chat.id;
@@ -1814,7 +1790,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /** A comment written on the Plan pane: sent to the chat shown, as its turn ends if one runs. */
     private void commentOnPlan(String prompt) {
-        String id = shownId;
+        String id = focused.shownId;
         AdeChat chat = id == null ? null : chats.get(id);
         if (chat == null) {
             echo.say(tr("ade.session.noneOpen"));
@@ -1837,7 +1813,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     @Override
     public @Nullable Region taskCard() {
-        AdeTranscript shown = view;
+        AdeTranscript shown = focused.view;
         return shown == null ? null : shown.turnCards().taskCard();
     }
 
@@ -1845,17 +1821,17 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     @Override
     public @Nullable Region centerEntry(Region target) {
         if (!middle.isOpen()) {
-            return target == middle ? view : null;
+            return target == middle ? focused.view : null;
         }
-        if (target == middle.sideOf(center)) {
-            return view;
+        if (target == middle.sideOf(focused.center)) {
+            return focused.view;
         }
         return target == middle.sideOf(parked.center) ? parked.view : null;
     }
 
     private void focusChat() {
-        if (center.getBottom() == composer) {
-            composer.focusInput();
+        if (focused.center.getBottom() == focused.composer) {
+            focused.composer.focusInput();
         } else {
             list.focusList();
         }
@@ -1937,7 +1913,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      */
     private void answered(AdeChat chat) {
         if (disposed
-                || !chat.id.equals(shownId)
+                || !chat.id.equals(focused.shownId)
                 || chat.transcript().pendingPermissions() > 0
                 || !shared.getSettings().isAdeAutoAdvance()) {
             return;
@@ -2006,7 +1982,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     }
 
     private void answer(String kind) {
-        AdeTranscript shown = view;
+        AdeTranscript shown = focused.view;
         if (shown == null || !shown.answerPermission(kind)) {
             echo.say(tr("ade.permission.none"));
         }
@@ -2016,9 +1992,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /** The chat shown, or null with the echo area saying none is open. */
     private @Nullable AdeChat chatToActOn() {
-        String id = shownId;
+        String id = focused.shownId;
         AdeChat chat = id == null ? null : chats.get(id);
-        if (chat == null || view == null) {
+        if (chat == null || focused.view == null) {
             echo.say(tr("ade.session.noneOpen"));
             return null;
         }
@@ -2071,9 +2047,10 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     }
 
     private @Nullable String whyNot(String command) {
-        String id = shownId;
+        String id = focused.shownId;
         AdeChat chat = id == null ? null : chats.get(id);
-        SessionRecord r = chat == null || view == null ? null : record(chat.id).orElse(null);
+        SessionRecord r =
+                chat == null || focused.view == null ? null : record(chat.id).orElse(null);
         if (chat == null || r == null) {
             return tr("ade.session.noneOpen");
         }
@@ -2129,7 +2106,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             echo.say(why);
             return;
         }
-        AdeChat chat = java.util.Objects.requireNonNull(chats.get(shownId));
+        AdeChat chat = java.util.Objects.requireNonNull(chats.get(focused.shownId));
         SessionRecord r = record(chat.id).orElseThrow();
         String tree = java.util.Objects.requireNonNull(r.worktreeFolder());
         Path folder = chat.context(r).folder();
@@ -2176,7 +2153,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             echo.say(why);
             return;
         }
-        AdeChat chat = java.util.Objects.requireNonNull(chats.get(shownId));
+        AdeChat chat = java.util.Objects.requireNonNull(chats.get(focused.shownId));
         SessionRecord r = record(chat.id).orElseThrow();
         Path project = Path.of(r.projectFolder());
         Path here = chat.context(r).folder();
@@ -2251,7 +2228,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         AgentSession old = chat.session;
         AcpAgentRegistry.AgentDef agent = old.agent();
         chats.remove(chat.id);
-        boolean shown = chat.id.equals(shownId);
+        boolean shown = chat.id.equals(focused.shownId);
         // The focus may have moved to the other side of the split view while the hand off ran.
         boolean shownThere = !shown && middle.isOpen() && chat.id.equals(parked.shownId);
         if (shown) {
@@ -2392,7 +2369,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /** The header over the transcript (tests). */
     AdeSessionHeader header() {
-        return header;
+        return focused.header;
     }
 
     // --- the catalog ---------------------------------------------------------------------------------------------
@@ -2535,7 +2512,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             echo.say(tr("ade.pr.fix.noneFailing"));
             return;
         }
-        String id = shownId;
+        String id = focused.shownId;
         echo.say(tr("ade.pr.fix.reading"));
         prHost.failedLog(folder, forge, failing, log -> {
             AdeComposer side = id == null ? null : composerOf(id); // the focus may have moved to the other side
@@ -2543,7 +2520,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                 return; // the chat is not shown now: no composer is this one's
             }
             side.draft(AdePr.fixChecksPrompt(forge, pr.number(), failing, log));
-            if (side == composer) {
+            if (side == focused.composer) {
                 side.focusInput();
             }
             echo.say(tr("ade.pr.fix.drafted"));
@@ -2630,11 +2607,11 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             if (e.getValue().ide == ide) {
                 it.remove();
                 dropped = true;
-                shownGone |= e.getKey().equals(shownId);
+                shownGone |= e.getKey().equals(focused.shownId);
                 parkedGone |= e.getKey().equals(parked.shownId);
             }
         }
-        String shown = shownId;
+        String shown = focused.shownId;
         if (shownGone && shown != null) {
             Optional<SessionRecord> r = record(shown);
             if (r.isPresent()) {
@@ -2674,7 +2651,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     @Override
     public void reviewChanges(AgentSession session, AgentChangeSets.@Nullable Turn turn) {
         AdeChat chat = chatOf(session);
-        if (chat != null && chat.id.equals(shownId)) {
+        if (chat != null && chat.id.equals(focused.shownId)) {
             panes.review(turn == null ? null : turn.number());
         }
     }
@@ -2735,7 +2712,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      * when it cannot go now: no chat, or a turn running (the agent takes one prompt at a time).
      */
     boolean sendFromPane(String prompt) {
-        String id = shownId;
+        String id = focused.shownId;
         AdeChat chat = id == null ? null : chats.get(id);
         if (chat == null) {
             echo.say(tr("ade.session.noneOpen"));
@@ -2745,15 +2722,15 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             echo.say(tr("ade.diff.sendBusy"));
             return false;
         }
-        String draft = composer.text();
+        String draft = focused.composer.text();
         send(prompt);
-        if (!composer.text().equals(prompt)) {
+        if (!focused.composer.text().equals(prompt)) {
             return true;
         }
         // Not sent (the agent is off, the folder untrusted, the chat resuming): send left it in the composer. A draft
         // you were writing comes back; else the prompt waits there for Send.
         if (!draft.isBlank()) {
-            composer.setText(draft);
+            focused.composer.setText(draft);
         } else {
             echo.say(tr("ade.diff.sendInComposer"));
         }
@@ -2964,73 +2941,11 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     // --- the split view (docs/ade-sessions.md, "Split view") ----------------------------------------------------
 
-    /**
-     * The side of the middle column the focus is not on. The focused side's chat is in this class's own fields
-     * ({@code center}, {@code composer}, {@code view}, {@code shownId}, {@code busyUnfollow}), which every command
-     * reads; moving the focus swaps the two ({@link #swapSides}).
-     */
-    private static final class Side {
-        BorderPane center;
-        AdeComposer composer;
-
-        @Nullable
-        AdeTranscript view;
-
-        @Nullable
-        String shownId;
-
-        @Nullable
-        AdeChat shownChat;
-
-        @Nullable
-        Runnable busyUnfollow;
-
-        /** The chat whose rewound prompt this side's composer holds, or null. */
-        @Nullable
-        String refillOf;
-
-        /** This side's session header, and the box over its transcript that holds it. */
-        AdeSessionHeader header;
-
-        VBox top;
-
-        Side(BorderPane center, AdeComposer composer, AdeSessionHeader header, VBox top) {
-            this.center = center;
-            this.composer = composer;
-            this.header = header;
-            this.top = top;
-        }
-    }
-
-    /** Swaps the focused side's fields with {@link #parked}'s; nothing else changes. */
+    /** Swaps the focused side with {@link #parked}; nothing else changes. */
     private void swapSides() {
-        BorderPane c = center;
-        center = parked.center;
-        parked.center = c;
-        AdeComposer k = composer;
-        composer = parked.composer;
-        parked.composer = k;
-        AdeTranscript v = view;
-        view = parked.view;
-        parked.view = v;
-        String id = shownId;
-        shownId = parked.shownId;
-        parked.shownId = id;
-        AdeChat c2 = shownChat;
-        shownChat = parked.shownChat;
-        parked.shownChat = c2;
-        Runnable b = busyUnfollow;
-        busyUnfollow = parked.busyUnfollow;
-        parked.busyUnfollow = b;
-        String r = refillOf;
-        refillOf = parked.refillOf;
-        parked.refillOf = r;
-        AdeSessionHeader h = header;
-        header = parked.header;
-        parked.header = h;
-        VBox t = top;
-        top = parked.top;
-        parked.top = t;
+        AdeChatSide t = focused;
+        focused = parked;
+        parked = t;
     }
 
     /** Whether {@link #onParked} runs: the fields hold the other side's, so no focus change may swap them. */
@@ -3054,14 +2969,14 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      * one node: it moves to the focused side when that side shows a chat.
      */
     private void followFocused() {
-        String id = shownId;
+        String id = focused.shownId;
         SessionRecord r = id == null ? null : record(id).orElse(null);
         AdeChat chat = id == null ? null : chats.get(id);
-        if (prBanner.getParent() != top) { // the one PR banner goes under the focused side's header
+        if (prBanner.getParent() != focused.top) { // the one PR banner goes under the focused side's header
             parked.top.getChildren().remove(prBanner);
-            top.getChildren().add(prBanner);
+            focused.top.getChildren().add(prBanner);
         }
-        if (chat != null && r != null && view != null) {
+        if (chat != null && r != null && focused.view != null) {
             AdePane.Context context = chat.context(r);
             panes.followChat(context);
             prWatch.follow(r, context.folder());
@@ -3078,13 +2993,13 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      * chat and fills it from now on, and the side panes follow its chat. Nothing when it has the focus already.
      */
     void focusSide(BorderPane side) {
-        if (side == center || side != parked.center || disposed || inParked) {
+        if (side == focused.center || side != parked.center || disposed || inParked) {
             return;
         }
         swapSides();
-        middle.setFocused(center);
+        middle.setFocused(focused.center);
         followFocused();
-        String id = shownId;
+        String id = focused.shownId;
         if (id == null || !list.select(id)) {
             list.clearSelection(); // the sidebar's selection is always the focused side's chat
         }
@@ -3094,7 +3009,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     void toggleSplit() {
         if (middle.isOpen()) {
             clearParked();
-            middle.close(center);
+            middle.close(focused.center);
             idleChanged();
             echo.say(tr("ade.split.closed"));
             return;
@@ -3161,21 +3076,21 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /** Whether a side shows chat {@code id}. */
     private boolean showing(String id) {
-        return id.equals(shownId) || middle.isOpen() && id.equals(parked.shownId);
+        return id.equals(focused.shownId) || middle.isOpen() && id.equals(parked.shownId);
     }
 
     /** The session header of the side showing chat {@code id}, or null when none does. */
     private @Nullable AdeSessionHeader headerOf(String id) {
-        if (id.equals(shownId)) {
-            return header;
+        if (id.equals(focused.shownId)) {
+            return focused.header;
         }
         return middle.isOpen() && id.equals(parked.shownId) ? parked.header : null;
     }
 
     /** The composer of the side showing chat {@code id}, or null when none does. */
     private @Nullable AdeComposer composerOf(String id) {
-        if (id.equals(shownId)) {
-            return composer;
+        if (id.equals(focused.shownId)) {
+            return focused.composer;
         }
         return middle.isOpen() && id.equals(parked.shownId) ? parked.composer : null;
     }
@@ -3184,7 +3099,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     private void unshow(String id) {
         idle.forget(id);
         released.remove(id);
-        if (id.equals(shownId)) {
+        if (id.equals(focused.shownId)) {
             showEmpty();
         } else if (middle.isOpen() && id.equals(parked.shownId)) {
             onParked(this::showEmpty);
@@ -3200,8 +3115,8 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             return out;
         }
         BorderPane left = middle.left();
-        for (BorderPane side : List.of(left, left == center ? parked.center : center)) {
-            AdeTranscript shown = side == center ? view : parked.view;
+        for (BorderPane side : List.of(left, left == focused.center ? parked.center : focused.center)) {
+            AdeTranscript shown = side == focused.center ? focused.view : parked.view;
             out.add(middle.sideOf(side));
             out.add(shown == null ? null : shown.turnCards().taskCard());
         }
@@ -3210,7 +3125,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     @Override
     public Region focusedCenter() {
-        return middle.isOpen() ? middle.sideOf(center) : middle;
+        return middle.isOpen() ? middle.sideOf(focused.center) : middle;
     }
 
     @Override
@@ -3224,15 +3139,15 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             state.splitFocus = pending.splitFocus;
             return;
         }
-        boolean leftFocused = middle.left() == center;
-        String focused = shownId == null ? "" : shownId;
+        boolean leftFocused = middle.left() == focused.center;
+        String focusedId = focused.shownId == null ? "" : focused.shownId;
         String other = parked.shownId == null ? "" : parked.shownId;
         state.split = middle.isOpen();
         state.splitDivider = middle.divider();
         // With the split closed, the first is the chat shown, so it comes back too (Pauta WIN-08, M6 P7).
         state.splitChats = middle.isOpen()
-                ? List.of(leftFocused ? focused : other, leftFocused ? other : focused)
-                : List.of(focused, "");
+                ? List.of(leftFocused ? focusedId : other, leftFocused ? other : focusedId)
+                : List.of(focusedId, "");
         state.splitFocus = leftFocused ? 0 : 1;
     }
 
@@ -3257,7 +3172,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         restoreSplit = null;
         if (!saved.split) {
             Optional<SessionRecord> kept = record(saved.splitChats.get(0));
-            if (shownId == null && kept.isPresent()) {
+            if (focused.shownId == null && kept.isPresent()) {
                 list.select(kept.get().id()); // shows it, as a click does: no agent starts
             }
             return;
@@ -3272,7 +3187,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (saved.splitFocus == 1) {
             focusSide(parked.center);
         } else {
-            String id = shownId;
+            String id = focused.shownId;
             if (id != null) {
                 list.select(id);
             }
@@ -3287,8 +3202,8 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             return;
         }
         Set<String> shown = new HashSet<>();
-        if (shownId != null) {
-            shown.add(shownId);
+        if (focused.shownId != null) {
+            shown.add(focused.shownId);
         }
         if (middle.isOpen() && parked.shownId != null) {
             shown.add(parked.shownId);
@@ -3365,24 +3280,24 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     }
 
     AdeComposer composer() {
-        return composer;
+        return focused.composer;
     }
 
     @Nullable
     AdeTranscript view() {
-        return view;
+        return focused.view;
     }
 
     /** Whether a side of the middle column shows its transcript from {@code chat}, that very object (tests). */
     boolean showsFrom(@Nullable AdeChat chat) {
         return chat != null
-                && (shownChat == chat && view != null
+                && (focused.shownChat == chat && focused.view != null
                         || middle.isOpen() && parked.shownChat == chat && parked.view != null);
     }
 
     @Nullable
     String shownId() {
-        return shownId;
+        return focused.shownId;
     }
 
     @Nullable
