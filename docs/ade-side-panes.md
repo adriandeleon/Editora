@@ -63,6 +63,10 @@ is loaded only when an ADE window opens (`AdeClassesNotLoadedTest`).
   pane changes, the old pane gets `follow(null)` and the new one `follow(model)`. When the column hides, the pane gets
   `follow(null)`. `follow` detaches the pane from the model it had before it attaches to the new one, so a chat that is
   no longer shown cannot update a pane.
+- **An unopened chat's preview** (the card with Open) gives the panes its folder and record, with an empty transcript
+  and no session (`AdePane.Context.preview()`). Files, Run / Test, Problems and the Diff pane's Git scopes show that
+  folder. Plan, Tasks and Terminal say no session is open: a preview has no run, and a terminal started there would
+  end once another chat shows, since the pane keeps only the live chats' folders' terminals (M6 Windows smoke W4).
 
 ## The stripe and the menu
 
@@ -281,7 +285,11 @@ comments wait and names the S key.
 
 The pane works only while it shows. Hidden, it is attached to no transcript and reads nothing. Shown, it reads its
 scope once when it starts to follow a chat, then again 400 ms after the chat's turn ends, a tool call or a turn
-summary arrives, or the transcript is cleared. Reply and thought chunks change no file and start nothing.
+summary arrives, or the transcript is cleared. Reply and thought chunks change no file and start nothing. It also
+reads 400 ms after the chat's change sets say a file was written or a change kept (`AdePane.filesChanged`, from the
+same `AgentChangeSets` listener that has the session header count again): a write that lands after the turn's last
+event, an MCP edit or a terminal agent's write comes with no transcript event (M6 Windows smoke W3: the header showed
+`+1` while the pane said the worktree had no change).
 
 Each reading runs off the FX thread (`OffFx`, site `AdeDiffPane.read`) and is numbered. A reading that a newer one
 replaced, or one for a chat that is no longer shown, is dropped when it comes back (PERF-03). A branch reading takes
