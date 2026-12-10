@@ -80,6 +80,7 @@
   "S-f8": "lsp.previousProblem",
   "C-S-h": "view.agentLayout",
   "C-S-j": "agent.focusChat",
+  "C-S-n": "agent.newSession",
   "C-S-u": "agent.newSession",
   "C-S-.": "agent.toggleChats",
   "C-S-[": "agent.previousChat",

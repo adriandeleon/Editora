@@ -328,10 +328,12 @@ class AdePautaChromeFxTest {
             String chord = "C-S-F8";
             assertFalse(add.getAccessibleText().contains(keymap.display(chord)), add.getAccessibleText());
             java.util.Map<String, String> rebind = new java.util.HashMap<>();
-            String was = keymap.chordFor(AdeSessions.NEW_SESSION);
-            if (was != null) {
-                rebind.put(was, KeymapManager.UNBIND);
-            }
+            // Every chord it had: the non-Mac keymaps give New session two (Linux re-check 2026-12-10, N4).
+            keymap.bindings().forEach((was, id) -> {
+                if (id.equals(AdeSessions.NEW_SESSION)) {
+                    rebind.put(was, KeymapManager.UNBIND);
+                }
+            });
             rebind.put(chord, AdeSessions.NEW_SESSION);
             keymap.applyOverrides(rebind); // a keymap switch, as Settings applies it
             ade.settingsApplied();

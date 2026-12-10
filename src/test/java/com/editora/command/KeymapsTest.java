@@ -563,6 +563,43 @@ class KeymapsTest {
         }
     }
 
+    /**
+     * Linux re-check 2026-12-10 (N4): in a text field (the ADE composer) GTK's input method takes Ctrl+Shift+U for
+     * Unicode entry, so New session never fired there. Every non-Mac keymap keeps Ctrl+Shift+U and adds a second chord
+     * the input method leaves alone, listed first so menus and tooltips show it; ⇧⌘U has no such clash on macOS.
+     */
+    @Test
+    void newSessionHasAChordTheLinuxInputMethodDoesNotTake() {
+        Map<String, String> second = Map.of(
+                "cua", "C-S-n",
+                "emacs", "C-S-n",
+                "sublime", "C-S-n",
+                "vscode", "C-S-n",
+                "intellij", "C-M-j"); // C-S-n is Go to File there
+        second.forEach((keymap, chord) -> {
+            String resource = "/com/editora/keymaps/" + keymap + ".json";
+            Map<String, String> map = load(resource);
+            assertEquals("agent.newSession", map.get(chord), resource + " " + chord);
+            assertEquals("agent.newSession", map.get("C-S-u"), resource + " keeps C-S-u");
+            String first = map.entrySet().stream()
+                    .filter(e -> e.getValue().equals("agent.newSession"))
+                    .findFirst()
+                    .orElseThrow()
+                    .getKey();
+            assertEquals(chord, first, resource + ": the chord a menu shows");
+        });
+        for (String keymap : GUI) {
+            Map<String, String> mac = load("/com/editora/keymaps/" + keymap + ".mac.json");
+            assertEquals(
+                    List.of("Cmd-S-u"),
+                    mac.entrySet().stream()
+                            .filter(e -> e.getValue().equals("agent.newSession"))
+                            .map(Map.Entry::getKey)
+                            .toList(),
+                    keymap + ".mac.json is unchanged");
+        }
+    }
+
     /** The ADE's chords are the design's: Ctrl+Alt (⌘⌥ on macOS) plus a key, and Ctrl+1…9 (⌘1…9). */
     @Test
     void theAdeChordsAreTheDesignsOnEachPlatform() {
