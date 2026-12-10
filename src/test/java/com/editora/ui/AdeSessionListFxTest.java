@@ -239,6 +239,51 @@ class AdeSessionListFxTest {
         });
     }
 
+    /**
+     * ADE review 2026-12-10: the rows' ages did not tick ("3 minutes ago" for a quarter of an hour, until the list was
+     * rebuilt). They are drawn again on a timer while the list's window shows, and the timer stops once it is hidden.
+     */
+    @Test
+    void theRowsAgesTickWhileTheListShows() throws Exception {
+        SessionRecord hello = chat("/src/alpha", "hello", 3);
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionList list = new AdeSessionList(new Heard(), null);
+            long[] now = {NOW};
+            list.clock = () -> now[0];
+            list.setRecords(List.of(hello));
+            assertFalse(list.agesTicking(), "not on screen: no timer");
+            Stage stage = styledStage(list, 320);
+            try {
+                assertTrue(list.agesTicking(), "on screen: the ages tick");
+                String before = cellText(list, "hello");
+                assertTrue(before.contains(AdeSessionList.detail(hello, NOW)), before);
+                now[0] = NOW + 15 * 60_000L;
+                list.tickAges();
+                list.applyCss();
+                list.layout();
+                String after = cellText(list, "hello");
+                assertTrue(after.contains(AdeSessionList.detail(hello, now[0])), after);
+                assertFalse(before.equals(after), "the age moved on: " + after);
+            } finally {
+                stage.hide();
+            }
+            assertFalse(list.agesTicking(), "hidden: the timer stops");
+        });
+    }
+
+    /** ADE review 2026-12-10, U11: "No sessions yet" sat mid-height against the left edge. */
+    @Test
+    void theEmptyListsTextIsCentred() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionList list = new AdeSessionList(new Heard(), null);
+            javafx.scene.control.ListView<?> view = (javafx.scene.control.ListView<?>) list.lookup(".ade-sessions");
+            Label empty = (Label) view.getPlaceholder();
+            assertNotNull(empty);
+            assertEquals(javafx.scene.text.TextAlignment.CENTER, empty.getTextAlignment());
+            assertEquals(javafx.geometry.Pos.CENTER, empty.getAlignment());
+        });
+    }
+
     /** M6 check S9: while its folder's trust question is open, a new chat sat under Done. */
     @Test
     void aChatAskingForTrustWaitsOnYou() throws Exception {

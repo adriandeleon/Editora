@@ -341,6 +341,12 @@ class AdeSplitViewFxTest {
         String first = startChat(sessions, project, "first #echo");
         String second = startChat(sessions, project, "second #echo");
         FxTestSupport.runOnFx(() -> {
+            // Room for a divider off the middle on a small test screen: each side keeps its minimum width (U3).
+            String pane = ade().paneShown();
+            if (pane != null) {
+                ade().registry().run(AdeController.paneCommand(pane));
+            }
+            ade().registry().run(AdeController.TOGGLE_SIDEBAR);
             ade().registry().run(AdeSessions.TOGGLE_SPLIT);
             sessions.list().select(first); // left: second, right: first (focused)
             sessions.split().setDivider(0.45); // each side keeps its minimum width
@@ -449,8 +455,12 @@ class AdeSplitViewFxTest {
         });
     }
 
+    /**
+     * ADE review 2026-12-10, U3: at the default size each side was about 320 px with a side pane open; the chips read
+     * "Mod…" and Send "…". Now each side keeps its composer's row whole, and the side pane makes room, saying so.
+     */
     @Test
-    void bothSidesFitTheirComposerAtTheDefaultSizeWithASidePaneOpen() throws Exception {
+    void bothSidesShowTheirComposerWholeAtTheDefaultSizeTheSidePaneMakingRoom() throws Exception {
         start();
         AdeSessions sessions = openAde();
         String first = startChat(sessions, project, "first #echo");
@@ -470,13 +480,17 @@ class AdeSplitViewFxTest {
                 () -> onFx(() -> fits(sessions, sessions.split().left())
                         && fits(sessions, sessions.split().right())),
                 "each side fits its composer's Send button (M6 S2)");
+        Await.until(
+                () -> onFx(() ->
+                        whole(sessions.split().left()) && whole(sessions.split().right())),
+                "Send and the chips show whole on both sides (U3)");
         FxTestSupport.runOnFx(() -> {
-            assertNotNull(ade().paneShown(), "the side pane stays, narrower");
+            assertNull(ade().paneShown(), "the side pane made room for the two composers");
+            assertTrue(
+                    ade().messages().stream().anyMatch(m -> m.text().equals(tr("ade.split.paneHidden"))),
+                    "and said so");
             ade().registry().run(AdeSessions.TOGGLE_SPLIT);
         });
-        Await.until(
-                () -> onFx(() -> ade().paneWidthNow() >= AdeWindowState.DEFAULT_PANE_WIDTH - 2),
-                "closing the split gives the side pane its width back");
     }
 
     @Test
@@ -508,6 +522,26 @@ class AdeSplitViewFxTest {
                 () -> onFx(() -> fits(sessions, sessions.split().left())
                         && fits(sessions, sessions.split().right())),
                 "each side fits its composer");
+    }
+
+    /** Whether {@code pane}'s composer shows Send and its chips with their whole text, none cut to "…" (U3). */
+    private static boolean whole(javafx.scene.layout.BorderPane pane) {
+        pane.applyCss();
+        pane.layout();
+        javafx.scene.Node send = pane.lookup(".ade-composer-send");
+        if (!(send instanceof javafx.scene.control.Labeled button) || button.isTextTruncated()) {
+            return false;
+        }
+        for (javafx.scene.Node chip : pane.lookupAll(".ade-composer-chip")) {
+            if (chip.isVisible()
+                    && chip.getParent() != null
+                    && chip.getParent().isVisible()
+                    && chip instanceof javafx.scene.control.Labeled l
+                    && l.isTextTruncated()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Whether {@code pane}'s side is as wide as its content needs and the split view's minimum, Send inside it. */

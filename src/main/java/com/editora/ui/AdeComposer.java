@@ -61,6 +61,7 @@ final class AdeComposer extends VBox {
             }
         });
         action.setDefaultButton(false);
+        action.setMinWidth(USE_PREF_SIZE); // Send stays whole; the agent's name and the chips give way (U3)
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         HBox bar = UiZoom.spacing(new HBox(agent, spacer, model, mode, action), 8);

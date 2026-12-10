@@ -8051,6 +8051,14 @@
 .ade-run-detail { -fx-font-family: "JetBrains Mono", "monospace"; -fx-font-size: 0.9em; }
 .ade-empty .ade-empty-title { -fx-font-size: 1.3em; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-empty .ade-placeholder { -fx-text-alignment: center; }
+/* AI is off: the first run's Turn on AI card (ADE review 2026-12-10, U1). */
+.ade-ai-card {
+    -fx-background-color: -color-bg-subtle;
+    -fx-border-color: -color-border-default;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+.ade-ai-card .ade-ai-card-title { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 /* The New session dialog: a typed path that is not a folder (ADE review 2026-12, L5). */
 .ade-new-session-error { -fx-text-fill: -state-red; }
 .ade-composer {

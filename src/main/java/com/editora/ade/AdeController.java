@@ -111,6 +111,14 @@ public final class AdeController {
         /** The title of the chat shown, for the header and the title bar; empty for none. */
         ReadOnlyStringProperty title();
 
+        /**
+         * Where the chat shown works, for the title bar, the header and Show IDE window; null for no chat. Set before
+         * {@link #title} changes, so a title change reads the new place (ADE review 2026-12-10, U12).
+         */
+        default javafx.beans.property.ReadOnlyObjectProperty<@Nullable Place> place() {
+            return new javafx.beans.property.SimpleObjectProperty<>();
+        }
+
         /** Adds the content's commands to the window's registry; {@code echo} is the window's echo area. */
         void register(CommandRegistry registry, Echo echo);
 
@@ -239,8 +247,17 @@ public final class AdeController {
         }
     }
 
+    /**
+     * Where a chat works: {@code folder}, its worktree when it has one, else its project; {@code project}, its project
+     * folder. Either is null for a chat with none.
+     */
+    public record Place(@Nullable Path folder, @Nullable Path project) {}
+
     /** Command ids of the window's own commands; their titles are {@code command.<id>} in the catalogs. */
     public static final String SHOW_IDE = "ade.showIde";
+
+    /** Show IDE window on the shown chat's project, not its worktree (U12): one row under Show IDE window. */
+    public static final String SHOW_IDE_PROJECT = "ade.showIdeProject";
 
     public static final String CLOSE_WINDOW = "ade.closeWindow";
     /** The IDE's Open ADE; its chord flips between the two windows, so here it shows the IDE. */
@@ -434,6 +451,7 @@ public final class AdeController {
         Region transcript = filled.center();
         transcript.getStyleClass().add("ade-transcript-column");
         filled.title().addListener((o, was, now) -> showProject());
+        filled.place().addListener((o, was, now) -> showProject());
         Panes sides = filled.panes();
         Region pane = sides.view();
         pane.getStyleClass().add("ade-side-pane");
@@ -768,7 +786,8 @@ public final class AdeController {
                                 NEXT_REGION,
                                 PREVIOUS_REGION,
                                 null,
-                                SHOW_IDE),
+                                SHOW_IDE,
+                                SHOW_IDE_PROJECT),
                         List.of(new AdeChrome.MenuDef(PANES_MENU, paneRows()))));
     }
 
@@ -820,8 +839,9 @@ public final class AdeController {
 
     private void registerCommands() {
         registry.register(sidebarCommand(this::toggleSidebar));
-        registry.register(Command.of(SHOW_IDE, () -> host.showIde(project)));
-        registry.register(Command.of(OPEN_ADE, () -> host.showIde(project)));
+        registry.register(Command.of(SHOW_IDE, () -> host.showIde(ideFolder())));
+        registry.register(Command.of(SHOW_IDE_PROJECT, () -> host.showIde(ideProject())));
+        registry.register(Command.of(OPEN_ADE, () -> host.showIde(ideFolder())));
         registry.register(Command.of(CLOSE_WINDOW, this::close));
         registry.register(Command.of(QUIT, host::quit));
         registry.register(Command.of(PALETTE, this::showPalette));
@@ -937,20 +957,63 @@ public final class AdeController {
         return menus;
     }
 
-    /** The window's title and header name the project it is on. */
+    /** The place of the chat shown, or null for none. */
+    private @Nullable Place shownPlace() {
+        Content filled = content;
+        String chat = filled == null ? null : filled.title().get();
+        return filled == null || chat == null || chat.isEmpty()
+                ? null
+                : filled.place().get();
+    }
+
+    /**
+     * Where Show IDE window goes: the shown chat's folder (its worktree when it has one), else the window's project
+     * (U12). Null: the IDE window used last.
+     */
+    public @Nullable Path ideFolder() {
+        Place shown = shownPlace();
+        return shown != null && shown.folder() != null ? shown.folder() : project;
+    }
+
+    /** Where Show IDE window on the project goes: the shown chat's project, else the window's (U12). */
+    public @Nullable Path ideProject() {
+        Place shown = shownPlace();
+        return shown != null && shown.project() != null ? shown.project() : project;
+    }
+
+    /**
+     * The window's title and header name the chat shown and its project ("hello — calc", "hello — No project"); with
+     * no chat shown, the project the window was opened on (ADE review 2026-12-10, U12).
+     */
     private void showProject() {
-        Path p = project;
-        String name =
-                p == null || p.getFileName() == null ? null : p.getFileName().toString();
-        projectLabel.setText(name == null ? "" : name);
         Content filled = content;
         String chat = filled == null ? "" : filled.title().get();
-        headerTitle.setText(headerChat(name, chat));
-        if (chat != null && !chat.isEmpty()) {
-            stage.setTitle(tr("ade.windowTitle.project", chat));
+        Place shown = shownPlace();
+        String name;
+        if (shown != null) {
+            Path p = shown.project();
+            name = p == null || p.getFileName() == null
+                    ? tr("ade.sessions.noProject")
+                    : p.getFileName().toString();
         } else {
-            stage.setTitle(name == null ? tr("ade.windowTitle") : tr("ade.windowTitle.project", name));
+            Path p = project;
+            name = p == null || p.getFileName() == null ? null : p.getFileName().toString();
         }
+        projectLabel.setText(name == null ? "" : name);
+        headerTitle.setText(headerChat(name, chat));
+        stage.setTitle(windowTitle(chat, name));
+    }
+
+    /** The title bar's text for chat {@code chat} (empty for none) on project {@code project} (null for none). Pure. */
+    public static String windowTitle(@Nullable String chat, @Nullable String project) {
+        boolean hasChat = chat != null && !chat.isEmpty();
+        if (hasChat && project != null) {
+            return tr("ade.windowTitle.chat", chat, project);
+        }
+        if (hasChat) {
+            return tr("ade.windowTitle.project", chat);
+        }
+        return project == null ? tr("ade.windowTitle") : tr("ade.windowTitle.project", project);
     }
 
     /** The header's chat title after the project name: "· chat" beside a project, "chat" alone, "" for none. Pure. */

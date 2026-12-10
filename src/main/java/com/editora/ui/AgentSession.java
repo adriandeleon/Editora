@@ -1209,6 +1209,14 @@ final class AgentSession implements AcpClient.Host {
      */
     CompletableFuture<@Nullable String> putBack(Path file, String expected, String text) {
         CompletableFuture<@Nullable String> done = new CompletableFuture<>();
+        // A file put back changes what the chat's header and Diff pane count: they read again (ADE review 2026-12-10,
+        // U7: the header kept its +N -M after a hunk Undo or a rewind until a later refresh).
+        done.thenAccept(failure -> {
+            AgentChangeSets sets = changes;
+            if (failure == null && sets != null) {
+                sets.filesPutBack();
+            }
+        });
         String key = PathKeys.key(file);
         served.forget(key); // what the agent read is no longer what is there
         EditorBuffer open = openBuffer(file);

@@ -183,6 +183,14 @@ final class AgentChangeSets {
         this.onChanged = listener;
     }
 
+    /**
+     * Files were put back at the user's asking (a hunk's or a turn's Undo, a rewind): what is left to review, and the
+     * counts shown from it, may have changed. Tells {@link #setOnChanged}'s listener.
+     */
+    synchronized void filesPutBack() {
+        changed();
+    }
+
     private void changed() {
         Runnable listener = onChanged;
         if (listener != null) {

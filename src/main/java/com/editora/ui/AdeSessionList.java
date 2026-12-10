@@ -216,11 +216,38 @@ final class AdeSessionList extends VBox {
     /** The New session button. */
     private final Button add = new Button(tr("ade.session.new.button"));
 
+    /** How often the rows' ages ("3 minutes ago") are drawn again while the list is on screen. */
+    static final javafx.util.Duration AGE_TICK = javafx.util.Duration.minutes(1);
+
+    /**
+     * Draws the rows again every {@link #AGE_TICK} while the window shows, so their ages tick: "3 minutes ago" stayed
+     * for a quarter of an hour, until the list was rebuilt (ADE review 2026-12-10). Only the rows on screen are drawn;
+     * nothing is placed again.
+     */
+    private final javafx.animation.Timeline ages =
+            new javafx.animation.Timeline(new javafx.animation.KeyFrame(AGE_TICK, e -> tickAges()));
+
+    /** The time the rows' ages are worked out from (a test seam). */
+    java.util.function.LongSupplier clock = System::currentTimeMillis;
+
     AdeSessionList(Actions actions, @Nullable String newSessionChord) {
         this.actions = actions;
         getStyleClass().add("ade-session-list");
         setAccessibleRole(AccessibleRole.PARENT);
         setAccessibleText(tr("ade.sessions"));
+
+        ages.setCycleCount(javafx.animation.Animation.INDEFINITE);
+        sceneProperty()
+                .flatMap(javafx.scene.Scene::windowProperty)
+                .flatMap(javafx.stage.Window::showingProperty)
+                .orElse(false)
+                .subscribe(showing -> {
+                    if (showing) {
+                        ages.play();
+                    } else {
+                        ages.stop(); // a closed window's list ticks no more
+                    }
+                });
 
         Label heading = new Label(tr("ade.sessions"));
         heading.getStyleClass().add("ade-column-title");
@@ -255,6 +282,9 @@ final class AdeSessionList extends VBox {
         list.setPlaceholder(empty);
         empty.getStyleClass().add("ade-placeholder");
         empty.setWrapText(true);
+        // Centred in the list, as the middle column's empty state is: wrapped, it filled the width flush left (U11).
+        empty.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        empty.setAlignment(javafx.geometry.Pos.CENTER);
         list.getSelectionModel().selectedItemProperty().addListener((o, was, now) -> {
             if (refilling) {
                 return;
@@ -327,6 +357,16 @@ final class AdeSessionList extends VBox {
         String tip = chord == null ? tr("command.agent.newSession") : tr("ade.session.new.tooltip", chord);
         ControlNames.tip(add, tip);
         add.setAccessibleText(tip);
+    }
+
+    /** The rows' ages tick: the rows on screen are drawn again, nothing is placed or regrouped. */
+    void tickAges() {
+        list.refresh();
+    }
+
+    /** Whether the rows' ages tick now: while the list's window shows (tests). */
+    boolean agesTicking() {
+        return ages.getStatus() == javafx.animation.Animation.Status.RUNNING;
     }
 
     /**
@@ -1364,7 +1404,7 @@ final class AdeSessionList extends VBox {
             if (r.unread()) {
                 title.getStyleClass().add("ade-session-unread");
             }
-            sub.setText(detail(r, System.currentTimeMillis()));
+            sub.setText(detail(r, clock.getAsLong()));
             String where = it.place();
             place.setVisible(where != null);
             place.setText(where == null ? "" : where);

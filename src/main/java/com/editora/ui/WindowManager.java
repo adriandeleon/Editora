@@ -2288,6 +2288,19 @@ public class WindowManager {
                 });
     }
 
+    /**
+     * The ADE's Turn on AI (ADE review 2026-12-10, U1; adl's decision 1): AI and the AI Agent on, as the IDE's two
+     * Settings switches write them, saved, and applied in every window (their AI menus and agent panels follow). FX
+     * thread.
+     */
+    void turnOnAiFromAde() {
+        Settings settings = shared.getSettings();
+        settings.setAiEnabled(true);
+        settings.setAgentSupport(true);
+        shared.saveSettings();
+        broadcastSettingsApplied();
+    }
+
     /** Opens {@code url} for the ADE, as a window's links do. FX thread. */
     void openUrlFromAde(String url) {
         ExternalLinks.open(url, null, null, hostServices::showDocument, file -> openInIde(file, 0), status -> {});

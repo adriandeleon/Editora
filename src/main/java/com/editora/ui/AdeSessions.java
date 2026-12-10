@@ -198,6 +198,10 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     final AdeOpenPr openPr;
 
     private final ReadOnlyStringWrapper title = new ReadOnlyStringWrapper("");
+    /** Where the focused side's chat works, for the window's title and Show IDE window (U12); null for no chat. */
+    private final javafx.beans.property.ReadOnlyObjectWrapper<AdeController.@Nullable Place> place =
+            new javafx.beans.property.ReadOnlyObjectWrapper<>();
+
     private AdeController.Echo echo = new AdeController.Echo() {
         @Override
         public void say(@Nullable String text) {}
@@ -226,6 +230,9 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     /** The chats' modes and models: the composer's chips, their commands and the start choices. */
     final AdeAgentChoices choices;
 
+    /** Whether AI is on, Turn on AI and the agents found here (ADE review 2026-12-10, U1 and U11). */
+    final AdeFirstRun firstRun;
+
     /** Test seam: answers the New session dialog instead of showing it. */
     @Nullable
     Function<List<Path>, Optional<AdeNewSessionDialog.Request>> askNewSession;
@@ -242,6 +249,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         this.shared = shared;
         this.keymap = keymap;
         this.owner = new AdeChatOwner(windows, shared, project, () -> window, () -> echo, this);
+        this.firstRun = new AdeFirstRun(shared::getSettings, windows::turnOnAiFromAde);
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
         // The IDE's projects are the sidebar's tree: read now, and again whenever the list changes (an add, a remove or
         // a rename, here or in an IDE window). Once per change, never per row (docs/ade-projects.md, section 4).
@@ -366,7 +374,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         String shown = sides.focused.shownId;
         if (shown != null) {
             record(shown).ifPresent(r -> {
-                title.set(titleOf(r));
+                showInTitle(r);
                 AdeChat chat = chats.get(shown);
                 if (chat != null && sides.focused.view != null) {
                     // The same chat: its names, and nothing read.
@@ -449,6 +457,32 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     @Override
     public ReadOnlyStringProperty title() {
         return title.getReadOnlyProperty();
+    }
+
+    @Override
+    public javafx.beans.property.ReadOnlyObjectProperty<AdeController.@Nullable Place> place() {
+        return place.getReadOnlyProperty();
+    }
+
+    /**
+     * The window's title, its header and Show IDE window follow {@code r}, the focused side's chat (null: none): its
+     * title, its folder and its project, not the project the window was opened on (ADE review 2026-12-10, U12).
+     */
+    private void showInTitle(@Nullable SessionRecord r) {
+        place.set(r == null ? null : new AdeController.Place(AdeChat.folderOf(r), projectOf(r)));
+        title.set(r == null ? "" : titleOf(r));
+    }
+
+    /** {@code r}'s project folder (not its worktree), or null for a chat with none. Pure. */
+    static @Nullable Path projectOf(SessionRecord r) {
+        if (r.projectFolder().isBlank()) {
+            return null;
+        }
+        try {
+            return Path.of(r.projectFolder());
+        } catch (RuntimeException e) {
+            return null; // a remote project's URI is no local path (#2255 review, P1)
+        }
     }
 
     @Override
@@ -1135,7 +1169,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             panes.followChat(context);
             prWatch.follow(record, context.folder());
         }
-        title.set(titleOf(record));
+        showInTitle(record);
         if (record.unread()) {
             update(record.id(), r -> r.withUnread(false));
         }
@@ -1162,7 +1196,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         sides.focused.center.setTop(null);
         sides.focused.center.setCenter(box);
         sides.focused.center.setBottom(null);
-        title.set(titleOf(record));
+        showInTitle(record);
         idle.changed();
     }
 
@@ -1184,16 +1218,22 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         Region keymapCard = shared.getSettings().isKeymapChosen()
                 ? null
                 : AdeEmptyStates.keymapCard(keymap.activeName(), windows::chooseKeymapFromAde);
-        VBox box = AdeEmptyStates.empty(keymap.displayChord(NEW_SESSION), this::newSession, keymapCard);
+        VBox box = AdeEmptyStates.empty(
+                keymap.displayChord(NEW_SESSION),
+                this::newSession,
+                keymapCard,
+                firstRun.card(() -> echo.say(tr("ade.ai.turnedOn"))),
+                firstRun.agentsLine());
         sides.focused.center.setTop(null);
         sides.focused.center.setCenter(box);
         sides.focused.center.setBottom(null);
-        title.set("");
+        showInTitle(null);
         idle.changed();
     }
 
     @Override
     public void settingsApplied() {
+        firstRun.refresh(); // AI turned on or off here or in an IDE window: the empty state's card follows
         if (!disposed) {
             list.setNewSessionChord(keymap.displayChord(NEW_SESSION)); // a keymap switch (P15)
         }
@@ -1327,7 +1367,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         AgentSession session = java.util.Objects.requireNonNull(made.session);
         Settings settings = shared.getSettings();
         if (!settings.isAiEnabled() || !settings.isAgentSupport()) {
-            echo.say(tr("status.agent.disabled")); // as send says: no agent process while the agent is off
+            aiOff(); // as send says: no agent process while the agent is off
             return false;
         }
         Path folder = made.place == null ? null : made.place.folder();
@@ -1517,7 +1557,8 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                         places,
                         AcpAgentRegistry.from(shared.getSettings().getAgentClient()),
                         folder -> AdeWorktreeChoice.remembered(records, folder),
-                        agent -> AdeAgentChoices.offer(shared.getSettings(), agent));
+                        agent -> AdeAgentChoices.offer(shared.getSettings(), agent),
+                        firstRun);
         request.ifPresent(this::start);
     }
 
@@ -1527,6 +1568,11 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
      * sent its first prompt if any.
      */
     void start(AdeNewSessionDialog.Request request) {
+        firstRun.refresh();
+        if (!firstRun.isOn()) {
+            aiOff(); // no chat that cannot run (U1): the dialog's Start waits for AI too
+            return;
+        }
         rememberStartChoices(request);
         Path folder = request.folder();
         if (request.worktree() && folder != null) {
@@ -1546,6 +1592,17 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             return;
         }
         startIn(request, null);
+    }
+
+    /**
+     * AI or the AI Agent is off, so no agent runs: says so, with Turn on AI beside it. The ADE has no Settings to send
+     * the user to (ADE review 2026-12-10, U1).
+     */
+    private void aiOff() {
+        echo.sayWithAction(tr("ade.ai.off.echo"), tr("ade.ai.turnOn"), () -> {
+            firstRun.turnOn();
+            echo.say(tr("ade.ai.turnedOn"));
+        });
     }
 
     /** The ids of the chats whose agent runs in a window (here, or an IDE window's): never offered by the cap. */
@@ -1720,7 +1777,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         AgentSession session = java.util.Objects.requireNonNull(chat.session);
         Settings settings = shared.getSettings();
         if (!settings.isAiEnabled() || !settings.isAgentSupport()) {
-            echo.say(tr("status.agent.disabled"));
+            aiOff();
             giveBack(chat, text);
             return;
         }
@@ -2589,7 +2646,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             panes.follow(null);
             prWatch.follow(null, null);
         }
-        title.set(r == null ? "" : titleOf(r));
+        showInTitle(r);
         availabilityChanged.run(); // the card commands act on the focused side's cards
     }
 

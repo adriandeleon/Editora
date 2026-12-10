@@ -188,14 +188,16 @@ final class AdeNewSessionDialog {
     /**
      * Asks, over {@code owner}, for a new chat: {@code places} are offered in the Project combo, {@code agent} is
      * preselected; {@code remembered} gives the worktree row of a project as its sessions left it; {@code offers} the
-     * models and modes each agent offers. Empty when cancelled.
+     * models and modes each agent offers; {@code ai}, while AI is off, puts its Turn on AI card over the fields and
+     * keeps Start disabled until AI is on (ADE review 2026-12-10, U1). Empty when cancelled.
      */
     static Optional<Request> ask(
             @Nullable Window owner,
             Places places,
             AcpAgentRegistry.AgentDef agent,
             java.util.function.Function<Path, AdeWorktreeChoice.Remembered> remembered,
-            java.util.function.Function<AcpAgentRegistry.AgentDef, Offer> offers) {
+            java.util.function.Function<AcpAgentRegistry.AgentDef, Offer> offers,
+            AdeFirstRun ai) {
         Dialog<Request> dialog = Dialogs.styled(new Dialog<>());
         if (owner != null) {
             dialog.initOwner(owner);
@@ -210,22 +212,38 @@ final class AdeNewSessionDialog {
                 remembered,
                 offers,
                 () -> dialog.getDialogPane().getScene().getWindow());
-        dialog.getDialogPane().setContent(form.grid);
+        dialog.getDialogPane().setContent(withAiCard(form.grid, ai));
         dialog.setOnShown(e -> form.firstFocus().requestFocus());
         Node startButton = dialog.getDialogPane().lookupButton(start);
-        startButton.disableProperty().bind(form.notAFolder.visibleProperty());
+        startButton
+                .disableProperty()
+                .bind(form.notAFolder.visibleProperty().or(ai.onProperty().not()));
         form.onStart = () -> {
             if (startButton instanceof Button b && !b.isDisabled()) {
                 b.fire();
             }
         };
         dialog.setResultConverter(button -> {
-            if (button != start || form.notAFolder.isVisible()) {
+            if (button != start || form.notAFolder.isVisible() || !ai.isOn()) {
                 return null; // cancelled, or Start pressed past its disabled state: nothing starts
             }
             return form.request();
         });
         return Dialogs.showAndWait(dialog);
+    }
+
+    /**
+     * The dialog's content: {@code fields}, under {@code ai}'s Turn on AI card while AI is off. The card goes once AI is
+     * on, and Start (bound to {@link AdeFirstRun#onProperty}) comes on with it.
+     */
+    static Node withAiCard(Node fields, AdeFirstRun ai) {
+        javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(fields);
+        javafx.scene.layout.Region card = ai.card(() -> box.getChildren().removeIf(n -> n != fields));
+        if (card != null) {
+            box.getChildren().addFirst(card);
+            com.editora.editor.UiZoom.spacing(box, 12);
+        }
+        return box;
     }
 
     /** The dialog's fields, and the request they make: built apart from the dialog, so a test can fill them. */
