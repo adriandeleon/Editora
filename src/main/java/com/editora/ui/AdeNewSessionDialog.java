@@ -132,6 +132,12 @@ final class AdeNewSessionDialog {
 
         private final AcpAgentRegistry.AgentDef agent;
 
+        /**
+         * How much taller the window is than its scene, read at the first {@link #refit}: a scene follows its window's
+         * new height a pulse later, so a second flip within that pulse would read it wrong.
+         */
+        private double frame = Double.NaN;
+
         Form(
                 List<Path> folders,
                 AcpAgentRegistry.AgentDef agent,
@@ -227,6 +233,30 @@ final class AdeNewSessionDialog {
             UiZoom.gaps(grid, 10, 8);
             UiZoom.prefWidth(grid, 520);
             UiZoom.padding(grid, 4, 12, 0, 12); // the labels sat on the dialog's left edge on Windows (W2)
+            // The worktree row, its hint and the not-a-folder line come and go: the window fits them each time. It
+            // kept the size it opened at, so the hint was cut to one line when the switch went on and left an empty
+            // band when it went off (Linux re-check 2026-12-10, N2).
+            javafx.beans.value.ChangeListener<Boolean> refit = (o, was, now) -> refit();
+            tree.row.visibleProperty().addListener(refit);
+            tree.hint.visibleProperty().addListener(refit);
+            notAFolder.visibleProperty().addListener(refit);
+        }
+
+        /**
+         * Makes the dialog's window as tall as its content at the width it has, when it shows. Not
+         * {@code sizeToScene()}: that asks the content's height for no width in particular, and the wrapped hint then
+         * got two lines of the three it needs at the dialog's width, so it stayed cut.
+         */
+        private void refit() {
+            javafx.scene.Scene scene = grid.getScene();
+            Window w = scene == null ? null : scene.getWindow();
+            if (w == null || !w.isShowing()) {
+                return;
+            }
+            if (Double.isNaN(frame)) {
+                frame = w.getHeight() - scene.getHeight(); // the window's own decorations, read while it is settled
+            }
+            w.setHeight(Math.ceil(scene.getRoot().prefHeight(scene.getWidth()) + frame));
         }
 
         /** What the fields ask for: a worktree only for a folder in a Git repository, with the switch on. */

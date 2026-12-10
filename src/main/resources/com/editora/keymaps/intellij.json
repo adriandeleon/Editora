@@ -131,6 +131,7 @@
   "C-M-S-l": "log.toggleFollow",
   "C-S-h": "view.agentLayout",
   "C-S-j": "agent.focusChat",
+  "C-M-j": "agent.newSession",
   "C-S-u": "agent.newSession",
   "C-S-.": "agent.toggleChats",
   "C-S-[": "agent.previousChat",

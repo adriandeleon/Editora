@@ -26,7 +26,10 @@ with no Git gets no row, and its request never asks for a worktree, whatever the
 
 The row (`AdeWorktreeChoice`) has a switch, then `agent/` and a branch-name field, then **from** and a base field.
 The name is empty by default (named from the first prompt); the base is empty by default (the branch the project has
-checked out). Both are disabled while the switch is off.
+checked out). Both are disabled while the switch is off. Under the row, while the switch is on, a hint says what an
+empty name and base mean. The dialog's window is made as tall as its content again each time the row, the hint or the
+"not a folder" line comes or goes (`AdeNewSessionDialog.Form.refit`, at the width it has, so the wrapped hint gets
+all its lines): it kept its first size, which cut the hint or left an empty band (Linux re-check 2026-12-10, N2).
 
 **Remembered per project.** When the folder changes, the row is set as the project's newest session left it: the
 switch on if that session had a worktree (or its branch was kept after one), and its base when the user typed it. A
@@ -284,10 +287,17 @@ Push uses the folder's project services' `GitService.runNetwork` with `GitServic
 same credential prompts and the same failure reports.
 
 **After a merge, squash or cherry-pick**, the session's record gets `merged` (`merge`, `squash` or `cherry-pick`) and
-`mergedHead` (the base's new commit) through the catalog's ordered chain. The header shows "Merged into main", and the
-echo area offers **Archive and Remove Worktree**, which is Archive with `AdeWorktreeFlow.offerRemoval`: the same
-question, and the same `beforeRemoval` hook for the snapshot ref. A "Ready to merge" state in the sidebar can read
-`merged` to stop showing.
+`mergedHead` (the branch's commit that went back) through the catalog's ordered chain. The header shows "Merged into
+main", and the echo area offers **Archive and Remove Worktree**, which is Archive with `AdeWorktreeFlow.offerRemoval`:
+the same question, and the same `beforeRemoval` hook for the snapshot ref. The header and, when it shows the same chat,
+the Diff pane read the branch again at once (`AdePanes.branchChanged`), so a squashed file leaves the Branch scope
+without Refresh (Linux re-check 2026-12-10, S12).
+
+**Ready to merge after a way back.** A squash or a cherry-pick leaves the branch's commits outside the base as such,
+so `rev-list branch --not base` still counts them. `AdeReadyToMerge` asks `rev-list --count branch --not base
+<mergedHead>` for a chat with `merged` set: the commits up to the one that went back are not counted, and only work
+after it makes the chat ready to merge again (Linux re-check 2026-12-10, N1; the fix was first written in the merge
+rehearsal and lost in the master merge).
 
 ## Hand off
 

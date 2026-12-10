@@ -624,8 +624,9 @@ bar's chat line closes what is beside the chat and gives it the window again.
 Run **View: Agent Layout** again to leave the layout. Each window remembers it
 with its project; Zen and Expert mode end it, and it ends them.
 
-`Ctrl+Shift+U` starts a new chat and `Ctrl+Shift+.` shows or hides the Chats
-list (`Cmd` on a Mac). From a terminal, `editora --agent .` opens a project
+`Ctrl+Shift+N` or `Ctrl+Shift+U` (`Ctrl+Alt+J` in the IntelliJ IDEA keymap)
+starts a new chat and `Ctrl+Shift+.` shows or hides the Chats
+list (`⇧⌘U` and `⇧⌘.` on a Mac). From a terminal, `editora --agent .` opens a project
 this way, and `--prompt "…"` and `--resume` send a first prompt or reopen the
 project's last chat (see [Command line](/docs/cli#flags)).
 

@@ -148,6 +148,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ADE: Linux re-check fixes.** A chat squashed or cherry-picked into its base from the session header no longer
+  goes back under **Ready to merge** on the next refresh or launch; only work after it makes it ready again. After
+  such a squash the Diff pane's Branch scope empties at once, as the header does, with no Refresh. The New session
+  dialog fits its content when the worktree switch is flipped, so its hint is no longer cut and no empty band is left.
+  In the split view, where the Diff pane is at its narrowest, its scope switch is one menu button that names the
+  scope shown, instead of four cut-short segments. **New session** has a second chord, `Ctrl+Shift+N`
+  (`Ctrl+Alt+J` in the IntelliJ IDEA keymap), because on Linux the input method takes `Ctrl+Shift+U` in the
+  composer for Unicode entry; `Ctrl+Shift+U` still works elsewhere, and macOS keeps `⇧⌘U`.
 - **A click on a terminal gives it the keyboard.** The terminal's tab bar took the focus back from every press inside
   it, so after a click the cursor stayed hollow and what you typed went nowhere. Only the keyboard (the Terminal toggle,
   or cycling the regions) focused it.

@@ -217,8 +217,8 @@ final class AdeHeaderActions {
     }
 
     /**
-     * A merge or cherry-pick landed: the chat is marked as gone back (so "Ready to merge" no longer applies), and the
-     * echo area offers to archive it, which offers its worktree's removal.
+     * A merge or cherry-pick landed: the chat is marked as gone back (so "Ready to merge" no longer applies), the echo
+     * area offers to archive it, which offers its worktree's removal, and its header and the Diff pane read again.
      */
     private void wentBack(SessionRecord r, AdeWaysBackFlow.WentBack went) {
         SessionRecord.WayBack way = went.style();
@@ -240,6 +240,7 @@ final class AdeHeaderActions {
         if (at != null) {
             at.refresh();
         }
+        panes.branchChanged(r.id()); // the Diff pane's Branch scope, when it shows this chat (M6 S12)
     }
 
     /**

@@ -360,6 +360,35 @@ class AdeSessionHeaderFxTest {
                 "the project's next merge offers a squash first");
     }
 
+    /**
+     * Linux re-check 2026-12-10 (S12, partly fixed): after a squash the header went to {@code +0 −0} at once, but the
+     * Diff pane's Branch scope kept listing the squashed file until Refresh. It reads again as the header does.
+     */
+    @Test
+    void aSquashEmptiesTheDiffPanesBranchScopeWithoutARefresh() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord r = start(sessions, "squash-me", true, "");
+        Path tree = Path.of(r.worktreeFolder());
+        commitIn(tree, "b.txt", "b\n", "add b");
+        AdePanes panes = FxTestSupport.callOnFx(sessions::sidePanes);
+        if (!"diff".equals(FxTestSupport.callOnFx(panes::shown))) {
+            run(AdeController.paneCommand("diff"));
+        }
+        run(AdeDiffPane.REFRESH); // the commit came after the chat's first reading
+        Await.until(
+                () -> onFx(() -> panes.pane("diff") instanceof AdeDiffPane pane
+                        && pane.scope() != null
+                        && pane.scope().kind() == AdeDiffPane.Kind.BRANCH
+                        && !pane.rows().isEmpty()),
+                "the Diff pane lists the branch's file");
+        FxTestSupport.runOnFx(() -> sessions.waysBack.answer = words -> Optional.of(SessionRecord.WayBack.SQUASH));
+        run(AdeSessions.MERGE);
+        Await.until(() -> onFx(() -> recordOf(sessions, r.id()).merged() != null), "the chat marked as merged");
+        Await.until(
+                () -> onFx(() -> ((AdeDiffPane) panes.pane("diff")).rows().isEmpty()),
+                "the squashed file left the Branch scope with no Refresh");
+    }
+
     @Test
     void aConflictIsRefusedBeforeAskingAndTheBaseIsUntouched() throws Exception {
         AdeSessions sessions = openAde();

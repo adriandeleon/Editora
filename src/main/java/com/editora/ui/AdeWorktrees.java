@@ -246,12 +246,24 @@ final class AdeWorktrees {
      * gone). Blocking.
      */
     static int unmerged(Git git, Path folder, String branch, String base) {
+        return unmerged(git, folder, branch, base, null);
+    }
+
+    /**
+     * As {@link #unmerged(Git, Path, String, String)}, not counting the commits reachable from {@code wentBack} either
+     * (null: none): a branch squashed or cherry-picked into its base has commits the base lacks as such, though their
+     * changes are there.
+     */
+    static int unmerged(Git git, Path folder, String branch, String base, @Nullable String wentBack) {
         if (!Files.isDirectory(folder)
                 || !com.editora.git.GitSafety.isSafeRevision(branch)
-                || !com.editora.git.GitSafety.isSafeRevision(base)) {
+                || !com.editora.git.GitSafety.isSafeRevision(base)
+                || wentBack != null && !com.editora.git.GitSafety.isSafeRevision(wentBack)) {
             return -1;
         }
-        ProcessRunner.Result count = git.run(folder, false, "rev-list", "--count", branch, "--not", base);
+        ProcessRunner.Result count = wentBack == null
+                ? git.run(folder, false, "rev-list", "--count", branch, "--not", base)
+                : git.run(folder, false, "rev-list", "--count", branch, "--not", base, wentBack);
         if (!count.ok()) {
             return -1;
         }

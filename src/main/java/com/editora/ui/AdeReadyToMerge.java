@@ -29,8 +29,17 @@ final class AdeReadyToMerge {
     /** The least time between two {@link #refresh}es that ask git again. */
     static final long REFRESH_MILLIS = 30_000;
 
-    /** What git was asked about for a chat: asked again when any of it changes. */
-    record Key(String folder, String branch, String base, long updatedAt) {}
+    /**
+     * What git was asked about for a chat: asked again when any of it changes. {@code wentBack} is the branch's commit
+     * that went back into the base from the session header (squash, cherry-pick or merge,
+     * {@link SessionRecord#mergedHead}): the commits up to it are in the base in another shape, so only later ones count.
+     */
+    record Key(
+            String folder,
+            String branch,
+            String base,
+            @Nullable String wentBack,
+            long updatedAt) {}
 
     private final Consumer<Set<String>> changed;
     private final Map<String, Key> asked = new HashMap<>();
@@ -102,7 +111,7 @@ final class AdeReadyToMerge {
         AdeWorktrees.Git commands = git;
         OffFx.then(
                 SITE,
-                () -> AdeWorktrees.unmerged(commands, Path.of(key.folder()), key.branch(), key.base()),
+                () -> AdeWorktrees.unmerged(commands, Path.of(key.folder()), key.branch(), key.base(), key.wentBack()),
                 answer -> {
                     if (disposed || !key.equals(asked.get(id))) {
                         return; // the chat changed, or left, while git was asked: a newer answer is on its way
@@ -132,6 +141,7 @@ final class AdeReadyToMerge {
                 || base.isBlank()) {
             return null;
         }
-        return new Key(folder, branch, base, r.updatedAt());
+        String wentBack = r.wayBack() == null ? null : r.mergedHead();
+        return new Key(folder, branch, base, wentBack == null || wentBack.isBlank() ? null : wentBack, r.updatedAt());
     }
 }

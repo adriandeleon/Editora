@@ -104,6 +104,37 @@ class AdeReadyToMergeFxTest {
         });
     }
 
+    /**
+     * Merge rehearsal 2026-12-09 (#2204 × #2206), lost in the master merge and found again in the Linux re-check
+     * 2026-12-10 (N1): a branch squashed or cherry-picked into its base from the session header still has commits the
+     * base lacks as such, so it stayed "Ready to merge". The commit that went back is left out of the count; a commit
+     * after it makes the chat ready again.
+     */
+    @Test
+    void aBranchThatWentBackIsReadyOnlyWithCommitsAfterIt() throws Exception {
+        SessionRecord chat = done().withMerged(SessionRecord.WayBack.SQUASH, "0123abcd");
+        List<List<String>> argvs = new ArrayList<>();
+        AtomicInteger after = new AtomicInteger();
+        FxTestSupport.runOnFx(() -> {
+            AdeReadyToMerge ready = new AdeReadyToMerge(ids -> {});
+            ready.git = (at, slow, env, args) -> {
+                argvs.add(List.of(args));
+                // git would say 2 for the base alone (the squashed commits); past the squashed head, only later ones.
+                return new ProcessRunner.Result(
+                        0, List.of(args).contains("0123abcd") ? after.get() + "\n" : "2\n", "", false, false);
+            };
+            ready.update(List.of(chat));
+            assertEquals(Set.of(), ready.ready(), "squashed into its base: not ready to merge");
+            assertEquals(List.of(List.of("rev-list", "--count", "agent/a", "--not", "main", "0123abcd")), argvs);
+
+            // The agent commits again after the squash: ready again.
+            after.set(1);
+            ready.update(List.of(chat.withUpdatedAt(2_000)));
+            assertEquals(Set.of(chat.id()), ready.ready(), "a commit after the squashed head");
+            ready.dispose();
+        });
+    }
+
     @Test
     void onlyADoneWorktreeChatWithABaseCanBeReady() throws Exception {
         SessionRecord chat = done();
