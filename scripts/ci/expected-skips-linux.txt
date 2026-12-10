@@ -203,3 +203,6 @@ com.editora.secrets.SystemKeychainProbeTest
 # Opt-in: drives the real window with the screenshot harness only with -Deditora.test.shots=<dir> (docs/screenshots.md).
 com.editora.ui.ShotsFxTest#theSampleScriptWritesATwiceSizedPngOfTheWindow
 com.editora.ui.AdeTranscriptShotsFxTest#writesTheTranscriptInLightAndDark
+# Self-guarding: takes a real logind inhibitor lock and skips where there is no logind on the system bus (the
+# GitHub runner has none). SleepInhibitorTest covers the selection and fall-back on every lane.
+com.editora.power.LinuxSleepLockTest#logindListsTheLockWhileHeld

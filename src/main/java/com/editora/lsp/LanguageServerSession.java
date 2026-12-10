@@ -590,10 +590,42 @@ final class LanguageServerSession implements LanguageClient {
      */
     private final Set<CompletableFuture<?>> inFlight = ConcurrentHashMap.newKeySet();
 
-    /** Registers {@code request} so a lost session fails it immediately instead of at its timeout. */
+    /**
+     * When a request last went to the server ({@link System#nanoTime}), 0 before the first. A request is use: an ADE
+     * agent asks a folder's server for diagnostics, references or symbols with no document open on it, and the idle
+     * eviction waits until a whole grace has passed with no open document and no request
+     * ({@link LspManager#requestGraceLeftNanos}). On every request, typing's completion and hover among them: one
+     * volatile write.
+     */
+    private volatile long lastRequestNanos;
+
+    /** How long before {@code nowNanos} the last request went to the server; {@link Long#MAX_VALUE} before the first. */
+    long sinceLastRequestNanos(long nowNanos) {
+        long at = lastRequestNanos;
+        return at == 0 ? Long.MAX_VALUE : Math.max(0, nowNanos - at);
+    }
+
+    /** TEST SEAM — as if the last request had gone {@code agoNanos} before now. */
+    void lastRequestAgoForTest(long agoNanos) {
+        lastRequestNanos = System.nanoTime() - agoNanos;
+    }
+
+    /**
+     * Registers {@code request}, one the session sends for a caller, so a lost session fails it immediately instead
+     * of at its timeout, and notes it as use ({@link #lastRequestNanos}).
+     */
+    private <T> CompletableFuture<T> track(CompletableFuture<T> request) {
+        lastRequestNanos = System.nanoTime();
+        return trackInFlight(request);
+    }
+
+    /**
+     * {@link #track} without noting use: for a request the session keeps open on its own (the workspace-diagnostics
+     * long poll re-asks after every change), which would otherwise keep an idle server alive for good.
+     */
     // The set holds these very futures: identity is the equality meant, and CompletableFuture's is identity.
     @SuppressWarnings("UndefinedEquals")
-    private <T> CompletableFuture<T> track(CompletableFuture<T> request) {
+    private <T> CompletableFuture<T> trackInFlight(CompletableFuture<T> request) {
         if (request.isDone()) {
             return request;
         }
@@ -3996,7 +4028,7 @@ final class LanguageServerSession implements LanguageClient {
             return CompletableFuture.failedFuture(e);
         }
         request.whenComplete((report, error) -> partialResults.remove(token));
-        return track(request);
+        return trackInFlight(request); // asked again on its own after each change: not use (see #lastRequestNanos)
     }
 
     /** Partial-result tokens still listened for — package-private so a test can show an ended request drops its own. */

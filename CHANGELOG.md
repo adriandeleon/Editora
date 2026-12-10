@@ -54,6 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its own chord, and Ctrl+/ lists every key the window has. Desktop notifications tell you when a session needs you,
   finishes or fails: each off, only when you are not looking at that session (the default), or always
   ([docs/ade-sessions.md](docs/ade-sessions.md#attention)).
+  While any ADE session or IDE agent works, Editora keeps the machine from going to sleep (a logind inhibitor lock on
+  Linux, a power assertion on macOS, `SetThreadExecutionState` on Windows), and lets it sleep again when the last one
+  stops; the display may still turn off ([docs/ade-sessions.md](docs/ade-sessions.md#keeping-the-machine-awake)).
   The **Diff** pane switches between the chat's **Branch**, **Uncommitted** changes, changes **Since review** and the
   **Last turn**. **Mark as reviewed** (R) folds a file away until it changes again; the marks stay with the session.
   **Send all review comments** (S) sends every open review comment on the chat's files as one prompt, grouped by
@@ -395,6 +398,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cores. A server over the cap starts when another stops, and its status bar says so ("jdtls: Java is waiting for a
   free slot"); an idle one is stopped at once to make room. With several projects or agent worktrees open, the first
   one's diagnostics arrive in seconds instead of minutes ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#implemented)).
+
+- **An agent's questions keep a language server running.** A server with no file open used to stop three minutes
+  after its last file closed, even while an agent kept asking it for problems, references or symbols. Any request
+  now counts as use: the server stops once three minutes pass with no open file and no request, and one an agent
+  asked within that time is not stopped to make room for a waiting heavy server.
 
 - **Java projects share one library index.** jdtls keeps the indexes of the JDK and of your dependencies once, in
   `jdtls-shared-index` beside `jdtls-workspaces`, instead of in every project's workspace: each further project or

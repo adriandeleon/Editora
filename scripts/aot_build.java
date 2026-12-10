@@ -424,7 +424,7 @@ public class aot_build {
                     // builder, 256 MB on a small one), so the trainer's heap layout would depend on which
                     // machine built the release. AotTrainerOptionsTest fails the build if this drifts.
                     "-Xmx2g", "-Xms64m", "-XX:+UseG1GC", "-XX:G1PeriodicGCInterval=30000",
-                    "--enable-native-access=javafx.graphics,com.sun.jna",
+                    "--enable-native-access=javafx.graphics,com.sun.jna,com.editora",
                     // Mirrors the launcher's: JNA loads the library staged beside the app (stageJnaDispatch).
                     "-Djna.boot.library.path=" + aot.getParent().resolve(JNA_NATIVE_DIR),
                     // Mirror the packaged launcher's javaOptions (see pom.xml dist profile): lets the macOS

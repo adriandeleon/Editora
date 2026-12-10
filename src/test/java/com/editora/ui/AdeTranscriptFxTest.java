@@ -347,6 +347,74 @@ class AdeTranscriptFxTest {
         });
     }
 
+    /**
+     * M6 Pauta P3 (ACC-01): the name sweep reaches a chat's transcript, not only the empty window: the cards, a
+     * failed turn's Retry, the permission card, the recap's Review and Undo, the agent's own reply buttons and the
+     * prompt card's menu (Rewind to here).
+     */
+    @Test
+    void everyControlOfAChatsTranscriptAndItsRecapHasAName() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        AdeTranscript view = shown(model);
+        AccessibleNames names = new AccessibleNames();
+        FxTestSupport.runOnFx(() -> {
+            view.setOnRewind(at -> {});
+            view.turnCards().setAsker(new AdeRecapAsker(new AdeRecapAsker.Host() {
+                @Override
+                public @org.jspecify.annotations.Nullable String lastReply() {
+                    return model.lastReply();
+                }
+
+                @Override
+                public void reply(String text) {}
+
+                @Override
+                public boolean run(String id) {
+                    return true;
+                }
+            }));
+            model.add(new TranscriptEvent.UserPrompt("Fix the build", "Main.java:12", false));
+            model.add(new TranscriptEvent.Busy(true));
+            model.add(new TranscriptEvent.Plan(List.of(new AcpJson.PlanEntry("Fix the test", "completed"))));
+            model.add(new TranscriptEvent.Thought("The test is flaky."));
+            model.add(new TranscriptEvent.ToolCall(call("t1", "Read pom.xml", "completed")));
+            model.add(new TranscriptEvent.AgentText("Fixed."));
+            model.add(new TranscriptEvent.Failure("Rate limited", () -> {}));
+            model.askPermission(new AcpJson.PermissionRequest("Edit Main.java", OPTIONS, null), a -> {});
+            long summary = model.turnSummary(1, actions(() -> {}));
+            model.turnFiles(summary, List.of(new TranscriptEvent.FileChange(Path.of("Main.java"), false, 3, 1)));
+            model.add(new TranscriptEvent.Busy(false));
+        });
+        awaitBuilt(view);
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(
+                    List.of(tr("agent.summary.review"), tr("agent.summary.undo")),
+                    view.turnCards().askButtons().stream().map(Button::getText).toList());
+            names.scene(view.getScene(), "a chat's transcript, Review and Undo");
+            AdeTranscriptEntry.Prompt prompt =
+                    (AdeTranscriptEntry.Prompt) view.entries().get(0);
+            names.rows(prompt.menu(view).getItems(), "a prompt card's menu");
+
+            model.add(new TranscriptEvent.UserPrompt("Push it", null, false));
+            model.add(new TranscriptEvent.Busy(true));
+            model.add(new TranscriptEvent.AgentText(
+                    "Pushed. <!-- editora:ask {\"question\": \"Open a PR?\", \"buttons\": ["
+                            + "{\"label\": \"Yes, open it\", \"reply\": \"Open the PR.\"},"
+                            + "{\"label\": \"Open Settings\", \"command\": \"settings.show\"}]} -->"));
+            model.add(new TranscriptEvent.Busy(false));
+        });
+        awaitBuilt(view);
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(
+                    List.of("Yes, open it"),
+                    view.turnCards().askButtons().stream().map(Button::getText).toList(),
+                    "the agent's reply button; its unknown command is text");
+            names.scene(view.getScene(), "a chat's transcript, the agent's reply buttons");
+        });
+        assertTrue(names.controls > 8, "the walk found the cards' controls: " + names.controls);
+        assertEquals(java.util.Map.of(), names.unnamed(), "every control has an accessible name (ACC-01)");
+    }
+
     /** The context menu showing, if any. */
     private static javafx.scene.control.@org.jspecify.annotations.Nullable ContextMenu showingMenu() {
         for (javafx.stage.Window w : javafx.stage.Window.getWindows()) {

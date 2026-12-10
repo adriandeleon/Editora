@@ -173,9 +173,10 @@ Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08 (item
   (plan card actions: Implement, Approve only, Reject, Open plan; PR #2194) and 12 (Rewind to here; built, in the Rewind
   and recap buttons PR).
 - **M5:** items 2 (next session needing you, auto-advance; PR #2206), 8 (recap buttons; built, in the Rewind and recap
-  buttons PR), 10 (Hand off; built, in PR #2204), 11 (worktree cap and snapshots; built, in PR #2199), 13 (notification
-  toggles: off, when not viewing, always; PR #2206) and 14 (keep the machine awake: a hook and the per-platform calls
-  documented in PR #2206, no native code yet).
+  buttons PR), 10 (Hand off; built, in PR #2204), 11 (worktree cap and snapshots; built, in PR #2199), 13
+  (notification toggles: off, when not viewing, always; PR #2206) and 14 (keep the machine awake: the hook in PR
+  #2206; the OS calls, a logind inhibitor lock, an IOKit assertion and `SetThreadExecutionState`, in
+  `power/SleepInhibitor`, PR #2225).
 - **M6:** items 4 (Open PR) and 15 (PR and checks banner; Fix checks drafts a message and does not send it), and
   auto-archive when a session's PR merges. Built, with the PR pane, in a PR against `feat/ade`.
 
