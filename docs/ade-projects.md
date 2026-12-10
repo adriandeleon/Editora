@@ -1,6 +1,7 @@
 # ADE: the IDE's projects in the sessions sidebar (plan, 2026-12-10)
 
-Status: plan. Four decisions are open for adl (see [Decisions](#decisions)). Target branch: `feat/ade`, one PR.
+Status: plan; adl took all four recommended decisions on 2026-12-10 (see [Decisions](#decisions)). Target branch:
+`feat/ade`, one PR.
 
 ## Problem
 
@@ -124,9 +125,9 @@ job, even when the chat's project is collapsed. Decision 3 settles whether By st
 
 ## Decisions
 
-These are open for adl. Each has a recommendation.
+adl took the recommendation on all four (2026-12-10). The options are kept for the record.
 
-| # | Question | Options | Recommendation |
+| # | Question | Options | Taken |
 | --- | --- | --- | --- |
 | 1 | Which IDE projects show? | (a) All of them. (b) Those with chats or an open IDE window, the rest under a collapsed **All projects (N)** | **(b)**. With dozens of projects, (a) buries the ones in use. All projects is one key away, and the filter searches it |
 | 2 | Where do chats in a folder that isn't an IDE project go? | (a) Add the folder to the IDE's projects automatically. (b) An **Other folders** group with Add as Project | **(b)**. The ADE shouldn't change the IDE's project list behind the user's back |
