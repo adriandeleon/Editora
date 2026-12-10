@@ -35,6 +35,10 @@ class MenuRowCommandCoverageTest {
     private static final Map<String, Allowed> ALLOWED = Map.ofEntries(
             allow("HttpVariableFixes", 1, "a row per fix names the fix; lsp.codeActions offers the same fixes"),
             allow(
+                    "ReviewScopeBar",
+                    1,
+                    "a row per scope of a narrow review switch, as the segments it stands in for: a scope is no command"),
+            allow(
                     "AdeTranscriptEntry",
                     2,
                     "Rewind to Here on a prompt card rewinds that prompt; ade.rewind (Session menu) asks which prompt in a"

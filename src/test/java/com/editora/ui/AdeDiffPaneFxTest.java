@@ -478,6 +478,11 @@ class AdeDiffPaneFxTest {
 
     /** A worktree chat in Git with one branch hunk, in a scene with the app's styles at the default pane width. */
     private AdeDiffPane styledWorktreePane() throws Exception {
+        return styledWorktreePane(AdeWindowState.DEFAULT_PANE_WIDTH);
+    }
+
+    /** As {@link #styledWorktreePane()}, the pane {@code width} wide. */
+    private AdeDiffPane styledWorktreePane(double width) throws Exception {
         Files.createDirectories(dir.resolve(".git")); // every scope offered
         host.result = new GitChanges.Result(GitChanges.parse("""
                         diff --git a/a.txt b/a.txt
@@ -493,7 +498,7 @@ class AdeDiffPaneFxTest {
                 SessionRecord.create("claude", dir.toString(), "x", 1L).withWorktree(dir.toString(), "agent/x", "main");
         AdeDiffPane pane = FxTestSupport.callOnFx(() -> {
             AdeDiffPane p = new AdeDiffPane(host);
-            Scene scene = new Scene(p.view(), AdeWindowState.DEFAULT_PANE_WIDTH, 640);
+            Scene scene = new Scene(p.view(), width, 640);
             scene.getStylesheets()
                     .addAll(
                             AdeDiffPane.class
@@ -530,6 +535,47 @@ class AdeDiffPaneFxTest {
                 double right = at.localToScene(at.getLayoutBounds()).getMaxX();
                 assertTrue(right <= AdeWindowState.DEFAULT_PANE_WIDTH, l.getText() + " inside the pane: " + right);
             }
+        });
+    }
+
+    /**
+     * Linux re-check 2026-12-10 (N3): the split view holds the Diff pane at its minimum width, where the four scope
+     * segments read "Last t…", "Since rev…", "Uncommit…", "Bra…" again. There the switch is one menu button that says
+     * the scope shown and offers the others; at the default width the segments are back.
+     */
+    @Test
+    void theScopeSwitchIsOneMenuButtonAtTheMinimumPaneWidth() throws Exception {
+        AdeDiffPane pane = styledWorktreePane(AdeWindowState.MIN_PANE_WIDTH);
+        FxTestSupport.runOnFx(() -> {
+            pane.view().applyCss();
+            pane.view().layout();
+            ReviewScopeBar bar = pane.scopeBar();
+            List<Labeled> shown = new ArrayList<>();
+            for (Node n : bar.lookupAll(".review-scope-segment")) {
+                if (n instanceof Labeled l && l.isVisible() && l.getParent().isVisible()) {
+                    shown.add(l);
+                }
+            }
+            shown.add(pane.sendButton());
+            assertFalse(shown.isEmpty());
+            for (Labeled l : shown) {
+                assertTrue(
+                        l.getWidth() >= l.prefWidth(-1) - 0.5,
+                        l.getText() + " is cut short: " + l.getWidth() + " < " + l.prefWidth(-1));
+                double right = l.localToScene(l.getLayoutBounds()).getMaxX();
+                assertTrue(right <= AdeWindowState.MIN_PANE_WIDTH, l.getText() + " inside the pane: " + right);
+            }
+            assertTrue(bar.compact(), "one menu button in place of the segments");
+            assertEquals(tr("review.scope.branch"), bar.narrowButton().getText(), "it says the scope shown");
+            assertEquals(4, bar.narrowButton().getItems().size(), "and offers every scope");
+            bar.narrowButton().getItems().get(2).fire(); // Uncommitted
+            assertEquals(AdeDiffPane.Kind.UNCOMMITTED, pane.scope().kind());
+            assertEquals(tr("review.scope.uncommitted"), bar.narrowButton().getText());
+            assertEquals(ReviewScope.UNCOMMITTED, bar.selected());
+
+            pane.view().resize(AdeWindowState.DEFAULT_PANE_WIDTH, 640);
+            pane.view().layout();
+            assertFalse(bar.compact(), "the segments again once they fit");
         });
     }
 
