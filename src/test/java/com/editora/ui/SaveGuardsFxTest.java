@@ -17,7 +17,7 @@ import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.stage.Window;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;
 import com.editora.editor.EditorBuffer;

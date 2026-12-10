@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.process.ProcessRunner;
 
 /**

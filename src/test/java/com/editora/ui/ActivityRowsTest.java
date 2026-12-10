@@ -66,6 +66,15 @@ class ActivityRowsTest {
         assertEquals("1 min", server.time());
         assertTrue(server.stoppable());
         assertTrue(server.restartable());
+        // The numbers behind the text, for the bars under CPU and Memory, and the kind, for the icon.
+        assertEquals(1.5, server.cpuValue());
+        assertEquals(2048, server.memoryValue());
+        assertEquals(ProcessKind.LANGUAGE_SERVER, server.kind());
+        ActivityRows.Row editora = processes.children().get(0).row();
+        assertEquals(3, editora.cpuValue());
+        assertEquals(800L << 20, editora.memoryValue());
+        assertEquals(null, editora.kind());
+        assertEquals(-1, processes.row().cpuValue(), "a group has no numbers");
         // No untracked, remote or plugin group when there is nothing to put in it; background work always shows.
         assertEquals(
                 List.of(ActivityRows.PROCESSES, ActivityRows.TASKS),

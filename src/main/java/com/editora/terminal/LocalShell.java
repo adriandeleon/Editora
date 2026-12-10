@@ -11,8 +11,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-import com.editora.AppInfo;
-import com.editora.Os;
+import com.editora.base.AppInfo;
+import com.editora.base.Os;
 import com.editora.config.PathDisplay;
 import com.editora.perf.BlockingSites;
 import com.editora.process.ProcessRunner;

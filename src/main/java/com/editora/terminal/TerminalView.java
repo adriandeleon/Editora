@@ -60,7 +60,7 @@ import javafx.scene.text.Text;
 import javafx.stage.Window;
 import javafx.util.Duration;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.editor.ControlNames;
 import com.editora.editor.RowReasons;
 import com.editora.perf.BlockingSites;

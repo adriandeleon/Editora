@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 import javax.imageio.ImageIO;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.editor.markdown.MarkdownRenderer;
 import com.editora.markdown.MarkdownImagePaste;
 import org.apache.pdfbox.Loader;

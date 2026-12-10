@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 
-import com.editora.run.ProgramArgs;
+import com.editora.process.ProgramArgs;
 import org.jspecify.annotations.Nullable;
 
 /**

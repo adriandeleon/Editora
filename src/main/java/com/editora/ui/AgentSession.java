@@ -891,7 +891,7 @@ final class AgentSession implements AcpClient.Host {
                 this::beforeClaudeWrite,
                 this::afterClaudeWrite,
                 com.editora.claudecli.ClaudeCodeAgent::startScrubbed,
-                com.editora.Os.isWindows(),
+                com.editora.base.Os.isWindows(),
                 claudeTranscripts());
         return new com.editora.agent.InProcessAcpTransport(
                 "claude-cli", com.editora.claudecli.ClaudeCodeAgent.server(config));

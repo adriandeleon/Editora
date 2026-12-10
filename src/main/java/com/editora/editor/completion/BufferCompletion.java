@@ -939,7 +939,7 @@ public final class BufferCompletion {
      * or, on macOS, Option+Right) and step through the answer's suggestions (Alt+] and Alt+[). True when taken.
      */
     private boolean inlineKey(KeyEvent e) {
-        boolean mac = com.editora.Os.isMac();
+        boolean mac = com.editora.base.Os.isMac();
         boolean wordRight = e.getCode() == KeyCode.RIGHT
                 && !e.isShiftDown()
                 && !e.isMetaDown()

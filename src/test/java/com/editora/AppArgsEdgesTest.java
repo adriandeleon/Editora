@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import com.editora.base.AppInfo;
 import com.editora.i18n.Messages;
 import org.junit.jupiter.api.Test;
 

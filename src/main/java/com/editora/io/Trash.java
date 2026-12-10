@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.perf.BlockingSites;
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;

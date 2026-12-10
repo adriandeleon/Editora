@@ -482,7 +482,7 @@ class ClaudeCodeAgentTest {
                         .filter(n -> n.path("sessionUpdate").asText().equals("agent_message_chunk"))
                         .count(),
                 "the streamed answer is kept as one message: " + kept);
-        if (!com.editora.Os.isWindows()) {
+        if (!com.editora.base.Os.isWindows()) {
             assertEquals(
                     "rw-------",
                     java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(

@@ -14,7 +14,7 @@ import java.util.logging.Logger;
 
 import javafx.application.Platform;
 
-import com.editora.AppInfo;
+import com.editora.base.AppInfo;
 import com.editora.plugin.PluginRegistry;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;

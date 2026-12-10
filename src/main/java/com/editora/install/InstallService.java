@@ -45,7 +45,7 @@ import java.util.zip.GZIPInputStream;
 
 import javafx.application.Platform;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.i18n.Messages;
 import com.editora.install.InstallCatalog.Prereq;
@@ -54,9 +54,9 @@ import com.editora.io.LazyHttpClient;
 import com.editora.plugin.PluginRegistry;
 import com.editora.plugin.Unzip;
 import com.editora.process.ProcessRunner;
+import com.editora.process.ProgramArgs;
 import com.editora.run.JdkToolchain;
 import com.editora.run.NodeRuntimes;
-import com.editora.run.ProgramArgs;
 import org.jspecify.annotations.Nullable;
 
 /**

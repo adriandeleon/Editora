@@ -1,4 +1,4 @@
-# 0022 — The ADE: a second window profile over shared sessions and per-folder services
+# 0023 — The ADE: a second window profile over shared sessions and per-folder services
 
 **Status:** Accepted (2026-12-08), being built on `feat/ade`. Supersedes, narrowly, "no second shell" in
 [agent-harness-plan.md](../agent-harness-plan.md#folded-in-from-the-harness-mode-proposal-2026-12-06) (2026-12-06).

@@ -13,7 +13,7 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.stage.Stage;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.command.Command;
 import com.editora.i18n.Messages;
 import org.junit.jupiter.api.AfterEach;

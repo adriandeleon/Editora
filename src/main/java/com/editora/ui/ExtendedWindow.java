@@ -7,7 +7,7 @@ import javafx.scene.layout.HeaderDragType;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 
-import com.editora.Os;
+import com.editora.base.Os;
 
 /**
  * The window drawn without a system title bar, with the menu bar in its place

@@ -19,8 +19,8 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
-import com.editora.AppInfo;
-import com.editora.Os;
+import com.editora.base.AppInfo;
+import com.editora.base.Os;
 import com.editora.editor.UiZoom;
 import com.editora.editor.markdown.MarkdownRenderer;
 import com.editora.perf.OffFx;
