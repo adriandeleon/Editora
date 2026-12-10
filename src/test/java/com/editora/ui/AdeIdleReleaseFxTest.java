@@ -213,6 +213,44 @@ class AdeIdleReleaseFxTest {
         });
     }
 
+    /**
+     * ADE full review 2026-12-10, L3: a chat whose turn ended in plan mode, its plan waiting, kept its agent no more
+     * than an idle one: hidden, it was released, and Implement then had no agent to switch the mode of. A plan that
+     * waits keeps the agent, and the chat shown again still offers Implement, which works.
+     */
+    @Test
+    void aChatWhosePlanWaitsKeepsItsAgentAndItsPlanButtons() throws Exception {
+        AdeSessions sessions = openAde(6, "plan");
+        String plan = startChat(sessions, "Plan a fix #plan");
+        Await.until(
+                () -> onFx(() -> sessions.chat(plan).transcript().planWaits()
+                        && !sessions.chat(plan).transcript().entries().isEmpty()),
+                "the plan waits");
+        String other = startDone(sessions, "other #echo");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(other, sessions.shownId());
+            now.addAndGet(DELAY * 100);
+            sessions.releaseIdle();
+            assertTrue(live(sessions, plan), "a plan that waits keeps its agent");
+            assertTrue(sessions.list().select(plan));
+        });
+        Await.until(
+                () -> onFx(() -> sessions.view() != null
+                        && sessions.view().turnCards().waiting() instanceof AdePlanApproval.InPlanMode),
+                "shown again, the plan still waits");
+        FxTestSupport.runOnFx(() -> {
+            AdeTranscript view = sessions.view();
+            view.setPermissionClock(() -> System.nanoTime() + 2 * AgentCoordinator.PERMISSION_GRACE_NANOS);
+            assertFalse(view.turnCards().implementButton().isDisabled());
+            view.turnCards().implementButton().fire();
+        });
+        String implement = "MODE[code] PROMPT[[" + tr("ade.plan.implementPrompt") + "]]";
+        Await.until(
+                () -> onFx(() -> replies(sessions.chat(plan).transcript()).contains(implement)),
+                "Implement switched the mode and sent the prompt");
+        FxTestSupport.runOnFx(() -> assertFalse(sessions.chat(plan).transcript().planWaits()));
+    }
+
     @Test
     void overTheCapTheLeastRecentlyUsedIdleChatIsReleasedAsAnotherStarts() throws Exception {
         AdeSessions sessions = openAde(2);

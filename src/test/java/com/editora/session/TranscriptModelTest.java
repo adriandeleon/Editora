@@ -245,4 +245,71 @@ class TranscriptModelTest {
         model.attach(late);
         assertTrue(late.seen.contains(new TranscriptEvent.Rewound(1, 1, "Rewound turn 1")));
     }
+
+    private static final AcpJson.ModeInfo PLAN = new AcpJson.ModeInfo("plan", "Plan", "");
+    private static final AcpJson.ModeInfo CODE = new AcpJson.ModeInfo("code", "Code", "");
+
+    /**
+     * ADE full review 2026-12-10, T5 and L3: a plan that waits is the model's, so every view, a late one too, offers
+     * it until it is answered, and once answered it never waits again.
+     */
+    @Test
+    void aPlanWaitsOnceUntilAnsweredAndALateViewIsToldBoth() {
+        TranscriptModel model = new TranscriptModel();
+        model.add(new TranscriptEvent.UserPrompt("plan it", null, false));
+        long id = model.planWait(PLAN, CODE, "1. Read");
+        assertTrue(id > 0);
+        assertTrue(model.planWaits());
+        assertEquals(id, model.waitingPlan());
+        assertEquals(-1, model.planWait(PLAN, CODE, "again"), "one plan waits at a time");
+
+        Recorder late = new Recorder();
+        model.attach(late);
+        assertTrue(late.seen.contains(new TranscriptEvent.PlanWait(id, PLAN, CODE, "1. Read")));
+
+        assertTrue(model.answerPlan(id, TranscriptEvent.PlanOutcome.REJECT));
+        assertFalse(model.answerPlan(id, TranscriptEvent.PlanOutcome.IMPLEMENT), "the first answer wins");
+        assertFalse(model.planWaits());
+        assertEquals(-1, model.waitingPlan());
+        assertTrue(late.seen.contains(new TranscriptEvent.PlanAnswered(id, TranscriptEvent.PlanOutcome.REJECT)));
+        assertEquals(-1, model.planWait(PLAN, CODE, "1. Read"), "the turn's plan was answered: not offered again");
+
+        Recorder later = new Recorder();
+        model.attach(later);
+        assertTrue(later.seen.contains(new TranscriptEvent.PlanAnswered(id, TranscriptEvent.PlanOutcome.REJECT)));
+
+        // The next turn may wait again; a prompt ends the wait unanswered.
+        model.add(new TranscriptEvent.UserPrompt("plan again", null, false));
+        long next = model.planWait(PLAN, CODE, "1. Fix");
+        assertTrue(next > id);
+        model.add(new TranscriptEvent.UserPrompt("never mind", null, false));
+        assertFalse(model.planWaits());
+        assertFalse(model.answerPlan(0, TranscriptEvent.PlanOutcome.LEFT));
+        assertThrows(IllegalArgumentException.class, () -> model.add(new TranscriptEvent.PlanWait(9, PLAN, null, "")));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> model.add(new TranscriptEvent.PlanAnswered(9, TranscriptEvent.PlanOutcome.LEFT)));
+    }
+
+    /** A failed turn has no plan to approve: its wait is dropped, before or after the failure, and the clear resets. */
+    @Test
+    void aFailedTurnLeavesNoPlanWaiting() {
+        TranscriptModel model = new TranscriptModel();
+        model.add(new TranscriptEvent.UserPrompt("plan it", null, false));
+        model.add(new TranscriptEvent.Failure("boom", null));
+        assertEquals(-1, model.planWait(PLAN, CODE, ""));
+
+        model.add(new TranscriptEvent.UserPrompt("plan it", null, false));
+        assertTrue(model.planWait(PLAN, CODE, "") > 0);
+        model.add(new TranscriptEvent.Failure("boom", null));
+        assertFalse(model.planWaits());
+
+        model.add(new TranscriptEvent.UserPrompt("plan it", null, false));
+        assertTrue(model.planWait(PLAN, null, "") > 0);
+        model.clear();
+        assertFalse(model.planWaits());
+        model.add(new TranscriptEvent.UserPrompt("plan it", null, false));
+        assertTrue(model.planWait(PLAN, null, "") > 0, "a cleared chat starts afresh");
+        assertEquals(7, new TranscriptEvent.PlanWait(1, PLAN, null, "1. Read").chars());
+    }
 }

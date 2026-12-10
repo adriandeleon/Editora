@@ -91,6 +91,13 @@ class AdeTurnCardsFxTest {
         public void openPlan() {
             did.add("open plan");
         }
+
+        int composerFocused;
+
+        @Override
+        public void focusComposer() {
+            composerFocused++;
+        }
     }
 
     private AdeTranscript shown(TranscriptModel model, Host host) throws Exception {
@@ -297,7 +304,7 @@ class AdeTurnCardsFxTest {
                     AdePlanApprovalTest.planRequest(AdePlanApprovalTest.CLAUDE, "1. Read\n2. Fix"), answered::set);
             assertEquals(AdeTurnCards.State.PLAN, box.state());
             assertInstanceOf(AdePlanApproval.Asked.class, box.waiting());
-            assertEquals(tr("ade.box.planReady"), box.titleText());
+            assertEquals(tr("ade.box.planReady"), box.planTitleText());
             assertFalse(box.implementButton().isDisabled());
 
             assertFalse(box.implement(), "a stray click in the grace period counts for nothing");
@@ -368,9 +375,9 @@ class AdeTurnCardsFxTest {
         FxTestSupport.runOnFx(() -> {
             AdeTurnCards box = view.turnCards();
             // Implement: the implementing mode, then "Implement the plan."
-            planTurn(model);
+            planTurn(model, host);
             assertEquals(AdeTurnCards.State.PLAN, box.state());
-            assertEquals(tr("ade.box.planReady.tasks", 2), box.titleText());
+            assertEquals(tr("ade.box.planReady.tasks", 2), box.planTitleText());
             assertTrue(box.open(), "the plan's tasks show while it waits");
             assertFalse(box.wrapUpShown(), "a plan that waits is the task list's, not a wrap-up");
             pastGrace();
@@ -381,7 +388,7 @@ class AdeTurnCardsFxTest {
             // Approve only: the mode, nothing sent.
             host.did.clear();
             host.mode = "plan";
-            planTurn(model);
+            planTurn(model, host);
             pastGrace();
             box.approveOnlyButton().fire();
             assertEquals(List.of("mode default"), host.did);
@@ -391,17 +398,18 @@ class AdeTurnCardsFxTest {
             // Reject with no comment: the plan mode stays, nothing is sent.
             host.did.clear();
             host.mode = "plan";
-            planTurn(model);
+            planTurn(model, host);
             pastGrace();
             assertTrue(box.reject("  "));
             assertEquals(List.of(), host.did);
             assertTrue(box.wrapUpText().endsWith(tr("ade.box.rejected")), box.wrapUpText());
 
-            // The user leaves plan mode by the composer: the plan no longer waits.
-            planTurn(model);
+            // The user leaves plan mode by the composer: the session says so, and the plan no longer waits.
+            planTurn(model, host);
             assertEquals(AdeTurnCards.State.PLAN, box.state());
             host.mode = "default";
             model.add(new TranscriptEvent.ModeLabel("Default"));
+            model.answerPlan(model.waitingPlan(), TranscriptEvent.PlanOutcome.LEFT);
             assertEquals(AdeTurnCards.State.DONE, box.state());
 
             // A failed turn in plan mode has no plan to approve.
@@ -410,18 +418,22 @@ class AdeTurnCardsFxTest {
             model.add(new TranscriptEvent.Busy(true));
             model.add(new TranscriptEvent.Failure("boom", null));
             model.add(new TranscriptEvent.Busy(false));
+            endInPlanMode(model, host);
             assertEquals(AdeTurnCards.State.DONE, box.state());
+            assertFalse(model.planWaits(), "a failed turn leaves no plan waiting, so its agent can be released");
 
             // Live, the turn's end comes before its failure (review round 2, A3): the plan wait it started is
             // dropped, and the box says Failed, not Plan ready with an Implement that cannot work.
             model.add(new TranscriptEvent.UserPrompt("Plan", null, false));
             model.add(new TranscriptEvent.Busy(true));
             model.add(new TranscriptEvent.Busy(false));
+            endInPlanMode(model, host);
             model.add(new TranscriptEvent.Failure("boom", null));
+            assertFalse(model.planWaits());
             assertEquals(AdeTurnCards.State.DONE, box.state());
             assertNull(box.waiting());
             assertTrue(box.wrapUpText().contains(tr("ade.box.failed")), box.wrapUpText());
-            assertFalse(box.taskCard().isVisible(), "no plan waits: no Implement that cannot work");
+            assertNull(box.currentPlanCard(), "no plan waits: no Implement that cannot work");
         });
     }
 
@@ -434,7 +446,7 @@ class AdeTurnCardsFxTest {
         AdeTranscript view = shown(model, host);
         FxTestSupport.runOnFx(() -> {
             AdeTurnCards box = view.turnCards();
-            planTurn(model);
+            planTurn(model, host);
             assertEquals(AdeTurnCards.State.PLAN, box.state());
             assertTrue(box.implementButton().isDisabled());
             assertTrue(box.approveOnlyButton().isDisabled());
@@ -454,7 +466,7 @@ class AdeTurnCardsFxTest {
         host.mode = "ask";
         AdeTranscript view = shown(model, host);
         FxTestSupport.runOnFx(() -> {
-            planTurn(model);
+            planTurn(model, host);
             assertEquals(AdeTurnCards.State.DONE, view.turnCards().state());
             assertNull(view.turnCards().waiting());
         });
@@ -469,7 +481,7 @@ class AdeTurnCardsFxTest {
         AdeTranscript view = shown(model, host);
         FxTestSupport.runOnFx(() -> {
             AdeTurnCards box = view.turnCards();
-            planTurn(model);
+            planTurn(model, host);
             assertEquals(tr("ade.tasks.name"), box.taskCard().getAccessibleText());
             assertEquals(tr("ade.wrapUp.name"), box.wrapUp().getAccessibleText());
             assertTrue(box.toggle().isFocusTraversable());
@@ -481,6 +493,30 @@ class AdeTurnCardsFxTest {
                 assertFalse(b.getText().isBlank());
             }
             assertEquals(tr("ade.plan.rejectComment"), box.commentField().getAccessibleText());
+        });
+    }
+
+    /** ADE full review 2026-12-10, T10: a wrap-up with no files to fold is text, not a Tab stop that does nothing. */
+    @Test
+    void aWrapUpWithNoFilesIsNotATabStop() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        AdeTranscript view = shown(model, new Host());
+        FxTestSupport.runOnFx(() -> {
+            AdeTurnCards box = view.turnCards();
+            model.add(new TranscriptEvent.UserPrompt("Explain it", null, false));
+            model.add(new TranscriptEvent.Busy(true));
+            model.add(new TranscriptEvent.Busy(false));
+            assertTrue(box.wrapUpShown());
+            assertFalse(box.wrapUpToggle().isFocusTraversable(), "nothing to fold");
+            assertEquals(javafx.scene.AccessibleRole.TEXT, box.wrapUpToggle().getAccessibleRole());
+
+            model.add(new TranscriptEvent.UserPrompt("Fix it", null, false));
+            model.add(new TranscriptEvent.Busy(true));
+            model.add(new TranscriptEvent.Busy(false));
+            long id = model.turnSummary(1, new TranscriptEvent.TurnActions(() -> {}, () -> {}, () -> {}, () -> {}));
+            model.turnFiles(id, List.of(new TranscriptEvent.FileChange(Path.of("Main.java"), false, 3, 1)));
+            assertTrue(box.wrapUpToggle().isFocusTraversable(), "its files fold");
+            assertEquals(javafx.scene.AccessibleRole.BUTTON, box.wrapUpToggle().getAccessibleRole());
         });
     }
 
@@ -535,10 +571,21 @@ class AdeTurnCardsFxTest {
     }
 
     /** A turn in plan mode that sent a two-task plan and ended. */
-    private static void planTurn(TranscriptModel model) {
+    private static void planTurn(TranscriptModel model, Host host) {
         model.add(new TranscriptEvent.UserPrompt("Plan it", null, false));
         model.add(new TranscriptEvent.Busy(true));
         model.add(new TranscriptEvent.Plan(plan("pending", "pending")));
+        model.add(new TranscriptEvent.AgentText("1. Read\n2. Fix"));
         model.add(new TranscriptEvent.Busy(false));
+        endInPlanMode(model, host);
+    }
+
+    /** What the session does as a turn ends ({@code AgentSession.planWaitAfterTurn}): a plan mode leaves a plan. */
+    private static void endInPlanMode(TranscriptModel model, Host host) {
+        AcpJson.ModeInfo planMode = AdePlanApproval.planMode(host.modes, host.mode);
+        if (planMode != null) {
+            String reply = model.lastReply();
+            model.planWait(planMode, AdePlanApproval.implementMode(host.modes), reply == null ? "" : reply);
+        }
     }
 }

@@ -351,6 +351,7 @@ final class AgentSession implements AcpClient.Host {
         place.show(this, false);
         transcript.add(new TranscriptEvent.Busy(busy));
         if (!busy) {
+            planWaitAfterTurn();
             // Nothing waits for an answer once the turn is over. After Busy(false): an answer's callback reads the
             // transcript busy to report "working", which a turn that ended is not (ADE review 2026-12, L11).
             transcript.cancelPermissions();
@@ -549,6 +550,34 @@ final class AgentSession implements AcpClient.Host {
                 }));
     }
 
+    /** Most characters of the agent's last reply a waiting plan keeps as its text. */
+    static final int PLAN_TEXT_MAX = 20_000;
+
+    /**
+     * A turn that ends with the agent still in a plan mode leaves its plan waiting for the user, in the transcript
+     * ({@link TranscriptModel#planWait}): the ADE's plan card offers its actions from there, even once this agent is
+     * gone (ADE review 2026-12-10, L3). The agent's last reply is the plan.
+     */
+    private void planWaitAfterTurn() {
+        AcpJson.ModeInfo plan = AdePlanApproval.planMode(modes, currentModeId);
+        if (plan == null) {
+            return;
+        }
+        String text = transcript.lastReply();
+        text = text == null ? "" : text.strip();
+        if (text.length() > PLAN_TEXT_MAX) {
+            text = text.substring(0, PLAN_TEXT_MAX);
+        }
+        transcript.planWait(plan, AdePlanApproval.implementMode(modes), text);
+    }
+
+    /** The agent is in {@link #currentModeId} now: a plan that waits for plan mode to be left no longer waits. */
+    private void modeMoved() {
+        if (transcript.planWaits() && AdePlanApproval.planMode(modes, currentModeId) == null) {
+            transcript.answerPlan(transcript.waitingPlan(), TranscriptEvent.PlanOutcome.LEFT);
+        }
+    }
+
     /** Switches the running session's mode. */
     void setMode(AcpJson.ModeInfo mode) {
         setMode(mode, () -> {});
@@ -571,6 +600,7 @@ final class AgentSession implements AcpClient.Host {
                         transcript.add(new TranscriptEvent.ModeLabel(mode.name()));
                         place.choicesChanged(this);
                         then.run();
+                        modeMoved();
                     } else {
                         host.setStatus(tr(
                                 "status.agent.failed",
@@ -1120,6 +1150,7 @@ final class AgentSession implements AcpClient.Host {
                 currentModeId = update.text();
                 transcript.add(new TranscriptEvent.ModeLabel(modeDisplayName(modes, update.text())));
                 place.choicesChanged(this);
+                modeMoved();
             }
             case OTHER -> {
                 // unknown updates are ignored (forward-compatible)

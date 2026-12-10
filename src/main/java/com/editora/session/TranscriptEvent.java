@@ -142,6 +142,39 @@ public sealed interface TranscriptEvent {
     /** One file a turn changed: {@code created} when it did not exist before. */
     record FileChange(Path file, boolean created, int added, int removed) {}
 
+    /**
+     * A plan waits for the user (docs/ade-transcript.md, "Plan actions"): the turn ended with the agent still in plan
+     * mode {@code planMode}. {@code implement} is the mode Implement and Approve only switch to, null when the agent
+     * offers none that is safe to pick; {@code text} is the plan as the agent wrote it (its last reply), "" for none.
+     * {@code id} names it to {@link TranscriptModel#answerPlan}. Kept in the transcript, so a view shown later, or
+     * after the agent was released while idle, still offers the plan's actions (ADE review 2026-12-10, L3).
+     */
+    record PlanWait(long id, AcpJson.ModeInfo planMode, AcpJson.@Nullable ModeInfo implement, String text)
+            implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return text.length();
+        }
+    }
+
+    /** How a plan was answered: what its card says afterwards. */
+    enum PlanOutcome {
+        /** Approved, and the agent carries it out. */
+        IMPLEMENT,
+        /** Approved; the work starts with the next prompt. */
+        APPROVE,
+        /** Rejected: the agent keeps planning. */
+        REJECT,
+        /** Left unanswered: the user left plan mode by hand. */
+        LEFT
+    }
+
+    /**
+     * Plan {@code id} (a {@link PlanWait}'s, or a plan permission request's) was answered with {@code outcome}. Kept,
+     * so a chat shown again does not offer a rejected plan again (ADE review 2026-12-10, T5).
+     */
+    record PlanAnswered(long id, PlanOutcome outcome) implements TranscriptEvent {}
+
     /** The transcript was emptied (a new chat, another agent, a chat reopened). */
     record Cleared() implements TranscriptEvent {}
 

@@ -248,4 +248,38 @@ class TerminalKeysTest {
         assertTrue(TerminalKeys.isShellChord("C-M-a"), "a C-M chord is a shell chord");
         assertFalse(TerminalKeys.isShellChord("C-f5"));
     }
+    /**
+     * ADE full review 2026-12-10, U8: the ADE's Terminal pane gives back the window's own commands on any chord, shell
+     * chords included; the user keeps one with the shell by a {@code -} entry, but never the way out of the terminal.
+     */
+    @Test
+    void theWindowsOwnCommandsPassOnAnyChordUnlessTheUserKeepsThem() {
+        List<String> ade = List.of("tool.ade*", "ade.*", "agent.permission.allow");
+        assertTrue(TerminalKeys.reachesEditora("C-M-n", "ade.newSession", DEFAULTS, ade, false), "a C-M chord too");
+        assertTrue(TerminalKeys.reachesEditora("C-M-y", "agent.permission.allow", DEFAULTS, ade, false));
+        assertTrue(TerminalKeys.reachesEditora("M-1", "tool.adeSessions", DEFAULTS, ade, false));
+        assertFalse(
+                TerminalKeys.reachesEditora("C-M-n", "ade.newSession", DEFAULTS, false),
+                "the IDE's terminal keeps its rule: a shell chord stays the shell's");
+        assertFalse(
+                TerminalKeys.reachesEditora("C-r", "edit.redo", DEFAULTS, ade, false), "not the window's: the shell's");
+
+        List<String> keep = new java.util.ArrayList<>(DEFAULTS);
+        keep.add("-ade.*");
+        assertFalse(TerminalKeys.reachesEditora("C-M-n", "ade.newSession", keep, ade, false), "kept by its id");
+        assertTrue(TerminalKeys.reachesEditora("C-M-y", "agent.permission.allow", keep, ade, false));
+        keep.add("-C-M-y");
+        assertFalse(TerminalKeys.reachesEditora("C-M-y", "agent.permission.allow", keep, ade, false), "by its chord");
+        keep.add("-terminal.*");
+        keep.add("-tool.terminal");
+        assertTrue(
+                TerminalKeys.reachesEditora("S-escape", "tool.terminal", keep, ade, false),
+                "the way out of the terminal is never kept");
+
+        assertTrue(TerminalKeys.matches("tool.adePlan", List.of("tool.ade*")));
+        assertFalse(TerminalKeys.matches("tool.adePlan", List.of("-tool.ade*")), "a - entry is never a match");
+        assertFalse(TerminalKeys.matches("tool.adePlan", List.of(" ", "tool.ad")));
+        assertTrue(TerminalKeys.kept("C-x", "ade.x", List.of(" -ade.x ")));
+        assertFalse(TerminalKeys.kept("C-x", "ade.x", List.of("-")), "a lone - keeps nothing");
+    }
 }

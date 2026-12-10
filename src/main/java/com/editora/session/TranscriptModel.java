@@ -75,6 +75,15 @@ public final class TranscriptModel {
     /** Prompts seen: the turn a plan belongs to. */
     private int turn;
 
+    /** The {@link TranscriptEvent.PlanWait} not answered yet, by its id; -1 for none. */
+    private long waitingPlan = -1;
+    /** The last plan answered, by its id: the first answer wins. */
+    private long answeredPlan = -1;
+    /** The turn whose plan was answered last: a turn with an answered plan waits for no other. */
+    private int answeredPlanTurn = -1;
+    /** The turn that failed last: it has no plan to approve. */
+    private int failedTurn = -1;
+
     /** A model whose plans are timed by the system clock. */
     public TranscriptModel() {
         this(InstantSource.system());
@@ -128,7 +137,9 @@ public final class TranscriptModel {
         }
         if (event instanceof TranscriptEvent.Permission
                 || event instanceof TranscriptEvent.PermissionSettled
-                || event instanceof TranscriptEvent.TurnSummary) {
+                || event instanceof TranscriptEvent.TurnSummary
+                || event instanceof TranscriptEvent.PlanWait
+                || event instanceof TranscriptEvent.PlanAnswered) {
             throw new IllegalArgumentException(
                     "use the model's own method for " + event.getClass().getSimpleName());
         }
@@ -138,6 +149,10 @@ public final class TranscriptModel {
             state.remove(TranscriptEvent.Plan.class);
             turn++;
             shown = prompt.numbered(turn); // the turn it starts names it to Rewind to here
+            waitingPlan = -1; // a prompt answers a waiting plan in its own words
+        } else if (event instanceof TranscriptEvent.Failure) {
+            waitingPlan = -1; // a failed turn has no plan to approve (review round 2, A3)
+            failedTurn = turn;
         }
         if (shown.isState()) {
             state.put(shown.getClass(), shown);
@@ -200,6 +215,52 @@ public final class TranscriptModel {
         return id;
     }
 
+    /**
+     * The turn ended in plan mode {@code planMode}: its plan waits for the user ({@link TranscriptEvent.PlanWait}).
+     * Returns its id, or -1 when nothing new waits: a plan waits already, this turn failed, or this turn's plan was
+     * answered (a plan rejected in a permission request leaves the agent in plan mode, and is not offered again).
+     */
+    public long planWait(AcpJson.ModeInfo planMode, AcpJson.@Nullable ModeInfo implement, String text) {
+        if (waitingPlan >= 0 || answeredPlanTurn == turn || failedTurn == turn) {
+            return -1;
+        }
+        long id = nextId++;
+        waitingPlan = id;
+        TranscriptEvent.PlanWait event = new TranscriptEvent.PlanWait(id, planMode, implement, text);
+        keep(event);
+        broadcast(event);
+        return id;
+    }
+
+    /**
+     * Answers plan {@code id} (a {@link TranscriptEvent.PlanWait}'s, or a plan permission request's) with
+     * {@code outcome}. The first answer wins: false when it was answered already.
+     */
+    public boolean answerPlan(long id, TranscriptEvent.PlanOutcome outcome) {
+        if (id <= 0 || id == answeredPlan) {
+            return false;
+        }
+        answeredPlan = id;
+        answeredPlanTurn = turn;
+        if (id == waitingPlan) {
+            waitingPlan = -1;
+        }
+        TranscriptEvent.PlanAnswered event = new TranscriptEvent.PlanAnswered(id, outcome);
+        keep(event);
+        broadcast(event);
+        return true;
+    }
+
+    /** Whether a plan the turn ended with waits for the user: the agent must not be released meanwhile. */
+    public boolean planWaits() {
+        return waitingPlan >= 0;
+    }
+
+    /** The id of the plan that waits, or -1 for none. */
+    public long waitingPlan() {
+        return waitingPlan;
+    }
+
     /** Fills in turn summary {@code summaryId}'s per-file line counts. */
     public void turnFiles(long summaryId, List<TranscriptEvent.FileChange> files) {
         add(new TranscriptEvent.TurnFiles(summaryId, files));
@@ -213,6 +274,9 @@ public final class TranscriptModel {
         cancelPermissions();
         entries.clear();
         plans.clear();
+        waitingPlan = -1;
+        answeredPlanTurn = -1;
+        failedTurn = -1;
         tail = null;
         entryChars = 0;
         state.put(TranscriptEvent.Title.class, new TranscriptEvent.Title(""));

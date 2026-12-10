@@ -111,7 +111,8 @@ final class AdeIdleRelease {
                         s.hasClient(),
                         !s.agent().inProcess(),
                         t.busy(),
-                        t.pendingPermissions() > 0,
+                        // A plan waiting for Implement needs this agent too (ADE review 2026-12-10, L3).
+                        t.pendingPermissions() > 0 || t.planWaits(),
                         sides.showing(c.id)));
             }
         }

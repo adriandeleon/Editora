@@ -12,6 +12,8 @@ import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
@@ -39,9 +41,11 @@ import static com.editora.i18n.Messages.tr;
  * <ul>
  *   <li>The <b>task list</b> ({@link #taskCard()}), pinned above the transcript's scrolling list: the turn's live plan,
  *       "Tasks · 2 of 4", a progress bar and one row per task (☐ ◐ ☑, each with its status colour too), open while
- *       tasks are left and folded to its line when the turn ends. While the agent's plan waits for the user ({@link
- *       AdePlanApproval}) it offers Implement, Approve only, Reject (with an optional comment for the agent) and Open
- *       plan. It shows only while the turn has a plan.
+ *       tasks are left and folded to its line when the turn ends. It shows only while the turn has a task list.
+ *   <li>The <b>plan card</b> ({@link AdePlanCard}), an entry of the transcript, while the agent's plan waits for the
+ *       user ({@link AdePlanApproval}): the plan, and Implement, Approve only, Reject (with an optional comment for the
+ *       agent), Open plan and, for an agent that asks in a permission request, its own answers under More. It is the
+ *       one control for that decision (ADE review 2026-12-10, U2); once answered it stays, saying how.
  *   <li>The <b>wrap-up card</b> ({@link #wrapUp()}), the last entry of the transcript once a turn ends: how it ended,
  *       its tasks, the files it changed (they fold under it), and at most one question and two buttons ({@link
  *       Asker}). The transcript adds it as the turn ends and takes it away as the next one starts; the turn's line of
@@ -129,6 +133,9 @@ final class AdeTurnCards {
 
     /** What the plan actions do to the chat's agent; the ADE gives one per chat it shows. */
     interface PlanHost {
+        /** Gives the composer the keyboard: an answered plan's actions, which had it, are gone (T15). */
+        default void focusComposer() {}
+
         /** The modes the agent offers (empty: none). */
         List<AcpJson.ModeInfo> modes();
 
@@ -193,6 +200,9 @@ final class AdeTurnCards {
     private final Button approveOnly = new Button(tr("ade.plan.approveOnly"));
     private final Button reject = new Button(tr("ade.plan.reject"));
     private final Button openPlan = new Button(tr("ade.plan.openPlan"));
+    /** The agent's own answers to a plan request, under More (decision 2). */
+    private final MenuButton more = new MenuButton(tr("ade.planCard.more"));
+
     private final FlowPane planActions = new FlowPane();
     private final Label whyDisabled = new Label();
     private final TextField comment = new TextField();
@@ -220,8 +230,14 @@ final class AdeTurnCards {
     private AdePlanApproval.@Nullable Waiting waiting;
     /** When the plan began to wait here ({@link #clock}): an action before the grace period is a stray click. */
     private long waitingSince;
-    /** This turn's end was looked at for a plan mode. */
-    private boolean endSeen;
+    /** The card of the plan that waits, holding its actions; null while none waits. */
+    private @Nullable AdePlanCard current;
+    /** The card of the plan answered last, and its id: an answer said more exactly a moment later updates it. */
+    private @Nullable AdePlanCard lastCard;
+
+    private long lastCardId = -1;
+    /** What a link in a plan does. */
+    private @Nullable Consumer<String> onLink;
 
     /** The user pressed Reject: the comment field shows. */
     private boolean rejecting;
@@ -283,12 +299,19 @@ final class AdeTurnCards {
         reject.setOnAction(e -> startReject());
         openPlan.getStyleClass().addAll("small", "flat");
         openPlan.setOnAction(e -> openPlan());
-        for (Button b : List.of(implement, approveOnly, reject, openPlan)) {
+        // The chords too, read from the keymap (decision 2: the four actions with chords).
+        CommandTips.name(implement, AdeSessions.IMPLEMENT_PLAN, () -> tr("ade.plan.implement"));
+        CommandTips.name(approveOnly, AdeSessions.APPROVE_PLAN, () -> tr("ade.plan.approveOnly"));
+        CommandTips.name(reject, AdeSessions.REJECT_PLAN, () -> tr("ade.plan.reject"));
+        CommandTips.name(openPlan, AdeSessions.OPEN_PLAN, () -> tr("ade.plan.openPlan"));
+        more.getStyleClass().addAll("small", "flat", "ade-plan-more");
+        more.setAccessibleHelp(tr("ade.planCard.more.help"));
+        for (Region b : List.of(implement, approveOnly, reject, openPlan, more)) {
             b.setMinWidth(Region.USE_PREF_SIZE);
         }
         whyDisabled.getStyleClass().add("ade-box-why");
         whyDisabled.setWrapText(true);
-        planActions.getChildren().addAll(implement, approveOnly, reject, openPlan, whyDisabled);
+        planActions.getChildren().addAll(implement, approveOnly, reject, openPlan, more, whyDisabled);
         planActions.setHgap(UiZoom.px(6));
         planActions.setVgap(UiZoom.px(4));
         planActions.getStyleClass().add("ade-box-actions");
@@ -311,7 +334,7 @@ final class AdeTurnCards {
         rejectCancel.setMinWidth(Region.USE_PREF_SIZE);
         rejectRow = UiZoom.spacing(new HBox(comment, rejectSend, rejectCancel), 6);
         rejectRow.setAlignment(Pos.CENTER_LEFT);
-        taskCard.getChildren().addAll(toggle, rows, planActions, rejectRow);
+        taskCard.getChildren().addAll(toggle, rows);
 
         wrapUp.getStyleClass().addAll("ade-box", "ade-wrapup-card");
         UiZoom.spacing(wrapUp, 4);
@@ -373,6 +396,11 @@ final class AdeTurnCards {
         this.onWrapUp = r;
     }
 
+    /** Sets what a link in a plan card does. */
+    void setOnLink(@Nullable Consumer<String> onLink) {
+        this.onLink = onLink;
+    }
+
     /** Replaces the hook that gives a recap its question and buttons (M5). */
     void setAsker(Asker asker) {
         this.asker = asker;
@@ -386,8 +414,10 @@ final class AdeTurnCards {
     void turnStarted() {
         plan = List.of();
         turnSeen = true;
-        endSeen = false;
         failed = false;
+        if (waiting != null) {
+            answeredCard(null); // a prompt answered it in its own words
+        }
         waiting = null;
         rejecting = false;
         note = null;
@@ -413,8 +443,9 @@ final class AdeTurnCards {
     }
 
     /**
-     * A turn started or ended. As one ends, a plan mode the agent stays in means its plan waits: looked at once per
-     * turn, so a plan rejected with no comment does not come back when the end of the turn is said again.
+     * A turn started or ended. Whether a plan waits once it ended is the model's ({@link TranscriptEvent.PlanWait}):
+     * the agent's modes are not read here, so a plan still waits after the agent was released while idle (L3), and a
+     * rejected plan does not come back as the chat is shown again (T5).
      */
     void setBusy(boolean on) {
         busy = on;
@@ -423,27 +454,42 @@ final class AdeTurnCards {
             // agent's offer is in its reply, which the recap does not hold.
             askedFor = null;
         }
-        if (!on && !endSeen && waiting == null && turnSeen && !failed) {
-            endSeen = true;
-            PlanHost h = host.get();
-            AdePlanApproval.InPlanMode inPlan = AdePlanApproval.afterTurn(h.modes(), h.modeId());
-            if (inPlan != null) {
-                startWaiting(inPlan);
-            }
-        }
         refresh();
     }
 
-    /** The agent's mode changed: a plan waiting for its plan mode to be left no longer waits once it was. */
-    void modeChanged() {
-        if (waiting instanceof AdePlanApproval.InPlanMode) {
-            PlanHost h = host.get();
-            if (AdePlanApproval.afterTurn(h.modes(), h.modeId()) == null) {
-                waiting = null;
-                rejecting = false;
-                refresh();
-            }
+    /** The turn ended in plan mode: its plan waits ({@code event}), unless the turn failed. */
+    void planWaited(TranscriptEvent.PlanWait event) {
+        if (failed || waiting != null) {
+            return;
         }
+        startWaiting(AdePlanApproval.InPlanMode.of(event));
+        refresh();
+    }
+
+    /** Plan {@code id} was answered with {@code outcome}, here or in another view. */
+    void planAnswered(long id, TranscriptEvent.PlanOutcome outcome) {
+        AdePlanApproval.Waiting w = waiting;
+        if (w != null && AdePlanApproval.idOf(w) == id) {
+            waiting = null;
+            rejecting = false;
+            note = noteFor(outcome);
+            answeredCard(outcome);
+            lastCardId = id;
+            refresh();
+        } else if (id == lastCardId && lastCard != null) {
+            note = noteFor(outcome);
+            lastCard.answered(outcome); // said more exactly: Approve only, after its request was allowed
+            refresh();
+        }
+    }
+
+    /** What the wrap-up says of a plan answered with {@code outcome}, or null for nothing. */
+    private static @Nullable String noteFor(TranscriptEvent.PlanOutcome outcome) {
+        return switch (outcome) {
+            case APPROVE -> tr("ade.box.approved");
+            case REJECT -> tr("ade.box.rejected");
+            case IMPLEMENT, LEFT -> null;
+        };
     }
 
     /** Permission request {@code id} came: a request to leave plan mode makes the plan wait. */
@@ -454,17 +500,72 @@ final class AdeTurnCards {
         }
     }
 
-    /** Permission request {@code id} was answered, here or anywhere, or ended unanswered. */
-    void permissionSettled(long id) {
+    /** Permission request {@code id} was answered with {@code optionId}, here or anywhere, or ended unanswered. */
+    void permissionSettled(long id, @Nullable String optionId) {
         if (waiting instanceof AdePlanApproval.Asked asked && asked.id() == id) {
             waiting = null;
             rejecting = false;
+            AcpJson.PermissionOption chosen = null;
+            for (AcpJson.PermissionOption o : asked.request().options()) {
+                if (o.optionId().equals(optionId)) {
+                    chosen = o;
+                }
+            }
+            answeredCard(chosen == null ? null : AdePlanApproval.outcomeOf(chosen));
+            lastCardId = id;
             refresh();
         }
     }
 
     /**
-     * The turn failed. Live, its end ({@link #setBusy}) comes first and, in plan mode, starts the plan's wait: a failed
+     * The card of a plan in the transcript (its id {@code id}, its text {@code text}): the live one, holding the
+     * actions, while that plan waits; else a card that says how it was answered ({@code outcome}; null with
+     * {@code answered}: it ended unanswered).
+     */
+    Node planCard(long id, String text, boolean answered, TranscriptEvent.@Nullable PlanOutcome outcome) {
+        AdePlanApproval.Waiting w = waiting;
+        AdePlanCard live = current;
+        if (w != null && live != null && AdePlanApproval.idOf(w) == id) {
+            return live;
+        }
+        AdePlanCard past = new AdePlanCard(text, tr("ade.box.planReady"), onLink);
+        past.answered(answered ? outcome : null);
+        return past;
+    }
+
+    /** The card of the plan that waits, or null (tests). */
+    @Nullable
+    AdePlanCard currentPlanCard() {
+        return current;
+    }
+
+    /** The card of the plan that waited until now says how it was answered and lets go of the actions. */
+    private void answeredCard(TranscriptEvent.@Nullable PlanOutcome outcome) {
+        AdePlanCard card = current;
+        if (card == null) {
+            return;
+        }
+        boolean hadFocus = focusInside(card);
+        card.answered(outcome);
+        lastCard = card;
+        current = null;
+        if (hadFocus) {
+            host.get().focusComposer(); // the focus was on a control just taken away (T15)
+        }
+    }
+
+    private static boolean focusInside(Node card) {
+        Node focus = card.getScene() == null ? null : card.getScene().getFocusOwner();
+        for (Node n = focus; n != null; n = n.getParent()) {
+            if (n == card) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The turn failed. Live, its end comes first and, in plan mode, its plan's wait ({@link #planWaited}): a failed
      * turn has no plan to approve, so that wait is dropped (review round 2, A3).
      */
     void failed() {
@@ -472,6 +573,7 @@ final class AdeTurnCards {
         if (waiting instanceof AdePlanApproval.InPlanMode) {
             waiting = null;
             rejecting = false;
+            answeredCard(null);
         }
         refresh();
     }
@@ -511,6 +613,40 @@ final class AdeTurnCards {
         waitingSince = clock.getAsLong();
         rejecting = false;
         userOpen = null;
+        String text = w instanceof AdePlanApproval.Asked ? AdePlanApproval.textOf(w) : "";
+        AdePlanCard card = new AdePlanCard(text, planTitle(), onLink);
+        card.showActions(planActions, rejectRow);
+        current = card;
+        fillMore(w);
+    }
+
+    /** The plan card's head while it waits: "Plan ready for review", with its task count when it has tasks. */
+    private String planTitle() {
+        return plan.isEmpty() ? tr("ade.box.planReady") : tr("ade.box.planReady.tasks", plan.size());
+    }
+
+    /** More: the agent's own answers to its plan request, in its own words; none for a plan mode. */
+    private void fillMore(AdePlanApproval.Waiting w) {
+        more.getItems().clear();
+        if (w instanceof AdePlanApproval.Asked asked) {
+            for (AcpJson.PermissionOption o : asked.request().options()) {
+                MenuItem item = new MenuItem(o.name().isEmpty() ? o.optionId() : o.name());
+                item.setOnAction(e -> answerWith(o));
+                more.getItems().add(item);
+            }
+        }
+        boolean any = !more.getItems().isEmpty();
+        more.setVisible(any);
+        more.setManaged(any);
+    }
+
+    /** Answers the plan request that waits with the agent's own {@code option} (More). False when it cannot. */
+    boolean answerWith(AcpJson.PermissionOption option) {
+        if (!(waiting instanceof AdePlanApproval.Asked asked) || !armed()) {
+            return false;
+        }
+        model.answerPlan(asked.id(), AdePlanApproval.outcomeOf(option));
+        return model.settlePermission(asked.id(), option.optionId());
     }
     // --- the plan actions --------------------------------------------------------------------------------------
 
@@ -528,20 +664,38 @@ final class AdeTurnCards {
             case AdePlanApproval.Asked asked -> {
                 AcpJson.PermissionOption allow =
                         AdePlanApproval.approveOption(asked.request().options());
-                return allow != null && model.settlePermission(asked.id(), allow.optionId());
+                if (allow == null) {
+                    return false;
+                }
+                model.answerPlan(asked.id(), TranscriptEvent.PlanOutcome.IMPLEMENT);
+                return model.settlePermission(asked.id(), allow.optionId());
             }
             case AdePlanApproval.InPlanMode inPlan -> {
                 AcpJson.ModeInfo to = inPlan.implement();
-                if (to == null) {
+                if (to == null || !reachable(to)) {
                     return false;
                 }
                 PlanHost h = host.get();
-                waiting = null;
+                model.answerPlan(inPlan.id(), TranscriptEvent.PlanOutcome.IMPLEMENT);
                 h.switchMode(to, () -> h.sendAfterTurn(tr("ade.plan.implementPrompt")));
-                refresh();
                 return true;
             }
         }
+    }
+
+    /**
+     * Whether the agent can be switched to {@code mode} now: it is live and offers it. When it is not, the switch is
+     * still asked for, so the user hears why nothing happens, and the plan keeps waiting with its actions.
+     */
+    private boolean reachable(AcpJson.ModeInfo mode) {
+        PlanHost h = host.get();
+        for (AcpJson.ModeInfo m : h.modes()) {
+            if (m.id().equals(mode.id())) {
+                return true;
+            }
+        }
+        h.switchMode(mode, () -> {}); // says the agent is not running
+        return false;
     }
 
     /**
@@ -561,9 +715,8 @@ final class AdeTurnCards {
                 if (allow == null) {
                     return false;
                 }
-                note = tr("ade.box.approved");
+                model.answerPlan(asked.id(), TranscriptEvent.PlanOutcome.APPROVE);
                 if (!model.settlePermission(asked.id(), allow.optionId())) {
-                    note = null;
                     return false;
                 }
                 host.get().stopTurn();
@@ -572,13 +725,11 @@ final class AdeTurnCards {
             }
             case AdePlanApproval.InPlanMode inPlan -> {
                 AcpJson.ModeInfo to = inPlan.implement();
-                if (to == null) {
+                if (to == null || !reachable(to)) {
                     return false;
                 }
-                waiting = null;
-                note = tr("ade.box.approved");
+                model.answerPlan(inPlan.id(), TranscriptEvent.PlanOutcome.APPROVE);
                 host.get().switchMode(to, () -> {});
-                refresh();
                 return true;
             }
         }
@@ -611,7 +762,6 @@ final class AdeTurnCards {
             return false;
         }
         String said = text.strip();
-        String rejected = tr("ade.box.rejected");
         switch (w) {
             case AdePlanApproval.Asked asked -> {
                 AcpJson.PermissionOption no =
@@ -619,16 +769,12 @@ final class AdeTurnCards {
                 if (no == null) {
                     return false;
                 }
-                note = rejected;
+                model.answerPlan(asked.id(), TranscriptEvent.PlanOutcome.REJECT);
                 if (!model.settlePermission(asked.id(), no.optionId())) {
-                    note = null;
                     return false;
                 }
             }
-            case AdePlanApproval.InPlanMode _ -> {
-                waiting = null;
-                note = rejected;
-            }
+            case AdePlanApproval.InPlanMode inPlan -> model.answerPlan(inPlan.id(), TranscriptEvent.PlanOutcome.REJECT);
         }
         rejecting = false;
         comment.clear();
@@ -697,9 +843,9 @@ final class AdeTurnCards {
         return turnSeen || !plan.isEmpty() ? State.DONE : State.HIDDEN;
     }
 
-    /** Whether the task list shows: the turn has a plan, or one waits for the user. */
+    /** Whether the task list shows: the turn has one. A plan that waits is the plan card's. */
     boolean taskCardShown() {
-        return waiting != null || !plan.isEmpty();
+        return !plan.isEmpty();
     }
 
     /** Whether the wrap-up card shows: a turn ended and no plan waits. */
@@ -752,6 +898,7 @@ final class AdeTurnCards {
             userOpen = null;
         }
         showTaskCard(state);
+        showPlanCard(state);
         boolean wrap = state == State.DONE;
         showWrapUp(wrap);
         if (wrap != wrapUpShown) {
@@ -772,13 +919,10 @@ final class AdeTurnCards {
         int done = done();
         boolean open = open();
         boolean planShown = state == State.PLAN;
-        title.setText(
-                planShown
-                        ? total == 0 ? tr("ade.box.planReady") : tr("ade.box.planReady.tasks", total)
-                        : tr("ade.plan.title", done, total));
-        glyph.setText(planShown ? "◇" : total > 0 && done == total ? "☑" : "◐");
+        title.setText(tr("ade.plan.title", done, total));
+        glyph.setText(total > 0 && done == total ? "☑" : "◐");
         taskCard.pseudoClassStateChanged(DONE_ALL, !planShown && state == State.DONE);
-        boolean showProgress = !planShown && total > 0;
+        boolean showProgress = total > 0;
         progress.setVisible(showProgress);
         progress.setManaged(showProgress);
         progress.setProgress(total == 0 ? 0 : (double) done / total);
@@ -791,11 +935,18 @@ final class AdeTurnCards {
         if (open && rowsStale) {
             buildRows();
         }
+    }
+
+    /** The plan card's actions, as the plan that waits allows them. */
+    private void showPlanCard(State state) {
+        boolean planShown = state == State.PLAN;
         planActions.setVisible(planShown && !rejecting);
         planActions.setManaged(planShown && !rejecting);
         rejectRow.setVisible(planShown && rejecting);
         rejectRow.setManaged(planShown && rejecting);
-        if (planShown) {
+        AdePlanCard card = current;
+        if (planShown && card != null) {
+            card.setWaitingTitle(planTitle());
             showPlanActions();
         }
     }
@@ -816,6 +967,10 @@ final class AdeTurnCards {
         countBadges.setManaged(badges);
         boolean open = filesOpen();
         wrapChevron.setText(changed.isEmpty() ? "" : open ? "▾" : "▸");
+        // With no file to fold it opens nothing: text, not a Tab stop that does nothing (T10).
+        boolean folds = !changed.isEmpty();
+        wrapToggle.setFocusTraversable(folds);
+        wrapToggle.setAccessibleRole(folds ? AccessibleRole.BUTTON : AccessibleRole.TEXT);
         wrapToggle.setAccessibleText(wrapTitle.getText());
         wrapToggle.setAccessibleHelp(changed.isEmpty() ? null : tr(open ? "ade.box.fold" : "ade.box.unfoldFiles"));
         files.setVisible(open);
@@ -970,6 +1125,16 @@ final class AdeTurnCards {
     /** The task list's head line (tests). */
     String titleText() {
         return title.getText();
+    }
+
+    /** The head line of the plan card that waits, or "" for none (tests). */
+    String planTitleText() {
+        AdePlanCard card = current;
+        return card == null ? "" : card.titleText();
+    }
+
+    MenuButton moreButton() {
+        return more;
     }
 
     /** The wrap-up card's head line (tests). */

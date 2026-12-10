@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -346,6 +347,97 @@ class AdeTranscriptFxTest {
             menu.hide();
             assertEquals(List.of(3), rewound, "Rewind to here acts on that prompt");
         });
+    }
+
+    /**
+     * ADE full review 2026-12-10, U10: each prompt card has a ↶ button, shown on hover or focus, that rewinds to that
+     * prompt; a prompt rewound already has none.
+     */
+    @Test
+    void aPromptCardsRewindButtonRewindsToThatPromptAndGoesOnceRewound() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        AdeTranscript view = shown(model);
+        List<Integer> rewound = new ArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            view.setOnRewind(rewound::add);
+            model.add(new TranscriptEvent.UserPrompt("One", null, false));
+            model.add(new TranscriptEvent.AgentText("Reply"));
+            model.add(new TranscriptEvent.UserPrompt("Two", null, false));
+        });
+        awaitBuilt(view);
+        FxTestSupport.runOnFx(() -> {
+            view.applyCss();
+            view.layout();
+            Node first = view.entries().get(0).node;
+            Button button = AdeTranscriptEntry.Prompt.rewindButton(first);
+            assertTrue(button != null, "the first prompt has a ↶ button");
+            assertEquals(tr("ade.rewind.button"), button.getAccessibleText());
+            assertEquals(0.0, button.getOpacity(), "hidden until hovered or focused");
+            assertTrue(button.isFocusTraversable(), "yet the keyboard finds it");
+            button.requestFocus();
+            assertEquals(1.0, button.getOpacity(), "shown once it has the keyboard");
+            button.fire();
+            assertEquals(List.of(1), rewound);
+            model.add(new TranscriptEvent.Rewound(1, 2, "Rewound"));
+        });
+        awaitBuilt(view);
+        FxTestSupport.runOnFx(() -> {
+            for (AdeTranscriptEntry e : view.entries()) {
+                if (e instanceof AdeTranscriptEntry.Prompt) {
+                    assertNull(AdeTranscriptEntry.Prompt.rewindButton(view.nodeFor(e)), "rewound: nothing to rewind");
+                }
+            }
+        });
+    }
+
+    /**
+     * ADE full review 2026-12-10, T11: Alt+↑ and Alt+↓ walk the keyboard over the cards that have a menu, the Menu key
+     * opens the menu of the card it is on, and Esc lets go.
+     */
+    @Test
+    void altArrowsWalkTheCardsAndTheMenuKeyOpensTheMenuOfTheCardReached() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        AdeTranscript view = shown(model);
+        List<Integer> rewound = new ArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            view.setOnRewind(rewound::add);
+            for (String p : List.of("One", "Two")) {
+                model.add(new TranscriptEvent.UserPrompt(p, null, false));
+                model.add(new TranscriptEvent.AgentText("Reply to " + p));
+            }
+        });
+        awaitBuilt(view);
+        FxTestSupport.runOnFx(() -> {
+            view.applyCss();
+            view.layout();
+            assertFalse(view.showCursorMenu(), "on no card yet");
+            Node scroll = FxTestSupport.field(view, "scroll");
+            scroll.fireEvent(key(javafx.scene.input.KeyCode.UP, true));
+            AdeTranscriptEntry at = view.cursor();
+            assertTrue(at instanceof AdeTranscriptEntry.Reply, "↑ from the screen: its newest card, the reply");
+            assertTrue(at.node.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("cursor")));
+            scroll.fireEvent(key(javafx.scene.input.KeyCode.UP, true));
+            assertTrue(view.cursor() instanceof AdeTranscriptEntry.Prompt p && p.text.equals("Two"));
+            assertFalse(at.node.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("cursor")));
+
+            assertTrue(view.showCursorMenu());
+            javafx.scene.control.ContextMenu menu = showingMenu();
+            assertTrue(menu != null);
+            menu.getItems().get(0).fire();
+            menu.hide();
+            assertEquals(List.of(2), rewound, "the menu of the card reached: Rewind to prompt two");
+
+            scroll.fireEvent(key(javafx.scene.input.KeyCode.DOWN, true));
+            assertSame(at, view.cursor());
+            assertFalse(view.moveCursor(true), "nothing past the newest card");
+            scroll.fireEvent(key(javafx.scene.input.KeyCode.ESCAPE, false));
+            assertNull(view.cursor());
+        });
+    }
+
+    private static javafx.scene.input.KeyEvent key(javafx.scene.input.KeyCode code, boolean alt) {
+        return new javafx.scene.input.KeyEvent(
+                javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", code, false, false, alt, false);
     }
 
     /**

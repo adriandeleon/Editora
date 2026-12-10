@@ -32,6 +32,8 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 import com.editora.agent.AcpJson;
+import com.editora.command.KeymapManager;
+import com.editora.command.TextInputKeymap;
 import com.editora.editor.UiZoom;
 import com.editora.editor.markdown.MarkdownRenderer;
 import com.editora.editor.markdown.MathImages;
@@ -106,6 +108,14 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     private final Map<String, AdeTranscriptEntry.Tool> tools = new HashMap<>();
     private final Map<Long, AdeTranscriptEntry.Permission> permissions = new LinkedHashMap<>();
     private final Map<Long, AdeTranscriptEntry.Summary> summaries = new HashMap<>();
+    private final Map<Long, AdeTranscriptEntry.PlanWait> planWaits = new HashMap<>();
+    /**
+     * The entry the keyboard is on (T11): Alt+↑ and Alt+↓ move it over the cards that have a menu, and the Menu key
+     * opens its menu. Null: the Menu key opens the newest prompt's on screen, as before.
+     */
+    private @Nullable AdeTranscriptEntry cursor;
+
+    private static final javafx.css.PseudoClass CURSOR = javafx.css.PseudoClass.getPseudoClass("cursor");
     /** Entries with a node built, least recently shown first. */
     private final LinkedHashMap<AdeTranscriptEntry, Boolean> built = new LinkedHashMap<>(64, 0.75f, true);
 
@@ -158,7 +168,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         // MENU-09: the cards take no focus, so the Menu key and Shift+F10 on the transcript open the menu of the
         // newest prompt on screen, under its card. A right-click on a card is the card's own (consumed there).
         scroll.addEventHandler(ContextMenuEvent.CONTEXT_MENU_REQUESTED, e -> {
-            if (e.isKeyboardTrigger() && showPromptMenuFromKeyboard()) {
+            if (e.isKeyboardTrigger() && (showCursorMenu() || showPromptMenuFromKeyboard())) {
                 e.consume();
             }
         });
@@ -189,6 +199,12 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         showBusy(false);
 
         cards = new AdeTurnCards(model, () -> planHost, () -> permissionClock.getAsLong(), onOpenLocation);
+        cards.setOnLink(link -> {
+            Consumer<String> open = onOpenLink;
+            if (open != null) {
+                open.accept(link);
+            }
+        });
         wrapUp = new AdeTranscriptEntry.WrapUp(cards);
         cards.setOnWrapUp(this::placeWrapUp);
         cards.setOnChange(this::availabilityChanged);
@@ -294,9 +310,101 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         return null;
     }
 
-    /** Sets what a link in a reply does when clicked. */
+    /** Sets what a link in a reply, or in a plan, does when clicked. */
     public void setOnOpenLink(Consumer<String> onOpenLink) {
         this.onOpenLink = onOpenLink;
+    }
+
+    /** The chord the active keymap binds to {@code commandId}, or null when it is unbound. */
+    @Nullable
+    String chord(String commandId) {
+        KeymapManager keymap = TextInputKeymap.sharedKeymap();
+        String chord = keymap == null ? null : keymap.displayChord(commandId);
+        return chord == null || chord.isBlank() ? null : chord;
+    }
+
+    /**
+     * A permission was rejected with {@code reason} (U9): it goes to the agent as the next prompt, once the turn that
+     * asked has ended.
+     */
+    void rejectedWithReason(String reason) {
+        planHost.sendAfterTurn(tr("ade.permission.reasonPrompt", reason));
+    }
+
+    // --- the keyboard's way to the cards' menus (T11) ---------------------------------------------------------
+
+    /**
+     * Moves the keyboard's place to the next card with a menu ({@code down}) or the one before, from the place it is
+     * on, else from the newest card on screen; scrolls it into view and marks it. False when there is none that way.
+     */
+    boolean moveCursor(boolean down) {
+        AdeTranscriptEntry at = cursor;
+        int from = at == null ? -1 : entries.indexOf(at);
+        if (from < 0) {
+            // From the screen: ↓ starts at its top card, ↑ at its bottom one.
+            boolean none = flow.visibleCells().isEmpty();
+            from = down
+                    ? (none ? -1 : flow.getFirstVisibleIndex() - 1)
+                    : (none ? entries.size() : flow.getLastVisibleIndex() + 1);
+        }
+        for (int i = from + (down ? 1 : -1); i >= 0 && i < entries.size(); i += down ? 1 : -1) {
+            AdeTranscriptEntry e = entries.get(i);
+            if (e instanceof AdeTranscriptEntry.Prompt || e.copyText() != null) {
+                markCursor(e);
+                flow.show(i);
+                following = false;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void markCursor(@Nullable AdeTranscriptEntry next) {
+        AdeTranscriptEntry was = cursor;
+        Node wasNode = was == null ? null : was.node;
+        if (wasNode != null) {
+            wasNode.pseudoClassStateChanged(CURSOR, false);
+        }
+        cursor = next;
+        if (next != null) {
+            Node node = nodeOf(next);
+            node.pseudoClassStateChanged(CURSOR, true);
+            String copy = next.copyText();
+            scroll.setAccessibleHelp(copy == null ? null : AgentCoordinator.sessionLabel(copy));
+        } else {
+            scroll.setAccessibleHelp(null);
+        }
+    }
+
+    /** Opens the menu of the card the keyboard is on, under it. False when it is on none. */
+    boolean showCursorMenu() {
+        AdeTranscriptEntry at = cursor;
+        int index = at == null ? -1 : entries.indexOf(at);
+        if (at == null || index < 0) {
+            return false;
+        }
+        flow.show(index);
+        flow.layout();
+        Node card = nodeOf(at);
+        ContextMenu menu = at.menu(this);
+        @Nullable Bounds b = card.getScene() == null ? null : card.localToScreen(card.getBoundsInLocal());
+        if (b == null) {
+            b = scroll.localToScreen(scroll.getBoundsInLocal());
+        }
+        if (b == null) {
+            return false;
+        }
+        menu.show(
+                card.getScene() == null ? scroll : card,
+                b.getMinX() + RowContextMenu.anchorX(b.getWidth()),
+                b.getMaxY());
+        return true;
+    }
+
+    /** The entry the keyboard is on, or null (tests). */
+    @Nullable
+    AdeTranscriptEntry cursor() {
+        return cursor;
     }
 
     /**
@@ -369,8 +477,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 AdeTranscriptEntry.Permission entry = new AdeTranscriptEntry.Permission(p.id(), p.request());
                 entry.seenAt = permissionClock.getAsLong(); // in a replay: as the chat is shown here
                 permissions.put(p.id(), entry);
+                cards.permission(p.id(), p.request()); // first: a plan's entry shows the card made for it
                 add(entry);
-                cards.permission(p.id(), p.request());
                 scrollToEnd(); // a request is seen
             }
             case TranscriptEvent.PermissionSettled s -> {
@@ -378,7 +486,26 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 if (entry != null) {
                     entry.settle(s.optionId());
                 }
-                cards.permissionSettled(s.id());
+                cards.permissionSettled(s.id(), s.optionId());
+            }
+            case TranscriptEvent.PlanWait w -> {
+                closeOpen();
+                cards.planWaited(w); // first: its entry shows the card made for it
+                AdeTranscriptEntry.PlanWait entry = new AdeTranscriptEntry.PlanWait(w.id(), w.text());
+                planWaits.put(w.id(), entry);
+                add(entry);
+                scrollToEnd(); // a plan waiting for you is seen
+            }
+            case TranscriptEvent.PlanAnswered a -> {
+                AdeTranscriptEntry.PlanWait wait = planWaits.get(a.id());
+                if (wait != null) {
+                    wait.answer(a.outcome());
+                }
+                AdeTranscriptEntry.Permission asked = permissions.get(a.id());
+                if (asked != null) {
+                    asked.planOutcome = a.outcome();
+                }
+                cards.planAnswered(a.id(), a.outcome());
             }
             case TranscriptEvent.TurnSummary s -> {
                 closeOpen();
@@ -415,7 +542,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             // The header and the composer show these; they are the ADE window's, not the transcript's.
             case TranscriptEvent.AgentLabel _ -> {}
             case TranscriptEvent.ModelLabel _ -> {}
-            case TranscriptEvent.ModeLabel _ -> cards.modeChanged(); // a plan mode left: no plan waits
+            // A plan mode left by hand is the model's PlanAnswered(LEFT), so a replay knows it too.
+            case TranscriptEvent.ModeLabel _ -> {}
             case TranscriptEvent.Usage _ -> {}
             case TranscriptEvent.ContextUse _ -> {}
         }
@@ -573,7 +701,11 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             case AdeTranscriptEntry.Tool t -> tools.remove(t.id, t);
             case AdeTranscriptEntry.Permission p -> permissions.remove(p.id, p);
             case AdeTranscriptEntry.Summary s -> summaries.remove(s.id, s);
+            case AdeTranscriptEntry.PlanWait w -> planWaits.remove(w.id, w);
             default -> {}
+        }
+        if (gone == cursor) {
+            cursor = null;
         }
     }
 
@@ -590,6 +722,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         tools.clear();
         permissions.clear();
         summaries.clear();
+        planWaits.clear();
+        cursor = null;
         chars = 0;
         title = "";
         following = true;
@@ -633,6 +767,9 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             if (entry instanceof AdeTranscriptEntry.Reply reply && node instanceof VBox wrapper) {
                 renderReply(reply, wrapper);
             }
+        }
+        if (fresh && entry == cursor) {
+            node.pseudoClassStateChanged(CURSOR, true);
         }
         built.put(entry, Boolean.TRUE);
         evict(entry);
@@ -754,6 +891,19 @@ public final class AdeTranscript extends VBox implements TranscriptView {
 
     private void onKey(KeyEvent e) {
         double page = Math.max(UiZoom.px(40), flow.getHeight() * 0.9);
+        if ((e.getCode() == KeyCode.UP || e.getCode() == KeyCode.DOWN)
+                && e.isAltDown()
+                && !e.isShortcutDown()
+                && !e.isShiftDown()) {
+            moveCursor(e.getCode() == KeyCode.DOWN);
+            e.consume();
+            return;
+        }
+        if (e.getCode() == KeyCode.ESCAPE && cursor != null) {
+            markCursor(null);
+            e.consume();
+            return;
+        }
         if (e.getCode() == KeyCode.PAGE_DOWN) {
             flow.scrollYBy(page);
         } else if (e.getCode() == KeyCode.PAGE_UP) {
@@ -820,6 +970,11 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     /** The entries it shows, oldest first (tests). */
     List<AdeTranscriptEntry> entries() {
         return List.copyOf(entries);
+    }
+
+    /** The node showing {@code entry}, built if none is (tests). */
+    Node nodeFor(AdeTranscriptEntry entry) {
+        return nodeOf(entry);
     }
 
     /** Characters its entries hold (tests). */
