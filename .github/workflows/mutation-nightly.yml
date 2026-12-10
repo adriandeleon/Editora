@@ -37,10 +37,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            **/pom.xml
-            .mvn/maven.config
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: mutation
 
       - name: Run PIT
         run: |

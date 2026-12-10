@@ -11,8 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-import com.editora.AppInfo;
-import com.editora.Os;
+import com.editora.base.AppInfo;
+import com.editora.base.Os;
 import org.jspecify.annotations.Nullable;
 
 /**

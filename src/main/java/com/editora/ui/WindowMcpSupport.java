@@ -12,7 +12,7 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 
-import com.editora.AppInfo;
+import com.editora.base.AppInfo;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;

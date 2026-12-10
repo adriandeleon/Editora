@@ -11,7 +11,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.dap.DapServerRegistry;
 import com.editora.install.InstallCatalog.ArchiveSpec;
 import com.editora.install.InstallCatalog.Kind;
@@ -20,7 +20,7 @@ import com.editora.install.InstallCatalog.Platform;
 import com.editora.install.InstallCatalog.Prereq;
 import com.editora.install.InstallCatalog.Step;
 import com.editora.lsp.LspServerRegistry;
-import com.editora.run.ProgramArgs;
+import com.editora.process.ProgramArgs;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 

@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.collab.CollabCodec;
 import com.editora.collab.SessionMessage;
 import com.editora.search.GitignoreFilter;

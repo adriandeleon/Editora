@@ -1,6 +1,6 @@
 package com.editora.secrets;
 
-import com.editora.Os;
+import com.editora.base.Os;
 
 /** Picks the keychain of the machine Editora runs on. */
 public final class SecretStores {

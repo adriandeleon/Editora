@@ -106,6 +106,36 @@ class ActivityTabFxTest {
                             .getValue()
                             .type()));
 
+            // The cards show the sample: Memory a size, Heap its use; nothing reads as unknown but what is.
+            java.util.List<String> values = FxTestSupport.callOnFx(() -> pane.cardsForTest().stream()
+                    .map(ActivityGraphics.Card::valueForTest)
+                    .toList());
+            assertEquals(7, values.size(), values.toString());
+            assertTrue(values.get(1).endsWith("B"), "Memory: " + values);
+            assertTrue(values.get(2).endsWith("B"), "Heap: " + values);
+            assertTrue(
+                    FxTestSupport.callOnFx(() -> pane.cardsForTest().get(1).getAccessibleText())
+                            .startsWith("Memory:"),
+                    "a card reads as its figure's sentence");
+
+            // Editora's own row draws a bar under its memory, and its name carries an icon (shown, so it has cells).
+            CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
+            FxTestSupport.runOnFx(() -> registry.run("view.activity"));
+            FxTestSupport.runOnFx(() -> activity.apply(snapshot));
+            FxTestSupport.runOnFx(() -> {
+                pane.applyCss();
+                pane.layout();
+            });
+            boolean bar = FxTestSupport.callOnFx(() -> pane.tableForTest().lookupAll(".activity-usage").stream()
+                    .anyMatch(n -> n instanceof ActivityGraphics.UsageBar u
+                            && u.textForTest().endsWith("B")));
+            assertTrue(bar, "a usage bar shows a memory figure");
+            boolean icon = FxTestSupport.callOnFx(() -> pane.tableForTest().lookupAll(".activity-cell-name").stream()
+                    .anyMatch(n -> n instanceof javafx.scene.control.Labeled l
+                            && "Editora".equals(l.getText())
+                            && l.getGraphic() != null));
+            assertTrue(icon, "Editora's row carries an icon");
+
             String report = FxTestSupport.callOnFx(pane::report);
             assertTrue(report.contains("Heap:"), report);
             assertTrue(report.contains("Programs Editora started"), report);

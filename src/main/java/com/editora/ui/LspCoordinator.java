@@ -97,7 +97,7 @@ import com.editora.perf.BlockingSites;
 import com.editora.perf.Looked;
 import com.editora.perf.OffFx;
 import com.editora.process.ExecTargets;
-import com.editora.run.ProgramArgs;
+import com.editora.process.ProgramArgs;
 import com.editora.run.PythonInterpreters;
 import com.editora.search.SearchEverywhere;
 import com.editora.text.LspDiagnostic;

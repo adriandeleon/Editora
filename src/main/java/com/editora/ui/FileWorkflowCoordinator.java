@@ -48,7 +48,7 @@ import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.config.ConfigManager;
 import com.editora.config.HistoryRevision;
 import com.editora.config.PathDisplay;

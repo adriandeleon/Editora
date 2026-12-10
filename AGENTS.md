@@ -117,8 +117,9 @@ A CI run takes about ten minutes. A session does not sit through it.
   them when a step of the next task is done, or when the app reports a failure, and fix a red check before
   anything else.
 - When the user asked for the change to be merged, arm auto-merge straight away
-  (`gh pr merge <number> --merge --auto`). `master` requires the two CI checks but not an up-to-date
-  branch, so the pull request merges by itself when they pass. Without that request, leave it open for the
+  (`gh pr merge <number> --merge --auto`). `master` requires the two CI checks and `Risk review`, but not an
+  up-to-date branch, so the pull request merges by itself when they pass; one that waits for adl's review
+  merges once adl labels it. Without that request, leave it open for the
   user; do not wait either way.
 - A pull request that changes a path in [`.github/risk-paths.txt`](.github/risk-paths.txt) (saving, settings
   migrations, secrets, trust, remote logins, agent access, the plugin API, updates and releases), or that changes

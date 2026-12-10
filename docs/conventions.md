@@ -272,7 +272,7 @@ about. [`UiZoom`](../src/main/java/com/editora/editor/UiZoom.java) has both halv
 
 ## Which operating system
 
-[`com.editora.Os`](../src/main/java/com/editora/Os.java) is the one class that reads `os.name`. Every other
+[`com.editora.base.Os`](../src/main/java/com/editora/base/Os.java) is the one class that reads `os.name`. Every other
 class asks it: `Os.isWindows()`, `Os.isMac()`, `Os.isLinux()`, or `Os.current()` for the `Os.Kind` to pass on.
 
 - **Never read `os.name` anywhere else**, and never infer the OS another way: a path separator compared with

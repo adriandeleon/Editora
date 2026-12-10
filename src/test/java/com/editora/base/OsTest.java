@@ -1,4 +1,4 @@
-package com.editora;
+package com.editora.base;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -75,7 +75,7 @@ class OsTest {
     /** OS-02: {@code grep -rl '"os.name"' src/main/java} lists one file. */
     @Test
     void noOtherClassReadsTheOsName() throws IOException {
-        assertEquals(List.of("com/editora/Os.java"), filesMatching(Pattern.compile("\"os\\.name\"")));
+        assertEquals(List.of("com/editora/base/Os.java"), filesMatching(Pattern.compile("\"os\\.name\"")));
     }
 
     /** The other way to ask "is this Windows": a path separator compared with a character. */

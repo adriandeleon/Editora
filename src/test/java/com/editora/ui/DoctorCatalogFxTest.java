@@ -13,8 +13,8 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-import com.editora.Os;
 import com.editora.ai.AiProvider;
+import com.editora.base.Os;
 import com.editora.config.ConfigManager;
 import com.editora.config.ProjectSettings;
 import com.editora.config.Settings;
@@ -768,7 +768,7 @@ class DoctorCatalogFxTest {
         // The Claude Code CLI is found as its agent finds it, and asked whether it is signed in.
         host.settings.setAgentClient("claude-cli");
         // A batch file on Windows, where a shell script cannot be run to ask it.
-        Path claudeCli = com.editora.Os.isWindows()
+        Path claudeCli = com.editora.base.Os.isWindows()
                 ? executable(dir.resolve("claude.cmd"), "@echo {\"loggedIn\": true}\r\n")
                 : executable(dir.resolve("claude"), "#!/bin/sh\necho '{\"loggedIn\": true}'\n");
         host.settings.setClaudeCliAgentCommand(claudeCli.toString());
