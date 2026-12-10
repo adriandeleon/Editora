@@ -278,6 +278,41 @@ class AdePautaChromeFxTest {
         });
     }
 
+    /**
+     * M6 smoke S11: the Session menu read "Session: Open", "Session: Rename…" beside "New Session", and "Previous Chat",
+     * "Next Chat", "Go to the Chat" in a window that says session everywhere else. Every row is titled without a
+     * category prefix, and none says chat.
+     */
+    @Test
+    void theSessionMenuRowsAreTitledAlikeAndSaySession() throws Exception {
+        AdeController ade = openAde();
+        FxTestSupport.runOnFx(() -> {
+            MenuBar bar = (MenuBar) ade.stage().getScene().lookup(".ade-menu-bar");
+            Menu session = bar.getMenus().stream()
+                    .filter(m -> m.getText().equals(com.editora.i18n.Messages.tr("ade.menu.session")))
+                    .findFirst()
+                    .orElseThrow();
+            if (session.getOnShowing() != null) {
+                session.getOnShowing().handle(new Event(Menu.ON_SHOWING));
+            }
+            java.util.List<String> odd = new java.util.ArrayList<>();
+            int rows = 0;
+            for (MenuItem item : session.getItems()) {
+                String title = MainMenuBar.displayTextOf(item).split(" {3}")[0];
+                if (title.isBlank()) {
+                    continue; // a separator
+                }
+                rows++;
+                if (title.matches("^[\\p{L} ]+: .*")
+                        || title.toLowerCase(java.util.Locale.ROOT).contains("chat")) {
+                    odd.add(title);
+                }
+            }
+            assertTrue(rows > 10, "the menu's rows were read: " + rows);
+            assertEquals(java.util.List.of(), odd, "rows with a prefix or that say chat");
+        });
+    }
+
     private static MenuItem rowTitled(MenuBar bar, String title) {
         for (Menu menu : bar.getMenus()) {
             for (MenuItem item : menu.getItems()) {

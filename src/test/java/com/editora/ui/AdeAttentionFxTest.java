@@ -23,6 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -90,7 +91,7 @@ class AdeAttentionFxTest {
                 "the ADE window built and its session list read");
         AdeSessions sessions = FxTestSupport.callOnFx(
                 () -> (AdeSessions) fx.windowManager.ade().content());
-        FxTestSupport.runOnFx(() -> sessions.windowFocused = () -> true); // you look at the ADE window
+        FxTestSupport.runOnFx(() -> sessions.attention.windowFocused = () -> true); // you look at the ADE window
         return sessions;
     }
 
@@ -177,11 +178,24 @@ class AdeAttentionFxTest {
         SessionRecord c = SessionRecord.create("claude", "/p", "c", 3).withStatus(SessionRecord.Status.NEEDS_YOU);
         java.util.function.Predicate<SessionRecord> waits = r -> r.status() == SessionRecord.Status.NEEDS_YOU;
         List<SessionRecord> shown = List.of(a, b, c);
-        assertEquals(c, AdeSessions.nextWaiting(shown, b.id(), waits));
-        assertEquals(a, AdeSessions.nextWaiting(shown, c.id(), waits), "round to the start");
-        assertEquals(a, AdeSessions.nextWaiting(shown, null, waits), "nothing selected: the first");
-        assertEquals(null, AdeSessions.nextWaiting(List.of(a, b), a.id(), waits), "never itself");
-        assertEquals(null, AdeSessions.nextWaiting(List.of(), null, waits));
+        assertEquals(c, AdeAttention.nextWaiting(shown, b.id(), waits));
+        assertEquals(a, AdeAttention.nextWaiting(shown, c.id(), waits), "round to the start");
+        assertEquals(a, AdeAttention.nextWaiting(shown, null, waits), "nothing selected: the first");
+        assertEquals(null, AdeAttention.nextWaiting(List.of(a, b), a.id(), waits), "never itself");
+        assertEquals(null, AdeAttention.nextWaiting(List.of(), null, waits));
+    }
+
+    /**
+     * M6 smoke S3: a permission question put "answer in the AI Agent panel" in the ADE's status line. The ADE has no
+     * such panel; the question is the transcript's card, and the line says so.
+     */
+    @Test
+    void aPermissionQuestionSaysToAnswerInTheTranscript() throws Exception {
+        AdeSessions sessions = openAde(s -> {});
+        String id = startChat(sessions, "Ask #planask");
+        awaitStatus(sessions, id, SessionRecord.Status.NEEDS_YOU);
+        Await.until(() -> said(tr("ade.status.permissionWaiting")), "the status line points to the transcript");
+        assertFalse(said(tr("status.agent.permissionWaiting")), "not to the IDE's AI Agent panel");
     }
 
     @Test
@@ -265,7 +279,7 @@ class AdeAttentionFxTest {
         assertTrue(posted.getFirst().endsWith(tr("agent.notify.done")), posted.toString());
 
         // The window in the back: its question is posted, once.
-        FxTestSupport.runOnFx(() -> sessions.windowFocused = () -> false);
+        FxTestSupport.runOnFx(() -> sessions.attention.windowFocused = () -> false);
         String away = startChat(sessions, "Away #planask");
         awaitStatus(sessions, away, SessionRecord.Status.NEEDS_YOU);
         Await.until(() -> posted.size() == 2, "the question posted");

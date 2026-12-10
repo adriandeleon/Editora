@@ -1,0 +1,205 @@
+package com.editora.ui;
+
+import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.UnaryOperator;
+
+import javafx.stage.Window;
+
+import com.editora.ade.AdeController;
+import com.editora.command.CommandRegistry;
+import com.editora.command.KeymapManager;
+import com.editora.config.SharedConfig;
+import com.editora.session.SessionRecord;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * The shown chat's pull request in an ADE window: the watch that reads it, the banner over the transcript, Open PR,
+ * Fix checks, and archiving a chat once its pull request merged (docs/ade-side-panes.md). It reads the window's chats
+ * and sides; archiving and the catalog go through the {@link Host}. FX thread.
+ */
+final class AdeSessionPr {
+
+    /** What the pull request asks of the window. */
+    interface Host {
+        AdeController.Echo echo();
+
+        /** The dialogs' owner, and whether the window has the focus; null before the window is built. */
+        @Nullable
+        Window window();
+
+        /** The window's commands, for the PR pane; null before they are registered. */
+        @Nullable
+        CommandRegistry registry();
+
+        Optional<SessionRecord> record(String id);
+
+        void update(String id, UnaryOperator<SessionRecord> change);
+
+        /** Whether the catalog is open: no chat is archived before. */
+        boolean catalogOpen();
+
+        /** False, having asked, when a program still runs in chat {@code id}'s Terminal pane and is to keep running. */
+        boolean mayEndTerminalsOf(String id, String header, String action);
+
+        /** Lets go of chat {@code record}: shown nowhere, its agent stopped. */
+        void letGo(SessionRecord record);
+
+        /** The composer of the side that shows chat {@code id}, or null when no side does. */
+        @Nullable
+        AdeComposer composerOf(String id);
+    }
+
+    private final AdePrHost prHost;
+    /** The shown chat's branch and pull request: the PR pane's and the banner's. */
+    final AdePrWatch watch;
+
+    final AdePrBanner banner;
+    final AdeOpenPr open;
+
+    private final SharedConfig shared;
+    private final Map<String, AdeChat> chats;
+    private final AdeSides sides;
+    private final AdePanes panes;
+    private final Host host;
+
+    /** Chats archived here because their pull request merged: an Undo keeps them out for the window's life. */
+    private final Set<String> autoArchived = new HashSet<>();
+    /** A chat whose pull request merged while a turn ran: archived when the turn ends. */
+    private @Nullable String mergedWhileBusy;
+
+    AdeSessionPr(
+            AdePrHost prHost,
+            SharedConfig shared,
+            KeymapManager keymap,
+            Map<String, AdeChat> chats,
+            AdeSides sides,
+            AdePanes panes,
+            BooleanSupplier windowFocused,
+            Host host) {
+        this.prHost = prHost;
+        this.shared = shared;
+        this.chats = chats;
+        this.sides = sides;
+        this.panes = panes;
+        this.host = host;
+        this.watch = new AdePrWatch(prHost, windowFocused, prEvents());
+        this.open = new AdeOpenPr(prHost, host::echo, host::window, keymap, host::update, watch::refresh);
+        this.banner = new AdePrBanner(this::fixChecks, this::showPrPane);
+        banner.listen(watch);
+        panes.prParts(watch, prHost, snap -> open.open(snap.record(), snap.folder()));
+    }
+
+    /** Open PR: the dialog for the shown chat's branch. */
+    void openShown() {
+        AdePrWatch.Snapshot s = watch.now();
+        open.open(s.record(), s.folder());
+    }
+
+    /** The window closes: the banner, the watch and the forge's processes go. */
+    void dispose() {
+        banner.dispose();
+        watch.dispose();
+        prHost.dispose();
+    }
+
+    private AdePrWatch.Events prEvents() {
+        return new AdePrWatch.Events() {
+            @Override
+            public void adopt(SessionRecord record, int number, com.editora.github.Forge forge) {
+                host.update(record.id(), r -> r.prNumber() == 0 ? r.withPullRequest(number, forge.id()) : r);
+            }
+
+            @Override
+            public void merged(SessionRecord record) {
+                archiveOnMerge(record);
+            }
+        };
+    }
+
+    /**
+     * The chat's pull request merged: the chat is archived, with Undo, as Archive does, but its worktree is left as it
+     * is (removing it stays its own action). A chat whose turn still runs is archived when the turn ends. An Undo keeps
+     * the chat out of this for the rest of the window's life.
+     */
+    void archiveOnMerge(SessionRecord record) {
+        if (record.archived() || autoArchived.contains(record.id()) || !host.catalogOpen()) {
+            return;
+        }
+        AdeChat chat = chats.get(record.id());
+        if (chat != null && chat.transcript().busy()) {
+            mergedWhileBusy = record.id();
+            return;
+        }
+        autoArchived.add(record.id()); // asked once: a No below keeps it for the window's life too
+        if (!host.mayEndTerminalsOf(
+                record.id(), tr("ade.terminals.archiveHeader"), tr("ade.terminals.archiveAction"))) {
+            return; // a program in its Terminal pane still runs (round 2, K1)
+        }
+        host.letGo(record);
+        shared.sessionCatalog(c -> c.archive(record.id(), true));
+        Runnable undo = () -> shared.sessionCatalog(c -> c.archive(record.id(), false));
+        String mark = AdePr.mark(watch.now().forge(), record.prNumber());
+        host.echo()
+                .sayWithAction(
+                        tr("ade.pr.archivedOnMerge", AdeSessionList.titleOf(record), mark), tr("ade.undo"), undo);
+    }
+
+    /** The shown chat's turn ended: its branch may have moved, and a merge seen during the turn archives it now. */
+    void turnEnded(AdeChat chat) {
+        if (chat.id.equals(mergedWhileBusy)) {
+            mergedWhileBusy = null;
+            host.record(chat.id).ifPresent(this::archiveOnMerge);
+            return;
+        }
+        watch.refresh();
+    }
+
+    /**
+     * Fix checks: the names of the shown chat's failing checks and the end of their log, as the forge gives it, drafted
+     * as a prompt in the composer. It is never sent: the user reads it, edits it and sends it.
+     */
+    void fixChecks() {
+        AdePrWatch.Snapshot s = watch.now();
+        com.editora.github.PrViewParser.PrDetail pr = s.status().pr();
+        com.editora.github.Forge forge = s.forge();
+        Path folder = s.folder();
+        if (pr == null || forge == null || folder == null) {
+            host.echo().say(tr("ade.pr.fix.noPr"));
+            return;
+        }
+        List<com.editora.github.ChecksParser.CheckRun> failing = s.status().failing();
+        if (failing.isEmpty()) {
+            host.echo().say(tr("ade.pr.fix.noneFailing"));
+            return;
+        }
+        String id = sides.focused.shownId;
+        host.echo().say(tr("ade.pr.fix.reading"));
+        prHost.failedLog(folder, forge, failing, log -> {
+            AdeComposer side = id == null ? null : host.composerOf(id); // the focus may have moved to the other side
+            if (side == null) {
+                return; // the chat is not shown now: no composer is this one's
+            }
+            side.draft(AdePr.fixChecksPrompt(forge, pr.number(), failing, log));
+            if (side == sides.focused.composer) {
+                side.focusInput();
+            }
+            host.echo().say(tr("ade.pr.fix.drafted"));
+        });
+    }
+
+    /** Shows the PR pane through the window's own command. */
+    private void showPrPane() {
+        CommandRegistry r = host.registry();
+        if (r != null && !"pr".equals(panes.shown())) {
+            r.run(AdeController.paneCommand("pr"));
+        }
+    }
+}

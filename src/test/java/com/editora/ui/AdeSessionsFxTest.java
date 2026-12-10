@@ -277,7 +277,7 @@ class AdeSessionsFxTest {
             fx.shared.getSettings().setAgentSupport(false);
             second.open(recordOf(second, id));
             // A resume marks the chat busy in the same FX turn, as it spawns the agent: nothing of that may happen.
-            AdeSessions.Chat chat = second.chat(id);
+            AdeChat chat = second.chat(id);
             assertNotNull(chat);
             assertNotNull(chat.session);
             assertFalse(chat.session.transcript().busy(), "no agent is resumed while the AI Agent is off");
@@ -487,7 +487,7 @@ class AdeSessionsFxTest {
             int shownViews = ide.transcript().viewCount(); // the IDE window's and the ADE's
             ide.newSession(); // the IDE window moves on to a new chat
             sessions.open(recordOf(sessions, id));
-            AdeSessions.Chat own = sessions.chat(id);
+            AdeChat own = sessions.chat(id);
             assertNotNull(own);
             assertNull(own.ide, "run here now");
             assertTrue(own.transcript().viewCount() > 0, "the chat's own transcript is on screen");
@@ -554,7 +554,7 @@ class AdeSessionsFxTest {
                 () -> sessions.catalog().findByAcpSessionId(acp).orElseThrow().id());
         Await.until(() -> onFx(() -> sessions.list().select(id)), "the sidebar lists the IDE's chat");
         FxTestSupport.runOnFx(() -> {
-            AdeSessions.Chat chat = sessions.chat(id);
+            AdeChat chat = sessions.chat(id);
             assertNotNull(chat, "a live IDE chat shows at once");
             assertSame(ide, chat.ide, "shown from the IDE window's own session");
             assertSame(ide.transcript(), chat.transcript(), "one transcript for both windows");
@@ -706,7 +706,7 @@ class AdeSessionsFxTest {
         FxTestSupport.runOnFx(() -> fx.controller.openAndNavigate(open, 0));
         Await.until(() -> onFx(() -> fx.windowManager.bufferAnywhere(open) != null), "the file open in the IDE");
         FxTestSupport.runOnFx(() -> {
-            AdeChatPlace place = new AdeChatPlace(sessions, project);
+            AdeChatPlace place = new AdeChatPlace(sessions.chatOwner(), project);
             assertEquals(project, place.folder());
             assertEquals(fx.shared.getConfigDir(), place.writeProtectedDir());
             CoordinatorHost host = place.host();
@@ -766,7 +766,7 @@ class AdeSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             var registry = fx.windowManager.projectServices();
             int before = registry.leaseCount(project);
-            AdeChatPlace place = new AdeChatPlace(sessions, project);
+            AdeChatPlace place = new AdeChatPlace(sessions.chatOwner(), project);
             AgentSession chat = place.bind(new AgentSession(place, AtomicFileWrite.systemFileOperations()));
 
             // ADE M2: the Editora Agent's tools reach the folder through its windowless bridge.
@@ -784,7 +784,7 @@ class AdeSessionsFxTest {
             chat.dispose();
             assertEquals(before, registry.leaseCount(project));
 
-            AdeChatPlace privateFolder = new AdeChatPlace(sessions, null);
+            AdeChatPlace privateFolder = new AdeChatPlace(sessions.chatOwner(), null);
             privateFolder.bind(new AgentSession(privateFolder, AtomicFileWrite.systemFileOperations()));
             assertNull(privateFolder.ops().editorBridge(), "a chat in a private folder has no folder services");
         });

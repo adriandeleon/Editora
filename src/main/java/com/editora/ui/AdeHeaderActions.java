@@ -1,0 +1,316 @@
+package com.editora.ui;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.UnaryOperator;
+
+import com.editora.ade.AdeController;
+import com.editora.command.CommandRegistry;
+import com.editora.config.SharedConfig;
+import com.editora.session.SessionRecord;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * The session header's commands on the chat the focused side shows: Review, Open in IDE, the ways back (merge,
+ * cherry-pick, push) and Hand off, with why each cannot act now (docs/ade-worktrees.md). The flows run off the FX
+ * thread in {@link AdeWaysBackFlow}; moving a chat to its new folder, the catalog and the echo area go through the
+ * {@link Host}. FX thread.
+ */
+final class AdeHeaderActions {
+
+    /** What the header's commands ask of the window. */
+    interface Host {
+        AdeController.Echo echo();
+
+        /** The window's commands, for Review's Diff pane; null before they are registered. */
+        @Nullable
+        CommandRegistry registry();
+
+        Optional<SessionRecord> record(String id);
+
+        /** The catalog's records, as the window last read them. */
+        List<SessionRecord> records();
+
+        void update(String id, UnaryOperator<SessionRecord> change);
+
+        void archive(SessionRecord record, boolean archived);
+
+        /** The header of the side that shows chat {@code id}, or null when no side does. */
+        @Nullable
+        AdeSessionHeader headerOf(String id);
+
+        /** Moves {@code chat} to {@code folder} and goes on there; {@code line} is added to its transcript. */
+        void moveChat(AdeChat chat, Path folder, UnaryOperator<SessionRecord> change, String line);
+    }
+
+    private final Map<String, AdeChat> chats;
+    private final AdeSides sides;
+    private final AdePanes panes;
+    private final WindowManager windows;
+    private final SharedConfig shared;
+    private final AdeChatOwner owner;
+    private final AdeWaysBackFlow waysBack;
+    private final AdeWorktreeFlow worktrees;
+    private final Host host;
+    /** The chat a hand off is moving, by record id: it takes no prompt until it has moved. */
+    private @Nullable String handingOff;
+
+    AdeHeaderActions(
+            Map<String, AdeChat> chats,
+            AdeSides sides,
+            AdePanes panes,
+            WindowManager windows,
+            SharedConfig shared,
+            AdeChatOwner owner,
+            AdeWaysBackFlow waysBack,
+            AdeWorktreeFlow worktrees,
+            Host host) {
+        this.chats = chats;
+        this.sides = sides;
+        this.panes = panes;
+        this.windows = windows;
+        this.shared = shared;
+        this.owner = owner;
+        this.waysBack = waysBack;
+        this.worktrees = worktrees;
+        this.host = host;
+    }
+
+    /** Whether a hand off is moving chat {@code id}: it takes no prompt until it has moved. */
+    boolean handingOff(String id) {
+        return id.equals(handingOff);
+    }
+
+    /** The chat shown, or null with the echo area saying none is open. */
+    private @Nullable AdeChat chatToActOn() {
+        String id = sides.focused.shownId;
+        AdeChat chat = id == null ? null : chats.get(id);
+        if (chat == null || sides.focused.view == null) {
+            host.echo().say(tr("ade.session.noneOpen"));
+            return null;
+        }
+        return chat;
+    }
+
+    /** Review: the Diff pane, on the chat's branch when it has a worktree (what the header counts). */
+    void reviewSession() {
+        if (chatToActOn() == null) {
+            return;
+        }
+        CommandRegistry commands = host.registry();
+        if (!"diff".equals(panes.shown()) && commands != null) {
+            commands.run(AdeController.paneCommand("diff"));
+        }
+        panes.focus();
+    }
+
+    /** The header's branch: the folder the shown chat works in, as a project in an IDE window. */
+    void openSessionInIde() {
+        AdeChat chat = chatToActOn();
+        if (chat == null) {
+            return;
+        }
+        Path folder = host.record(chat.id).map(r -> chat.context(r).folder()).orElse(null);
+        if (folder == null) {
+            host.echo().say(tr("ade.header.noFolder"));
+            return;
+        }
+        windows.inIdeOn(folder, c -> {});
+    }
+
+    /**
+     * Why {@code command}, one of the session header's (Review, Open in IDE, a way back, Hand off), cannot act on the
+     * chat shown now, as a sentence; null when it can, or for any other command. The commands say it in the echo area
+     * when run, and the menus and palette gray their rows with it ({@link AdeSessions#unavailable}, KBD-04). Cheap: FX
+     * state only, no git. FX thread.
+     */
+    @Nullable
+    String reason(String command) {
+        return switch (command) {
+            case AdeSessions.SESSION_REVIEW,
+                    AdeSessions.SESSION_OPEN_IN_IDE,
+                    AdeSessions.MERGE,
+                    AdeSessions.CHERRY_PICK,
+                    AdeSessions.PUSH,
+                    AdeSessions.HAND_OFF_TO_WORKTREE,
+                    AdeSessions.HAND_OFF_TO_PROJECT -> whyNot(command);
+            default -> null;
+        };
+    }
+
+    private @Nullable String whyNot(String command) {
+        String id = sides.focused.shownId;
+        AdeChat chat = id == null ? null : chats.get(id);
+        SessionRecord r = chat == null || sides.focused.view == null
+                ? null
+                : host.record(chat.id).orElse(null);
+        if (chat == null || r == null) {
+            return tr("ade.session.noneOpen");
+        }
+        if (command.equals(AdeSessions.SESSION_REVIEW) || command.equals(AdeSessions.SESSION_OPEN_IN_IDE)) {
+            return null;
+        }
+        boolean inTree = AdeSessionHeader.inWorktree(r);
+        boolean handOff =
+                command.equals(AdeSessions.HAND_OFF_TO_WORKTREE) || command.equals(AdeSessions.HAND_OFF_TO_PROJECT);
+        if (!handOff) {
+            if (!inTree || r.branch() == null) {
+                return tr("ade.back.noWorktree");
+            }
+            if (!command.equals(AdeSessions.PUSH) && chat.transcript().busy()) {
+                return tr("ade.back.turnRunning");
+            }
+            return waysBack.busy() ? tr("ade.back.underWay") : null;
+        }
+        if (chat.ide != null) {
+            return tr("ade.handoff.runsInIde", AdeSessionList.titleOf(r));
+        }
+        AgentSession session = chat.session;
+        if (session == null) {
+            return tr("ade.session.noneOpen");
+        }
+        boolean toWorktree = command.equals(AdeSessions.HAND_OFF_TO_WORKTREE);
+        if (toWorktree && inTree) {
+            return tr("status.agent.moveAlready", r.branch() == null ? "" : r.branch());
+        }
+        if (!toWorktree && !inTree) {
+            return tr("ade.handoff.notInWorktree");
+        }
+        if (r.projectFolder().isBlank()) {
+            return tr("ade.handoff.noProject");
+        }
+        if (r.acpSessionId() != null && !session.agent().inProcess()) {
+            return tr("status.agent.moveOnlyEditora", session.agent().displayName());
+        }
+        if (chat.transcript().busy()) {
+            return tr("status.agent.moveBusy");
+        }
+        return waysBack.busy() ? tr("ade.back.underWay") : null;
+    }
+
+    /** A way back from the shown chat's worktree: refused on a chat with none; asked, then run off the FX thread. */
+    void wayBack(AdeWaysBack.Kind kind) {
+        String why = whyNot(
+                switch (kind) {
+                    case MERGE -> AdeSessions.MERGE;
+                    case CHERRY_PICK -> AdeSessions.CHERRY_PICK;
+                    case PUSH -> AdeSessions.PUSH;
+                });
+        if (why != null) {
+            host.echo().say(why);
+            return;
+        }
+        AdeChat chat = java.util.Objects.requireNonNull(chats.get(sides.focused.shownId));
+        SessionRecord r = host.record(chat.id).orElseThrow();
+        String tree = java.util.Objects.requireNonNull(r.worktreeFolder());
+        Path folder = chat.context(r).folder();
+        waysBack.wayBack(
+                r,
+                kind,
+                folder == null ? Path.of(tree) : folder,
+                AdeWaysBackFlow.remembered(host.records(), r.projectFolder()),
+                went -> wentBack(r, went));
+    }
+
+    /**
+     * A merge or cherry-pick landed: the chat is marked as gone back (so "Ready to merge" no longer applies), and the
+     * echo area offers to archive it, which offers its worktree's removal.
+     */
+    private void wentBack(SessionRecord r, AdeWaysBackFlow.WentBack went) {
+        SessionRecord.WayBack way = went.style();
+        String head = went.done().branchHead();
+        host.update(r.id(), x -> x.withMerged(way, head));
+        AdeWaysBack.Plan plan = went.plan();
+        String key = switch (way) {
+            case SQUASH -> "ade.back.squashed";
+            case CHERRY_PICK -> "ade.back.picked";
+            case MERGE -> "ade.back.merged";
+        };
+        String said = tr(key, plan.branch(), plan.base(), went.done().landed());
+        host.echo()
+                .sayWithAction(
+                        said,
+                        tr("ade.back.archiveAndRemove"),
+                        () -> host.record(r.id()).ifPresent(x -> host.archive(x, true)));
+        AdeSessionHeader at = host.headerOf(r.id()); // either side of the split view
+        if (at != null) {
+            at.refresh();
+        }
+    }
+
+    /**
+     * Hand off: the shown chat, run here, moves to a new worktree ({@code toWorktree}) or back to its project folder,
+     * and goes on there: its agent session resumes in the new folder, with that folder's own services (ADE M2,
+     * decision 2). Refused while its turn runs, while an IDE window has unsaved files there, and for an agent that
+     * cannot reopen a chat in another folder — as Move Chat to Worktree is.
+     */
+    void handOff(boolean toWorktree) {
+        String why = whyNot(toWorktree ? AdeSessions.HAND_OFF_TO_WORKTREE : AdeSessions.HAND_OFF_TO_PROJECT);
+        if (why != null) {
+            host.echo().say(why);
+            return;
+        }
+        AdeChat chat = java.util.Objects.requireNonNull(chats.get(sides.focused.shownId));
+        SessionRecord r = host.record(chat.id).orElseThrow();
+        Path project = Path.of(r.projectFolder());
+        Path here = chat.context(r).folder();
+        int unsaved =
+                owner.unsavedUnder(project) + (here == null || here.startsWith(project) ? 0 : owner.unsavedUnder(here));
+        if (unsaved > 0) {
+            host.echo().say(tr("status.agent.moveUnsaved", String.valueOf(unsaved)));
+            return;
+        }
+        handingOff = chat.id;
+        Runnable over = () -> {
+            if (chat.id.equals(handingOff)) {
+                handingOff = null;
+            }
+        };
+        if (toWorktree) {
+            waysBack.handOffToWorktree(
+                    project,
+                    AdeSessionList.titleOf(r),
+                    moved -> {
+                        AdeWorktrees.Made made = java.util.Objects.requireNonNull(moved.made());
+                        if (shared.getTrustStore().isTrusted(project)) {
+                            shared.getTrustStore().trust(made.folder());
+                            shared.saveTrust();
+                            windows.broadcastTrustChanged();
+                        }
+                        host.moveChat(
+                                chat,
+                                made.folder(),
+                                x -> x.withWorktree(made.folder().toString(), made.branch(), made.base())
+                                        .withMerged(null, null),
+                                tr("ade.handoff.movedToWorktree", made.branch(), moved.files()));
+                    },
+                    over);
+            return;
+        }
+        String branch = java.util.Objects.requireNonNull(r.branch());
+        Path tree = here != null ? here : Path.of(java.util.Objects.requireNonNull(r.worktreeFolder()));
+        waysBack.handOffToProject(
+                tree,
+                branch,
+                project,
+                moved -> {
+                    String said = tr("ade.handoff.movedToProject", project.toString(), moved.files());
+                    host.moveChat(
+                            chat, project, x -> x.withWorktree(null, null, null).withMerged(null, null), said);
+                    // The worktree is left as it was: its removal is offered, through the same path as an archive's.
+                    host.echo()
+                            .sayWithAction(
+                                    said,
+                                    tr("ade.handoff.removeWorktree"),
+                                    () -> worktrees.offerRemoval(
+                                            r,
+                                            changed -> {},
+                                            kept -> host.echo().say(kept)));
+                },
+                over);
+    }
+}

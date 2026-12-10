@@ -266,6 +266,38 @@ class AdePrFxTest {
         });
     }
 
+    /**
+     * M6 Windows smoke W4: with no session the head held "No session is open. Open one to see its fold…" and pressed
+     * Refresh and Open in IDE to "…". The head is empty, the note says it, and the buttons keep their words. M6 smoke
+     * S10: in a repository with no remote, "The repository has no remote." and "…no remote to push to." both showed,
+     * under an Open PR that looked available.
+     */
+    @Test
+    void withNoSessionTheHeadIsEmptyAndANoRemoteIsSaidOnce() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdePrWatch w = watch();
+            AdePrPane pane = new AdePrPane(w, host, s -> {});
+            pane.follow(new TranscriptModel());
+            Label where = FxTestSupport.field(pane, "where");
+            javafx.scene.control.Button refresh = FxTestSupport.field(pane, "refresh");
+            javafx.scene.control.Button openInIde = FxTestSupport.field(pane, "openInIde");
+            javafx.scene.control.Button open = FxTestSupport.field(pane, "open");
+            assertEquals("", where.getText(), "no session: an empty head");
+            assertTrue(visibleText(pane).contains(tr("ade.folderPane.noSession")), "the note says it");
+            assertEquals(javafx.scene.layout.Region.USE_PREF_SIZE, refresh.getMinWidth());
+            assertEquals(javafx.scene.layout.Region.USE_PREF_SIZE, openInIde.getMinWidth());
+
+            host.where = new AdePr.Where(null, AdePr.Problem.NO_REMOTE, "");
+            host.branch = new AdePr.Branch(null, "agent/fix", "main", 1, 0, "", 0, "", "");
+            w.follow(chat(0), FOLDER);
+            String text = visibleText(pane);
+            assertTrue(text.contains(tr("ade.pr.problem.noRemote")), text);
+            assertFalse(text.contains(tr("ade.pr.branch.noRemote")), "said once: " + text);
+            assertTrue(open.isDisabled(), "Open PR could only say the same again");
+            w.dispose();
+        });
+    }
+
     @Test
     void theNoteSaysWhatStandsInTheWay() throws Exception {
         FxTestSupport.runOnFx(() -> {

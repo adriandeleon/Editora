@@ -209,7 +209,7 @@ class AdeWorktreeSessionsFxTest {
                 "agent/fix-the-parser-echo",
                 git(tree, "branch", "--show-current").strip());
         FxTestSupport.runOnFx(() -> {
-            AdeSessions.Chat chat = sessions.chat(r.id());
+            AdeChat chat = sessions.chat(r.id());
             assertNotNull(chat);
             assertEquals(Path.of(r.worktreeFolder()), chat.place.folder(), "the chat runs in its worktree");
         });
@@ -356,7 +356,7 @@ class AdeWorktreeSessionsFxTest {
         assertEquals("new\n", Files.readString(tree.resolve("new.txt")), "and its new file");
         Await.until(() -> onFx(() -> r.id().equals(sessions.shownId())), "the session shown");
         FxTestSupport.runOnFx(() -> {
-            AdeSessions.Chat chat = sessions.chat(r.id());
+            AdeChat chat = sessions.chat(r.id());
             assertNotNull(chat);
             assertEquals(tree, chat.place.folder(), "the chat runs in its worktree again");
         });
@@ -380,7 +380,7 @@ class AdeWorktreeSessionsFxTest {
                     fx.windowManager.ade().echoText());
             assertNull(sessions.chat(lost.id()), "nothing opened yet");
             fx.windowManager.ade().fireEchoAction();
-            AdeSessions.Chat chat = sessions.chat(lost.id());
+            AdeChat chat = sessions.chat(lost.id());
             assertNotNull(chat, "opened");
             assertEquals(project, chat.place.folder(), "in the project folder");
         });
@@ -581,7 +581,7 @@ class AdeWorktreeSessionsFxTest {
         AdeSessions sessions = openAde();
         SessionRecord r = startInWorktree(sessions, "review me #echo", "review");
         Path tree = Path.of(r.worktreeFolder());
-        AdeSessions.Chat chat = FxTestSupport.callOnFx(() -> sessions.chat(r.id()));
+        AdeChat chat = FxTestSupport.callOnFx(() -> sessions.chat(r.id()));
         assertNotNull(chat);
         Await.until(() -> onFx(() -> !chat.transcript().busy()), "the first turn ended");
         Files.writeString(tree.resolve("a.txt"), "a\nb\n", StandardCharsets.UTF_8);

@@ -174,10 +174,7 @@ final class AdeSessionList extends VBox {
         // cut all three short at the sidebar's default width (M6 check S4).
         sortButton.setGraphic(Icons.sort());
         sortButton.getStyleClass().addAll("flat", "ade-session-sort");
-        sortButton.setOnAction(e -> {
-            setSort(sort == Sort.STATUS ? Sort.PROJECT : Sort.STATUS);
-            actions.sortChanged(sort);
-        });
+        sortButton.setOnAction(e -> toggleSort());
         showSort();
         HBox top = UiZoom.spacing(new HBox(heading, spacer, sortButton, add), 6);
         top.setAlignment(Pos.CENTER_LEFT);
@@ -268,6 +265,17 @@ final class AdeSessionList extends VBox {
             showSort();
             refill();
         }
+    }
+
+    /** Flips the list between the status and the project grouping; {@code sortChanged} keeps the choice. */
+    void toggleSort() {
+        setSort(sort == Sort.STATUS ? Sort.PROJECT : Sort.STATUS);
+        actions.sortChanged(sort);
+    }
+
+    /** A chat's title as the ADE shows it: its own, or Untitled. */
+    static String titleOf(SessionRecord r) {
+        return r.title().isBlank() ? tr("ade.session.untitled") : r.title();
     }
 
     /** How the list groups its chats. */
@@ -628,7 +636,7 @@ final class AdeSessionList extends VBox {
         if (r.archived()) {
             MenuItem delete = MenuChords.tag(new MenuItem(tr("ade.session.delete")), AdeSessions.DELETE_SESSION);
             delete.setOnAction(e -> actions.delete(r));
-            menu.getItems().add(delete);
+            menu.getItems().add(ListRowCommands.danger(delete)); // MENU-12 (M6 audit P8); Archive can be undone
         }
     }
 
@@ -683,7 +691,7 @@ final class AdeSessionList extends VBox {
             status.getStyleClass().removeIf(c -> c.startsWith("ade-status-"));
             status.getStyleClass()
                     .add("ade-status-" + shown.name().toLowerCase(Locale.ROOT).replace('_', '-'));
-            title.setText(r.title().isBlank() ? tr("ade.session.untitled") : r.title());
+            title.setText(titleOf(r));
             title.getStyleClass().remove("ade-session-unread");
             if (r.unread()) {
                 title.getStyleClass().add("ade-session-unread");

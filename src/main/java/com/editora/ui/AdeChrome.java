@@ -22,6 +22,7 @@ import com.editora.Os;
 import com.editora.command.CommandRegistry;
 import com.editora.config.Settings;
 import com.editora.editor.ControlNames;
+import com.editora.i18n.Messages;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -135,8 +136,22 @@ public final class AdeChrome {
                 },
                 table);
         bar.setMoreReasons(id -> reason(unavailable.apply(id)));
+        bar.setOwnTitles(AdeChrome::ownTitle);
         bar.refreshEnablement();
         return new Menus(bar);
+    }
+
+    /** Where a row's ADE-only menu title lives: {@code ade.menutitle.<id>} in the catalogs. */
+    static final String OWN_TITLE = "ade.menutitle.";
+
+    /**
+     * Command {@code id}'s menu title in the ADE window, when it has one of its own: "Open Session" for the Session
+     * menu's "Session: Open", "Next Session" for the IDE's "Agent: Next Chat" (M6 smoke S11). Null: the command's own
+     * menu title. Read at each refresh, so it follows the language.
+     */
+    static @Nullable String ownTitle(String id) {
+        String key = OWN_TITLE + id;
+        return Messages.keys().contains(key) ? tr(key) : null;
     }
 
     /** {@code sentence}, why a command cannot run, as the menu bar's reason; null for none. */
