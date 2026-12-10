@@ -361,9 +361,10 @@ public final class SessionCatalog {
             LOG.warning(() -> "Skipped " + parsed.skipped() + " unreadable entries in " + index);
         }
         for (SessionRecord r : parsed.records()) {
-            // No agent runs before the catalog is read: a chat stored as working was cut off.
-            records.put(
-                    r.id(), r.status() == SessionRecord.Status.WORKING ? r.withStatus(SessionRecord.Status.IDLE) : r);
+            // No agent runs before the catalog is read: a chat stored as working was cut off, and one stored as
+            // needing you asked something that died with its agent (ADE review round 2, S2).
+            boolean cutOff = r.status() == SessionRecord.Status.WORKING || r.status() == SessionRecord.Status.NEEDS_YOU;
+            records.put(r.id(), cutOff ? r.withStatus(SessionRecord.Status.IDLE) : r);
         }
         legacyImported = parsed.legacyImported();
         snapshot();
