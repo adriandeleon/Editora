@@ -335,8 +335,19 @@ worktree holds and asks. **Cancel** is always the default.
   Worktree** removes the folder and, with it, the uncommitted changes. A
   branch with commits of its own is always kept.
 
-Answer no and the worktree stays. Undo of an archive brings the chat back, but
-not a worktree removed by then.
+Either way, the question also names the worktree's ignored files (such as
+`.env`), since they go with the folder.
+
+Answer no and the worktree stays. Undo of an archive brings the chat back, and
+keeps the worktree if you undo before answering; a worktree removed by then
+stays removed. Before it goes, Editora keeps the worktree's state, and opening
+the chat again makes the worktree again from it. If its branch had moved on
+meanwhile, the worktree comes back where it was, on a detached HEAD, and the
+status bar offers to check the branch out.
+
+When the project folder is not trusted yet, the first chat in a worktree asks
+once whether to trust the project and its agent worktrees; the worktrees made
+later ask nothing.
 
 ### The session header
 
@@ -374,7 +385,9 @@ Each one asks first, and the question lists the commits, the files that
 change, and where the base branch is checked out: nowhere, in a clean folder,
 or in a folder with uncommitted changes to other files, which stay as they
 are. Uncommitted changes in the worktree are committed on its branch first;
-the question says so.
+the question says so, and **Push Branch…** names them. None of these runs
+while the agent's turn runs, and if the worktree changes while the question is
+up, nothing lands: look again and run it again.
 
 Nothing is ever left half merged. If the merge or a commit would conflict, or
 the folder where the base is checked out has uncommitted changes to the same
@@ -474,6 +487,9 @@ pick one.
   Local History copy first.
 - The rewound prompts are marked **↶ Rewound**, and the first one goes back
   into the composer, so you can edit it and send it again.
+- If some files could not be put back (one you typed into meanwhile), the
+  transcript says which, and the prompts are not marked: run **Rewind to
+  Here…** again for the rest.
 
 The agent does not forget those turns: agents have no way to take them back.
 Your next prompt tells it which files were put back, and that note shows under

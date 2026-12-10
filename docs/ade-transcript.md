@@ -269,8 +269,10 @@ choice is; one prompt is taken without asking).
    answer.
 5. **It puts the files back** with `AgentSession.putBack`. An open file is restored as one undoable edit. A closed
    file gets a conditional write, with a Local History copy first. Each file is put back only if it still holds what
-   the question was worked out from. One typed into meanwhile is left alone and named in the echo area. If no file
-   could be put back, nothing is marked.
+   the question was worked out from. One typed into meanwhile is left alone and named in the echo area. If any file
+   could not be put back, nothing is marked: the transcript gets a line saying how many were put back and which were
+   not, the agent's next prompt is told about the ones that were, and Rewind to Here can be run again for the rest
+   (full review W9).
 6. **Afterwards**, the transcript gets a `Rewound` entry: the rewound prompts are marked, and a line says how many
    files were put back. The book marks those turns, so they are not offered again. The first rewound prompt goes
    back into the composer, to edit and send again. That prompt belongs to its chat: opening another chat takes it
