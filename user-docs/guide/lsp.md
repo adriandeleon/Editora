@@ -418,7 +418,10 @@ revoking a joined root's trust restarts it. Start Editora with
 
 Servers start **per tab, as you visit it**, rather than all at once while a
 session restores, and they **shut down when their last file closes**, after a
-three-minute grace period so reopening a file keeps the server warm.
+three-minute grace period so reopening a file keeps the server warm. A question
+an agent asks a project's server with no file open (its problems, references,
+symbols, a definition or a hover) counts as use: the server stops three minutes
+after its last file closed and its last question was asked, whichever is later.
 
 **The big servers take turns.** jdtls (Java), the Kotlin server and Metals
 (Scala) take a gigabyte or two each, and indexing a large project keeps several
@@ -431,8 +434,9 @@ memory (one at 8 GB, two at 16 GB, five at 32 GB, six at 64 GB or more), and
 lets at most one to three index a project from scratch at once (more with 32 GB
 and 8 cores). A server over the limit waits, and the status bar says so
 ("jdtls: Java is waiting for a free slot"); it starts when another one stops.
-A server whose files are all closed is stopped at once to make room, instead
-of after its grace period. A Java project opened before starts again from its
+A server whose files are all closed, and that no agent has asked anything in
+the last three minutes, is stopped at once to make room, instead of after its
+grace period. A Java project opened before starts again from its
 saved index in a few seconds and does not wait for another project's indexing.
 A TypeScript server given more memory than Node's default (see
 [JavaScript & TypeScript](/docs/javascript-typescript#language-server)) counts
