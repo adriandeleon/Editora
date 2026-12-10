@@ -20,7 +20,7 @@ la [proposta per Python](/docs/python#language-server).
 
 Una sola installazione fornisce i server CSS, JSON e HTML. **Installa** nel banner,
 **Installa…** nella scheda CSS, JSON o HTML in Impostazioni → LSP, **Installa…** di Doctor
-o **Installa: language server…** mettono vscode-langservers-extracted
+o **Installa: Language server…** mettono vscode-langservers-extracted
 **4.10.0** nella cartella di Editora; dove va, quale npm e quale Node.js
 usa, e come viene aggiornata una copia più vecchia è spiegato in
 [Installarlo](/docs/html-language-server#installing-it) nella pagina HTML. I server CSS e JSON
@@ -46,4 +46,4 @@ valori dentro `compilerOptions`. Lo schema di tsconfig copre `tsconfig.json`,
 `tsconfig.*.json`, `tsconfig-*.json`, `jsconfig.json` e `jsconfig.*.json`.
 Le chiavi di primo livello sconosciute in `package.json` sono ammesse, perché gli strumenti aggiungono le proprie.
 
-![widget.css nell'editor e il pannello Struttura che elenca le sue regole con le loro righe: :root, body, .widget, .count, .count.negative e .buttons button](/screenshots/docs/lang-css.png "Le regole di un foglio di stile nel pannello Struttura.")
+![widget.css nell'editor e la finestra strumenti Struttura che elenca le sue regole con le loro righe: :root, body, .widget, .count, .count.negative e .buttons button](/screenshots/docs/lang-css.png "Le regole di un foglio di stile nella finestra strumenti Struttura.")

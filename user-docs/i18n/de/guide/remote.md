@@ -194,7 +194,7 @@ Server oder der Schlüssel es braucht, so wie `ssh` im Terminal fragt:
   sofern der Server nicht sagt, dass sie angezeigt werden darf.
 
 Eine Antwort, die nicht akzeptiert wird, wird erneut erfragt, und der Dialog sagt **Das
-wurde nicht akzeptiert. Versuche es erneut.** Nur dieselbe erneut gestellte Frage zählt als
+wurde nicht akzeptiert. Versuchen Sie es erneut.** Nur dieselbe erneut gestellte Frage zählt als
 Wiederholung: Bei einem Server, der in Runden fragt (ein Passwort, dann ein Code), erscheint die Frage nach dem Code
 als neue Frage. Ein Passwort und die Passphrase jedes Schlüssels haben drei
 Versuche. Wenn Sie eine Passphrase abbrechen, wird dieser Schlüssel übersprungen, und die Anmeldung geht mit dem nächsten Weg

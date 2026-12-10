@@ -7,7 +7,7 @@ source: 766d1287bc0e
 C# riceve l'intelligenza del codice da `csharp-ls`, esegue i test con `dotnet test` e
 fa il debug con netcoredbg.
 
-![Program.cs nell'editor con le sue istruzioni di primo livello, e il pannello Struttura che elenca la classe Shelf con i suoi membri WriteLine, ParseQuantity e Run](/screenshots/docs/lang-csharp.png "Un programma C# e il suo schema nel pannello Struttura.")
+![Program.cs nell'editor con le sue istruzioni di primo livello, e la finestra strumenti Struttura che elenca la classe Shelf con i suoi membri WriteLine, ParseQuantity e Run](/screenshots/docs/lang-csharp.png "Un programma C# e il suo schema nella finestra strumenti Struttura.")
 
 ## Language server
 
@@ -33,8 +33,8 @@ domanda di attendibilità di una build di debug (vedi sotto). Il suo output va n
 ## Debug
 
 Il debug di C# si fa con [netcoredbg](https://github.com/Samsung/netcoredbg), il
-debugger .NET open source. **Debug: Avvia / Continua** (`debug.start`: `C-c C-d d` nella mappa dei tasti
-Emacs, F5 nelle mappe dei tasti VS Code, CUA e Sublime Text, Shift+F9 (⌃D su macOS) nella mappa dei tasti IntelliJ IDEA) o
+debugger .NET open source. **Debug: Avvia / Continua** (`debug.start`: `C-c C-d d` nella mappatura dei tasti
+Emacs, F5 nelle mappature dei tasti VS Code, CUA e Sublime Text, Shift+F9 (⌃D su macOS) nella mappatura dei tasti IntelliJ IDEA) o
 **Debug del file** nel menu contestuale dell'editor compila il programma con
 `dotnet build` nella console di debug, dopo che Editora ha salvato i file C# modificati
 del progetto, poi ne fa il debug:

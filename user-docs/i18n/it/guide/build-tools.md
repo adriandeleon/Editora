@@ -12,7 +12,7 @@ Doppio clic o Enter esegue un'attività, e l'output arriva nella finestra condiv
 che ha **una scheda per strumento** (creata alla prima esecuzione e
 selezionata mentre è in corso), così due build in esecuzione contemporanea restano in schede separate
 invece di mescolarsi. Dalla palette è disponibile anche un popup di azioni con ricerca
-(`<tool>.showActions`, ad es. *Maven: mostra azioni*). `tool.<tool>` apre
+(`<tool>.showActions`, ad es. *Maven: Mostra azioni*). `tool.<tool>` apre
 la finestra delle attività; `tool.buildOutput` apre la console Output. È **attivo per
 impostazione predefinita**, e ogni strumento resta inerte finché non viene trovato il suo file marcatore.
 
@@ -252,10 +252,10 @@ di un workspace pnpm esegue quindi pnpm, non npm, e non gli viene mai proposto
 e npm 7 o successivo trovano da soli la radice del workspace. Le configurazioni di esecuzione
 di tipo npm usano lo stesso gestore.
 
-I suoi comandi sono **Script del pacchetto: mostra azioni** (`npm.showActions`),
-**Script del pacchetto: esegui attività personalizzate…** (`npm.runCustom`), **Script del pacchetto:
-interrompi** (`npm.stop`), **Script del pacchetto: ripeti ultima esecuzione** (`npm.rerunLast`) e
-**Script del pacchetto: aggiorna package.json** (`npm.refresh`). **Vista: Attiva/disattiva
+I suoi comandi sono **Script del pacchetto: Mostra azioni** (`npm.showActions`),
+**Script del pacchetto: Esegui attività personalizzate…** (`npm.runCustom`), **Script del pacchetto:
+Interrompi** (`npm.stop`), **Script del pacchetto: Ripeti ultima esecuzione** (`npm.rerunLast`) e
+**Script del pacchetto: Aggiorna package.json** (`npm.refresh`). **Vista: Attiva/disattiva
 Script del pacchetto** (`view.toggleNpmSupport`) attiva o disattiva la finestra, il suo popup di azioni
 e la sua scheda Output.
 

@@ -12,7 +12,7 @@ Editora fa il debug di [**Java**](/docs/java#debugging), [**Python**](/docs/pyth
 [**C#**](/docs/csharp#debugging), [**Ruby**](/docs/ruby#debugging),
 [**PHP**](/docs/php#debugging), [**Bash**](/docs/shell#debugging),
 [**Elixir**](/docs/elixir#debugging), [**PowerShell**](/docs/powershell#debugging),
-[**Dart e Flutter**](/docs/dart#debugging) e [**Lua**](/docs/lua#debugging) tramite il Debug Adapter Protocol, con una finestra degli strumenti Debug in stile IntelliJ (`M-g d` in Emacs,
+[**Dart e Flutter**](/docs/dart#debugging) e [**Lua**](/docs/lua#debugging) tramite il Debug Adapter Protocol, con una finestra strumenti Debug in stile IntelliJ (`M-g d` in Emacs,
 Ctrl+Shift+Y in CUA e Sublime Text, Ctrl+Shift+D in VS Code, Alt+5 in
 IntelliJ IDEA; su macOS ⌘ al posto di Ctrl, e ⌘5 in IntelliJ IDEA). Il debug
 è **attivo per impostazione predefinita**, e il debugger di ogni linguaggio parte non appena il suo adattatore
@@ -37,12 +37,12 @@ il debug dei test e le particolarità si trovano nella sua pagina sotto **Lingua
 
 1. **Imposta un breakpoint** sulla riga in cui il programma deve fermarsi: fai clic sulla
    striscia a sinistra dei numeri di riga, oppure usa **Debug: Attiva/disattiva breakpoint**
-   (`debug.toggleBreakpoint`) sulla riga del cursore. Il suo tasto è F9 nelle mappe dei tasti
-   VS Code, CUA e Sublime Text, Ctrl+F8 (⌘F8 su macOS) nella mappa dei tasti IntelliJ
+   (`debug.toggleBreakpoint`) sulla riga del cursore. Il suo tasto è F9 nelle mappature dei tasti
+   VS Code, CUA e Sublime Text, Ctrl+F8 (⌘F8 su macOS) nella mappatura dei tasti IntelliJ
    IDEA, e `C-c C-b` in Emacs. Un punto segna la riga.
 2. **Avvia il programma** nel debugger con **Debug: Avvia / Continua**
-   (`debug.start`): F5 nelle mappe dei tasti VS Code, CUA e Sublime Text, Shift+F9
-   (⌃D su macOS) nella mappa dei tasti IntelliJ IDEA, e `C-c C-d d` in Emacs. Fa
+   (`debug.start`): F5 nelle mappature dei tasti VS Code, CUA e Sublime Text, Shift+F9
+   (⌃D su macOS) nella mappatura dei tasti IntelliJ IDEA, e `C-c C-d d` in Emacs. Fa
    il debug del file corrente, come fa **Debug del file** nel menu contestuale
    dell'editor. In un progetto Maven o Gradle, **Debug: Esegui il debug della classe principale…**
    (`debug.mainClass`) sceglie invece una classe principale.
@@ -64,7 +64,7 @@ Python, oppure vscode-js-debug o Node.js non sono stati trovati.
 
 ## La finestra Debug
 
-![Un programma Java in pausa a un breakpoint in Shelf.java con sotto la finestra degli strumenti Debug: lo stack delle chiamate, un albero delle variabili con l'elenco items espanso, e la console](/screenshots/features/debugging.png "In pausa a un breakpoint: stack delle chiamate, variabili e console nella finestra Debug.")
+![Un programma Java in pausa a un breakpoint in Shelf.java con sotto la finestra strumenti Debug: lo stack delle chiamate, un albero delle variabili con l'elenco items espanso, e la console](/screenshots/features/debugging.png "In pausa a un breakpoint: stack delle chiamate, variabili e console nella finestra Debug.")
 
 La finestra Debug ha una vista dei thread e dello stack delle chiamate, un albero delle variabili caricato su richiesta con
 **imposta valore**, **espressioni di controllo**, un [campo di valutazione](/docs/debugging-values#evaluating-expressions) e una
@@ -80,12 +80,12 @@ il codice nel tema corrente dell'editor: stringhe, numeri, costanti come `true`,
 dict. Un'espressione di controllo che non si può valutare mostra invece il messaggio del debugger in corsivo
 rosso.
 
-Quando il pannello è abbastanza largo, stack delle chiamate, variabili e console stanno affiancati;
-si impilano quando è stretto. Uno stack delle chiamate profondo elenca prima i suoi primi 50
+Quando la finestra strumenti è abbastanza larga, stack delle chiamate, variabili e console stanno affiancati;
+si impilano quando è stretta. Uno stack delle chiamate profondo elenca prima i suoi primi 50
 frame, e altri quando li chiedi ([Lo stack delle chiamate](/docs/debugging-values#the-call-stack)). La
 console manda a capo le righe lunghe.
 Viene svuotata a ogni avvio e conservata dopo la fine della sessione, e il suo
-menu contestuale ha **Pulisci console**. Il tasto Trova della tua mappa dei tasti nella console,
+menu contestuale ha **Pulisci console**. Il tasto Trova della tua mappatura dei tasti nella console,
 oppure **Debug: Cerca nella console** (`debug.findInConsole`) da qualsiasi punto, apre
 sopra di essa una barra di ricerca che cerca mentre digiti: Invio va alla corrispondenza successiva,
 Shift+Invio alla precedente, ed eseguire di nuovo il comando va anch'esso alla
@@ -137,7 +137,7 @@ Interrompi e Riavvia richiedono Shift, così una `k` o una `r` digitata per sbag
 al programma. I tasti non valgono mentre scrivi nel campo di valutazione o nel
 campo di input della console.
 L'esecuzione passo passo mantiene il focus nella finestra Debug, così puoi fare un passo dopo l'altro.
-Il tooltip di un pulsante della barra degli strumenti mostra sia il suo tasto nella tua mappa dei tasti sia il suo tasto nella
+Il tooltip di un pulsante della barra degli strumenti mostra sia il suo tasto nella tua mappatura dei tasti sia il suo tasto nella
 finestra Debug, per esempio «Scavalca (F10 · in questa finestra: N)».
 
 ### Input del programma nella console di debug
@@ -151,11 +151,11 @@ Il campo fa una di due cose, e il suo prompt dice quale:
   vuota conta).
 - Mentre è **in pausa**, Invio valuta un'espressione.
 
-Il campo accetta i tasti di modifica della tua mappa dei tasti, come fanno i
+Il campo accetta i tasti di modifica della tua mappatura dei tasti, come fanno i
 [campi di valutazione](/docs/debugging-values#typing-an-expression).
 
 Termina l'input con `Ctrl+D` nel campo, con il menu contestuale della console, oppure con
-*Debug: termina l'input del programma (EOF)* (`debug.endProgramInput`).
+*Debug: Termina l’input del programma (EOF)* (`debug.endProgramInput`).
 
 In questa modalità Editora avvia il programma da sé invece di lasciarlo fare
 al debugger, e lo ferma con Interrompi, Riavvia, un nuovo avvio, un avvio non riuscito o
@@ -167,14 +167,14 @@ e stderr quasi nello stesso momento possono comparire in qualsiasi ordine.
 È **attivo per impostazione predefinita**. L'interruttore, **Esegui il programma in debug nella console
 di debug (input del programma)**, si trova nella scheda **Programmi in debug** di
 **Impostazioni → Debug** (oppure usa
-*Debug: attiva/disattiva l'input del programma nella console di debug*,
+*Debug: Attiva/disattiva l’input del programma nella console di debug*,
 `debug.toggleProgramConsole`) e ha effetto dall'avvio successivo. Si applica
 a un programma Java o Rust avviato, e a un programma Python o JavaScript
 avviato su questo computer; un file Python o JavaScript su un host remoto, in WSL o in un
 container non ne è interessato, e nemmeno le sessioni collegate.
 
 **Esegui il programma in una scheda Terminale**, subito sotto, esegue quel programma
-in una scheda della finestra degli strumenti [Terminale](/docs/terminal#run-and-debug-programs-in-a-terminal)
+in una scheda della finestra strumenti [Terminale](/docs/terminal#run-and-debug-programs-in-a-terminal)
 invece che nella console di debug. Usalo per un programma che disegna sullo
 schermo, legge singoli tasti o chiede una password. Il suo output e il suo input sono
 allora in quella scheda, intitolata *Debug: \<file\>*, che resta quando il programma
@@ -185,7 +185,7 @@ che l'interruttore della console del programma sia attivo.
 Con l'interruttore disattivato, è il debugger ad avviare da sé un programma Java. Un programma che
 stampa molto riceve allora il suo output nella console ben dopo averlo scritto; la
 sessione termina, e la riga di uscita compare, solo quando ne è arrivata l'ultima parte.
-Fino ad allora lo stato della finestra Debug indica *Programma terminato, l'output sta ancora arrivando*. La
+Fino ad allora lo stato della finestra Debug indica *Programma terminato, l’output sta ancora arrivando*. La
 console riporta comunque il codice di uscita del programma su Linux e macOS quando il
 programma gira su questa macchina. Su Windows, e su un host remoto, in WSL o in un container,
 dice invece «Il programma è terminato.». L'output di un programma JavaScript, compreso
@@ -222,11 +222,11 @@ Le espressioni che valuti mentre il programma è in pausa si aprono sul posto in
 ## Comandi e menu
 
 Ogni azione del debugger è un comando, quindi si trova nella palette e le si può assegnare un
-tasto in Impostazioni → Scorciatoie.
+tasto in Impostazioni → Mappature tasti.
 
 Quando un file non può essere sottoposto a debug perché il suo debugger non è installato, ed
 Editora può installarlo, il file mostra un banner con un pulsante **Installa**.
-**Debug: Mostra il log dell'adattatore di debug** (`debug.showAdapterLog`) apre ciò che il
+**Debug: Mostra il log dell’adattatore di debug** (`debug.showAdapterLog`) apre ciò che il
 debugger dell'ultima sessione ha scritto sul suo output di errore; quando una sessione termina
 perché il suo debugger è uscito, il messaggio indica il debugger e aggiunge le sue ultime
 righe.
@@ -244,7 +244,7 @@ la riga:
   mirato, i passi per istruzione, Riavvia il frame, Disassemblato, Memoria, Sorgenti
   caricati, Moduli e i logpoint, a seconda del debugger.
 
-| Azione | Comando | Tasto Emacs | Altre mappe dei tasti |
+| Azione | Comando | Tasto Emacs | Altre mappature dei tasti |
 | --- | --- | --- | --- |
 | Avvia / continua | `debug.start` | `C-c C-d d` | CUA, Sublime Text, VS Code: F5; IntelliJ: Shift+F9 |
 | Continua | `debug.continue` | `C-c C-d c` | IntelliJ: F9 |
@@ -314,10 +314,10 @@ la riga:
 | Impostare il percorso di un adattatore | `debug.setAdapterPath` | (palette) | — |
 | Cambiare un'impostazione di **Impostazioni → Debug** | `debug.changeSetting` | (palette) | — |
 
-La colonna **Tasto Emacs** è la mappa dei tasti Emacs predefinita; **Altre mappe dei tasti** riporta
-le combinazioni assegnate dalle mappe dei tasti CUA, Sublime Text, VS Code e IntelliJ IDEA (— dove
+La colonna **Tasto Emacs** è la mappatura dei tasti Emacs predefinita; **Altre mappature dei tasti** riporta
+le combinazioni assegnate dalle mappature dei tasti CUA, Sublime Text, VS Code e IntelliJ IDEA (— dove
 nessuna le assegna). Su macOS usano perlopiù ⌘ al posto di Ctrl; il
-[riferimento delle scorciatoie](/keybindings) elenca ogni mappa dei tasti, e
+[riferimento delle scorciatoie](/keybindings) elenca ogni mappatura dei tasti, e
 [Tasti del debugger](/docs/keymaps#debugger-keys) le confronta.
 
 I comandi di esecuzione passo passo sono anche

@@ -227,13 +227,13 @@ Il modulo parte da ciò che il ramo contiene:
 - Se il repository ha un **modello di pull request**, la descrizione è invece il
   modello.
 - **Dal ramo** mostra il ramo da cui viene la pull request.
-- **Branch di base** è un selettore che elenca i rami del remoto, con il
+- **Ramo di base** è un selettore che elenca i rami del remoto, con il
   ramo predefinito del repository selezionato. Puoi anche digitare il nome di un ramo; lasciarlo
   vuoto usa il ramo predefinito.
 - **Revisori**, **Assegnatari** ed **Etichette** accettano valori separati da virgole, e
   **Crea come bozza** apre la pull request come bozza.
 - Quando il ramo non ha un upstream, o è più avanti di esso, viene proposta una casella **Esegui prima il push del
-  branch … su origin**, già spuntata, così la pull request
+  ramo … su origin**, già spuntata, così la pull request
   include i tuoi commit più recenti.
 
 Il modulo resta aperto mentre `gh` lavora. Se la creazione fallisce, conserva ciò che hai scritto.

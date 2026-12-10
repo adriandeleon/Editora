@@ -9,7 +9,7 @@ JavaScript e TypeScript ricevono l'intelligenza del codice da `typescript-langua
 ## Language server
 
 I file JavaScript e TypeScript usano **typescript-language-server**, che esegue
-il `tsserver` di TypeScript stesso. **Installa…** nella sua scheda (o *Installa: supporto per TypeScript
+il `tsserver` di TypeScript stesso. **Installa…** nella sua scheda (o *Installa: Supporto per TypeScript
 / JavaScript (Node.js)*, `install.jsSupport`) installa
 typescript-language-server **5.3.0** e TypeScript **5.9.3** con npm in
 `plugins/lsp/typescript` dentro la cartella di configurazione di Editora. Nulla viene installato
@@ -57,7 +57,7 @@ TypeScript della cartella ha una versione principale diversa da quello in esecuz
 barra di stato lo dice una volta, quando il server è pronto: *Questa cartella ha TypeScript
 5.4.5, ma Editora qui esegue 5.9.3 finché la cartella non è attendibile*, perché i risultati
 possono differire dal `tsc` della cartella. Quando la copia della cartella è l'unica,
-il server aspetta finché non esegui *Progetto: considera attendibili le impostazioni di questo progetto*
+il server aspetta finché non esegui *Progetto: Rendi attendibili le impostazioni di questo progetto*
 (`lsp.trustProjectSettings`). Senza un progetto, la barra di stato dice che solo
 un progetto può essere attendibile, e rimanda a **Installa…**. Su un host remoto, il
 server sceglie comunque da sé il suo TypeScript.
@@ -72,7 +72,7 @@ Il suggerimento sostituisce la riga di pronto del server e resta nella barra di 
 
 **Cosa aggiunge:**
 
-- **LSP: organizza import** (`lsp.organizeImports`) ordina gli import e rimuove
+- **LSP: Organizza import** (`lsp.organizeImports`) ordina gli import e rimuove
   quelli inutilizzati. Su una riga con un problema, il menu delle azioni sul codice offre anche
   **Fix all**, **Add all missing imports** e **Remove unused**, e le correzioni
   rapide seguono il rientro del file stesso.
@@ -415,7 +415,7 @@ dell'inspector, come `localhost:9229`. Una volta collegato, la console
 nomina l'indirizzo, per esempio *Collegato a 127.0.0.1:9229.* Un programma avviato con `--inspect-brk` aspetta
 prima della sua prima riga; collegarsi non lo avvia, quindi premi Continua. L'elenco
 degli indirizzi precedenti è solo per una JVM: su un file JavaScript o TypeScript,
-Collega e **Debug: ricollega** chiedono entrambi l'indirizzo dell'inspector.
+Collega e **Debug: Ricollega** chiedono entrambi l'indirizzo dell'inspector.
 [Collega a un processo](/docs/debugging-sessions#attach-to-process) elenca invece i programmi Node.js avviati con
 `--inspect`, così non ti serve l'indirizzo.
 

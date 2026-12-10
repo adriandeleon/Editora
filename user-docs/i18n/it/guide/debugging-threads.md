@@ -99,7 +99,7 @@ programma, non un singolo thread.
 
 ## Dump dei thread
 
-**Debug: dump dei thread** (`debug.threadDump`, anche in **Esegui ▸ Debugger** e nei
+**Debug: Dump dei thread** (`debug.threadDump`, anche in **Esegui ▸ Debugger** e nei
 menu contestuali della [vista Thread](#threads-view) e dello stack delle chiamate)
 mostra ogni thread del programma con il suo stack delle chiamate, in una finestra propria,
 come fa Get Thread Dump di IntelliJ IDEA. I thread sono elencati a sinistra

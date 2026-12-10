@@ -259,7 +259,7 @@ container, il server viene invece sottoposto a debug senza il suo reloader (`--n
 `--no-reload`). I breakpoint nei template Django e Jinja sono descritti in
 [Debug](#debugging).
 
-**Esegui: aggiungi una configurazione di esecuzione** (`run.addConfig`) su un file del genere suggerisce una configurazione che porta il nome
+**Esegui: Aggiungi una configurazione di esecuzione** (`run.addConfig`) su un file del genere suggerisce una configurazione che porta il nome
 del framework, come `app.py (Flask)`.
 
 ## Test
@@ -272,8 +272,8 @@ descritto alla fine di [Debug](#debugging).
 ## Debug
 
 Fai il debug di un file Python con **Debug: Avvia / Continua** (`debug.start`:
-`C-c C-d d` nella mappa dei tasti Emacs, F5 nelle mappe dei tasti VS Code, CUA e Sublime Text,
-Shift+F9 (⌃D su macOS) nella mappa dei tasti IntelliJ IDEA), oppure con
+`C-c C-d d` nella mappatura dei tasti Emacs, F5 nelle mappature dei tasti VS Code, CUA e Sublime Text,
+Shift+F9 (⌃D su macOS) nella mappatura dei tasti IntelliJ IDEA), oppure con
 **Debug del file** nel menu contestuale dell'editor, accanto a **Esegui file**. Il
 programma gira come lo esegue [Esegui](#running): con lo stesso
 interprete (l'ambiente virtuale del progetto, quello scelto per il progetto,

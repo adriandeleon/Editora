@@ -32,7 +32,7 @@ Un file di testo semplice il cui nome non basta a deciderlo, come `server.out`,
 in base al contenuto: si apre come log quando abbastanza delle sue prime righe riportano un livello o
 iniziano con un timestamp.
 
-Per tutto il resto, **Log: visualizza come log** (`log.viewAsLog`) mostra il file corrente
+Per tutto il resto, **Log: Visualizza come log** (`log.viewAsLog`) mostra il file corrente
 come log. È un interruttore: eseguilo di nuovo per tornare alla vista semplice. Editora
 ricorda la scelta per quel file, anche quando disattivi un file che era stato
 riconosciuto dal contenuto.
@@ -89,12 +89,12 @@ La modalità log aggiunge sopra il testo una barra con questi controlli, tutti r
 - **Aa**, che fa distinguere maiuscole e minuscole a entrambi i campi.
 
 Mentre un filtro è attivo, la barra mostra quanta parte del log è visibile, per esempio
-*65 di 185 righe*. **Log: vai al filtro** (`log.focusFilter`) porta la tastiera nel
+*65 di 185 righe*. **Log: Vai al filtro** (`log.focusFilter`) porta la tastiera nel
 campo filtro, ed Escape riporta al log. Mentre la tastiera è nella
 barra, il tasto Maiuscole/minuscole di Trova attiva e disattiva **Aa**.
 
 La barra e i comandi della palette mostrano lo stesso stato: un livello o un pattern impostato
-con **Log: filtra per livello**, **Log: filtra per pattern** o **Log: nascondi
+con **Log: Filtra per livello**, **Log: Filtra per pattern** o **Log: Nascondi
 le voci corrispondenti** compare nella barra.
 
 ## Segui e log di grandi dimensioni
@@ -143,7 +143,7 @@ salvarla: il salvataggio troncherebbe il file su disco.
 
 ## Log dal vivo da altre fonti
 
-**Log: apri flusso di log…** (`log.openStream`) mostra un log che un comando
+**Log: Apri flusso di log…** (`log.openStream`) mostra un log che un comando
 stampa man mano che cresce, in una nuova scheda in sola lettura con i colori di livello, i filtri
 e Segui del visualizzatore di log. Scegli da dove proviene:
 
@@ -166,7 +166,7 @@ il comando termina, la barra di stato lo segnala con il suo codice di uscita.
 
 ## Riepilogo di un log
 
-**Log: riepiloga** (`log.summarize`) apre in una nuova scheda un report Markdown del log attivo,
+**Log: Riepiloga** (`log.summarize`) apre in una nuova scheda un report Markdown del log attivo,
 sull'intero log anche mentre è attivo un filtro:
 
 - Quante righe e voci contiene, e il periodo che copre.
@@ -184,11 +184,11 @@ sull'intero log anche mentre è attivo un filtro:
 Il report è un normale file Markdown: puoi vederne l'anteprima, modificarlo o salvarlo per
 conservarlo.
 
-![app.log.1 riepilogo.md in modalità Anteprima accanto alla scheda del log: una tabella con 20 righe, 9 voci, il primo e l'ultimo orario e una durata di 1 min 58 s, poi una tabella Livelli che conta le voci FATAL, ERROR, WARN e INFO](/screenshots/docs/log-summary.png "Log: riepiloga su un breve log di applicazione.")
+![app.log.1 riepilogo.md in modalità Anteprima accanto alla scheda del log: una tabella con 20 righe, 9 voci, il primo e l'ultimo orario e una durata di 1 min 58 s, poi una tabella Livelli che conta le voci FATAL, ERROR, WARN e INFO](/screenshots/docs/log-summary.png "Log: Riepiloga su un breve log di applicazione.")
 
 ## Unire i log
 
-**Log: unisci log…** (`log.mergeLogs`) apre due o più file di log come uno solo,
+**Log: Unisci log…** (`log.mergeLogs`) apre due o più file di log come uno solo,
 in sola lettura, con le voci nell'ordine in cui sono state scritte: il log di un'API
 e quello del suo database, o lo stesso servizio su due macchine. Ogni riga ha una
 striscia del colore del suo file sul bordo destro e il nome del file accanto.
@@ -264,17 +264,17 @@ senza timestamp, come un frame di uno stack trace, è stata scritta all'orario d
 riga sopra di essa. Un orario senza fuso è nel fuso del tuo computer, e una data syslog
 senza anno è nell'anno corrente.
 
-- **Log: vai all’ora…** chiede un orario e porta alla prima riga scritta in quel momento
+- **Log: Vai all’ora…** chiede un orario e porta alla prima riga scritta in quel momento
   o dopo. Digita un'ora del giorno (`10:05`, `10:05:30.250`), che si riferisce alla data della riga
   del cursore, oppure una data e un'ora complete.
-- **Log: filtra per ora…** mostra solo le voci scritte tra due orari:
+- **Log: Filtra per ora…** mostra solo le voci scritte tra due orari:
   `10:05 - 10:20`, `2026-11-24 22:00 .. 2026-11-25 02:00`. Lascia vuoto un lato
   per non avere limite (`10:05 ..`). La fine copre tutto ciò che indica, quindi `10:20`
   arriva fino alle 10:20:59. La barra di controllo mostra l'intervallo accanto al conteggio delle righe.
-- **Log: mostra dalla riga del cursore** e **Log: mostra fino alla riga del cursore** impostano un estremo
+- **Log: Mostra dalla riga del cursore** e **Log: Mostra fino alla riga del cursore** impostano un estremo
   dell'intervallo all'orario della riga del cursore.
-- **Log: rimuovi l’intervallo di tempo** rimuove l'intervallo e mantiene il resto del filtro;
-  **Log: cancella filtro** rimuove tutto.
+- **Log: Rimuovi l’intervallo di tempo** rimuove l'intervallo e mantiene il resto del filtro;
+  **Log: Cancella filtro** rimuove tutto.
 
 L'intervallo di tempo funziona con la soglia di livello e con i pattern: una voce deve
 superarli tutti. Le righe sopra il primo timestamp non hanno orario, quindi un intervallo
@@ -302,6 +302,6 @@ I tasti sono F8 e Shift+F8, F2 e Shift+F2 nelle mappature IntelliJ, e
 | Apri un log dal vivo da un container, un pod, un'unità, SSH o un comando | `log.openStream` | |
 | Riepiloga il log (livelli, andamento nel tempo, messaggi ripetuti, silenzi) | `log.summarize` | |
 | Unisci più log in uno, per orario | `log.mergeLogs` | |
-| Riga successiva / precedente di livello avviso o superiore (**Log: avviso o errore successivo**, **Log: avviso o errore precedente**) | `log.nextError` / `log.previousError` | Problema successivo / precedente |
+| Riga successiva / precedente di livello avviso o superiore (**Log: Avviso o errore successivo**, **Log: Avviso o errore precedente**) | `log.nextError` / `log.previousError` | Problema successivo / precedente |
 | Mostra il file come log, o smetti (interruttore) | `log.viewAsLog` | |
 | Attiva/disattiva la funzione | `view.toggleLogViewer` | |

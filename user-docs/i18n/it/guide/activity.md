@@ -19,7 +19,7 @@ La scheda si aggiorna ogni 2 secondi mentre è la scheda che stai guardando.
 Quando è chiusa, dietro un'altra scheda, o la sua finestra è ridotta a icona,
 non misura nulla.
 
-![La scheda Attività: in alto Heap 120 MB di 2,00 GB, Memoria, CPU, garbage collection, thread, buffer e ritardo del thread della UI; i pulsanti Arresta, Riavvia, Annulla task e Copia rapporto; l'elenco mostra Programmi avviati da Editora con Editora stesso e il bash di un terminale, espanso per mostrare il sleep 600 che esegue, ciascuno con PID, CPU, memoria e tempo; sotto, il pannello Terminale esegue sleep 600](/screenshots/docs/activity.png "Attività con un terminale aperto: bash conta lo sleep che ha avviato e si espande per mostrarlo.")
+![La scheda Attività: in alto Heap 120 MB di 2,00 GB, Memoria, CPU, garbage collection, thread, buffer e ritardo del thread della UI; i pulsanti Arresta, Riavvia, Annulla task e Copia rapporto; l'elenco mostra Programmi avviati da Editora con Editora stesso e il bash di un terminale, espanso per mostrare il sleep 600 che esegue, ciascuno con PID, CPU, memoria e tempo; sotto, la finestra strumenti Terminale esegue sleep 600](/screenshots/docs/activity.png "Attività con un terminale aperto: bash conta lo sleep che ha avviato e si espande per mostrarlo.")
 
 ## I valori in alto
 

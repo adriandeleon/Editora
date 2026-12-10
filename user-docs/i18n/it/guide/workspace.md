@@ -116,8 +116,8 @@ Un repository può così usare l'indentazione a due spazi e un language server c
 mentre un altro usa le tabulazioni e uno con JDK 25, e nessuno deve cambiare una
 preferenza globale passando dall'uno all'altro.
 
-I valori si applicano solo quando la cartella è attendibile: esegui *Progetto: considera attendibili le
-impostazioni di questo progetto* (`lsp.trustProjectSettings`), o usa **Considera attendibile la cartella…** nelle
+I valori si applicano solo quando la cartella è attendibile: esegui *Progetto: Rendi attendibili le
+impostazioni di questo progetto* (`lsp.trustProjectSettings`), o usa **Rendi attendibile la cartella…** nelle
 Impostazioni. Le regole `.editorconfig` di un file vengono comunque prima dei valori
 del progetto.
 
@@ -128,7 +128,7 @@ i tuoi; la modifica viene scritta in `.editora/settings.json`. In **Tutti i prog
 che il progetto imposta dice «Sostituito da questo progetto», e in **Questo progetto** dice
 «Impostato per questo progetto» e offre **Usa la mia impostazione**.
 
-**Progetto: modifica le impostazioni del progetto…** (`project.editSettings`) crea il file
+**Progetto: Modifica le impostazioni del progetto…** (`project.editSettings`) crea il file
 con un esempio e lo apre. Aspetto, mappatura dei tasti e caratteri restano personali,
 perché fare il checkout di un repository non dovrebbe riorganizzare l'editor di qualcun altro.
 L'elenco completo, le chiavi del file e le regole di attendibilità sono in
@@ -144,7 +144,7 @@ aperte viene ricordato e ripristinato all'avvio successivo. Con i progetti disat
 Editora resta una sola finestra.
 
 Tutto in una finestra agisce sul progetto di quella finestra, qualunque finestra tu abbia usato
-per ultima: Git, *Progetto: modifica le impostazioni del progetto…*, l'esportazione e l'importazione delle configurazioni
+per ultima: Git, *Progetto: Modifica le impostazioni del progetto…*, l'esportazione e l'importazione delle configurazioni
 di esecuzione, dove viene proposto un nuovo file e da dove parte il cercatore di file, il
 `${projectName}` di un modello, le variabili degli snippet come `$WORKSPACE_FOLDER`, la
 cartella di lavoro dell'agente IA, e la ricerca dei file di uno stack trace. Un file
@@ -270,7 +270,7 @@ La finestra strumenti **Informazioni file** (`tool.fileInformation`) mostra la
 codifica del file.
 
 Nessuno dei tre ha un tasto predefinito o un posto nel menu **File**; raggiungili
-dalla barra di stato o dalla palette, e assegna loro dei tasti in Impostazioni → Scorciatoie se li
+dalla barra di stato o dalla palette, e assegna loro dei tasti in Impostazioni → Mappature tasti se li
 usi spesso.
 
 ## Rilevamento delle modifiche esterne

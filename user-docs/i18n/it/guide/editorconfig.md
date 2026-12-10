@@ -97,9 +97,9 @@ mano, usa **Buffer: Converti fine riga (LF/CRLF)…**
 L'unità di indentazione normalmente viene dedotta file per file. Puoi forzarla con una preferenza globale
 **Stile di indentazione** (Rileva dal file / Spazi / Tabulazioni) in **Impostazioni → Editor →
 Indentazione**, o
-con il comando *Editor: imposta stile di indentazione…*. Quando è presente un `.editorconfig`, il suo
+con il comando *Editor: Imposta stile di indentazione…*. Quando è presente un `.editorconfig`, il suo
 `indent_style` ha la precedenza sulla preferenza globale.
 
-Il comando *EditorConfig: apri file attivo* (`editorConfig.openActive`, anche il
+Il comando *EditorConfig: Apri file attivo* (`editorConfig.openActive`, anche il
 segmento EditorConfig della barra di stato) apre il `.editorconfig` che governa il file
 corrente.

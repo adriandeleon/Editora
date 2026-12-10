@@ -9,7 +9,7 @@ Editora è pensato per la tastiera, e ogni azione è un comando, quindi il livel
 
 ## Le cinque mappature dei tasti
 
-Editora include cinque mappature dei tasti complete, selezionabili in **Impostazioni → Scorciatoie** o con
+Editora include cinque mappature dei tasti complete, selezionabili in **Impostazioni → Mappature tasti** o con
 `keymap.select`:
 
 - **Emacs** (predefinita)
@@ -61,7 +61,7 @@ la scheda compaia, quindi la scheda non si vede.
 
 ## Menu e pulsanti dalla tastiera
 
-**Vista: attiva la barra dei menu** (`view.focusMenuBar`) apre il primo menu, e da lì
+**Vista: Attiva la barra dei menu** (`view.focusMenuBar`) apre il primo menu, e da lì
 i tasti freccia percorrono la barra dei menu. È su F10 nelle mappature Emacs e IntelliJ
 IDEA e su Ctrl+Shift+F10 nelle mappature CUA, VS Code e Sublime Text,
 dove F10 fa avanzare il debugger. Su macOS la barra dei menu è quella del sistema, quindi il
@@ -211,7 +211,7 @@ altri), `M-g s` per Vai al simbolo nell'area di lavoro, con `M-g M-n` / `M-g M-p
 
 ## Riassegnare i comandi
 
-La pagina **Impostazioni → Scorciatoie** elenca ogni comando con la sua combinazione attuale.
+La pagina **Impostazioni → Mappature tasti** elenca ogni comando con la sua combinazione attuale.
 **Aiuto → Scorciatoie da tastiera** (`help.keyboardShortcuts`, *Scorciatoie da tastiera*
 nella palette) la apre da qualsiasi punto. Fai clic su una riga, oppure raggiungila con i
 tasti freccia e premi Enter, per mostrarne i pulsanti:
@@ -234,7 +234,7 @@ eseguirebbe il comando ovunque scrivi, quindi Editora lo rifiuta e ti chiede di
 aggiungere Ctrl, Alt o un altro modificatore. Quando una nuova combinazione entra in conflitto con
 assegnazioni esistenti, Editora le elenca e chiede conferma prima di assegnarla.
 
-![Le Impostazioni sulla pagina Scorciatoie: il menu della mappatura impostato su Emacs, e sotto un elenco filtrabile di ogni comando con la sua combinazione o Non assegnata](/screenshots/docs/settings-keymaps.png "Impostazioni → Scorciatoie: scegli una mappatura, poi riassegna qualsiasi comando nell'elenco sotto.")
+![Le Impostazioni sulla pagina Mappature tasti: il menu della mappatura impostato su Emacs, e sotto un elenco filtrabile di ogni comando con la sua combinazione o Non assegnata](/screenshots/docs/settings-keymaps.png "Impostazioni → Mappature tasti: scegli una mappatura, poi riassegna qualsiasi comando nell'elenco sotto.")
 
 Il campo **Filtra comandi…** trova ogni parola che digiti, in qualsiasi ordine, quindi
 `save file` trova **File: Salva**. Puoi anche digitare una combinazione in qualsiasi notazione:
@@ -273,5 +273,5 @@ la sua.
 
 La [Modalità Vim](/docs/vim) (alfa) non è una sesta mappatura ma un livello sopra quella che
 scegli: Vim prende i tasti che gli servono, e le combinazioni della mappatura fanno tutto il resto.
-**Impostazioni → Scorciatoie → Vim** la attiva e indica quali tasti Control vanno a Vim
+**Impostazioni → Mappature tasti → Vim** la attiva e indica quali tasti Control vanno a Vim
 e quali alla mappatura.

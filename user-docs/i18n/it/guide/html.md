@@ -92,7 +92,7 @@ e *Vista: Attiva/disattiva la rinomina automatica dei tag* (`view.toggleAutoRena
 
 ## Commenti e rientro
 
-**Modifica: Attiva/disattiva commento** (`edit.toggleComment`; `M-;` nella mappa dei tasti Emacs,
+**Modifica: Attiva/disattiva commento** (`edit.toggleComment`; `M-;` nella mappatura dei tasti Emacs,
 Ctrl+/ nelle altre, ⌘/ su macOS) usa la sintassi del punto in cui si trova la selezione:
 
 - `<!-- -->` nel markup,
@@ -253,8 +253,8 @@ con Tab.
 
 ## Seguire i link
 
-**Vai alla definizione** (`lsp.gotoDefinition`: `M-.` nella mappa dei tasti Emacs, F12 nelle
-mappe dei tasti VS Code, CUA e Sublime, Ctrl+B in quella di IntelliJ) o **Ctrl/Cmd-clic**
+**Vai alla definizione** (`lsp.gotoDefinition`: `M-.` nella mappatura dei tasti Emacs, F12 nelle
+mappature dei tasti VS Code, CUA e Sublime, Ctrl+B in quella di IntelliJ) o **Ctrl/Cmd-clic**
 su un attributo `href`, `src`, `poster`, `action` o simile apre il file che
 nomina. Funziona con o senza il language server HTML, e con LSP disattivato.
 
@@ -372,8 +372,8 @@ simboli](/docs/code-navigation#go-to-symbol-in-project). Vedi
 
 ## Formattazione
 
-**Formatta documento** (`lsp.formatDocument`: `C-c l f` nella mappa dei tasti Emacs,
-Shift+Alt+F nelle mappe dei tasti VS Code, CUA e Sublime, Ctrl+Alt+L in quella di IntelliJ)
+**Formatta documento** (`lsp.formatDocument`: `C-c l f` nella mappatura dei tasti Emacs,
+Shift+Alt+F nelle mappature dei tasti VS Code, CUA e Sublime, Ctrl+Alt+L in quella di IntelliJ)
 formatta un file HTML con o senza il language server.
 
 **Con il server**, viene usato il suo formattatore, con le impostazioni della

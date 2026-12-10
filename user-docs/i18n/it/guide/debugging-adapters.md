@@ -18,9 +18,9 @@ installazioni sono tre comandi della palette:
 
 | Comando | Installa | Richiede |
 | --- | --- | --- |
-| **Installa: supporto al linguaggio Java** (`install.javaSupport`) | jdtls e il plugin java-debug di Microsoft | `tar`, e un JDK per eseguire `jdtls` |
-| **Installa: supporto al linguaggio Python (Pyright, debugpy)** (`install.pythonSupport`) | Pyright e debugpy | Python con `pip` per debugpy; Node.js con `npm` per Pyright |
-| **Installa: supporto per TypeScript / JavaScript (Node.js)** (`install.jsSupport`) | `typescript-language-server` 5.3.0 con TypeScript 5.9.3, e vscode-js-debug v1.117.0 | Node.js con `npm`, e `tar` |
+| **Installa: Supporto al linguaggio Java** (`install.javaSupport`) | jdtls e il plugin java-debug di Microsoft | `tar`, e un JDK per eseguire `jdtls` |
+| **Installa: Supporto al linguaggio Python (Pyright, debugpy)** (`install.pythonSupport`) | Pyright e debugpy | Python con `pip` per debugpy; Node.js con `npm` per Pyright |
+| **Installa: Supporto per TypeScript / JavaScript (Node.js)** (`install.jsSupport`) | `typescript-language-server` 5.3.0 con TypeScript 5.9.3, e vscode-js-debug v1.117.0 | Node.js con `npm`, e `tar` |
 
 Le schede Java e Python della pagina **Impostazioni → Debug** hanno lo stesso
 pulsante **Installa…**; il pulsante **Installa…** della scheda JavaScript installa solo

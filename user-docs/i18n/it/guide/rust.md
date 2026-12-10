@@ -21,7 +21,7 @@ workspace condividono un solo server.
 
 ## Esecuzione
 
-**Esegui file** (`file.run`: `C-c r` nella mappa dei tasti Emacs, Ctrl+Shift+B (⌘⇧B su macOS) in VS Code) esegue un file Rust che
+**Esegui file** (`file.run`: `C-c r` nella mappatura dei tasti Emacs, Ctrl+Shift+B (⌘⇧B su macOS) in VS Code) esegue un file Rust che
 ha una `fn main`, dal suo pacchetto Cargo, il `Cargo.toml` più vicino sopra di esso. Un
 file fuori da un pacchetto non viene eseguito; la barra di stato lo dice. Editora salva i
 file Rust modificati del pacchetto, esegue `cargo build` (`cargo build --example name`
@@ -53,8 +53,8 @@ Il debug di Rust si fa con [CodeLLDB](https://github.com/vadimcn/codelldb), LLDB
 con i formattatori di Rust, come lo fa VS Code con rust-analyzer. Il debug di un file Rust
 parte dal suo pacchetto Cargo, il `Cargo.toml` più vicino sopra di esso; fuori da un
 pacchetto, Debug lo dice. **Debug: Avvia / Continua** (`debug.start`:
-`C-c C-d d` nella mappa dei tasti Emacs, F5 nelle mappe dei tasti VS Code, CUA e Sublime Text,
-Shift+F9 (⌃D su macOS) nella mappa dei tasti IntelliJ IDEA), o **Debug del file** nel menu contestuale dell'editor, fa il debug, a seconda
+`C-c C-d d` nella mappatura dei tasti Emacs, F5 nelle mappature dei tasti VS Code, CUA e Sublime Text,
+Shift+F9 (⌃D su macOS) nella mappatura dei tasti IntelliJ IDEA), o **Debug del file** nel menu contestuale dell'editor, fa il debug, a seconda
 di dove si trova il cursore:
 
 - in una funzione `#[test]` (o `#[tokio::test]` e simili): di quel test da solo,

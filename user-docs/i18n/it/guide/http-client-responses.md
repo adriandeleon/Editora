@@ -6,7 +6,7 @@ source: 15b148cf72ec
 
 Fa parte del [Client HTTP](/docs/http-client).
 
-| Azione | Comando | Tasto Emacs | Altre mappe dei tasti |
+| Azione | Comando | Tasto Emacs | Altre mappature dei tasti |
 | --- | --- | --- | --- |
 | Eseguire la richiesta al cursore | `http.runRequest` | `C-c C-c` (o il ▶ nel margine) | CUA, Sublime Text, VS Code, IntelliJ: Ctrl+Alt+R |
 | Eseguire tutte le richieste del file | `http.runFile` | `C-c C-r` | CUA, Sublime Text, VS Code, IntelliJ: Ctrl+Alt+Shift+Enter |
@@ -17,16 +17,16 @@ Fa parte del [Client HTTP](/docs/http-client).
 | Trasformare un comando curl negli appunti in una richiesta | `http.importCurl` | (palette) | — |
 | Aprire il corpo della risposta in una scheda propria | `http.openResponseInTab` | (icona Apri in scheda) | — |
 
-La colonna **Tasto Emacs** è la mappa dei tasti Emacs predefinita; **Altre mappe dei tasti** indica
-le combinazioni assegnate dalle mappe dei tasti CUA, Sublime Text, VS Code e IntelliJ IDEA (— dove
+La colonna **Tasto Emacs** è la mappatura dei tasti Emacs predefinita; **Altre mappature dei tasti** indica
+le combinazioni assegnate dalle mappature dei tasti CUA, Sublime Text, VS Code e IntelliJ IDEA (— dove
 nessuna lo fa). Su macOS usano per lo più ⌘ al posto di Ctrl; il
-[riferimento delle scorciatoie](/keybindings) elenca ogni mappa dei tasti.
+[riferimento delle scorciatoie](/keybindings) elenca ogni mappatura dei tasti.
 
 ![Un file .http con una richiesta GET e il suo gestore della risposta, e il pannello della risposta accanto: un pulsante Esegui, una pillola di stato 200 OK, il selettore della risposta, le schede Corpo, Intestazioni, Richiesta e Note, e il corpo JSON formattato](/screenshots/docs/http-response.png "Eseguire una richiesta: la risposta si apre accanto al file.")
 
-Nelle altre mappe dei tasti, Esegui richiesta è `Ctrl+Alt+R`, Esegui tutte è
+Nelle altre mappature dei tasti, Esegui richiesta è `Ctrl+Alt+R`, Esegui tutte è
 `Ctrl+Alt+Shift+Enter` e Annulla è `Ctrl+Alt+K` (`Option+Cmd+R`,
-`Option+Cmd+Shift+Enter` e `Option+Cmd+K` su macOS nelle mappe dei tasti CUA, Sublime e VS
+`Option+Cmd+Shift+Enter` e `Option+Cmd+K` su macOS nelle mappature dei tasti CUA, Sublime e VS
 Code). Il cursore può trovarsi in qualsiasi punto della sezione di una richiesta, compresa la
 sua riga `###`. Anche **Esegui file** e il menu contestuale dell'editor su un file `.http`
 ne eseguono le richieste. Mentre una richiesta è in corso, il suo ▶ diventa un ■; fai clic
@@ -45,7 +45,7 @@ apre automaticamente la vista divisa, e la modalità di visualizzazione viene ri
 vista con `view.togglePreview` e `view.toggleSplitPreview`, o con l'interruttore
 fluttuante a 3 modalità in alto a destra. Escape nella vista della risposta torna
 all'editor, e il corpo, le intestazioni e il testo della Richiesta rispondono ai tasti di movimento
-e di copia della tua mappa dei tasti (`M-w`, `C-n`, `M->` in Emacs).
+e di copia della tua mappatura dei tasti (`M-w`, `C-n`, `M->` in Emacs).
 
 ## Risultati sulle righe delle richieste
 

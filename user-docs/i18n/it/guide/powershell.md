@@ -9,7 +9,7 @@ PowerShell riceve l'intelligenza del codice e il debug da PowerShell Editor Serv
 (PowerShell 7). Editora non installa né l'uno né l'altro; vedi
 [Installare PSES](#installing-pses).
 
-![shelf.ps1 nell'editor, con il suo blocco param e l'elenco degli articoli, e il pannello Struttura che elenca le funzioni Invoke-Checkout, ConvertTo-Quantity e Invoke-Restock](/screenshots/docs/lang-powershell.png "Uno script PowerShell e il suo schema nel pannello Struttura.")
+![shelf.ps1 nell'editor, con il suo blocco param e l'elenco degli articoli, e la finestra strumenti Struttura che elenca le funzioni Invoke-Checkout, ConvertTo-Quantity e Invoke-Restock](/screenshots/docs/lang-powershell.png "Uno script PowerShell e il suo schema nella finestra strumenti Struttura.")
 
 ## Language server
 
@@ -23,15 +23,15 @@ avviarlo in un altro modo.
 ## Esecuzione
 
 Uno script `.ps1` ha un ▶ sulla prima riga. **Esegui file** (`file.run`: `C-c r`
-nella mappa dei tasti Emacs, Ctrl+Shift+B (⌘⇧B su macOS) in VS Code) lo esegue con
+nella mappatura dei tasti Emacs, Ctrl+Shift+B (⌘⇧B su macOS) in VS Code) lo esegue con
 `pwsh -NoLogo -NoProfile -File`, nella sua cartella, con gli argomenti impostati da
 **File: Esegui con argomenti…**. Su Windows senza `pwsh`, lo esegue il
 `powershell` di Windows PowerShell. Un modulo (`.psm1`) o un file di dati (`.psd1`) non ha ▶.
 
 ## Debug
 
-**Debug: Avvia / Continua** (`debug.start`: `C-c C-d d` nella mappa dei tasti Emacs,
-F5 nelle mappe dei tasti VS Code, CUA e Sublime Text, Shift+F9 (⌃D su macOS) nella mappa dei tasti IntelliJ IDEA) su un `.ps1` ne fa il debug su PSES,
+**Debug: Avvia / Continua** (`debug.start`: `C-c C-d d` nella mappatura dei tasti Emacs,
+F5 nelle mappature dei tasti VS Code, CUA e Sublime Text, Shift+F9 (⌃D su macOS) nella mappatura dei tasti IntelliJ IDEA) su un `.ps1` ne fa il debug su PSES,
 nella sua cartella, con i suoi argomenti:
 
 - **Breakpoint**, con condizioni, numero di passaggi e messaggi di log, e

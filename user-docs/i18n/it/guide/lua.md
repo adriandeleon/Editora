@@ -7,7 +7,7 @@ source: 887508a09ea9
 Lua riceve l'intelligenza del codice da **lua-language-server** e il debug da
 **Local Lua Debugger**, il debugger dell'estensione Local Lua Debugger di VS Code.
 
-![shelf.lua nell'editor e il pannello Struttura che elenca le sue funzioni locali item, checkout e parse_quantity, con la riga in cui inizia ciascuna](/screenshots/docs/lang-lua.png "Uno script Lua e il suo schema nel pannello Struttura.")
+![shelf.lua nell'editor e la finestra strumenti Struttura che elenca le sue funzioni locali item, checkout e parse_quantity, con la riga in cui inizia ciascuna](/screenshots/docs/lang-lua.png "Uno script Lua e il suo schema nella finestra strumenti Struttura.")
 
 ## Language server
 
@@ -26,8 +26,8 @@ Un file Lua non ha né ▶ né Esegui file. Esegui uno script nel debugger con
 
 ## Debug
 
-**Debug: Avvia / Continua** (`debug.start`: `C-c C-d d` nella mappa dei tasti Emacs,
-F5 nelle mappe dei tasti VS Code, CUA e Sublime Text, Shift+F9 (⌃D su macOS) nella mappa dei tasti IntelliJ IDEA) su uno script `.lua`
+**Debug: Avvia / Continua** (`debug.start`: `C-c C-d d` nella mappatura dei tasti Emacs,
+F5 nelle mappature dei tasti VS Code, CUA e Sublime Text, Shift+F9 (⌃D su macOS) nella mappatura dei tasti IntelliJ IDEA) su uno script `.lua`
 ne fa il debug, nella sua cartella, con gli argomenti impostati da **File: Esegui con argomenti…**:
 
 - **Breakpoint**, con condizioni.

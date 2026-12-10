@@ -18,7 +18,7 @@ dei null come errore di build, le regole di architettura come test, un test di r
 ogni correzione): il [README](https://github.com/adriandeleon/Editora#how-its-built)
 spiega come, con i numeri.
 
-![La finestra di Editora: la barra dei menu e la barra degli strumenti, due schede Java con ChordFormat.java nell'editor, il pannello Struttura a destra con i campi e i metodi della classe, la barra delle finestre strumenti in basso e la barra di stato con il branch, la posizione del cursore, il linguaggio, l'indentazione e la codifica](/screenshots/docs/main-window.png "La finestra principale: l'editor al centro, le finestre strumenti ai lati e in basso, la barra di stato sotto di esse.")
+![La finestra di Editora: la barra dei menu e la barra degli strumenti, due schede Java con ChordFormat.java nell'editor, la finestra strumenti Struttura a destra con i campi e i metodi della classe, la barra delle finestre strumenti in basso e la barra di stato con il ramo, la posizione del cursore, il linguaggio, l'indentazione e la codifica](/screenshots/docs/main-window.png "La finestra principale: l'editor al centro, le finestre strumenti ai lati e in basso, la barra di stato sotto di esse.")
 
 ## Da dove cominciare
 

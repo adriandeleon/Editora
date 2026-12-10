@@ -290,7 +290,7 @@ chiudersi normalmente, l'avvio successivo ti propone le modifiche non salvate; v
 Editora include cinque mappature dei tasti: **Emacs** (la predefinita), **CUA**, **Sublime Text**,
 **VS Code** e **IntelliJ IDEA**. La Pagina di benvenuto chiede quale usare al primo
 avvio. Per cambiarla in seguito: apri le Impostazioni (l'ingranaggio nella barra degli strumenti,
-o "Impostazioni" nella palette), vai a **Scorciatoie** e scegline una. Il cambio è
+o "Impostazioni" nella palette), vai a **Mappature tasti** e scegline una. Il cambio è
 immediato, e ogni scorciatoia mostrata in menu, tooltip e palette si adegua.
 Vedi [Mappe dei tasti e scorciatoie](/docs/keymaps).
 
@@ -356,7 +356,7 @@ menu è quella del sistema, e lì una riga è soltanto disattivata.)
   sono la coppia predefinita. **Sistema** segue l'impostazione chiara o scura del
   sistema, una coppia ad alto contrasto si legge con un rapporto di 7:1 o migliore, e altri temi e
   cinque caratteri inclusi sono nei selettori. Vedi [Temi e caratteri](/docs/themes-fonts).
-- **Mappatura dei tasti**: cambia mappatura al volo in **Impostazioni → Scorciatoie**, o riassegna
+- **Mappatura dei tasti**: cambia mappatura al volo in **Impostazioni → Mappature tasti**, o riassegna
   singoli comandi. Vedi [Mappe dei tasti e scorciatoie](/docs/keymaps).
 - **Progetti**: attivi per impostazione predefinita. *Progetto: Apri cartella…* (`C-x C-p` nella mappatura
   Emacs) apre una cartella come area di lavoro, ognuna nella propria finestra, e **Nuovo
@@ -379,7 +379,7 @@ rete. Attiva quelle che vuoi nelle Impostazioni:
 **[language server](/docs/lsp)**, **[debug](/docs/debugging)**,
 **[Mermaid](/docs/markdown#mermaid-diagrams)**,
 **[diagrammi](/docs/diagrams)** e **[Typst](/docs/typst)** sono attivi per
-impostazione predefinita, e i loro pulsanti e pannelli compaiono non appena Editora trova il comando di cui
+impostazione predefinita, e i loro pulsanti e le loro finestre strumenti compaiono non appena Editora trova il comando di cui
 hanno bisogno (`git`, `gh`, un language server, un adattatore di debug, `mmdc` e così via). Un file
 il cui language server manca mostra un banner che propone di installarlo. Esegui
 *Vista: Doctor* per vedere cosa è stato trovato; vedi

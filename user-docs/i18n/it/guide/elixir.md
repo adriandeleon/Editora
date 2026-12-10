@@ -7,7 +7,7 @@ source: ebb2422c9752
 Elixir riceve l'intelligenza del codice e il debug da ElixirLS, server e
 debugger in uno, e gira con Mix.
 
-![lib/shelf.ex nell'editor, un defmodule con la sua moduledoc, e il pannello Struttura che elenca le funzioni del modulo Shelf: main, checkout, parse_quantity e le private parse_or e format](/screenshots/docs/lang-elixir.png "Un modulo Elixir e il suo schema nel pannello Struttura.")
+![lib/shelf.ex nell'editor, un defmodule con la sua moduledoc, e la finestra strumenti Struttura che elenca le funzioni del modulo Shelf: main, checkout, parse_quantity e le private parse_or e format](/screenshots/docs/lang-elixir.png "Un modulo Elixir e il suo schema nella finestra strumenti Struttura.")
 
 ## Language server
 
@@ -22,7 +22,7 @@ l'Elixir dentro i sigil `~H` e `~L` di un file Elixir.
 
 ## Esecuzione
 
-*Esegui file* (`file.run`: `C-c r` nella mappa dei tasti Emacs, Ctrl+Shift+B (⌘⇧B su macOS) in VS Code) in un progetto Mix (la
+*Esegui file* (`file.run`: `C-c r` nella mappatura dei tasti Emacs, Ctrl+Shift+B (⌘⇧B su macOS) in VS Code) in un progetto Mix (la
 cartella più vicina con un `mix.exs`) esegue, nella cartella del progetto:
 
 - un file di test (`…_test.exs`): `mix test` su di esso;
@@ -50,8 +50,8 @@ descritto in [Debug](#debugging).
 
 Il debug di Elixir si fa con ElixirLS (il debugger dell'estensione ElixirLS di
 VS Code), che esegue un task Mix con i moduli del tuo progetto nel debugger
-di Erlang. **Debug: Avvia / Continua** (`debug.start`: `C-c C-d d` nella mappa dei tasti
-Emacs, F5 nelle mappe dei tasti VS Code, CUA e Sublime Text, Shift+F9 (⌃D su macOS) nella mappa dei tasti IntelliJ IDEA) o **Debug del file** in un
+di Erlang. **Debug: Avvia / Continua** (`debug.start`: `C-c C-d d` nella mappatura dei tasti
+Emacs, F5 nelle mappature dei tasti VS Code, CUA e Sublime Text, Shift+F9 (⌃D su macOS) nella mappatura dei tasti IntelliJ IDEA) o **Debug del file** in un
 progetto Mix (una cartella con un `mix.exs`):
 
 - su un file di test (`…_test.exs`) esegue `mix test` su di esso. **Esegui il debug del test al cursore**

@@ -229,8 +229,8 @@ script di un'altra shell, come zsh o fish, no; usa
 
 Il debug di uno script Bash si fa con bashdb, tramite Bash Debug (vscode-bash-debug),
 l'adattatore dell'estensione Bash Debug di VS Code. **Debug: Avvia / Continua**
-(`debug.start`: `C-c C-d d` nella mappa dei tasti Emacs, F5 nelle mappe dei tasti VS Code, CUA e
-Sublime Text, Shift+F9 (⌃D su macOS) nella mappa dei tasti IntelliJ IDEA) o **Debug del file** esegue lo script con il bashdb che
+(`debug.start`: `C-c C-d d` nella mappatura dei tasti Emacs, F5 nelle mappature dei tasti VS Code, CUA e
+Sublime Text, Shift+F9 (⌃D su macOS) nella mappatura dei tasti IntelliJ IDEA) o **Debug del file** esegue lo script con il bashdb che
 Bash Debug include, nella cartella dello script, con gli argomenti impostati da **File: Esegui
 con argomenti…**, e lo esegue fino al tuo primo breakpoint. Scavalca, Entra ed
 Esci procedono riga per riga, e l'output dello script arriva nella console di debug.

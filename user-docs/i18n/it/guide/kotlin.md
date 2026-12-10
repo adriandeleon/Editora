@@ -6,12 +6,12 @@ source: 7e017d9531c0
 
 Kotlin riceve l'intelligenza del codice dal Kotlin LSP di JetBrains, esegue dal margine file `.kt` e script `.kts`, e fa il debug con il debugger Java.
 
-![ShelfTest.kt nell'editor con i segni di esecuzione nel margine accanto alla classe di test e a ogni metodo di test, e il pannello Struttura che elenca i test con i loro nomi tra backtick](/screenshots/docs/lang-kotlin.png "Una classe di test JUnit 5 in Kotlin: ogni test ha il proprio segno di esecuzione.")
+![ShelfTest.kt nell'editor con i segni di esecuzione nel margine accanto alla classe di test e a ogni metodo di test, e la finestra strumenti Struttura che elenca i test con i loro nomi tra backtick](/screenshots/docs/lang-kotlin.png "Una classe di test JUnit 5 in Kotlin: ogni test ha il proprio segno di esecuzione.")
 
 ## Language server
 
 Il server Kotlin è il Kotlin LSP di JetBrains. Installalo dalla sua scheda in Impostazioni → LSP,
-dal banner su un file `.kt`, oppure con **Installa: language server…**; Editora dice
+dal banner su un file `.kt`, oppure con **Installa: Language server…**; Editora dice
 quanto è grande il download e aspetta la tua risposta. L'installatore imposta il
 comando del server al launcher scaricato. Lasciato vuoto, il comando è
 `kotlin-lsp --stdio`, il nome che gli dà il `kotlin-lsp` di Homebrew. Un comando che

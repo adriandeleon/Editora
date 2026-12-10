@@ -59,8 +59,8 @@ in un container o in WSL mostra invece la sua cartella.
 Il menu contestuale di una scheda contiene **Rinomina scheda…**, **Nuovo terminale**, **Chiudi**,
 **Chiudi le altre schede**, **Chiudi le schede a destra**, **Sposta scheda a sinistra**,
 **Sposta scheda a destra** e [**Sposta nell'editor**](#a-terminal-in-an-editor-tab).
-**Terminale: chiudi gli altri terminali** (`terminal.closeOthers`) e **Terminale:
-chiudi i terminali a destra** (`terminal.closeRight`) fanno lo stesso dalla
+**Terminale: Chiudi gli altri terminali** (`terminal.closeOthers`) e **Terminale:
+Chiudi i terminali a destra** (`terminal.closeRight`) fanno lo stesso dalla
 palette. Una scheda rinominata mantiene il suo nome qualunque cosa imposti la shell;
 rinominarla con un nome vuoto le restituisce il titolo della shell. Trascina una scheda
 per la sua intestazione per spostarla.
@@ -69,7 +69,7 @@ Quando un programma fa suonare il campanello in una scheda che non vedi, la sche
 non la guardi. Anche una [notifica](#notifications-and-the-clipboard) di un
 programma la segna, nel colore di accento.
 
-Una scheda si chiude quando fai clic sulla sua **✕**, esegui **Terminale: chiudi terminale**, oppure quando la
+Una scheda si chiude quando fai clic sulla sua **✕**, esegui **Terminale: Chiudi terminale**, oppure quando la
 shell termina (`exit`, o Ctrl+D a un prompt vuoto). Quando l'ultima shell termina
 o la sua scheda si chiude, la finestra strumenti Terminale si nasconde e l'editor riprende
 la tastiera. Chiudere la finestra termina le sue shell. Chiudere una scheda, una finestra o
@@ -79,7 +79,7 @@ Editora mentre una shell sta eseguendo un programma
 ## Un terminale in una scheda dell'editor
 
 **Sposta nell'editor**, nel menu contestuale di una scheda del terminale, nel menu Finestra
-o come **Terminale: sposta nell'editor** (`terminal.moveToEditor`), mostra il
+o come **Terminale: Sposta nell'editor** (`terminal.moveToEditor`), mostra il
 terminale selezionato come scheda dell'editor accanto ai tuoi file, come fa il terminale
 di IntelliJ. La sua shell continua a funzionare e conserva ciò che ha stampato. Senza terminali aperti,
 Sposta nell'editor ne apre uno nuovo nell'editor.
@@ -213,7 +213,7 @@ si avvia senza di essa:
 
 ## Cercare nel terminale
 
-**Ctrl+Shift+F** (**⌘F** su macOS), **Terminale: trova** (`terminal.find`) o
+**Ctrl+Shift+F** (**⌘F** su macOS), **Terminale: Trova** (`terminal.find`) o
 **Trova…** nel menu contestuale del terminale apre una barra di ricerca sopra il
 terminale. Ogni corrispondenza nella cronologia e sullo schermo viene evidenziata, e
 quella corrente parte dalla corrispondenza più recente:

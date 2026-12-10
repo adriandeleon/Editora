@@ -4,8 +4,8 @@ description: "Dart e Flutter: intelligenza del codice dall'analysis server di Da
 source: 204f9d1a622f
 ---
 
-Editora conosce Dart: colorazione della sintassi, commenti, rientro e piegatura, il
-pannello Struttura e Vai al simbolo, gli snippet, un modello di Nuovo file e la sua
+Editora conosce Dart: colorazione della sintassi, commenti, rientro e piegatura, la
+finestra strumenti Struttura e Vai al simbolo, gli snippet, un modello di Nuovo file e la sua
 icona. Il resto viene dall'SDK di Dart, o da quello incluso in Flutter: installa
 l'uno o l'altro e metti `dart` (e `flutter`, per le app Flutter) nel tuo `PATH`.
 
@@ -29,7 +29,7 @@ aspetta finché la cartella ne ha uno
 ## Esecuzione
 
 Un file Dart con un `main` di primo livello ha un ▶ su quella riga. **Esegui file**
-(`file.run`: `C-c r` nella mappa dei tasti Emacs, Ctrl+Shift+B (⌘⇧B su macOS) in VS Code) lo esegue:
+(`file.run`: `C-c r` nella mappatura dei tasti Emacs, Ctrl+Shift+B (⌘⇧B su macOS) in VS Code) lo esegue:
 
 - un normale programma Dart con `dart run`, nella cartella del suo pacchetto (o nella
   cartella del file stesso fuori da un pacchetto);
@@ -41,7 +41,7 @@ Un file Dart con un `main` di primo livello ha un ▶ su quella riga. **Esegui f
 Gli argomenti impostati da **File: Esegui con argomenti…** vanno al programma. Le configurazioni
 di esecuzione Dart vengono eseguite e sottoposte a debug allo stesso modo.
 
-![bin/shelf_sample.dart nell'editor con un segno di esecuzione accanto a main, il pannello Struttura che elenca main, e il pannello Esecuzione con le righe del totale e del rifornimento del programma e Process finished with exit code 0](/screenshots/docs/lang-dart.png "Esegui file su un programma Dart.")
+![bin/shelf_sample.dart nell'editor con un segno di esecuzione accanto a main, la finestra strumenti Struttura che elenca main, e la finestra strumenti Esecuzione con le righe del totale e del rifornimento del programma e Process finished with exit code 0](/screenshots/docs/lang-dart.png "Esegui file su un programma Dart.")
 
 ## Test
 
@@ -53,8 +53,8 @@ file.
 
 ## Debug
 
-**Debug: Avvia / Continua** (`debug.start`: `C-c C-d d` nella mappa dei tasti Emacs,
-F5 nelle mappe dei tasti VS Code, CUA e Sublime Text, Shift+F9 (⌃D su macOS) nella mappa dei tasti IntelliJ IDEA) o **Debug del file** fa il debug di un
+**Debug: Avvia / Continua** (`debug.start`: `C-c C-d d` nella mappatura dei tasti Emacs,
+F5 nelle mappature dei tasti VS Code, CUA e Sublime Text, Shift+F9 (⌃D su macOS) nella mappatura dei tasti IntelliJ IDEA) o **Debug del file** fa il debug di un
 file Dart con il debugger dell'SDK stesso: `dart debug_adapter` per un programma Dart,
 `flutter debug_adapter` per un file di un'app Flutter, sullo stesso dispositivo di Esegui
 file.

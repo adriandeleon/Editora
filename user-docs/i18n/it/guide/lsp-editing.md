@@ -157,7 +157,7 @@ ha già l'aspetto che il salvataggio gli darà; il server XML aggiunge il ritorn
 solo quando gli viene chiesto. In un linguaggio il cui server supporta la formattazione di un intervallo, anche **Tab** allinea
 l'indentazione della riga corrente alla convenzione del server.
 
-<a id="format-on-save"></a>**Formatta al salvataggio con il server di linguaggio** (Impostazioni → LSP, disattivato per impostazione predefinita) esegue
+<a id="format-on-save"></a>**Formatta al salvataggio con il language server** (Impostazioni → LSP, disattivato per impostazione predefinita) esegue
 **Formatta documento** dopo ogni salvataggio che fai, per ogni file il cui server formatta: Go tramite gopls, Rust,
 C e C++, script di shell tramite shfmt, TOML, YAML, XML, HTML, CSS, JSON, Lua, Dart, C#, Terraform e gli
 altri. La formattazione e il tuo salvataggio sono un solo passo di Annulla, e il file viene salvato di nuovo con la formattazione. Il salvataggio

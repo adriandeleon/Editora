@@ -14,7 +14,7 @@ lo installa per te; vedi [language server](/docs/lsp#servers-are-auto-detected-n
 
 ## Esecuzione
 
-**Esegui file** (`file.run`: `C-c r` nella mappa dei tasti Emacs, Ctrl+Shift+B (⌘⇧B su macOS) in VS Code) su un file C o C++ con
+**Esegui file** (`file.run`: `C-c r` nella mappatura dei tasti Emacs, Ctrl+Shift+B (⌘⇧B su macOS) in VS Code) su un file C o C++ con
 un `main` compila il programma come lo compila [Debug del file](#debugging) (CMake, Make,
 o il file da solo), con la stessa domanda di attendibilità, poi lo esegue nella finestra
 **Esecuzione** con gli argomenti impostati da **File: Esegui con argomenti…**
@@ -57,8 +57,8 @@ CTest non viene eseguito: il programma di test gira direttamente.
 
 Il debug di C e C++ si fa con lo stesso [CodeLLDB](/docs/rust#debugging) di Rust, o
 con GDB se lo scegli. **Debug: Avvia / Continua** (`debug.start`:
-`C-c C-d d` nella mappa dei tasti Emacs, F5 nelle mappe dei tasti VS Code, CUA e Sublime Text,
-Shift+F9 (⌃D su macOS) nella mappa dei tasti IntelliJ IDEA) o **Debug del file** nel menu contestuale dell'editor compila prima
+`C-c C-d d` nella mappatura dei tasti Emacs, F5 nelle mappature dei tasti VS Code, CUA e Sublime Text,
+Shift+F9 (⌃D su macOS) nella mappatura dei tasti IntelliJ IDEA) o **Debug del file** nel menu contestuale dell'editor compila prima
 il programma, nella console di debug, dopo che Editora ha salvato i file C e C++ modificati
 del progetto:
 

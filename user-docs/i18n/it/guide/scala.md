@@ -6,13 +6,13 @@ source: 07d72af1515b
 
 Scala riceve l'intelligenza del codice da Metals, esegue dal margine programmi e script `.sc`, e fa il debug tramite Metals.
 
-![Shelf.test.scala nell'editor, una suite munit i cui test verificano lo scaffale, e il pannello Struttura che elenca la ShelfSuite e le chiamate Shelf, Pricing e Restock dentro i suoi test](/screenshots/docs/lang-scala.png "Una suite munit in Scala e il suo schema nel pannello Struttura.")
+![Shelf.test.scala nell'editor, una suite munit i cui test verificano lo scaffale, e la finestra strumenti Struttura che elenca la ShelfSuite e le chiamate Shelf, Pricing e Restock dentro i suoi test](/screenshots/docs/lang-scala.png "Una suite munit in Scala e il suo schema nella finestra strumenti Struttura.")
 
 ## Language server
 
 Il server Scala è [Metals](https://scalameta.org/metals/) 1.6.9. Installalo
 dalla sua scheda in Impostazioni → LSP, dal banner su un file `.scala`, oppure con **Installa:
-language server…**. Non ha alcun comando finché non è installato: l'installatore
+Language server…**. Non ha alcun comando finché non è installato: l'installatore
 lo imposta a `java` con le opzioni JVM di Metals e i jar scaricati, ed Editora
 lo esegue con il JDK scelto per Maven, Gradle ed Esegui, non con il primo `java`
 del tuo `PATH`.

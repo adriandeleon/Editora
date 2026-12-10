@@ -14,7 +14,7 @@ per te; vedi [language server](/docs/lsp#servers-are-auto-detected-never-bundled
 
 ## Esecuzione
 
-<a id="running-php-files"></a>*Esegui file* (`file.run`: `C-c r` nella mappa dei tasti Emacs, Ctrl+Shift+B (⌘⇧B su macOS) in VS Code) su un file PHP lo esegue in base a ciò che
+<a id="running-php-files"></a>*Esegui file* (`file.run`: `C-c r` nella mappatura dei tasti Emacs, Ctrl+Shift+B (⌘⇧B su macOS) in VS Code) su un file PHP lo esegue in base a ciò che
 è:
 
 - uno **script** viene eseguito come `php file` nella sua cartella;
@@ -32,7 +32,7 @@ per te; vedi [language server](/docs/lsp#servers-are-auto-detected-never-bundled
 [Debug di PHP](#debugging)). Usato in un file di classe di un'app web, Debug
 serve l'app di cui quel file fa parte.
 
-![shelf.php nell'editor, il pannello Struttura che elenca la classe Item e le funzioni checkout e parseQuantity con i loro tipi di ritorno, e il pannello Esecuzione con l'output dello script e Process finished with exit code 0](/screenshots/docs/lang-php.png "Uno script PHP eseguito con Esegui file.")
+![shelf.php nell'editor, la finestra strumenti Struttura che elenca la classe Item e le funzioni checkout e parseQuantity con i loro tipi di ritorno, e la finestra strumenti Esecuzione con l'output dello script e Process finished with exit code 0](/screenshots/docs/lang-php.png "Uno script PHP eseguito con Esegui file.")
 
 ## Test
 
@@ -45,8 +45,8 @@ o `@test`. Altrove nel file vengono eseguiti tutti i suoi test. I risultati riem
 
 Il debug di PHP si fa con [Xdebug](https://xdebug.org), tramite PHP Debug
 (vscode-php-debug), l'adattatore che usa VS Code. **Debug: Avvia / Continua**
-(`debug.start`: `C-c C-d d` nella mappa dei tasti Emacs, F5 nelle mappe dei tasti VS Code, CUA e
-Sublime Text, Shift+F9 (⌃D su macOS) nella mappa dei tasti IntelliJ IDEA) o **Debug del file** esegue il file come lo esegue [Esegui file](#running),
+(`debug.start`: `C-c C-d d` nella mappatura dei tasti Emacs, F5 nelle mappature dei tasti VS Code, CUA e
+Sublime Text, Shift+F9 (⌃D su macOS) nella mappatura dei tasti IntelliJ IDEA) o **Debug del file** esegue il file come lo esegue [Esegui file](#running),
 con Xdebug attivato per quell'esecuzione, e si ferma ai tuoi breakpoint:
 
 - uno **script** viene eseguito con gli argomenti impostati da **File: Esegui con argomenti…**;

@@ -105,7 +105,7 @@ aperte ma non possono essere salvate finché non ti riconnetti.
 Una cartella remota è un progetto come uno locale: è elencata con gli altri tuoi
 progetti nel selettore di progetto (`project.switch`), e ha la propria finestra,
 le proprie schede e la propria disposizione salvate, e la propria [attendibilità](/docs/trusted-folders).
-Una cartella su un server e una cartella locale con lo stesso percorso sono considerate attendibili
+Una cartella su un server e una cartella locale con lo stesso percorso sono rese attendibili
 separatamente.
 
 Connettersi a una cartella remota da un'altra finestra richiede un solo accesso. La finestra
@@ -119,7 +119,7 @@ connessione, e la finestra del progetto allora effettua l'accesso per conto prop
 Riaprire un progetto remoto, dal selettore di progetto o quando Editora ripristina
 le sue finestre all'avvio, apre la sua finestra e mostra il modulo di connessione compilato
 per il suo host, perché la tua password o passphrase non viene mai memorizzata. Finché non si
-connette, il pannello Progetto riporta **Non connesso a** l'host, con un
+connette, la finestra strumenti Progetto riporta **Non connesso a** l'host, con un
 pulsante **Riconnetti**. Le schede che avevi aperto ritornano quando ritorna la connessione,
 con i loro cursori.
 
@@ -351,7 +351,7 @@ Queste funzioni funzionano solo sui file di questo computer, qualunque cosa un h
   e i comandi Anteprima HTML dicono che si trova su un host remoto
 - *Mostra nel file manager* e *Salva come amministratore*
 - seguire un [file di log](/docs/log-viewer) in crescita aperto dall'host; per
-  seguirne uno su un host, usa **Log: apri flusso di log…** con
+  seguirne uno su un host, usa **Log: Apri flusso di log…** con
   [File via SSH](/docs/log-viewer#live-logs-from-other-places)
 - il `.editora/settings.json` incluso nei commit di un progetto
 - Vai al simbolo nel progetto, che dovrebbe leggere ogni file sorgente attraverso la

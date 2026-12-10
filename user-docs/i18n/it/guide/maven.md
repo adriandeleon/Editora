@@ -106,9 +106,9 @@ Il sottomenu **Esegui ▸ Build** contiene *Mostra azioni*, *Esegui obiettivo pe
 *Ripeti ultima esecuzione*, *Interrompi Maven* e *Aggiorna pom.xml*, poi le finestre strumenti Maven e
 Output, così si possono raggiungere dal menu oltre che dalla striscia e dalla
 palette.
-**Ripeti ultima esecuzione** non ha un tasto predefinito in nessuna mappa dei tasti. La mappa IntelliJ associa la
+**Ripeti ultima esecuzione** non ha un tasto predefinito in nessuna mappatura dei tasti. La mappatura IntelliJ associa la
 finestra Output a `Alt+Shift+B` (`⌥⇧B`), come fa IntelliJ IDEA; le altre
-mappe non associano nulla per impostazione predefinita, e qualsiasi comando `maven.*` può essere associato
+mappature non associano nulla per impostazione predefinita, e qualsiasi comando `maven.*` può essere associato
 in [Mappe dei tasti e scorciatoie](/docs/keymaps).
 
 ## La console Output
@@ -124,15 +124,15 @@ accanto ad Arresta e Pulisci:
   il focus) apre una barra di ricerca sopra l'output. Ogni corrispondenza viene evidenziata finché la
   barra è aperta, quella attuale più marcata, e anche l'output che arriva nel frattempo
   viene evidenziato e contato.
-- **Filtra** (l'imbuto, o *Output: filtra*, `buildOutput.filter`) mostra solo
+- **Filtra** (l'imbuto, o *Output: Filtra*, `buildOutput.filter`) mostra solo
   le righe di un livello e superiori, o che corrispondono a uno schema, come il
   [visualizzatore di log](/docs/log-viewer) filtra un log. Uno stack trace resta con la sua
   riga ERROR, e il nuovo output viene filtrato man mano che arriva.
 - **Esecuzione precedente** conserva l'esecuzione prima di questa dietro un interruttore, così un errore
   si può confrontare con la build precedente senza rieseguirla; Pulisci la scarta.
-  Anche i pulsanti dell'intestazione sono comandi: *Output: svuota l’output*
-  (`buildOutput.clear`), *Output: mostra l'esecuzione precedente* (`buildOutput.previousRun`)
-  e *Output: ferma il lavoro dell’output* (`buildOutput.stop`).
+  Anche i pulsanti dell'intestazione sono comandi: *Output: Svuota l’output*
+  (`buildOutput.clear`), *Output: Mostra l'esecuzione precedente* (`buildOutput.previousRun`)
+  e *Output: Ferma il lavoro dell’output* (`buildOutput.stop`).
 - **Salva output…** scrive la console in un file (viene proposto `maven-output.txt`).
 - **Arresta** termina la build, e l'intestazione della console, la barra di stato e Risultati dei
   test mostrano poi **Arrestato**, non un codice di uscita o "Esecuzione non riuscita".
@@ -159,10 +159,10 @@ un file che non è esso stesso un `pom.xml`.
 
 ## Nuovo progetto Maven
 
-**Maven: nuovo progetto Maven…** (`maven.newProject`) crea un progetto da un
+**Maven: Nuovo progetto Maven…** (`maven.newProject`) crea un progetto da un
 archetipo e lo apre in una finestra dedicata. Si trova nel menu File (**Nuovo progetto ▸
 Nuovo progetto Maven…**), nel sottomenu **Nuovo ▸** dell'albero Progetto su una cartella, e nella palette, dove
-**Maven: nuovo progetto Maven nella cartella…** (`maven.newProjectHere`) chiede prima la cartella
+**Maven: Nuovo progetto Maven nella cartella…** (`maven.newProjectHere`) chiede prima la cartella
 genitore. Usa il tuo Maven (il comando personalizzato, altrimenti `mvn` nel tuo
 `PATH`), mai un wrapper trovato nella cartella di destinazione, e lo segnala prima che la
 procedura guidata si apra quando non ce n'è nessuno. Quel Maven gira sul **JDK predefinito** scelto
@@ -187,7 +187,7 @@ codice di terze parti, quindi la procedura guidata chiede conferma prima che Mav
 domanda indica il repository dell'archetipo; **Genera** lo consente una volta,
 **Fidati e genera** salta inoltre la domanda per quell'archetipo finché
 Editora non viene chiuso, e **Annulla** torna al modulo mantenendo i campi compilati.
-**Maven: imposta URL del catalogo archetipi…** (`maven.setArchetypeCatalogUrl`) fa puntare
+**Maven: Imposta URL del catalogo archetipi…** (`maven.setArchetypeCatalogUrl`) fa puntare
 *Carica il catalogo completo…* altrove (solo `https`).
 
 Il modulo chiede poi il nome, il percorso e le coordinate. Il package è
