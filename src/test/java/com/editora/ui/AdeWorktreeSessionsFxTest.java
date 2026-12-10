@@ -362,6 +362,50 @@ class AdeWorktreeSessionsFxTest {
         });
     }
 
+    /**
+     * Full review W10: a session whose branch moved on while its worktree was away came back on a detached HEAD
+     * without a word, and every way back then refused. The echo now says so and its action checks the branch out.
+     */
+    @Test
+    void aWorktreeMadeAgainOnADetachedHeadSaysSoAndChecksTheBranchOut() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord r = startInWorktree(sessions, "detached #echo", "moved");
+        Path tree = Path.of(r.worktreeFolder());
+        Files.writeString(tree.resolve("a.txt"), "edited by the agent\n", StandardCharsets.UTF_8);
+        Confirm.answerWith(q -> true);
+        FxTestSupport.runOnFx(() -> {
+            sessions.list().select(r.id());
+            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+        });
+        Await.until(() -> onFx(() -> recordOf(sessions, r.id()).worktreeSnapshot() != null), "the snapshot recorded");
+        git(project, "branch", "-f", "agent/moved", "main");
+        git(project, "commit", "-q", "--allow-empty", "-m", "main moves on");
+        git(project, "branch", "-f", "agent/moved", "main"); // the branch moved on while the worktree was away
+
+        SessionRecord archived = recordOf(sessions, r.id());
+        FxTestSupport.runOnFx(() -> sessions.open(archived));
+        Await.until(
+                () -> onFx(() -> tr("ade.worktree.checkOut", "agent/moved")
+                        .equals(fx.windowManager.ade().echoActionText())),
+                "the echo offers to check the branch out");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(
+                    tr("ade.worktree.restoredDetached", "agent/moved"),
+                    fx.windowManager.ade().echoText());
+            assertEquals(tree.toString(), recordOf(sessions, r.id()).worktreeFolder(), "made again all the same");
+        });
+        assertEquals("", git(tree, "branch", "--show-current").strip(), "detached where it was");
+        assertEquals("edited by the agent\n", Files.readString(tree.resolve("a.txt")));
+
+        git(tree, "checkout", "-q", "--", "a.txt"); // a switch carrying no change of its own
+        FxTestSupport.runOnFx(() -> fx.windowManager.ade().fireEchoAction());
+        Await.until(
+                () -> onFx(() -> tr("ade.worktree.checkedOut", "agent/moved")
+                        .equals(fx.windowManager.ade().echoText())),
+                "checked out");
+        assertEquals("agent/moved", git(tree, "branch", "--show-current").strip());
+    }
+
     @Test
     void aSnapshotThatCannotBeRestoredOffersToOpenInTheProjectFolder() throws Exception {
         AdeSessions sessions = openAde();
