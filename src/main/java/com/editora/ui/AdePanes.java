@@ -354,6 +354,18 @@ final class AdePanes implements AdeController.Panes {
         chatsChanged();
     }
 
+    /**
+     * {@code session}'s agent changed files that no transcript event tells of (an agent write, a kept change): the pane
+     * on screen hears it when it follows that chat. FX thread.
+     */
+    void filesChanged(AgentSession session) {
+        AdePane.Context c = chat;
+        AdePane now = shownPane();
+        if (!disposed && c != null && c.session() == session && now != null) {
+            now.filesChanged();
+        }
+    }
+
     /** A chat was made, archived or deleted: a terminal no live chat works in ends (docs/ade-side-panes.md). */
     void chatsChanged() {
         if (disposed || built.isEmpty()) {

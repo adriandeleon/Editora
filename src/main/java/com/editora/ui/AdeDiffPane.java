@@ -341,6 +341,17 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         followChat(next == null ? null : Context.of(next));
     }
 
+    /**
+     * Reads again once the writes are quiet ({@link #SETTLE}), as after a tool call: a write the turn's events did not
+     * cover still reaches the list (M6 Windows smoke W3; the header heard it, the pane did not).
+     */
+    @Override
+    public void filesChanged() {
+        if (chat != null) {
+            settle.playFromStart();
+        }
+    }
+
     @Override
     public void followChat(@Nullable Context next) {
         if (Objects.equals(next, chat)) {

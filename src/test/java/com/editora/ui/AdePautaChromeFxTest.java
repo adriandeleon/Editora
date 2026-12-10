@@ -313,6 +313,81 @@ class AdePautaChromeFxTest {
         });
     }
 
+    /**
+     * M6 Pauta check P15 (TBAR-03): the New session button's tooltip and name kept the chord read when the window was
+     * built. After a keymap switch they say the new one.
+     */
+    @Test
+    void theNewSessionButtonSaysTheChordOfTheKeymapNowInUse() throws Exception {
+        AdeController ade = openAde();
+        FxTestSupport.runOnFx(() -> {
+            AdeSessions sessions = (AdeSessions) ade.content();
+            KeymapManager keymap = FxTestSupport.field(sessions, "keymap");
+            javafx.scene.control.Button add =
+                    (javafx.scene.control.Button) sessions.list().lookup(".ade-new-session");
+            String chord = "C-S-F8";
+            assertFalse(add.getAccessibleText().contains(keymap.display(chord)), add.getAccessibleText());
+            java.util.Map<String, String> rebind = new java.util.HashMap<>();
+            String was = keymap.chordFor(AdeSessions.NEW_SESSION);
+            if (was != null) {
+                rebind.put(was, KeymapManager.UNBIND);
+            }
+            rebind.put(chord, AdeSessions.NEW_SESSION);
+            keymap.applyOverrides(rebind); // a keymap switch, as Settings applies it
+            ade.settingsApplied();
+            assertTrue(add.getAccessibleText().contains(keymap.display(chord)), add.getAccessibleText());
+            String tip = com.editora.editor.ControlNames.tipText(add);
+            assertTrue(tip != null && tip.contains(keymap.display(chord)), String.valueOf(tip));
+        });
+    }
+
+    /**
+     * M6 smoke S13: the Session menu was 30 rows and ran to the bottom of a 1000 px screen. The ways back, the pull
+     * request's rows and the transcript cards' commands sit in three submenus, and the menu keeps 20 rows or fewer.
+     */
+    @Test
+    void theSessionMenuPutsTheBranchPrAndCardRowsInSubmenus() throws Exception {
+        AdeController ade = openAde();
+        FxTestSupport.runOnFx(() -> {
+            MenuBar bar = (MenuBar) ade.stage().getScene().lookup(".ade-menu-bar");
+            Menu session = bar.getMenus().stream()
+                    .filter(m -> m.getText().equals(com.editora.i18n.Messages.tr("ade.menu.session")))
+                    .findFirst()
+                    .orElseThrow();
+            if (session.getOnShowing() != null) {
+                session.getOnShowing().handle(new Event(Menu.ON_SHOWING));
+            }
+            long rows = session.getItems().stream()
+                    .filter(i -> !(i instanceof javafx.scene.control.SeparatorMenuItem))
+                    .count();
+            assertTrue(rows <= 20, "the Session menu's rows: " + rows);
+            java.util.Map<String, java.util.List<String>> subs = new java.util.LinkedHashMap<>();
+            for (MenuItem item : session.getItems()) {
+                if (item instanceof Menu sub) {
+                    subs.put(
+                            sub.getText(),
+                            sub.getItems().stream()
+                                    .map(MainMenuBar::displayTextOf)
+                                    .filter(t -> !t.isBlank())
+                                    .map(t -> t.split(" {3}")[0])
+                                    .toList());
+                }
+            }
+            assertEquals(
+                    java.util.List.of(
+                            com.editora.i18n.Messages.tr("ade.menu.branch"),
+                            com.editora.i18n.Messages.tr("ade.menu.pr"),
+                            com.editora.i18n.Messages.tr("ade.menu.cards")),
+                    java.util.List.copyOf(subs.keySet()));
+            assertEquals(
+                    7, subs.get(com.editora.i18n.Messages.tr("ade.menu.branch")).size(), subs.toString());
+            assertEquals(
+                    3, subs.get(com.editora.i18n.Messages.tr("ade.menu.pr")).size(), subs.toString());
+            assertEquals(
+                    7, subs.get(com.editora.i18n.Messages.tr("ade.menu.cards")).size(), subs.toString());
+        });
+    }
+
     private static MenuItem rowTitled(MenuBar bar, String title) {
         for (Menu menu : bar.getMenus()) {
             for (MenuItem item : menu.getItems()) {

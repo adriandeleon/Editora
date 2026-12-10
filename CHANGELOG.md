@@ -67,6 +67,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Every transcript card with text has a right-click **Copy**, and **Session: Copy Last Reply** copies the last reply.
   A side pane's stripe button has a right-click Show / Hide row and a spinner while the Diff pane reads the changes or
   a test run is going. In the New session dialog's first prompt, Enter starts the chat and Shift+Enter adds a line.
+  Each session keeps its own draft in the composer. The Session menu puts its Branch, Pull Request and Plan and Turn
+  rows in submenus. The Diff pane picks up a file written after the turn's last event, and an unopened session's
+  preview gives Files, Run / Test and Problems its folder.
   The sidebar groups sessions by project; its sort button switches to grouping by status (**Needs you**, **Working**,
   **Ready to merge**, **Done**) and remembers the choice; Ready to merge is a finished session whose worktree branch has
   commits its base lacks. **Go to Next Session Needing You** (Ctrl+Alt+W, ⌥⌘W on macOS) jumps to the next session

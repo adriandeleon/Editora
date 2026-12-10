@@ -35,10 +35,6 @@ final class AdeChatSide {
     @Nullable
     Runnable busyUnfollow;
 
-    /** The chat whose rewound prompt this side's composer holds, or null (smoke S1 of the M6 checks). */
-    @Nullable
-    String refillOf;
-
     /** The side's line over the transcript: project, base → branch, +N −M, Review, the ways back. */
     final AdeSessionHeader header;
 

@@ -33,6 +33,14 @@ interface AdePane {
         static Context of(TranscriptModel transcript) {
             return new Context(transcript, null, null, null);
         }
+
+        /**
+         * Whether this is the preview of a chat not open: a record, a folder, no session and an empty transcript. The
+         * folder panes show its folder; a pane about the chat's run (Plan, Tasks, Terminal) says no session is open.
+         */
+        boolean preview() {
+            return session == null && record != null;
+        }
     }
 
     /** What the pane shows; built once, kept while the window lives. */
@@ -59,6 +67,13 @@ interface AdePane {
      * folder after it stops showing it (a terminal) lets the others go. Called whether or not the pane shows.
      */
     default void retain(Set<Path> folders) {}
+
+    /**
+     * The chat it follows had files changed that no transcript event tells of: an agent's write that lands after its
+     * turn's last event, an MCP edit, a terminal agent's write, a kept change. A pane that reads those files reads them
+     * again; the default does nothing. FX thread.
+     */
+    default void filesChanged() {}
 
     /**
      * Follows {@code chat} (null: none), with the same rule as {@link #follow(TranscriptModel)}. The default follows
