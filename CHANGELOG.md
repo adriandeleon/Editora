@@ -171,6 +171,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scope shown, instead of four cut-short segments. **New session** has a second chord, `Ctrl+Shift+N`
   (`Ctrl+Alt+J` in the IntelliJ IDEA keymap), because on Linux the input method takes `Ctrl+Shift+U` in the
   composer for Unicode entry; `Ctrl+Shift+U` still works elsewhere, and macOS keeps `⇧⌘U`.
+- **ADE: side-pane fixes from the 2026-12-10 review.**
+  - The Terminal pane's terminals follow a theme, font or terminal-settings change, as the IDE's do.
+  - The Files pane lists a 2,000-entry folder in one change instead of 2,000, and a refresh that finds a few new or
+    gone files changes only those rows.
+  - Run / Test draws a run under way at most four times a second, and not at all when nothing changed.
+  - The Problems pane works out each changed file's real path once per folder, not on every report.
+  - A Run / Test or Problems refresh heard just as you switch chats is drawn for the new chat, not dropped.
+  - The Diff pane reads a changed file again only when its size or time moved, and only open files through the
+    window, so a settle with 500 changed files no longer reads all 500.
+  - After a chat switch the Diff pane clears the old chat's hunks at once, so K or U cannot act on them through the new
+    chat.
+  - The ADE's Undo of a turn says what it does: open files become undoable edits, closed files are written to disk with
+    a Local History copy first (it said "nothing is saved").
+  - After Rewind to here, a file only the rewound turns changed loses its ✎, its folder's • and its place in the Files
+    and Problems panes; the Files pane's head wraps instead of being cut off.
+  - The Problems pane says "No problems" once, the Diff pane says when a chat has no project folder, and an unopened
+    chat's Terminal and Tasks panes say to open the session instead of "No session is open".
+  - With no chat shown, each side pane shows its one sentence, without an empty scope switch, buttons or lists.
 - **A click on a terminal gives it the keyboard.** The terminal's tab bar took the focus back from every press inside
   it, so after a click the cursor stayed hollow and what you typed went nowhere. Only the keyboard (the Terminal toggle,
   or cycling the regions) focused it.

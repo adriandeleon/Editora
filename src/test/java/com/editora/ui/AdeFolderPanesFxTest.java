@@ -573,6 +573,31 @@ class AdeFolderPanesFxTest {
         });
     }
 
+    /** T8: a few rows in or out change one by one; a first listing, many changes or a new order set the rows whole. */
+    @Test
+    void aRefreshChangesAFewRowsOneByOneAndElseSetsThemWhole() {
+        List<TreeItem<Path>> items = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            items.add(new TreeItem<>(one.resolve("f" + i)));
+        }
+        TreeItem<Path> a = items.get(0);
+        TreeItem<Path> b = items.get(1);
+        TreeItem<Path> c = items.get(2);
+        TreeItem<Path> d = new TreeItem<>(one.resolve("d"));
+        assertTrue(AdeFilesPane.few(List.of(a, b, c), List.of(a, c, d), identity(List.of(a, c, d))), "one out, one in");
+        assertTrue(AdeFilesPane.few(List.of(a, b, c), List.of(a), identity(List.of(a))), "the last rows go");
+        assertFalse(AdeFilesPane.few(List.of(), List.of(a), identity(List.of(a))), "a first listing");
+        assertFalse(
+                AdeFilesPane.few(List.of(a, b), List.of(b, a), identity(List.of(a, b))), "the rows that stay moved");
+        assertFalse(AdeFilesPane.few(List.of(a), items, identity(items)), "39 new rows");
+    }
+
+    private static Set<TreeItem<Path>> identity(List<TreeItem<Path>> items) {
+        Set<TreeItem<Path>> set = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        set.addAll(items);
+        return set;
+    }
+
     @Test
     void theViewerSaysWhyAFileIsNotShown() throws IOException {
         Path binary = Files.write(tmp.resolve("x.bin"), new byte[] {0, 1, 2, 0, 0, 3});

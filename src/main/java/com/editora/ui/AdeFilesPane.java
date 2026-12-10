@@ -312,22 +312,41 @@ final class AdeFilesPane extends AdeFolderPane {
             }
         }
         if (!next.equals(dir.getChildren())) {
-            update(dir.getChildren(), next);
+            update(dir.getChildren(), next, kept);
         }
     }
 
+    /** Most rows a refresh adds or removes one by one; past it, or on a first listing, the folder's rows are set whole. */
+    static final int FEW_CHANGES = 32;
+
     /**
-     * Makes {@code children} equal {@code next} in one change ({@code setAll}): a folder of 2,000 entries listed by
-     * single inserts fired 2,000 changes, each a pass over the tree, and the diff that chose them was O(n²) on the FX
-     * thread (ADE review 2026-12-10, T8). The rows that stay are the same items, so the selected one is selected again;
-     * the viewer hears nothing of the change unless the selection ends on another row.
+     * Makes {@code children} equal {@code next} (whose items are {@code wanted}). A first listing, or a refresh that
+     * moves many rows, sets them in one change ({@code setAll}): a folder of 2,000 entries listed by single inserts
+     * fired 2,000 changes, each a pass over the tree, chosen by an O(n²) diff on the FX thread (ADE review 2026-12-10,
+     * T8). A refresh that adds or removes a few rows changes only those, which is cheaper than replacing every row. The
+     * rows that stay are the same items, so the selected one is selected again; the viewer hears nothing of the change
+     * unless the selection ends on another row.
      */
-    private void update(javafx.collections.ObservableList<TreeItem<Path>> children, List<TreeItem<Path>> next) {
+    private void update(
+            javafx.collections.ObservableList<TreeItem<Path>> children,
+            List<TreeItem<Path>> next,
+            Set<TreeItem<Path>> wanted) {
         TreeItem<Path> selected = tree.getSelectionModel().getSelectedItem();
         quiet = true;
         try {
-            children.setAll(next);
-            if (selected != null && tree.getRow(selected) >= 0) {
+            if (few(children, next, wanted)) {
+                children.removeIf(c -> !wanted.contains(c));
+                for (int i = 0; i < next.size(); i++) {
+                    if (i >= children.size() || children.get(i) != next.get(i)) {
+                        children.add(i, next.get(i)); // a new row: the rows that stay are in the same order
+                    }
+                }
+            } else {
+                children.setAll(next);
+            }
+            if (selected != null
+                    && tree.getSelectionModel().getSelectedItem() != selected
+                    && tree.getRow(selected) >= 0) {
                 tree.getSelectionModel().select(selected);
             }
         } finally {
@@ -337,6 +356,38 @@ final class AdeFilesPane extends AdeFolderPane {
         if (now != selected) {
             selected(now);
         }
+    }
+
+    /**
+     * Whether {@code children} becomes {@code next} by at most {@link #FEW_CHANGES} single removes and inserts: it has
+     * rows already, and the rows that stay come in the same order in both. O(n).
+     */
+    static boolean few(List<TreeItem<Path>> children, List<TreeItem<Path>> next, Set<TreeItem<Path>> wanted) {
+        if (children.isEmpty()) {
+            return false;
+        }
+        Set<TreeItem<Path>> had = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        had.addAll(children);
+        int changes = 0;
+        int at = 0; // the next row of children that stays
+        for (TreeItem<Path> want : next) {
+            if (!had.contains(want)) {
+                changes++; // a new row
+                continue;
+            }
+            while (at < children.size() && !wanted.contains(children.get(at))) {
+                at++;
+                changes++; // a row that goes
+            }
+            if (at >= children.size() || children.get(at) != want) {
+                return false; // the rows that stay changed order
+            }
+            at++;
+        }
+        for (; at < children.size(); at++) {
+            changes++; // the rows after the last that stays all go
+        }
+        return changes <= FEW_CHANGES;
     }
 
     /** Drops {@code item} and what it holds from the loaded folders. */
