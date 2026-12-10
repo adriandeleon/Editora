@@ -313,6 +313,9 @@ class AdeFolderPanesFxTest {
             p.show("terminal");
             AdeTerminalPane pane = (AdeTerminalPane) Objects.requireNonNull(p.pane("terminal"));
             assertEquals(tr("ade.folderPane.noSession"), pane.placeholderText());
+            // M6 smoke S15: the head said "This chat has no folder." over the body's "No session is open…".
+            assertEquals("", pane.where.getText(), "no session: the head says nothing, the body says why");
+            assertEquals(tr("ade.folderPane.noSession"), pane.where.getAccessibleText());
             assertTrue(pane.openInIde.isDisabled(), "no folder: nothing to open");
             p.focus();
             return p;
@@ -493,14 +496,20 @@ class AdeFolderPanesFxTest {
         host.ideWindows.add(two);
         AdePanes panes = FxTestSupport.callOnFx(() -> {
             AdePanes p = panes();
+            p.stripe(id -> {});
             p.follow(chat, one);
             p.show("runTest");
             return p;
         });
         AdeRunTestPane pane = FxTestSupport.callOnFx(() -> (AdeRunTestPane) panes.pane("runTest"));
+        javafx.scene.control.ProgressIndicator badge =
+                FxTestSupport.callOnFx(() -> Objects.requireNonNull(panes.badge("runTest")));
         ProjectServices services = host.services(one);
         FxTestSupport.runOnFx(() -> {
             assertEquals(tr("ade.runTestPane.none"), pane.summaryText(), "no run yet");
+            // M6 smoke S10: "The run reported no tests." under "No test run in this folder yet." said it twice.
+            assertEquals("", pane.placeholderText(), "no run yet: the summary alone says so");
+            assertFalse(badge.isVisible(), "nothing under way");
             assertEquals("", pane.noteText(), "no IDE window on the folder");
             assertEquals(1, services.testWatcherCount(), "the pane on screen watches the folder's runs");
             assertEquals(1, host.registry.leaseCount(one), "and holds a lease on its services");
@@ -517,6 +526,7 @@ class AdeFolderPanesFxTest {
             build.onOutput("{\"Action\":\"run\",\"Package\":\"ex\",\"Test\":\"TestShout\"}", false);
         });
         Await.until(() -> onFx(() -> pane.rows().size() == 2), "results show live, before the run ends");
+        FxTestSupport.runOnFx(() -> assertTrue(badge.isVisible(), "the stripe badges the run under way (TABS-22)"));
         FxTestSupport.runOnFx(() -> {
             build.onOutput(
                     "{\"Action\":\"output\",\"Package\":\"ex\",\"Test\":\"TestShout\",\"Output\":\"want HI\\n\"}",
@@ -526,6 +536,7 @@ class AdeFolderPanesFxTest {
         });
         Await.until(() -> onFx(() -> pane.summaryText().startsWith("✖")), "the run ended failed");
         FxTestSupport.runOnFx(() -> {
+            assertFalse(badge.isVisible(), "the run ended: no badge");
             assertEquals(
                     "✖ "
                             + tr(

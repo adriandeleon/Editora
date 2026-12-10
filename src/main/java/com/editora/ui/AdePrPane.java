@@ -75,6 +75,9 @@ final class AdePrPane implements AdePane {
         button(refresh, "ade.pr.refresh", "ade.pr.refresh.tip", watch::refresh);
         button(openInIde, "ade.folderPane.openInIde", "ade.pr.openInIde.tip", this::openInIde);
         button(open, "ade.pr.openPr", "ade.pr.openPr.tip", () -> openPr.accept(shown));
+        // The head's buttons keep their words; the folder or PR name gives up the room (M6 Windows smoke W4).
+        refresh.setMinWidth(Region.USE_PREF_SIZE);
+        openInIde.setMinWidth(Region.USE_PREF_SIZE);
         open.getStyleClass().add("accent");
         HBox head = UiZoom.spacing(new HBox(where, refresh, openInIde), 8);
         head.setAlignment(Pos.CENTER_LEFT);
@@ -235,18 +238,24 @@ final class AdePrPane implements AdePane {
         Forge forge = s.forge();
         AdePr.Branch b = s.branch();
         boolean has = pr != null;
+        // No session: the head is empty and the note says so; the sentence in the head pressed Refresh and Open in IDE
+        // to "…" (W4), as the folder panes' head did (S15).
         where.setText(
-                record == null
-                        ? tr("ade.folderPane.noSession")
-                        : pr != null ? tr("ade.pr.where", AdePr.mark(forge, pr.number())) : branchName(b));
+                record == null ? "" : pr != null ? tr("ade.pr.where", AdePr.mark(forge, pr.number())) : branchName(b));
+        where.setAccessibleText(record == null ? tr("ade.folderPane.noSession") : null);
         openInIde.setDisable(!has);
         refresh.setDisable(record == null || s.folder() == null);
         show(title, pr != null ? pr.title() : "");
         show(state, pr != null ? stateLine(s, pr) : "");
-        show(branchLine, branchText(b));
+        AdePr.Where w = s.where();
+        boolean whereMissing = w != null && !w.ready();
+        boolean noRemote = w != null && w.problem() == AdePr.Problem.NO_REMOTE;
+        // The note says what the folder lacks (no remote, no forge, …): the branch line does not say it again (S10).
+        show(branchLine, branchText(b, noRemote));
         boolean canOpen = record != null && s.folder() != null && !has && record.prNumber() == 0 && !s.reading();
         open.setVisible(canOpen);
         open.setManaged(canOpen);
+        open.setDisable(whereMissing); // it could only say the note's problem again (S10)
         show(note, noteText(s));
         boolean checksShown = has && !s.status().runs().isEmpty();
         checks.getItems().setAll(has ? s.status().runs() : List.of());
@@ -285,6 +294,14 @@ final class AdePrPane implements AdePane {
 
     /** The branch against its base, and whether it is pushed. */
     static String branchText(AdePr.@Nullable Branch b) {
+        return branchText(b, false);
+    }
+
+    /**
+     * {@link #branchText(AdePr.Branch)}, leaving out "no remote to push to" when {@code noRemoteSaid}: the pane's
+     * note says the repository has no remote already.
+     */
+    static String branchText(AdePr.@Nullable Branch b, boolean noRemoteSaid) {
         if (b == null || !b.error().isEmpty() || b.name().isBlank()) {
             return "";
         }
@@ -293,7 +310,11 @@ final class AdePrPane implements AdePane {
             parts.add(tr("ade.pr.branch.against", b.name(), b.base(), b.ahead(), b.behind()));
         }
         if (b.upstream().isBlank()) {
-            parts.add(tr(b.remote().isBlank() ? "ade.pr.branch.noRemote" : "ade.pr.branch.notPushed", b.remote()));
+            if (!b.remote().isBlank()) {
+                parts.add(tr("ade.pr.branch.notPushed", b.remote()));
+            } else if (!noRemoteSaid) {
+                parts.add(tr("ade.pr.branch.noRemote"));
+            }
         } else if (b.unpushed() > 0) {
             parts.add(tr("ade.pr.branch.unpushed", b.unpushed(), b.upstream()));
         } else {
@@ -304,7 +325,7 @@ final class AdePrPane implements AdePane {
 
     private static String noteText(AdePrWatch.Snapshot s) {
         if (s.record() == null) {
-            return "";
+            return tr("ade.folderPane.noSession");
         }
         if (s.folder() == null) {
             return tr("ade.folderPane.noFolder");

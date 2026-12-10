@@ -46,6 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows errors in red and warnings in amber and opens a Message Log; View has the interface zoom and Toggle Status
   Bar; and a session row's right-click menu opens, also from the Menu key or Shift+F10
   ([docs/ade-pauta-audit-2026-12.md](docs/ade-pauta-audit-2026-12.md)).
+  Every transcript card with text has a right-click **Copy**, and **Session: Copy Last Reply** copies the last reply.
+  A side pane's stripe button has a right-click Show / Hide row and a spinner while the Diff pane reads the changes or
+  a test run is going. In the New session dialog's first prompt, Enter starts the chat and Shift+Enter adds a line.
   The sidebar groups sessions by project; its sort button switches to grouping by status (**Needs you**, **Working**,
   **Ready to merge**, **Done**) and remembers the choice; Ready to merge is a finished session whose worktree branch has
   commits its base lacks. **Go to Next Session Needing You** (Ctrl+Alt+W, ⌥⌘W on macOS) jumps to the next session

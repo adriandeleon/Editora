@@ -40,6 +40,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -395,6 +396,69 @@ class AdeDiffPaneFxTest {
         FxTestSupport.awaitFxCondition(() -> pane.readings() > read + 1, "shown again, it reads as turns end");
     }
 
+    /** M6 audit P8 (MENU-12): Undo Hunk, which puts lines back, reads as dangerous in the row menu; Keep does not. */
+    @Test
+    void undoHunkInTheRowMenuIsStyledAsDangerous() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeDiffPane pane = shownPane(null);
+            java.util.Map<Object, Boolean> danger = new java.util.HashMap<>();
+            for (javafx.scene.control.MenuItem row :
+                    pane.list().getContextMenu().getItems()) {
+                danger.put(
+                        com.editora.editor.MenuChords.commandOf(row),
+                        row.getStyleClass().contains("danger"));
+            }
+            assertEquals(Boolean.TRUE, danger.get(AdeDiffPane.UNDO_HUNK));
+            assertEquals(Boolean.FALSE, danger.get(AdeDiffPane.KEEP_HUNK));
+        });
+    }
+
+    /**
+     * M6 Windows smoke W3 and audit P11 (TABS-22): a Git reading that takes a while (seconds on Windows) left the last
+     * reading's "no change against its base" under a turn that had just changed a file. While a reading is under way
+     * the empty list says so, and the Diff stripe button badges a spinner; both end when the rows show. A turn's end
+     * starts the next reading's wait at once.
+     */
+    @Test
+    void aReadingUnderWaySaysSoAndBadgesTheStripeButton() throws Exception {
+        Files.createDirectories(dir.resolve(".git"));
+        SessionRecord record =
+                SessionRecord.create("claude", dir.toString(), "x", 1L).withWorktree(dir.toString(), "agent/x", "main");
+        host.hold = true;
+        AdePanes panes = FxTestSupport.callOnFx(() -> new AdePanes(new KeymapManager(), host));
+        FxTestSupport.runOnFx(() -> {
+            panes.stripe(pane -> {});
+            panes.followChat(context(record));
+            panes.show("diff");
+            AdeDiffPane pane = (AdeDiffPane) panes.pane("diff");
+            assertNotNull(pane);
+            javafx.scene.control.ProgressIndicator badge = panes.badge("diff");
+            assertNotNull(badge);
+            assertNotNull(host.pending, "the Branch scope asked Git");
+            assertTrue(badge.isVisible(), "the stripe badges the reading");
+            assertEquals(tr("ade.diff.reading"), pane.placeholderText(), "not a stale \"no change\"");
+
+            Consumer<GitChanges.Result> answer = host.pending;
+            host.pending = null;
+            answer.accept(new GitChanges.Result(List.of(), false, ""));
+        });
+        FxTestSupport.awaitFxCondition(
+                () -> tr("ade.diff.branchClean").equals(((AdeDiffPane) panes.pane("diff")).placeholderText()),
+                "the reading shows");
+        FxTestSupport.runOnFx(() -> {
+            AdeDiffPane pane = (AdeDiffPane) panes.pane("diff");
+            javafx.scene.control.ProgressIndicator badge = panes.badge("diff");
+            assertFalse(badge.isVisible(), "read: no badge");
+
+            session.transcript().add(new TranscriptEvent.Busy(false)); // a turn ended: its files are read next
+            assertTrue(badge.isVisible(), "the turn's end starts the wait");
+            assertEquals(tr("ade.diff.reading"), pane.placeholderText());
+
+            panes.show(null);
+            assertFalse(badge.isVisible(), "a hidden pane has nothing under way");
+        });
+    }
+
     private static List<AdeDiffPane.FileRow> files(AdeDiffPane pane) {
         return pane.rows().stream()
                 .filter(r -> r instanceof AdeDiffPane.FileRow)
@@ -691,10 +755,20 @@ class AdeDiffPaneFxTest {
             opened.add(file + ":" + line);
         }
 
+        /** Set: a reading waits in {@link #pending} until the test answers it (a slow Git, as on Windows). */
+        boolean hold;
+
+        @Nullable
+        Consumer<GitChanges.Result> pending;
+
         @Override
         public void changes(Path folder, GitService.ChangesBase base, Consumer<GitChanges.Result> done) {
             asked.add(folder + "@" + base.ref() + (base.sinceFork() ? "" : "!"));
             bases.add(base);
+            if (hold) {
+                pending = done;
+                return;
+            }
             done.accept(result);
         }
 

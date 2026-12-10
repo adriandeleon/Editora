@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
@@ -13,9 +14,12 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Window;
 import javafx.util.StringConverter;
@@ -29,7 +33,8 @@ import static com.editora.i18n.Messages.tr;
 /**
  * The ADE's New session dialog (docs/ade-ui-design.md, screen 5): the project folder the chat works in, whether it
  * gets a worktree of its own, the agent it talks to, and an optional first prompt, sent as the chat starts. Enter
- * starts, Esc cancels, Space flips the worktree switch when it has the focus (KBD-18).
+ * starts, in First prompt too (Ctrl+Enter as well; Shift+Enter adds a line there, as in the composer), Esc cancels,
+ * Space flips the worktree switch when it has the focus (KBD-18).
  *
  * <p>The worktree row ({@link AdeWorktreeChoice}) shows only for a folder in a Git repository, set as the project's
  * last session chose, on for a project with none (decision 3 of docs/ade-plan.md): the chat then works on a branch
@@ -95,7 +100,13 @@ final class AdeNewSessionDialog {
                 () -> dialog.getDialogPane().getScene().getWindow());
         dialog.getDialogPane().setContent(form.grid);
         dialog.setOnShown(e -> form.folder.requestFocus());
-        dialog.getDialogPane().lookupButton(start).disableProperty().bind(form.notAFolder.visibleProperty());
+        Node startButton = dialog.getDialogPane().lookupButton(start);
+        startButton.disableProperty().bind(form.notAFolder.visibleProperty());
+        form.onStart = () -> {
+            if (startButton instanceof Button b && !b.isDisabled()) {
+                b.fire();
+            }
+        };
         dialog.setResultConverter(button -> {
             if (button != start || !isFolderOrBlank(form.folder.getEditor().getText())) {
                 return null; // cancelled, or Start pressed past its disabled state: nothing starts
@@ -115,6 +126,9 @@ final class AdeNewSessionDialog {
         final Label notAFolder = new Label();
         /** Where the chat runs: the worktree switch, its name and base; hidden for a folder with no Git. */
         final AdeWorktreeChoice tree;
+
+        /** Start, as Enter in First prompt runs it: the dialog's Start button. */
+        Runnable onStart = () -> {};
 
         private final AcpAgentRegistry.AgentDef agent;
 
@@ -145,6 +159,7 @@ final class AdeNewSessionDialog {
                     folder.setValue(picked.getAbsolutePath());
                 }
             });
+            browse.setMinWidth(Region.USE_PREF_SIZE); // the folder box gives up the room, not "B…" (W2)
             HBox folderRow = UiZoom.spacing(new HBox(folder, browse), 6);
             HBox.setHgrow(folder, Priority.ALWAYS);
 
@@ -168,6 +183,18 @@ final class AdeNewSessionDialog {
             prompt.setPrefRowCount(4);
             prompt.setWrapText(true);
             prompt.setAccessibleText(tr("ade.newSession.prompt"));
+            // A TextArea takes Enter for a new line, so the dialog's default button never saw it (M6 smoke S5).
+            prompt.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+                if (e.getCode() != KeyCode.ENTER || e.isAltDown()) {
+                    return;
+                }
+                e.consume();
+                if (e.isShiftDown() && !e.isShortcutDown()) {
+                    prompt.replaceSelection("\n");
+                } else {
+                    onStart.run();
+                }
+            });
 
             Label treeLabel = label(tr("ade.newSession.worktree"), tree.worktree);
             treeLabel.visibleProperty().bind(tree.row.visibleProperty());
@@ -191,13 +218,15 @@ final class AdeNewSessionDialog {
             grid.addRow(0, label(tr("ade.newSession.project"), folder), folderRow);
             grid.add(notAFolder, 1, 1);
             grid.addRow(2, treeLabel, tree.row);
-            grid.addRow(3, label(tr("ade.newSession.agent"), agents), agents);
-            grid.addRow(4, label(tr("ade.newSession.prompt"), prompt), prompt);
+            grid.add(tree.hint, 1, 3);
+            grid.addRow(4, label(tr("ade.newSession.agent"), agents), agents);
+            grid.addRow(5, label(tr("ade.newSession.prompt"), prompt), prompt);
             GridPane.setHgrow(folderRow, Priority.ALWAYS);
             GridPane.setHgrow(agents, Priority.ALWAYS);
             GridPane.setHgrow(prompt, Priority.ALWAYS);
             UiZoom.gaps(grid, 10, 8);
             UiZoom.prefWidth(grid, 520);
+            UiZoom.padding(grid, 4, 12, 0, 12); // the labels sat on the dialog's left edge on Windows (W2)
         }
 
         /** What the fields ask for: a worktree only for a folder in a Git repository, with the switch on. */

@@ -13,9 +13,13 @@ import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.ProgressIndicator;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 import com.editora.ade.AdeController;
@@ -23,6 +27,7 @@ import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
 import com.editora.config.AdeWindowState;
+import com.editora.editor.MenuChords;
 import com.editora.editor.UiZoom;
 import com.editora.session.TranscriptModel;
 import org.jspecify.annotations.Nullable;
@@ -55,6 +60,13 @@ final class AdePanes implements AdeController.Panes {
     static final String OPEN_SELECTED = "ade.pane.openSelected";
     static final String COPY_SELECTED = "ade.pane.copySelected";
     static final String REFRESH_FILES = "ade.files.refresh";
+    /**
+     * Copies the last reply of the chat shown, as Markdown: the transcript cards' Copy row (MENU-05) from the keyboard
+     * and the palette (KBD-01). Registered with the panes' commands, which act on the same chat, until the session
+     * commands leave {@code AdeSessions}.
+     */
+    static final String COPY_LAST_REPLY = "ade.transcript.copyLastReply";
+
     /** The terminal's way out (Shift+Escape in most keymaps): it always reaches the window from a shell. */
     static final String TERMINAL_OUT = "terminal.focusEditor";
 
@@ -68,6 +80,9 @@ final class AdePanes implements AdeController.Panes {
     private final Label heading = new Label();
     private final Map<String, AdePane> built = new LinkedHashMap<>();
     private final Map<String, Button> buttons = new LinkedHashMap<>();
+    /** Each stripe button's busy badge, shown while its pane has something under way (TABS-22). */
+    private final Map<String, ProgressIndicator> badges = new LinkedHashMap<>();
+
     private @Nullable String shown;
     private AdePane.@Nullable Context chat;
     /** What the PR pane reads and does; null builds it as a placeholder (tests of other panes). */
@@ -128,18 +143,75 @@ final class AdePanes implements AdeController.Panes {
         stripe.setAccessibleText(tr("ade.panes.stripe"));
         for (String pane : AdeWindowState.PANES) {
             Button button = new Button();
-            button.setGraphic(icon(pane));
+            button.setGraphic(badged(pane, icon(pane)));
             button.getStyleClass().addAll("tool-stripe-button", "flat", "ade-pane-button");
             button.setFocusTraversable(false); // TBAR-02: its command and the Window menu reach it
-            Icons.name(
-                    button,
-                    CommandTips.withChord(paneTitle(pane), keymap.displayChord(AdeController.paneCommand(pane))));
+            name(pane, button);
             button.setOnAction(e -> press.accept(pane));
+            button.setContextMenu(stripeMenu(pane, press));
             button.pseudoClassStateChanged(OPEN, pane.equals(shown));
             buttons.put(pane, button);
             stripe.getChildren().add(button);
         }
         return stripe;
+    }
+
+    /**
+     * {@code icon} with a small spinner on its lower-right corner while pane {@code pane} has something under way
+     * (TABS-22, M6 audit P11), laid over the icon so the button keeps its size, as the IDE's stripe does.
+     */
+    private Node badged(String pane, Node icon) {
+        StackPane box = new StackPane(icon);
+        ProgressIndicator badge = RunPanel.busySpinner();
+        badge.getStyleClass().add("tool-stripe-busy");
+        UiZoom.minSize(badge, 12, 12);
+        UiZoom.prefSize(badge, 12, 12);
+        UiZoom.maxSize(badge, 12, 12);
+        badge.setMouseTransparent(true);
+        UiZoom.follow(badge, () -> {
+            badge.setTranslateX(UiZoom.px(5));
+            badge.setTranslateY(UiZoom.px(5));
+        });
+        StackPane.setAlignment(badge, Pos.BOTTOM_RIGHT);
+        badge.setManaged(true);
+        badge.setVisible(false); // hidden, it stops animating; bound to its pane's busy once the pane is built
+        box.getChildren().add(badge);
+        badges.put(pane, badge);
+        return box;
+    }
+
+    /**
+     * A stripe button's right-click menu (TBAR-12): Hide while its pane shows, else Show, with the chord of the pane's
+     * {@code tool.ade*} command. TBAR-12's Open in Split has no place here: the window shows one pane at a time.
+     */
+    private ContextMenu stripeMenu(String pane, Consumer<String> press) {
+        MenuItem toggle = MenuChords.tag(new MenuItem(), AdeController.paneCommand(pane));
+        toggle.setOnAction(e -> press.accept(pane));
+        ContextMenu menu = new ContextMenu(toggle);
+        menu.setOnShowing(e -> toggle.setText(tr(pane.equals(shown) ? "toolwindow.hide" : "ade.pane.menu.show")));
+        return menu;
+    }
+
+    /** A stripe button's tooltip and accessible name: its pane's title and the chord of the command that toggles it. */
+    private void name(String pane, Button button) {
+        Icons.name(
+                button, CommandTips.withChord(paneTitle(pane), keymap.displayChord(AdeController.paneCommand(pane))));
+    }
+
+    /**
+     * The keymap or the language changed: the stripe buttons' names and chords, and the shown pane's title, are read
+     * again (TBAR-03, TBAR-12; M6 audit P10, P15).
+     */
+    @Override
+    public void settingsApplied() {
+        for (Map.Entry<String, Button> e : buttons.entrySet()) {
+            name(e.getKey(), e.getValue());
+        }
+        String pane = shown;
+        if (pane != null) {
+            heading.setText(paneTitle(pane));
+            column.setAccessibleText(paneTitle(pane));
+        }
     }
 
     @Override
@@ -162,6 +234,10 @@ final class AdePanes implements AdeController.Panes {
             return;
         }
         AdePane now = built.computeIfAbsent(pane, this::build);
+        ProgressIndicator badge = badges.get(pane);
+        if (badge != null && !badge.visibleProperty().isBound()) {
+            badge.visibleProperty().bind(now.busy());
+        }
         heading.setText(paneTitle(pane));
         column.setAccessibleText(paneTitle(pane));
         column.setCenter(now.view());
@@ -219,6 +295,10 @@ final class AdePanes implements AdeController.Panes {
             } else if (shownPane() instanceof AdePrPane pr) {
                 pr.copySelected();
             }
+        }));
+        registry.register(Command.of(COPY_LAST_REPLY, () -> {
+            AdePane.Context c = chat;
+            RowMenus.copy(c == null ? null : c.transcript().lastReply());
         }));
         registry.register(Command.of(REFRESH_FILES, () -> {
             if (shownPane() instanceof AdeFilesPane files) {
@@ -343,6 +423,12 @@ final class AdePanes implements AdeController.Panes {
     @Nullable
     AdePane pane(String id) {
         return built.get(id);
+    }
+
+    /** The busy badge on pane {@code id}'s stripe button (tests). */
+    @Nullable
+    ProgressIndicator badge(String id) {
+        return badges.get(id);
     }
 
     /** The stripe button of pane {@code id} (tests). */

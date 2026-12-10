@@ -6,6 +6,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.value.ObservableBooleanValue;
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
 import javafx.scene.control.Label;
@@ -68,6 +71,8 @@ final class AdeRunTestPane extends AdeFolderPane {
     private ProjectServicesRegistry.@Nullable Lease lease;
     private @Nullable Runnable unwatch;
     private @Nullable Snapshot shown;
+    /** Whether the run it shows is still running: the stripe badges it (TABS-22). */
+    private final BooleanProperty running = new SimpleBooleanProperty(this, "running");
 
     AdeRunTestPane(AdePaneHost host) {
         super(host, tr("ade.runTestPane.openTip"));
@@ -205,8 +210,14 @@ final class AdeRunTestPane extends AdeFolderPane {
         };
     }
 
+    @Override
+    public ObservableBooleanValue busy() {
+        return running;
+    }
+
     private void draw(@Nullable Snapshot run) {
         shown = run;
+        running.set(run != null && run.running());
         summary.getStyleClass().removeAll("ade-run-running", "ade-run-passed", "ade-run-failed");
         if (run == null) {
             summary.setText(folder == null ? emptyText() : tr("ade.runTestPane.none"));
@@ -214,7 +225,7 @@ final class AdeRunTestPane extends AdeFolderPane {
             task.setText("");
             task.setVisible(false);
             list.getItems().clear();
-            placeholder.setText(folder == null ? "" : tr("ade.runTestPane.noTests"));
+            placeholder.setText(""); // no run yet: the summary says so; "reported no tests" is a run's (M6 smoke S10)
             showDetail(null);
             return;
         }
@@ -381,6 +392,11 @@ final class AdeRunTestPane extends AdeFolderPane {
 
     String noteText() {
         return note.getText();
+    }
+
+    /** What the empty list says (tests). */
+    String placeholderText() {
+        return placeholder.getText();
     }
 
     @Nullable

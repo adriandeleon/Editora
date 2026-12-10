@@ -339,7 +339,9 @@ servers' idle eviction (`SessionTable`) is per server and per window.
 It adds a catalog record, makes the chat, and sends the prompt if there is one. A blank folder makes a chat in a
 private folder, as the IDE does. A typed path that is not a folder is named under the box, and Start waits until it
 is a folder or blank. The window's project is read when the dialog opens, so a refocus on another project offers
-that one first.
+that one first. In the first prompt, Enter or Ctrl+Enter starts the chat (when Start is enabled) and Shift+Enter
+adds a line. With the worktree switch on, a line under the name and base fields says the name may be left empty (it comes
+from the first prompt) and the base too (the branch checked out); the fields have no placeholders.
 
 ## First launch
 

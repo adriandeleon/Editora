@@ -367,6 +367,11 @@ The transcript is a focus stop. Page Up and Page Down scroll it. Ctrl+Home goes 
 back to the end, press Ctrl+End, or send a prompt. The cards keep their own keys: a tool row's head and a thought
 open with Enter or Space, and the permission card's buttons are in the Tab order.
 
+Every card with text has a right-click menu with Copy (MENU-05): a prompt (next to Rewind to here), a reply as its
+markdown, a thought, a tool row's last title, a line and a failure. Copy is unavailable, with the reason, on a card
+with no text yet. Copy Last Reply (`ade.transcript.copyLastReply`, in the command registry) copies the chat's
+last reply from anywhere in the window.
+
 ## Not done here
 
 - **Header and composer.** The title, agent, model, mode, usage and context meter are M3's window chrome.

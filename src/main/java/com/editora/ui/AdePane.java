@@ -3,6 +3,8 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.Set;
 
+import javafx.beans.property.ReadOnlyBooleanWrapper;
+import javafx.beans.value.ObservableBooleanValue;
 import javafx.scene.layout.Region;
 
 import com.editora.session.SessionRecord;
@@ -69,6 +71,17 @@ interface AdePane {
 
     /** Moves the keyboard focus into the pane. */
     void focus();
+
+    /**
+     * Whether the pane has something under way (a reading, a test run): its stripe button badges a spinner while it
+     * holds (TABS-22). A pane off screen follows nothing, so it has nothing under way. Never by default.
+     */
+    default ObservableBooleanValue busy() {
+        return NEVER_BUSY;
+    }
+
+    /** {@link #busy} of a pane that never has anything under way. */
+    ObservableBooleanValue NEVER_BUSY = new ReadOnlyBooleanWrapper(false).getReadOnlyProperty();
 
     /** The window closed: the pane follows nothing and ends what it keeps (shells). */
     default void dispose() {

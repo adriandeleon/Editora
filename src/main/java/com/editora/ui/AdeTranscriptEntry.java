@@ -54,8 +54,40 @@ abstract sealed class AdeTranscriptEntry {
         if (n == null) {
             n = build(transcript);
             node = n;
+            if (!(this instanceof Prompt) && copyText() != null) {
+                Node card = n;
+                card.setOnContextMenuRequested(e -> {
+                    menu(transcript).show(card, e.getScreenX(), e.getScreenY());
+                    e.consume();
+                });
+            }
         }
         return n;
+    }
+
+    /**
+     * What its menu's Copy row copies (MENU-05, M6 audit P4): the reply's Markdown, the thought, the tool call's title,
+     * the line, the failure; null for an entry with no menu (the cards that hold buttons of their own).
+     */
+    @Nullable
+    String copyText() {
+        return null;
+    }
+
+    /** Its right-click menu: Copy. A prompt's has Rewind to here first. */
+    ContextMenu menu(AdeTranscript transcript) {
+        return new ContextMenu(copyRow());
+    }
+
+    /** The Copy row: copies {@link #copyText}; unavailable, saying why, when it is empty. */
+    final MenuItem copyRow() {
+        // Not tagged (MENU-15): this row copies this card; ade.transcript.copyLastReply copies the latest reply.
+        MenuItem copy = new MenuItem(DebugPanelText.bareTitle(tr("command.edit.copy")));
+        copy.setGraphic(Icons.copy());
+        String text = copyText();
+        RowReasons.because(copy, text == null || text.isEmpty() ? "ade.transcript.nothingToCopy" : null);
+        copy.setOnAction(e -> RowMenus.copy(copyText()));
+        return copy;
     }
 
     /** The text a long entry keeps: its first {@link AgentPanel#MAX_ENTRY_CHARS}, with what was cut noted. */
@@ -139,7 +171,13 @@ abstract sealed class AdeTranscriptEntry {
             return turnCard;
         }
 
-        /** The card's context menu: Rewind to here, disabled with the reason when it cannot. */
+        @Override
+        String copyText() {
+            return text;
+        }
+
+        /** The card's context menu: Rewind to here, disabled with the reason when it cannot, and Copy. */
+        @Override
         ContextMenu menu(AdeTranscript transcript) {
             java.util.function.IntConsumer rewind = transcript.onRewind();
             // Not tagged with the Rewind command (MENU-15): that command opens a picker of prompts, this row rewinds
@@ -151,7 +189,7 @@ abstract sealed class AdeTranscriptEntry {
             if (rewind != null) {
                 item.setOnAction(e -> rewind.accept(turn));
             }
-            return new ContextMenu(item);
+            return new ContextMenu(item, copyRow());
         }
 
         private static void showRewound(VBox card) {
@@ -203,6 +241,11 @@ abstract sealed class AdeTranscriptEntry {
         }
 
         @Override
+        String copyText() {
+            return markdown();
+        }
+
+        @Override
         boolean live() {
             return open;
         }
@@ -234,6 +277,11 @@ abstract sealed class AdeTranscriptEntry {
         @Override
         int chars() {
             return text.length();
+        }
+
+        @Override
+        String copyText() {
+            return text.toString();
         }
 
         @Override
@@ -302,6 +350,18 @@ abstract sealed class AdeTranscriptEntry {
             return chars;
         }
 
+        /** The call's title as its last update gives it (the card's own words: command, file, query). */
+        @Override
+        String copyText() {
+            for (int i = updates.size() - 1; i >= 0; i--) {
+                String title = updates.get(i).title();
+                if (title != null && !title.isBlank()) {
+                    return title;
+                }
+            }
+            return "";
+        }
+
         @Override
         boolean live() {
             return endedAt < 0 && !abandoned;
@@ -337,6 +397,11 @@ abstract sealed class AdeTranscriptEntry {
         @Override
         int chars() {
             return text.length();
+        }
+
+        @Override
+        String copyText() {
+            return text;
         }
 
         @Override
@@ -393,6 +458,11 @@ abstract sealed class AdeTranscriptEntry {
         @Override
         int chars() {
             return message.length();
+        }
+
+        @Override
+        String copyText() {
+            return message;
         }
 
         @Override

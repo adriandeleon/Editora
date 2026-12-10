@@ -556,8 +556,27 @@ final class MainMenuBar {
         return true;
     }
 
-    /** A row's menu title: its command's ({@link com.editora.editor.MenuTitles#forCommand}), or its id for one not registered. */
+    /**
+     * A window's own titles for some rows, before the catalog's: the ADE's Session menu calls the IDE's chat commands
+     * sessions (M6 smoke S11). Null for a row it leaves alone; none by default.
+     */
+    private Function<String, @Nullable String> ownTitles = id -> null;
+
+    /** Sets a window's own row titles ({@link #ownTitles}) and titles the rows again. */
+    void setOwnTitles(Function<String, @Nullable String> titles) {
+        this.ownTitles = titles;
+        refresh();
+    }
+
+    /**
+     * A row's menu title: the window's own ({@link #ownTitles}), else its command's
+     * ({@link com.editora.editor.MenuTitles#forCommand}), or its id for one not registered.
+     */
     private String menuTitle(String id) {
+        String own = ownTitles.apply(id);
+        if (own != null) {
+            return own;
+        }
         return registry.get(id)
                 .map(command -> MenuTitles.forCommand(id, command.title()))
                 .orElse(id);

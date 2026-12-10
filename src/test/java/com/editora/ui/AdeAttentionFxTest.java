@@ -23,6 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -182,6 +183,19 @@ class AdeAttentionFxTest {
         assertEquals(a, AdeAttention.nextWaiting(shown, null, waits), "nothing selected: the first");
         assertEquals(null, AdeAttention.nextWaiting(List.of(a, b), a.id(), waits), "never itself");
         assertEquals(null, AdeAttention.nextWaiting(List.of(), null, waits));
+    }
+
+    /**
+     * M6 smoke S3: a permission question put "answer in the AI Agent panel" in the ADE's status line. The ADE has no
+     * such panel; the question is the transcript's card, and the line says so.
+     */
+    @Test
+    void aPermissionQuestionSaysToAnswerInTheTranscript() throws Exception {
+        AdeSessions sessions = openAde(s -> {});
+        String id = startChat(sessions, "Ask #planask");
+        awaitStatus(sessions, id, SessionRecord.Status.NEEDS_YOU);
+        Await.until(() -> said(tr("ade.status.permissionWaiting")), "the status line points to the transcript");
+        assertFalse(said(tr("status.agent.permissionWaiting")), "not to the IDE's AI Agent panel");
     }
 
     @Test
