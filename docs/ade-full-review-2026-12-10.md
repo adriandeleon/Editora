@@ -6,7 +6,8 @@ Assistant with Junie, and JetBrains Air; UX/UI from walking the real app; and a 
 Earlier reviews' closed items are not repeated: [ade-ux-comparison-2026-12.md](ade-ux-comparison-2026-12.md),
 [ade-review-2026-12.md](ade-review-2026-12.md), [ade-review-2026-12-round2.md](ade-review-2026-12-round2.md),
 [ade-pauta-audit-2026-12.md](ade-pauta-audit-2026-12.md), [ade-smoke-2026-12.md](ade-smoke-2026-12.md) and the M6
-checks. [ade-projects.md](ade-projects.md) is in progress and not treated as a gap.
+checks. [ade-projects.md](ade-projects.md) is built in PR #2255 (open, branch `feat/ade-projects`), so the sidebar's
+grouping is not treated as a gap here; section 6 is a short code review of that PR.
 
 ## 1. Summary
 
@@ -22,6 +23,7 @@ that makes the window jump away from the chat you just opened.
 | UX/UI (U) | 1 | 7 | 9 |
 | Code, new (L, W, T) | 1 | 9 | 30 |
 | Code, still open from earlier reviews | — | — | 8 |
+| PR #2255, projects sidebar (section 6) | — | 2 | 5 |
 
 ### Top 10 actions
 
@@ -77,9 +79,9 @@ Assistant + Junie in the IDE; Air = JetBrains Air (Air in IDEs, Air Teams, Air m
 
 | # | Feature | Editora ADE | CCD | Codex | VS Code | JB AIA | Air | ADE notes |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Parallel sessions | ✅ | ✅ | ✅ | ✅ | ◐ | ✅ | Sidebar grouped by folder or status, split view of two, cap of 6 live external agents |
+| 1 | Parallel sessions | ✅ | ✅ | ✅ | ✅ | ◐ | ✅ | Sidebar grouped by folder or status (by the IDE's projects, with Needs you on top, in #2255), split view of two, cap of 6 live external agents |
 | 2 | Worktree per session | ✅ | ✅ | ✅ | ✅ | ✗ | ✅ | On by default for Git; cap 15 with snapshots; Hand off both ways; trust asked per worktree (U6) |
-| 3 | Projects and grouping | ◐ | ✅ | ✅ | ✅ | ◐ | ✅ | Folders, not the IDE's projects; [ade-projects.md](ade-projects.md) is in progress |
+| 3 | Projects and grouping | ◐ | ✅ | ✅ | ✅ | ◐ | ✅ | Folders at `98617fa82`; #2255 makes the sidebar a tree of the IDE's projects, adds a Project combo to New session and "N in ADE" in the IDE (✅ once merged) |
 | 4 | Permission modes | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | The agent's own modes: chip, picker (`Ctrl+Alt+.`), Next mode; an unknown id shows raw (U13) |
 | 5 | Model and effort | ◐ | ✅ | ✅ | ✅ | ✅ | ✅ | Model chip and picker; no effort or reasoning level |
 | 6 | Plan mode and approval | ◐ | ✅ | ◐ | ✅ | ✅ | ◐ | Implement / Approve only / Reject / Open plan and plan comments; two controls, plan not in the transcript (U2) |
@@ -117,7 +119,7 @@ Assistant + Junie in the IDE; Air = JetBrains Air (Air in IDEs, Air Teams, Air m
 3. **Find in the transcript and search across sessions (row 19).** Every other product has at least one.
 4. **Plan approval as one card (row 6)** with the plan in the transcript (U2).
 5. **Effort or reasoning level (row 5)** where the agent offers one (ACP config options).
-6. **Projects (row 3):** already in progress.
+6. **Projects (row 3):** closed by #2255 once it merges (see section 6).
 7. **PR merge and Auto-fix in the ADE (row 9):** today they open the IDE.
 8. **Subagents and side sessions, browser preview (rows 21, 26):** large; keep as "later".
 
@@ -393,7 +395,8 @@ Severity: **High** blocks or misleads on a main flow; **Medium** costs real time
   (recent projects 1–9, agents found on this machine; [ade-ui-design.md](ade-ui-design.md) screen 6) is not built, so a
   first session always starts from a folder field.
 - **Fix:** hide the side pane until a chat is shown (or show the pane's own empty state without controls); centre the
-  sidebar text; add recent projects and detected agents to the empty state (with the projects work). Size S.
+  sidebar text; add detected agents to the empty state. With #2255 the sidebar lists the IDE's projects under All
+  projects, so it is empty only when the IDE has none; the first-run screen is still not built. Size S.
 
 #### U12 (Low). The window title and Show IDE window follow the launch project, not the chat
 
@@ -441,7 +444,8 @@ Severity: **High** blocks or misleads on a main flow; **Medium** costs real time
 
 #### U16 (Low). No find in the transcript, no search across chats
 
-- **Seen:** the sidebar filter matches title, folder and branch (`AdeSessionList.java:526`); `Ctrl+F` in the
+- **Seen:** the sidebar filter matches title, folder and branch (`AdeSessionList.java:526`; #2255 adds the project's
+  name), not what was said; `Ctrl+F` in the
   transcript does nothing. [ade-transcript.md](ade-transcript.md) planned FIND-01/02 for M3.
 - **Others:** all five can find in a chat; Claude Code Desktop, Codex, VS Code and Air search across sessions,
   including text.
@@ -724,4 +728,29 @@ B6 (another 4 days) the main flows read right. B7–B9 close the biggest feature
 
 **Not in this plan (kept as "later" in [ade-plan.md](ade-plan.md)):** subagents and side sessions, the browser
 preview pane, Auto-fix, merge and auto-merge from the ADE, cloud and remote control. [ade-projects.md](ade-projects.md)
-is in progress and not repeated here.
+is built in #2255; section 6 lists what to fix there before it merges.
+
+## 6. Code review of PR #2255 (projects in the sidebar)
+
+Reviewed `feat/ade-projects` at `de14c2709` against `feat/ade` (`98617fa82`): 2,662 lines of main-code diff over 13
+files, read in full; the tests and docs were skimmed, not run. Not walked in the app. The design follows
+[ade-projects.md](ade-projects.md) closely, the placing is done once per catalog or project-list change (never per
+row), and the tests cover the tree, the folds, the keys, the combo and the IDE link well (`AdeProjectsFxTest`,
+`AdeSidebarProjectsFxTest`, `AdeSessionListTest`). Two Medium findings, worth fixing before it merges, and five
+Low; no High:
+
+| # | Severity | Where | Finding | Fix |
+|---|---|---|---|---|
+| P1 | Medium | `AdeSessions.places` (`Path.of(g.folder())`) and `choiceFor`; `AdeSessionList.projectGroup` (`folder = p.root()`) | A remote project's heading carries its `sftp://` root as its folder, and New session turns it into `Path.of(...)`, which `Project.rootPath()`'s Javadoc says never to do. **Failure scenario:** on Windows, with any SFTP project in the IDE's list (it is listed under All projects), New session throws `InvalidPathException` (the `:` of `sftp:`) on the FX thread and the dialog never opens; on Linux and macOS the combo offers a relative path `sftp:/host/…` that shows "folder gone". | Leave remote projects out of the tree (the ADE runs no chat on a remote host) or give them no folder; build choices from `Project.rootPath()`. Test: a project list with one `sftp://` root. |
+| P2 | Medium | `AdeSessionList.wantsYou` | A FAILED chat is lifted into Needs you until its next turn ends: FAILED is cleared only by another prompt, so a chat whose agent would not start, or a failure from last week, stays on top of every project for good. Before #2255 the default grouping (by folder) left it in its folder. **Failure scenario:** the Gemini CLI is not installed; one try leaves "Needs you (1)" over the whole sidebar until the chat is archived. | Lift FAILED only while unread (or until the chat is shown once); keep the ⚠ glyph in its project after that. Test: a read FAILED chat lists under its project. |
+| P3 | Low | `AgentCoordinator.refreshChats` (`setInAde(ours.size())`) | "N in ADE" counts the IDE's Chats column entries (exact root or this repo's worktrees, archived included if the history keeps them), not what the ADE's heading counts (longest parent, real paths, not archived). The two numbers can differ for the same project. | Count with `AdeProjects.Matcher` over the catalog's non-archived records, or label it "Chats in ADE" without a number. |
+| P4 | Low | `ProjectManager.changed()`, `WindowManager` constructor | Listeners run before the caller saves, on the caller's thread; `WindowManager`'s listener is never removed (weakly bound, but the lambda stays in the list for the index's life). | Return and keep the remover, as `AdeSessions` does. |
+| P5 | Low | `AdeProjects.Matcher` | `toRealPath` for every project root on each project-list change and for each new chat folder, on the FX thread. A root on a stalled network mount blocks the UI. | Resolve roots off the FX thread, or skip `toRealPath` for roots on a network file system. |
+| P6 | Low | `AdeWindowState.keys` | Keeps "the newest 500" folds, but `collapsedKeys()` writes them sorted, so the cut drops the alphabetically last, not the oldest. | Keep insertion order (a `LinkedHashSet` in the list) or say "any 500". |
+| P7 | Low | `AdeSessions` owner focus listener | The open-in-an-IDE-window set refreshes only when the ADE regains focus; an IDE window closed while the ADE is in front keeps its project "in use" until then. | Call `projectsChanged()` from `WindowManager` when a window opens or closes. |
+
+Checked and sound: `select(id)` unfolds a folded heading to show a chat (so Ctrl+1…9, notifications and T1's advance
+still land); a waiting chat can never be hidden by a fold (Needs you never folds); the filter opens folds while typed;
+a heading selected through a refill keeps the chat shown as the one to return to; the `ADE_STATE` v3 → v4 migration is
+additive; `getAdeSidebarSort` reads an old `"status"` as the project tree without a schema change.
+
