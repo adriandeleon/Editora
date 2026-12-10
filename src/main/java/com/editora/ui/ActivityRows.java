@@ -47,6 +47,8 @@ final class ActivityRows {
      * @param commandLine the full command line for a process row, else ""
      * @param label what Editora started a tracked process as, else null
      * @param task the running task for a task row, else null
+     * @param cpuValue the CPU percentage behind {@code cpu} (of one core), else -1
+     * @param memoryValue the resident bytes behind {@code memory}, else -1
      */
     record Row(
             String key,
@@ -60,10 +62,18 @@ final class ActivityRows {
             long pidValue,
             String commandLine,
             @Nullable ProcessLabel label,
-            BackgroundTasks.@Nullable Task task) {
+            BackgroundTasks.@Nullable Task task,
+            double cpuValue,
+            long memoryValue) {
 
         static Row group(String key, String title) {
-            return new Row(key, Type.GROUP, title, "", "", "", "", "", -1, "", null, null);
+            return new Row(key, Type.GROUP, title, "", "", "", "", "", -1, "", null, null, -1, -1);
+        }
+
+        /** What a process row was started as, for its icon; null for every other row. */
+        @Nullable
+        ProcessKind kind() {
+            return label == null ? null : label.kind();
         }
 
         boolean stoppable() {
@@ -161,7 +171,9 @@ final class ActivityRows {
                                 -1,
                                 "",
                                 label,
-                                null),
+                                null,
+                                -1,
+                                -1),
                         List.of()));
             }
             groups.add(new Node(Row.group(REMOTE, tr("activity.group.remote", rows.size())), rows));
@@ -183,7 +195,9 @@ final class ActivityRows {
                                 -1,
                                 "",
                                 null,
-                                t),
+                                t,
+                                -1,
+                                -1),
                         List.of()));
             }
         }
@@ -231,7 +245,9 @@ final class ActivityRows {
                 self.pid(),
                 self.sample().command(),
                 null,
-                null);
+                null,
+                self.cpuPercent(),
+                self.sample().rssBytes());
     }
 
     private static Node processNode(ProcessNode n, long nowMillis) {
@@ -262,7 +278,9 @@ final class ActivityRows {
                 n.pid(),
                 n.sample().command(),
                 label,
-                null);
+                null,
+                n.totalCpuPercent(),
+                n.totalRssBytes());
         return new Node(row, children);
     }
 
@@ -294,7 +312,9 @@ final class ActivityRows {
                 -1,
                 "",
                 null,
-                null);
+                null,
+                -1,
+                -1);
     }
 
     /** "Language server · editora", plus "· 3 processes" when the row stands for several. */

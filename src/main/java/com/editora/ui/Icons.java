@@ -1036,6 +1036,18 @@ final class Icons {
         return line("M2.5 6h11M2.5 8h11M2.5 10h11M8 1.6v2.4M6.8 2.8 8 4l1.2-1.2M8 14.4V12M6.8 13.2 8 12l1.2 1.2");
     }
 
+    /** An open eye — the Activity tab's file watcher. */
+    static Node watch() {
+        return line(
+                "M1.5 8s2.4-4.3 6.5-4.3S14.5 8 14.5 8s-2.4 4.3-6.5 4.3S1.5 8 1.5 8zM6 8a2 2 0 1 0 4 0a2 2 0 1 0-4 0");
+    }
+
+    /** A chip with pins on four sides — a process in the Activity tab that is no other kind. */
+    static Node process() {
+        return line("M4.5 4.5h7v7h-7zM6.5 2v2.5M9.5 2v2.5M6.5 11.5V14M9.5 11.5V14M2 6.5h2.5M2 9.5h2.5M11.5 6.5H14"
+                + "M11.5 9.5H14");
+    }
+
     /** A struck-through eye — the Map's "Hide ignored and generated". */
     static Node hidden() {
         return line("M1.5 8s2.4-4.3 6.5-4.3S14.5 8 14.5 8s-2.4 4.3-6.5 4.3S1.5 8 1.5 8z"
