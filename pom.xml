@@ -38,6 +38,10 @@
         <!-- JavaFX 27 requires JDK 25+, matching the compiler/runtime baseline. Metal is the default
              macOS pipeline in 27; we still set the per-OS order explicitly via ${prism.order} below. -->
         <javafx.version>27.0.1.1</javafx.version>
+        <!-- Maven group of the JavaFX jars. The opt-in `librefx` profile swaps in LibreFX
+             (io.github.palexdev), an OpenJFX 27 build with native-matched text rendering and GTK 4 glass on
+             Wayland. Module and package names are the same, so only the coordinates change. -->
+        <javafx.groupId>org.openjfx</javafx.groupId>
         <javafx.plugin.version>0.0.8</javafx.plugin.version>
         <!-- Prism pipeline order (passed as -Dprism.order to both javafx:run and the packaged app). Set
              per-OS in the os-* profiles: mac=mtl,es2,sw (Metal, the M-series rendering fix; es2/sw fallback),
@@ -177,12 +181,12 @@
             <scope>provided</scope>
         </dependency>
         <dependency>
-            <groupId>org.openjfx</groupId>
+            <groupId>${javafx.groupId}</groupId>
             <artifactId>javafx-controls</artifactId>
             <version>${javafx.version}</version>
         </dependency>
         <dependency>
-            <groupId>org.openjfx</groupId>
+            <groupId>${javafx.groupId}</groupId>
             <artifactId>javafx-fxml</artifactId>
             <version>${javafx.version}</version>
         </dependency>
@@ -195,7 +199,7 @@
              and would have linked a JavaFX 17 javafx.swing into an otherwise-27 runtime image, which is
              the worse half of the same bug. Pinning it to ${javafx.version} fixes both. -->
         <dependency>
-            <groupId>org.openjfx</groupId>
+            <groupId>${javafx.groupId}</groupId>
             <artifactId>javafx-swing</artifactId>
             <version>${javafx.version}</version>
         </dependency>
@@ -234,6 +238,14 @@
             <groupId>io.github.mkpaz</groupId>
             <artifactId>atlantafx-base</artifactId>
             <version>${atlantafx.version}</version>
+            <!-- Its JavaFX comes from us (${javafx.groupId}); without the exclusion the `librefx` profile
+                 would put a second, org.openjfx copy of the same modules on the path. -->
+            <exclusions>
+                <exclusion>
+                    <groupId>org.openjfx</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <!-- Markdown preview: commonmark-java + GFM extensions (all proper JPMS modules). -->
         <dependency>
@@ -301,6 +313,14 @@
             <groupId>com.github.weisj</groupId>
             <artifactId>jsvg-javafx</artifactId>
             <version>${jsvg.version}</version>
+            <!-- Its JavaFX comes from us (${javafx.groupId}); without the exclusion the `librefx` profile
+                 would put a second, org.openjfx copy of the same modules on the path. -->
+            <exclusions>
+                <exclusion>
+                    <groupId>org.openjfx</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <!-- JLaTeXMath: pure-Java LaTeX math rendering for the Markdown preview/PDF. Renders to a
              java.awt BufferedImage (headless Java2D, like the JSVG path) → JavaFX Image. Automatic module
@@ -2171,6 +2191,41 @@
         </profile>
 
         <!-- `mvn -Pdist package` builds a self-contained app image / native installer. -->
+        <!-- Opt-in LibreFX trial (`-Dlibrefx`): build and run Editora on LibreFX instead of OpenJFX.
+             LibreFX is a third-party OpenJFX 27 build (github.com/palexdev/LibreFX, GPL v2 + CE like
+             OpenJFX) with text rendering matched to GTK 4 / DirectWrite, HarfBuzz/DirectWrite shaping, and
+             a GTK 4 glass (Java + FFM) that it picks on Wayland with GTK 4.14+. Not used for releases. -->
+        <profile>
+            <id>librefx</id>
+            <activation>
+                <property>
+                    <name>librefx</name>
+                </property>
+            </activation>
+            <properties>
+                <javafx.groupId>io.github.palexdev</javafx.groupId>
+                <javafx.version>27.3</javafx.version>
+            </properties>
+        </profile>
+        <!-- LibreFX on Linux: an explicit prism.order replaces LibreFX's own per-glass default (GTK 4:
+             vk,gl,es2egl,sw; GTK 3: es2,sw), and our os-linux `es2,sw` crashes it under GTK 4: es2 is the
+             GLX pipeline, and Stage.show() dies with SIGSEGV after "gdk_gl_context_make_current() failed"
+             (LibreFX 27.3, GNOME Wayland, NVIDIA). Use the GTK 4 order; it also ran on GTK 3
+             (-Dglass.platform=gtk), where vk initialises. Declared after os-linux so its value wins. -->
+        <profile>
+            <id>librefx-linux</id>
+            <activation>
+                <property>
+                    <name>librefx</name>
+                </property>
+                <os>
+                    <name>linux</name>
+                </os>
+            </activation>
+            <properties>
+                <prism.pipeline>vk,gl,es2egl,sw</prism.pipeline>
+            </properties>
+        </profile>
         <profile>
             <id>dist</id>
             <build>
