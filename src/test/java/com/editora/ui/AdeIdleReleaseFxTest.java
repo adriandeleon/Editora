@@ -136,7 +136,7 @@ class AdeIdleReleaseFxTest {
     }
 
     private static boolean live(AdeSessions sessions, String id) {
-        AdeSessions.Chat chat = sessions.chat(id);
+        AdeChat chat = sessions.chat(id);
         return chat != null && chat.session != null && chat.session.hasClient();
     }
 

@@ -135,7 +135,7 @@ panel's plan box.
 - **Comments go to the agent.** Under the tasks, a field takes a comment on the plan; **Send to agent** (or
   Ctrl+Enter, Cmd+Enter on macOS) sends it to the shown chat's agent as a prompt: "A comment on your plan: …", or,
   with a task selected, "A comment on the task "Fix the bug" of your plan: …". While a turn runs the comment is held
-  and sent as the turn ends (`AdeSessions.sendAfterTurn`), and the pane says "Sends when the agent's turn ends". Send
+  and sent as the turn ends (`AdeChatActions.sendAfterTurn`), and the pane says "Sends when the agent's turn ends". Send
   is disabled with nothing written or no chat shown. `AdePanes.setPlanComments` is where comments go; `AdeSessions`
   sets it.
 
@@ -598,7 +598,7 @@ pull request is not asked again.
 
 ### Archived when merged
 
-When the watch sees the shown chat's pull request merged, `AdeSessions.archiveOnMerge` archives the chat with Undo in
+When the watch sees the shown chat's pull request merged, `AdeSessionPr.archiveOnMerge` archives the chat with Undo in
 the echo area, as Archive does, but **leaves its worktree alone**: removing it is not offered and stays its own
 action. A chat whose turn still runs is archived when the turn ends. A chat brought back after it was archived this
 way is not archived again for the rest of the window's life.

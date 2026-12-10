@@ -30,7 +30,8 @@ import org.jspecify.annotations.Nullable;
  * What only a window has — tabs, the project tree, the editor's state — is absent; the
  * Editora Agent's tools reach the folder through its windowless bridge (ADE M2, {@link Owner#folderBridge}).
  *
- * <p>Its {@link Owner} is the ADE's session list, which shows the chat and keeps the catalog. FX thread unless said.
+ * <p>Its {@link Owner} is the ADE window's {@link AdeChatOwner}, which passes what the chat reports on to the session
+ * list: that shows the chat and keeps the catalog. FX thread unless said.
  */
 final class AdeChatPlace implements AgentSession.Place {
 

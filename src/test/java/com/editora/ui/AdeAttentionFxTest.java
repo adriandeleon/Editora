@@ -90,7 +90,7 @@ class AdeAttentionFxTest {
                 "the ADE window built and its session list read");
         AdeSessions sessions = FxTestSupport.callOnFx(
                 () -> (AdeSessions) fx.windowManager.ade().content());
-        FxTestSupport.runOnFx(() -> sessions.windowFocused = () -> true); // you look at the ADE window
+        FxTestSupport.runOnFx(() -> sessions.attention.windowFocused = () -> true); // you look at the ADE window
         return sessions;
     }
 
@@ -177,11 +177,11 @@ class AdeAttentionFxTest {
         SessionRecord c = SessionRecord.create("claude", "/p", "c", 3).withStatus(SessionRecord.Status.NEEDS_YOU);
         java.util.function.Predicate<SessionRecord> waits = r -> r.status() == SessionRecord.Status.NEEDS_YOU;
         List<SessionRecord> shown = List.of(a, b, c);
-        assertEquals(c, AdeSessions.nextWaiting(shown, b.id(), waits));
-        assertEquals(a, AdeSessions.nextWaiting(shown, c.id(), waits), "round to the start");
-        assertEquals(a, AdeSessions.nextWaiting(shown, null, waits), "nothing selected: the first");
-        assertEquals(null, AdeSessions.nextWaiting(List.of(a, b), a.id(), waits), "never itself");
-        assertEquals(null, AdeSessions.nextWaiting(List.of(), null, waits));
+        assertEquals(c, AdeAttention.nextWaiting(shown, b.id(), waits));
+        assertEquals(a, AdeAttention.nextWaiting(shown, c.id(), waits), "round to the start");
+        assertEquals(a, AdeAttention.nextWaiting(shown, null, waits), "nothing selected: the first");
+        assertEquals(null, AdeAttention.nextWaiting(List.of(a, b), a.id(), waits), "never itself");
+        assertEquals(null, AdeAttention.nextWaiting(List.of(), null, waits));
     }
 
     @Test
@@ -265,7 +265,7 @@ class AdeAttentionFxTest {
         assertTrue(posted.getFirst().endsWith(tr("agent.notify.done")), posted.toString());
 
         // The window in the back: its question is posted, once.
-        FxTestSupport.runOnFx(() -> sessions.windowFocused = () -> false);
+        FxTestSupport.runOnFx(() -> sessions.attention.windowFocused = () -> false);
         String away = startChat(sessions, "Away #planask");
         awaitStatus(sessions, away, SessionRecord.Status.NEEDS_YOU);
         Await.until(() -> posted.size() == 2, "the question posted");
