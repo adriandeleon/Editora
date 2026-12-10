@@ -706,7 +706,7 @@ class AdeSessionsFxTest {
         FxTestSupport.runOnFx(() -> fx.controller.openAndNavigate(open, 0));
         Await.until(() -> onFx(() -> fx.windowManager.bufferAnywhere(open) != null), "the file open in the IDE");
         FxTestSupport.runOnFx(() -> {
-            AdeChatPlace place = new AdeChatPlace(sessions, project);
+            AdeChatPlace place = new AdeChatPlace(sessions.chatOwner(), project);
             assertEquals(project, place.folder());
             assertEquals(fx.shared.getConfigDir(), place.writeProtectedDir());
             CoordinatorHost host = place.host();
@@ -766,7 +766,7 @@ class AdeSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             var registry = fx.windowManager.projectServices();
             int before = registry.leaseCount(project);
-            AdeChatPlace place = new AdeChatPlace(sessions, project);
+            AdeChatPlace place = new AdeChatPlace(sessions.chatOwner(), project);
             AgentSession chat = place.bind(new AgentSession(place, AtomicFileWrite.systemFileOperations()));
 
             // ADE M2: the Editora Agent's tools reach the folder through its windowless bridge.
@@ -784,7 +784,7 @@ class AdeSessionsFxTest {
             chat.dispose();
             assertEquals(before, registry.leaseCount(project));
 
-            AdeChatPlace privateFolder = new AdeChatPlace(sessions, null);
+            AdeChatPlace privateFolder = new AdeChatPlace(sessions.chatOwner(), null);
             privateFolder.bind(new AgentSession(privateFolder, AtomicFileWrite.systemFileOperations()));
             assertNull(privateFolder.ops().editorBridge(), "a chat in a private folder has no folder services");
         });

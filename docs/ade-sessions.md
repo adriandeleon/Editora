@@ -18,6 +18,7 @@ and `AgentCoordinator` are package-private there.
 | `AdeNewSessionDialog` | New session: folder, agent, first prompt |
 | `AdeSessionHeader` | The line over the transcript: project, base → branch, +N −M, Review, the ways back |
 | `AdeChatPlace` | `AgentSession.Place` for a chat with no IDE window |
+| `AdeChatOwner` | What each chat asks of the window (`AdeChatPlace.Owner`); its `Events` go back to `AdeSessions` |
 | `AdeSplitView` | The middle column: one side, or two side by side, with the focused side marked |
 | `AdeEmptyStates` | The middle column with no transcript: a chat not open here, no chat, the keymap question |
 | `AdeChatSide` | One side of the middle column and the chat it shows: the focused one, or the parked one beside it |

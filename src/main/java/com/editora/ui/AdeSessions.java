@@ -6,13 +6,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -25,8 +22,6 @@ import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.scene.AccessibleRole;
-import javafx.scene.control.ButtonType;
-import javafx.scene.control.TextInputDialog;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -41,15 +36,10 @@ import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
 import com.editora.config.AdeWindowState;
 import com.editora.config.AgentSessionHistory;
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
-import com.editora.config.Project;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.editor.EditorBuffer;
 import com.editora.io.AtomicFileWrite;
-import com.editora.io.DocumentWriteSequencer;
-import com.editora.project.ProjectServicesRegistry;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
@@ -70,7 +60,7 @@ import static com.editora.i18n.Messages.tr;
  *
  * <p>The catalog is opened, and every change to it written, off the FX thread. FX thread otherwise.
  */
-final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
+final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
     private static final Logger LOG = Logger.getLogger(AdeSessions.class.getName());
 
@@ -154,15 +144,8 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     private final WindowManager windows;
     private final SharedConfig shared;
     private final KeymapManager keymap;
-    /** The window's project, as it is now: a refocus on another project moves it (ADE review 2026-12, L7). */
-    private final Supplier<@Nullable Path> project;
-
-    private final AdeHistoryRecorder history;
-    private final ExecutorService lifecycle = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "ade-agent-lifecycle");
-        t.setDaemon(true);
-        return t;
-    });
+    /** What every chat asks of the window, and the window's services the flows share (AdeChatOwner). */
+    private final AdeChatOwner owner;
 
     private @Nullable SessionCatalog catalog;
     private @Nullable Runnable unobserve;
@@ -234,8 +217,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         this.windows = windows;
         this.shared = shared;
         this.keymap = keymap;
-        this.project = project;
-        this.history = new AdeHistoryRecorder(shared, () -> Platform.runLater(windows::localHistoryChangedFromAde));
+        this.owner = new AdeChatOwner(windows, shared, project, () -> window, () -> echo, this);
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
         list.setSort(AdeSessionList.Sort.of(shared.getSettings().getAdeSidebarSort()));
         this.readyToMerge = new AdeReadyToMerge(list::setReadyToMerge);
@@ -245,7 +227,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         this.panes = new AdePanes(keymap, paneServices, diffHost());
         panes.setPlanComments(this::commentOnPlan);
         this.worktrees = new AdeWorktreeFlow(shared, () -> echo, () -> window, tree -> windows.broadcastTrustChanged());
-        this.waysBack = new AdeWaysBackFlow(waysBackHost());
+        this.waysBack = new AdeWaysBackFlow(owner.waysBackHost());
         AdeSessionHeader header = new AdeSessionHeader(headerHost());
         VBox top = new VBox(header);
         top.getStyleClass().add("ade-center-top");
@@ -656,7 +638,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (stop != null) {
             stop.run();
         }
-        lifecycle.shutdown();
+        owner.shutdown();
     }
 
     // --- the list's actions --------------------------------------------------------------------------------------
@@ -1125,7 +1107,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /** A chat run here as {@code id}, in {@code folder}, talking to {@code agent}. */
     private AdeChat chat(String id, @Nullable Path folder, AcpAgentRegistry.AgentDef agent) {
-        AdeChatPlace place = new AdeChatPlace(this, folder);
+        AdeChatPlace place = new AdeChatPlace(owner, folder);
         AgentSession session = place.bind(new AgentSession(place, AtomicFileWrite.systemFileOperations()));
         session.setAgent(agent);
         AdeChat chat = new AdeChat(id, session, place);
@@ -1280,24 +1262,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /** The folders the New session dialog offers: the window's project, the IDE's open projects, then known ones. */
     List<Path> suggestedFolders() {
-        Set<Path> out = new LinkedHashSet<>();
-        Path windowProject = project.get();
-        if (windowProject != null) {
-            out.add(windowProject);
-        }
-        for (MainController mc : windows.liveControllers()) {
-            Path root = mc.windowProjectRoot();
-            if (root != null) {
-                out.add(root);
-            }
-        }
-        for (Project p : shared.projects().list()) {
-            Path root = p.rootPath();
-            if (root != null) {
-                out.add(root);
-            }
-        }
-        return List.copyOf(out);
+        return owner.suggestedFolders();
     }
 
     /** Sends {@code text} to the chat shown. FX thread. */
@@ -1578,7 +1543,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
                     @Override
                     public AdeRewind.History history() {
-                        return localHistory(folder);
+                        return owner.localHistory(folder);
                     }
 
                     @Override
@@ -1608,24 +1573,6 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                     }
                 },
                 turn);
-    }
-
-    /** Local History's version of a file from before a turn, from {@code folder}'s project bucket. FX thread. */
-    private AdeRewind.History localHistory(@Nullable Path folder) {
-        return (file, startedAt, endedAt, answer) -> {
-            List<HistoryRevision> revisions = shared.historyBucket(history.bucketKey(folder))
-                    .getOrDefault(PathKeys.normalizedKey(file), List.of());
-            HistoryRevision picked = AdeRewind.pick(revisions, startedAt, endedAt);
-            if (picked == null) {
-                answer.accept(null);
-                return;
-            }
-            shared.historyService()
-                    .content(
-                            picked,
-                            text -> answer.accept(
-                                    text == null ? null : new AdeRewind.Version(text, picked.timestamp())));
-        };
     }
 
     /** What the recap's buttons act on: {@code chat}. */
@@ -2146,7 +2093,8 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         SessionRecord r = record(chat.id).orElseThrow();
         Path project = Path.of(r.projectFolder());
         Path here = chat.context(r).folder();
-        int unsaved = unsavedUnder(project) + (here == null || here.startsWith(project) ? 0 : unsavedUnder(here));
+        int unsaved =
+                owner.unsavedUnder(project) + (here == null || here.startsWith(project) ? 0 : owner.unsavedUnder(here));
         if (unsaved > 0) {
             echo.say(tr("status.agent.moveUnsaved", String.valueOf(unsaved)));
             return;
@@ -2253,25 +2201,6 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         });
     }
 
-    /** How many files IDE windows hold unsaved under {@code folder}. */
-    private int unsavedUnder(Path folder) {
-        Path root = folder.toAbsolutePath().normalize();
-        int n = 0;
-        for (MainController mc : windows.liveControllers()) {
-            for (javafx.scene.control.Tab tab : mc.editorArea.tabs()) {
-                EditorBuffer buffer = MainController.bufferOf(tab);
-                Path file = buffer == null ? null : buffer.getPath();
-                if (buffer != null
-                        && buffer.isDirty()
-                        && file != null
-                        && file.toAbsolutePath().normalize().startsWith(root)) {
-                    n++;
-                }
-            }
-        }
-        return n;
-    }
-
     /** What the header asks of the window: a folder's changes and branch, off the FX thread, and its commands. */
     private AdeSessionHeader.Host headerHost() {
         return new AdeSessionHeader.Host() {
@@ -2280,7 +2209,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                     Path folder,
                     com.editora.git.GitService.ChangesBase base,
                     java.util.function.Consumer<com.editora.git.GitChanges.Result> done) {
-                folderChanges(folder, base, done);
+                owner.folderChanges(folder, base, done);
             }
 
             @Override
@@ -2310,50 +2239,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         };
     }
 
-    /** What the ways back ask of the window: the echo area, the dialogs' owner, and a push with the folder's Git. */
-    private AdeWaysBackFlow.Host waysBackHost() {
-        return new AdeWaysBackFlow.Host() {
-            @Override
-            public AdeController.Echo echo() {
-                return echo;
-            }
-
-            @Override
-            public @Nullable Window window() {
-                return window;
-            }
-
-            @Override
-            public void push(
-                    Path top,
-                    String branch,
-                    String upstream,
-                    String remote,
-                    java.util.function.Consumer<com.editora.process.ProcessRunner.Result> done) {
-                ProjectServicesRegistry.Lease lease = windows.projectServices().acquire(top, "ade:push");
-                lease.services()
-                        .git()
-                        .runNetwork(
-                                top,
-                                r -> {
-                                    lease.close();
-                                    done.accept(r);
-                                },
-                                com.editora.git.GitService.pushArgs(branch, upstream, remote));
-            }
-        };
-    }
-
-    /** The changes in {@code folder} since it left {@code base}, with the folder's own Git, off the FX thread. */
-    private void folderChanges(
-            Path folder,
-            com.editora.git.GitService.ChangesBase base,
-            java.util.function.Consumer<com.editora.git.GitChanges.Result> done) {
-        ProjectServicesRegistry.Lease lease = windows.projectServices().acquire(folder, "ade:diff");
-        lease.services().git().workingChanges(folder, base, result -> {
-            lease.close();
-            done.accept(result);
-        });
+    /** What every chat this window runs asks of the window (tests: a chat's place built by hand). */
+    AdeChatOwner chatOwner() {
+        return owner;
     }
 
     /** The header over the transcript (tests). */
@@ -2381,7 +2269,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     }
 
     void rename(SessionRecord record) {
-        promptText(tr("ade.session.rename.title"), tr("ade.session.rename.label"), titleOf(record), name -> {
+        owner.promptText(tr("ade.session.rename.title"), tr("ade.session.rename.label"), titleOf(record), name -> {
             String clean = name == null ? "" : name.strip();
             if (!clean.isEmpty()) {
                 SessionCatalog open = catalog;
@@ -2619,23 +2507,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         }
     }
 
-    // --- AdeChatPlace.Owner --------------------------------------------------------------------------------------
-
-    @Override
-    public void saveSettings() {
-        shared.saveSettings();
-    }
-
-    @Override
-    public AdeChatPlace.FolderBridge folderBridge(Path folder, String holder) {
-        // A lease: nothing is built until a tool asks, and the folder's services outlive the chat for a while.
-        ProjectServicesRegistry.Lease lease = windows.projectServices().acquire(folder, holder);
-        WindowlessMcpBridge home = new WindowlessMcpBridge(lease.services(), shared, shared::getSettings);
-        return new AdeChatPlace.FolderBridge(windows.sessionBridge(home), () -> {
-            home.close();
-            lease.close();
-        });
-    }
+    // --- AdeChatOwner.Events: what a chat reports ---------------------------------------------------------------
 
     @Override
     public void reviewChanges(AgentSession session, AgentChangeSets.@Nullable Turn turn) {
@@ -2643,14 +2515,6 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (chat != null && chat.id.equals(sides.focused.shownId)) {
             panes.review(turn == null ? null : turn.number());
         }
-    }
-
-    @Override
-    public java.util.concurrent.CompletableFuture<Boolean> saveInIde(EditorBuffer buffer) {
-        MainController owner = windows.ownerOf(buffer);
-        return owner == null
-                ? java.util.concurrent.CompletableFuture.completedFuture(false)
-                : owner.fileWorkflows.saveReportingOutcome(buffer);
     }
 
     /** What the Diff pane needs from the window: the IDE, a folder's git, the echo area. */
@@ -2666,7 +2530,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                     Path folder,
                     com.editora.git.GitService.ChangesBase base,
                     java.util.function.Consumer<com.editora.git.GitChanges.Result> done) {
-                folderChanges(folder, base, done);
+                owner.folderChanges(folder, base, done);
             }
 
             @Override
@@ -2726,59 +2590,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         return false;
     }
 
-    @Override
-    public Settings settings() {
-        return shared.getSettings();
-    }
-
-    @Override
-    public @Nullable Path configDir() {
-        return shared.getConfigDir();
-    }
-
-    @Override
-    public @Nullable Window window() {
-        return window;
-    }
-
-    @Override
-    public void status(@Nullable String text) {
-        echo.say(text);
-    }
-
-    @Override
-    public ExecutorService lifecycle() {
-        return lifecycle;
-    }
-
-    @Override
-    public AdeHistoryRecorder history() {
-        return history;
-    }
-
-    @Override
-    public @Nullable EditorBuffer openBuffer(Path file) {
-        return windows.bufferAnywhere(file);
-    }
-
-    @Override
-    public void reloadUnmodified(Path file) {
-        windows.reloadUnmodifiedAnywhere(file);
-    }
-
-    @Override
-    public void openInIde(Path file, int line) {
-        windows.openInIde(file, line);
-    }
-
-    @Override
-    public DocumentWriteSequencer.@Nullable Ticket beginDocumentWrite(Path file) {
-        return shared.documentWrites().begin(file);
-    }
-
     /**
-     * {@link #trust} for chat {@code id}: while the question is open the sidebar lists the chat as waiting on you, not
-     * under Done (M6 check S9). The dialog is modal, so the mark lives in the list, never in the catalog.
+     * {@link AdeChatOwner#trust} for chat {@code id}: while the question is open the sidebar lists the chat as waiting
+     * on you, not under Done (M6 check S9). The dialog is modal, so the mark lives in the list, never in the catalog.
      */
     private boolean trustFor(String id, Path folder) {
         if (shared.getTrustStore().isTrusted(folder)) {
@@ -2786,42 +2600,10 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         }
         list.setAsking(Set.of(id));
         try {
-            return trust(folder);
+            return owner.trust(folder);
         } finally {
             list.setAsking(Set.of());
         }
-    }
-
-    @Override
-    public boolean trust(Path folder) {
-        if (shared.getTrustStore().isTrusted(folder)) {
-            return true;
-        }
-        TrustPrompts.Prompt prompt = TrustPrompts.agentFolder(window, folder);
-        if (Dialogs.showAndWait(prompt.alert()).orElse(ButtonType.CANCEL) != prompt.trust()) {
-            return false;
-        }
-        shared.getTrustStore().trust(folder);
-        shared.saveTrust();
-        windows.broadcastTrustChanged();
-        return true;
-    }
-
-    @Override
-    public void openUrl(String url) {
-        windows.openUrlFromAde(url);
-    }
-
-    @Override
-    public void promptText(String title, String label, String initial, java.util.function.Consumer<String> onAccept) {
-        TextInputDialog dialog = Dialogs.styled(new TextInputDialog(initial));
-        if (window != null) {
-            dialog.initOwner(window);
-        }
-        dialog.setTitle(title);
-        dialog.setHeaderText(null);
-        dialog.setContentText(label);
-        Dialogs.showAndWait(dialog).ifPresent(onAccept);
     }
 
     @Override
