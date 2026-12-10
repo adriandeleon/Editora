@@ -628,7 +628,7 @@ final class AdeSessionList extends VBox {
         if (r.archived()) {
             MenuItem delete = MenuChords.tag(new MenuItem(tr("ade.session.delete")), AdeSessions.DELETE_SESSION);
             delete.setOnAction(e -> actions.delete(r));
-            menu.getItems().add(delete);
+            menu.getItems().add(ListRowCommands.danger(delete)); // MENU-12 (M6 audit P8); Archive can be undone
         }
     }
 

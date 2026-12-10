@@ -201,6 +201,9 @@ public final class AdeController {
 
         /** Moves the keyboard focus into the pane shown. */
         void focus();
+
+        /** The keymap or the language changed: the stripe's names and chords follow (TBAR-03, TBAR-12). */
+        default void settingsApplied() {}
     }
 
     /** The window's echo area, at the left of its status bar (WIN-16). */
@@ -872,8 +875,8 @@ public final class AdeController {
 
     /**
      * Settings were applied in some window (a keymap, locale or theme change): the menu rows' titles and chords, the
-     * palette's chords and the Show IDE window tooltip are read again, and the scene is filled with the theme's
-     * ground.
+     * palette's chords, the pane stripe's names and chords and the Show IDE window tooltip are read again, and the
+     * scene is filled with the theme's ground.
      */
     public void settingsApplied() {
         if (!built || closed) {
@@ -886,6 +889,10 @@ public final class AdeController {
         Content filled = content;
         if (filled != null) {
             filled.settingsApplied();
+        }
+        Panes sides = panes;
+        if (sides != null) {
+            sides.settingsApplied();
         }
         CommandPalette shown = palette;
         if (shown != null) {

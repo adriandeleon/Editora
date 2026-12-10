@@ -36,9 +36,10 @@ class MenuRowCommandCoverageTest {
             allow("HttpVariableFixes", 1, "a row per fix names the fix; lsp.codeActions offers the same fixes"),
             allow(
                     "AdeTranscriptEntry",
-                    1,
+                    2,
                     "Rewind to Here on a prompt card rewinds that prompt; ade.rewind (Session menu) asks which prompt in a"
-                            + " picker, so it is no exact equivalent to tag (MENU-15)"),
+                            + " picker, so it is no exact equivalent to tag (MENU-15). Copy on a card copies that card"
+                            + " (ade.transcript.copyLastReply copies the latest reply from the keys)"),
             allow(
                     "AgentPanel",
                     1,

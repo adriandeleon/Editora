@@ -21,6 +21,8 @@ import com.editora.mcp.McpBridge;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
+import static com.editora.i18n.Messages.tr;
+
 /**
  * Where an ADE chat runs: an {@link AgentSession.Place} with no IDE window behind it (docs/ade-sessions.md). The
  * chat's agent works in its folder and reads and writes the disk there, with the rules every chat has: a file an
@@ -199,6 +201,12 @@ final class AdeChatPlace implements AgentSession.Place {
     @Override
     public void activity(AgentSession s, @Nullable String text, boolean needsYou) {
         owner.activity(s, text, needsYou);
+    }
+
+    /** The ADE has no AI Agent panel: the question is the transcript's permission card (M6 smoke S3). */
+    @Override
+    public String permissionWaiting() {
+        return tr("ade.status.permissionWaiting");
     }
 
     @Override

@@ -79,6 +79,53 @@ class AdePanesFxTest {
         return out;
     }
 
+    /**
+     * M6 audit P10 (TBAR-12) and P15 (TBAR-03): a stripe button's right-click menu shows its pane, or hides it when it
+     * shows, with the chord of the pane's command; and after a keymap switch the button's tooltip and name carry the
+     * new chord, not the one read when the stripe was built.
+     */
+    @Test
+    void aStripeButtonHasAShowOrHideMenuAndFollowsAKeymapSwitch() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            com.editora.command.KeymapManager keymap = new com.editora.command.KeymapManager();
+            keymap.loadNamed("cua");
+            AdePanes panes = new AdePanes(keymap);
+            List<String> pressed = new ArrayList<>();
+            panes.stripe(pressed::add);
+            javafx.scene.control.Button diff = panes.button("diff");
+            assertNotNull(diff);
+            javafx.scene.control.ContextMenu menu = diff.getContextMenu();
+            assertNotNull(menu, "the stripe button has a right-click menu");
+            javafx.scene.control.MenuItem row = menu.getItems().getFirst();
+            menu.getOnShowing().handle(new javafx.stage.WindowEvent(menu, javafx.stage.WindowEvent.WINDOW_SHOWING));
+            assertEquals(tr("ade.pane.menu.show"), row.getText());
+            assertEquals(
+                    com.editora.ade.AdeController.paneCommand("diff"),
+                    com.editora.editor.MenuChords.commandOf(row),
+                    "the row shows the pane command's chord");
+            row.fire();
+            assertEquals(List.of("diff"), pressed, "it runs what the button runs");
+            panes.show("diff");
+            menu.getOnShowing().handle(new javafx.stage.WindowEvent(menu, javafx.stage.WindowEvent.WINDOW_SHOWING));
+            assertEquals(tr("toolwindow.hide"), row.getText(), "shown: Hide");
+
+            String command = com.editora.ade.AdeController.paneCommand("diff");
+            String chord = "C-S-F9";
+            assertFalse(diff.getAccessibleText().contains(keymap.display(chord)), diff.getAccessibleText());
+            java.util.Map<String, String> rebind = new java.util.HashMap<>();
+            String was = keymap.chordFor(command);
+            if (was != null) {
+                rebind.put(was, com.editora.command.KeymapManager.UNBIND);
+            }
+            rebind.put(chord, command);
+            keymap.applyOverrides(rebind); // a keymap switch, as Settings applies it
+            panes.settingsApplied();
+            assertTrue(diff.getAccessibleText().contains(keymap.display(chord)), diff.getAccessibleText());
+            String tip = com.editora.editor.ControlNames.tipText(diff);
+            assertTrue(tip != null && tip.contains(keymap.display(chord)), String.valueOf(tip));
+        });
+    }
+
     @Test
     void thePlanPaneFollowsTheShownChatsPlanLive() throws Exception {
         FxTestSupport.runOnFx(() -> {
