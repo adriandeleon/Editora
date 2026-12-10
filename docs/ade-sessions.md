@@ -259,7 +259,8 @@ which gives it `Ctrl+Alt+\`, `⌘⌥\` and `C-M-\`.
 - The sidebar (a click, Enter, Next/Previous Chat) fills the focused side, and the side panes follow its chat. So
   do the PR banner and its watch (`AdePrWatch`): there is one banner, over the focused side's transcript, and it
   moves with the focus (`followFocused`). Archive on merge and Archive clear whichever side shows the chat (`letGo`
-  through `unshow`).
+  through `unshow`). A Hand off that lands while its chat sits on the side the focus left shows the moved chat there
+  (`moveChat` through `onParked`; merge rehearsal 2026-12-09, clash 12).
 - Text that comes back to a chat later (a prompt a failed resume gives back, a plan comment its chat could not take,
   Fix checks' draft once the log arrives) goes to the composer of the side showing that chat (`composerOf`), not to
   the focused one: the focus may have moved meanwhile (merge rehearsal 2026-12-09, clash 14). So does a rewound

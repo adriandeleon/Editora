@@ -499,6 +499,39 @@ class AdeSessionHeaderFxTest {
                 "too soon", FxTestSupport.callOnFx(() -> sessions.composer().text()), "it waits in the composer");
     }
 
+    /**
+     * #2204 × #2207 (merge rehearsal 2026-12-09, item 8): a hand off that landed while its chat sat on the split
+     * view's other side left that side showing the ended chat's transcript; it shows the chat that moved.
+     */
+    @Test
+    void aHandOffThatLandsWhileItsChatIsOnTheOtherSideShowsItThere() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord r = start(sessions, "", false, "");
+        Files.writeString(project.resolve("a.txt"), "one\nmine\n");
+        FxTestSupport.runOnFx(() -> sessions.waysBack.answer = words -> {
+            sessions.toggleSplit(); // the focus goes to a new, empty side while the hand off runs
+            return Optional.of(SessionRecord.WayBack.MERGE);
+        });
+        run(AdeSessions.HAND_OFF_TO_WORKTREE);
+        Await.until(
+                () -> onFx(() -> {
+                    SessionRecord now = recordOf(sessions, r.id());
+                    AdeSessions.Chat chat = sessions.chat(r.id());
+                    return now.worktreeFolder() != null
+                            && chat != null
+                            && chat.place != null
+                            && Path.of(now.worktreeFolder()).equals(chat.place.folder());
+                }),
+                "the chat goes on in the worktree");
+        FxTestSupport.runOnFx(() -> {
+            // Asked before the focus goes back: focusing that side selects the chat in the list, which shows it anew.
+            assertEquals(r.id(), sessions.otherShownId(), "still on the side the focus left");
+            assertTrue(
+                    sessions.showsFrom(sessions.chat(r.id())),
+                    "that side shows the chat that moved, not the one that ended");
+        });
+    }
+
     @Test
     void handOffIsRefusedForAChatWhoseAgentCannotReopenElsewhere() throws Exception {
         AdeSessions sessions = openAde();

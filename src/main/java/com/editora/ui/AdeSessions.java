@@ -2413,14 +2413,20 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         AcpAgentRegistry.AgentDef agent = old.agent();
         chats.remove(chat.id);
         boolean shown = chat.id.equals(shownId);
+        // The focus may have moved to the other side of the split view while the hand off ran.
+        boolean shownThere = !shown && middle.isOpen() && chat.id.equals(parked.shownId);
         if (shown) {
             detachView();
+        } else if (shownThere) {
+            onParked(this::detachView);
         }
         old.dispose(); // its agent ends, and its folder's services are released (Place.ended)
         Chat moved = chat(chat.id, folder, agent);
         AgentSession session = java.util.Objects.requireNonNull(moved.session);
         if (shown) {
             showChat(moved, after);
+        } else if (shownThere) {
+            onParked(() -> showChat(moved, after));
         }
         panes.chatsChanged();
         String acp = after.acpSessionId();
@@ -3526,6 +3532,13 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     @Nullable
     AdeTranscript view() {
         return view;
+    }
+
+    /** Whether a side of the middle column shows its transcript from {@code chat}, that very object (tests). */
+    boolean showsFrom(@Nullable Chat chat) {
+        return chat != null
+                && (shownChat == chat && view != null
+                        || middle.isOpen() && parked.shownChat == chat && parked.view != null);
     }
 
     @Nullable
