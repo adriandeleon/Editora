@@ -252,6 +252,15 @@ public class WindowManager {
         shared.recentFiles().getList().addListener((ListChangeListener<Path>) c -> scheduleSharedHistoryBroadcast());
         shared.searchHistory().getList().addListener((ListChangeListener<String>)
                 c -> scheduleSharedHistoryBroadcast());
+        // The project list is one shared index too: a project added, removed or renamed in one window, or from the
+        // ADE's sidebar, shows in every IDE window's project menu at once (docs/ade-projects.md, section 4). Weak, as
+        // the hooks above: the index outlives a manager a test made.
+        shared.projects().addListener(() -> {
+            WindowManager manager = self.get();
+            if (manager != null) {
+                manager.projectListChanged();
+            }
+        });
         this.settingsSync = new SettingsSync(shared, this);
         HeadlessLspSetup headlessLsp = new HeadlessLspSetup(shared);
         WindowlessWriters writers = new WindowlessWriters(shared, this);
@@ -634,6 +643,17 @@ public class WindowManager {
 
     private ProjectManager projects() {
         return shared.projects();
+    }
+
+    /** The shared project list changed: every IDE window's project menu lists it again. FX thread (posted if not). */
+    private void projectListChanged() {
+        if (!Platform.isFxApplicationThread()) {
+            Platform.runLater(this::projectListChanged);
+            return;
+        }
+        for (MainController mc : liveControllers()) {
+            mc.refreshProjectPanelList();
+        }
     }
 
     // --- startup ---

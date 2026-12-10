@@ -8,6 +8,7 @@ import java.util.Set;
 
 import javafx.scene.Scene;
 import javafx.scene.TraversalDirection;
+import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.Region;
@@ -56,15 +57,17 @@ class AdeSessionListFxTest {
                 .toList();
     }
 
+    private static final String OTHER = "# " + tr("ade.sessions.otherFolders");
+
     @Test
-    void chatsAreGroupedByFolderTheGroupUsedLastFirstAndPinnedFirstInAGroup() {
+    void withNoIdeProjectTheFoldersAreOtherFoldersTheOneUsedLastFirstAndPinnedFirstInAFolder() {
         List<SessionRecord> all = List.of(
                 chat("/src/alpha", "old alpha", 50),
                 chat("/src/beta", "beta", 5),
                 chat("/src/alpha", "new alpha", 10),
                 chat("/src/alpha", "pinned alpha", 90).withPinned(true));
         assertEquals(
-                List.of("# beta", "beta", "# alpha", "pinned alpha", "new alpha", "old alpha"),
+                List.of(OTHER, "# /src/beta", "beta", "# /src/alpha", "pinned alpha", "new alpha", "old alpha"),
                 labels(AdeSessionList.rows(all, null, false)));
     }
 
@@ -75,9 +78,9 @@ class AdeSessionListFxTest {
                 chat("/src/beta", "docs", 2),
                 chat("/src/gamma", "other", 3).withWorktree("/w/g", "feat/Parser-speed", "master"));
         assertEquals(
-                List.of("# alpha", "Fix the parser", "# gamma", "other"),
+                List.of(OTHER, "# /src/alpha", "Fix the parser", "# /src/gamma", "other"),
                 labels(AdeSessionList.rows(all, "  PARSER ", false)));
-        assertEquals(List.of("# beta", "docs"), labels(AdeSessionList.rows(all, "beta", false)));
+        assertEquals(List.of(OTHER, "# /src/beta", "docs"), labels(AdeSessionList.rows(all, "beta", false)));
         assertTrue(AdeSessionList.rows(all, "nothing like it", false).isEmpty());
     }
 
@@ -85,8 +88,8 @@ class AdeSessionListFxTest {
     void archivedChatsShowOnlyInTheArchivedView() {
         List<SessionRecord> all = List.of(
                 chat("/src/alpha", "live", 1), chat("/src/alpha", "gone", 2).withArchived(true));
-        assertEquals(List.of("# alpha", "live"), labels(AdeSessionList.rows(all, null, false)));
-        assertEquals(List.of("# alpha", "gone"), labels(AdeSessionList.rows(all, null, true)));
+        assertEquals(List.of(OTHER, "# /src/alpha", "live"), labels(AdeSessionList.rows(all, null, false)));
+        assertEquals(List.of(OTHER, "# /src/alpha", "gone"), labels(AdeSessionList.rows(all, null, true)));
     }
 
     @Test
@@ -121,94 +124,56 @@ class AdeSessionListFxTest {
     }
 
     /**
-     * Decision 8: sorted by status, the chats are grouped Needs you, Working, Ready to merge, Done, in that order and
-     * only the groups that have chats. Ready to merge is a done chat whose worktree branch has commits its base does
-     * not ({@code ready}, worked out by {@link AdeReadyToMerge}); a failed chat wants you too; pinned lead a group.
+     * Decision 3 of docs/ade-projects.md: the By status grouping went. A chat waiting on you or failed leads in Needs
+     * you, over the projects; a done chat whose worktree branch has commits its base does not ({@code ready}, worked out
+     * by {@link AdeReadyToMerge}) says so with its glyph and its spoken status, in its project.
      */
     @Test
-    void sortedByStatusTheChatsAreInLifecycleGroups() {
+    void needsYouLeadsAndReadyToMergeIsTheRowsGlyph() throws Exception {
         SessionRecord waiting = chat("/src/alpha", "waiting", 5).withStatus(SessionRecord.Status.NEEDS_YOU);
         SessionRecord failed = chat("/src/beta", "failed", 1).withStatus(SessionRecord.Status.FAILED);
-        SessionRecord working = chat("/src/beta", "working", 3).withStatus(SessionRecord.Status.WORKING);
         SessionRecord merge = chat("/src/alpha", "merge me", 8)
                 .withStatus(SessionRecord.Status.DONE)
                 .withWorktree("/w/a", "agent/a", "main");
-        SessionRecord done = chat("/src/alpha", "done", 2).withStatus(SessionRecord.Status.DONE);
-        SessionRecord idle = chat("/src/beta", "idle", 9);
-        SessionRecord pinned = chat("/src/beta", "pinned", 20)
-                .withStatus(SessionRecord.Status.DONE)
-                .withPinned(true);
-        List<SessionRecord> all = List.of(waiting, failed, working, merge, done, idle, pinned);
+        SessionRecord working = chat("/src/alpha", "working", 3).withStatus(SessionRecord.Status.WORKING);
+        List<SessionRecord> all = List.of(waiting, failed, merge, working);
         assertEquals(
                 List.of(
-                        "# " + tr("ade.sessions.lifecycle.needsYou"),
+                        "# " + tr("ade.sessions.needsYou"),
                         "failed",
                         "waiting",
-                        "# " + tr("ade.sessions.lifecycle.working"),
+                        OTHER,
+                        "# /src/beta", // its failed chat is the newest: its heading stays, its count keeps it
+                        "# /src/alpha",
                         "working",
-                        "# " + tr("ade.sessions.lifecycle.readyToMerge"),
-                        "merge me",
-                        "# " + tr("ade.sessions.lifecycle.done"),
-                        "pinned",
-                        "done",
-                        "idle"),
-                labels(AdeSessionList.rows(all, null, false, AdeSessionList.Sort.STATUS, Set.of(merge.id()))));
-        // Not ready (no unmerged commits, or not worked out yet): it is plain Done.
-        List<String> notReady = labels(AdeSessionList.rows(all, null, false, AdeSessionList.Sort.STATUS, Set.of()));
-        assertFalse(notReady.contains("# " + tr("ade.sessions.lifecycle.readyToMerge")), notReady.toString());
-        // Ready only counts for a done chat: one listed ready while it works again is Working.
-        assertEquals(
-                AdeSessionList.Lifecycle.WORKING,
-                AdeSessionList.lifecycleOf(merge.withStatus(SessionRecord.Status.WORKING), Set.of(merge.id())));
-        // Sorted by project, today's grouping is kept.
-        assertEquals(
-                labels(AdeSessionList.rows(all, null, false)),
-                labels(AdeSessionList.rows(all, null, false, AdeSessionList.Sort.PROJECT, Set.of(merge.id()))));
-        // The filter and the archived view apply as they do by project.
-        assertEquals(
-                List.of("# " + tr("ade.sessions.lifecycle.working"), "working"),
-                labels(AdeSessionList.rows(all, "WORK", false, AdeSessionList.Sort.STATUS, Set.of())));
-    }
-
-    @Test
-    void theSortButtonFlipsTheGroupingAndSaysSo() throws Exception {
-        SessionRecord waiting = chat("/src/alpha", "waiting", 5).withStatus(SessionRecord.Status.NEEDS_YOU);
-        SessionRecord done = chat("/src/beta", "done", 1).withStatus(SessionRecord.Status.DONE);
+                        "merge me"),
+                labels(AdeSessionList.rows(all, null, false)));
         FxTestSupport.runOnFx(() -> {
-            List<AdeSessionList.Sort> heard = new ArrayList<>();
-            Heard actions = new Heard() {
-                @Override
-                public void sortChanged(AdeSessionList.Sort sort) {
-                    heard.add(sort);
-                }
-            };
-            AdeSessionList list = new AdeSessionList(actions, null);
-            list.setSort(AdeSessionList.Sort.STATUS);
-            list.setRecords(List.of(waiting, done));
-            assertEquals(List.of("waiting", "done"), titles(list.shownChats()), "Needs you first");
-            javafx.scene.control.Button sort = (javafx.scene.control.Button) list.lookup(".ade-session-sort");
-            assertEquals(tr("ade.sessions.sort.toProject"), sort.getAccessibleText());
-            sort.fire();
-            assertEquals(AdeSessionList.Sort.PROJECT, list.sort());
-            assertEquals(List.of(AdeSessionList.Sort.PROJECT), heard, "the choice is handed on to be kept");
-            assertEquals(List.of("done", "waiting"), titles(list.shownChats()), "the project used last first");
-            assertEquals(tr("ade.sessions.sort.toStatus"), sort.getAccessibleText());
-            // Who is ready to merge matters only to the status sort, and regroups it.
-            list.setSort(AdeSessionList.Sort.STATUS);
-            list.setReadyToMerge(Set.of(done.id()));
-            assertTrue(list.rows().stream()
-                    .anyMatch(r -> r instanceof AdeSessionList.Group g
-                            && g.lifecycle() == AdeSessionList.Lifecycle.READY_TO_MERGE));
+            AdeSessionList list = new AdeSessionList(new Heard(), null);
+            assertNull(list.lookup(".ade-session-sort"), "no sort button: one way to read the sidebar");
+            list.setRecords(all);
+            list.setReadyToMerge(Set.of(merge.id(), working.id()));
+            assertTrue(list.readyToMerge(merge));
+            assertFalse(list.readyToMerge(working), "ready only counts for a done chat; this one works again");
+            Stage stage = styledStage(list, 320, 800); // every row drawn
+            try {
+                list.applyCss();
+                list.layout();
+                assertTrue(
+                        cellText(list, "merge me").contains(tr("ade.sessions.readyToMerge")),
+                        "said, not only drawn: " + cellText(list, "merge me"));
+                assertTrue(cellText(list, "working").contains(tr("ade.status.working")));
+                Label glyph = (Label) cellOf(list, "merge me").lookup(".ade-session-status");
+                assertEquals(AdeSessionList.READY_TO_MERGE_GLYPH, glyph.getText());
+                assertTrue(glyph.getStyleClass().contains("ade-status-ready-to-merge"));
+                list.setReadyToMerge(Set.of());
+                list.layout();
+                glyph = (Label) cellOf(list, "merge me").lookup(".ade-session-status"); // the rows are drawn again
+                assertEquals(AdeSessionList.glyph(SessionRecord.Status.DONE), glyph.getText(), "not ready: plain done");
+            } finally {
+                stage.hide();
+            }
         });
-    }
-
-    @Test
-    void theSortSettingIsReadLeniently() {
-        assertEquals(AdeSessionList.Sort.PROJECT, AdeSessionList.Sort.of("project"));
-        assertEquals(AdeSessionList.Sort.STATUS, AdeSessionList.Sort.of("status"));
-        assertEquals(AdeSessionList.Sort.PROJECT, AdeSessionList.Sort.of(null), "project is the default");
-        assertEquals(AdeSessionList.Sort.PROJECT, AdeSessionList.Sort.of("by-mood"));
-        assertEquals("project", AdeSessionList.Sort.PROJECT.id());
     }
 
     private static List<String> titles(List<SessionRecord> records) {
@@ -278,19 +243,14 @@ class AdeSessionListFxTest {
     @Test
     void aChatAskingForTrustWaitsOnYou() throws Exception {
         SessionRecord fresh = chat("/src/alpha", "new one", 1);
-        assertEquals(
-                List.of("# " + tr("ade.sessions.lifecycle.needsYou"), "new one"),
-                labels(AdeSessionList.rows(
-                        List.of(fresh), null, false, AdeSessionList.Sort.STATUS, Set.of(), Set.of(fresh.id()))));
         FxTestSupport.runOnFx(() -> {
             AdeSessionList list = new AdeSessionList(new Heard(), null);
-            list.setSort(AdeSessionList.Sort.STATUS);
             list.setRecords(List.of(fresh));
             list.setAsking(Set.of(fresh.id()));
             assertEquals(SessionRecord.Status.NEEDS_YOU, list.shownStatus(fresh));
-            assertEquals(AdeSessionList.Lifecycle.NEEDS_YOU, groupOf(list.rows()));
+            assertEquals(AdeSessionList.Kind.NEEDS_YOU, groupOf(list.rows()));
             list.setAsking(Set.of());
-            assertEquals(AdeSessionList.Lifecycle.DONE, groupOf(list.rows()), "answered: back to what it is");
+            assertEquals(AdeSessionList.Kind.OTHER_FOLDERS, groupOf(list.rows()), "answered: back in its folder");
         });
     }
 
@@ -365,16 +325,20 @@ class AdeSessionListFxTest {
         }
     }
 
-    private static AdeSessionList.@Nullable Lifecycle groupOf(List<AdeSessionList.Row> rows) {
+    private static AdeSessionList.@Nullable Kind groupOf(List<AdeSessionList.Row> rows) {
         return rows.stream()
                 .filter(r -> r instanceof AdeSessionList.Group)
-                .map(r -> ((AdeSessionList.Group) r).lifecycle())
+                .map(r -> ((AdeSessionList.Group) r).kind())
                 .findFirst()
                 .orElse(null);
     }
 
     private static Stage styledStage(AdeSessionList list, double width) {
-        Scene scene = new Scene(list, width, 400);
+        return styledStage(list, width, 400);
+    }
+
+    private static Stage styledStage(AdeSessionList list, double width, double height) {
+        Scene scene = new Scene(list, width, height);
         scene.getStylesheets()
                 .add(AdeSessionListFxTest.class
                         .getResource("/com/editora/styles/app.css")
@@ -385,6 +349,17 @@ class AdeSessionListFxTest {
         list.applyCss();
         list.layout();
         return stage;
+    }
+
+    private static ListCell<?> cellOf(AdeSessionList list, String title) {
+        for (javafx.scene.Node n : list.lookup(".ade-sessions").lookupAll(".list-cell")) {
+            if (n instanceof ListCell<?> cell
+                    && cell.getItem() instanceof AdeSessionList.Item i
+                    && i.record().title().equals(title)) {
+                return cell;
+            }
+        }
+        throw new AssertionError("no row " + title);
     }
 
     private static String cellText(AdeSessionList list, String title) {
@@ -446,13 +421,13 @@ class AdeSessionListFxTest {
                 javafx.scene.control.ListView<?> view = (javafx.scene.control.ListView<?>) list.lookup(".ade-sessions");
                 assertTrue(view.isFocused(), "Tab reaches the list");
                 assertTrue(view.isFocusVisible());
-                assertEquals(1, list.focusedIndex(), "the first chat, past its project heading");
+                assertEquals(2, list.focusedIndex(), "the first chat, past Other folders and its folder's heading");
                 assertNull(list.selected(), "focus alone shows no chat");
                 list.applyCss();
                 list.layout();
                 ListCell<?> focused = null;
                 for (javafx.scene.Node n : view.lookupAll(".list-cell")) {
-                    if (n instanceof ListCell<?> cell && cell.getIndex() == 1) {
+                    if (n instanceof ListCell<?> cell && cell.getIndex() == 2) {
                         focused = cell;
                     }
                 }

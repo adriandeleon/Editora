@@ -82,8 +82,14 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     static final String GO_TO_SESSION = "ade.goToSession";
     /** How many {@link #GO_TO_SESSION} commands there are. */
     static final int GO_TO_COUNT = 9;
-    /** Groups the list by status or by project (decision 8). */
-    static final String TOGGLE_SORT = "ade.toggleSort";
+    /** New session in the project or folder of the sidebar's row (docs/ade-projects.md); no default chord. */
+    static final String NEW_SESSION_HERE = "ade.newSessionHere";
+    /** Opens the project or folder of the sidebar's row in an IDE window. */
+    static final String OPEN_GROUP_IN_IDE = "ade.openGroupInIde";
+    /** Folds or unfolds the sidebar's selected heading. */
+    static final String TOGGLE_GROUP = "ade.toggleGroup";
+    /** Adds the selected Other folders heading's folder to the IDE's projects (decision 2 of docs/ade-projects.md). */
+    static final String ADD_AS_PROJECT = "ade.addAsProject";
     /** Opens or closes the split view: two chats side by side (docs/ade-sessions.md); Ctrl+Alt+\ by default. */
     static final String TOGGLE_SPLIT = "ade.toggleSplit";
     /** Rewind to here, for the prompt picked (docs/ade-transcript.md); no default chord. */
@@ -153,6 +159,9 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
     private @Nullable SessionCatalog catalog;
     private @Nullable Runnable unobserve;
+    /** Stops listening to the IDE's project list; set while the window is open. */
+    private @Nullable Runnable unlistenProjects;
+
     private List<SessionRecord> records = List.of();
     private final Map<String, AdeChat> chats = new LinkedHashMap<>();
     /**
@@ -221,13 +230,29 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     @Nullable
     Function<List<Path>, Optional<AdeNewSessionDialog.Request>> askNewSession;
 
+    /** What the New session dialog was last offered, its Project combo's entries and choice (tests). */
+    AdeNewSessionDialog.@Nullable Places lastPlaces;
+
+    /** The ADE window's project, from {@code --project} or the IDE window that opened it; null for none. */
+    private final Supplier<@Nullable Path> windowProject;
+
     AdeSessions(WindowManager windows, SharedConfig shared, KeymapManager keymap, Supplier<@Nullable Path> project) {
+        this.windowProject = project;
         this.windows = windows;
         this.shared = shared;
         this.keymap = keymap;
         this.owner = new AdeChatOwner(windows, shared, project, () -> window, () -> echo, this);
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
-        list.setSort(AdeSessionList.Sort.of(shared.getSettings().getAdeSidebarSort()));
+        // The IDE's projects are the sidebar's tree: read now, and again whenever the list changes (an add, a remove or
+        // a rename, here or in an IDE window). Once per change, never per row (docs/ade-projects.md, section 4).
+        projectsChanged();
+        this.unlistenProjects = shared.projects().addListener(() -> {
+            if (Platform.isFxApplicationThread()) {
+                projectsChanged();
+            } else {
+                Platform.runLater(this::projectsChanged);
+            }
+        });
         this.readyToMerge = new AdeReadyToMerge(list::setReadyToMerge);
         AdeComposer composer = new AdeComposer(this::send, this::stop);
         this.paneServices = new AdePaneServices(windows, shared, this::liveFolders, () -> window);
@@ -295,6 +320,9 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         if (owner != null) {
             owner.focusedProperty().addListener((o, was, now) -> {
                 prWatch.focusChanged();
+                if (now && !disposed) {
+                    projectsChanged(); // an IDE window opened or closed on a project meanwhile: the order may differ
+                }
                 // Back in front: a branch merged or committed to elsewhere may have changed what is ready to merge.
                 if (now && !disposed) {
                     readyToMerge.refresh();
@@ -327,6 +355,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         if (disposed) {
             return;
         }
+        listedOnce = true;
         records = List.copyOf(all);
         list.setRecords(records);
         readyToMerge.update(records);
@@ -356,6 +385,53 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             });
         }
         restoreSplitWhenListed();
+        Path onProject = openOnProjectWhenListed;
+        if (onProject != null) {
+            openOnProjectWhenListed = null;
+            openOnProject(onProject);
+        }
+    }
+
+    /** Whether the catalog has been listed once: the sidebar has its chats. */
+    private boolean listedOnce;
+
+    /** The project an Open ADE asked to show before the catalog was listed. */
+    private @Nullable Path openOnProjectWhenListed;
+
+    /**
+     * Shows {@code project} in the sidebar (docs/ade-projects.md, section 5): its heading unfolded, and the chat shown
+     * if it is one of the project's, else the project's newest chat, else its heading, with the keys. Waits for the
+     * catalog's first listing.
+     */
+    @Override
+    public void openOnProject(Path project) {
+        if (disposed) {
+            return;
+        }
+        if (!listedOnce) {
+            openOnProjectWhenListed = project;
+            return;
+        }
+        projectsChanged(); // the IDE window that asked is open on it
+        AdeSessionList.Group heading = list.headingAt(project);
+        if (!list.reveal(heading.key())) {
+            return;
+        }
+        String shown = sides.focused.shownId;
+        SessionRecord current = shown == null ? null : record(shown).orElse(null);
+        if (current != null
+                && !current.archived()
+                && list.groupOf(current).key().equals(heading.key())) {
+            list.select(current.id());
+            return;
+        }
+        SessionRecord newest = list.newestIn(heading.key());
+        if (newest != null) {
+            list.select(newest.id()); // shows it, as a click does: no agent starts
+        } else {
+            list.selectGroup(heading.key());
+            list.focusList();
+        }
     }
 
     // --- Content -------------------------------------------------------------------------------------------------
@@ -418,7 +494,17 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         registry.register(Command.of(TOGGLE_UNREAD, () -> onSelected(SessionCatalogActions.UNREAD)));
         registry.register(Command.of(DELETE_SESSION, () -> onSelected(SessionCatalogActions.DELETE)));
         registry.register(Command.of(SHOW_ARCHIVED, list::toggleArchived));
-        registry.register(Command.of(TOGGLE_SORT, list::toggleSort));
+        registry.register(Command.of(NEW_SESSION_HERE, () -> onGroup(this::newSessionIn)));
+        registry.register(Command.of(OPEN_GROUP_IN_IDE, () -> onGroup(this::openGroupInIde)));
+        registry.register(Command.of(TOGGLE_GROUP, () -> {
+            AdeSessionList.Group g = list.selectedGroup();
+            if (g == null || !g.kind().folds) {
+                echo.say(tr("ade.sessions.noHeading"));
+            } else {
+                list.toggle(g);
+            }
+        }));
+        registry.register(Command.of(ADD_AS_PROJECT, () -> onGroup(this::addAsProject)));
         registry.register(Command.of(NEXT_WAITING, attention::nextWaiting));
         for (int n = 1; n <= GO_TO_COUNT; n++) {
             int nth = n;
@@ -544,7 +630,6 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         rows.add(ARCHIVE_SESSION);
         rows.add(DELETE_SESSION);
         rows.add(SHOW_ARCHIVED);
-        rows.add(TOGGLE_SORT);
         rows.add(null);
         rows.add(AdeChrome.submenu(BRANCH_MENU));
         rows.add(AdeChrome.submenu(PR_MENU));
@@ -706,7 +791,29 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         if (stop != null) {
             stop.run();
         }
+        Runnable unlisten = unlistenProjects;
+        if (unlisten != null) {
+            unlisten.run();
+            unlistenProjects = null;
+        }
         owner.shutdown();
+    }
+
+    /**
+     * Gives the sidebar the IDE's project list and the projects an IDE window shows now; the list places the chats again
+     * only when either changed. FX thread.
+     */
+    void projectsChanged() {
+        if (disposed) {
+            return;
+        }
+        Set<String> open = new HashSet<>();
+        for (MainController mc : windows.liveControllers()) {
+            if (mc.windowProject != null) {
+                open.add(mc.windowProject.id());
+            }
+        }
+        list.setProjects(shared.projects().list(), open);
     }
 
     // --- the list's actions --------------------------------------------------------------------------------------
@@ -783,10 +890,140 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             }
 
             @Override
-            public void sortChanged(AdeSessionList.Sort sort) {
-                keepSort(sort);
+            public void newSessionIn(AdeSessionList.Group group) {
+                AdeSessions.this.newSessionIn(group);
+            }
+
+            @Override
+            public void openInIde(AdeSessionList.Group group) {
+                openGroupInIde(group);
+            }
+
+            @Override
+            public void addAsProject(AdeSessionList.Group group) {
+                AdeSessions.this.addAsProject(group);
             }
         };
+    }
+
+    /** Runs {@code action} on the project or folder of the sidebar's row; says so when there is none. */
+    private void onGroup(Consumer<AdeSessionList.Group> action) {
+        AdeSessionList.Group g = list.focusedGroup();
+        if (g == null) {
+            echo.say(tr("ade.sessions.noHeading"));
+            return;
+        }
+        action.accept(g);
+    }
+
+    /**
+     * New session in {@code group}'s project or folder, the focus in First prompt: its +, its menu's New Session Here,
+     * the command.
+     */
+    void newSessionIn(AdeSessionList.Group group) {
+        newSession(places(group, true));
+    }
+
+    /**
+     * What the New session dialog's Project combo offers (docs/ade-projects.md, section 3): the IDE's projects and the
+     * other folders in the sidebar's order, then the folders an IDE window has open that are neither, then no project.
+     * Chosen: {@code from}'s, else the focused sidebar row's, else the shown chat's project or folder, else the window's
+     * project, else the first project.
+     */
+    AdeNewSessionDialog.Places places(AdeSessionList.@Nullable Group from, boolean toPrompt) {
+        List<AdeNewSessionDialog.Choice> choices = new ArrayList<>();
+        for (AdeSessionList.Group g : list.headings()) {
+            choices.add(new AdeNewSessionDialog.Choice(
+                    g.name(), Path.of(g.folder()), g.kind() == AdeSessionList.Kind.PROJECT));
+        }
+        List<Path> suggested = suggestedFolders();
+        for (Path f : suggested) {
+            if (choices.stream().noneMatch(c -> c.is(f))) {
+                choices.add(AdeNewSessionDialog.Choice.folder(f));
+            }
+        }
+        AdeNewSessionDialog.Choice none = AdeNewSessionDialog.Choice.none();
+        choices.add(none);
+        AdeNewSessionDialog.Choice chosen = choiceFor(choices, from);
+        if (chosen == null) {
+            chosen = choiceFor(choices, list.focusedGroup());
+        }
+        String shown = sides.focused.shownId;
+        if (chosen == null && shown != null) {
+            chosen = record(shown).map(r -> choiceFor(choices, list.groupOf(r))).orElse(null);
+        }
+        Path ours = windowProject.get();
+        if (chosen == null && ours != null) {
+            chosen = choices.stream().filter(c -> c.is(ours)).findFirst().orElse(null);
+        }
+        if (chosen == null) {
+            chosen = choices.stream()
+                    .filter(AdeNewSessionDialog.Choice::project)
+                    .findFirst()
+                    .orElse(choices.getFirst());
+        }
+        return new AdeNewSessionDialog.Places(choices, chosen, toPrompt);
+    }
+
+    /** The combo's entry for {@code group}'s project or folder; null for none, or a heading that is neither. */
+    private static AdeNewSessionDialog.@Nullable Choice choiceFor(
+            List<AdeNewSessionDialog.Choice> choices, AdeSessionList.@Nullable Group group) {
+        if (group == null) {
+            return null;
+        }
+        return switch (group.kind()) {
+            case NO_PROJECT ->
+                choices.stream().filter(c -> c.folder() == null).findFirst().orElse(null);
+            case PROJECT, FOLDER -> {
+                Path f = Path.of(group.folder());
+                yield choices.stream().filter(c -> c.is(f)).findFirst().orElse(null);
+            }
+            default -> null;
+        };
+    }
+
+    /**
+     * Adds {@code group}'s folder, an Other folders heading, to the IDE's projects, as the IDE's Open Folder would:
+     * named for the folder, saved, and seen at once by every IDE window and this list, where its chats then list under
+     * it (decision 2 of docs/ade-projects.md: the ADE never adds one unasked). The new project's heading is selected.
+     */
+    void addAsProject(AdeSessionList.Group group) {
+        if (group.kind() != AdeSessionList.Kind.FOLDER) {
+            echo.say(tr("ade.sessions.notAFolderHeading"));
+            return;
+        }
+        Path root = AdeNewSessionDialog.folderOf(group.folder());
+        if (root == null) {
+            echo.say(tr("ade.sessions.folderGone", group.folder()));
+            return;
+        }
+        String name = root.getFileName() == null
+                ? root.toString()
+                : root.getFileName().toString();
+        com.editora.config.Project p = shared.projects().createOrGet(name, root);
+        shared.saveProjectsQueued(); // the listener has refilled the list by now, as it does every IDE window's menus
+        list.selectGroup(AdeSessionList.projectKey(p));
+        echo.say(tr("ade.sessions.addedAsProject", p.name()));
+    }
+
+    /** Opens {@code group}'s project or folder in an IDE window (the window on it, opened when none is). */
+    private void openGroupInIde(AdeSessionList.Group group) {
+        if (group.folder().isBlank()) {
+            echo.say(tr("ade.sessions.noFolder"));
+            return;
+        }
+        com.editora.config.Project p = group.projectId() == null
+                ? null
+                : list.projects().stream()
+                        .filter(x -> x.id().equals(group.projectId()))
+                        .findFirst()
+                        .orElse(null);
+        Path root = p != null ? p.rootPath() : AdeNewSessionDialog.folderOf(group.folder());
+        if (root == null) {
+            echo.say(tr("ade.sessions.folderGone", group.folder()));
+            return;
+        }
+        windows.showIde(root);
     }
 
     // --- showing a chat --------------------------------------------------------------------------------------------
@@ -958,7 +1195,6 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     @Override
     public void settingsApplied() {
         if (!disposed) {
-            list.setSort(AdeSessionList.Sort.of(shared.getSettings().getAdeSidebarSort()));
             list.setNewSessionChord(keymap.displayChord(NEW_SESSION)); // a keymap switch (P15)
         }
         if (!disposed && sides.focused.shownId == null) {
@@ -1255,19 +1491,30 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         return out;
     }
 
-    /** {@code agent.newSession}: asks for a folder, an agent and a first prompt, then starts the chat. */
+    /**
+     * {@code agent.newSession}: asks for a project, an agent and a first prompt, then starts the chat. From a heading
+     * the list has the keys on, the dialog opens on its project with the keys in First prompt.
+     */
     void newSession() {
         if (catalog == null) {
             echo.say(tr("ade.catalog.opening"));
             return;
         }
-        List<Path> folders = suggestedFolders();
+        newSession(places(null, list.headingFocused()));
+    }
+
+    private void newSession(AdeNewSessionDialog.Places places) {
+        if (catalog == null) {
+            echo.say(tr("ade.catalog.opening"));
+            return;
+        }
+        lastPlaces = places;
         Function<List<Path>, Optional<AdeNewSessionDialog.Request>> asked = askNewSession;
         Optional<AdeNewSessionDialog.Request> request = asked != null
-                ? asked.apply(folders)
+                ? asked.apply(places.folders())
                 : AdeNewSessionDialog.ask(
                         window,
-                        folders,
+                        places,
                         AcpAgentRegistry.from(shared.getSettings().getAgentClient()),
                         folder -> AdeWorktreeChoice.remembered(records, folder),
                         agent -> AdeAgentChoices.offer(shared.getSettings(), agent));
@@ -1632,12 +1879,6 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     }
 
     // --- the list's grouping (attention, Ctrl+1…9 and the notifications: AdeAttention) -----------------------------
-
-    /** Keeps the list's grouping in the settings, for every ADE window and the next launch. */
-    private void keepSort(AdeSessionList.Sort sort) {
-        shared.getSettings().setAdeSidebarSort(sort.id());
-        shared.saveSettings();
-    }
 
     private void answer(String kind) {
         AdeTranscript shown = sides.focused.view;
@@ -2451,6 +2692,8 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
     @Override
     public void saveState(com.editora.config.AdeWindowState state) {
+        state.collapsedGroups = list.collapsedKeys();
+        state.allProjectsOpen = list.allProjectsOpen();
         com.editora.config.AdeWindowState pending = restoreSplit;
         if (pending != null) {
             // Not listed yet: what was read is kept as it was.
@@ -2465,6 +2708,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
     @Override
     public void restoreState(com.editora.config.AdeWindowState state) {
+        list.setFolds(state.collapsedGroups, state.allProjectsOpen);
         sides.middle.setDivider(state.splitDivider);
         if (state.split || !state.splitChats.get(0).isEmpty()) {
             restoreSplit = state;

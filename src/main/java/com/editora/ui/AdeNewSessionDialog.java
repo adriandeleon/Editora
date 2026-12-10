@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,17 +26,24 @@ import javafx.stage.Window;
 import javafx.util.StringConverter;
 
 import com.editora.agent.AcpAgentRegistry;
+import com.editora.config.PathDisplay;
+import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The ADE's New session dialog (docs/ade-ui-design.md, screen 5): the project folder the chat works in, whether it
- * gets a worktree of its own, the agent it talks to, the model and mode it starts in, and an optional first prompt,
- * sent as the chat starts. Enter
+ * The ADE's New session dialog (docs/ade-ui-design.md, screen 5): the project the chat works in, whether it gets a
+ * worktree of its own, the agent it talks to, the model and mode it starts in, and an optional first prompt, sent as
+ * the chat starts. Enter
  * starts, in First prompt too (Ctrl+Enter as well; Shift+Enter adds a line there, as in the composer), Esc cancels,
  * Space flips the worktree switch when it has the focus (KBD-18).
+ *
+ * <p>The Project combo lists the IDE's projects by name in the sessions sidebar's order, then the other folders the
+ * catalog knows, then no project; Other folder… picks one more (docs/ade-projects.md, section 3). It shows the name;
+ * its tooltip and accessible text say the path. Started from a sidebar heading, the dialog opens on that heading's
+ * project with the focus in First prompt.
  *
  * <p>The worktree row ({@link AdeWorktreeChoice}) shows only for a folder in a Git repository, set as the project's
  * last session chose, on for a project with none (decision 3 of docs/ade-plan.md): the chat then works on a branch
@@ -92,6 +100,76 @@ final class AdeNewSessionDialog {
     }
 
     /**
+     * One entry of the Project combo: an IDE project ({@code project}), another folder the catalog knows, or no project
+     * ({@code folder} null: the chat gets a private folder).
+     */
+    record Choice(String name, @Nullable Path folder, boolean project) {
+
+        /** No project: a private, empty folder. */
+        static Choice none() {
+            return new Choice(tr("ade.newSession.noProject"), null, false);
+        }
+
+        /** A folder that is no IDE project, named by its path. */
+        static Choice folder(Path folder) {
+            return new Choice(AdeSessionList.folderLabel(folder.toString()), folder, false);
+        }
+
+        /** Whether this is {@code folder}'s entry. */
+        boolean is(@Nullable Path other) {
+            Path f = folder;
+            return f == null
+                    ? other == null
+                    : other != null && AdeProjects.key(f).equals(AdeProjects.key(other));
+        }
+    }
+
+    /**
+     * What the Project combo offers: {@code choices} in order, {@code chosen} preselected (one of them), and whether the
+     * focus starts in First prompt ({@code toPrompt}: the dialog was opened from a project's heading).
+     */
+    record Places(List<Choice> choices, Choice chosen, boolean toPrompt) {
+
+        Places {
+            List<Choice> all = new ArrayList<>(choices);
+            if (all.stream().noneMatch(c -> c.folder() == null)) {
+                all.add(Choice.none());
+            }
+            if (!all.contains(chosen)) {
+                all.add(all.size() - 1, chosen);
+            }
+            choices = List.copyOf(all);
+        }
+
+        /** {@code folders} as plain folders, the first preselected (none: no project). */
+        static Places of(List<Path> folders) {
+            List<Choice> choices = new ArrayList<>();
+            for (Path f : folders) {
+                choices.add(Choice.folder(f));
+            }
+            Choice none = Choice.none();
+            choices.add(none);
+            return new Places(choices, choices.getFirst(), false);
+        }
+
+        /** The folders offered, the chosen one first: what the dialog's test seam is given. */
+        List<Path> folders() {
+            List<Path> out = new ArrayList<>();
+            Path first = chosen.folder();
+            if (first != null) {
+                out.add(first);
+            }
+            for (Choice c : choices) {
+                Path f = c.folder();
+                if (f != null && !out.contains(f)) {
+                    out.add(f);
+                }
+            }
+            return out;
+        }
+    }
+
+    /**
      * What the dialog offers for one agent: the models and modes it last offered, and the ones its last new session
      * started in (null: the agent's default).
      */
@@ -108,13 +186,13 @@ final class AdeNewSessionDialog {
     private AdeNewSessionDialog() {}
 
     /**
-     * Asks, over {@code owner}, for a new chat: {@code folders} are offered (the first is preselected; none means no
-     * project), {@code agent} is preselected; {@code remembered} gives the worktree row of a project as its sessions
-     * left it; {@code offers} the models and modes each agent offers. Empty when cancelled.
+     * Asks, over {@code owner}, for a new chat: {@code places} are offered in the Project combo, {@code agent} is
+     * preselected; {@code remembered} gives the worktree row of a project as its sessions left it; {@code offers} the
+     * models and modes each agent offers. Empty when cancelled.
      */
     static Optional<Request> ask(
             @Nullable Window owner,
-            List<Path> folders,
+            Places places,
             AcpAgentRegistry.AgentDef agent,
             java.util.function.Function<Path, AdeWorktreeChoice.Remembered> remembered,
             java.util.function.Function<AcpAgentRegistry.AgentDef, Offer> offers) {
@@ -127,13 +205,13 @@ final class AdeNewSessionDialog {
         ButtonType start = new ButtonType(tr("ade.newSession.start"), ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(start, Dialogs.cancel());
         Form form = new Form(
-                folders,
+                places,
                 agent,
                 remembered,
                 offers,
                 () -> dialog.getDialogPane().getScene().getWindow());
         dialog.getDialogPane().setContent(form.grid);
-        dialog.setOnShown(e -> form.folder.requestFocus());
+        dialog.setOnShown(e -> form.firstFocus().requestFocus());
         Node startButton = dialog.getDialogPane().lookupButton(start);
         startButton.disableProperty().bind(form.notAFolder.visibleProperty());
         form.onStart = () -> {
@@ -142,7 +220,7 @@ final class AdeNewSessionDialog {
             }
         };
         dialog.setResultConverter(button -> {
-            if (button != start || !isFolderOrBlank(form.folder.getEditor().getText())) {
+            if (button != start || form.notAFolder.isVisible()) {
                 return null; // cancelled, or Start pressed past its disabled state: nothing starts
             }
             return form.request();
@@ -153,7 +231,11 @@ final class AdeNewSessionDialog {
     /** The dialog's fields, and the request they make: built apart from the dialog, so a test can fill them. */
     static final class Form {
         final GridPane grid = Dialogs.labelColumn(new GridPane());
-        final ComboBox<String> folder = new ComboBox<>();
+        /** The Project combo: an IDE project, another folder, or none. */
+        final ComboBox<Choice> folder = new ComboBox<>();
+        /** Other folder…: picks a folder the combo does not list. */
+        final Button browse = new Button(tr("ade.newSession.otherFolder"));
+
         final ComboBox<AcpAgentRegistry.AgentDef> agents = new ComboBox<>();
         /** The model the chat starts with: the agent's default first, then what the agent last offered. */
         final ComboBox<AdeAgentChoices.Option> models = new ComboBox<>();
@@ -161,13 +243,22 @@ final class AdeNewSessionDialog {
         final ComboBox<AdeAgentChoices.Option> modes = new ComboBox<>();
 
         final TextArea prompt = new TextArea();
-        /** Says a typed path is not a folder; shown, it disables Start (ADE review 2026-12, L5). */
+        /** Says the folder chosen is not there any more; shown, it disables Start (ADE review 2026-12, L5). */
         final Label notAFolder = new Label();
         /** Where the chat runs: the worktree switch, its name and base; hidden for a folder with no Git. */
         final AdeWorktreeChoice tree;
 
         /** Start, as Enter in First prompt runs it: the dialog's Start button. */
         Runnable onStart = () -> {};
+
+        /** Asks for a folder over a window, as Other folder… does: a directory chooser (a test answers itself). */
+        java.util.function.Function<Window, @Nullable File> chooseFolder = w -> {
+            DirectoryChooser chooser = new DirectoryChooser();
+            chooser.setTitle(tr("ade.newSession.project"));
+            return chooser.showDialog(w);
+        };
+
+        private final boolean toPrompt;
 
         private final AcpAgentRegistry.AgentDef agent;
         private final java.util.function.Function<AcpAgentRegistry.AgentDef, Offer> offers;
@@ -178,17 +269,39 @@ final class AdeNewSessionDialog {
          */
         private double frame = Double.NaN;
 
-        /** A form offering only each agent's default model and mode. */
+        /**
+         * A form offering {@code folders} as plain folders, the first preselected, and only each agent's default model
+         * and mode.
+         */
         Form(
                 List<Path> folders,
                 AcpAgentRegistry.AgentDef agent,
                 java.util.function.Function<Path, AdeWorktreeChoice.Remembered> remembered,
                 java.util.function.Supplier<Window> owner) {
-            this(folders, agent, remembered, a -> Offer.NONE, owner);
+            this(Places.of(folders), agent, remembered, a -> Offer.NONE, owner);
+        }
+
+        /** A form offering {@code folders} as plain folders, the first preselected. */
+        Form(
+                List<Path> folders,
+                AcpAgentRegistry.AgentDef agent,
+                java.util.function.Function<Path, AdeWorktreeChoice.Remembered> remembered,
+                java.util.function.Function<AcpAgentRegistry.AgentDef, Offer> offers,
+                java.util.function.Supplier<Window> owner) {
+            this(Places.of(folders), agent, remembered, offers, owner);
+        }
+
+        /** A form offering {@code places}, with only each agent's default model and mode. */
+        Form(
+                Places places,
+                AcpAgentRegistry.AgentDef agent,
+                java.util.function.Function<Path, AdeWorktreeChoice.Remembered> remembered,
+                java.util.function.Supplier<Window> owner) {
+            this(places, agent, remembered, a -> Offer.NONE, owner);
         }
 
         Form(
-                List<Path> folders,
+                Places places,
                 AcpAgentRegistry.AgentDef agent,
                 java.util.function.Function<Path, AdeWorktreeChoice.Remembered> remembered,
                 java.util.function.Function<AcpAgentRegistry.AgentDef, Offer> offers,
@@ -196,24 +309,25 @@ final class AdeNewSessionDialog {
             this.tree = new AdeWorktreeChoice(remembered);
             this.agent = agent;
             this.offers = offers;
-            folder.setEditable(true);
-            folder.setPromptText(tr("ade.newSession.noProject"));
-            for (Path p : folders) {
-                folder.getItems().add(p.toString());
-            }
-            if (!folders.isEmpty()) {
-                folder.setValue(folders.get(0).toString());
-                folder.getEditor().setText(folder.getValue()); // what Start reads, before the box is ever drawn
-            }
+            this.toPrompt = places.toPrompt();
+            folder.getItems().setAll(places.choices());
+            folder.setValue(places.chosen());
+            folder.setConverter(new StringConverter<>() {
+                @Override
+                public String toString(@Nullable Choice c) {
+                    return c == null ? "" : c.name();
+                }
+
+                @Override
+                public @Nullable Choice fromString(String text) {
+                    return null;
+                }
+            });
             folder.setMaxWidth(Double.MAX_VALUE);
-            folder.setAccessibleText(tr("ade.newSession.project"));
-            Button browse = new Button(tr("ade.newSession.browse"));
             browse.setOnAction(e -> {
-                DirectoryChooser chooser = new DirectoryChooser();
-                chooser.setTitle(tr("ade.newSession.project"));
-                File picked = chooser.showDialog(owner.get());
+                File picked = chooseFolder.apply(owner.get());
                 if (picked != null) {
-                    folder.setValue(picked.getAbsolutePath());
+                    pick(picked.toPath().toAbsolutePath().normalize());
                 }
             });
             browse.setMinWidth(Region.USE_PREF_SIZE); // the folder box gives up the room, not "B…" (W2)
@@ -265,19 +379,26 @@ final class AdeNewSessionDialog {
             Label treeLabel = label(tr("ade.newSession.worktree"), tree.worktree);
             treeLabel.visibleProperty().bind(tree.row.visibleProperty());
             treeLabel.managedProperty().bind(tree.row.managedProperty());
-            // A typed path that is not a folder is said at once and Start waits: it never becomes a private folder
+            // A project whose folder is gone is said at once and Start waits: it never becomes a private folder
             // without a word (ADE review 2026-12, L5).
             notAFolder.getStyleClass().add("ade-new-session-error");
             notAFolder.setWrapText(true);
             notAFolder.managedProperty().bind(notAFolder.visibleProperty());
             Runnable gitOnly = () -> {
-                String typed = folder.getEditor().getText();
-                boolean bad = !isFolderOrBlank(typed);
-                notAFolder.setText(bad ? tr("ade.newSession.notAFolder", typed.strip()) : "");
+                Choice c = folder.getValue();
+                Path f = c == null ? null : c.folder();
+                String name = c == null ? "" : c.name();
+                String where = f == null ? name : PathDisplay.collapseHome(f.toString());
+                boolean bad = f != null && folderOf(f.toString()) == null;
+                notAFolder.setText(bad ? tr("ade.newSession.folderGone", where) : "");
                 notAFolder.setVisible(bad);
-                tree.folder(folderOf(typed));
+                tree.folder(bad ? null : f);
+                folder.setAccessibleText(
+                        f == null
+                                ? tr("ade.newSession.projectNone", name)
+                                : tr("ade.newSession.projectNamed", name, where));
+                ControlNames.tip(folder, where);
             };
-            folder.getEditor().textProperty().addListener((o, was, now) -> gitOnly.run());
             folder.valueProperty().addListener((o, was, now) -> gitOnly.run());
             gitOnly.run();
 
@@ -323,6 +444,24 @@ final class AdeNewSessionDialog {
             w.setHeight(Math.ceil(scene.getRoot().prefHeight(scene.getWidth()) + frame));
         }
 
+        /** Where the focus starts: First prompt when the dialog was opened from a project's heading, else Project. */
+        javafx.scene.control.Control firstFocus() {
+            return toPrompt ? prompt : folder;
+        }
+
+        /** Chooses {@code picked}: the project or folder the combo lists for it, else a new folder entry. */
+        void pick(Path picked) {
+            for (Choice c : folder.getItems()) {
+                if (c.is(picked)) {
+                    folder.setValue(c);
+                    return;
+                }
+            }
+            Choice added = Choice.folder(picked);
+            folder.getItems().add(Math.max(0, folder.getItems().size() - 1), added); // before No project
+            folder.setValue(added);
+        }
+
         /**
          * Fills the Model and Mode rows with what {@code def} offers, each set as its last new session started; a
          * remembered choice the agent no longer lists is kept, by its id, so the session's start can say it is gone.
@@ -366,7 +505,9 @@ final class AdeNewSessionDialog {
         /** What the fields ask for: a worktree only for a folder in a Git repository, with the switch on. */
         Request request() {
             AcpAgentRegistry.AgentDef def = agents.getValue() == null ? agent : agents.getValue();
-            Path picked = folderOf(folder.getEditor().getText());
+            Choice c = folder.getValue();
+            Path picked =
+                    c == null || c.folder() == null ? null : folderOf(c.folder().toString());
             return new Request(
                     picked,
                     def,
@@ -383,11 +524,6 @@ final class AdeNewSessionDialog {
             AdeAgentChoices.Option o = box.getValue();
             return o == null || o.id().isEmpty() ? null : o.id();
         }
-    }
-
-    /** Whether {@code text} names a folder, or nothing (no project). Pure but for the disk check. */
-    static boolean isFolderOrBlank(@Nullable String text) {
-        return text == null || text.isBlank() || folderOf(text) != null;
     }
 
     /** The folder typed or picked, or {@code null} for none (blank, or not a folder). Pure but for the disk check. */

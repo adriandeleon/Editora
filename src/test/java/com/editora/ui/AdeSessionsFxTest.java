@@ -942,17 +942,24 @@ class AdeSessionsFxTest {
         Await.until(() -> "name it #echo".equals(recordOf(sessions, id).title()), "the first prompt names it");
     }
 
-    /** ADE review 2026-12, L5: a mistyped folder started the chat in a private folder without a word. */
+    /**
+     * ADE review 2026-12, L5: a mistyped folder started the chat in a private folder without a word. The combo lists
+     * projects now (docs/ade-projects.md, section 3), and a project whose folder is gone is the same case.
+     */
     @Test
-    void aTypedPathThatIsNotAFolderStartsNoChat() throws Exception {
+    @SuppressWarnings("unchecked")
+    void aProjectWhoseFolderIsGoneStartsNoChat() throws Exception {
         start();
         AdeSessions sessions = openAde();
         Path file = Files.writeString(dir.resolve("not-a-folder.txt"), "x");
         boolean[] startDisabled = new boolean[1];
         String[] said = new String[1];
         Dialogs.answerWith(asked -> {
-            ComboBox<?> folder = (ComboBox<?>) asked.dialog().getDialogPane().lookup(".combo-box");
-            folder.getEditor().setText(file.toString());
+            ComboBox<AdeNewSessionDialog.Choice> folder = (ComboBox<AdeNewSessionDialog.Choice>)
+                    asked.dialog().getDialogPane().lookup(".combo-box");
+            AdeNewSessionDialog.Choice gone = new AdeNewSessionDialog.Choice("gone", file, true);
+            folder.getItems().add(gone);
+            folder.setValue(gone);
             startDisabled[0] = asked.dialog()
                     .getDialogPane()
                     .lookupButton(
@@ -964,14 +971,20 @@ class AdeSessionsFxTest {
         FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION));
         FxTestSupport.runOnFx(() -> assertNull(sessions.shownId(), "no chat starts"));
         assertTrue(startDisabled[0], "Start waits for a folder");
-        assertTrue(said[0].contains(file.toString()), "the dialog says what is wrong: " + said[0]);
+        assertTrue(
+                said[0].contains(com.editora.config.PathDisplay.collapseHome(file.toString())),
+                "the dialog says what is wrong: " + said[0]);
         Dialogs.answerWith(asked -> {
-            ComboBox<?> folder = (ComboBox<?>) asked.dialog().getDialogPane().lookup(".combo-box");
-            folder.getEditor().setText("");
+            ComboBox<AdeNewSessionDialog.Choice> folder = (ComboBox<AdeNewSessionDialog.Choice>)
+                    asked.dialog().getDialogPane().lookup(".combo-box");
+            folder.setValue(folder.getItems().stream()
+                    .filter(c -> c.folder() == null)
+                    .findFirst()
+                    .orElseThrow());
             return asked.answer(ButtonBar.ButtonData.OK_DONE);
         });
         FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION));
-        FxTestSupport.runOnFx(() -> assertNotNull(sessions.shownId(), "blank is no project, which is allowed"));
+        FxTestSupport.runOnFx(() -> assertNotNull(sessions.shownId(), "no project is allowed"));
     }
 
     /** ADE review 2026-12, L7: New Session offered the window's first project after a refocus on another. */

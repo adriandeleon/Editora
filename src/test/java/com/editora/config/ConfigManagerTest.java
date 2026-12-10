@@ -47,6 +47,20 @@ class ConfigManagerTest {
         assertEquals("emacs", settings.getKeymap()); // untouched default
     }
 
+    /**
+     * Decision 3 of docs/ade-projects.md dropped the ADE sidebar's By status grouping with no schema change: a file
+     * that chose it reads cleanly, as the project tree, and keeps the rest of what it says.
+     */
+    @Test
+    void anAdeSidebarSortedByStatusReadsAsTheProjectTree(@TempDir Path dir) throws IOException {
+        Files.writeString(
+                dir.resolve("settings.json"),
+                "{\"schemaVersion\": 212, \"adeSidebarSort\": \"status\", \"adeAutoAdvance\": false}");
+        Settings settings = new ConfigManager(dir).load();
+        assertEquals(Settings.ADE_SORT_PROJECT, settings.getAdeSidebarSort());
+        assertFalse(settings.isAdeAutoAdvance(), "the file's other ADE settings are kept");
+    }
+
     @Test
     void malformedJsonFallsBackToDefaults(@TempDir Path dir) throws IOException {
         Files.writeString(dir.resolve("settings.json"), "{ this is not JSON");

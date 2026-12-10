@@ -190,7 +190,7 @@ class AdeSidebarKeysFxTest {
                     list, new KeyEvent(KeyEvent.KEY_TYPED, "s", "", KeyCode.UNDEFINED, false, false, false, false));
             assertEquals("s", filter.getText(), "a letter goes to the filter");
             filter.setText("second");
-            assertEquals(2, sidebar.rows().size(), "beta's heading and the one chat that matches");
+            assertEquals(3, sidebar.rows().size(), "Other folders, beta's heading and the one chat that matches");
             assertNull(sidebar.selected(), "the chat selected is filtered out");
             assertEquals("third", actions.selected.title(), "but the column keeps showing it (ADE review L2)");
             filter.setText("");

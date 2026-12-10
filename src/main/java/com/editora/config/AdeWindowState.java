@@ -1,5 +1,7 @@
 package com.editora.config;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -7,7 +9,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The ADE window's own state, kept in {@code ade-state.json} beside the IDE's session files (docs/ade-launch.md):
- * where the window was and how big, the widths of its sessions sidebar and side pane, and its split view. Read when the ADE window
+ * where the window was and how big, the widths of its sessions sidebar and side pane, its split view, and which of the
+ * sidebar's headings are folded. Read when the ADE window
  * opens (never at an IDE-only launch), written when it closes and at a quit. Schema-versioned through
  * {@link com.editora.config.migration.ConfigSchema#ADE_STATE}; {@link #sanitize} clamps a hand-edited file into
  * values the window can use (SET-09, SET-11, Pauta 6.2.0).
@@ -15,7 +18,7 @@ import org.jspecify.annotations.Nullable;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class AdeWindowState {
 
-    public static final int SCHEMA_VERSION = 3;
+    public static final int SCHEMA_VERSION = 4;
 
     /** The window's size when nothing was saved, and the bounds a saved size is clamped to. */
     public static final double DEFAULT_WIDTH = 1280;
@@ -85,6 +88,17 @@ public class AdeWindowState {
     /** The side the sidebar fills: 0 left, 1 right. */
     public int splitFocus;
 
+    /** The most folded headings kept; past it the oldest are dropped (a hand-edited file stays small). */
+    public static final int MAX_COLLAPSED_GROUPS = 500;
+
+    /**
+     * The sidebar's folded headings, by key: {@code p:<project id>}, {@code f:<folder>}, {@code none} for No project
+     * (docs/ade-projects.md, section 1). A project removed since is kept, harmlessly, until the list is cut.
+     */
+    public List<String> collapsedGroups = List.of();
+    /** Whether the sidebar's All projects heading is open; it starts folded (decision 1). */
+    public boolean allProjectsOpen;
+
     /**
      * Brings every value into the range the window can use: a size or width outside its bounds is clamped, a
      * position that is not a finite number is dropped (the window is centred), an unknown pane is the first.
@@ -108,6 +122,7 @@ public class AdeWindowState {
         splitDivider = clamp(splitDivider, MIN_SPLIT_DIVIDER, MAX_SPLIT_DIVIDER, DEFAULT_SPLIT_DIVIDER);
         splitChats = sides(splitChats);
         splitFocus = splitFocus == 1 ? 1 : 0;
+        collapsedGroups = keys(collapsedGroups);
         return this;
     }
 
@@ -116,6 +131,21 @@ public class AdeWindowState {
         String l = read != null && !read.isEmpty() && read.get(0) != null ? read.get(0) : "";
         String r = read != null && read.size() > 1 && read.get(1) != null ? read.get(1) : "";
         return List.of(l, !r.isEmpty() && r.equals(l) ? "" : r);
+    }
+
+    /** The non-blank keys of {@code read}, each once, the newest {@link #MAX_COLLAPSED_GROUPS}. */
+    private static List<String> keys(@Nullable List<String> read) {
+        if (read == null) {
+            return List.of();
+        }
+        LinkedHashSet<String> kept = new LinkedHashSet<>();
+        for (String key : read) {
+            if (key != null && !key.isBlank()) {
+                kept.add(key);
+            }
+        }
+        List<String> out = new ArrayList<>(kept);
+        return List.copyOf(out.subList(Math.max(0, out.size() - MAX_COLLAPSED_GROUPS), out.size()));
     }
 
     private static @Nullable Double finiteOrNull(@Nullable Double value) {

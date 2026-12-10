@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.logging.Level;
@@ -105,6 +106,9 @@ public class ProjectManager {
     /** Told of a failed {@link #save()}; the default only logs. */
     private BiConsumer<Path, IOException> onWriteError =
             (file, e) -> LOG.log(Level.SEVERE, "Failed to write " + file, e);
+
+    /** Told after the project list changes ({@link #addListener}). */
+    private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
     public ProjectManager(Path configDir) {
         this.configDir = configDir;
@@ -286,6 +290,51 @@ public class ProjectManager {
         return List.copyOf(index.getProjects());
     }
 
+    /**
+     * Runs {@code listener} after each change to the project list: a project added ({@link #createOrGet} of a new
+     * root), removed ({@link #delete}) or renamed ({@link #rename}). Not for the active project or the open-window
+     * set, which change on every focus. It runs on the thread that made the change, the FX thread in the app, before
+     * the caller saves; it only reads. The ADE's sidebar and New session dialog and the IDE windows' project menus
+     * listen (docs/ade-projects.md, section 4). Returns what stops it listening, for a window that closes.
+     */
+    public Runnable addListener(Runnable listener) {
+        listeners.add(listener);
+        return () -> listeners.remove(listener);
+    }
+
+    /** Tells every listener the project list changed; one that throws is logged and the rest still run. */
+    private void changed() {
+        for (Runnable l : listeners) {
+            try {
+                l.run();
+            } catch (RuntimeException e) {
+                LOG.log(Level.WARNING, "A project-list listener failed", e);
+            }
+        }
+    }
+
+    /**
+     * Gives project {@code projectId} the name {@code name} (stripped; a blank name is refused). Its id, root and the
+     * data kept under its id stay as they are. Returns whether the name changed. Callers persist via {@link #save()}.
+     */
+    public boolean rename(String projectId, String name) {
+        String next = name == null ? "" : name.strip();
+        List<Project> all = index.getProjects();
+        for (int i = 0; i < all.size(); i++) {
+            Project p = all.get(i);
+            if (p.id().equals(projectId)) {
+                if (next.isEmpty() || next.equals(p.name())) {
+                    return false;
+                }
+                all.set(i, new Project(p.id(), next, p.root()));
+                holdingFailedIndex = false; // the user is rebuilding the list; what could not be read is in its .bak
+                changed();
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The active project, or {@code null} when none is open (the default global session). */
     public @Nullable Project active() {
         String id = index.getActiveProjectId();
@@ -368,6 +417,9 @@ public class ProjectManager {
             queue.cancel(stateFile);
             queue.run(() -> deleteQuietly(stateFile));
         }
+        if (removed) {
+            changed();
+        }
         return removed;
     }
 
@@ -412,6 +464,7 @@ public class ProjectManager {
         Project project = new Project(uniqueId(idFor(name, absRoot)), name, absRoot);
         index.getProjects().add(project);
         holdingFailedIndex = false; // the user is rebuilding the list; what could not be read is in its .bak
+        changed();
         return project;
     }
 
