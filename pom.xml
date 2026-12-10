@@ -63,6 +63,7 @@
         <atlantafx.version>3.0.0</atlantafx.version>
         <jackson.version>2.23.0</jackson.version>
         <junit.version>6.1.3</junit.version>
+        <archunit.version>1.5.1</archunit.version>
         <tm4e.version>RELEASE260</tm4e.version>
         <joni.version>2.2.12</joni.version>
         <jcodings.version>1.0.67</jcodings.version>
@@ -551,6 +552,15 @@
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
             <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Architecture guards (ArchitectureTest): reads the compiled classes, so it sees every dependency,
+             not only the ones an import line names. Test scope only; never shipped. -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit</artifactId>
+            <version>${archunit.version}</version>
             <scope>test</scope>
         </dependency>
 

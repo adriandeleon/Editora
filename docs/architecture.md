@@ -234,6 +234,15 @@ when a new `com.editora.*` package is referenced from `editor` or `completion`, 
 references `ui`. Treat the second group as debt to move behind providers, not as a pattern to
 extend.
 
+The rest of the package graph has one rule: no new dependency may close a cycle between top-level
+packages. [`ArchitectureTest`](../src/test/java/com/editora/ArchitectureTest.java) reads the compiled
+classes with [ArchUnit](https://www.archunit.org/) and checks every edge that lies on a cycle against
+[`package-cycle-edges.txt`](../src/test/resources/com/editora/package-cycle-edges.txt), which records
+today's tangle (288 edges across 62 packages in December 2026) so that it can only shrink. Most of
+it runs through the root package: the start-up classes there (`App`, `StartupPrep`) reach 16
+packages, while `Os` and `AppInfo`, in the same package, are used from 27. Without the root package the tangle
+is 36 packages, plus `pdf` ↔ `print`. When a change removes an edge, delete its line.
+
 ```mermaid
 flowchart TD
     ui["ui<br/>(MainController, coordinators)"]
