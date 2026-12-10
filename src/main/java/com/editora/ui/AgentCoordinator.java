@@ -1489,10 +1489,6 @@ final class AgentCoordinator implements AcpClient.Host {
     }
 
     /**
-     * Delete…: after the user confirms, the chat leaves the list and, for the Editora Agent, its saved copy goes
-     * too. Deleting the open chat starts a new one. FX thread.
-     */
-    /**
      * Whether chat {@code entry} runs live in another window or the ADE, which is then shown and the delete refused:
      * its agent would run on there with no record (ADE full review 2026-12-10, L1). Says so.
      */
@@ -1504,6 +1500,10 @@ final class AgentCoordinator implements AcpClient.Host {
         return true;
     }
 
+    /**
+     * Delete…: after the user confirms, the chat leaves the list and, for the Editora Agent, its saved copy goes
+     * too. Deleting the open chat starts a new one. FX thread.
+     */
     private void deleteChat(AgentSessionHistory.Entry entry) {
         if (runsElsewhere(entry)) {
             return;

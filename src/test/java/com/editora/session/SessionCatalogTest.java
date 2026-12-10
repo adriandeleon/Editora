@@ -210,6 +210,28 @@ class SessionCatalogTest {
         }
     }
 
+    /** ADE full review 2026-12-10, L8: a failed write reached only the log; a watcher hears it too, until unwatched. */
+    @Test
+    void aWatcherHearsEachFailedWriteUntilItStops() {
+        List<IOException> logged = new ArrayList<>();
+        DelegatingFileOperations full = new DelegatingFileOperations() {
+            @Override
+            public void write(Path path, byte[] content) throws IOException {
+                throw new IOException("disk full");
+            }
+        };
+        SessionCatalog catalog = new SessionCatalog(config, full, logged::add);
+        List<String> heard = new ArrayList<>();
+        Runnable stop = catalog.watchSaveFailures(e -> heard.add(e.getMessage()));
+
+        catalog.add(full("a"));
+        assertEquals(List.of("disk full"), heard);
+        stop.run();
+        catalog.add(full("b"));
+        assertEquals(1, heard.size(), "not after it stopped");
+        assertEquals(2, logged.size(), "the log has every one");
+    }
+
     @Test
     void anUnreadableIndexIsSetAsideNotOverwritten() throws IOException {
         Path dir = Files.createDirectories(config.resolve("sessions"));

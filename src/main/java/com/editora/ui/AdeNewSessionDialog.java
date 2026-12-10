@@ -389,10 +389,17 @@ final class AdeNewSessionDialog {
                 Path f = c == null ? null : c.folder();
                 String name = c == null ? "" : c.name();
                 String where = f == null ? name : PathDisplay.collapseHome(f.toString());
-                boolean bad = f != null && folderOf(f.toString()) == null;
-                notAFolder.setText(bad ? tr("ade.newSession.folderGone", where) : "");
-                notAFolder.setVisible(bad);
-                tree.folder(bad ? null : f);
+                // The disk is read off the FX thread: a slow mount never stalls the dialog for more than a moment,
+                // and a late answer is shown when it comes (ADE full review 2026-12-10, L9).
+                int asked = ++checks;
+                FolderCheck quick = f == null
+                        ? new FolderCheck(false, false)
+                        : checkSoon(f, late -> {
+                            if (asked == checks) {
+                                showCheck(f, where, late);
+                            }
+                        });
+                showCheck(f, where, quick);
                 folder.setAccessibleText(
                         f == null
                                 ? tr("ade.newSession.projectNone", name)
@@ -447,6 +454,39 @@ final class AdeNewSessionDialog {
         /** Where the focus starts: First prompt when the dialog was opened from a project's heading, else Project. */
         javafx.scene.control.Control firstFocus() {
             return toPrompt ? prompt : folder;
+        }
+
+        /** The folder checks asked so far; a late answer for an earlier one is dropped. FX thread. */
+        private int checks;
+
+        /** The folder the last check that answered was for, and what it found; null before any answered. */
+        private @Nullable Path checked;
+
+        private FolderCheck checkedAs = new FolderCheck(false, false);
+
+        /**
+         * Shows what the check of {@code f} found: the "gone" line when it is not a folder, and the worktree switch for
+         * a folder in a Git repository. {@code found} null: not known yet, so neither shows until it is.
+         */
+        private void showCheck(@Nullable Path f, String where, @Nullable FolderCheck found) {
+            if (found != null && f != null) {
+                checked = f;
+                checkedAs = found;
+            }
+            boolean bad = f != null && found != null && !found.folder();
+            notAFolder.setText(bad ? tr("ade.newSession.folderGone", where) : "");
+            notAFolder.setVisible(bad);
+            boolean git = found != null && found.git();
+            tree.folder(f == null || found == null || bad ? null : f, git);
+        }
+
+        /** {@code c}'s folder, when it is one; the last check's answer for it when there is one, not the disk again. */
+        private @Nullable Path pickedFolder(@Nullable Choice c) {
+            Path f = c == null ? null : c.folder();
+            if (f == null) {
+                return null;
+            }
+            return f.equals(checked) ? (checkedAs.folder() ? f : null) : folderOf(f.toString());
         }
 
         /** Chooses {@code picked}: the project or folder the combo lists for it, else a new folder entry. */
@@ -506,13 +546,13 @@ final class AdeNewSessionDialog {
         Request request() {
             AcpAgentRegistry.AgentDef def = agents.getValue() == null ? agent : agents.getValue();
             Choice c = folder.getValue();
-            Path picked =
-                    c == null || c.folder() == null ? null : folderOf(c.folder().toString());
+            Path picked = pickedFolder(c);
+            boolean git = picked != null && (picked.equals(checked) ? checkedAs.git() : AdeWorktrees.inGitRepo(picked));
             return new Request(
                     picked,
                     def,
                     prompt.getText().strip(),
-                    tree.wanted(picked),
+                    tree.wanted(picked, git),
                     tree.branchName(),
                     tree.baseBranch(),
                     chosen(models),
@@ -523,6 +563,40 @@ final class AdeNewSessionDialog {
         private static @Nullable String chosen(ComboBox<AdeAgentChoices.Option> box) {
             AdeAgentChoices.Option o = box.getValue();
             return o == null || o.id().isEmpty() ? null : o.id();
+        }
+    }
+
+    /** What a folder check found: whether it is a folder, and whether that folder is in a Git repository. */
+    record FolderCheck(boolean folder, boolean git) {}
+
+    /** How long the dialog waits for a folder check before it goes on without the answer (L9). */
+    static final long QUICK_CHECK_MILLIS = 50;
+
+    /** The folder check (tests: one that is slow). Any thread. */
+    static volatile java.util.function.Function<Path, FolderCheck> check = f -> {
+        boolean dir = folderOf(f.toString()) != null;
+        return new FolderCheck(dir, dir && AdeWorktrees.inGitRepo(f));
+    };
+
+    /**
+     * Checks {@code f} off the FX thread: its answer when that comes within {@link #QUICK_CHECK_MILLIS}, else null,
+     * and {@code late} gets it on the FX thread when it comes. A check that fails finds no folder.
+     */
+    static @Nullable FolderCheck checkSoon(Path f, java.util.function.Consumer<FolderCheck> late) {
+        java.util.function.Function<Path, FolderCheck> how = check;
+        java.util.concurrent.CompletableFuture<FolderCheck> answer = java.util.concurrent.CompletableFuture.supplyAsync(
+                () -> how.apply(f), com.editora.process.BlockingTasks.named("ade-new-session-folder"));
+        try {
+            return answer.get(QUICK_CHECK_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.TimeoutException e) {
+            answer.whenComplete((found, failed) -> javafx.application.Platform.runLater(
+                    () -> late.accept(found != null ? found : new FolderCheck(false, false))));
+            return null;
+        } catch (java.util.concurrent.ExecutionException e) {
+            return new FolderCheck(false, false);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
         }
     }
 

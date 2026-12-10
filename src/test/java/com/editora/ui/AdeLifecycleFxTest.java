@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -180,15 +181,18 @@ class AdeLifecycleFxTest {
         assertTrue(adding.await(30, TimeUnit.SECONDS), "the worktree is being made");
         SessionCatalog catalog = sessions.catalog();
         assertNotNull(catalog);
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().close());
+        AdeController ade = FxTestSupport.callOnFx(() -> fx.windowManager.ade());
+        FxTestSupport.runOnFx(ade::close);
         Await.until(() -> onFx(() -> fx.windowManager.ade() == null), "the ADE closed");
         hold.countDown();
         assertTrue(added.await(30, TimeUnit.SECONDS), "the worktree was made");
-        // The answer reaches the FX thread after the command: a few pulses for it to land.
-        for (int i = 0; i < 5; i++) {
-            Thread.sleep(50);
-            FxTestSupport.drainFx();
-        }
+        // The flow says the worktree was made and hands it on in one FX task: once said, the hand-on has run.
+        String made = tr("ade.worktree.made", "\u0000", "\u0000");
+        String start = made.substring(0, made.indexOf('\u0000'));
+        Await.until(
+                () -> onFx(() -> ade.messages().stream().anyMatch(e -> e.text().startsWith(start))),
+                "the made worktree's answer landed");
+        FxTestSupport.drainFx();
         assertEquals(List.of(), catalog.list(), "no chat recorded for the closed window");
         FxTestSupport.runOnFx(() -> assertNull(sessions.shownId(), "nothing started"));
     }
@@ -325,6 +329,150 @@ class AdeLifecycleFxTest {
             assertEquals(id, second.otherShownId());
             assertSame(now, second.otherShownChat(), "the other side shows the IDE window's chat, not the dead one");
         });
+    }
+
+    // --- B15: lifecycle lows and decisions ---------------------------------------------------------------------------
+
+    private static void awaitWorking(AdeSessions sessions, String id) throws InterruptedException {
+        Await.until(
+                () -> onFx(() -> sessions.working() == 1
+                        && sessions.chat(id).transcript().busy()),
+                "the turn running");
+    }
+
+    /** L6: Archive (one key in the sidebar) ended a running turn without asking; closing the window asks. */
+    @Test
+    void archivingAWorkingChatAsksFirstAndNoKeepsItRunning() throws Exception {
+        start(false);
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "#hang");
+        awaitWorking(sessions, id);
+        String title = AdeSessionList.titleOf(recordOf(sessions, id));
+        List<Confirm.Question> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        Confirm.answerWith(q -> {
+            asked.add(q);
+            return false;
+        });
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(sessions.list().select(id));
+            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+            assertEquals(1, asked.size(), "asked once");
+            assertEquals(
+                    tr("ade.session.archiveWorking.title"), asked.getFirst().title());
+            assertEquals(
+                    tr("ade.session.archiveWorking.message", title),
+                    asked.getFirst().message());
+            assertEquals(
+                    tr("ade.session.archiveWorking.action"), asked.getFirst().action());
+            assertTrue(sessions.chat(id).transcript().busy(), "No: the turn runs on");
+        });
+        assertFalse(recordOf(sessions, id).archived());
+
+        Confirm.answerWith(q -> true);
+        FxTestSupport.runOnFx(() -> fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION));
+        Await.until(() -> recordOf(sessions, id).archived(), "Yes archives it");
+        FxTestSupport.runOnFx(() -> assertNull(sessions.chat(id), "and its agent stops"));
+    }
+
+    /**
+     * L7 and the review's note on Quit: a quit counted the ADE's running turns only with no IDE window open, and
+     * "Quit Editora?" never said what it stops. Both quits count them now, and the question names them.
+     */
+    @Test
+    void aQuitCountsTheAdesWorkingTurnsAndSaysItStopsThem() throws Exception {
+        start(false);
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "#hang");
+        awaitWorking(sessions, id);
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(1, fx.windowManager.workingAgents(), "counted with an IDE window open");
+            Confirm.Choice words =
+                    CloseCoordinator.quitQuestion(fx.windowManager.busyTerminals(), fx.windowManager.workingAgents());
+            assertEquals(tr("dialog.quit.agents.one", 1), words.message(), "the IDE's quit question says so");
+            assertTrue(fx.windowManager.requestClose(fx.controller)); // only the ADE now
+        });
+        List<Confirm.Question> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        Confirm.answerWith(q -> {
+            asked.add(q);
+            return false;
+        });
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(fx.windowManager.adeWindows().mayQuit(), "No keeps the app running");
+            assertEquals(1, asked.size());
+            assertEquals(tr("dialog.quit.title"), asked.getFirst().title(), "the quit's own question");
+            assertEquals(tr("dialog.quit.agents.one", 1), asked.getFirst().message());
+            assertTrue(sessions.chat(id).transcript().busy());
+        });
+    }
+
+    /** L8: a failed write of the catalog reached only the log. The echo area says so, once. */
+    @Test
+    void aFailedCatalogWriteIsSaidOnce() throws Exception {
+        start(false);
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "hello #echo");
+        awaitDone(sessions, id);
+        SessionCatalog catalog = sessions.catalog();
+        assertNotNull(catalog);
+        // An index that cannot be replaced: a folder in its place, with something in it.
+        Path index = catalog.indexFile();
+        Files.delete(index);
+        Files.createDirectories(index.resolve("in-the-way"));
+        assertTrue(catalog.rename(id, "Renamed once"), "changed in memory, not on disk");
+        assertTrue(catalog.rename(id, "Renamed twice"));
+        String said = tr("ade.catalog.saveFailed", "\u0000");
+        String start = said.substring(0, said.indexOf('\u0000'));
+        Await.until(
+                () -> onFx(() -> fx.windowManager.ade().messages().stream()
+                        .anyMatch(e -> e.text().startsWith(start))),
+                "the echo area says the write failed");
+        FxTestSupport.drainFx();
+        long times = FxTestSupport.callOnFx(() -> fx.windowManager.ade().messages().stream()
+                .filter(e -> e.text().startsWith(start))
+                .count());
+        assertEquals(1, times, "once, not per write");
+    }
+
+    /** L9: the New session dialog read the disk on the FX thread for each folder; a slow mount stalled it. */
+    @Test
+    void aSlowFolderCheckDoesNotHoldTheDialog() throws Exception {
+        Path repo = Files.createDirectories(dir.resolve("repo"));
+        Files.createDirectories(repo.resolve(".git"));
+        CountDownLatch release = new CountDownLatch(1);
+        var real = AdeNewSessionDialog.check;
+        AdeNewSessionDialog.check = f -> {
+            try {
+                release.await(30, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return real.apply(f);
+        };
+        try {
+            AdeNewSessionDialog.Form form = FxTestSupport.callOnFx(() -> {
+                long t0 = System.nanoTime();
+                AdeNewSessionDialog.Form f = new AdeNewSessionDialog.Form(
+                        List.of(repo),
+                        AcpAgentRegistry.AgentDef.CLAUDE,
+                        folder -> AdeWorktreeChoice.Remembered.DEFAULT,
+                        () -> null);
+                long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - t0);
+                assertTrue(ms < 2_000, "the dialog did not wait for the disk: " + ms + " ms");
+                assertFalse(f.tree.row.isVisible(), "not known yet: no worktree switch");
+                assertFalse(f.notAFolder.isVisible(), "and no \"gone\" line");
+                return f;
+            });
+            release.countDown();
+            Await.until(() -> onFx(() -> form.tree.row.isVisible()), "the late answer shows the switch");
+            FxTestSupport.runOnFx(() -> {
+                AdeNewSessionDialog.Request asked = form.request();
+                assertEquals(repo.toAbsolutePath().normalize(), asked.folder());
+                assertTrue(asked.worktree(), "a Git folder, the switch on by default");
+            });
+        } finally {
+            AdeNewSessionDialog.check = real;
+            release.countDown();
+        }
     }
 
     private static String git(Path at, String... args) throws Exception {

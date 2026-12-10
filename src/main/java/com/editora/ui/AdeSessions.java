@@ -303,15 +303,41 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             side.setAccessibleText(tr("ade.transcript.title"));
         }
         showEmpty();
+        openCatalog();
+    }
+
+    /** Whether the catalog's open failed: New session tries it again rather than wait for good (L8). FX thread. */
+    private boolean catalogFailed;
+
+    /** Whether a failed catalog write was said in the echo area: once per window (L8). FX thread. */
+    private boolean saveFailureSaid;
+
+    /** Stops the catalog telling this window of its failed writes; null until adopted. */
+    private @Nullable Runnable unwatchSaveFailures;
+
+    /** Opens the session catalog (or takes the one open) and lists it; a failure is said and can be retried. */
+    private void openCatalog() {
         shared.sessionCatalog()
                 .whenComplete((opened, failure) -> Platform.runLater(() -> {
                     if (failure != null) {
                         LOG.log(Level.WARNING, "The session catalog could not be opened", failure);
-                        echo.error(tr("ade.catalog.failed"));
+                        catalogFailed = true;
+                        if (!disposed) {
+                            echo.error(tr("ade.catalog.failed"));
+                        }
                         return;
                     }
                     adopt(opened);
                 }));
+    }
+
+    /** A write of the catalog failed: the log has it, and the echo area says so once (ADE full review, L8). */
+    private void saveFailed(java.io.IOException failure) {
+        if (disposed || saveFailureSaid) {
+            return;
+        }
+        saveFailureSaid = true;
+        echo.error(tr("ade.catalog.saveFailed", String.valueOf(failure.getMessage())));
     }
 
     /** The window the dialogs go over; set as the window is built. */
@@ -347,6 +373,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         }
         catalog = opened;
         unobserve = opened.observe(all -> Platform.runLater(() -> listed(all)));
+        unwatchSaveFailures = opened.watchSaveFailures(e -> Platform.runLater(() -> saveFailed(e)));
         listed(opened.list());
     }
 
@@ -799,6 +826,10 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         Runnable stop = unobserve;
         if (stop != null) {
             steps.run(stop);
+        }
+        Runnable unwatch = unwatchSaveFailures;
+        if (unwatch != null) {
+            steps.run(unwatch);
         }
         Runnable unlisten = unlistenProjects;
         if (unlisten != null) {
@@ -1529,6 +1560,10 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     void newSession() {
         if (catalog == null) {
             echo.say(tr("ade.catalog.opening"));
+            if (catalogFailed) {
+                catalogFailed = false;
+                openCatalog(); // tried again, not "still loading" for good (L8)
+            }
             return;
         }
         newSession(places(null, list.headingFocused()));
@@ -2122,6 +2157,9 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         if (archived && refusedForIde(record)) {
             return;
         }
+        if (archived && !mayStopTurnOf(record)) {
+            return;
+        }
         if (archived
                 && !mayEndTerminalsOf(
                         record.id(), tr("ade.terminals.archiveHeader"), tr("ade.terminals.archiveAction"))) {
@@ -2141,6 +2179,23 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         } else {
             echo.say(tr("ade.session.unarchived", titleOf(record)));
         }
+    }
+
+    /**
+     * Asks before archiving {@code record} while its turn runs here: archiving stops its agent mid-turn, as closing the
+     * window does, which asks too (ADE full review 2026-12-10, L6). True goes ahead; nothing is asked when no turn
+     * runs.
+     */
+    private boolean mayStopTurnOf(SessionRecord record) {
+        AdeChat chat = chats.get(record.id());
+        AgentSession s = chat == null ? null : chat.session;
+        return s == null
+                || !s.transcript().busy()
+                || Confirm.ask(
+                        window,
+                        tr("ade.session.archiveWorking.title"),
+                        tr("ade.session.archiveWorking.message", titleOf(record)),
+                        tr("ade.session.archiveWorking.action"));
     }
 
     /**
