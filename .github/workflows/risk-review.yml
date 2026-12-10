@@ -58,9 +58,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          # No Maven here (the source launcher only): read the shared cache, never save one.
-          cache: maven
-          cache-read-only: true
+
+      # No Maven here (the source launcher only): read the Format job's cache, never save one.
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: format
+          save: 'false'
 
       - name: Check the changed paths
         env:

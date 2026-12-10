@@ -1,0 +1,62 @@
+# The local Maven repository (~/.m2/repository, and the Maven distribution mvnw unpacks into ~/.m2/wrapper),
+# restored for every job that sets up a JDK and saved only from master. It replaces setup-java's `cache: maven`.
+#
+# Why not setup-java's cache: it restores an exact key only (the poms' hash) and has no fallback. Any change
+# to any pom.xml, a sample project's included, made every job of the next runs start with an empty ~/.m2 until
+# a run on that pom saved one; a pull request against another branch (feat/ade) whose pom differs from
+# master's never found one at all. On 2026-12-09/10 the ten jobs of such runs fetched everything from Maven
+# Central at once and Central answered 429 (maven-enforcer-plugin, maven-clean-plugin, .meta/prefixes.txt):
+# four failed runs in a day. Every pull request also saved its own ~110 MB copies, scoped to that pull
+# request, which no other run can read; they kept the repository's caches over GitHub's 10 GB, and the
+# eviction that follows took master's too.
+#
+# Here a miss falls back to the newest cache of the same kind, then to the newest `suite` cache, so a pom
+# change costs only the artifacts it adds. Saving is for master alone (a push, the nightly runs): every other
+# ref only restores, so the caches are few, current and readable by every branch and pull request.
+#
+# `kind` says what the job downloads; jobs of one kind fetch the same artifacts, so whichever saves first
+# saves all of them. One kind per set: a kind must not start with another's name (the fallback is a prefix).
+#   format    Spotless and Palantir only (the Format job, and jobs that run no Maven)
+#   suite     compiling and the test suite, on each OS
+#   dist      the -Pdist image, jpackage and the native bundlers
+#   mutation  PIT
+# Each saved cache keeps what the one it came from held, so it grows a little with every dependency bump;
+# to start afresh, change the `v1` below in all four places.
+name: Maven repository cache
+description: Restore ~/.m2 with a fallback to the newest cache of its kind; save it only on master.
+
+inputs:
+  kind:
+    description: What the job downloads (format, suite, dist, mutation); part of the key.
+    required: true
+  save:
+    description: "'false' for a job that only reads the cache: its downloads are not what the kind holds."
+    required: false
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Restore the Maven repository (saved at the end of the job)
+      if: inputs.save == 'true' && github.ref == 'refs/heads/master'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.m2/repository
+          ~/.m2/wrapper
+        key: maven-v1-${{ runner.os }}-${{ inputs.kind }}-${{ hashFiles('pom.xml', '.mvn/**') }}
+        restore-keys: |
+          maven-v1-${{ runner.os }}-${{ inputs.kind }}-
+          maven-v1-${{ runner.os }}-suite-
+
+    - name: Restore the Maven repository
+      if: inputs.save != 'true' || github.ref != 'refs/heads/master'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.m2/repository
+          ~/.m2/wrapper
+        key: maven-v1-${{ runner.os }}-${{ inputs.kind }}-${{ hashFiles('pom.xml', '.mvn/**') }}
+        restore-keys: |
+          maven-v1-${{ runner.os }}-${{ inputs.kind }}-
+          maven-v1-${{ runner.os }}-suite-

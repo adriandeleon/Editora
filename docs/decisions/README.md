@@ -30,6 +30,7 @@ rather than rewriting history.
 | [0019](0019-vim-mode.md) | Vim mode: a native engine in front of the keymap, Neovim as the cached test oracle | Accepted |
 | [0020](0020-live-collaboration.md) | Live collaboration: a host that orders every edit, operational transformation, no server of ours | Accepted |
 | [0021](0021-claude-code-cli-agent.md) | The Claude Code CLI as an AI Agent client: drive the program, let it run the loop | Accepted |
+| [0022](0022-maven-cache-with-a-fallback.md) | CI's Maven cache: `actions/cache` with a fallback key, saved only on master | Accepted |
 
 ## Writing a new one
 

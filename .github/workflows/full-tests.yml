@@ -71,10 +71,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            **/pom.xml
-            .mvn/maven.config
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: suite
 
       # The background dump fires at 23 minutes, and the step stops at 26, before the job's own 30-minute limit.
       # A job stopped at that limit ends as "cancelled", and on 15 October 2026 GitHub kept no log at all for
@@ -174,10 +175,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            **/pom.xml
-            .mvn/maven.config
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: suite
 
       - name: List this shard's test classes
         run: |
@@ -251,10 +253,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            **/pom.xml
-            .mvn/maven.config
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: suite
 
       # As in the pure lane, with more stops below the step's: the dump at 20 minutes, Surefire ends its test
       # JVM at 21 (`-Dsurefire.timeout`), and scripts/ci/watch-test-run.sh stops the whole run at 23. On the
@@ -317,10 +320,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            **/pom.xml
-            .mvn/maven.config
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: suite
+          save: 'false'
 
       # As remote-probe.yml's dropbear lane: an unprivileged server on a high port, the runner's own account.
       - name: Private dropbear
@@ -402,10 +407,11 @@ jobs:
         with:
           distribution: liberica
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            **/pom.xml
-            .mvn/maven.config
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: dist
 
       # Xvfb and the GTK/GL libraries for the AOT training run and the session; xdotool for the key presses.
       - name: Install a virtual display and xdotool
@@ -456,10 +462,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            **/pom.xml
-            .mvn/maven.config
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: suite
+          save: 'false'
 
       - name: Install JDT LS and Java debug adapter
         run: |
@@ -472,10 +480,10 @@ jobs:
       # Maven cache lacks: fetched mid-probe, a throttled Maven Central (HTTP 429) stalls the import past the
       # probes' waits. Fetched here, with the wrapper's retries, before any probe starts.
       #
-      # setup-java's Maven cache is one key for every job (the poms' hash), saved by whichever job saves it first,
-      # and no other job fetches these plugins: this one downloaded them from Central on every run, and a throttled
-      # Central failed the fetch itself (#1992, 2026-12-03). They get a cache of their own, keyed by the Maven m2e
-      # embeds, restored over setup-java's: a run downloads them only when jdtls brings a new Maven.
+      # The `suite` Maven cache is saved by whichever job saves it first, and no other job fetches these plugins:
+      # this one downloaded them from Central on every run, and a throttled Central failed the fetch itself
+      # (#1992, 2026-12-03). They get a cache of their own, keyed by the Maven m2e embeds, restored over the
+      # `suite` one: a run downloads them only when jdtls brings a new Maven.
       - name: Name the Maven jdtls embeds
         id: m2e
         run: |
@@ -801,10 +809,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            **/pom.xml
-            .mvn/maven.config
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: suite
+          save: 'false'
 
       - name: Install typescript-language-server, TypeScript 5.9, Pyright, the HTML/CSS/JSON servers and vscode-js-debug
         env:
