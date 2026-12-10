@@ -274,8 +274,8 @@ language server only when that names nothing on disk:
   count), else the page's own site, the folder holding its top `index.html`,
   as the [live preview](/docs/html-live-preview#what-is-served) finds it. The
   [markup checks](#markup-checks) use the same root.
-- A link with a `#fragment` opens the file at the element whose `id` (or `<a
-  name>`) matches. A link that is only `#top` moves within the page. A fragment
+- A link with a `#fragment` opens the file at the element whose `id` (or
+  `<a name>`) matches. A link that is only `#top` moves within the page. A fragment
   that names no element says *No element with id "top"*.
 - A link to a folder opens its `index.html`. A folder without one says
   *pages/ is a folder with no index.html*.
