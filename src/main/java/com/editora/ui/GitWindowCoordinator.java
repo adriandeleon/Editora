@@ -1593,7 +1593,7 @@ final class GitWindowCoordinator {
             return;
         }
         List<RebasePlan.Step> steps = form.steps();
-        if (RebasePlan.tooLong(steps, base, com.editora.Os.isWindows())) {
+        if (RebasePlan.tooLong(steps, base, com.editora.base.Os.isWindows())) {
             host.setStatus(tr("status.git.rebasePlan.tooLong"));
             return;
         }

@@ -10,8 +10,8 @@ import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.stage.Stage;
 
-import com.editora.AppInfo;
-import com.editora.PautaConformance;
+import com.editora.base.AppInfo;
+import com.editora.base.PautaConformance;
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;
 import com.editora.config.Project;

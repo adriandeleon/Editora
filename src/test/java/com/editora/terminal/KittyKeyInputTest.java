@@ -5,7 +5,7 @@ import java.nio.charset.StandardCharsets;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 

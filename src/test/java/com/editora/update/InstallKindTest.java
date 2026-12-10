@@ -1,6 +1,6 @@
 package com.editora.update;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.update.InstallKind.Facts;
 import org.junit.jupiter.api.Test;
 

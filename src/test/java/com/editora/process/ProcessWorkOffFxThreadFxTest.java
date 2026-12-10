@@ -13,7 +13,7 @@ import java.util.function.BooleanSupplier;
 
 import javafx.application.Platform;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.perf.BlockingSites;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;

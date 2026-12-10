@@ -66,8 +66,8 @@ import javafx.stage.WindowEvent;
 import javafx.util.StringConverter;
 
 import atlantafx.base.theme.Styles;
-import com.editora.AppInfo;
-import com.editora.Os;
+import com.editora.base.AppInfo;
+import com.editora.base.Os;
 import com.editora.build.BuildExecutable;
 import com.editora.build.BuildTool;
 import com.editora.build.NpmPackageManager;
@@ -85,6 +85,7 @@ import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.editor.highlight.TextMateHighlighter;
+import com.editora.git.BuildCheckout;
 import com.editora.git.GitService;
 import com.editora.github.GitHubService;
 import com.editora.i18n.Messages;
@@ -541,7 +542,7 @@ public class SettingsWindow {
         this.collabPage = new SettingsCollabPage(this, config);
         if (AppInfo.isSnapshot()) {
             // Start the (background, bounded) branch lookup now, so About has it without ever waiting on git.
-            AppInfo.gitBranchAsync();
+            BuildCheckout.gitBranchAsync();
         }
     }
 

@@ -63,6 +63,7 @@
         <atlantafx.version>3.0.0</atlantafx.version>
         <jackson.version>2.23.0</jackson.version>
         <junit.version>6.1.3</junit.version>
+        <archunit.version>1.5.1</archunit.version>
         <tm4e.version>RELEASE260</tm4e.version>
         <joni.version>2.2.12</joni.version>
         <jcodings.version>1.0.67</jcodings.version>
@@ -551,6 +552,15 @@
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
             <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Architecture guards (ArchitectureTest): reads the compiled classes, so it sees every dependency,
+             not only the ones an import line names. Test scope only; never shipped. -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit</artifactId>
+            <version>${archunit.version}</version>
             <scope>test</scope>
         </dependency>
 
@@ -1088,6 +1098,8 @@
                                 </rule>
                                 <rule>
                                     <element>PACKAGE</element>
+                                    <!-- Start-up only (App, StartupPrep, MacOpenFiles) since Os, AppInfo and
+                                         PautaConformance moved to base (2026-12-10, 63.3%): lowered with the move. -->
                                     <includes>
                                         <include>com.editora</include>
                                     </includes>
@@ -1095,7 +1107,7 @@
                                         <limit>
                                             <counter>LINE</counter>
                                             <value>COVEREDRATIO</value>
-                                            <minimum>0.68</minimum>
+                                            <minimum>0.60</minimum>
                                         </limit>
                                     </limits>
                                 </rule>

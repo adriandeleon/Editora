@@ -15,13 +15,13 @@ import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.Tab;
 import javafx.scene.input.MouseEvent;
 
-import com.editora.AppInfo;
 import com.editora.command.KeymapManager;
 import com.editora.config.RecentFiles;
 import com.editora.editor.ControlNames;
 import com.editora.editor.LazyTooltip;
 import com.editora.editor.MenuChords;
 import com.editora.editor.RowReasons;
+import com.editora.git.BuildCheckout;
 
 import static com.editora.i18n.Messages.tr;
 
@@ -61,7 +61,7 @@ final class WindowWelcome {
                 mc.git::isEnabled,
                 mc.config::getConnections, // saved SFTP sites (most-recent first); empty hides the section
                 mc.remoteCoordinator::connect, // pick a site → prefilled connect form
-                mc.config.isDev() ? AppInfo.gitCommitAsync() : null); // commit: --dev only, off-thread
+                mc.config.isDev() ? BuildCheckout.gitCommitAsync() : null); // commit: --dev only, off-thread
         pane.setProjectOpener(mc::switchToProject);
         pane.setRecentRemover(path -> Platform.runLater(() -> {
             confirmRemoveRecent(path);

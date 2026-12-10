@@ -67,14 +67,17 @@ class ReleaseSupplyChainTest {
     void everyActionIsPinnedToAFullCommitShaWithItsVersionInAComment() throws IOException {
         Pattern uses = Pattern.compile("(?m)^\\s*(?:- )?uses:\\s*(.+)$");
         Pattern pinned = Pattern.compile("[\\w.-]+/[\\w./-]+@[0-9a-f]{40}\\s+#\\s*v?\\d\\S*");
+        // This repository's own composite actions come with the checkout, at the commit being built.
+        Pattern local = Pattern.compile("\\./(?:editora/)?\\.github/actions/[\\w-]+");
         List<String> floating = new ArrayList<>();
         int seen = 0;
         for (Path workflow : workflows()) {
             Matcher m = uses.matcher(read(workflow));
             while (m.find()) {
                 seen++;
-                if (!pinned.matcher(m.group(1).trim()).matches()) {
-                    floating.add(workflow.getFileName() + ": " + m.group(1).trim());
+                String action = m.group(1).trim();
+                if (!pinned.matcher(action).matches() && !local.matcher(action).matches()) {
+                    floating.add(workflow.getFileName() + ": " + action);
                 }
             }
         }
@@ -349,29 +352,90 @@ class ReleaseSupplyChainTest {
     }
 
     @Test
-    void everySetupJavaStepUsesTheMavenCacheAndOnlyAJobThatRunsMavenSavesIt() throws IOException {
+    void everyJobThatSetsUpAJdkRestoresMavenThroughTheFallbackCacheAndOnlyAMavenJobSavesIt() throws IOException {
+        List<String> ownCache = new ArrayList<>();
         List<String> uncached = new ArrayList<>();
         List<String> saving = new ArrayList<>();
         int seen = 0;
         for (Path workflow : workflows()) {
             for (var job : jobs(read(workflow)).entrySet()) {
-                boolean runsMaven = job.getValue().contains("./mvnw ");
-                for (String step : setupJavaSteps(job.getValue())) {
-                    seen++;
-                    String where = workflow.getFileName() + ":" + job.getKey();
-                    if (!step.contains("\n          cache: maven\n")) {
-                        uncached.add(where);
+                String body = job.getValue();
+                String where = workflow.getFileName() + ":" + job.getKey();
+                List<String> jdks = new ArrayList<>(setupJavaSteps(body));
+                for (String step : body.split("\n      - ")) {
+                    if (step.contains("uses: graalvm/setup-graalvm@")) {
+                        jdks.add(step);
                     }
-                    // A job with no Maven would save an empty ~/.m2 under the key the building jobs share.
-                    if (!runsMaven && !step.contains("\n          cache-read-only: true")) {
-                        saving.add(where);
+                }
+                if (jdks.isEmpty()) {
+                    continue;
+                }
+                seen++;
+                // 2026-12-09/10: setup-java's (and setup-graalvm's) cache restores an exact key or nothing. A pom
+                // change, or any pull request against feat/ade, started all ten CI jobs with an empty ~/.m2 at once,
+                // and Maven Central answered 429 (maven-enforcer-plugin, maven-clean-plugin, .meta/prefixes.txt).
+                for (String step : jdks) {
+                    if (Pattern.compile("(?m)^ {10}cache(-read-only|-dependency-path)?:")
+                            .matcher(step)
+                            .find()) {
+                        ownCache.add(where);
                     }
+                }
+                int checkout = body.indexOf("uses: actions/checkout@");
+                int cache = body.indexOf("/.github/actions/maven-cache\n");
+                if (cache < 0 || checkout < 0 || checkout > cache) {
+                    uncached.add(where);
+                    continue;
+                }
+                // A job with no Maven would save an empty ~/.m2 under the key the building jobs share.
+                boolean runsMaven = body.contains("./mvnw ");
+                if (!runsMaven && !body.contains("\n          save: 'false'\n")) {
+                    saving.add(where);
                 }
             }
         }
-        assertTrue(seen > 10, "found only " + seen + " setup-java steps — the scan is broken");
-        assertTrue(uncached.isEmpty(), "every setup-java step caches Maven's repository (REL-25): " + uncached);
-        assertTrue(saving.isEmpty(), "a job that runs no Maven only reads the cache (cache-read-only): " + saving);
+        assertTrue(seen > 10, "found only " + seen + " jobs that set up a JDK — the scan is broken");
+        assertTrue(
+                ownCache.isEmpty(),
+                "setup-java's own Maven cache has no fallback key; use .github/actions/maven-cache: " + ownCache);
+        assertTrue(
+                uncached.isEmpty(),
+                "every job that sets up a JDK restores ~/.m2 with .github/actions/maven-cache, after its checkout"
+                        + " (REL-25's cache, by another action): " + uncached);
+        assertTrue(saving.isEmpty(), "a job that runs no Maven only reads the cache (save: 'false'): " + saving);
+    }
+
+    @Test
+    void theMavenCacheFallsBackToTheNewestOfItsKindAndOnlyMasterSavesIt() throws IOException {
+        String action = read(REPO.resolve(Path.of(".github", "actions", "maven-cache", "action.yml")));
+        String key = "key: maven-v1-${{ runner.os }}-${{ inputs.kind }}-${{ hashFiles('pom.xml', '.mvn/**') }}\n";
+        String fallback = "restore-keys: |\n"
+                + "          maven-v1-${{ runner.os }}-${{ inputs.kind }}-\n"
+                + "          maven-v1-${{ runner.os }}-suite-\n";
+        String[] steps = action.split("\n    - name: ");
+        assertTrue(steps.length >= 3, "maven-cache must start with two steps: restore-and-save, and restore only");
+        String saves = steps[1];
+        String restores = steps[2];
+        // Without the fallback a pom change is an empty ~/.m2 for every job of the next runs (the bug above).
+        for (String step : List.of(saves, restores)) {
+            assertTrue(step.contains(key), "the key is the kind and the main build's pom and .mvn: " + step);
+            assertTrue(step.contains(fallback), "a miss must fall back to the newest cache of its kind: " + step);
+            assertTrue(step.contains("~/.m2/repository\n") && step.contains("~/.m2/wrapper\n"), step);
+        }
+        // Pull requests saved ~110 MB each, scoped to themselves, and pushed the caches past GitHub's 10 GB:
+        // the eviction took master's. Only master saves, and every other ref reads master's.
+        assertTrue(
+                saves.contains("if: inputs.save == 'true' && github.ref == 'refs/heads/master'\n")
+                        && saves.contains("uses: actions/cache@"),
+                "only master's runs save the Maven cache");
+        assertTrue(
+                restores.contains("if: inputs.save != 'true' || github.ref != 'refs/heads/master'\n")
+                        && restores.contains("uses: actions/cache/restore@"),
+                "every other run only restores it");
+        Pattern pinned = Pattern.compile("(?m)^\\s*uses: [\\w.-]+/[\\w./-]+@[0-9a-f]{40}\\s+#\\s*v?\\d\\S*$");
+        long uses = Pattern.compile("(?m)^\\s*uses: ").matcher(action).results().count();
+        assertTrue(uses >= 2, "the scan is broken");
+        assertEquals(uses, pinned.matcher(action).results().count(), "pin each action to a full commit SHA");
     }
 
     @Test

@@ -75,7 +75,7 @@ class GuideTranslationsTest {
     @Test
     void untilTheWebsiteServesTranslationsEveryLinkStaysEnglish() {
         if (!GuideTranslations.WEBSITE_SERVES_TRANSLATIONS) {
-            assertNull(GuideTranslations.translatedUrl(com.editora.AppInfo.docsUrl() + "/git"));
+            assertNull(GuideTranslations.translatedUrl(com.editora.base.AppInfo.docsUrl() + "/git"));
         }
     }
 }

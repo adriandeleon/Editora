@@ -3,7 +3,7 @@
 The ADE (Agentic Development Environment) is Editora's second window profile. It is a session-first window: a
 sessions sidebar, the open chat's transcript and composer, and one side pane. It runs in the same process as the IDE
 windows and over the same services. The IDE's AI Agent panel stays as it is: the ADE is a second UI for the same
-chats. Why it exists, and what was decided before it was built: [ADR 0022](../decisions/0022-ade-window-profile.md).
+chats. Why it exists, and what was decided before it was built: [ADR 0023](../decisions/0023-ade-window-profile.md).
 
 Status: alpha, built on the `feat/ade` integration branch, not yet merged into `master`. The milestones and their
 state are in [ade-plan.md](../ade-plan.md). This page describes what is built and the rules it keeps. The design and
@@ -261,7 +261,7 @@ the review's B6.
 
 ## Where to start reading
 
-1. [ADR 0022](../decisions/0022-ade-window-profile.md) for why, then [ade-plan.md](../ade-plan.md) for the shape and
+1. [ADR 0023](../decisions/0023-ade-window-profile.md) for why, then [ade-plan.md](../ade-plan.md) for the shape and
    the milestones.
 2. `ui/AdeWindows` and `ade/AdeController`: how the window opens and what it asks for (`Host`, `Content`, `Panes`).
 3. `ui/AdeSessions`: the window's content, the catalog wiring, opening and resuming chats. Its parts (`AdeChat`,

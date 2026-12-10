@@ -11,7 +11,7 @@ import javafx.scene.control.TextField;
 import javafx.scene.input.Clipboard;
 import javafx.scene.layout.VBox;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.update.InstallKind;
 import com.editora.update.UpdateSteps;
 import org.junit.jupiter.api.BeforeAll;

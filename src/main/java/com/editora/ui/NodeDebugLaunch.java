@@ -11,7 +11,7 @@ import com.editora.config.RunConfiguration;
 import com.editora.dap.DapManager;
 import com.editora.dap.JsLaunch;
 import com.editora.process.ExecTargets;
-import com.editora.run.ProgramArgs;
+import com.editora.process.ProgramArgs;
 import com.editora.run.RunTrust;
 import com.editora.run.ScriptRunCommand;
 import org.jspecify.annotations.Nullable;
