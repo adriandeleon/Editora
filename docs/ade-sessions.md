@@ -21,6 +21,7 @@ and `AgentCoordinator` are package-private there.
 | `AdeSplitView` | The middle column: one side, or two side by side, with the focused side marked |
 | `AdeEmptyStates` | The middle column with no transcript: a chat not open here, no chat, the keymap question |
 | `AdeChatSide` | One side of the middle column and the chat it shows: the focused one, or the parked one beside it |
+| `AdeSides` | The middle column's two sides: which is focused, the swap, which side shows a chat, the saved split |
 | `AdeIdleAgents` | Which chats let go of their agent: the idle delay and the cap on live external agents (pure, own clock) |
 | `AdeHistoryRecorder` | Local History for an agent's writes to closed files, with no IDE window |
 
@@ -252,10 +253,11 @@ which gives it `Ctrl+Alt+\`, `⌘⌥\` and `C-M-\`.
   The header's change-set and way-back refreshes go to the side showing the chat (`headerOf`), a side's turn end
   refreshes its own header, and a catalog change refreshes both.
 - One side is focused. Each side is an `AdeChatSide` (its region, composer, header, transcript and chat).
-  `AdeSessions` holds the focused one in `focused`, which every command reads, and the other in `parked`; focusing
-  the other side swaps the two references (`swapSides`). So Send, Stop, Allow, the plan actions and the sidebar act
-  on the focused side without knowing there are two. `onParked` runs a change on the other side (archiving the chat
-  it shows, a closed IDE window, the restore) and swaps back. Never keep a side in a local across a focus change.
+  `AdeSides` holds the focused one in `focused`, which every command reads, and the other in `parked`; focusing
+  the other side swaps the two references (`AdeSides.focus`). So Send, Stop, Allow, the plan actions and the sidebar
+  act on the focused side without knowing there are two. `onParked` runs a change on the other side (archiving the
+  chat it shows, a closed IDE window, the restore) and swaps back. Never keep a side in a local across a focus
+  change.
 - A side takes the focus when anything in it takes the keyboard focus or is clicked (`AdeSplitView`). The sidebar's
   selection follows: it selects the focused side's chat, or nothing for an empty side, so a catalog change to the
   other side's chat never refills the focused one.
