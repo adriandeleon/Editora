@@ -405,7 +405,15 @@ public final class AcpJson {
             List<ModelInfo> models,
             @Nullable String currentModelId,
             List<ModeInfo> modes,
-            @Nullable String currentModeId) {}
+            @Nullable String currentModeId,
+            List<ModeInfo> efforts,
+            @Nullable String currentEffortId) {}
+
+    /**
+     * The ACP config option category of a reasoning or effort level ({@code thought_level}): the levels an agent
+     * offers there are a session's efforts ({@link SessionInfo#efforts}).
+     */
+    public static final String EFFORT_CATEGORY = "thought_level";
 
     /** Parses a {@code session/update} notification's params; never throws (unknown → OTHER). */
     public static Update parseUpdate(JsonNode params) {
@@ -517,7 +525,17 @@ public final class AcpJson {
                         textOrEmpty(value, "value"), textOrEmpty(value, "name"), textOrEmpty(value, "description")));
             }
         }
-        return new SessionInfo(sessionId, models, currentModelId, modes, currentModeId);
+        List<ModeInfo> efforts = new ArrayList<>();
+        String currentEffortId = null;
+        JsonNode effortOption = configOption(result, EFFORT_CATEGORY);
+        if (effortOption != null) {
+            currentEffortId = textOf(effortOption, "currentValue");
+            for (JsonNode value : configValues(effortOption)) {
+                efforts.add(new ModeInfo(
+                        textOrEmpty(value, "value"), textOrEmpty(value, "name"), textOrEmpty(value, "description")));
+            }
+        }
+        return new SessionInfo(sessionId, models, currentModelId, modes, currentModeId, efforts, currentEffortId);
     }
 
     /** First supported selector in an ACP semantic category (ids need not equal the category). */

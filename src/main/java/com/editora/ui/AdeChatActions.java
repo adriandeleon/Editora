@@ -1,6 +1,9 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -49,6 +52,11 @@ final class AdeChatActions {
 
         /** Sends {@code prompt} to {@code chat}, shown or not. */
         void sendTo(AdeChat chat, String prompt);
+
+        /** Sends {@code prompt} to {@code chat} with what it attached, shown or not. */
+        default void sendTo(AdeChat chat, AgentPanel.Outgoing prompt) {
+            sendTo(chat, prompt.text());
+        }
 
         /** Puts {@code prompt} back in {@code chat}'s composer, when a side shows it. */
         void giveBack(AdeChat chat, String prompt);
@@ -380,6 +388,213 @@ final class AdeChatActions {
             return;
         }
         sendAfterTurn(chat, prompt);
+    }
+
+    // --- the composer: the chat it writes to, the prompt queue (ADE review 2026-12-10, U4 and decision 3) ----------
+
+    /** Each chat's prompts sent while a turn ran, in the order they go, by chat id. */
+    private final Map<String, Deque<AgentPanel.Outgoing>> queues = new HashMap<>();
+
+    /** What stops each chat's queue from hearing its turn's end: the chats whose queue waits now, by chat id. */
+    private final Map<String, Runnable> draining = new HashMap<>();
+
+    /** What the composers' {@code @} lists offer, a walk per folder for the window's chats. */
+    private final AdeMentions mentions = new AdeMentions();
+
+    /**
+     * {@code composer} now writes to {@code chat}: its @ list reads the chat's folder, its / list the agent's own
+     * commands, Up and Down its prompts, its meter its context and usage, and Send while a turn runs puts the prompt
+     * in the chat's queue, whose rows it shows.
+     */
+    void follow(AdeChat chat, AdeComposer composer) {
+        composer.follow(chat.id, chat.transcript());
+        composer.setOnQueue(prompt -> queue(chat, prompt));
+        composer.setMentionSource((query, then) -> mentions.search(folderOf(chat), query, then));
+        composer.setSlashSource(() -> agentCommands(chat.agentSession()));
+        composer.showQueue(queued(chat.id), queueActions(chat));
+    }
+
+    /** The / list of {@code session}'s agent: the commands it offers, each typed out when picked. */
+    static List<AgentPanel.SlashCommand> agentCommands(AgentSession session) {
+        return session.agentCommands().stream()
+                .map(c -> new AgentPanel.SlashCommand(c.name(), c.description(), null))
+                .toList();
+    }
+
+    /** The folder {@code chat} works in, for the @ list: its place's, else its record's; null for a private one. */
+    private @Nullable Path folderOf(AdeChat chat) {
+        AdeChatPlace place = chat.place;
+        if (place != null) {
+            return place.folder();
+        }
+        return host.record(chat.id).map(AdeChat::folderOf).orElse(null);
+    }
+
+    /** {@code chat}'s queued prompts, in the order they go. */
+    List<AgentPanel.Outgoing> queued(String id) {
+        Deque<AgentPanel.Outgoing> q = queues.get(id);
+        return q == null ? List.of() : List.copyOf(q);
+    }
+
+    /**
+     * Send while {@code chat}'s turn runs: {@code prompt} waits in its queue and goes as the turn ends, each queued
+     * prompt in a turn of its own, in the order sent. FX thread.
+     */
+    void queue(AdeChat chat, AgentPanel.Outgoing prompt) {
+        queues.computeIfAbsent(chat.id, k -> new ArrayDeque<>()).addLast(prompt);
+        refreshQueue(chat);
+        host.echo().say(tr("ade.queue.queued"));
+        drainLater(chat);
+    }
+
+    /** Send now on a queued row: the turn that runs stops, and {@code prompt} goes first as it ends. */
+    void sendNow(AdeChat chat, AgentPanel.Outgoing prompt) {
+        Deque<AgentPanel.Outgoing> q = queues.get(chat.id);
+        if (q == null || !q.removeIf(o -> o == prompt)) {
+            return; // gone meanwhile
+        }
+        if (!chat.transcript().busy()) {
+            refreshQueue(chat);
+            host.sendTo(chat, prompt); // asked for now: it may start or resume the agent, as Send does
+            drainLater(chat);
+            return;
+        }
+        q.addFirst(prompt);
+        refreshQueue(chat);
+        drainLater(chat);
+        host.echo().say(tr("ade.queue.sendingNow"));
+        new ChatPlanHost(chat).stopTurn(); // its end sends the queue's first prompt: this one
+    }
+
+    /** Edit on a queued row: {@code prompt} leaves the queue for the composer, to change and send again. */
+    void edit(AdeChat chat, AgentPanel.Outgoing prompt) {
+        Deque<AgentPanel.Outgoing> q = queues.get(chat.id);
+        if (q == null || !q.removeIf(o -> o == prompt)) {
+            return;
+        }
+        refreshQueue(chat);
+        AdeComposer side = host.composerOf(chat.id);
+        if (side != null) {
+            side.takeBack(prompt);
+            side.focusInput();
+        } else {
+            unsent.merge(chat.id, prompt.text(), (a, b) -> a + "\n\n" + b);
+        }
+    }
+
+    /** Remove on a queued row: {@code prompt} is dropped. */
+    void remove(AdeChat chat, AgentPanel.Outgoing prompt) {
+        Deque<AgentPanel.Outgoing> q = queues.get(chat.id);
+        if (q != null && q.removeIf(o -> o == prompt)) {
+            refreshQueue(chat);
+        }
+    }
+
+    private AdeComposer.QueueActions queueActions(AdeChat chat) {
+        return new AdeComposer.QueueActions() {
+            @Override
+            public void sendNow(AgentPanel.Outgoing prompt) {
+                AdeChatActions.this.sendNow(chat, prompt);
+            }
+
+            @Override
+            public void edit(AgentPanel.Outgoing prompt) {
+                AdeChatActions.this.edit(chat, prompt);
+            }
+
+            @Override
+            public void remove(AgentPanel.Outgoing prompt) {
+                AdeChatActions.this.remove(chat, prompt);
+            }
+        };
+    }
+
+    /** The composer showing {@code chat} shows its queue as it is now. */
+    private void refreshQueue(AdeChat chat) {
+        Deque<AgentPanel.Outgoing> q = queues.get(chat.id);
+        if (q != null && q.isEmpty()) {
+            queues.remove(chat.id);
+        }
+        AdeComposer side = host.composerOf(chat.id);
+        if (side != null) {
+            side.showQueue(queued(chat.id), queueActions(chat));
+        }
+    }
+
+    /**
+     * Sends {@code chat}'s next queued prompt as its turn ends (now, when none runs). Once per chat: a second call
+     * while it waits does nothing.
+     */
+    private void drainLater(AdeChat chat) {
+        if (draining.containsKey(chat.id) || queued(chat.id).isEmpty()) {
+            return;
+        }
+        TranscriptModel model = chat.transcript();
+        if (!model.busy()) {
+            drain(chat);
+            return;
+        }
+        // The replay as it attaches says the turn runs (the latest Busy only), so the first Busy(false) is its end.
+        TranscriptView end = new TranscriptView() {
+            @Override
+            public void apply(TranscriptEvent event) {
+                if (!(event instanceof TranscriptEvent.Busy busy) || busy.busy()) {
+                    return;
+                }
+                model.detach(this);
+                draining.remove(chat.id);
+                // After the turn's own end is handled (the status, the composer), not inside the model's broadcast.
+                Platform.runLater(() -> {
+                    if (!host.disposed()) {
+                        drain(chat);
+                    }
+                });
+            }
+        };
+        draining.put(chat.id, () -> model.detach(end));
+        model.attach(end);
+    }
+
+    /**
+     * Sends {@code chat}'s first queued prompt, if the chat can take it now; the rest wait for the turn it starts. A
+     * chat that can no longer take one (its agent ended, its IDE window moved on) keeps its queue, and the echo area
+     * says Send now sends it: a queue never resumes an agent nobody asked for. A chat the window no longer holds
+     * (archived, deleted) gives its queued prompts back to its composer, as a plan comment that could not go.
+     */
+    private void drain(AdeChat chat) {
+        Deque<AgentPanel.Outgoing> q = queues.get(chat.id);
+        if (q == null || q.isEmpty()) {
+            return;
+        }
+        if (chats.get(chat.id) != chat) {
+            queues.remove(chat.id);
+            StringBuilder all = new StringBuilder();
+            for (AgentPanel.Outgoing prompt : q) {
+                all.append(all.isEmpty() ? "" : "\n\n").append(prompt.text());
+            }
+            notSent(chat.id, all.toString());
+            return;
+        }
+        if (chat.transcript().busy()) {
+            drainLater(chat); // another turn started first: the queue waits for it too
+            return;
+        }
+        if (!takesPromptNow(chat)) {
+            host.echo().say(tr("ade.queue.held", q.size()));
+            return;
+        }
+        AgentPanel.Outgoing next = q.pollFirst();
+        refreshQueue(chat);
+        host.sendTo(chat, next);
+        drainLater(chat);
+    }
+
+    /** Stops every chat's queue from waiting (the window closes). */
+    void disposeQueues() {
+        draining.values().forEach(Runnable::run);
+        draining.clear();
+        queues.clear();
+        mentions.clear();
     }
 
     /** Open plan: the Plan pane shows, and takes the focus. */
