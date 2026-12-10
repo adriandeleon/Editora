@@ -31,7 +31,10 @@ final class AdeAttention {
     private final Function<String, Optional<SessionRecord>> record;
     private final BooleanSupplier disposed;
 
-    /** Test seam: whether the ADE window has the focus (a notification for the session shown waits on it). */
+    /**
+     * Whether the ADE window is shown and has the focus: a notification for a chat shown waits on it, and so does a
+     * pull-request poll (AdePrWatch). A test seam: a test's replacement reaches both.
+     */
     BooleanSupplier windowFocused;
 
     AdeAttention(
@@ -52,7 +55,7 @@ final class AdeAttention {
         this.disposed = disposed;
         this.windowFocused = () -> {
             Window w = window.get();
-            return w != null && w.isFocused();
+            return w != null && w.isShowing() && w.isFocused();
         };
     }
 

@@ -289,8 +289,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
     /** Whether the window has the focus: a pull-request poll that comes due without it waits (AdePrWatch). */
     private boolean windowFocused() {
-        Window w = window;
-        return w != null && w.isShowing() && w.isFocused();
+        return attention.windowFocused.getAsBoolean(); // the notifications' too, so a test's replacement reaches both
     }
 
     /** The window's overlay layer: the Rewind command's picker is a card in it. */
