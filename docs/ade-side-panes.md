@@ -65,8 +65,15 @@ is loaded only when an ADE window opens (`AdeClassesNotLoadedTest`).
   no longer shown cannot update a pane.
 - **An unopened chat's preview** (the card with Open) gives the panes its folder and record, with an empty transcript
   and no session (`AdePane.Context.preview()`). Files, Run / Test, Problems and the Diff pane's Git scopes show that
-  folder. Plan, Tasks and Terminal say no session is open: a preview has no run, and a terminal started there would
-  end once another chat shows, since the pane keeps only the live chats' folders' terminals (M6 Windows smoke W4).
+  folder. Tasks and Terminal say to open the session to see its task lists or use a terminal (`ade.pane.preview`,
+  `ade.terminalPane.preview`; they said "No session is open" over a preview that shows, ADE review 2026-12-10 U14), and
+  the Diff pane's agent scopes say so too (`ade.diff.preview`). Plan still says no session is open. A preview has no
+  run, and a terminal started there would end once another chat shows, since the pane keeps only the live chats'
+  folders' terminals (M6 Windows smoke W4).
+- **No chat shown** (first launch, or every chat archived): each pane shows its one empty-state sentence and nothing
+  else. The folder panes hide their head, list or tree; the Diff pane hides its scope switch and its row of turn box,
+  summary, Send Comments and Refresh (U11: an empty switch and a grayed Send over nothing read as broken). They come
+  back with a chat.
 
 ## The stripe and the menu
 
@@ -210,6 +217,10 @@ a turn:
 
 A chat shown in the pane starts on its first scope. A reading of a scope keeps the scope while turns end.
 
+When the agent scopes have nothing to show, the pane says why: "This chat has no project folder, so there is nothing
+to diff." for a chat with no folder (`ade.diff.noFolder`), the preview's sentence for an unopened chat, and "This
+session keeps no agent changes." only for a session that has none.
+
 Each file gets a head row (its name, `+N −M`, which turns wrote it, "new" or "deleted") and one row per hunk. A hunk
 row reuses the AI Agent panel's diff lines (`AgentDiffView.text`, the `agent-diff-line` styles): context, removed and
 added lines, at most 120 a hunk, then a count. The pane lists at most 500 hunks and says how many more there are.
@@ -227,6 +238,12 @@ added lines, at most 120 a hunk, then a count. The pane lists at most 500 hunks 
   back in the echo area (**Undo**, CONF-01).
 
 After a Keep or an Undo the next hunk is selected, so K K K walks the list.
+
+The turn summary's **Undo** in the ADE asks first, and its question says what the Undo does
+(`ade.turn.revertConfirm`): open files become undoable edits, and closed files are written to disk with a Local
+History copy taken first. It said "nothing is saved", which is the IDE's wording for a window where every file is
+open (round-2 review D4). The echo after it counts the files put back (`ade.turn.reverted`, and
+`ade.turn.revertedCreated` when it deleted files the turn created).
 
 ### Mark as reviewed
 
@@ -295,12 +312,21 @@ event, an MCP edit or a terminal agent's write comes with no transcript event (M
 `+1` while the pane said the worktree had no change).
 
 Each reading runs off the FX thread (`OffFx`, site `AdeDiffPane.read`) and is numbered. A reading that a newer one
-replaced, or one for a chat that is no longer shown, is dropped when it comes back (PERF-03). A branch reading takes
+replaced, or one for a chat that is no longer shown, is dropped when it comes back (PERF-03). Showing another chat
+empties the list at once and says Reading the changes… until the new chat's reading lands, so K or U cannot act on
+the old chat's hunks through the new chat's session (ADE review 2026-12-10, W3). A branch reading takes
 a lease on the worktree folder's project services (`ProjectServicesRegistry.acquire(folder, "ade:diff")`) for the one
 `git diff` and closes it when the answer comes.
 
 Marks add one fingerprint per listed file to a reading, in the same off-FX pass that reads the file's text for the
-hunks. The comment count reads the review store once per reading, off the FX thread; the store is the IDE's, loaded
+hunks.
+
+**A reading reads only what moved** (W12). The pane keeps, per chat, each file's size and modified time from the last
+reading with the text, hunks and fingerprint it read then (`AdeDiffPane.Reads`). A file whose size and time are the
+same is not read again. A time within 2 s of the reading is "racy", as Git calls it, and is read again next time
+anyway, since a write in the same clock tick keeps it. Only a file open in the IDE is read through the FX thread
+(`AgentSession.textNow`, the buffer's unsaved text); a closed file is read from disk on the reading's own thread
+(`diskText`). A settle with 500 changed files used to read all 500 each time, and each through the FX thread. The comment count reads the review store once per reading, off the FX thread; the store is the IDE's, loaded
 once per repository.
 
 ## Following a chat's folder
@@ -318,8 +344,12 @@ button names what it opens. It is grayed when no chat is shown. A note under it 
 open (see Run / Test and Problems).
 
 **Changes from other threads** (a test result merged on the build's thread, a diagnostic report) go through
-`refreshSoon()`. It queues one `Platform.runLater` however many changes come before it runs. A refresh queued for an
-earlier folder is dropped.
+`refreshSoon()`. It queues one `Platform.runLater` however many changes come before it runs. A refresh queued before
+a chat switch draws the folder shown when it runs; it used to be dropped, along with any change heard in between, so
+the new chat could miss its first update (ADE review 2026-12-10, K2).
+
+**Settings.** `AdePanes.settingsApplied()` passes a settings change on to every pane built (`AdePane.settingsApplied`).
+The Terminal pane applies the terminal settings and the theme's palette to each terminal it keeps (T7).
 
 **The folder's services.** Run / Test and Problems take a lease from the app's `ProjectServicesRegistry` while they
 show a folder, and close it when they leave it. A lease builds no part (decision 7 of the M2 design). The pane reads
@@ -370,14 +400,21 @@ A terminal in the shown chat's folder. It is the IDE's own Terminal tool window 
 A read-only tree of the folder over a read-only viewer of the file selected in it.
 
 - **The tree** reads a folder's entries the first time it is expanded, off the FX thread, folders first, by name. It
-  leaves out `.git` and lists at most 2,000 entries per folder, saying how many it left out.
+  leaves out `.git` and lists at most 2,000 entries per folder, saying how many it left out. A first listing, or a
+  refresh that moves many rows, sets a folder's rows in one change; a refresh that adds or removes at most 32 rows
+  changes only those (`AdeFilesPane.few`). A 2,000-entry folder took 2,000 single inserts chosen by an O(n²) diff
+  (T8). The rows that stay are the same items, so the selected file stays selected and the viewer is not read again.
 - **Touched files.** `AdeTouchedFiles` reads the transcript for the files the agent touched:
   - every path of a tool call of kind `edit`, `delete` or `move` (its locations and its diffs);
   - every file of a turn's summary.
 
   A touched file is marked ✎ and its spoken text adds "changed by the agent". A folder that holds one is marked •
   ("folder with changed files"). The marks also carry a colour class (`ade-file-touched`, `ade-dir-touched`), so colour
-  is never the only signal (ACC-05). The head says how many files the agent changed.
+  is never the only signal (ACC-05). The head says how many files the agent changed, and wraps rather than being cut
+  off at the pane's width.
+- **Rewind.** `AdeTouchedFiles` keeps the turns that touched each file. A Rewind to here (`Rewound`) drops the rewound
+  turns, so a file only they touched loses its ✎, its folder's •, and its count in the head and in Problems; a file an
+  earlier turn touched too keeps them (U14).
 - **No file watcher.** When the agent touches a file that its folder's entries do not list yet, that folder is read
   again. When it touches the file the viewer shows, the viewer reads it again. Files → Refresh (`ade.files.refresh`, in
   the row menu) reads every expanded folder and the viewer again. So does showing the pane again on the same folder.
@@ -393,7 +430,9 @@ The last test run in the folder, from the folder's windowless runs (`TestRunTrac
 the agent starts with `run_tests` when no IDE window has the folder.
 
 - **Live.** The pane watches the runs while it shows (`watchTests`). A run shows as it starts. Results show as they
-  come, and the end shows when it comes, each redrawn once per pulse.
+  come, and the end shows when it comes. A run under way is drawn at most every 250 ms (`AdeRunTestPane.THROTTLE`),
+  and a run equal to the one shown is not drawn again; the end of a run is drawn when the throttle allows (T13: a
+  1,000-test run redrew all rows on each result).
 - **Head.** How it went, as a glyph and in words: ◐ Running, ✔ Passed, ✖ Failed, with the passed, failed and skipped
   counts. A build that failed with no failing test adds its exit code. Under it, the build tool and the task.
 - **Rows.** One per test, failures first, then running, passed and skipped. Each has a glyph of its own shape (◐ ✔ ✖
@@ -412,9 +451,11 @@ What the language servers say about the files the shown chat's agent touched (`A
 windowless diagnostics (`ProjectDiagnostics`, M2).
 
 - **Live.** While it shows, the pane watches the transcript (a newly touched file) and the diagnostics. Each change is
-  redrawn once per pulse.
+  redrawn once per pulse. Each touched file's diagnostics key (its real path) is worked out once while the pane shows
+  that folder (`ProjectDiagnostics.keyOf`), not on every report (L4).
 - **Head.** "Errors 0, warnings 1, other 0, in the files this chat changed (1)". It says so when the chat changed no
-  files, or when they have no problems.
+  files, or when they have no problems; the list under it is then empty and says nothing, so the sentence is read once
+  (U14).
 - **Rows.** Errors first, then by file and line. Each row has the severity as a glyph of its own shape (✖ ⚠ ℹ •) and a
   colour class, the file relative to the folder and the line, and the message's first line. Its spoken text is "Error:
   src/A.java, line 3: message".
@@ -625,8 +666,6 @@ way is not archived again for the rest of the window's life.
 
 - The PR pane: merge, review submission, replies to comments and Auto-fix are the IDE's (Open in IDE). A merge is seen
   only while the chat is shown. An Undo of the archive-on-merge is kept for the window's life only, not in the record.
-- The Terminal pane's settings are read when its terminal is made: a change in Settings reaches the next terminal, not
-  a running one.
 - With an IDE window open on the folder, Run / Test and Problems show only the windowless runs and diagnostics, and say
   where the rest is. Showing the window's own results here is a follow-up.
 - Run / Test shows the windowless test runs only. Runs of a program (Run configurations) have no windowless tracker

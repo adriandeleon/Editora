@@ -1,7 +1,11 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -9,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -198,6 +204,52 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     /** A line of text: why there is nothing, or how much was left out. */
     record NoteRow(String text) implements Row {}
 
+    /**
+     * A file's size and time on disk as a reading found them; {@code settled}: changed long enough before that
+     * reading for the pair to tell a later change (a file written again within the clock's resolution can keep both,
+     * which Git calls "racy").
+     */
+    record Stamp(long size, long modified, boolean settled) {
+        /** How long before a reading a file's last change must be for its size and time to be trusted. */
+        static final long RACY_MILLIS = 2_000;
+
+        /** {@code file}'s stamp now; null when it is not a regular file or cannot be read. Off the FX thread. */
+        static @Nullable Stamp of(Path file) {
+            try {
+                BasicFileAttributes a = Files.readAttributes(file, BasicFileAttributes.class);
+                if (!a.isRegularFile()) {
+                    return null;
+                }
+                long modified = a.lastModifiedTime().toMillis();
+                return new Stamp(a.size(), modified, System.currentTimeMillis() - modified > RACY_MILLIS);
+            } catch (IOException | RuntimeException e) {
+                return null;
+            }
+        }
+
+        /** Whether {@code now}, read later, says the file is as it was when this one was read. */
+        boolean same(@Nullable Stamp now) {
+            return settled && now != null && now.size == size && now.modified == modified;
+        }
+    }
+
+    /** What an agent-changes reading worked out for a file: compared with {@code base}, as the file stood at {@code stamp}. */
+    record AgentRead(@Nullable String base, Stamp stamp, String fingerprint, List<AdeHunks.Hunk> hunks) {}
+
+    /** What a Git-scope reading worked out for a file: its fingerprint, as the file stood at {@code stamp}. */
+    record GitRead(Stamp stamp, String fingerprint) {}
+
+    /**
+     * What the readings of one chat kept of its files: a file no window has open whose size and time are as they were
+     * is not read or diffed again (ADE review 2026-12-10, W12: every settle re-read and re-diffed every changed file,
+     * each through an FX round trip, up to 500 of them). {@code reads} counts the files read.
+     */
+    record Reads(Map<Path, AgentRead> agent, Map<Path, GitRead> git, AtomicInteger reads) {
+        Reads() {
+            this(new ConcurrentHashMap<>(), new ConcurrentHashMap<>(), new AtomicInteger());
+        }
+    }
+
     private final Host host;
     private final VBox root;
     private final ReviewScopeBar bar;
@@ -205,6 +257,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     private final ComboBox<Scope> turnBox = new ComboBox<>();
 
     private final Button send = new Button();
+    /** The turn box, the summary, Send and Refresh: shown with the scope switch only while a chat is followed. */
+    private final HBox tools;
+
     private final Label summary = new Label();
     private final ListView<Row> list = new ListView<>();
     private final Label placeholder = new Label();
@@ -239,6 +294,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     /** How many review comments wait to be sent for the chat shown (the Send button's count). */
     private int waitingComments;
 
+    /** What the readings of the chat shown kept of its files; a new one for each chat. */
+    private Reads reads = new Reads();
+
     AdeDiffPane(Host host) {
         this.host = host;
         bar = new ReviewScopeBar(null, this::pick);
@@ -272,7 +330,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         HBox.setHgrow(gap, Priority.ALWAYS);
         HBox.setHgrow(summary, Priority.ALWAYS);
         // The switch has the top row to itself: at the default pane width it and Send did not fit on one (M6 S4)
-        HBox tools = UiZoom.spacing(new HBox(turnBox, summary, gap, send, refresh), 6);
+        tools = UiZoom.spacing(new HBox(turnBox, summary, gap, send, refresh), 6);
         tools.setAlignment(Pos.CENTER_LEFT);
         bar.setMinWidth(0);
         turnBox.setMinWidth(0);
@@ -305,6 +363,17 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         show(List.of(), tr("ade.diff.noSession"), "");
         showWaiting(0);
         offer(List.of());
+        controls(false);
+    }
+
+    /**
+     * Shows the scope switch and the tools row, or hides them: with no chat the pane shows its empty-state sentence
+     * alone. On first launch it was open with an empty switch, an empty box and a disabled Send Comments (ADE review
+     * 2026-12-10, U11).
+     */
+    private void controls(boolean shown) {
+        AdeFolderPane.shown(bar, shown);
+        AdeFolderPane.shown(tools, shown);
     }
 
     /** Adds the pane's commands to the window's registry: each acts on {@code shown}, the Diff pane while it shows. */
@@ -364,7 +433,20 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         settle.stop();
         generation++; // a reading of the chat left behind is dropped
         reading.set(false);
+        Context was = chat;
+        boolean sameChat = was != null && next != null && was.transcript() == next.transcript();
         chat = next;
+        controls(next != null);
+        if (!sameChat) {
+            reads = new Reads();
+            // The chat left behind's rows go at once: until the new chat's reading lands, K and U on one of them
+            // would act through the new chat's session (ADE review 2026-12-10, W3).
+            list.getItems().clear();
+            summary.setText("");
+            summary.setVisible(false);
+            summary.setManaged(false);
+            placeholder.setText(tr("ade.diff.reading"));
+        }
         SessionRecord seeded = next == null ? null : next.record();
         if (seeded != null) {
             // The record seeds this window's marks once; after that the marks here are the newer (they are written
@@ -537,6 +619,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                     : GitService.ChangesBase.HEAD;
             AgentSession reader = c.session();
             Set<String> kept = Set.copyOf(keptBranch.getOrDefault(chatKey(c), Set.of()));
+            Reads known = reads;
             startReading();
             host.changes(folder, against, result -> {
                 if (asked != generation) {
@@ -546,28 +629,41 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                     show(List.of(), tr("ade.diff.gitFailed", result.error()), "");
                     return;
                 }
-                OffFx.then(READ_SITE, () -> gitRows(folder, c.folder(), result, kept, marks, reader), answer -> {
-                    if (asked != generation) {
-                        return;
-                    }
-                    List<Row> rows = answer.value();
-                    if (rows == null) {
-                        show(List.of(), tr("ade.diff.readFailed"), "");
-                    } else {
-                        dropStale(c, rows);
-                        show(
-                                rows,
-                                tr(s.kind() == Kind.BRANCH ? "ade.diff.branchClean" : "ade.diff.uncommittedClean"),
-                                summaryOf(rows));
-                    }
-                });
+                Set<Path> open = openFiles(
+                        reader,
+                        result.files().stream()
+                                .map(f -> folder.resolve(f.path()))
+                                .toList());
+                OffFx.then(
+                        READ_SITE,
+                        () -> gitRows(folder, c.folder(), result, kept, marks, reader, open, known),
+                        answer -> {
+                            if (asked != generation) {
+                                return;
+                            }
+                            List<Row> rows = answer.value();
+                            if (rows == null) {
+                                show(List.of(), tr("ade.diff.readFailed"), "");
+                            } else {
+                                dropStale(c, rows);
+                                show(
+                                        rows,
+                                        tr(
+                                                s.kind() == Kind.BRANCH
+                                                        ? "ade.diff.branchClean"
+                                                        : "ade.diff.uncommittedClean"),
+                                        summaryOf(rows));
+                            }
+                        });
             });
             return;
         }
         AgentSession session = c.session();
         AgentChangeSets changes = session == null ? null : session.changes();
-        if (session == null || changes == null) {
-            show(List.of(), tr("ade.diff.noChanges"), "");
+        if (session == null
+                || changes == null
+                || (c.folder() == null && changes.turns().isEmpty())) {
+            show(List.of(), tr(nothingKept(c)), "");
             return;
         }
         Map<Path, @Nullable String> since = changes.sinceReview();
@@ -586,7 +682,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         Map<Path, String> turnsOf = turnsByFile(changes.turns());
         Map<Path, @Nullable String> compared = since;
         Path folder = c.folder();
-        OffFx.then(READ_SITE, () -> agentRows(session, compared, turnsOf, folder, marks), answer -> {
+        Set<Path> open = openFiles(session, compared.keySet());
+        Reads known = reads;
+        OffFx.then(READ_SITE, () -> agentRows(session, compared, turnsOf, folder, marks, open, known), answer -> {
             if (asked != generation) {
                 return;
             }
@@ -601,27 +699,76 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     }
 
     /**
+     * Why a chat shows no agent changes: it has no project folder (it read "This session keeps no agent changes.",
+     * ADE review 2026-12-10, U14), it is an unopened chat's preview, or its session kept none.
+     */
+    private static String nothingKept(Context c) {
+        if (c.folder() == null) {
+            return "ade.diff.noFolder";
+        }
+        return c.preview() ? "ade.diff.preview" : "ade.diff.noChanges";
+    }
+
+    /**
+     * Which of {@code files} a window has open, asked on the FX thread once per reading: only those are read through
+     * the FX thread (their buffer's text); the others are read from the disk, and only when their size or time moved.
+     */
+    private static Set<Path> openFiles(@Nullable AgentSession session, Collection<Path> files) {
+        if (session == null) {
+            return Set.of();
+        }
+        Set<Path> open = new HashSet<>();
+        for (Path file : files) {
+            if (session.openBuffer(file) != null) {
+                open.add(file);
+            }
+        }
+        return open;
+    }
+
+    /**
      * The rows of the agent changes {@code since} (file → the text it is compared with): a file marked as reviewed
-     * ({@code marks}, keyed against {@code folder}) with its text as it is now gets its head only. Off the FX thread.
+     * ({@code marks}, keyed against {@code folder}) with its text as it is now gets its head only. A file in
+     * {@code open} is read through its buffer; another is read from the disk unless {@code known} has it at the same
+     * size and time, compared with the same text. Off the FX thread.
      */
     static List<Row> agentRows(
             AgentSession session,
             Map<Path, @Nullable String> since,
             Map<Path, String> turnsOf,
             @Nullable Path folder,
-            Map<String, String> marks)
+            Map<String, String> marks,
+            Set<Path> open,
+            Reads known)
             throws Exception {
         List<Row> rows = new ArrayList<>();
         int hunks = 0;
         int left = 0;
         for (Map.Entry<Path, @Nullable String> e : since.entrySet()) {
-            String now = session.textNow(e.getKey());
+            Path file = e.getKey();
             String base = e.getValue();
-            String nowText = now == null ? "" : now;
-            if (base != null && LineEndings.toLf(base).equals(LineEndings.toLf(nowText))) {
-                continue; // kept, or put back: nothing left to review
+            boolean inBuffer = open.contains(file);
+            Stamp stamp = inBuffer ? null : Stamp.of(file);
+            AgentRead was = known.agent().get(file);
+            List<AdeHunks.Hunk> found;
+            String fingerprint;
+            if (was != null && Objects.equals(was.base(), base) && was.stamp().same(stamp)) {
+                found = was.hunks();
+                fingerprint = was.fingerprint();
+            } else {
+                known.reads().incrementAndGet();
+                String now = inBuffer ? session.textNow(file) : session.diskText(file);
+                String nowText = now == null ? "" : now;
+                found = base != null && LineEndings.toLf(base).equals(LineEndings.toLf(nowText))
+                        ? List.of() // kept, or put back: nothing left to review
+                        : AdeHunks.hunks(base, nowText);
+                fingerprint = AdeReviewed.fingerprint(now);
+                if (stamp != null) {
+                    known.agent().put(file, new AgentRead(base, stamp, fingerprint, found));
+                } else {
+                    known.agent().remove(file);
+                }
             }
-            List<AdeHunks.Hunk> found = AdeHunks.hunks(base, nowText);
             if (found.isEmpty()) {
                 continue;
             }
@@ -636,7 +783,6 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 detail = detail.isEmpty() ? tr("agent.diff.new") : tr("agent.diff.new") + " · " + detail;
             }
             String key = AdeReviewed.key(folder, e.getKey());
-            String fingerprint = AdeReviewed.fingerprint(now);
             boolean done = AdeReviewed.reviewed(marks, key, fingerprint);
             rows.add(new FileRow(
                     e.getKey(),
@@ -683,11 +829,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         return out;
     }
 
-    /**
-     * The rows of a Git comparison of the working tree at {@code tree}: a file marked as reviewed (keyed against the
-     * chat's {@code folder}) with its text as it is now gets its head only; {@code kept} are the hunks folded as kept.
-     * Each listed file's text is read for its fingerprint. Off the FX thread.
-     */
+    /** As {@link #gitRows(Path, Path, GitChanges.Result, Set, Map, AgentSession, Set, Reads)}, keeping nothing. */
     static List<Row> gitRows(
             Path tree,
             @Nullable Path folder,
@@ -696,13 +838,32 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             Map<String, String> marks,
             @Nullable AgentSession reader)
             throws Exception {
+        return gitRows(tree, folder, result, kept, marks, reader, Set.of(), new Reads());
+    }
+
+    /**
+     * The rows of a Git comparison of the working tree at {@code tree}: a file marked as reviewed (keyed against the
+     * chat's {@code folder}) with its text as it is now gets its head only; {@code kept} are the hunks folded as kept.
+     * Each listed file's text is read for its fingerprint unless {@code known} has it at the same size and time
+     * ({@code open} files are always read, through their buffer). Off the FX thread.
+     */
+    static List<Row> gitRows(
+            Path tree,
+            @Nullable Path folder,
+            GitChanges.Result result,
+            Set<String> kept,
+            Map<String, String> marks,
+            @Nullable AgentSession reader,
+            Set<Path> open,
+            Reads known)
+            throws Exception {
         List<Row> rows = new ArrayList<>();
         int hunks = 0;
         int left = 0;
         for (GitChanges.FileDiff f : result.files()) {
             Path file = tree.resolve(f.path());
             String key = AdeReviewed.key(folder, file);
-            String fingerprint = f.status() == 'D' ? AdeReviewed.GONE : fingerprintOf(file, reader);
+            String fingerprint = f.status() == 'D' ? AdeReviewed.GONE : fingerprintOf(file, reader, open, known);
             boolean done = AdeReviewed.reviewed(marks, key, fingerprint);
             rows.add(new FileRow(file, f.path(), f.added(), f.removed(), statusWord(f), key, fingerprint, done));
             if (done) {
@@ -734,23 +895,37 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     }
 
     /**
-     * The fingerprint of {@code file} as it is now: through the chat's {@code reader} (an open buffer, else the
-     * disk), else from the disk; a file over {@link #MAX_FINGERPRINT_BYTES} by its size and time. Off the FX thread.
+     * The fingerprint of {@code file} as it is now: through the chat's {@code reader} (its open buffer for a file in
+     * {@code open}, else the disk decoded as the editor would), else from the disk; a file over
+     * {@link #MAX_FINGERPRINT_BYTES} by its size and time. A file not open that {@code known} has at the same size and
+     * time is not read again. Off the FX thread.
      */
-    static String fingerprintOf(Path file, @Nullable AgentSession reader) throws Exception {
-        if (!java.nio.file.Files.isRegularFile(file)) {
+    static String fingerprintOf(Path file, @Nullable AgentSession reader, Set<Path> open, Reads known)
+            throws Exception {
+        Stamp stamp = Stamp.of(file);
+        if (stamp == null) {
             return AdeReviewed.GONE;
         }
-        long size = java.nio.file.Files.size(file);
-        if (size > MAX_FINGERPRINT_BYTES) {
-            return "size:" + size + ":"
-                    + java.nio.file.Files.getLastModifiedTime(file).toMillis();
+        if (stamp.size() > MAX_FINGERPRINT_BYTES) {
+            return "size:" + stamp.size() + ":" + stamp.modified();
         }
+        boolean inBuffer = reader != null && open.contains(file);
+        GitRead was = inBuffer ? null : known.git().get(file);
+        if (was != null && was.stamp().same(stamp)) {
+            return was.fingerprint();
+        }
+        known.reads().incrementAndGet();
+        String fingerprint;
         if (reader != null) {
-            return AdeReviewed.fingerprint(reader.textNow(file));
+            fingerprint = AdeReviewed.fingerprint(inBuffer ? reader.textNow(file) : reader.diskText(file));
+        } else {
+            fingerprint = AdeReviewed.fingerprint(
+                    new String(Files.readAllBytes(file), java.nio.charset.StandardCharsets.UTF_8));
         }
-        return AdeReviewed.fingerprint(
-                new String(java.nio.file.Files.readAllBytes(file), java.nio.charset.StandardCharsets.UTF_8));
+        if (!inBuffer) {
+            known.git().put(file, new GitRead(stamp, fingerprint));
+        }
+        return fingerprint;
     }
 
     private static String statusWord(GitChanges.FileDiff f) {
@@ -1395,6 +1570,11 @@ final class AdeDiffPane implements AdePane, TranscriptView {
 
     int readings() {
         return readings;
+    }
+
+    /** How many files the readings of the chat shown read from the disk or a buffer (tests). */
+    int fileReads() {
+        return reads.reads().get();
     }
 
     String placeholderText() {

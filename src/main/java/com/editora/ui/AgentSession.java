@@ -1192,8 +1192,13 @@ final class AgentSession implements AcpClient.Host {
         return diskText(file);
     }
 
-    /** {@code file}'s text on disk, decoded the way the editor opens it; null when it does not exist. */
-    private @Nullable String diskText(Path file) throws IOException {
+    /**
+     * {@code file}'s text on disk, decoded the way the editor opens it; null when it does not exist. The ADE's Diff
+     * pane reads a file no window has open through it, with no FX round trip (ADE review 2026-12-10, W12). Off the FX
+     * thread.
+     */
+    @Nullable
+    String diskText(Path file) throws IOException {
         if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
             return null;
         }

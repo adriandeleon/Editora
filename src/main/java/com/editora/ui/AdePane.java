@@ -84,6 +84,13 @@ interface AdePane {
         follow(chat == null ? null : chat.transcript(), chat == null ? null : chat.folder());
     }
 
+    /**
+     * Settings were applied in some window (a theme, font or terminal setting): a pane that draws with them (the
+     * Terminal pane's terminals) reads them again. Called on every built pane, shown or not. The default does
+     * nothing. FX thread.
+     */
+    default void settingsApplied() {}
+
     /** Moves the keyboard focus into the pane. */
     void focus();
 

@@ -5,7 +5,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.LongSupplier;
 
+import javafx.animation.Animation;
+import javafx.animation.PauseTransition;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.value.ObservableBooleanValue;
@@ -74,6 +77,21 @@ final class AdeRunTestPane extends AdeFolderPane {
     /** Whether the run it shows is still running: the stripe badges it (TABS-22). */
     private final BooleanProperty running = new SimpleBooleanProperty(this, "running");
 
+    /** The least time between two draws of a run under way. */
+    static final java.time.Duration THROTTLE = java.time.Duration.ofMillis(250);
+
+    /** Draws a change heard within {@link #THROTTLE} of the last draw, once that interval ends. */
+    private final PauseTransition throttle = new PauseTransition();
+
+    /** The time, in nanoseconds, the pane reads (tests set their own). */
+    private LongSupplier clock = System::nanoTime;
+
+    /** When the run was last drawn ({@link #clock}); 0 before the first draw. */
+    private long lastDraw;
+
+    /** How many times the run was drawn (tests). */
+    private int draws;
+
     AdeRunTestPane(AdePaneHost host) {
         super(host, tr("ade.runTestPane.openTip"));
         summary.getStyleClass().add("ade-run-summary");
@@ -112,11 +130,13 @@ final class AdeRunTestPane extends AdeFolderPane {
         detail.getStyleClass().add("ade-run-detail");
         VBox.setVgrow(list, Priority.ALWAYS);
         root.getChildren().addAll(summary, task, list, detail);
+        throttle.setOnFinished(e -> drawNow());
         enter();
     }
 
     @Override
     void leave() {
+        throttle.stop();
         Runnable stop = unwatch;
         unwatch = null;
         if (stop != null) {
@@ -142,11 +162,33 @@ final class AdeRunTestPane extends AdeFolderPane {
         } else {
             showNote("");
         }
-        refresh();
+        shown(list, f != null);
+        drawNow();
     }
 
+    /**
+     * Draws the run again, at most once per {@link #THROTTLE}: a run of 1,000 tests was rebuilt and redrawn whole
+     * every pulse while it went (ADE review 2026-12-10, T13). A change heard sooner is drawn when the interval ends,
+     * from the run as it is then, so the last state of a run is never lost; {@link #enter} draws at once.
+     */
     @Override
     void refresh() {
+        long now = clock.getAsLong();
+        long wait = lastDraw + THROTTLE.toNanos() - now;
+        if (lastDraw != 0 && wait > 0) {
+            if (throttle.getStatus() != Animation.Status.RUNNING) {
+                throttle.setDuration(javafx.util.Duration.millis(Math.max(1.0, wait / 1e6)));
+                throttle.playFromStart();
+            }
+            return;
+        }
+        drawNow();
+    }
+
+    /** Reads the run and draws it now. */
+    private void drawNow() {
+        throttle.stop();
+        lastDraw = Math.max(1, clock.getAsLong());
         ProjectServicesRegistry.Lease held = lease;
         TestRunTracker runs = held == null ? null : held.services().testsIfBuilt();
         draw(runs == null ? null : runs.read(AdeRunTestPane::snapshot));
@@ -216,6 +258,10 @@ final class AdeRunTestPane extends AdeFolderPane {
     }
 
     private void draw(@Nullable Snapshot run) {
+        if (run != null && run.equals(shown)) {
+            return; // nothing changed since the last draw
+        }
+        draws++;
         shown = run;
         running.set(run != null && run.running());
         summary.getStyleClass().removeAll("ade-run-running", "ade-run-passed", "ade-run-failed");
@@ -259,7 +305,9 @@ final class AdeRunTestPane extends AdeFolderPane {
         task.setVisible(!run.task().isEmpty());
         Row selected = list.getSelectionModel().getSelectedItem();
         List<Row> rows = run.rows();
-        list.getItems().setAll(rows);
+        if (!rows.equals(list.getItems())) {
+            list.getItems().setAll(rows); // only the counts or the state changed: the rows stay as drawn
+        }
         if (selected != null) {
             for (Row r : rows) {
                 if (r.name().equals(selected.name())) {
@@ -402,6 +450,21 @@ final class AdeRunTestPane extends AdeFolderPane {
     @Nullable
     Snapshot shown() {
         return shown;
+    }
+
+    /** How many times a run was drawn (tests). */
+    int draws() {
+        return draws;
+    }
+
+    /** Has the pane read the time from {@code next} (tests). */
+    void clock(LongSupplier next) {
+        clock = next;
+    }
+
+    /** Whether a draw waits for the throttle's interval to end (tests). */
+    boolean drawWaiting() {
+        return throttle.getStatus() == Animation.Status.RUNNING;
     }
 
     private static final class Cell extends ListCell<Row> {

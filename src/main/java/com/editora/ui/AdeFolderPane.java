@@ -39,14 +39,14 @@ abstract class AdeFolderPane implements AdePane {
     /** A one-line note under the head (an IDE window has the folder), hidden when empty. */
     final Label note = new Label();
 
+    /** The folder's name and Open in IDE: shown only while the pane has a folder. */
+    private final HBox head;
+
     @Nullable
     TranscriptModel model;
 
     @Nullable
     Path folder;
-
-    /** Bumped on every follow: a refresh queued for an earlier folder is dropped. */
-    private int generation;
 
     private final AtomicBoolean refreshQueued = new AtomicBoolean();
 
@@ -62,7 +62,7 @@ abstract class AdeFolderPane implements AdePane {
         ControlNames.tip(openInIde, openTip);
         openInIde.setAccessibleText(openTip);
         openInIde.setOnAction(e -> openInIde());
-        HBox head = UiZoom.spacing(new HBox(where, openInIde), 8);
+        head = UiZoom.spacing(new HBox(where, openInIde), 8);
         head.setAlignment(Pos.CENTER_LEFT);
         head.getStyleClass().add("ade-folder-pane-head");
         note.getStyleClass().addAll("ade-placeholder", "ade-folder-pane-note");
@@ -91,7 +91,6 @@ abstract class AdeFolderPane implements AdePane {
             return;
         }
         leave();
-        generation++;
         model = next;
         folder = next == null ? null : nextFolder;
         showFolder();
@@ -120,15 +119,18 @@ abstract class AdeFolderPane implements AdePane {
         return false;
     }
 
-    /** Has {@link #refresh} run once, on the FX thread, for what changed now: any thread, any number of times. */
+    /**
+     * Has {@link #refresh} run once, on the FX thread, for what changed now: any thread, any number of times. The
+     * refresh reads the folder followed when it runs, not the one followed when it was queued: a change heard for the
+     * new folder that joins a refresh queued for the old one is drawn, not dropped with it (ADE review round 2, K2).
+     */
     final void refreshSoon() {
         if (!refreshQueued.compareAndSet(false, true)) {
             return;
         }
-        int at = generation;
         Platform.runLater(() -> {
             refreshQueued.set(false);
-            if (at == generation && folder != null) {
+            if (folder != null) {
                 refresh();
             }
         });
@@ -156,6 +158,14 @@ abstract class AdeFolderPane implements AdePane {
         ControlNames.tip(where, f == null ? null : f.toString());
         where.setAccessibleText(f == null ? emptyText() : tr("ade.folderPane.where", f.toString()));
         openInIde.setDisable(f == null);
+        // With no folder the pane shows its empty-state sentence alone, no controls (ADE review 2026-12-10, U11).
+        shown(head, f != null);
+    }
+
+    /** Shows {@code node} and gives it room, or hides it and takes its room away. */
+    static void shown(javafx.scene.Node node, boolean shown) {
+        node.setVisible(shown);
+        node.setManaged(shown);
     }
 
     /** The no-session or no-folder sentence for a placeholder. */

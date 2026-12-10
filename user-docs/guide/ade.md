@@ -468,7 +468,9 @@ While a turn runs, the agent's current task list is pinned over the transcript
 (*Tasks · 2 of 4*), and it folds to one line when the turn ends. Each turn that changed files ends with a summary: **Keep
 All** marks every file as reviewed, **Review** opens the [Diff](#diff) pane on
 that turn, **Undo** puts the turn's files back (after asking, and naming later
-turns that changed the same files), and **Save All** saves the files an IDE
+turns that changed the same files: an open file gets one undoable edit, a
+closed file is written to disk with a Local History copy kept first), and
+**Save All** saves the files an IDE
 window has open with unsaved changes.
 
 ### Rewinding to a prompt
@@ -640,6 +642,7 @@ shows the IDE window's own Terminal on that folder.
 
 A read-only tree of the folder over a read-only viewer of the selected file.
 Files the agent changed in this chat are marked ✎, and folders holding one •.
+After **Rewind to here**, a file only the rewound turns changed loses its mark.
 Enter or a double-click opens a file in the IDE (at the viewer's caret line
 when the viewer shows that file).
 **Files: Refresh** reads the tree and viewer again. `.git` is left out.

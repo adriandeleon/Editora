@@ -166,14 +166,19 @@ class AdeFolderPanesFxTest {
             };
         }
 
+        /** What Settings say for terminals now (a test changes it, then applies settings). */
+        TerminalPanel.Config config = TerminalPanel.Config.defaults();
+
+        TerminalPalette palette = TerminalPalettes.EDITORA_DARK;
+
         @Override
         public TerminalPanel.Config terminalConfig() {
-            return TerminalPanel.Config.defaults();
+            return config;
         }
 
         @Override
         public TerminalPalette terminalPalette() {
-            return TerminalPalettes.EDITORA_DARK;
+            return palette;
         }
 
         @Override
@@ -267,6 +272,47 @@ class AdeFolderPanesFxTest {
         FxTestSupport.runOnFx(panes::dispose);
         Await.until(() -> !host.shells.getFirst().connector().isConnected(), "the window closed: every shell ended");
         FxTestSupport.runOnFx(() -> assertTrue(pane.terminals().isEmpty()));
+    }
+
+    /**
+     * ADE review 2026-12-10, T7: the Terminal pane's terminals kept the font and colours they were made with; a theme,
+     * font or terminal-settings change now reaches every kept terminal, shown or not, as it reaches the IDE's.
+     */
+    @Test
+    void theTerminalPaneFollowsATerminalSettingsOrThemeChange() throws Exception {
+        TranscriptModel first = new TranscriptModel();
+        TranscriptModel second = new TranscriptModel();
+        host.live.addAll(List.of(one, two));
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = panes();
+            p.follow(first, one);
+            p.show("terminal");
+            return p;
+        });
+        AdeTerminalPane pane = FxTestSupport.callOnFx(() -> (AdeTerminalPane) panes.pane("terminal"));
+        Await.until(() -> host.shells.size() == 1, "the first chat's shell started");
+        FxTestSupport.runOnFx(() -> panes.follow(second, two));
+        Await.until(() -> host.shells.size() == 2, "the second chat's shell started");
+        FxTestSupport.runOnFx(() -> {
+            TerminalPanel kept = Objects.requireNonNull(pane.terminals().get(one));
+            assertSame(TerminalPalettes.EDITORA_DARK, kept.palette());
+            TerminalPanel.Config was = host.config;
+            host.config = new TerminalPanel.Config(
+                    was.fontFamily(),
+                    21,
+                    was.scrollback(),
+                    was.cursor(),
+                    was.bell(),
+                    was.shell(),
+                    was.ideCommands(),
+                    was.confirmClose());
+            host.palette = TerminalPalettes.EDITORA_LIGHT;
+            panes.settingsApplied();
+            for (TerminalPanel panel : pane.terminals().values()) {
+                assertSame(TerminalPalettes.EDITORA_LIGHT, panel.palette(), "the new colours, shown or kept");
+                assertEquals(21, panel.activeView().getFontSize(), 0.01, "and the new font size");
+            }
+        });
     }
 
     private static String noteText(AdeFolderPane pane) {
@@ -478,6 +524,80 @@ class AdeFolderPanesFxTest {
         });
     }
 
+    /**
+     * ADE review 2026-12-10, T8: a 2,000-entry folder was listed by 2,000 single inserts, each a change the tree
+     * walked, chosen by an O(n²) diff on the FX thread. A listing, and a refresh that finds a new file, is one change
+     * now, and the selected row and the viewer stay on their file.
+     */
+    @Test
+    void aBigFolderIsListedInOneChangeAndARefreshKeepsTheSelectedFile() throws Exception {
+        int entries = AdeFilesPane.MAX_ENTRIES - 1; // the new file below makes it full, with none left out
+        for (int i = 0; i < entries; i++) {
+            Files.writeString(one.resolve(String.format("f%04d.txt", i)), "x" + i);
+        }
+        TranscriptModel chat = new TranscriptModel();
+        java.util.concurrent.atomic.AtomicInteger changes = new java.util.concurrent.atomic.AtomicInteger();
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = panes();
+            p.follow(chat, one);
+            p.show("files");
+            AdeFilesPane pane = (AdeFilesPane) Objects.requireNonNull(p.pane("files"));
+            pane.tree().getRoot().getChildren().addListener((javafx.collections.ListChangeListener<TreeItem<Path>>)
+                    c -> {
+                        while (c.next()) {
+                            changes.incrementAndGet();
+                        }
+                    });
+            return p;
+        });
+        AdeFilesPane pane = FxTestSupport.callOnFx(() -> (AdeFilesPane) panes.pane("files"));
+        Await.until(() -> onFx(() -> pane.tree().getRoot().getChildren().size() == entries), "listed");
+        TreeItem<Path> picked = FxTestSupport.callOnFx(() -> {
+            assertEquals(1, changes.get(), "the folder's entries arrive in one change");
+            TreeItem<Path> item = pane.tree().getRoot().getChildren().get(100);
+            pane.tree().getSelectionModel().select(item);
+            return item;
+        });
+        Await.until(() -> onFx(() -> "x100".equals(pane.viewerText())), "the viewer shows the file");
+        Files.writeString(one.resolve("a-new.txt"), "new");
+        FxTestSupport.runOnFx(pane::refresh);
+        Await.until(
+                () -> onFx(() -> pane.tree().getRoot().getChildren().size() == entries + 1), "the new file is listed");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(2, changes.get(), "a refresh that finds a new file is one change too");
+            assertSame(picked, pane.tree().getSelectionModel().getSelectedItem(), "the selected row stays");
+            assertEquals(picked.getValue(), pane.viewing(), "and the viewer with it");
+            assertEquals(
+                    one.resolve("a-new.txt"),
+                    pane.tree().getRoot().getChildren().getFirst().getValue());
+        });
+    }
+
+    /** T8: a few rows in or out change one by one; a first listing, many changes or a new order set the rows whole. */
+    @Test
+    void aRefreshChangesAFewRowsOneByOneAndElseSetsThemWhole() {
+        List<TreeItem<Path>> items = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            items.add(new TreeItem<>(one.resolve("f" + i)));
+        }
+        TreeItem<Path> a = items.get(0);
+        TreeItem<Path> b = items.get(1);
+        TreeItem<Path> c = items.get(2);
+        TreeItem<Path> d = new TreeItem<>(one.resolve("d"));
+        assertTrue(AdeFilesPane.few(List.of(a, b, c), List.of(a, c, d), identity(List.of(a, c, d))), "one out, one in");
+        assertTrue(AdeFilesPane.few(List.of(a, b, c), List.of(a), identity(List.of(a))), "the last rows go");
+        assertFalse(AdeFilesPane.few(List.of(), List.of(a), identity(List.of(a))), "a first listing");
+        assertFalse(
+                AdeFilesPane.few(List.of(a, b), List.of(b, a), identity(List.of(a, b))), "the rows that stay moved");
+        assertFalse(AdeFilesPane.few(List.of(a), items, identity(items)), "39 new rows");
+    }
+
+    private static Set<TreeItem<Path>> identity(List<TreeItem<Path>> items) {
+        Set<TreeItem<Path>> set = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        set.addAll(items);
+        return set;
+    }
+
     @Test
     void theViewerSaysWhyAFileIsNotShown() throws IOException {
         Path binary = Files.write(tmp.resolve("x.bin"), new byte[] {0, 1, 2, 0, 0, 3});
@@ -565,6 +685,90 @@ class AdeFolderPanesFxTest {
             assertEquals(tr("ade.runTestPane.none"), pane.summaryText());
             assertEquals(tr("ade.runTestPane.ideNote"), pane.noteText(), "an IDE window runs that folder's tests");
         });
+    }
+
+    /**
+     * ADE review round 2, K2: a run heard for the new folder joined a refresh still queued for the old one, which was
+     * then dropped as stale, so the pane said "No test run" over a run under way until the next change.
+     */
+    @Test
+    void aRefreshQueuedForTheOldFolderDrawsTheNewFoldersRun() throws Exception {
+        Files.writeString(two.resolve("go.mod"), "module ex\n");
+        TranscriptModel chat = new TranscriptModel();
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = panes();
+            p.follow(chat, one);
+            p.show("runTest");
+            return p;
+        });
+        AdeRunTestPane pane = FxTestSupport.callOnFx(() -> (AdeRunTestPane) panes.pane("runTest"));
+        ProjectServices services = host.services(two);
+        FxTestSupport.runOnFx(() -> {
+            pane.refreshSoon(); // a change of the first folder, not drawn yet
+            panes.follow(chat, two);
+            assertEquals(tr("ade.runTestPane.none"), pane.summaryText());
+            assertNull(services.tests().run(null, 0, false)); // the agent's run in the new folder joins that refresh
+            assertTrue(pane.refreshQueued());
+        });
+        Await.until(
+                () -> onFx(() -> pane.summaryText().startsWith("◐ " + tr("ade.runTestPane.state.running"))),
+                "the run under way shows");
+    }
+
+    /**
+     * ADE review 2026-12-10, T13: a run under way was rebuilt and redrawn whole every pulse (up to 1,000 rows). It is
+     * drawn at most once per {@link AdeRunTestPane#THROTTLE}, a change heard sooner waits for the interval's end and
+     * then shows, and a read that finds nothing changed draws nothing.
+     */
+    @Test
+    void aRunUnderWayIsDrawnOncePerIntervalAndNotAgainWhenNothingChanged() throws Exception {
+        Files.writeString(one.resolve("go.mod"), "module ex\n");
+        TranscriptModel chat = new TranscriptModel();
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = panes();
+            p.follow(chat, one);
+            p.show("runTest");
+            return p;
+        });
+        AdeRunTestPane pane = FxTestSupport.callOnFx(() -> (AdeRunTestPane) panes.pane("runTest"));
+        ProjectServices services = host.services(one);
+        long[] now = {System.nanoTime() + 1_000_000_000L};
+        FxTestSupport.runOnFx(() -> {
+            pane.clock(() -> now[0]);
+            assertNull(services.tests().run(null, 0, false));
+        });
+        BuildService.Listener build = Objects.requireNonNull(host.build);
+        Await.until(() -> onFx(() -> pane.summaryText().startsWith("◐")), "the run's start is drawn at once");
+        int drawn = FxTestSupport.callOnFx(pane::draws);
+        for (int batch = 0; batch < 3; batch++) {
+            int b = batch;
+            FxTestSupport.runOnFx(() -> {
+                for (int i = 0; i < 5; i++) {
+                    String test = "Test" + b + "x" + i;
+                    build.onOutput("{\"Action\":\"run\",\"Package\":\"ex\",\"Test\":\"" + test + "\"}", false);
+                    build.onOutput(
+                            "{\"Action\":\"pass\",\"Package\":\"ex\",\"Test\":\"" + test + "\",\"Elapsed\":0.01}",
+                            false);
+                }
+            });
+            Await.until(() -> onFx(pane::drawWaiting), "the change waits for the interval's end");
+            FxTestSupport.runOnFx(() -> {
+                assertEquals(drawn, pane.draws(), "within the interval nothing is drawn");
+                assertTrue(pane.rows().isEmpty());
+            });
+        }
+        FxTestSupport.runOnFx(() -> now[0] += AdeRunTestPane.THROTTLE.toNanos() + 1);
+        Await.until(() -> onFx(() -> pane.rows().size() == 15), "the interval ends: the run as it is then");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(drawn + 1, pane.draws(), "three batches, one draw");
+            assertFalse(pane.drawWaiting());
+            now[0] += AdeRunTestPane.THROTTLE.toNanos() * 4;
+            pane.refresh();
+            assertEquals(drawn + 1, pane.draws(), "nothing changed: nothing drawn");
+            build.onExit(0);
+        });
+        FxTestSupport.runOnFx(() -> now[0] += AdeRunTestPane.THROTTLE.toNanos() * 4);
+        Await.until(() -> onFx(() -> pane.summaryText().startsWith("✔")), "the run's end shows");
     }
 
     @Test
@@ -817,6 +1021,52 @@ class AdeFolderPanesFxTest {
         });
     }
 
+    /**
+     * ADE review round 2, L4: each refresh, every pulse while reports came, read the real path of every touched file
+     * on the FX thread. The keys are worked out once per folder followed; a file not made yet is read again until it
+     * is, and its problems then show.
+     */
+    @Test
+    void theProblemsPaneWorksOutEachTouchedFilesKeyOnce() throws Exception {
+        Path a = Files.writeString(one.resolve("A.java"), "class A {}\n");
+        Path b = Files.writeString(one.resolve("B.java"), "class B {}\n");
+        Path later = one.resolve("sub/C.java");
+        TranscriptModel chat = new TranscriptModel();
+        chat.add(edit(a));
+        chat.add(edit(b));
+        chat.add(edit(later));
+        ProjectServices services = host.services(one);
+        services.diagnostics().accept(a, List.of(diagnostic(0, LspDiagnostic.Severity.ERROR, "a")));
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = panes();
+            p.follow(chat, one);
+            p.show("problems");
+            return p;
+        });
+        AdeProblemsPane pane = FxTestSupport.callOnFx(() -> (AdeProblemsPane) panes.pane("problems"));
+        FxTestSupport.runOnFx(() -> {
+            int first = pane.keyReads();
+            assertEquals(3, first, "each touched file's key, once");
+            for (int i = 0; i < 5; i++) {
+                pane.refresh();
+            }
+            assertEquals(first + 5, pane.keyReads(), "only the file not made yet is read again");
+            assertEquals(1, pane.rows().size());
+        });
+        Files.createDirectories(later.getParent());
+        Files.writeString(later, "class C {}\n");
+        services.diagnostics().accept(later, List.of(diagnostic(1, LspDiagnostic.Severity.ERROR, "c")));
+        Await.until(() -> onFx(() -> pane.rows().size() == 2), "the new file's problem shows");
+        FxTestSupport.runOnFx(() -> {
+            int now = pane.keyReads();
+            pane.refresh();
+            assertEquals(now, pane.keyReads(), "every key known: no disk read");
+            panes.follow(chat, two);
+            panes.follow(chat, one);
+            assertEquals(now + 6, pane.keyReads(), "each folder followed works the keys out again");
+        });
+    }
+
     @Test
     void theProblemsPaneSaysWhenTheChatChangedNothing() throws Exception {
         TranscriptModel chat = new TranscriptModel();
@@ -827,6 +1077,13 @@ class AdeFolderPanesFxTest {
             AdeProblemsPane pane = (AdeProblemsPane) Objects.requireNonNull(p.pane("problems"));
             assertEquals(tr("ade.problemsPane.noFiles"), pane.summaryText());
             assertTrue(pane.rows().isEmpty());
+
+            // ADE review 2026-12-10, U14: a clean chat read "No problems in the files this chat changed (1)." over a
+            // list that said "No problems." again. One sentence now.
+            chat.add(edit(one.resolve("A.java")));
+            pane.refresh();
+            assertEquals(tr("ade.problemsPane.clean", 1), pane.summaryText());
+            assertEquals("", ((javafx.scene.control.Label) pane.list().getPlaceholder()).getText());
         });
     }
 
@@ -859,6 +1116,149 @@ class AdeFolderPanesFxTest {
             assertNull(AdeTouchedFiles.resolve("rel.txt", null), "a relative path with no folder is none");
             assertNull(AdeTouchedFiles.resolve(" ", one));
         });
+    }
+
+    /**
+     * ADE review 2026-12-10, U14: after Rewind to here put a file back, the Files pane still counted and marked it.
+     * A file only rewound turns touched leaves the touched files; one an earlier turn touched too stays.
+     */
+    @Test
+    void aFileOnlyRewoundTurnsTouchedIsNoLongerTouched() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            List<@Nullable Path> heard = new ArrayList<>();
+            AdeTouchedFiles touched = new AdeTouchedFiles(heard::add);
+            TranscriptModel chat = new TranscriptModel();
+            chat.add(new TranscriptEvent.UserPrompt("one", null, false));
+            chat.add(edit(one.resolve("a.txt")));
+            chat.add(new TranscriptEvent.UserPrompt("two", null, false));
+            chat.add(edit(one.resolve("a.txt")));
+            chat.add(edit(one.resolve("b.txt")));
+            touched.follow(chat, one);
+            assertEquals(Set.of(one.resolve("a.txt"), one.resolve("b.txt")), touched.files());
+
+            chat.add(new TranscriptEvent.Rewound(2, 2, "rewound"));
+            assertEquals(Set.of(one.resolve("a.txt")), touched.files(), "turn 1 changed a.txt too: it stays");
+            assertNull(heard.getLast(), "files leaving are heard as null");
+            touched.follow(chat, one);
+            assertEquals(Set.of(one.resolve("a.txt")), touched.files(), "the replay agrees");
+
+            chat.add(new TranscriptEvent.Rewound(1, 1, "rewound"));
+            assertTrue(touched.files().isEmpty());
+            chat.add(new TranscriptEvent.UserPrompt("three", null, false));
+            chat.add(edit(one.resolve("b.txt")));
+            assertEquals(Set.of(one.resolve("b.txt")), touched.files(), "a later turn touches it again");
+        });
+    }
+
+    /**
+     * ADE review 2026-12-10, U14: the Files pane's head kept "Changed by the agent in this chat: 1" and the folder's dot
+     * after the rewind, and the line was cut off ("(marked…") at the pane's width.
+     */
+    @Test
+    void theFilesPaneDropsARewoundFilesMarksAndItsHeadIsNeverCutOff() throws Exception {
+        Path src = Files.createDirectories(one.resolve("src"));
+        Path a = Files.writeString(src.resolve("A.java"), "class A {}\n");
+        TranscriptModel chat = new TranscriptModel();
+        chat.add(new TranscriptEvent.UserPrompt("one", null, false));
+        chat.add(edit(a));
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = new AdePanes(new KeymapManager(), host);
+            Stage stage = new Stage();
+            Scene scene = new Scene(p.view(), com.editora.config.AdeWindowState.MIN_PANE_WIDTH, 260);
+            scene.getStylesheets()
+                    .addAll(
+                            AdeFilesPane.class
+                                    .getResource("/com/editora/styles/ui-font.css")
+                                    .toExternalForm(),
+                            AdeFilesPane.class
+                                    .getResource("/com/editora/styles/app.css")
+                                    .toExternalForm());
+            stage.setScene(scene);
+            stage.show();
+            stages.add(stage);
+            p.follow(chat, one);
+            p.show("files");
+            return p;
+        });
+        AdeFilesPane pane = FxTestSupport.callOnFx(() -> (AdeFilesPane) panes.pane("files"));
+        Await.until(() -> onFx(() -> child(pane.tree().getRoot(), "src") != null), "listed");
+        FxTestSupport.runOnFx(() -> {
+            pane.view().applyCss();
+            pane.view().layout();
+            javafx.scene.control.Label head =
+                    (javafx.scene.control.Label) pane.view().lookup(".ade-files-summary");
+            assertEquals(tr("ade.filesPane.touched", 1), head.getText());
+            assertTrue(
+                    head.getHeight() >= head.prefHeight(head.getWidth()) - 0.5,
+                    "every wrapped line shows: " + head.getHeight() + " < " + head.prefHeight(head.getWidth()));
+            AdeFilesPane.Entry srcItem = (AdeFilesPane.Entry) child(pane.tree().getRoot(), "src");
+            assertEquals("•", pane.mark(srcItem));
+
+            chat.add(new TranscriptEvent.Rewound(1, 1, "rewound"));
+            assertEquals(tr("ade.filesPane.noneTouched"), pane.summaryText(), "the rewind put the file back");
+            assertEquals("", pane.mark(srcItem), "and its folder's dot goes");
+        });
+    }
+
+    /**
+     * ADE review 2026-12-10, U14: a pane about the chat's run said "No session is open" over an unopened chat's
+     * preview, which shows; it says to open the session. U11: with no chat each folder pane shows its sentence alone,
+     * no head, list or tree, and they come back with a chat.
+     */
+    @Test
+    void aPreviewSaysToOpenTheSessionAndNoChatShowsNoControls() throws Exception {
+        TranscriptModel chat = new TranscriptModel();
+        com.editora.session.SessionRecord record =
+                com.editora.session.SessionRecord.create("claude", one.toString(), "x", 1L);
+        AdePanes panes = FxTestSupport.callOnFx(this::panes);
+        FxTestSupport.runOnFx(() -> {
+            panes.show("terminal");
+            AdeTerminalPane terminal = (AdeTerminalPane) Objects.requireNonNull(panes.pane("terminal"));
+            panes.followChat(new AdePane.Context(chat, one, null, record));
+            assertEquals(tr("ade.terminalPane.preview"), terminal.placeholderText());
+            panes.followChat(null);
+            assertEquals(tr("ade.folderPane.noSession"), terminal.placeholderText(), "no chat: no session is open");
+
+            panes.show("tasks");
+            AdeTasksPane tasks = (AdeTasksPane) Objects.requireNonNull(panes.pane("tasks"));
+            assertEquals(tr("ade.pane.noSession"), tasks.placeholderText());
+            panes.followChat(new AdePane.Context(chat, one, null, record));
+            assertEquals(tr("ade.pane.preview"), tasks.placeholderText());
+            panes.followChat(new AdePane.Context(chat, one, null, null));
+            assertEquals(tr("ade.tasksPane.empty"), tasks.placeholderText(), "a chat with a session: its lists");
+
+            panes.followChat(null);
+            for (String id : List.of("terminal", "files", "runTest", "problems")) {
+                panes.show(id);
+                AdeFolderPane pane = (AdeFolderPane) Objects.requireNonNull(panes.pane(id));
+                assertEquals(List.of(), visibleControls(pane.view()), id + ": its sentence alone");
+                pane.focus();
+            }
+            panes.follow(chat, one);
+            for (String id : List.of("files", "runTest", "problems")) {
+                panes.show(id);
+                AdeFolderPane pane = (AdeFolderPane) Objects.requireNonNull(panes.pane(id));
+                assertTrue(
+                        pane.openInIde.isVisible() && pane.openInIde.getParent().isVisible(), id + ": its head");
+                assertFalse(visibleControls(pane.view()).isEmpty(), id + ": its controls are back");
+            }
+        });
+    }
+
+    /** The controls shown under {@code root}, labels apart: what a pane offers besides its sentences. */
+    static List<String> visibleControls(javafx.scene.Parent root) {
+        List<String> out = new ArrayList<>();
+        for (Node child : root.getChildrenUnmodifiable()) {
+            if (!child.isVisible()) {
+                continue;
+            }
+            if (child instanceof javafx.scene.control.Control c && !(c instanceof javafx.scene.control.Label)) {
+                out.add(c.getClass().getSimpleName());
+            } else if (child instanceof javafx.scene.Parent p) {
+                out.addAll(visibleControls(p));
+            }
+        }
+        return out;
     }
 
     // --- every folder pane -----------------------------------------------------------------------------------------

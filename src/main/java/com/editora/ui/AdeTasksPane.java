@@ -48,6 +48,10 @@ final class AdeTasksPane implements AdePane, TranscriptView {
     private final ListView<TranscriptModel.PlanRun> list = new ListView<>();
     private final Label placeholder = new Label();
     private @Nullable TranscriptModel model;
+
+    /** Whether the chat shown is an unopened chat's preview (a record, no session). */
+    private boolean previewing;
+
     private boolean replaying;
     private boolean busy;
 
@@ -74,10 +78,22 @@ final class AdeTasksPane implements AdePane, TranscriptView {
         return root;
     }
 
-    /** An unopened chat's preview has no run to show: no session is open (M6 Windows smoke W4). */
+    /**
+     * An unopened chat's preview has no run to show (M6 Windows smoke W4): it says to open the session, not that none
+     * is open while the chat shows (ADE review 2026-12-10, U14).
+     */
     @Override
     public void followChat(@Nullable Context chat) {
-        follow(chat == null || chat.preview() ? null : chat.transcript());
+        previewing = chat != null && chat.preview();
+        follow(previewing || chat == null ? null : chat.transcript());
+        if (model == null) {
+            placeholder.setText(tr(emptyKey())); // follow does nothing when it already followed nothing
+        }
+    }
+
+    /** The placeholder's key while no transcript is followed: a preview's, else no session's. */
+    private String emptyKey() {
+        return previewing ? "ade.pane.preview" : "ade.pane.noSession";
     }
 
     @Override
@@ -103,7 +119,7 @@ final class AdeTasksPane implements AdePane, TranscriptView {
         } else {
             list.getItems().clear();
         }
-        placeholder.setText(tr(next == null ? "ade.pane.noSession" : "ade.tasksPane.empty"));
+        placeholder.setText(tr(next == null ? emptyKey() : "ade.tasksPane.empty"));
     }
 
     @Override

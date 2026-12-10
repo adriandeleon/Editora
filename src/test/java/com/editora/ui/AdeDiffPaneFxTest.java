@@ -396,6 +396,110 @@ class AdeDiffPaneFxTest {
         FxTestSupport.awaitFxCondition(() -> pane.readings() > read + 1, "shown again, it reads as turns end");
     }
 
+    /**
+     * ADE review 2026-12-10, W3: after a chat switch the chat left behind's hunk rows stayed, and K or U on one acted
+     * through the new chat's session until the new reading landed. They go at once, and K finds no hunk.
+     */
+    @Test
+    void afterAChatSwitchTheOldChatsHunksGoUntilTheNewReadingLands() throws Exception {
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the first chat's hunks");
+        Files.createDirectories(dir.resolve(".git"));
+        SessionRecord record =
+                SessionRecord.create("claude", dir.toString(), "x", 1L).withWorktree(dir.toString(), "agent/x", "main");
+        host.hold = true;
+        FxTestSupport.runOnFx(() -> {
+            pane.followChat(new AdePane.Context(new com.editora.session.TranscriptModel(), dir, session, record));
+            assertNotNull(host.pending, "the new chat's reading waits for Git");
+            assertTrue(pane.rows().isEmpty(), "the chat left behind's rows are gone: " + pane.rows());
+            assertEquals(tr("ade.diff.reading"), pane.placeholderText());
+            pane.list().getSelectionModel().selectFirst();
+            press(pane, KeyCode.K, false);
+            assertEquals(tr("ade.diff.noHunk"), host.said, "K keeps nothing through the new chat's session");
+            press(pane, KeyCode.U, false);
+            assertEquals(tr("ade.diff.noHunk"), host.said, "nor does U put anything back");
+        });
+    }
+
+    /**
+     * ADE review 2026-12-10, U11: on first launch the pane was open on nothing with an empty scope switch, an empty box
+     * and a disabled Send Comments; with no chat it shows its sentence alone. U14: a chat with no project folder read
+     * "This session keeps no agent changes."; it says why there is nothing, and an unopened chat's preview says to
+     * open it.
+     */
+    @Test
+    void withNoChatOnlyTheSentenceShowsAndAChatWithNothingSaysWhy() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeDiffPane pane = new AdeDiffPane(host);
+            new Scene(pane.view(), 480, 640);
+            assertEquals(
+                    List.of(),
+                    AdeFolderPanesFxTest.visibleControls(pane.view()).stream()
+                            .filter(c -> !c.equals("ListView"))
+                            .toList(),
+                    "no switch, no box, no Send");
+            assertEquals(tr("ade.diff.noSession"), pane.placeholderText());
+
+            SessionRecord record = SessionRecord.create("claude", dir.toString(), "x", 1L);
+            pane.followChat(new AdePane.Context(new com.editora.session.TranscriptModel(), null, null, record));
+            assertTrue(
+                    pane.scopeBar().isVisible() && pane.sendButton().getParent().isVisible(), "a chat: its tools");
+            assertEquals(tr("ade.diff.noFolder"), pane.placeholderText());
+
+            pane.followChat(new AdePane.Context(new com.editora.session.TranscriptModel(), dir, null, record));
+            assertEquals(tr("ade.diff.preview"), pane.placeholderText(), "a preview: open the session");
+
+            pane.followChat(null);
+            assertFalse(
+                    pane.scopeBar().isVisible() || pane.sendButton().getParent().isVisible());
+            assertEquals(tr("ade.diff.noSession"), pane.placeholderText());
+        });
+    }
+
+    /** Reads the pane's scope again and waits for its rows to land. */
+    private static void reload(AdeDiffPane pane) throws Exception {
+        java.util.concurrent.atomic.AtomicBoolean landed = new java.util.concurrent.atomic.AtomicBoolean();
+        javafx.collections.ListChangeListener<AdeDiffPane.Row> heard = c -> landed.set(true);
+        FxTestSupport.runOnFx(() -> {
+            pane.list().getItems().addListener(heard);
+            pane.load();
+        });
+        FxTestSupport.awaitFxCondition(landed::get, "the reading landed");
+        FxTestSupport.runOnFx(() -> pane.list().getItems().removeListener(heard));
+    }
+
+    /**
+     * ADE review 2026-12-10, W12: every settle re-read and re-diffed every changed file, each through an FX round trip.
+     * A file no window has open is read again only when its size or time moved.
+     */
+    @Test
+    void aReadingReadsOnlyTheFilesThatChangedSinceTheLastOne() throws Exception {
+        Path b = secondTurn();
+        java.nio.file.attribute.FileTime old =
+                java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 60_000);
+        Files.setLastModifiedTime(file, old);
+        Files.setLastModifiedTime(b, old);
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 3, "both files' hunks");
+        assertEquals(2, FxTestSupport.callOnFx(pane::fileReads), "each file read once");
+
+        reload(pane);
+        assertEquals(2, FxTestSupport.callOnFx(pane::fileReads), "nothing moved: nothing read");
+        assertEquals(3, FxTestSupport.callOnFx(() -> hunks(pane)), "and the same rows");
+
+        Files.writeString(file, NOW.replace("one\n", "ONE\n"));
+        Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.fromMillis(old.toMillis() + 1_000));
+        reload(pane);
+        assertEquals(3, FxTestSupport.callOnFx(pane::fileReads), "only the file that changed is read again");
+        assertEquals(3, FxTestSupport.callOnFx(() -> hunks(pane)), "its new text compared");
+        FxTestSupport.runOnFx(() -> {
+            AdeDiffPane.HunkRow top = (AdeDiffPane.HunkRow) pane.rows().get(1);
+            assertTrue(
+                    top.hunk().newLines().contains("ONE\n"),
+                    "the new text shows: " + top.hunk().newLines());
+        });
+    }
+
     /** M6 audit P8 (MENU-12): Undo Hunk, which puts lines back, reads as dangerous in the row menu; Keep does not. */
     @Test
     void undoHunkInTheRowMenuIsStyledAsDangerous() throws Exception {
