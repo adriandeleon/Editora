@@ -280,7 +280,7 @@ choice is; one prompt is taken without asking).
 
 **The agent's context is not rewound.** ACP has `session/load`, `session/resume`, `session/cancel` and the mode and
 model setters, but no message to drop turns from an agent's context. Every agent Editora runs keeps what it did. So
-Editora tells it instead. The chat holds a note (`AdeSessions.Chat.rewindNote`), and the next prompt carries it. It
+Editora tells it instead. The chat holds a note (`AdeChat.rewindNote`), and the next prompt carries it. It
 names the turns, the files put back and the files left, and asks the agent to read the files again before it changes
 them. For an ADE chat the note is the prompt's context, shown muted under the prompt card. For a chat an IDE window
 runs, it goes in front of the prompt text. The note lives only in memory: after a restart it is gone, and so is the

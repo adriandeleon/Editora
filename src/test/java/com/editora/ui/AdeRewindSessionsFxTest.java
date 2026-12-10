@@ -105,7 +105,7 @@ class AdeRewindSessionsFxTest {
         Await.until(
                 () -> onFx(() -> {
                     SessionCatalog catalog = sessions.catalog();
-                    AdeSessions.Chat chat = sessions.chat(id);
+                    AdeChat chat = sessions.chat(id);
                     return catalog != null
                             && chat != null
                             && catalog.find(id).orElseThrow().status() == SessionRecord.Status.DONE

@@ -157,57 +157,6 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     static final String ALLOW_ALWAYS = "agent.permission.allowAlways";
     static final String REJECT = "agent.permission.reject";
 
-    /** One chat this window shows: run here ({@code session}), or by an IDE window's panel ({@code ide}). */
-    static final class Chat {
-        final String id;
-        final @Nullable AgentSession session;
-        final @Nullable AgentCoordinator ide;
-        final @Nullable AdeChatPlace place;
-        /** Whether it waits on you now, as far as its notification goes: the first ask posts, the rest do not. */
-        boolean waiting;
-        /** What the agent is told with the next prompt after a rewind (Rewind to here), or null. */
-        @Nullable
-        String rewindNote;
-
-        Chat(String id, AgentSession session, AdeChatPlace place) {
-            this.id = id;
-            this.session = session;
-            this.ide = null;
-            this.place = place;
-        }
-
-        Chat(String id, AgentCoordinator ide) {
-            this.id = id;
-            this.session = null;
-            this.ide = ide;
-            this.place = null;
-        }
-
-        TranscriptModel transcript() {
-            AgentCoordinator window = ide;
-            AgentSession own = session;
-            return window != null
-                    ? window.transcript()
-                    : java.util.Objects.requireNonNull(own).transcript();
-        }
-
-        /** The agent session the chat runs as, or null before it started. */
-        @Nullable
-        String acpSessionId() {
-            AgentCoordinator window = ide;
-            AgentSession own = session;
-            return window != null ? window.session().sessionId() : own == null ? null : own.sessionId();
-        }
-
-        String agentName() {
-            AgentCoordinator window = ide;
-            AgentSession own = session;
-            return window != null
-                    ? window.session().agent().displayName()
-                    : java.util.Objects.requireNonNull(own).agent().displayName();
-        }
-    }
-
     private final WindowManager windows;
     private final SharedConfig shared;
     private final KeymapManager keymap;
@@ -224,14 +173,14 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     private @Nullable SessionCatalog catalog;
     private @Nullable Runnable unobserve;
     private List<SessionRecord> records = List.of();
-    private final Map<String, Chat> chats = new LinkedHashMap<>();
+    private final Map<String, AdeChat> chats = new LinkedHashMap<>();
     /** The chat the middle column shows, by record id; null for none. */
     private @Nullable String shownId;
     /**
      * The chat object the transcript is shown from, while one is: a chat shown from an IDE window and then made here
      * keeps its id, so "already shown" is this object, not the id (ADE review 2026-12 round 2, A1).
      */
-    private @Nullable Chat shownChat;
+    private @Nullable AdeChat shownChat;
     /**
      * Plan comments that waited for a turn their chat could no longer take, by record id: put in its composer when it
      * is shown (round 2, A4).
@@ -419,9 +368,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (shown != null) {
             record(shown).ifPresent(r -> {
                 title.set(titleOf(r));
-                Chat chat = chats.get(shown);
+                AdeChat chat = chats.get(shown);
                 if (chat != null && view != null) {
-                    header.show(r, contextOf(chat, r).folder()); // the same chat: its names, and nothing read
+                    header.show(r, chat.context(r).folder()); // the same chat: its names, and nothing read
                 }
                 prWatch.recordChanged(r);
             });
@@ -429,9 +378,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         String other = middle.isOpen() ? parked.shownId : null;
         if (other != null) { // the other side's header shows its chat's names too
             record(other).ifPresent(r -> {
-                Chat chat = chats.get(other);
+                AdeChat chat = chats.get(other);
                 if (chat != null && parked.view != null) {
-                    parked.header.show(r, contextOf(chat, r).folder());
+                    parked.header.show(r, chat.context(r).folder());
                 }
             });
         }
@@ -690,7 +639,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     /** How many of the chats run here have a turn running. */
     int working() {
         int n = 0;
-        for (Chat c : chats.values()) {
+        for (AdeChat c : chats.values()) {
             if (c.session != null && c.session.transcript().busy()) {
                 n++;
             }
@@ -719,9 +668,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         unfollowBusy();
         // Forgotten before their agents stop: a session's dispose reports its activity, which must not find the chat
         // and mark it working again after the idle below (ADE review 2026-12, M1).
-        List<Chat> given = List.copyOf(chats.values());
+        List<AdeChat> given = List.copyOf(chats.values());
         chats.clear();
-        for (Chat c : given) {
+        for (AdeChat c : given) {
             AgentSession s = c.session;
             if (s != null) {
                 KeepAwake.set(s, false); // its turn ends with it
@@ -828,7 +777,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (splitHint) {
             echo.say(null); // the split's "pick a session" hint is done (M6 smoke W5)
         }
-        Chat chat = current(record);
+        AdeChat chat = current(record);
         if (chat == null) {
             showClosed(record);
             return;
@@ -841,9 +790,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      * from an IDE window is dropped once that window no longer runs it (a New Session or a resume there replaced it,
      * or the window closed), so it is never sent another chat's prompts (ADE review 2026-12, H1).
      */
-    private @Nullable Chat current(SessionRecord record) {
-        Chat chat = chats.get(record.id());
-        if (chat != null && chat.ide != null && !runsInIde(chat.ide, record.acpSessionId())) {
+    private @Nullable AdeChat current(SessionRecord record) {
+        AdeChat chat = chats.get(record.id());
+        if (chat != null && chat.ide != null && !AdeChat.runsInIde(chat.ide, record.acpSessionId())) {
             chats.remove(record.id());
             panes.chatsChanged(); // round 2, K6
             chat = null;
@@ -869,37 +818,19 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         return chat != null ? chat : ideChat(record);
     }
 
-    /** Whether {@code ide}'s window still runs agent session {@code acpSessionId}, live or starting. */
-    private static boolean runsInIde(AgentCoordinator ide, @Nullable String acpSessionId) {
-        return acpSessionId != null && ide.session().runsOrStarts(acpSessionId);
-    }
-
-    /**
-     * Whether {@code chat}, made here, has to resume its agent session to go on: it has one ({@code record} names
-     * it), but its agent is gone (a resume that failed or was declined, an agent that ended) and nothing is starting.
-     * Its next prompt would otherwise open a new agent session in its place (ADE review 2026-12, H2).
-     */
-    private static boolean needsResume(Chat chat, SessionRecord record) {
-        AgentSession session = chat.session;
-        return session != null
-                && record.acpSessionId() != null
-                && !session.isLive()
-                && !session.transcript().busy();
-    }
-
     /** The chat an IDE window runs live as {@code record}'s agent session, shown from that window; or null. */
-    private @Nullable Chat ideChat(SessionRecord record) {
+    private @Nullable AdeChat ideChat(SessionRecord record) {
         String acp = record.acpSessionId();
         AgentCoordinator live = acp == null ? null : windows.liveIdeChat(acp);
         if (live == null) {
             return null;
         }
-        Chat chat = new Chat(record.id(), live);
+        AdeChat chat = new AdeChat(record.id(), live);
         chats.put(record.id(), chat);
         return chat;
     }
 
-    private void showChat(Chat chat, SessionRecord record) {
+    private void showChat(AdeChat chat, SessionRecord record) {
         if (shownOnOtherSide(chat.id)) {
             return;
         }
@@ -937,7 +868,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         center.setTop(top);
         center.setCenter(transcript);
         center.setBottom(composer);
-        AdePane.Context context = contextOf(chat, record);
+        AdePane.Context context = chat.context(record);
         header.show(record, context.folder()); // this side's header
         if (!inParked) { // the other side's chat: followFocused points the panes and the watch at the focused side's
             panes.followChat(context);
@@ -954,13 +885,6 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             echo.say(tr("ade.plan.notSent"));
         }
         idleChanged();
-    }
-
-    /** What the side panes know of {@code chat}: its transcript, the folder it works in, its session, its record. */
-    private static AdePane.Context contextOf(Chat chat, SessionRecord record) {
-        AgentSession session = chat.session != null ? chat.session : chat.ide == null ? null : chat.ide.session();
-        Path folder = chat.place != null ? chat.place.folder() : folderOf(record);
-        return new AdePane.Context(chat.transcript(), folder, session, record);
     }
 
     private void showClosed(SessionRecord record) {
@@ -1089,7 +1013,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      * The composer's Send/Stop follows the shown chat's turns from its transcript: a chat an IDE window runs tells
      * the ADE nothing else, so its turns would leave the composer as it was when shown (ADE review 2026-12, M2).
      */
-    private void followBusy(Chat chat) {
+    private void followBusy(AdeChat chat) {
         unfollowBusy();
         TranscriptModel model = chat.transcript();
         AdeComposer side = composer; // this side's, which stays with it when the focus moves to the other side
@@ -1149,14 +1073,16 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             }
             return;
         }
-        Chat chat = current(record);
-        if (chat != null && !needsResume(chat, record)) {
+        AdeChat chat = current(record);
+        if (chat != null && !chat.needsResume(record)) {
             showChat(chat, record);
             list.select(record.id());
             composer.focusInput();
             return;
         }
-        Chat made = chat != null ? chat : chat(record.id(), folderOf(record), AcpAgentRegistry.from(record.agentId()));
+        AdeChat made = chat != null
+                ? chat
+                : chat(record.id(), AdeChat.folderOf(record), AcpAgentRegistry.from(record.agentId()));
         showChat(made, record);
         list.select(record.id());
         if (record.acpSessionId() == null) {
@@ -1174,7 +1100,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      * resuming (docs/ade-sessions.md, "Idle release"). False, having said why, when it cannot resume now (the agent
      * is off, or its folder is not trusted). FX thread.
      */
-    private boolean resume(Chat made, SessionRecord record, @Nullable String thenSend) {
+    private boolean resume(AdeChat made, SessionRecord record, @Nullable String thenSend) {
         String acp = java.util.Objects.requireNonNull(record.acpSessionId());
         AgentSession session = java.util.Objects.requireNonNull(made.session);
         Settings settings = shared.getSettings();
@@ -1228,7 +1154,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     }
 
     /** Shows on the side showing {@code chat}, if one does, that its agent is resuming ({@code on}) or back. */
-    private void resuming(Chat chat, boolean on) {
+    private void resuming(AdeChat chat, boolean on) {
         AdeComposer side = composerOf(chat.id);
         AgentSession session = chat.session;
         if (side != null && session != null) {
@@ -1251,7 +1177,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             @Override
             public boolean back(SessionRecord record, Path folder) {
                 Path tree = folder.toAbsolutePath().normalize();
-                Chat chat = chats.get(record.id());
+                AdeChat chat = chats.get(record.id());
                 Path at = chat == null || chat.place == null ? null : chat.place.folder();
                 if (chat != null
                         && (at == null || at.toAbsolutePath().normalize().startsWith(tree))) {
@@ -1287,11 +1213,11 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     }
 
     /** A chat run here as {@code id}, in {@code folder}, talking to {@code agent}. */
-    private Chat chat(String id, @Nullable Path folder, AcpAgentRegistry.AgentDef agent) {
+    private AdeChat chat(String id, @Nullable Path folder, AcpAgentRegistry.AgentDef agent) {
         AdeChatPlace place = new AdeChatPlace(this, folder);
         AgentSession session = place.bind(new AgentSession(place, AtomicFileWrite.systemFileOperations()));
         session.setAgent(agent);
-        Chat chat = new Chat(id, session, place);
+        AdeChat chat = new AdeChat(id, session, place);
         chats.put(id, chat);
         // A file the agent wrote: the header reads its counts again once the writes are quiet, never per write.
         AgentChangeSets changes = session.changes();
@@ -1314,33 +1240,19 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     /** As {@link #liveFolders()}, leaving chat {@code without} out (null: none). */
     private Set<Path> liveFolders(@Nullable String without) {
         Set<Path> out = new HashSet<>();
-        for (Chat c : chats.values()) {
+        for (AdeChat c : chats.values()) {
             if (c.id.equals(without)) {
                 continue;
             }
             AdeChatPlace place = c.place;
             Path f = place != null
                     ? place.folder()
-                    : record(c.id).map(AdeSessions::folderOf).orElse(null);
+                    : record(c.id).map(AdeChat::folderOf).orElse(null);
             if (f != null) {
                 out.add(f.toAbsolutePath().normalize());
             }
         }
         return out;
-    }
-
-    /** The folder a chat works in: its worktree, else its project; null for a chat with no folder. */
-    private static @Nullable Path folderOf(SessionRecord r) {
-        String folder =
-                r.worktreeFolder() != null && !r.worktreeFolder().isBlank() ? r.worktreeFolder() : r.projectFolder();
-        if (folder.isBlank()) {
-            return null;
-        }
-        try {
-            return Path.of(folder);
-        } catch (RuntimeException e) {
-            return null;
-        }
     }
 
     /** {@code agent.newSession}: asks for a folder, an agent and a first prompt, then starts the chat. */
@@ -1430,7 +1342,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         shared.sessionCatalog(c -> c.add(record));
         records = withRecord(records, record);
         selectWhenListed = record.id();
-        Chat chat = chat(record.id(), folder, request.agent());
+        AdeChat chat = chat(record.id(), folder, request.agent());
         if (tree != null && tree.baseChanges() > 0 && chat.session != null) {
             // Not a failure: the worktree starts from the base's last commit, without the project's uncommitted work.
             chat.session
@@ -1483,7 +1395,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (id != null && id.equals(refillOf)) {
             refillOf = null; // sent (or given back as any unsent prompt is): no longer a rewind's
         }
-        Chat chat = id == null ? null : chats.get(id);
+        AdeChat chat = id == null ? null : chats.get(id);
         if (chat == null) {
             echo.say(tr("ade.session.noneOpen"));
             composer.setText(text);
@@ -1535,7 +1447,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     }
 
     /** Puts {@code text} back in the composer, when {@code chat} is the one it writes to. */
-    private void giveBack(Chat chat, String text) {
+    private void giveBack(AdeChat chat, String text) {
         AdeComposer side = composerOf(chat.id); // either side of the split view
         if (side != null) {
             side.setText(text);
@@ -1543,7 +1455,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     }
 
     /** Sends {@code text} to {@code chat}, shown or not (a plan comment sent as its turn ends). FX thread. */
-    private void sendTo(Chat chat, String text) {
+    private void sendTo(AdeChat chat, String text) {
         if (chat.id.equals(handingOff)) {
             // Every prompt comes here, a recap reply and a plan card action too: none reaches the agent a hand off
             // is about to end (merge rehearsal 2026-12-09); the text waits in the composer.
@@ -1554,7 +1466,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         SessionRecord known = record(chat.id).orElse(null);
         AgentCoordinator ide = chat.ide;
         if (ide != null) {
-            if (known == null || !runsInIde(ide, known.acpSessionId())) {
+            if (known == null || !AdeChat.runsInIde(ide, known.acpSessionId())) {
                 // The window no longer runs this chat: the prompt is kept, and the chat shown as it now is (H1).
                 giveBack(chat, text);
                 chats.remove(chat.id);
@@ -1569,14 +1481,14 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             ide.sendPrompt(note == null ? text : note + "\n\n" + text);
             return;
         }
-        if (known != null && needsResume(chat, known) && released.contains(chat.id)) {
+        if (known != null && chat.needsResume(known) && released.contains(chat.id)) {
             // Its agent was released while idle: it resumes from the agent's log, then the prompt goes.
             if (!resume(chat, known, text)) {
                 giveBack(chat, text);
             }
             return;
         }
-        if (known != null && needsResume(chat, known)) {
+        if (known != null && chat.needsResume(known)) {
             // Its agent session is resumed rather than replaced by a new one; the prompt waits in the composer (H2).
             giveBack(chat, text);
             if (chat.id.equals(shownId)) {
@@ -1656,7 +1568,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     /** Stops the turn of the chat shown. */
     void stop() {
         String id = shownId;
-        Chat chat = id == null ? null : chats.get(id);
+        AdeChat chat = id == null ? null : chats.get(id);
         if (chat == null) {
             return;
         }
@@ -1676,12 +1588,12 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     /** The Rewind to here command: rewinds the chat shown to the prompt picked. */
     private void rewindShown() {
         String id = shownId;
-        Chat chat = id == null ? null : chats.get(id);
+        AdeChat chat = id == null ? null : chats.get(id);
         if (chat == null) {
             echo.say(tr("ade.session.noneOpen"));
             return;
         }
-        List<Integer> turns = rewindSession(chat).rewinds().rewindable().stream()
+        List<Integer> turns = chat.agentSession().rewinds().rewindable().stream()
                 .filter(turn -> AdeRewind.promptText(chat.transcript(), turn) != null) // this chat's, still shown
                 .toList();
         if (turns.isEmpty()) {
@@ -1702,7 +1614,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     }
 
     /** Asks which prompt to rewind to in a picker, the newest first, and rewinds to the one chosen. */
-    private void pickTurn(Chat chat, List<Integer> turns) {
+    private void pickTurn(AdeChat chat, List<Integer> turns) {
         QuickOpen<Integer> picker = new QuickOpen<>(
                 tr("ade.rewind.title"),
                 tr("ade.rewind.pick"),
@@ -1726,17 +1638,11 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         picker.show(owner);
     }
 
-    /** The session whose change sets {@code chat}'s turns are recorded in: its own, or the IDE window's. */
-    private static AgentSession rewindSession(Chat chat) {
-        AgentCoordinator ide = chat.ide;
-        return ide != null ? ide.session() : java.util.Objects.requireNonNull(chat.session);
-    }
-
     /** Rewinds {@code chat} to before prompt turn {@code turn} (Rewind to here). FX thread. */
-    void rewind(Chat chat, int turn) {
-        AgentSession session = rewindSession(chat);
+    void rewind(AdeChat chat, int turn) {
+        AgentSession session = chat.agentSession();
         SessionRecord known = record(chat.id).orElse(null);
-        Path folder = chat.place != null ? chat.place.folder() : known == null ? null : folderOf(known);
+        Path folder = chat.place != null ? chat.place.folder() : known == null ? null : AdeChat.folderOf(known);
         AdeRewind.rewind(
                 new AdeRewind.Host() {
                     @Override
@@ -1819,9 +1725,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /** What the recap's buttons act on: {@code chat}. */
     private final class ChatRecapHost implements AdeRecapAsker.Host {
-        private final Chat chat;
+        private final AdeChat chat;
 
-        ChatRecapHost(Chat chat) {
+        ChatRecapHost(AdeChat chat) {
             this.chat = chat;
         }
 
@@ -1859,15 +1765,14 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /** What the task list's plan actions do to {@code chat}'s agent: the one the ADE runs, or the IDE window's. */
     private final class ChatPlanHost implements AdeTurnCards.PlanHost {
-        private final Chat chat;
+        private final AdeChat chat;
 
-        ChatPlanHost(Chat chat) {
+        ChatPlanHost(AdeChat chat) {
             this.chat = chat;
         }
 
         private AgentSession session() {
-            AgentCoordinator ide = chat.ide;
-            return ide != null ? ide.session() : java.util.Objects.requireNonNull(chat.session);
+            return chat.agentSession();
         }
 
         @Override
@@ -1910,7 +1815,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      * Sends {@code prompt} to {@code chat} now, or once the turn it runs ends: a comment on a plan written while the
      * agent still works waits for the turn rather than being refused. FX thread.
      */
-    void sendAfterTurn(Chat chat, String prompt) {
+    void sendAfterTurn(AdeChat chat, String prompt) {
         TranscriptModel model = chat.transcript();
         if (!model.busy()) {
             sendTo(chat, prompt);
@@ -1946,11 +1851,11 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      * its agent here is live. A deferred send never resumes an agent nobody asked for (ADE review 2026-12 round 2,
      * A4).
      */
-    private boolean takesPromptNow(Chat chat) {
+    private boolean takesPromptNow(AdeChat chat) {
         AgentCoordinator ide = chat.ide;
         if (ide != null) {
             SessionRecord known = record(chat.id).orElse(null);
-            return known != null && runsInIde(ide, known.acpSessionId());
+            return known != null && AdeChat.runsInIde(ide, known.acpSessionId());
         }
         AgentSession own = chat.session;
         return own != null && own.isLive();
@@ -1976,7 +1881,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     /** A comment written on the Plan pane: sent to the chat shown, as its turn ends if one runs. */
     private void commentOnPlan(String prompt) {
         String id = shownId;
-        Chat chat = id == null ? null : chats.get(id);
+        AdeChat chat = id == null ? null : chats.get(id);
         if (chat == null) {
             echo.say(tr("ade.session.noneOpen"));
             return;
@@ -2065,7 +1970,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (r.status() != SessionRecord.Status.NEEDS_YOU) {
             return false;
         }
-        Chat chat = chats.get(r.id());
+        AdeChat chat = chats.get(r.id());
         return chat == null || chat.transcript().pendingPermissions() > 0;
     }
 
@@ -2096,7 +2001,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      * next session waiting on you comes forward. The chat answered is still listed as waiting until the catalog
      * hears it, so it is skipped by id.
      */
-    private void answered(Chat chat) {
+    private void answered(AdeChat chat) {
         if (disposed
                 || !chat.id.equals(shownId)
                 || chat.transcript().pendingPermissions() > 0
@@ -2136,7 +2041,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      * off, unless you look at it (the ADE window has the focus and shows it, on either side of the split), or
      * always. Only for chats the ADE runs: an IDE window notifies about its own.
      */
-    private void notice(Chat chat, AgentAttention.Notice notice) {
+    private void notice(AdeChat chat, AgentAttention.Notice notice) {
         if (chat.session == null || disposed) {
             return;
         }
@@ -2176,9 +2081,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     // --- the session header, the ways back, Hand off (docs/ade-worktrees.md) -------------------------------------
 
     /** The chat shown, or null with the echo area saying none is open. */
-    private @Nullable Chat chatToActOn() {
+    private @Nullable AdeChat chatToActOn() {
         String id = shownId;
-        Chat chat = id == null ? null : chats.get(id);
+        AdeChat chat = id == null ? null : chats.get(id);
         if (chat == null || view == null) {
             echo.say(tr("ade.session.noneOpen"));
             return null;
@@ -2200,11 +2105,11 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /** The header's branch: the folder the shown chat works in, as a project in an IDE window. */
     private void openSessionInIde() {
-        Chat chat = chatToActOn();
+        AdeChat chat = chatToActOn();
         if (chat == null) {
             return;
         }
-        Path folder = record(chat.id).map(r -> contextOf(chat, r).folder()).orElse(null);
+        Path folder = record(chat.id).map(r -> chat.context(r).folder()).orElse(null);
         if (folder == null) {
             echo.say(tr("ade.header.noFolder"));
             return;
@@ -2233,7 +2138,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     private @Nullable String whyNot(String command) {
         String id = shownId;
-        Chat chat = id == null ? null : chats.get(id);
+        AdeChat chat = id == null ? null : chats.get(id);
         SessionRecord r = chat == null || view == null ? null : record(chat.id).orElse(null);
         if (chat == null || r == null) {
             return tr("ade.session.noneOpen");
@@ -2290,10 +2195,10 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             echo.say(why);
             return;
         }
-        Chat chat = java.util.Objects.requireNonNull(chats.get(shownId));
+        AdeChat chat = java.util.Objects.requireNonNull(chats.get(shownId));
         SessionRecord r = record(chat.id).orElseThrow();
         String tree = java.util.Objects.requireNonNull(r.worktreeFolder());
-        Path folder = contextOf(chat, r).folder();
+        Path folder = chat.context(r).folder();
         waysBack.wayBack(
                 r,
                 kind,
@@ -2337,10 +2242,10 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             echo.say(why);
             return;
         }
-        Chat chat = java.util.Objects.requireNonNull(chats.get(shownId));
+        AdeChat chat = java.util.Objects.requireNonNull(chats.get(shownId));
         SessionRecord r = record(chat.id).orElseThrow();
         Path project = Path.of(r.projectFolder());
-        Path here = contextOf(chat, r).folder();
+        Path here = chat.context(r).folder();
         int unsaved = unsavedUnder(project) + (here == null || here.startsWith(project) ? 0 : unsavedUnder(here));
         if (unsaved > 0) {
             echo.say(tr("status.agent.moveUnsaved", String.valueOf(unsaved)));
@@ -2398,7 +2303,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      * {@code folder} resumes the same agent session, so the chat continues with what it said. {@code line} is added
      * to the transcript once it has. FX thread.
      */
-    private void moveChat(Chat chat, Path folder, UnaryOperator<SessionRecord> change, String line) {
+    private void moveChat(AdeChat chat, Path folder, UnaryOperator<SessionRecord> change, String line) {
         if (disposed || chats.get(chat.id) != chat || chat.session == null) {
             return;
         }
@@ -2421,7 +2326,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             onParked(this::detachView);
         }
         old.dispose(); // its agent ends, and its folder's services are released (Place.ended)
-        Chat moved = chat(chat.id, folder, agent);
+        AdeChat moved = chat(chat.id, folder, agent);
         AgentSession session = java.util.Objects.requireNonNull(moved.session);
         if (shown) {
             showChat(moved, after);
@@ -2619,7 +2524,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /** The chat is archived: its agent stops, and it leaves the middle column. */
     private void letGo(SessionRecord record) {
-        Chat chat = chats.remove(record.id());
+        AdeChat chat = chats.remove(record.id());
         if (chat != null && chat.session != null) {
             chat.session.dispose();
         }
@@ -2652,7 +2557,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (record.archived() || autoArchived.contains(record.id()) || catalog == null) {
             return;
         }
-        Chat chat = chats.get(record.id());
+        AdeChat chat = chats.get(record.id());
         if (chat != null && chat.transcript().busy()) {
             mergedWhileBusy = record.id();
             return;
@@ -2669,7 +2574,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     }
 
     /** The shown chat's turn ended: its branch may have moved, and a merge seen during the turn archives it now. */
-    private void turnEnded(Chat chat) {
+    private void turnEnded(AdeChat chat) {
         if (chat.id.equals(mergedWhileBusy)) {
             mergedWhileBusy = null;
             record(chat.id).ifPresent(this::archiveOnMerge);
@@ -2741,7 +2646,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             return;
         }
         unsent.remove(record.id());
-        Chat chat = chats.remove(record.id());
+        AdeChat chat = chats.remove(record.id());
         if (chat != null && chat.session != null) {
             chat.session.dispose(); // a live chat's agent ends with it
         }
@@ -2766,7 +2671,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      * the ADE does not own that agent, so the chat would run on with no record (ADE review 2026-12, L3). Says so.
      */
     private boolean refusedForIde(SessionRecord record) {
-        Chat chat = current(record);
+        AdeChat chat = current(record);
         if (chat == null || chat.ide == null) {
             return false;
         }
@@ -2787,7 +2692,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         boolean parkedGone = false;
         boolean dropped = false;
         for (var it = chats.entrySet().iterator(); it.hasNext(); ) {
-            Map.Entry<String, Chat> e = it.next();
+            Map.Entry<String, AdeChat> e = it.next();
             if (e.getValue().ide == ide) {
                 it.remove();
                 dropped = true;
@@ -2834,7 +2739,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     @Override
     public void reviewChanges(AgentSession session, AgentChangeSets.@Nullable Turn turn) {
-        Chat chat = chatOf(session);
+        AdeChat chat = chatOf(session);
         if (chat != null && chat.id.equals(shownId)) {
             panes.review(turn == null ? null : turn.number());
         }
@@ -2897,7 +2802,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      */
     boolean sendFromPane(String prompt) {
         String id = shownId;
-        Chat chat = id == null ? null : chats.get(id);
+        AdeChat chat = id == null ? null : chats.get(id);
         if (chat == null) {
             echo.say(tr("ade.session.noneOpen"));
             return false;
@@ -3026,7 +2931,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     @Override
     public void show(AgentSession session, boolean ask) {
-        Chat chat = chatOf(session);
+        AdeChat chat = chatOf(session);
         if (ask && chat != null && !showing(chat.id)) {
             record(chat.id).ifPresent(r -> echo.warn(tr("ade.session.needsYou", titleOf(r))));
         }
@@ -3035,7 +2940,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     @Override
     public void busyChanged(AgentSession session) {
         KeepAwake.set(session, session.transcript().busy() && !disposed);
-        Chat chat = chatOf(session);
+        AdeChat chat = chatOf(session);
         AdeComposer side = chat == null ? null : composerOf(chat.id);
         if (side != null) {
             side.setBusy(session.transcript().busy());
@@ -3048,7 +2953,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     @Override
     public void started(AgentSession session) {
-        Chat chat = chatOf(session);
+        AdeChat chat = chatOf(session);
         AdeComposer side = chat == null ? null : composerOf(chat.id);
         if (side != null) {
             side.setAgent(session.agent().displayName());
@@ -3061,7 +2966,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     @Override
     public void activity(AgentSession session, @Nullable String text, boolean needsYou) {
-        Chat chat = chatOf(session);
+        AdeChat chat = chatOf(session);
         if (chat == null) {
             return;
         }
@@ -3083,7 +2988,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     @Override
     public void remember(AgentSession session, String acpSessionId, String cwd, String label, String agentId) {
-        Chat chat = chatOf(session);
+        AdeChat chat = chatOf(session);
         if (chat == null) {
             return;
         }
@@ -3100,7 +3005,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      * resumes a chat, so one chat is never run by two agents (ADE review 2026-12, O1). FX thread.
      */
     boolean showLive(String acpSessionId) {
-        for (Chat c : chats.values()) {
+        for (AdeChat c : chats.values()) {
             AgentSession own = c.session;
             if (own != null && own.runsOrStarts(acpSessionId)) { // starting counts too (A2)
                 Optional<SessionRecord> r = record(c.id);
@@ -3114,8 +3019,8 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         return false;
     }
 
-    private @Nullable Chat chatOf(AgentSession session) {
-        for (Chat c : chats.values()) {
+    private @Nullable AdeChat chatOf(AgentSession session) {
+        for (AdeChat c : chats.values()) {
             if (c.session == session) {
                 return c;
             }
@@ -3141,7 +3046,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         String shownId;
 
         @Nullable
-        Chat shownChat;
+        AdeChat shownChat;
 
         @Nullable
         Runnable busyUnfollow;
@@ -3177,7 +3082,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         String id = shownId;
         shownId = parked.shownId;
         parked.shownId = id;
-        Chat c2 = shownChat;
+        AdeChat c2 = shownChat;
         shownChat = parked.shownChat;
         parked.shownChat = c2;
         Runnable b = busyUnfollow;
@@ -3217,13 +3122,13 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     private void followFocused() {
         String id = shownId;
         SessionRecord r = id == null ? null : record(id).orElse(null);
-        Chat chat = id == null ? null : chats.get(id);
+        AdeChat chat = id == null ? null : chats.get(id);
         if (prBanner.getParent() != top) { // the one PR banner goes under the focused side's header
             parked.top.getChildren().remove(prBanner);
             top.getChildren().add(prBanner);
         }
         if (chat != null && r != null && view != null) {
-            AdePane.Context context = contextOf(chat, r);
+            AdePane.Context context = chat.context(r);
             panes.followChat(context);
             prWatch.follow(r, context.folder());
         } else {
@@ -3471,7 +3376,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     /** What each chat run here is now, for {@link AdeIdleAgents}. */
     private List<AdeIdleAgents.ChatState> idleStates() {
         List<AdeIdleAgents.ChatState> out = new ArrayList<>();
-        for (Chat c : chats.values()) {
+        for (AdeChat c : chats.values()) {
             AgentSession s = c.session;
             if (s != null) {
                 TranscriptModel t = s.transcript();
@@ -3497,7 +3402,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             return;
         }
         for (String id : idle.toRelease(idleStates())) {
-            Chat chat = chats.get(id);
+            AdeChat chat = chats.get(id);
             AgentSession s = chat == null ? null : chat.session;
             if (s != null && s.hasClient()) {
                 released.add(id);
@@ -3535,7 +3440,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     }
 
     /** Whether a side of the middle column shows its transcript from {@code chat}, that very object (tests). */
-    boolean showsFrom(@Nullable Chat chat) {
+    boolean showsFrom(@Nullable AdeChat chat) {
         return chat != null
                 && (shownChat == chat && view != null
                         || middle.isOpen() && parked.shownChat == chat && parked.view != null);
@@ -3547,7 +3452,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     }
 
     @Nullable
-    Chat chat(String id) {
+    AdeChat chat(String id) {
         return chats.get(id);
     }
 
