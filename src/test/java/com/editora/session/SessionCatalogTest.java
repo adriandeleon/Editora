@@ -46,7 +46,9 @@ class SessionCatalogTest {
                 "github",
                 java.util.Map.of("src/A.java", "f00d", "B.md", "beef"),
                 "refs/editora/snapshots/" + id,
-                true);
+                true,
+                "squash",
+                "0123456789abcdef0123456789abcdef01234567");
     }
 
     @Test

@@ -306,7 +306,7 @@ final class AdeWorktrees {
     }
 
     /** The repository's local branch names. */
-    private static Set<String> localBranches(Git git, Path repo) {
+    static Set<String> localBranches(Git git, Path repo) {
         ProcessRunner.Result r = git.run(repo, false, "for-each-ref", "--format=%(refname:short)", "refs/heads/");
         Set<String> out = new HashSet<>();
         if (r.ok()) {

@@ -568,7 +568,7 @@ A failed push creates nothing; a failed create writes nothing. Either says the c
 
 ### The banner
 
-`AdePrBanner` sits at the top of the middle column (over the transcript, under the window's title) while the shown
+`AdePrBanner` sits at the top of the middle column (over the transcript, under the session header) while the shown
 chat has a pull request, and is hidden otherwise. It says the number, the state and the checks, with a glyph of its
 own shape per state (✓ passed, ✗ failed, ○ pending, ⇄ merged, ⊘ closed) and a style class per state.
 

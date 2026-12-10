@@ -1,0 +1,394 @@
+package com.editora.ui;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+
+import javafx.stage.Window;
+
+import com.editora.ade.AdeController;
+import com.editora.process.ProcessRunner;
+import com.editora.session.SessionRecord;
+import com.editora.testkit.Await;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static com.editora.i18n.Messages.tr;
+import static com.editora.ui.AdeWaysBackTest.git;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * {@link AdeWaysBackFlow} on its own, with a host that records what it says: a refusal, Cancel, a land that fails
+ * after the worktree's files were committed, a git that throws, a push that fails or whose commit fails, a second
+ * way back while one runs, and the Hand off flows' refusals, Cancel and failures. Each ends with the flow free again
+ * and its {@code finished} run once.
+ */
+@Tag("fx")
+class AdeWaysBackFlowFxTest {
+
+    @TempDir
+    Path dir;
+
+    /** What the flow said, as {@code say:…} and {@code error:…}. */
+    private final List<String> said = new CopyOnWriteArrayList<>();
+    /** What the host's push answers. */
+    private ProcessRunner.Result pushAnswer = new ProcessRunner.Result(0, "", "");
+
+    private final List<String> pushes = new CopyOnWriteArrayList<>();
+
+    @BeforeAll
+    static void boot() throws Exception {
+        FxTestSupport.bootToolkit();
+    }
+
+    private AdeWaysBackFlow flow(AdeWorktrees.Git git, @Nullable Optional<SessionRecord.WayBack> answer) {
+        AdeController.Echo echo = new AdeController.Echo() {
+            @Override
+            public void say(@Nullable String text) {
+                said.add("say:" + text);
+            }
+
+            @Override
+            public void sayWithAction(String text, String action, Runnable run) {
+                said.add("say:" + text);
+            }
+
+            @Override
+            public void error(String text) {
+                said.add("error:" + text);
+            }
+        };
+        AdeWaysBackFlow flow = new AdeWaysBackFlow(new AdeWaysBackFlow.Host() {
+            @Override
+            public AdeController.Echo echo() {
+                return echo;
+            }
+
+            @Override
+            public @Nullable Window window() {
+                return null;
+            }
+
+            @Override
+            public void push(
+                    Path top, String branch, String upstream, String remote, Consumer<ProcessRunner.Result> done) {
+                pushes.add(branch + "→" + remote);
+                done.accept(pushAnswer);
+            }
+        });
+        flow.git = git;
+        flow.answer = answer == null ? null : words -> answer;
+        return flow;
+    }
+
+    /** The system's git, except that a command {@code failing} matches fails without running. */
+    private static AdeWorktrees.Git failing(Predicate<String> failing) {
+        return (at, slow, env, args) -> failing.test(String.join(" ", args))
+                ? new ProcessRunner.Result(128, "", "fatal: injected failure")
+                : AdeWorktrees.SYSTEM.run(at, slow, env, args);
+    }
+
+    private static SessionRecord record(AdeWaysBackGitFailureTest.Setup s) {
+        return SessionRecord.create("claude", s.repo().toString(), "Task", 1L)
+                .withWorktree(s.tree().toString(), "agent/task", "main");
+    }
+
+    /** Runs a way back on the FX thread and waits until the flow is free again; answers what landed. */
+    private AdeWaysBack.@Nullable Done wayBack(
+            AdeWaysBackFlow flow, AdeWaysBackGitFailureTest.Setup s, AdeWaysBack.Kind kind) throws Exception {
+        AtomicReference<AdeWaysBack.Done> landed = new AtomicReference<>();
+        FxTestSupport.runOnFx(() ->
+                flow.wayBack(record(s), kind, s.tree(), SessionRecord.WayBack.MERGE, went -> landed.set(went.done())));
+        Await.until(() -> onFx(() -> !flow.busy()), "the way back ended");
+        return landed.get();
+    }
+
+    private static boolean onFx(java.util.concurrent.Callable<Boolean> check) {
+        try {
+            return FxTestSupport.callOnFx(check);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private String last() {
+        return said.isEmpty() ? "" : said.get(said.size() - 1);
+    }
+
+    @Test
+    void aRefusedPlanSaysWhyInRedAndAsksNothing(@TempDir Path d) throws Exception {
+        var s = AdeWaysBackGitFailureTest.setup(d, true);
+        AdeWaysBackFlow flow = flow(AdeWorktrees.SYSTEM, null); // a question would fail the test: it has no window
+        git(s.tree(), "switch", "-q", "--detach");
+        assertNull(wayBack(flow, s, AdeWaysBack.Kind.MERGE));
+        assertEquals("error:" + tr("ade.back.notOnBranch", s.tree().toRealPath().toString(), "agent/task"), last());
+    }
+
+    @Test
+    void cancelChangesNothing(@TempDir Path d) throws Exception {
+        var s = AdeWaysBackGitFailureTest.setup(d, true);
+        String main = git(s.repo(), "rev-parse", "main");
+        assertNull(wayBack(flow(AdeWorktrees.SYSTEM, Optional.empty()), s, AdeWaysBack.Kind.CHERRY_PICK));
+        assertEquals("say:" + tr("ade.back.cancelled"), last());
+        assertEquals(main, git(s.repo(), "rev-parse", "main"));
+    }
+
+    @Test
+    void aLandThatFailsAfterCommittingTheWorktreesFilesSaysTheyStayCommitted(@TempDir Path d) throws Exception {
+        var s = AdeWaysBackGitFailureTest.setup(d, true);
+        String main = git(s.repo(), "rev-parse", "main");
+        AdeWaysBackFlow flow = flow(failing(a -> a.contains("--ff-only")), Optional.of(SessionRecord.WayBack.SQUASH));
+        assertNull(wayBack(flow, s, AdeWaysBack.Kind.MERGE));
+        assertTrue(last().startsWith("error:"), last());
+        assertTrue(last().contains("agent/task"), "names the branch the files stay on: " + last());
+        assertEquals(main, git(s.repo(), "rev-parse", "main"), "the base did not move");
+        assertEquals("", git(s.tree(), "status", "--porcelain").strip(), "the worktree's files were committed");
+    }
+
+    @Test
+    void aGitThatThrowsIsSaidAndFreesTheFlow(@TempDir Path d) throws Exception {
+        var s = AdeWaysBackGitFailureTest.setup(d, true);
+        AdeWorktrees.Git broken = (at, slow, env, args) -> {
+            throw new IllegalStateException("git went away");
+        };
+        assertNull(wayBack(flow(broken, null), s, AdeWaysBack.Kind.MERGE));
+        assertTrue(last().startsWith("error:") && last().contains("git went away"), last());
+    }
+
+    @Test
+    void aPushCommitsTheWorktreesFilesFirstAndSaysWhenItFails(@TempDir Path d) throws Exception {
+        var s = AdeWaysBackGitFailureTest.setup(d, true);
+        Path remote = Files.createDirectories(d.resolve("remote.git"));
+        git(remote, "init", "-q", "--bare");
+        git(s.repo(), "remote", "add", "origin", remote.toString());
+        AdeWaysBackFlow flow = flow(AdeWorktrees.SYSTEM, Optional.of(SessionRecord.WayBack.MERGE));
+
+        pushAnswer = new ProcessRunner.Result(1, "", "rejected");
+        assertNull(wayBack(flow, s, AdeWaysBack.Kind.PUSH));
+        assertEquals(List.of("agent/task→origin"), pushes);
+        assertEquals("", git(s.tree(), "status", "--porcelain").strip(), "committed before the push");
+        assertEquals("error:" + tr("ade.back.pushFailed", "agent/task", "rejected"), last());
+
+        pushAnswer = new ProcessRunner.Result(0, "", "");
+        assertNull(wayBack(flow, s, AdeWaysBack.Kind.PUSH));
+        assertEquals("say:" + tr("ade.back.pushed", "agent/task", "origin"), last());
+    }
+
+    @Test
+    void aPushWhoseCommitFailsPushesNothing(@TempDir Path d) throws Exception {
+        var s = AdeWaysBackGitFailureTest.setup(d, true);
+        Path remote = Files.createDirectories(d.resolve("remote.git"));
+        git(remote, "init", "-q", "--bare");
+        git(s.repo(), "remote", "add", "origin", remote.toString());
+        AdeWaysBackFlow flow = flow(failing(a -> a.startsWith("commit -q")), Optional.of(SessionRecord.WayBack.MERGE));
+        assertNull(wayBack(flow, s, AdeWaysBack.Kind.PUSH));
+        assertEquals(List.of(), pushes);
+        assertEquals("error:" + tr("ade.back.commitFailed", "agent/task"), last());
+    }
+
+    @Test
+    void aSecondWayBackWhileOneRunsIsRefusedAndItsFinishedStillRuns(@TempDir Path d) throws Exception {
+        var s = AdeWaysBackGitFailureTest.setup(d, true);
+        AdeWaysBackFlow flow = flow(AdeWorktrees.SYSTEM, Optional.empty());
+        List<String> finished = new ArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            flow.wayBack(record(s), AdeWaysBack.Kind.MERGE, s.tree(), SessionRecord.WayBack.MERGE, went -> {});
+            flow.handOffToProject(s.tree(), "agent/task", s.repo(), m -> {}, () -> finished.add("second"));
+            assertEquals("say:" + tr("ade.back.underWay"), last());
+            assertEquals(List.of("second"), finished);
+        });
+        Await.until(() -> onFx(() -> !flow.busy()), "the first ended");
+    }
+
+    /** Runs a hand off on the FX thread and waits until its {@code finished} ran; answers where it moved. */
+    private @Nullable Path handOff(AdeWaysBackFlow flow, boolean toWorktree, AdeWaysBackGitFailureTest.Setup s)
+            throws Exception {
+        AtomicReference<Path> moved = new AtomicReference<>();
+        List<String> finished = new CopyOnWriteArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            if (toWorktree) {
+                flow.handOffToWorktree(s.repo(), "Move me", m -> moved.set(m.folder()), () -> finished.add("done"));
+            } else {
+                flow.handOffToProject(
+                        s.tree(), "agent/task", s.repo(), m -> moved.set(m.folder()), () -> finished.add("done"));
+            }
+        });
+        Await.until(() -> onFx(() -> !flow.busy()), "the hand off ended");
+        assertEquals(List.of("done"), finished, "finished runs once, however it ends");
+        return moved.get();
+    }
+
+    @Test
+    void handOffToAWorktreeRefusedCancelledFailedAndDone(@TempDir Path d) throws Exception {
+        var s = AdeWaysBackGitFailureTest.setup(d, true);
+        Path plain = Files.createDirectories(d.resolve("plain"));
+        AdeWaysBackFlow refused = flow(AdeWorktrees.SYSTEM, null);
+        FxTestSupport.runOnFx(() -> refused.handOffToWorktree(plain, "Move me", m -> {}, () -> {}));
+        Await.until(() -> onFx(() -> !refused.busy()), "refused");
+        assertTrue(last().startsWith("error:"), last());
+
+        assertNull(handOff(flow(AdeWorktrees.SYSTEM, Optional.empty()), true, s));
+        assertEquals("say:" + tr("ade.back.cancelled"), last());
+
+        assertNull(handOff(
+                flow(failing(a -> a.startsWith("worktree add")), Optional.of(SessionRecord.WayBack.MERGE)), true, s));
+        assertTrue(last().startsWith("error:"), last());
+        assertEquals("keep, edited\n", Files.readString(s.repo().resolve("keep.txt")), "the change stayed");
+
+        Path moved = handOff(flow(AdeWorktrees.SYSTEM, Optional.of(SessionRecord.WayBack.MERGE)), true, s);
+        assertTrue(moved != null && "keep, edited\n".equals(Files.readString(moved.resolve("keep.txt"))));
+    }
+
+    @Test
+    void handOffToTheProjectRefusedCancelledFailedAndDone(@TempDir Path d) throws Exception {
+        var s = AdeWaysBackGitFailureTest.setup(d, true);
+        assertNull(handOff(flow(AdeWorktrees.SYSTEM, null), false, s), "the project folder is not clean");
+        assertTrue(last().startsWith("error:"), last());
+        git(s.repo(), "checkout", "-q", "--", "keep.txt");
+
+        assertNull(handOff(flow(AdeWorktrees.SYSTEM, Optional.empty()), false, s));
+        assertEquals("say:" + tr("ade.back.cancelled"), last());
+
+        assertNull(handOff(
+                flow(failing(a -> a.startsWith("read-tree")), Optional.of(SessionRecord.WayBack.MERGE)), false, s));
+        assertTrue(last().startsWith("error:"), last());
+        assertEquals("", git(s.repo(), "status", "--porcelain").strip(), "the project is as it was");
+
+        assertEquals(s.repo(), handOff(flow(AdeWorktrees.SYSTEM, Optional.of(SessionRecord.WayBack.MERGE)), false, s));
+        assertEquals("c\n", Files.readString(s.repo().resolve("c.txt")));
+    }
+
+    @Test
+    void theQuestionsWordsForEachCase() {
+        Path top = Path.of("/r/tree");
+        List<AdeWaysBack.Commit> ten = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            ten.add(new AdeWaysBack.Commit("sha" + i, "change " + i));
+        }
+        AdeWaysBack.Plan merge = new AdeWaysBack.Plan(
+                AdeWaysBack.Kind.MERGE,
+                top,
+                "agent/t",
+                "main",
+                "b",
+                "m",
+                ten,
+                List.of("a.txt"),
+                List.of("x.txt"),
+                Path.of("/r"),
+                List.of("y.txt"),
+                "",
+                "",
+                0,
+                null);
+        AdeWaysBackFlow.Words words = AdeWaysBackFlow.words(merge, SessionRecord.WayBack.SQUASH, " ");
+        assertTrue(words.styles());
+        assertEquals(SessionRecord.WayBack.SQUASH, words.style());
+        assertEquals(tr("ade.back.ask.commits", 10), words.lines().get(0));
+        assertTrue(words.lines().contains("  " + tr("ade.back.ask.moreCommits", 2)));
+        assertTrue(words.lines().contains(tr("ade.back.ask.uncommitted", 1, tr("ade.back.commitMessage"))));
+        assertTrue(words.lines().contains(tr("ade.back.ask.checkedOutDirty", "main", "/r", 1)));
+
+        AdeWaysBack.Plan pick = new AdeWaysBack.Plan(
+                AdeWaysBack.Kind.CHERRY_PICK,
+                top,
+                "agent/t",
+                "main",
+                "b",
+                "m",
+                ten.subList(0, 1),
+                List.of(),
+                List.of(),
+                Path.of("/r"),
+                List.of(),
+                "",
+                "",
+                0,
+                null);
+        AdeWaysBackFlow.Words picked = AdeWaysBackFlow.words(pick, SessionRecord.WayBack.CHERRY_PICK, "T");
+        assertFalse(picked.styles());
+        assertTrue(picked.lines().contains(tr("ade.back.ask.checkedOutClean", "main", "/r")));
+
+        AdeWaysBack.Plan pushNew = new AdeWaysBack.Plan(
+                AdeWaysBack.Kind.PUSH,
+                top,
+                "agent/t",
+                "main",
+                "b",
+                "m",
+                List.of(),
+                List.of(),
+                List.of(),
+                null,
+                List.of(),
+                "origin",
+                "",
+                1,
+                null);
+        assertTrue(AdeWaysBackFlow.words(pushNew, SessionRecord.WayBack.MERGE, "T")
+                .lines()
+                .contains(tr("ade.back.ask.pushNew", "agent/t", "origin")));
+        AdeWaysBack.Plan pushTo = new AdeWaysBack.Plan(
+                AdeWaysBack.Kind.PUSH,
+                top,
+                "agent/t",
+                "main",
+                "b",
+                "m",
+                List.of(),
+                List.of(),
+                List.of(),
+                null,
+                List.of(),
+                "origin",
+                "origin/agent/t",
+                1,
+                null);
+        assertTrue(AdeWaysBackFlow.words(pushTo, SessionRecord.WayBack.MERGE, "T")
+                .lines()
+                .contains(tr("ade.back.ask.pushTo", "origin/agent/t")));
+
+        AgentWorktrees.Place place = new AgentWorktrees.Place("t", "agent/t", Path.of("/r-agent-t"));
+        assertEquals(
+                tr("ade.handoff.ask.nothingMoves", "/r"),
+                AdeWaysBackFlow.toWorktreeWords(
+                                new AdeHandOff.ToWorktree(place, "main", List.of(), null), Path.of("/r"))
+                        .lines()
+                        .get(1));
+        assertEquals(
+                tr("ade.handoff.ask.files", 1, "a.txt"),
+                AdeWaysBackFlow.toProjectWords(
+                                new AdeHandOff.ToProject(List.of("a.txt"), null), "agent/t", Path.of("/r"))
+                        .lines()
+                        .get(0));
+    }
+
+    @Test
+    void theMergeStyleRememberedIsTheNewestOfTheProject() {
+        SessionRecord older =
+                SessionRecord.create("claude", "/p", "a", 1L).withMerged(SessionRecord.WayBack.SQUASH, "x");
+        SessionRecord newer =
+                SessionRecord.create("claude", "/p", "b", 5L).withMerged(SessionRecord.WayBack.MERGE, "y");
+        SessionRecord picked =
+                SessionRecord.create("claude", "/p", "c", 9L).withMerged(SessionRecord.WayBack.CHERRY_PICK, "z");
+        SessionRecord elsewhere =
+                SessionRecord.create("claude", "/q", "d", 9L).withMerged(SessionRecord.WayBack.SQUASH, "w");
+        assertEquals(
+                SessionRecord.WayBack.MERGE,
+                AdeWaysBackFlow.remembered(List.of(older, newer, picked, elsewhere), "/p"));
+        assertEquals(SessionRecord.WayBack.SQUASH, AdeWaysBackFlow.remembered(List.of(newer, older, elsewhere), "/q"));
+        assertEquals(SessionRecord.WayBack.MERGE, AdeWaysBackFlow.remembered(List.of(), "/p"));
+    }
+}

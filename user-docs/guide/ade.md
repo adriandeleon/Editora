@@ -96,8 +96,8 @@ open.
 
 - **The sessions sidebar** on the left lists every chat, grouped by project.
   **Window → Toggle Chats List** (`Ctrl+Shift+.`) hides or shows it.
-- **The transcript** in the middle shows the open chat, with the composer
-  under it.
+- **The transcript** in the middle shows the open chat, with the
+  [session header](#the-session-header) over it and the composer under it.
 - **The side pane** on the right shows one pane at a time, chosen from the
   stripe of buttons at the window's right edge.
 - **The header** carries the menus (File, Session, View, Window), the title,
@@ -262,6 +262,71 @@ worktree holds and asks. **Cancel** is always the default.
 
 Answer no and the worktree stays. Undo of an archive brings the chat back, but
 not a worktree removed by then.
+
+### The session header
+
+A line over the transcript says where the chat works:
+
+- **In a worktree**: the project, the base branch → the worktree's branch, and
+  **+N −M**, the lines added and removed against the base, uncommitted changes
+  included. The numbers follow the agent's edits, a moment after they settle.
+- **In the project folder**: the project and its branch.
+
+Click the branch to open that folder in an IDE window. **Review** shows the
+chat's changes in the [Diff pane](#diff). The **Branch** menu holds the ways
+back and Hand off, below. When the chat has a pull request, its
+[banner](#pr) sits just under this line.
+
+After a squash or cherry-pick, the numbers count only what changed since: the
+squashed work is in the base already. A command that cannot act right now is
+grayed in the menus and the palette, and its tooltip says why. When the line
+is narrow, as in the split view, the branch and the **Branch** menu stay; the
+rest makes room, and **Review** moves into the menu.
+
+### Taking the work back
+
+On a chat in a worktree, the **Branch** menu (and the **Session** commands of
+the same names) brings the work back to the base branch:
+
+- **Merge into Base…** adds a merge commit, or one **squashed** commit. The
+  question offers both and picks the one you chose last for the project.
+- **Cherry-pick onto Base…** copies the branch's commits onto the base one by
+  one, keeping their authors.
+- **Push Branch…** pushes the branch to its remote, setting its upstream the
+  first time, as the IDE's push does.
+
+Each one asks first, and the question lists the commits, the files that
+change, and where the base branch is checked out: nowhere, in a clean folder,
+or in a folder with uncommitted changes to other files, which stay as they
+are. Uncommitted changes in the worktree are committed on its branch first;
+the question says so.
+
+Nothing is ever left half merged. If the merge or a commit would conflict, or
+the folder where the base is checked out has uncommitted changes to the same
+files, Editora says why and changes nothing: merge the base into the branch
+first (or ask the agent to), or commit those changes there.
+
+After a merge, the header says **Merged into** the base, and the status bar
+offers **Archive and Remove Worktree**.
+
+### Handing off
+
+A chat can move between the project folder and a worktree, both ways, and go
+on there with the same conversation:
+
+- **Hand Off to Worktree…**, on a chat in the project folder, makes a
+  worktree and takes the project's uncommitted changes with it. The project
+  folder is left clean.
+- **Hand Off to Project Folder…**, on a chat in a worktree, brings the
+  worktree's commits and changes back to the project folder as uncommitted
+  changes, for you to review and commit. The project folder must be clean, and
+  the changes must not conflict with it; otherwise nothing moves and the
+  status bar says why. The worktree stays until you remove it.
+
+A chat moves only between turns, and only when no IDE window has unsaved files
+in the folder it leaves. A chat with an agent other than the Editora Agent can
+move only before its first prompt: such agents keep their session in the folder
+they started in.
 
 ## The composer
 

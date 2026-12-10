@@ -2,11 +2,13 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.VBox;
 
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
@@ -147,7 +149,14 @@ class AdePrSessionsFxTest {
         FxTestSupport.runOnFx(() -> sessions.update(id, r -> r.withPullRequest(12, "github")));
         Await.until(() -> onFx(() -> sessions.prBanner().isVisible()), "the banner shows the pull request");
         FxTestSupport.runOnFx(() -> {
-            assertSame(sessions.prBanner(), ((BorderPane) sessions.center()).getTop(), "over the transcript");
+            // Under the session header (#2204), over the shown chat's transcript; found from the banner up, so a
+            // split view's side (#2207) needs no other form.
+            VBox top = (VBox) sessions.prBanner().getParent();
+            assertEquals(
+                    List.of(sessions.header(), sessions.prBanner()),
+                    List.copyOf(top.getChildren()),
+                    "under the session header");
+            assertSame(sessions.view(), ((BorderPane) top.getParent()).getCenter(), "over the transcript");
             assertTrue(
                     sessions.prBanner().text().contains("#12"),
                     sessions.prBanner().text());

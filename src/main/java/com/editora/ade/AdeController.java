@@ -129,9 +129,18 @@ public final class AdeController {
         }
 
         /**
-         * Why command {@code id} cannot run now, as a message key, or null when it can or is not the content's. The
-         * Session menu grays its row and the palette its line, each saying why (KBD-04): the commands of the
-         * transcript's cards, which act only while their card shows (KBD-01).
+         * Where in the centre column the region cycle enters (the transcript, past the session header over it); null
+         * for the column's first control.
+         */
+        default @Nullable Region centerEntry() {
+            return null;
+        }
+
+        /**
+         * Why command {@code id} cannot run now, as the sentence to show, or null when it can or is not the content's.
+         * The Session menu grays its row and the palette its line, each saying why (KBD-04): the commands of the
+         * transcript's cards, which act only while their card shows (KBD-01), and the session header's, which act only
+         * on a session they suit.
          */
         default @Nullable String unavailable(String id) {
             return null;
@@ -426,6 +435,7 @@ public final class AdeController {
                         keymap::displayChords, Map.of(SHOW_IDE, OPEN_ADE, SHOW_KEYS, SHOW_KEYS_ALIAS)),
                 menuDefs(filled),
                 filled::unavailable);
+        bar.sayUnavailableIn(echo::say);
         bar.node().getStyleClass().add("ade-menu-bar");
         this.menus = bar;
         filled.setOnAvailabilityChanged(bar::refreshEnablement);
@@ -443,12 +453,10 @@ public final class AdeController {
         root.getStyleClass().add("ade-window");
         StackPane sceneRoot = new StackPane(root);
         overlay.install(sceneRoot);
-        // A card's command is grayed while its card does not show, saying why (KBD-04).
+        // A card's command is grayed while its card does not show, a header command while the session shown does not
+        // suit it, each saying why (KBD-04).
         CommandPalette commands = new CommandPalette(registry, keymap, () -> c -> filled.unavailable(c.id()) == null);
-        commands.setDisabledReason(c -> {
-            String key = filled.unavailable(c.id());
-            return key == null ? null : tr(key);
-        });
+        commands.setDisabledReason(c -> filled.unavailable(c.id()));
         commands.setOverlayHost(overlay);
         this.palette = commands;
 
@@ -1099,8 +1107,11 @@ public final class AdeController {
         }
         int next = at < 0 ? 0 : Math.floorMod(at + step, regions.size());
         Region target = regions.get(next);
+        Region entry = content == null || target != content.center() ? null : content.centerEntry();
         if (target == sidePane && panes != null) {
             panes.focus();
+        } else if (entry != null && entry.isVisible()) {
+            focusInto(entry, box);
         } else {
             focusInto(target, target == box ? null : box);
         }

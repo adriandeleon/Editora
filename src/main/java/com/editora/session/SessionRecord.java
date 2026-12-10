@@ -43,6 +43,10 @@ import org.jspecify.annotations.Nullable;
  * @param baseTyped the user typed {@code baseBranch} in the New session dialog; false when it was left blank and is
  *     the branch (or commit) the project had checked out then. Only a typed base is offered again for the project's
  *     next session (ADE review round 2, W5)
+ * @param merged how the worktree's branch went back into its base from the ADE ({@code merge}, {@code squash} or
+ *     {@code cherry-pick}, {@link WayBack}); null while it has not. "Ready to merge" no longer applies to a chat whose
+ *     branch is still at {@code mergedHead}
+ * @param mergedHead the branch's commit that went back, when {@code merged} is set
  */
 public record SessionRecord(
         String id,
@@ -66,7 +70,9 @@ public record SessionRecord(
         @Nullable String forge,
         Map<String, String> reviewedFiles,
         @Nullable String worktreeSnapshot,
-        boolean baseTyped) {
+        boolean baseTyped,
+        @Nullable String merged,
+        @Nullable String mergedHead) {
 
     /** What a chat is doing. Each has its own glyph in the sidebar (docs/ade-ui-design.md, "Status of a session"). */
     public enum Status {
@@ -147,7 +153,9 @@ public record SessionRecord(
                 null,
                 Map.of(),
                 null,
-                false);
+                false,
+                null,
+                null);
     }
 
     public SessionRecord withTitle(String value) {
@@ -173,7 +181,9 @@ public record SessionRecord(
                 forge,
                 reviewedFiles,
                 worktreeSnapshot,
-                baseTyped);
+                baseTyped,
+                merged,
+                mergedHead);
     }
 
     public SessionRecord withStatus(Status value) {
@@ -199,7 +209,9 @@ public record SessionRecord(
                 forge,
                 reviewedFiles,
                 worktreeSnapshot,
-                baseTyped);
+                baseTyped,
+                merged,
+                mergedHead);
     }
 
     public SessionRecord withAcpSessionId(@Nullable String value) {
@@ -225,7 +237,9 @@ public record SessionRecord(
                 forge,
                 reviewedFiles,
                 worktreeSnapshot,
-                baseTyped);
+                baseTyped,
+                merged,
+                mergedHead);
     }
 
     /** The chat in its own worktree {@code folder} on {@code branch}, cut from {@code base}; all null for none. */
@@ -252,7 +266,9 @@ public record SessionRecord(
                 forge,
                 reviewedFiles,
                 worktreeSnapshot,
-                baseTyped);
+                baseTyped,
+                merged,
+                mergedHead);
     }
 
     public SessionRecord withModelAndMode(@Nullable String newModel, @Nullable String newMode) {
@@ -278,7 +294,9 @@ public record SessionRecord(
                 forge,
                 reviewedFiles,
                 worktreeSnapshot,
-                baseTyped);
+                baseTyped,
+                merged,
+                mergedHead);
     }
 
     public SessionRecord withPinned(boolean value) {
@@ -304,7 +322,9 @@ public record SessionRecord(
                 forge,
                 reviewedFiles,
                 worktreeSnapshot,
-                baseTyped);
+                baseTyped,
+                merged,
+                mergedHead);
     }
 
     public SessionRecord withArchived(boolean value) {
@@ -330,7 +350,9 @@ public record SessionRecord(
                 forge,
                 reviewedFiles,
                 worktreeSnapshot,
-                baseTyped);
+                baseTyped,
+                merged,
+                mergedHead);
     }
 
     public SessionRecord withUnread(boolean value) {
@@ -356,7 +378,9 @@ public record SessionRecord(
                 forge,
                 reviewedFiles,
                 worktreeSnapshot,
-                baseTyped);
+                baseTyped,
+                merged,
+                mergedHead);
     }
 
     /** The chat as of a turn at {@code now} (epoch milliseconds). */
@@ -383,7 +407,9 @@ public record SessionRecord(
                 forge,
                 reviewedFiles,
                 worktreeSnapshot,
-                baseTyped);
+                baseTyped,
+                merged,
+                mergedHead);
     }
 
     public SessionRecord withLastRecap(@Nullable String value) {
@@ -409,7 +435,9 @@ public record SessionRecord(
                 forge,
                 reviewedFiles,
                 worktreeSnapshot,
-                baseTyped);
+                baseTyped,
+                merged,
+                mergedHead);
     }
 
     /** The pull request {@code number} on {@code newForge}; 0 and null for none. */
@@ -436,7 +464,9 @@ public record SessionRecord(
                 newForge,
                 reviewedFiles,
                 worktreeSnapshot,
-                baseTyped);
+                baseTyped,
+                merged,
+                mergedHead);
     }
 
     /** The files marked as reviewed in the Diff pane, path to fingerprint; empty for none. */
@@ -463,7 +493,9 @@ public record SessionRecord(
                 forge,
                 value,
                 worktreeSnapshot,
-                baseTyped);
+                baseTyped,
+                merged,
+                mergedHead);
     }
 
     /** The ref that keeps the removed worktree's state; null for none. */
@@ -490,7 +522,9 @@ public record SessionRecord(
                 forge,
                 reviewedFiles,
                 value,
-                baseTyped);
+                baseTyped,
+                merged,
+                mergedHead);
     }
 
     /** Whether the user typed the base the worktree was cut from ({@link #baseTyped}). */
@@ -517,6 +551,76 @@ public record SessionRecord(
                 forge,
                 reviewedFiles,
                 worktreeSnapshot,
-                value);
+                value,
+                merged,
+                mergedHead);
+    }
+
+    /**
+     * The worktree's branch went back into its base as {@code way}, at commit {@code head} of the branch; null and
+     * null: it has not (or the chat left its worktree).
+     */
+    public SessionRecord withMerged(@Nullable WayBack way, @Nullable String head) {
+        return new SessionRecord(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                model,
+                mode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
+                way == null ? null : way.id(),
+                way == null ? null : head);
+    }
+
+    /** How the branch went back, or null ({@link #merged}); an unknown word reads as null. */
+    public @Nullable WayBack wayBack() {
+        return WayBack.of(merged);
+    }
+
+    /** How a worktree's branch goes back into its base from the ADE (docs/ade-worktrees.md, "Ways back"). */
+    public enum WayBack {
+        /** A merge commit on the base, never a fast-forward ({@code --no-ff}). */
+        MERGE("merge"),
+        /** One commit on the base with every change of the branch. */
+        SQUASH("squash"),
+        /** The branch's commits copied onto the base, one by one. */
+        CHERRY_PICK("cherry-pick");
+
+        private final String id;
+
+        WayBack(String id) {
+            this.id = id;
+        }
+
+        /** The word stored in the catalog. */
+        public String id() {
+            return id;
+        }
+
+        /** The way stored as {@code id}, or null for none or an unknown word. */
+        public static @Nullable WayBack of(@Nullable String id) {
+            for (WayBack w : values()) {
+                if (w.id.equals(id)) {
+                    return w;
+                }
+            }
+            return null;
+        }
     }
 }

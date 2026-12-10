@@ -15,6 +15,7 @@ and `AgentCoordinator` are package-private there.
 | `AdeReadyToMerge` | Which done chats are ready to merge: git asked off the FX thread, once per chat state |
 | `AdeComposer` | The prompt box under the transcript: Send, Stop, the agent's name |
 | `AdeNewSessionDialog` | New session: folder, agent, first prompt |
+| `AdeSessionHeader` | The line over the transcript: project, base → branch, +N −M, Review, the ways back |
 | `AdeChatPlace` | `AgentSession.Place` for a chat with no IDE window |
 | `AdeHistoryRecorder` | Local History for an agent's writes to closed files, with no IDE window |
 
@@ -110,6 +111,56 @@ its earlier turns come back. Others are asked to `session/resume`, which only re
 
 The sidebar's toggle keeps the IDE's command id, `agent.toggleChats`, so one chord serves both windows. In the ADE it
 is titled **Toggle Sessions List**, after the sidebar's heading.
+
+## The session header
+
+One line over the shown chat's transcript (`AdeSessionHeader`):
+
+- **A worktree session**: the project's name, the base branch, an arrow, the worktree's branch, and +N −M: lines
+  added and removed against the base, uncommitted files included. It is the same comparison as the Diff pane's
+  branch scope (`GitService.workingChanges`), so the numbers match what Review shows.
+  Both read with `skipLanded` (`ChangesBase(base, true, true)`, `AdeSessionHeader.countedFrom`): after a squash or a
+  cherry-pick the branch's commits are still not in the base as commits, though their changes are, so a file whose
+  text the base's tip already has is left out: `+0 −0` until there is new work (M6 smoke S12).
+- **A project-folder session**: the project's name and its current branch, nothing more.
+
+The branch is a link: it opens the folder in an IDE window (`ade.session.openInIde`). **Review**
+(`ade.session.review`) shows the Diff pane. The **Branch** menu holds Merge into Base, Cherry-pick onto Base, Push,
+Hand Off to Project Folder and Open in IDE on a worktree session, and Hand Off to Worktree and Open in IDE on a
+project-folder session. Each row is tagged with its command (MENU-05). The ways back and Hand off are in
+[ade-worktrees.md](ade-worktrees.md). After a merge, squash or cherry-pick, the header adds a muted note (not green: it
+is not a pass, ICON-18): "Merged into main", "Squashed into main" or "Cherry-picked onto main".
+
+A row that cannot act now is grayed with the reason (KBD-04): the none-open, no-worktree, turn-running, wrong-way,
+agent-cannot-move and already-under-way refusals come from one place, `AdeSessions.headerReason`. The Branch menu
+asks it as it opens (`RowReasons.set`); the window's Session menu and the command palette ask it through
+`Content.unavailable`, the same sentence-giving hook the transcript cards' commands use, which `AdeChrome.menus` hands
+to the menu bar (`MainMenuBar.setMoreReasons`). A grayed Session row chosen anyway says "command: reason" in the echo
+area instead of running; the command run another way says the reason itself. On the macOS system menu bar the rows
+are only disabled.
+
+When the header is narrow (a split view's side, a small window) its parts give way in this order: the merged note,
+the counts, the base with its arrow, Review (its row then shows first in the Branch menu), and the project. The branch,
+the header's main fact, shrinks last, to an ellipsis, and the Branch menu always stays; the header's minimum width is
+the two of them, so a narrow side never clips them. The counts take no focus: the header's accessible text says them
+after where the chat works.
+
+The counts are read off the FX thread through the folder's project services, never per event:
+
+- when the chat is shown, when its turn ends, and when its change sets record a write (`AgentChangeSets.
+  setOnChanged`);
+- the first trigger starts an 800 ms timer and the ones until it fires join that read, so a burst of writes is one
+  read, and a long run of them reads at most once per 800 ms;
+- a read while one runs is not started; the running one is read again when it ends, and an answer for a chat that is
+  no longer shown is dropped (a generation counter).
+
+The header is part of the transcript's region: the region cycle (`window.other`) enters the transcript itself
+(`Content.centerEntry`), not the header.
+
+The centre column's top is a `VBox` (`ade-center-top`) that holds the header and, under it, the PR and checks banner
+(`AdePrBanner`, docs/ade-side-panes.md). The banner carries the pull request's state, so the header's slot for it
+(`AdeSessionHeader.prSlot()`, on the right before Review) stays empty: it is kept for a compact chip should the banner
+ever be folded into the header.
 
 ## Attention
 
@@ -263,6 +314,9 @@ session would write its log twice and show two different transcripts (ADE review
 | `ade.toggleUnread`, `ade.togglePin`, `ade.archiveSession` | Ctrl+Alt+U, Ctrl+Alt+Shift+P, Ctrl+Alt+Shift+A |
 | `help.keyboardShortcuts` | The keymap's Toggle Comment key (Ctrl+/, ⌘/, Emacs `M-;`); no `C-h b`, since the pickers keep `C-h` for their docs key |
 | `ade.deleteSession`, `ade.toggleSort`, `ade.showArchived` | None |
+| `ade.session.review`, `ade.session.openInIde` | None |
+| `ade.session.merge`, `ade.session.cherryPick`, `ade.session.push` | None |
+| `ade.session.handOffToWorktree`, `ade.session.handOffToProject` | None |
 
 The chords are the tables in [ade-ui-design.md](ade-ui-design.md) ("Keyboard"), in all nine keymaps. Two rows of
 those tables are not bound: `ade.openInIde` and `ade.wrapUp.primary` are not commands yet (the Diff pane's Enter and
