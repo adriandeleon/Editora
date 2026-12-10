@@ -15,7 +15,9 @@ and `AgentCoordinator` are package-private there.
 | `AdeSessionList` | The sidebar: the IDE's projects with their chats, Needs you, Other folders, a filter, the archived view |
 | `AdeProjects` | Which IDE project a chat belongs to: the longest project root holding its folder, real paths compared |
 | `AdeReadyToMerge` | Which done chats are ready to merge: git asked off the FX thread, once per chat state |
-| `AdeComposer` | The prompt box under the transcript: Send, Stop, the agent's name |
+| `AdeComposer` | The prompt box under the transcript: Send (or queue), Stop, mention chips, the queue's rows, the context meter, the effort, model and mode chips, the agent's name |
+| `AgentPromptAssist` | What both composers (`AgentPanel`'s and `AdeComposer`) share: the `@` and `/` list, mention chips, attachments (picker, paste, drop), prompt history |
+| `AdeMentions` | The ADE composer's `@` source: a chat folder's Git changes, files and symbols, walked off the FX thread |
 | `AdeNewSessionDialog` | New session: folder, agent, first prompt |
 | `AdeSessionHeader` | The line over the transcript: project, base → branch, +N −M, Review, the ways back |
 | `AdeChatPlace` | `AgentSession.Place` for a chat with no IDE window |
@@ -270,7 +272,8 @@ with the composer under it.
   (M6 smoke S1).
 - The first prompt titles an untitled chat. An untitled chat is stored with a blank title and shown as
   "Untitled" in the language of the day.
-- A Retry (on a failed turn's card) while another turn runs sends nothing: one prompt at a time per chat.
+- A Retry (on a failed turn's card) while another turn runs sends nothing: one prompt at a time per chat. The
+  composer's Send queues instead (see "The prompt queue" below).
 - While a turn runs, the record is WORKING. A permission request makes it NEEDS_YOU. The turn ends as DONE, FAILED
   or IDLE (stopped). A chat that is not shown when its turn ends is marked unread.
 - A link in the transcript opens the file in an IDE window for its project (`WindowManager.openInIde`), opening
@@ -280,6 +283,46 @@ with the composer under it.
   prefix; a compact preview of a change; ↑ ↓ Enter Esc): see "Permissions" in
   [subsystems/ai.md](subsystems/ai.md). A session's "this session" answers are its own; an ADE chat and an IDE chat
   in the same project share the project's "Always" rules.
+
+### What the composer shares with the IDE panel
+
+The ADE composer and the IDE's agent panel share their prompt helpers, `AgentPromptAssist` (ADE review 2026-12-10, U4):
+
+- **`@` mentions.** `@` lists the chat folder's Git changes, then its files and symbols (`AdeMentions`). The ADE has
+  no project index, so the folder is walked with the index's own walker (`IndexCoordinator.walk`, `.gitignore`
+  honoured, 50,000 files at most) the first time `@` is typed for it, off the FX thread, and searched with the IDE's
+  ranking (`AgentCoordinator.indexMentions`). A walk answers for 30 s; the next `@` after that walks the folder again
+  while the old rows answer. A chosen row is a chip over the field; Backspace in an empty field takes the last off.
+- **Attachments.** The 📎 button (a file picker), a paste of files or of a picture, and a drop on the field add a chip.
+  What a prompt attaches goes as the IDE's does (`AgentCoordinator.readAttachments`, off the FX thread in
+  `AdeChatPlace.attachments`): a file or a symbol as a link the agent reads, a picture as an image when the agent
+  takes images, the Git changes as text. The prompt's card says what went with it ("Attached: …"). Chips not sent
+  belong to their chat, as its draft does.
+- **`/` commands.** `/` lists the agent's own commands (ACP `available_commands_update`, read from the chat's
+  `AgentSession`); the IDE's own slash commands are not offered, since they act on an IDE window.
+- **History.** ↑ in an empty field (or at its start) and ↓ at its end walk the chat's own prompts, read from its
+  transcript, so each chat, and each side of the split view, has its own.
+
+### The prompt queue
+
+While a turn runs, Send queues the prompt (decision 3 of the 2026-12-10 review) in the chat's queue
+(`AdeChatActions.queue`), shown as rows over the field: the text (or its attachments), **Send now**, **Edit** and
+**Remove**. As the turn ends (`Busy(false)` in the transcript) the first queued prompt goes, one turn each, in order.
+
+- **Send now** stops the running turn and sends that prompt first. ACP has no way to add to a turn that runs, so
+  "steering" is stop-and-send: the agent sees the stopped turn and then the new prompt.
+- **Edit** takes the prompt back into the field (appended to what is there); **Remove** drops it.
+- A queue whose agent ended or will not take a prompt (released, failed) is kept and never sent on its own: the echo
+  area says so. Send now on such a row goes the way of any prompt to an ended agent (H2): back into the field while
+  the agent's session is resumed, for Enter to send.
+- The queue lives for the window's life and is not stored. A chat the window lets go of says what was not sent.
+
+### Context and usage
+
+The composer follows the shown chat's transcript itself (`AdeComposer.follow`): its `Usage` and `ContextUse` events
+fill a meter beside Send, the share of the context window in use, amber from 80 % and red from 95 %, with the tokens
+and the session's cost in its tooltip. A cleared chat resets it; the transcript itself shows neither (see
+[ade-transcript.md](ade-transcript.md)).
 
 ## Split view
 
@@ -382,6 +425,11 @@ The composer carries the chat's **model** and **mode** (the permission mode: Ask
 whatever an ACP agent advertises) as two chips beside Send (`AdeChoiceChip`, worked out by `AdeAgentChoices`). Each
 lists the agent's own choices, `AgentSession.models()` / `modes()`, with the one in force ticked; a pick calls
 `setModel` / `setMode`. Nothing is hard-coded but the Claude Code CLI's four modes, offered before it ever ran.
+
+A third chip, **effort**, shows when a live agent offers a reasoning level: an ACP config option of category
+`thought_level` (`AcpJson.EFFORT_CATEGORY`, `AgentSession.efforts()` / `setEffort`). It is hidden otherwise. A mode,
+model or level the agent reports but does not list is named as "the agent's", never as its raw id (U13), and a menu
+row carries the option's description when the agent gives one.
 
 - **Live.** A chip follows the transcript's `ModelLabel` / `ModeLabel` events, so it moves with a pick, with the
   agent's own switch (`current_mode_update`; Implement leaving Plan; the Claude Code CLI falling back from Auto, which
@@ -613,6 +661,13 @@ row of the list's right-click menu is tagged with the command that does the same
   `KeyDispatcherTest`: a chord whose command the window lacks falls through. `AdeSplitViewFxTest`: the split's chord
   pressed in the window.
 - `AdeSidebarKeysFxTest`: the list's keys, double-click and right-click rows; the composer's keys.
+- `AdeComposerFxTest`, a bare composer: the `@` and `/` lists, history per chat, attachments per chat, paste and drop,
+  the queue's rows and buttons, the context meter's warning, the effort chip.
+- `AdeComposerSessionsFxTest`, with the fake agent: an attached file reaches the agent (`#attached`); the `@` list
+  offers the folder's files and symbols; a prompt sent while a turn runs waits and goes as it ends; Send now stops the
+  turn and goes first; Edit and Remove; a queue whose agent ended is held; usage and the agent's slash commands
+  (`#usage`, `#commands`); the effort chip (`effort` scenario).
+- `AdeMentionsFxTest`: Git changes first, files and symbols, no folder, a stale walk walked again.
 - `AdeHistoryRecorderFxTest`: one copy for the same text; nothing kept for a new file, an encrypted file, or with
   Local History off.
 - `SessionCatalogWritesTest`: two back-to-back remembers of one chat leave one record; the quit waits for a write
