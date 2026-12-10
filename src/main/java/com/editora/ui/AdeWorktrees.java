@@ -73,10 +73,28 @@ final class AdeWorktrees {
      * {@code unpushed} commits of its branch that neither its base nor any remote branch has. {@code loose}: commits
      * its HEAD has that no branch and no remote has (the agent detached HEAD and committed); {@code offBranch}: its HEAD
      * is not the session's branch (round-2 review W1). {@code gone}: the folder is no longer there. {@code known} false
-     * when git could not be asked: then it is treated as not clean.
+     * when git could not be asked: then it is treated as not clean. {@code ignored}: the ignored files and folders in
+     * it (git collapses a wholly ignored folder to {@code name/}), which go with it and no snapshot keeps (W6); they
+     * do not make it unclean, but the question names them.
      */
-    record State(boolean known, boolean gone, int uncommitted, int unpushed, int loose, boolean offBranch) {
+    record State(
+            boolean known,
+            boolean gone,
+            int uncommitted,
+            int unpushed,
+            int loose,
+            boolean offBranch,
+            List<String> ignored) {
         static final State UNKNOWN = new State(false, false, 0, 0);
+
+        State {
+            ignored = List.copyOf(ignored);
+        }
+
+        /** A worktree with no ignored file. */
+        State(boolean known, boolean gone, int uncommitted, int unpushed, int loose, boolean offBranch) {
+            this(known, gone, uncommitted, unpushed, loose, offBranch, List.of());
+        }
 
         /** A worktree on its own branch with no loose commit. */
         State(boolean known, boolean gone, int uncommitted, int unpushed) {
@@ -146,29 +164,40 @@ final class AdeWorktrees {
                 return Outcome.failed(Problem.NO_COMMIT, tr("ade.worktree.noCommit"));
             }
         }
-        Set<String> branches = localBranches(git, repo);
+        String asked = name == null || name.isBlank() ? null : name;
+        boolean named = asked != null;
         AgentWorktrees.Place place;
-        if (name != null && !name.isBlank()) {
-            String clean = AgentWorktrees.name(name);
-            AgentWorktrees.Place wanted = AgentWorktrees.place(repo, clean, p -> false);
-            if (branches.contains(wanted.branch()) || Files.exists(wanted.folder())) {
-                return Outcome.failed(Problem.BRANCH_EXISTS, tr("ade.worktree.branchExists", wanted.branch()));
-            }
-            place = wanted;
-        } else {
-            place = AgentWorktrees.place(repo, task, p -> branches.contains(p.branch()) || Files.exists(p.folder()));
-        }
+        ProcessRunner.Result added;
         int changes = changedFiles(git, repo);
-        ProcessRunner.Result added = git.run(
-                repo,
-                true,
-                GitService.guarded(
-                        List.of("worktree", "add", "-b", place.branch()),
-                        place.folder().toString(),
-                        from));
+        // A name taken between the look and the add (a second New session with the same words, at once) is looked for
+        // once more, as name-2 (W14). A name you gave is yours: taken, it is refused.
+        for (int attempt = 0; ; attempt++) {
+            Set<String> branches = takenBranches(git, repo);
+            if (asked != null) {
+                String clean = AgentWorktrees.name(asked);
+                AgentWorktrees.Place wanted = AgentWorktrees.place(repo, clean, p -> false);
+                if (branches.contains(wanted.branch()) || Files.exists(wanted.folder())) {
+                    return Outcome.failed(Problem.BRANCH_EXISTS, tr("ade.worktree.branchExists", wanted.branch()));
+                }
+                place = wanted;
+            } else {
+                place = AgentWorktrees.place(
+                        repo, task, p -> branches.contains(p.branch()) || Files.exists(p.folder()));
+            }
+            added = git.run(
+                    repo,
+                    true,
+                    GitService.guarded(
+                            List.of("worktree", "add", "-b", place.branch()),
+                            place.folder().toString(),
+                            from));
+            if (added.ok() || named || attempt > 0 || !alreadyExists(added)) {
+                break;
+            }
+        }
         if (!added.ok()) {
             String why = added.message().strip();
-            if (why.toLowerCase(Locale.ROOT).contains("already exists")) {
+            if (alreadyExists(added)) {
                 return Outcome.failed(Problem.BRANCH_EXISTS, tr("ade.worktree.branchExists", place.branch()));
             }
             dropHalfMade(git, repo, place.branch(), from);
@@ -234,10 +263,31 @@ final class AdeWorktrees {
                     changed,
                     Integer.parseInt(count.out().strip()),
                     Integer.parseInt(looseCount.out().strip()),
-                    offBranch);
+                    offBranch,
+                    ignoredFiles(git, folder));
         } catch (NumberFormatException e) {
             return State.UNKNOWN;
         }
+    }
+
+    /**
+     * The ignored files and folders of the working tree at {@code dir} ({@code .env}, local data, build output), a
+     * wholly ignored folder once as {@code name/}; empty when git cannot say. What removing it deletes that no
+     * snapshot keeps (W6). Blocking.
+     */
+    static List<String> ignoredFiles(Git git, Path dir) {
+        ProcessRunner.Result r =
+                git.run(dir, false, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory");
+        if (!r.ok()) {
+            return List.of();
+        }
+        List<String> out = new java.util.ArrayList<>();
+        for (String entry : r.out().split("\u0000")) {
+            if (!entry.isBlank()) {
+                out.add(entry.strip());
+            }
+        }
+        return out;
     }
 
     /**
@@ -289,12 +339,13 @@ final class AdeWorktrees {
         if (found.ok() && !found.out().isBlank()) {
             top = Path.of(found.out().strip());
         }
-        // Run from the main working tree: git refuses to remove the worktree it runs in (and Windows holds it).
+        // Run in the repository's own git folder, never in the worktree: git refuses to remove the worktree it runs in
+        // (and Windows holds it). Not in that folder's parent, which is no repository when the repository is bare
+        // and its worktrees sit beside it (W8).
         ProcessRunner.Result common = git.run(top, false, "rev-parse", "--git-common-dir");
         Path from = null;
         if (common.ok() && !common.out().isBlank()) {
-            Path dotGit = top.resolve(common.out().strip()).toAbsolutePath().normalize();
-            from = dotGit.getParent();
+            from = top.resolve(common.out().strip()).toAbsolutePath().normalize();
         }
         if (from == null) {
             return new Removed(false, false, common.message().strip());
@@ -315,6 +366,39 @@ final class AdeWorktrees {
                     .ok();
         }
         return new Removed(true, deleted, "");
+    }
+
+    /** Whether {@code git worktree add} failed because its branch or folder is taken. */
+    private static boolean alreadyExists(ProcessRunner.Result r) {
+        return r.message().toLowerCase(Locale.ROOT).contains("already exists");
+    }
+
+    /**
+     * The branch names a new agent worktree must not take: the local branches, and each remote branch's name without
+     * its remote ({@code origin/agent/fix} → {@code agent/fix}). An old chat's branch deleted here after its pull
+     * request merged is still on the remote, and a new chat that took its name would be shown that pull request (ADE
+     * full review 2026-12-10, W2). Blocking.
+     */
+    static Set<String> takenBranches(Git git, Path repo) {
+        Set<String> out = localBranches(git, repo);
+        ProcessRunner.Result r = git.run(repo, false, "for-each-ref", "--format=%(refname)", "refs/remotes/");
+        if (r.ok()) {
+            for (String line : r.out().split("\n")) {
+                String ref = line.strip();
+                if (!ref.startsWith("refs/remotes/")) {
+                    continue;
+                }
+                String rest = ref.substring("refs/remotes/".length());
+                int slash = rest.indexOf('/');
+                if (slash > 0 && slash < rest.length() - 1) {
+                    String branch = rest.substring(slash + 1);
+                    if (!branch.equals("HEAD")) {
+                        out.add(branch);
+                    }
+                }
+            }
+        }
+        return out;
     }
 
     /** The repository's local branch names. */

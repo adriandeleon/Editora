@@ -324,9 +324,21 @@ final class AdeRewind {
         done.run();
     }
 
-    /** Marks the turns rewound, tells the transcript, the composer and the agent's next prompt. FX thread. */
+    /**
+     * Marks the turns rewound, tells the transcript, the composer and the agent's next prompt. When some files did not
+     * go back, no turn is marked rewound: Rewind to Here on the same prompt tries those files again (the ones that
+     * went back are back already, and are left), and the prompt stays where it is until then. The agent is still told
+     * what was put back (ADE full review 2026-12-10, W9). FX thread.
+     */
     private static void finish(
             Host host, Plan plan, List<AgentRewindBook.Mark> marks, List<Path> put, List<String> failures) {
+        if (!failures.isEmpty()) {
+            String partial = tr("ade.rewind.partial", put.size(), failures.size(), failures.get(0));
+            host.transcript().add(new TranscriptEvent.Line(partial));
+            host.rewound(null, agentNote(plan, put, List.of()));
+            host.say(partial);
+            return;
+        }
         AgentRewindBook.markRewound(marks);
         String line = plan.fromTurn() == plan.toTurn()
                 ? tr("ade.rewind.line.one", plan.fromTurn(), put.size())
@@ -337,8 +349,7 @@ final class AdeRewind {
                 .map(Step::file)
                 .toList();
         host.rewound(promptText(host.transcript(), plan.fromTurn()), agentNote(plan, put, created));
-        host.say(
-                failures.isEmpty() ? line : line + " " + tr("ade.rewind.someFailed", failures.size(), failures.get(0)));
+        host.say(line);
     }
 
     /** The text of prompt turn {@code turn}, or null once the transcript dropped it. */

@@ -424,6 +424,24 @@ class AdePrFxTest {
         });
     }
 
+    @Test
+    void anOldMergedOrClosedPullRequestOfAReusedBranchNameIsNotAdoptedNorArchivedOn() throws Exception {
+        // ADE full review 2026-12-10, W2: a new chat whose branch name an earlier, merged chat used.
+        for (String state : List.of("MERGED", "CLOSED")) {
+            events.clear();
+            FxTestSupport.runOnFx(() -> {
+                AdePrWatch w = watch();
+                host.status = FakePrHost.withState(12, state);
+                w.follow(chat(0), FOLDER);
+                assertEquals(List.of(), events, state + ": nothing adopted, nothing archived");
+                assertNull(w.now().status().pr(), state + ": not shown as the chat's pull request");
+                assertEquals(0, w.now().number());
+                w.dispose();
+            });
+        }
+        assertTrue(AdePrWatch.mayAdopt(FakePrHost.open(3).pr()));
+    }
+
     // --- the banner ------------------------------------------------------------------------------------------------
 
     @Test

@@ -472,6 +472,148 @@ class AdeWorktreeSessionsFxTest {
     }
 
     /**
+     * Round-2 review W2, the part left open: archive, then Undo before the chat is opened again. The chat was not
+     * running, so "came back" did not see it, and the removal question still came and removed the worktree of a chat
+     * in the list. The Undo now drops the removal.
+     */
+    @Test
+    void anArchiveUndoneBeforeTheRemovalQuestionKeepsTheWorktree() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord r = startInWorktree(sessions, "undone #echo", "undone");
+        Path tree = Path.of(r.worktreeFolder());
+        List<Confirm.Question> asked = new ArrayList<>();
+        Confirm.answerWith(q -> {
+            asked.add(q);
+            // Undo, in the echo area, while the question is up: not opened, only back in the list.
+            assertEquals(tr("ade.undo"), fx.windowManager.ade().echoActionText());
+            fx.windowManager.ade().fireEchoAction();
+            return true;
+        });
+        FxTestSupport.runOnFx(() -> {
+            sessions.list().select(r.id());
+            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+        });
+        Await.until(
+                () -> onFx(() -> tr("ade.worktree.back", "agent/undone")
+                        .equals(fx.windowManager.ade().echoText())),
+                "the echo says the worktree is kept");
+        assertEquals(1, asked.size());
+        assertTrue(Files.isDirectory(tree), "not removed");
+        Await.until(() -> onFx(() -> !recordOf(sessions, r.id()).archived()), "back in the list");
+        assertEquals(tree.toString(), recordOf(sessions, r.id()).worktreeFolder());
+    }
+
+    /**
+     * ADE full review 2026-12-10, W7: a chat is not opened while its worktree is being removed (its agent would start
+     * in a folder that is going), and a worktree is not made again twice.
+     */
+    @Test
+    void aChatIsNotOpenedWhileItsWorktreeIsBeingRemoved() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord r = startInWorktree(sessions, "busy #echo", "busy");
+        Path tree = Path.of(r.worktreeFolder());
+        java.util.concurrent.CountDownLatch removing = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        FxTestSupport.runOnFx(() -> sessions.worktrees.beforeRemoval = (record, state) -> {
+            removing.countDown();
+            assertTrue(release.await(30, java.util.concurrent.TimeUnit.SECONDS));
+        });
+        Confirm.answerWith(q -> true);
+        FxTestSupport.runOnFx(() -> {
+            sessions.list().select(r.id());
+            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+        });
+        assertTrue(removing.await(30, java.util.concurrent.TimeUnit.SECONDS), "the removal started");
+        SessionRecord during = recordOf(sessions, r.id());
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(sessions.worktrees.working(r.id()));
+            sessions.open(during);
+            assertEquals(tr("ade.worktree.busy"), fx.windowManager.ade().echoText());
+            assertNull(sessions.chat(r.id()), "not opened in a folder that is going");
+        });
+        release.countDown();
+        Await.until(() -> !Files.exists(tree), "removed");
+        Await.until(() -> onFx(() -> !sessions.worktrees.working(r.id())), "free again");
+        Await.until(() -> onFx(() -> recordOf(sessions, r.id()).worktreeSnapshot() != null), "the snapshot recorded");
+
+        // Opened twice while it is made again: the second waits.
+        SessionRecord archived = recordOf(sessions, r.id());
+        FxTestSupport.runOnFx(() -> {
+            sessions.open(archived);
+            assertTrue(sessions.worktrees.working(r.id()), "made again now");
+            sessions.open(archived);
+            assertEquals(tr("ade.worktree.busy"), fx.windowManager.ade().echoText());
+        });
+        Await.until(() -> onFx(() -> recordOf(sessions, r.id()).worktreeFolder() != null), "made again once");
+        assertEquals("agent/busy", git(tree, "branch", "--show-current").strip());
+    }
+
+    /**
+     * U6 (ADE full review 2026-12-10): in an untrusted project each new worktree asked "Trust the folder
+     * calc-agent-…?" again. It asks once, about the project, and every agent worktree of it is trusted with it.
+     */
+    @Test
+    void aWorktreeOfAnUntrustedProjectAsksOnceAboutTheProject() throws Exception {
+        AdeSessions sessions = openAde();
+        FxTestSupport.runOnFx(() -> fx.shared.getTrustStore().revoke(project));
+        List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        try {
+            Dialogs.answerWith(a -> {
+                asked.add(String.valueOf(a.header()));
+                return a.answer(tr("dialog.projectTrust.accept"));
+            });
+            SessionRecord first = startInWorktree(sessions, "first #echo", "first");
+            Path one = Path.of(first.worktreeFolder());
+            Await.until(() -> onFx(() -> fx.shared.getTrustStore().isTrusted(project)), "the project trusted");
+            assertEquals(
+                    List.of(tr(
+                            "dialog.projectTrust.header", project.getFileName().toString())),
+                    asked);
+            assertTrue(FxTestSupport.callOnFx(() -> fx.shared.getTrustStore().isTrusted(one)));
+
+            SessionRecord second = startInWorktree(sessions, "second #echo", "second");
+            Path two = Path.of(second.worktreeFolder());
+            Await.until(
+                    () -> onFx(() -> {
+                        AdeChat chat = sessions.chat(second.id());
+                        return chat != null && chat.session != null && chat.session.isLive();
+                    }),
+                    "the second worktree's agent started");
+            assertEquals(1, asked.size(), "asked once for the project, not again for its next worktree");
+            assertTrue(FxTestSupport.callOnFx(() -> fx.shared.getTrustStore().isTrusted(two)));
+        } finally {
+            Dialogs.answerWith(null);
+        }
+    }
+
+    /**
+     * Round-2 review K5: Open in IDE from a worktree chat added the worktree to the Projects list for good. The entry
+     * it made now goes when the ADE removes the worktree; one you had already stays.
+     */
+    @Test
+    void openInIdeFromAWorktreeChatLeavesNoProjectEntryOnceTheWorktreeIsGone() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord r = startInWorktree(sessions, "ide #echo", "k5");
+        Path tree = Path.of(r.worktreeFolder());
+        FxTestSupport.runOnFx(() -> fx.windowManager.ade().registry().run(AdeSessions.SESSION_OPEN_IN_IDE));
+        Await.until(() -> onFx(() -> fx.windowManager.ideWindowOn(tree)), "an IDE window on the worktree");
+        assertNotNull(FxTestSupport.callOnFx(() -> fx.shared.projects().find(tree)));
+        // W13: a window on a folder inside the worktree counts as one on it.
+        assertTrue(FxTestSupport.callOnFx(() -> fx.windowManager.ideWindowIn(tree.getParent())));
+        assertFalse(FxTestSupport.callOnFx(() -> fx.windowManager.ideWindowOn(tree.getParent())));
+        FxTestSupport.runOnFx(() -> fx.windowManager.closeWindowFor(tree));
+        Await.until(() -> onFx(() -> !fx.windowManager.ideWindowOn(tree)), "the IDE window closed");
+
+        Confirm.answerWith(q -> true);
+        FxTestSupport.runOnFx(() -> {
+            sessions.list().select(r.id());
+            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+        });
+        Await.until(() -> !Files.exists(tree), "the worktree removed");
+        Await.until(() -> onFx(() -> fx.shared.projects().find(tree) == null), "the entry made for it went with it");
+    }
+
+    /**
      * Round-2 review W4: unsaved edits an IDE window holds in a worktree file are not git's to see, so "Clean: nothing
      * is lost" was asked and the worktree removed under them. The question now names those files and is the red one.
      */

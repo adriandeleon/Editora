@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
@@ -38,6 +39,9 @@ final class AdeWaysBackFlow {
 
     /** The most commits a question lists. */
     static final int LISTED = 8;
+
+    /** The most uncommitted files a push's question names, one per line. */
+    static final int LISTED_FILES = 20;
 
     /** What the window does for the flow. */
     interface Host {
@@ -95,20 +99,36 @@ final class AdeWaysBackFlow {
     /** What a way back did, for the window: the plan, the merge style, and the outcome. */
     record WentBack(AdeWaysBack.Plan plan, SessionRecord.WayBack style, AdeWaysBack.Done done) {}
 
-    /**
-     * {@code kind} for {@code record}'s worktree at {@code folder}: says why when it cannot run, else asks (offering a
-     * merge's styles with {@code remembered} picked), then runs it. A merge or cherry-pick that landed goes to
-     * {@code landed}; a push that went through says so here.
-     */
+    /** {@link #wayBack(SessionRecord, AdeWaysBack.Kind, Path, SessionRecord.WayBack, Supplier, Consumer, Runnable)},
+     * always free. */
     void wayBack(
             SessionRecord record,
             AdeWaysBack.Kind kind,
             Path folder,
             SessionRecord.WayBack remembered,
             Consumer<WentBack> landed) {
+        wayBack(record, kind, folder, remembered, () -> null, landed, () -> {});
+    }
+
+    /**
+     * {@code kind} for {@code record}'s worktree at {@code folder}: says why when it cannot run, else asks (offering a
+     * merge's styles with {@code remembered} picked), then runs it. A merge or cherry-pick that landed goes to
+     * {@code landed}; a push that went through says so here. {@code stillFree} is asked again once the question is
+     * answered (a turn may have started while it was open): what it answers, when not null, refuses, and nothing moves
+     * (W1). Landing also refuses when the worktree's branch or uncommitted files changed since the question.
+     * {@code finished} runs as it ends, however it ends (before {@code landed}).
+     */
+    void wayBack(
+            SessionRecord record,
+            AdeWaysBack.Kind kind,
+            Path folder,
+            SessionRecord.WayBack remembered,
+            Supplier<@Nullable String> stillFree,
+            Consumer<WentBack> landed,
+            Runnable finished) {
         String branch = record.branch() == null ? "" : record.branch();
         String base = record.baseBranch() == null ? "" : record.baseBranch();
-        if (!start(null)) {
+        if (!start(finished)) {
             return;
         }
         host.echo().say(tr("ade.back.working"));
@@ -124,6 +144,12 @@ final class AdeWaysBackFlow {
             if (chosen.isEmpty()) {
                 done();
                 host.echo().say(tr("ade.back.cancelled"));
+                return;
+            }
+            String busyNow = stillFree.get();
+            if (busyNow != null) {
+                done();
+                host.echo().error(busyNow);
                 return;
             }
             SessionRecord.WayBack style =
@@ -150,7 +176,10 @@ final class AdeWaysBackFlow {
         });
     }
 
-    /** A push: the uncommitted files committed first, off the FX thread, then the branch pushed. */
+    /**
+     * A push: the uncommitted files committed first, off the FX thread, then the branch pushed. The worktree is read
+     * again first: a branch that moved, or uncommitted files that changed since the question, refuse (W1).
+     */
     private void push(AdeWaysBack.Plan plan, String title) {
         Runnable pushNow = () -> {
             host.echo().say(tr("ade.back.pushing", plan.branch(), plan.remote()));
@@ -163,19 +192,30 @@ final class AdeWaysBackFlow {
                 }
             });
         };
-        if (plan.uncommitted().isEmpty()) {
-            pushNow.run();
-            return;
-        }
         AdeWorktrees.Git commands = git;
-        OffFx.then(SITE, () -> AdeWaysBack.commitAll(commands, plan.top(), title), committed -> {
-            if (committed.value() == null) {
-                done();
-                host.echo().error(tr("ade.back.commitFailed", plan.branch()));
-                return;
-            }
-            pushNow.run();
-        });
+        OffFx.then(
+                SITE,
+                () -> {
+                    String changed = AdeWaysBack.changedSince(commands, plan);
+                    if (changed != null) {
+                        return changed;
+                    }
+                    if (plan.uncommitted().isEmpty()) {
+                        return "";
+                    }
+                    return AdeWaysBack.commitAll(commands, plan.top(), title) == null
+                            ? tr("ade.back.commitFailed", plan.branch())
+                            : "";
+                },
+                committed -> {
+                    String refused = committed.value() == null ? failure(committed.failure()) : committed.value();
+                    if (!refused.isEmpty()) {
+                        done();
+                        host.echo().error(refused);
+                        return;
+                    }
+                    pushNow.run();
+                });
     }
 
     /**
@@ -199,6 +239,17 @@ final class AdeWaysBackFlow {
                     "ade.back.ask.uncommitted",
                     plan.uncommitted().size(),
                     title.isBlank() ? tr("ade.back.commitMessage") : title.strip()));
+            if (plan.kind() == AdeWaysBack.Kind.PUSH) {
+                // Named, not only counted: an agent-made credentials file is seen before it is committed and pushed
+                // (W11). A merge or cherry-pick names them already, among the files it changes.
+                List<String> files = plan.uncommitted();
+                for (String f : files.subList(0, Math.min(files.size(), LISTED_FILES))) {
+                    lines.add("  • " + f);
+                }
+                if (files.size() > LISTED_FILES) {
+                    lines.add("  " + tr("ade.back.ask.moreCommits", files.size() - LISTED_FILES));
+                }
+            }
         }
         switch (plan.kind()) {
             case PUSH -> {
