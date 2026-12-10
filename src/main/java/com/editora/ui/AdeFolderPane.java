@@ -45,9 +45,6 @@ abstract class AdeFolderPane implements AdePane {
     @Nullable
     Path folder;
 
-    /** Bumped on every follow: a refresh queued for an earlier folder is dropped. */
-    private int generation;
-
     private final AtomicBoolean refreshQueued = new AtomicBoolean();
 
     AdeFolderPane(AdePaneHost host, String openTip) {
@@ -91,7 +88,6 @@ abstract class AdeFolderPane implements AdePane {
             return;
         }
         leave();
-        generation++;
         model = next;
         folder = next == null ? null : nextFolder;
         showFolder();
@@ -120,15 +116,18 @@ abstract class AdeFolderPane implements AdePane {
         return false;
     }
 
-    /** Has {@link #refresh} run once, on the FX thread, for what changed now: any thread, any number of times. */
+    /**
+     * Has {@link #refresh} run once, on the FX thread, for what changed now: any thread, any number of times. The
+     * refresh reads the folder followed when it runs, not the one followed when it was queued: a change heard for the
+     * new folder that joins a refresh queued for the old one is drawn, not dropped with it (ADE review round 2, K2).
+     */
     final void refreshSoon() {
         if (!refreshQueued.compareAndSet(false, true)) {
             return;
         }
-        int at = generation;
         Platform.runLater(() -> {
             refreshQueued.set(false);
-            if (at == generation && folder != null) {
+            if (folder != null) {
                 refresh();
             }
         });

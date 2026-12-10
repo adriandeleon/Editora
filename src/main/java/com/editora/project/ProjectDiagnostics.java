@@ -9,6 +9,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
 import com.editora.text.LspDiagnostic;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The latest diagnostics the folder's headless language-server manager heard, per file: what a windowless
@@ -60,6 +61,25 @@ public final class ProjectDiagnostics {
     /** The diagnostics of {@code file}, empty when there are none. */
     public List<LspDiagnostic> of(Path file) {
         return byFile.getOrDefault(key(file), List.of());
+    }
+
+    /**
+     * The diagnostics kept under {@code key}, as {@link #keyOf} gave it; empty when there are none. Reads no disk: a
+     * reader that asks again and again for the same files (the ADE's Problems pane, every pulse while reports come)
+     * works out their keys once (ADE review round 2, L4).
+     */
+    public List<LspDiagnostic> ofKey(Path key) {
+        return byFile.getOrDefault(key, List.of());
+    }
+
+    /**
+     * {@code file}'s key, as {@link #of} works it out: its real path, so it reads the disk. Null when it could not be
+     * resolved to a real path (the file or its folder does not exist): a key worked out then may not match once it
+     * does, so it is not one to keep.
+     */
+    public static @Nullable Path keyOf(Path file) {
+        Path key = key(file);
+        return java.nio.file.Files.exists(key, java.nio.file.LinkOption.NOFOLLOW_LINKS) ? key : null;
     }
 
     /** Every file with diagnostics, and its list (a snapshot). */

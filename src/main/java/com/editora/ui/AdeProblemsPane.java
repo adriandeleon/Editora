@@ -3,8 +3,10 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
@@ -50,6 +52,16 @@ final class AdeProblemsPane extends AdeFolderPane {
     private ProjectServicesRegistry.@Nullable Lease lease;
     private @Nullable Runnable unwatch;
 
+    /**
+     * Each touched file's diagnostics key (its real path), worked out once per folder followed: a refresh, every pulse
+     * while reports come, read the real path of every touched file on the FX thread (ADE review round 2, L4). A file
+     * that does not exist yet is not kept, so its key is worked out again once it does.
+     */
+    private final Map<Path, Path> keys = new HashMap<>();
+
+    /** How many keys were worked out from the disk (tests). */
+    private int keyReads;
+
     AdeProblemsPane(AdePaneHost host) {
         super(host, tr("ade.problemsPane.openTip"));
         summary.getStyleClass().add("ade-problems-summary");
@@ -86,6 +98,7 @@ final class AdeProblemsPane extends AdeFolderPane {
 
     @Override
     void leave() {
+        keys.clear();
         touched.follow(null, null);
         Runnable stop = unwatch;
         unwatch = null;
@@ -126,7 +139,15 @@ final class AdeProblemsPane extends AdeFolderPane {
         int others = 0;
         if (diagnostics != null) {
             for (Path file : touched.files()) {
-                for (LspDiagnostic d : diagnostics.of(file)) {
+                Path key = keys.get(file);
+                if (key == null) {
+                    keyReads++;
+                    key = ProjectDiagnostics.keyOf(file);
+                    if (key != null) {
+                        keys.put(file, key);
+                    }
+                }
+                for (LspDiagnostic d : key == null ? diagnostics.of(file) : diagnostics.ofKey(key)) {
                     rows.add(new Row(file, d));
                     switch (d.severity()) {
                         case ERROR -> errors++;
@@ -245,6 +266,11 @@ final class AdeProblemsPane extends AdeFolderPane {
 
     AdeTouchedFiles touched() {
         return touched;
+    }
+
+    /** How many touched files' keys were read from the disk (tests). */
+    int keyReads() {
+        return keyReads;
     }
 
     private static final class Cell extends ListCell<Row> {

@@ -129,6 +129,21 @@ final class AdeTerminalPane extends AdeFolderPane {
         return panel;
     }
 
+    /**
+     * Settings were applied: every kept terminal takes the font, cursor and bell, and the colours, as the IDE's
+     * terminals do (scrollback and shell from the next tab). It never followed a theme or terminal-settings change
+     * (ADE review 2026-12-10, T7).
+     */
+    @Override
+    public void settingsApplied() {
+        TerminalPanel.Config config = host.terminalConfig();
+        com.editora.terminal.TerminalPalette palette = host.terminalPalette();
+        for (TerminalPanel panel : terminals.values()) {
+            panel.apply(config);
+            panel.usePalette(palette);
+        }
+    }
+
     @Override
     public void retain(Set<Path> folders) {
         Iterator<Map.Entry<Path, TerminalPanel>> it = terminals.entrySet().iterator();

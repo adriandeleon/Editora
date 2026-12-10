@@ -71,6 +71,9 @@ final class AdeFilesPane extends AdeFolderPane {
     /** Bumped for each file asked for: a read that finishes after another was asked for is dropped. */
     private int viewRequest;
 
+    /** Set while {@link #update} replaces a folder's rows: the selection it moves and puts back views nothing. */
+    private boolean quiet;
+
     /** One file or folder of the tree. A folder reads its entries the first time it is expanded. */
     final class Entry extends TreeItem<Path> {
         final boolean dir;
@@ -279,16 +282,21 @@ final class AdeFilesPane extends AdeFolderPane {
             had.put(child.getValue(), child);
         }
         List<TreeItem<Path>> next = new ArrayList<>();
+        Set<TreeItem<Path>> kept = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (Path p : listing.dirs()) {
             TreeItem<Path> keep = had.get(p);
-            next.add(keep instanceof Entry e && e.dir ? keep : new Entry(p, true));
+            TreeItem<Path> item = keep instanceof Entry e && e.dir ? keep : new Entry(p, true);
+            next.add(item);
+            kept.add(item);
         }
         for (Path p : listing.files()) {
             TreeItem<Path> keep = had.get(p);
-            next.add(keep instanceof Entry e && !e.dir ? keep : new Entry(p, false));
+            TreeItem<Path> item = keep instanceof Entry e && !e.dir ? keep : new Entry(p, false);
+            next.add(item);
+            kept.add(item);
         }
         for (TreeItem<Path> gone : had.values()) {
-            if (!next.contains(gone)) {
+            if (!kept.contains(gone)) {
                 forget(gone);
             }
         }
@@ -298,21 +306,25 @@ final class AdeFilesPane extends AdeFolderPane {
     }
 
     /**
-     * Makes {@code children} equal {@code next} by removing and inserting single items, so the rows that stay keep
-     * their selection: {@code setAll} would move the selected row, and the viewer with it, to another file.
+     * Makes {@code children} equal {@code next} in one change ({@code setAll}): a folder of 2,000 entries listed by
+     * single inserts fired 2,000 changes, each a pass over the tree, and the diff that chose them was O(n²) on the FX
+     * thread (ADE review 2026-12-10, T8). The rows that stay are the same items, so the selected one is selected again;
+     * the viewer hears nothing of the change unless the selection ends on another row.
      */
-    private void update(List<TreeItem<Path>> children, List<TreeItem<Path>> next) {
+    private void update(javafx.collections.ObservableList<TreeItem<Path>> children, List<TreeItem<Path>> next) {
         TreeItem<Path> selected = tree.getSelectionModel().getSelectedItem();
-        children.removeIf(c -> !next.contains(c));
-        for (int i = 0; i < next.size(); i++) {
-            TreeItem<Path> want = next.get(i);
-            if (i >= children.size() || children.get(i) != want) {
-                children.remove(want);
-                children.add(i, want);
+        quiet = true;
+        try {
+            children.setAll(next);
+            if (selected != null && tree.getRow(selected) >= 0) {
+                tree.getSelectionModel().select(selected);
             }
+        } finally {
+            quiet = false;
         }
-        if (selected != null && tree.getSelectionModel().getSelectedItem() != selected && tree.getRow(selected) >= 0) {
-            tree.getSelectionModel().select(selected);
+        TreeItem<Path> now = tree.getSelectionModel().getSelectedItem();
+        if (now != selected) {
+            selected(now);
         }
     }
 
@@ -325,7 +337,7 @@ final class AdeFilesPane extends AdeFolderPane {
     }
 
     private void selected(@Nullable TreeItem<Path> item) {
-        if (item instanceof Entry entry && !entry.dir) {
+        if (!quiet && item instanceof Entry entry && !entry.dir) {
             view(entry.getValue());
         }
     }

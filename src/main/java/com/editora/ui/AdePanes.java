@@ -200,14 +200,16 @@ final class AdePanes implements AdeController.Panes {
     }
 
     /**
-     * The keymap or the language changed: the stripe buttons' names and chords, and the shown pane's title, are read
-     * again (TBAR-03, TBAR-12; M6 audit P10, P15).
+     * The keymap, the language, the theme or a terminal setting changed: the stripe buttons' names and chords, and the
+     * shown pane's title, are read again (TBAR-03, TBAR-12; M6 audit P10, P15), and every built pane hears it (the
+     * Terminal pane's terminals take the new font and colours, ADE review 2026-12-10, T7).
      */
     @Override
     public void settingsApplied() {
         for (Map.Entry<String, Button> e : buttons.entrySet()) {
             name(e.getKey(), e.getValue());
         }
+        built.values().forEach(AdePane::settingsApplied);
         String pane = shown;
         if (pane != null) {
             heading.setText(paneTitle(pane));
