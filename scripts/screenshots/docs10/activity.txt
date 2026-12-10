@@ -23,7 +23,8 @@ type sleep 600
 key ENTER
 wait 1500
 run view.activity
-wait 5000
+# Long enough for the cards' sparklines to draw a stretch of history (one sample every 2 s).
+wait 20000
 focussel .activity-table
 key HOME
 key DOWN - 2

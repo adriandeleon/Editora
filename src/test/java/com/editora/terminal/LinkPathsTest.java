@@ -3,7 +3,7 @@ package com.editora.terminal;
 import java.nio.file.Path;
 import java.util.function.Function;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 

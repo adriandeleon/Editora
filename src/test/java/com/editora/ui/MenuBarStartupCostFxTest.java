@@ -2,7 +2,7 @@ package com.editora.ui;
 
 import java.util.Map;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.command.CommandRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;

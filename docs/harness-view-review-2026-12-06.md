@@ -12,7 +12,7 @@ proposal's second shell into one more layout of the same window (`view.agentLayo
 at how that layout looks and feels, not at the runtime.
 
 > **Later (2026-12-08):** "no second shell" was superseded narrowly by
-> [ADR 0022](decisions/0022-ade-window-profile.md). The ADE is a second window profile over shared sessions and
+> [ADR 0023](decisions/0023-ade-window-profile.md). The ADE is a second window profile over shared sessions and
 > per-folder services. The agent layout reviewed here stays the IDE's own mode.
 
 ## How the screenshots were taken

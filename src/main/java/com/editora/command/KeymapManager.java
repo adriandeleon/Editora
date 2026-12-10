@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
 import com.fasterxml.jackson.core.type.TypeReference;

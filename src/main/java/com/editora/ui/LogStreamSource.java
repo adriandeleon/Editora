@@ -3,7 +3,7 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.editora.run.ProgramArgs;
+import com.editora.process.ProgramArgs;
 
 /**
  * Where a live log comes from: the command that prints it as it grows. Each source turns what the user typed

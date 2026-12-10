@@ -49,7 +49,6 @@ class ChildLocalePolicyTest {
 
     /** Output is parsed, or only the exit code is read: these may start a child with {@code LC_ALL=C}. */
     private static final Set<String> PARSE_STABLE_FILES = Set.of(
-            "AppInfo.java", // git rev-parse of the build's own checkout
             "activity/MemoryReaders.java", // `ps` (macOS) and `tasklist` (Windows): memory columns, parsed
             "crypto/Pinentry.java", // `gpgconf --list-dirs homedir`: a path
             "dap/AdapterDetection.java", // probe(): `node --version` (also js-debug's minimum), `python -c "import
@@ -61,6 +60,7 @@ class ChildLocalePolicyTest {
             "dap/RustLaunch.java", // Cargo's JSON artifact messages, parsed for the executable to debug
             "diagram/DiagramRenderer.java", // detect(): --version / --help
             "doctor/DoctorProbes.java", // version probes
+            "git/BuildCheckout.java", // git rev-parse of the build's own checkout
             "git/GitService.java", // background reads: porcelain output
             "git/SshHosts.java", // ssh -G: its hostname line
             "git/QuietGit.java", // settings sync: hooks are off, and push rejections are read from the output
@@ -97,7 +97,6 @@ class ChildLocalePolicyTest {
      * the parse-stable environment (or to none).
      */
     private static final Map<String, Integer> USER_LOCALE_FILES = Map.ofEntries(
-            Map.entry("Relaunch.java", 1), // Editora itself, started again by Restart Now
             Map.entry("agent/ProcessAcpTransport.java", 1), // the agent CLI
             Map.entry("claudecli/ClaudeCodeAgent.java", 1), // the claude program, less its ANTHROPIC_ variables
             Map.entry("build/BuildService.java", 1), // Maven/Gradle/npm/cargo/go builds
@@ -124,6 +123,7 @@ class ChildLocalePolicyTest {
             Map.entry("maven/MavenClasspathResolver.java", 1), // Maven on the user's project
             Map.entry("mermaid/Mermaid.java", 2), // render + export
             Map.entry("process/DesktopActions.java", 1), // terminal / file manager
+            Map.entry("process/Relaunch.java", 1), // Editora itself, started again by Restart Now
             Map.entry("run/RunService.java", 1), // the user's program
             Map.entry("terminal/DesktopNotifier.java", 1), // a program's notification: notify-send, osascript, a toast
             Map.entry("terminal/LocalShell.java", 1), // the integrated terminal's shell
@@ -138,7 +138,6 @@ class ChildLocalePolicyTest {
     private static final Set<String> RAW_SPAWN_FILES = Set.of(
             "dap/jvm/JvmDebugAdapter.java", // the debugged program, with applyUserEnv
             "dap/LocalProcesses.java", // powershell.exe for Win32_Process, applyStandardEnv
-            "Relaunch.java", // applyUserEnv: Editora itself, started again by Restart Now
             "agent/ProcessAcpTransport.java",
             "claudecli/ClaudeCodeAgent.java", // applyUserEnv, then ClaudeCli.scrub
             "container/ContainerExecTarget.java", // the engine's exec client: the user's environment, here only
@@ -154,6 +153,7 @@ class ChildLocalePolicyTest {
             "process/DesktopActions.java",
             "process/LocalExecTarget.java", // what run() starts for a local working directory
             "process/ProcessRegistry.java", // `kill -INT` for Stop on a Python program, standard environment
+            "process/Relaunch.java", // applyUserEnv: Editora itself, started again by Restart Now
             RUNNER, // the login-shell PATH probe
             "run/RunService.java",
             "terminal/LocalShell.java", // pty4j's PtyProcessBuilder, with applyUserEnv

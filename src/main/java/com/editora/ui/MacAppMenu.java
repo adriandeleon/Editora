@@ -7,7 +7,7 @@ import java.util.logging.Logger;
 
 import javafx.application.Platform;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.i18n.Messages;
 import com.sun.glass.ui.Application;
 import com.sun.glass.ui.Menu;

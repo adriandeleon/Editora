@@ -424,7 +424,7 @@ public final class LaunchRoute {
                 "");
     }
 
-    /** A string as it is; a list of words quoted for {@link com.editora.run.ProgramArgs#parse}. */
+    /** A string as it is; a list of words quoted for {@link com.editora.process.ProgramArgs#parse}. */
     static String words(@Nullable Object value) {
         if (value instanceof String s) {
             return s;

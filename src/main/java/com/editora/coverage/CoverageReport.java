@@ -188,7 +188,7 @@ public final class CoverageReport {
     }
 
     private static boolean caseInsensitiveFileSystem() {
-        return com.editora.Os.isWindows() || com.editora.Os.isMac();
+        return com.editora.base.Os.isWindows() || com.editora.base.Os.isMac();
     }
 
     private static String lastSegment(String p) {

@@ -675,7 +675,7 @@ class AgentCoordinatorSessionFxTest {
     @Test
     void theClaudeCodeCliChatRunsTheProgramTheSettingNamesAndReloadsWhatItWrote(@TempDir Path root) throws Exception {
         org.junit.jupiter.api.Assumptions.assumeFalse(
-                com.editora.Os.isWindows(), "the stand-in claude is a shell script");
+                com.editora.base.Os.isWindows(), "the stand-in claude is a shell script");
         Path fixture = Path.of(AgentCoordinatorSessionFxTest.class
                 .getResource("/com/editora/claudecli/write-accept.jsonl")
                 .toURI());

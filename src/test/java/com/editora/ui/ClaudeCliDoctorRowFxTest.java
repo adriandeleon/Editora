@@ -48,7 +48,7 @@ class ClaudeCliDoctorRowFxTest {
 
     @Test
     void theProbeRunsTheProgramTheSettingNames(@TempDir Path dir) throws Exception {
-        assumeFalse(com.editora.Os.isWindows(), "the stand-in is a shell script");
+        assumeFalse(com.editora.base.Os.isWindows(), "the stand-in is a shell script");
         DoctorCheck base = DoctorCheck.checking("agent", "ai", "Claude Code CLI", "claude");
         Path claude = dir.resolve("claude");
         Files.writeString(claude, "#!/bin/sh\necho '{\"loggedIn\": false, \"authMethod\": \"none\"}'\n");

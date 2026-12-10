@@ -48,10 +48,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            **/pom.xml
-            .mvn/maven.config
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: suite
+          save: 'false'
 
       # What the probe runs on the host: the same pinned jdtls milestone and the same sources Editora's own
       # installer uses (InstallCatalog), so the probe sees what a user's Install button would give them.
@@ -247,10 +249,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            **/pom.xml
-            .mvn/maven.config
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: suite
+          save: 'false'
 
       - name: Image
         run: |
@@ -309,10 +313,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            **/pom.xml
-            .mvn/maven.config
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: suite
+          save: 'false'
 
       - name: WSL
         uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
@@ -346,10 +352,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            **/pom.xml
-            .mvn/maven.config
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: suite
+          save: 'false'
 
       - name: OpenSSH agent
         shell: pwsh

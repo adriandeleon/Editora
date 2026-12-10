@@ -968,7 +968,7 @@ final class AgentCoordinator implements AcpClient.Host {
                 com.editora.process.ProcessRunner.augmentedPath(),
                 System.getenv(),
                 home == null || home.isBlank() ? null : Path.of(home),
-                com.editora.Os.isWindows(),
+                com.editora.base.Os.isWindows(),
                 p -> Files.isRegularFile(p));
     }
 

@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.dap.DebugLanguage;
 import com.editora.dap.DebugLanguages;
 import com.editora.editor.debug.LineFunctions;

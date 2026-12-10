@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.Locale;
 
 import com.editora.install.InstallCatalog;
+import com.editora.process.ProgramArgs;
 import com.editora.run.JdkToolchain;
-import com.editora.run.ProgramArgs;
 
 /**
  * The launch command of a language server that is a jar run by {@code java}: a configured

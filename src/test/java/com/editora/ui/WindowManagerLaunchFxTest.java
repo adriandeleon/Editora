@@ -26,7 +26,7 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 
 import com.editora.App;
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.command.Command;
 import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;

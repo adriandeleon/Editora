@@ -10,7 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-import com.editora.run.ProgramArgs;
+import com.editora.process.ProgramArgs;
 import com.editora.text.HtmlElements;
 import org.jspecify.annotations.Nullable;
 
