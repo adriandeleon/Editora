@@ -74,7 +74,7 @@ Een voorvoegsel beperkt het tot één bron wanneer je die al weet:
 Dit zijn de voorvoegsels van VS Code, gekozen omdat het spiergeheugen ervoor al
 bestaat.
 
-**Ga naar: Bestand…** (`nav.gotoFile`: Ctrl+P in de sneltoetsenschema's VS Code en
+**Ga naar bestand** (`nav.gotoFile`: Ctrl+P in de sneltoetsenschema's VS Code en
 Sublime, Ctrl+Shift+N in dat van IntelliJ, ⌘P en ⌘⇧O op macOS) opent het met
 `#` al getypt, zodat de naam die je daarna typt een projectbestand vindt, waar
 het ook staat. In een venster zonder project opent het in plaats daarvan
