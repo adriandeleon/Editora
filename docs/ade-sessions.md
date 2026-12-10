@@ -23,6 +23,7 @@ and `AgentCoordinator` are package-private there.
 | `AdeChatSide` | One side of the middle column and the chat it shows: the focused one, or the parked one beside it |
 | `AdeSides` | The middle column's two sides: which is focused, the swap, which side shows a chat, the saved split |
 | `AdeIdleAgents` | Which chats let go of their agent: the idle delay and the cap on live external agents (pure, own clock) |
+| `AdeIdleRelease` | The idle release itself: the timer, the chats it released, and releasing them per `AdeIdleAgents` |
 | `AdeHistoryRecorder` | Local History for an agent's writes to closed files, with no IDE window |
 
 `AdeController` (in `com.editora.ade`) only knows the `Content` interface, which has the sidebar, the centre

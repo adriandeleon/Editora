@@ -1,0 +1,147 @@
+package com.editora.ui;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.LongSupplier;
+
+import javafx.animation.PauseTransition;
+import javafx.util.Duration;
+
+import com.editora.session.TranscriptEvent;
+import com.editora.session.TranscriptModel;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * An ADE window's idle release (docs/ade-sessions.md, "Idle release"): which chats run here let go of their agent
+ * while idle, and over the cap of live external agents; the timer that does it; and which chats it released, so they
+ * resume keeping their transcript. The decisions are {@link AdeIdleAgents}'s. FX thread.
+ */
+final class AdeIdleRelease {
+    /** Which chats let go of their agent while idle, and over the cap. */
+    private AdeIdleAgents idle = new AdeIdleAgents(System::nanoTime);
+    /** Runs {@link #release} when the next idle chat's delay runs out. */
+    private final PauseTransition timer = new PauseTransition();
+    /** The chats whose agent was released while idle: they resume keeping their transcript, and send what waits. */
+    private final Set<String> released = new HashSet<>();
+
+    private final Map<String, AdeChat> chats;
+    private final AdeSides sides;
+    private final BooleanSupplier disposed;
+
+    /** {@code chats} is the window's own map, by record id; {@code disposed} tells when the window has gone. */
+    AdeIdleRelease(Map<String, AdeChat> chats, AdeSides sides, BooleanSupplier disposed) {
+        this.chats = chats;
+        this.sides = sides;
+        this.disposed = disposed;
+        timer.setOnFinished(e -> release());
+    }
+
+    /** What the shown chats or a chat's turn changed: the shown ones are used now, and the timer is set again. */
+    void changed() {
+        if (disposed.getAsBoolean()) {
+            return;
+        }
+        Set<String> shown = new HashSet<>();
+        if (sides.focused.shownId != null) {
+            shown.add(sides.focused.shownId);
+        }
+        String other = sides.otherShownId();
+        if (other != null) {
+            shown.add(other);
+        }
+        idle.seen(shown);
+        arm();
+    }
+
+    /** Chat {@code id}'s turn (or resume) began or ended, or it asks you: it was used now. */
+    void touch(String id) {
+        idle.touch(id);
+    }
+
+    /** Chat {@code id} left the window, or runs elsewhere: nothing about it is kept. */
+    void forget(String id) {
+        idle.forget(id);
+        released.remove(id);
+    }
+
+    /** Whether chat {@code id}'s agent was released while idle. */
+    boolean isReleased(String id) {
+        return released.contains(id);
+    }
+
+    /** Chat {@code id} counts as released again: a resume that failed still keeps what it shows. */
+    void markReleased(String id) {
+        released.add(id);
+    }
+
+    /** Chat {@code id} runs again, whoever started it; true when it had been released. */
+    boolean unmarkReleased(String id) {
+        return released.remove(id);
+    }
+
+    /** The window closes: the timer stops. */
+    void stop() {
+        timer.stop();
+    }
+
+    /** Sets the timer for the next idle chat whose delay runs out; stops it when none waits. */
+    private void arm() {
+        long wait = idle.untilNext(states());
+        timer.stop();
+        if (wait >= 0) {
+            timer.setDuration(Duration.millis((double) Math.max(1, wait / 1_000_000)));
+            timer.playFromStart();
+        }
+    }
+
+    /** What each chat run here is now, for {@link AdeIdleAgents}. */
+    private List<AdeIdleAgents.ChatState> states() {
+        List<AdeIdleAgents.ChatState> out = new ArrayList<>();
+        for (AdeChat c : chats.values()) {
+            AgentSession s = c.session;
+            if (s != null) {
+                TranscriptModel t = s.transcript();
+                out.add(new AdeIdleAgents.ChatState(
+                        c.id,
+                        s.hasClient(),
+                        !s.agent().inProcess(),
+                        t.busy(),
+                        t.pendingPermissions() > 0,
+                        sides.showing(c.id)));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Releases the agent of each chat idle past the delay, and over the cap of live external agents the least
+     * recently used idle ones: the process ends, the transcript and the catalog record stay, and opening the chat or
+     * sending it a prompt resumes it from the agent's log. A busy, waiting or shown chat is never released. FX thread.
+     */
+    void release() {
+        if (disposed.getAsBoolean()) {
+            return;
+        }
+        for (String id : idle.toRelease(states())) {
+            AdeChat chat = chats.get(id);
+            AgentSession s = chat == null ? null : chat.session;
+            if (s != null && s.hasClient()) {
+                released.add(id);
+                s.dispose(); // the record keeps its status: an idle chat is not a failed one
+                s.transcript().add(new TranscriptEvent.Line(tr("ade.session.released")));
+            }
+        }
+        arm();
+    }
+
+    /** Puts {@code clock} (nanoseconds), {@code delay} and {@code cap} into the idle release (tests). */
+    void forTest(LongSupplier clock, long delayNanos, int cap) {
+        idle = new AdeIdleAgents(clock, delayNanos, cap);
+        changed();
+    }
+}

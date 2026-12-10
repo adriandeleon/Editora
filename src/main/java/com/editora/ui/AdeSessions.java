@@ -183,11 +183,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     private com.editora.config.@Nullable AdeWindowState restoreSplit;
 
     /** Which chats let go of their agent while idle, and over the cap (docs/ade-sessions.md, "Idle release"). */
-    private AdeIdleAgents idle = new AdeIdleAgents(System::nanoTime);
-    /** Runs {@link #releaseIdle} when the next idle chat's delay runs out. */
-    private final javafx.animation.PauseTransition idleTimer = new javafx.animation.PauseTransition();
-    /** The chats whose agent was released while idle: they resume keeping their transcript, and send what waits. */
-    private final Set<String> released = new HashSet<>();
+    private final AdeIdleRelease idle;
     /** The side panes: the one on screen follows the chat shown. */
     private final AdePanes panes;
     /** Sessions' worktrees: made as a chat starts, offered for removal as it is archived or deleted. */
@@ -244,7 +240,6 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         list.setSort(AdeSessionList.Sort.of(shared.getSettings().getAdeSidebarSort()));
         this.readyToMerge = new AdeReadyToMerge(list::setReadyToMerge);
         AdeComposer composer = new AdeComposer(this::send, this::stop);
-        idleTimer.setOnFinished(e -> releaseIdle());
         this.paneServices = new AdePaneServices(windows, shared, this::liveFolders, () -> window);
         this.reviews = new AdeReviewThreads(shared);
         this.panes = new AdePanes(keymap, paneServices, diffHost());
@@ -262,6 +257,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         AdeChatSide parked =
                 new AdeChatSide(new BorderPane(), new AdeComposer(this::send, this::stop), otherHeader, otherTop);
         this.sides = new AdeSides(focused, parked, new AdeSplitView(focused.center, parked.center, this::focusSide));
+        this.idle = new AdeIdleRelease(chats, sides, () -> disposed);
         Function<WindowManager, AdePrHost> fake = prHostForTest;
         this.prHost = fake != null ? fake.apply(windows) : new AdePrServices(windows, shared::getSettings);
         this.prWatch = new AdePrWatch(prHost, this::windowFocused, prEvents());
@@ -634,7 +630,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             shown.detach();
         }
         sides.clearParked();
-        idleTimer.stop();
+        idle.stop();
         panes.dispose();
         paneServices.dispose();
         readyToMerge.dispose();
@@ -786,7 +782,6 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             if (live != null) {
                 own.dispose();
                 chats.remove(record.id());
-                released.remove(record.id());
                 idle.forget(record.id());
                 chat = null;
             }
@@ -862,7 +857,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             sides.focused.composer.setText(typed.isBlank() ? waiting : typed + "\n\n" + waiting);
             echo.say(tr("ade.plan.notSent"));
         }
-        idleChanged();
+        idle.changed();
     }
 
     private void showClosed(SessionRecord record) {
@@ -877,7 +872,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         sides.focused.center.setCenter(box);
         sides.focused.center.setBottom(null);
         title.set(titleOf(record));
-        idleChanged();
+        idle.changed();
     }
 
     private void showEmpty() {
@@ -892,7 +887,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         sides.focused.center.setCenter(box);
         sides.focused.center.setBottom(null);
         title.set("");
-        idleChanged();
+        idle.changed();
     }
 
     @Override
@@ -1035,7 +1030,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                 record.title(),
                 record.updatedAt() / 1000,
                 record.agentId());
-        boolean wasReleased = released.remove(record.id());
+        boolean wasReleased = idle.unmarkReleased(record.id());
         SessionRecord.Status before = record.status();
         if (wasReleased) {
             resuming(made, true);
@@ -1052,7 +1047,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                 session.transcript().add(new TranscriptEvent.Line(tr("ade.session.resumeFailed", message)));
                 update(record.id(), r -> r.withStatus(SessionRecord.Status.FAILED));
                 if (wasReleased) {
-                    released.add(record.id()); // tried again, it still keeps what it shows
+                    idle.markReleased(record.id()); // tried again, it still keeps what it shows
                 }
                 if (thenSend != null) {
                     giveBack(made, thenSend);
@@ -1391,7 +1386,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             ide.sendPrompt(note == null ? text : note + "\n\n" + text);
             return;
         }
-        if (known != null && chat.needsResume(known) && released.contains(chat.id)) {
+        if (known != null && chat.needsResume(known) && idle.isReleased(chat.id)) {
             // Its agent was released while idle: it resumes from the agent's log, then the prompt goes.
             if (!resume(chat, known, text)) {
                 giveBack(chat, text);
@@ -2852,7 +2847,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         }
         if (chat != null) {
             idle.touch(chat.id); // a turn (or a resume) began or ended
-            idleChanged();
+            idle.changed();
         }
     }
 
@@ -2864,8 +2859,8 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             side.setAgent(session.agent().displayName());
         }
         if (chat != null) {
-            released.remove(chat.id); // it runs again, whoever started it
-            releaseIdle(); // one more live agent: over the cap, the least recently used idle one goes
+            idle.unmarkReleased(chat.id); // it runs again, whoever started it
+            idle.release(); // one more live agent: over the cap, the least recently used idle one goes
         }
     }
 
@@ -2988,7 +2983,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (sides.middle.isOpen()) {
             sides.clearParked();
             sides.middle.close(sides.focused.center);
-            idleChanged();
+            idle.changed();
             echo.say(tr("ade.split.closed"));
             return;
         }
@@ -3047,7 +3042,6 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     /** Chat {@code id} left the window: the side showing it shows the empty state. */
     private void unshow(String id) {
         idle.forget(id);
-        released.remove(id);
         if (id.equals(sides.focused.shownId)) {
             showEmpty();
         } else if (sides.otherShows(id)) {
@@ -3122,83 +3116,21 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         }
     }
 
-    // --- idle release (docs/ade-sessions.md, "Idle release") ------------------------------------------------------
+    // --- idle release (docs/ade-sessions.md, "Idle release"; AdeIdleRelease) -------------------------------------
 
-    /** What the shown chats or a chat's turn changed: the shown ones are used now, and the timer is set again. */
-    private void idleChanged() {
-        if (disposed) {
-            return;
-        }
-        Set<String> shown = new HashSet<>();
-        if (sides.focused.shownId != null) {
-            shown.add(sides.focused.shownId);
-        }
-        if (sides.middle.isOpen() && sides.parked.shownId != null) {
-            shown.add(sides.parked.shownId);
-        }
-        idle.seen(shown);
-        armIdle();
-    }
-
-    /** Sets the timer for the next idle chat whose delay runs out; stops it when none waits. */
-    private void armIdle() {
-        long wait = idle.untilNext(idleStates());
-        idleTimer.stop();
-        if (wait >= 0) {
-            idleTimer.setDuration(javafx.util.Duration.millis((double) Math.max(1, wait / 1_000_000)));
-            idleTimer.playFromStart();
-        }
-    }
-
-    /** What each chat run here is now, for {@link AdeIdleAgents}. */
-    private List<AdeIdleAgents.ChatState> idleStates() {
-        List<AdeIdleAgents.ChatState> out = new ArrayList<>();
-        for (AdeChat c : chats.values()) {
-            AgentSession s = c.session;
-            if (s != null) {
-                TranscriptModel t = s.transcript();
-                out.add(new AdeIdleAgents.ChatState(
-                        c.id,
-                        s.hasClient(),
-                        !s.agent().inProcess(),
-                        t.busy(),
-                        t.pendingPermissions() > 0,
-                        sides.showing(c.id)));
-            }
-        }
-        return out;
-    }
-
-    /**
-     * Releases the agent of each chat idle past the delay, and over the cap of live external agents the least
-     * recently used idle ones: the process ends, the transcript and the catalog record stay, and opening the chat or
-     * sending it a prompt resumes it from the agent's log. A busy, waiting or shown chat is never released. FX thread.
-     */
+    /** Releases the agents of the chats idle past the delay, and over the cap (tests; {@link AdeIdleRelease#release}). */
     void releaseIdle() {
-        if (disposed) {
-            return;
-        }
-        for (String id : idle.toRelease(idleStates())) {
-            AdeChat chat = chats.get(id);
-            AgentSession s = chat == null ? null : chat.session;
-            if (s != null && s.hasClient()) {
-                released.add(id);
-                s.dispose(); // the record keeps its status: an idle chat is not a failed one
-                s.transcript().add(new TranscriptEvent.Line(tr("ade.session.released")));
-            }
-        }
-        armIdle();
+        idle.release();
     }
 
     /** Whether chat {@code id}'s agent was released while idle (tests). */
     boolean releasedIdle(String id) {
-        return released.contains(id);
+        return idle.isReleased(id);
     }
 
     /** Puts {@code clock} (nanoseconds), {@code delay} and {@code cap} into the idle release (tests). */
     void idleForTest(java.util.function.LongSupplier clock, long delayNanos, int cap) {
-        idle = new AdeIdleAgents(clock, delayNanos, cap);
-        idleChanged();
+        idle.forTest(clock, delayNanos, cap);
     }
 
     // --- for tests -------------------------------------------------------------------------------------------------
