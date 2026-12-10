@@ -417,6 +417,7 @@ class AdePautaChromeFxTest {
         FxTestSupport.runOnFx(() -> {
             AdeSessions sessions = (AdeSessions) ade.content();
             fx.shared.projects().createOrGet("swept", swept);
+            fx.shared.saveProjectsQueued();
             long now = System.currentTimeMillis();
             sessions.catalog()
                     .add(com.editora.session.SessionRecord.create("claude", swept.toString(), "in swept", now));

@@ -432,13 +432,11 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         // panel claims its keys, so the window's dispatcher does not run them here. Added after the prompt's filter,
         // which claims what means something here first (Enter, the @ and / list, history).
         com.editora.command.TextInputKeymap.installShared(input);
-        input.textProperty().addListener((obs, was, now) -> updateSuggestions());
-        input.caretPositionProperty().addListener((obs, was, now) -> updateSuggestions());
         input.focusedProperty().addListener((obs, was, now) -> {
             if (now) {
                 onComposerFocus.run(); // what the context chip names may have changed since
             } else {
-                suggestions.hide();
+                assist.suggestions().hide();
             }
         });
         chips.getStyleClass().add("agent-chips");
@@ -448,7 +446,8 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         attachButton.getStyleClass().addAll("flat", "small", "agent-add-context");
         // In the Tab order, as everything in the composer: the keyboard reaches each action (AGENTUI-7).
         Icons.name(attachButton, tr("agent.attachFilesTip"));
-        attachButton.setOnAction(e -> chooseFiles());
+        attachButton.setOnAction(
+                e -> assist.chooseFiles(getScene() == null ? null : getScene().getWindow()));
         // Files dropped anywhere on the panel are attached; a file or a picture pasted into the prompt too.
         addEventHandler(DragEvent.DRAG_OVER, e -> {
             if (e.getDragboard().hasFiles()) {
@@ -459,7 +458,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         addEventHandler(DragEvent.DRAG_DROPPED, e -> {
             boolean done = e.getDragboard().hasFiles();
             if (done) {
-                e.getDragboard().getFiles().forEach(f -> addMention(AgentMention.upload(f.toPath())));
+                assist.attachFiles(e.getDragboard().getFiles());
             }
             e.setDropCompleted(done);
             e.consume();
@@ -551,7 +550,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                 meter.visibleProperty())) {
             o.addListener(x -> fitFooter(footerRows.getWidth()));
         }
-        VBox composer = UiZoom.spacing(new VBox(suggestions.view(), chips, input, footerRows), 4);
+        VBox composer = UiZoom.spacing(new VBox(assist.suggestions().view(), chips, input, footerRows), 4);
         composer.getStyleClass().add("agent-composer");
         // The prompt's own border is gone inside the card; the card shows where the keyboard is.
         input.focusedProperty().addListener((obs, was, now) -> composer.pseudoClassStateChanged(FOCUSED_CARD, now));
@@ -803,12 +802,12 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     private void send() {
         String text = input.getText() == null ? "" : input.getText().strip();
-        if ((text.isEmpty() && mentions.isEmpty()) || onSend == null) {
+        if ((text.isEmpty() && assist.mentions().isEmpty()) || onSend == null) {
             return; // empty or unwired
         }
-        Outgoing out = new Outgoing(text, List.copyOf(mentions), contextIncluded);
+        Outgoing out = new Outgoing(text, assist.mentions(), contextIncluded);
         input.clear();
-        mentions.clear();
+        assist.clearMentions();
         contextIncluded = true;
         remember(text);
         if (busy) {
@@ -977,14 +976,11 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     private final FlowPane chips = new FlowPane();
     private final Button addContextButton = new Button();
     private final Button attachButton = new Button();
-    /** Saves a pasted picture to a file of its own, off the FX thread, and answers it (null: not saved). */
-    private java.util.function.BiConsumer<javafx.scene.image.Image, Consumer<java.nio.file.@Nullable Path>>
-            savePicture = (image, then) -> then.accept(null);
 
     private final ProgressBar meter = new ProgressBar(0);
     private String meterText = "";
-    private final AgentSuggestions suggestions = new AgentSuggestions();
-    private final List<AgentMention> mentions = new ArrayList<>();
+    /** The @ and / lists, what is attached, and the prompts Up and Down walk: shared with the ADE's composer. */
+    private final AgentPromptAssist assist = new AgentPromptAssist(input, this::refreshChips);
     /** What the context chip names (the active file, the selection), or null for nothing. */
     private @Nullable String contextLabel;
     /** Whether the editor's context goes with the next prompt (the user may take it off for one prompt). */
@@ -993,24 +989,14 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     private final java.util.ArrayDeque<Outgoing> queued = new java.util.ArrayDeque<>();
     /** The prompt being sent now, for the coordinator to read its attachments ({@link #takeOutgoing}). */
     private @Nullable Outgoing outgoing;
-    /** Prompts sent, oldest first, for Up and Down. */
-    private final List<String> history = new ArrayList<>();
-    /** Where Up and Down are in {@link #history}: its size when not walking it. */
-    private int historyAt;
-    /** The prompt being written when the walk started, put back past the newest. */
-    private String historyDraft = "";
     /** The prompt of the turn running now (or last sent), so a stopped turn can give it back. */
     private @Nullable Outgoing inFlight;
     /** Whether the user stopped the turn running now. */
     private boolean stopAsked;
 
-    static final int MAX_HISTORY = 100;
+    static final int MAX_HISTORY = AgentPromptAssist.MAX_HISTORY;
 
     private Runnable onComposerFocus = () -> {};
-    private java.util.function.BiConsumer<String, Consumer<List<AgentMention>>> mentionSource = (q, then) -> {};
-    private java.util.function.Supplier<List<SlashCommand>> slashSource = List::of;
-    /** Counts @ queries, so a late answer to an old one is dropped. */
-    private long mentionQuery;
 
     /** The prompt being sent: its attachments and context choice; null when it was not sent from the panel. */
     @Nullable
@@ -1022,12 +1008,12 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     /** Sets what the {@code @} list offers for a query (answered on the FX thread, maybe later). */
     void setMentionSource(java.util.function.BiConsumer<String, Consumer<List<AgentMention>>> source) {
-        this.mentionSource = source;
+        assist.setMentionSource(source);
     }
 
     /** Sets what the {@code /} list offers. */
     void setSlashSource(java.util.function.Supplier<List<SlashCommand>> source) {
-        this.slashSource = source;
+        assist.setSlashSource(source);
     }
 
     /** Runs when the prompt takes the focus (the coordinator refreshes the context chip). */
@@ -1089,14 +1075,11 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     /** Attaches {@code mention} to the prompt being written (once). */
     void addMention(AgentMention mention) {
-        if (!mentions.contains(mention)) {
-            mentions.add(mention);
-            refreshChips();
-        }
+        assist.addMention(mention);
     }
 
     List<AgentMention> mentions() {
-        return List.copyOf(mentions);
+        return assist.mentions();
     }
 
     boolean contextIncluded() {
@@ -1115,7 +1098,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     }
 
     AgentSuggestions suggestions() {
-        return suggestions;
+        return assist.suggestions();
     }
 
     private void refreshChips() {
@@ -1132,18 +1115,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                             },
                             contextIncluded));
         }
-        for (AgentMention m : mentions) {
-            chips.getChildren()
-                    .add(chip(
-                            m.label(),
-                            "mention",
-                            m.detail(),
-                            () -> {
-                                mentions.remove(m);
-                                refreshChips();
-                            },
-                            true));
-        }
+        chips.getChildren().addAll(AgentPromptAssist.mentionChips(assist.mentions(), assist::removeMention));
         for (Outgoing waiting : queued) {
             String text = waiting.text().length() > 40 ? waiting.text().substring(0, 40) + "…" : waiting.text();
             chips.getChildren()
@@ -1160,43 +1132,14 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         chips.setVisible(!chips.getChildren().isEmpty());
     }
 
-    /**
-     * A chip: its text, and a × (when {@code removable}) or a click (when not) that runs {@code action}. The × is a
-     * button named for what it removes.
-     */
     private static Node chip(String text, String style, String tip, Runnable action, boolean removable) {
-        Label label = new Label(text);
-        label.getStyleClass().add("agent-chip-label");
-        label.setMinWidth(0);
-        label.setMaxWidth(260);
-        HBox chip = UiZoom.spacing(new HBox(label), 2);
-        chip.getStyleClass().addAll("agent-chip", style);
-        chip.setAlignment(Pos.CENTER_LEFT);
-        LazyTooltip.install(chip, () -> tip);
-        // × takes it off; on a chip that is off, + puts it back. A button either way: a click, or a screen reader.
-        Button act = new Button(removable ? "×" : "+");
-        act.getStyleClass().addAll("flat", "agent-chip-remove");
-        Icons.name(act, removable ? tr("agent.removeChip", text) : tr("agent.restoreChip", text));
-        act.setOnAction(e -> action.run());
-        chip.getChildren().add(act);
-        return chip;
+        return AgentPromptAssist.chip(text, style, tip, action, removable);
     }
 
     /** Sets how a pasted picture is saved to a file to attach. */
     void setPictureSaver(
             java.util.function.BiConsumer<javafx.scene.image.Image, Consumer<java.nio.file.@Nullable Path>> saver) {
-        this.savePicture = saver;
-    }
-
-    /** 📎: a file chooser, several files at once, any folder; each becomes a chip. */
-    private void chooseFiles() {
-        javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
-        chooser.setTitle(tr("agent.attachFilesTitle"));
-        List<java.io.File> files = chooser.showOpenMultipleDialog(
-                getScene() == null ? null : getScene().getWindow());
-        if (files != null) {
-            files.forEach(f -> addMention(AgentMention.upload(f.toPath())));
-        }
+        assist.setPictureSaver(saver);
     }
 
     /**
@@ -1204,89 +1147,21 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
      * attaches them instead. True when it did.
      */
     boolean pasteAttachments(Clipboard clipboard) {
-        if (clipboard.hasString() && !clipboard.hasFiles()) {
-            return false; // text: the prompt's own paste
-        }
-        if (clipboard.hasFiles()) {
-            clipboard.getFiles().forEach(f -> addMention(AgentMention.upload(f.toPath())));
-            return true;
-        }
-        if (clipboard.hasImage()) {
-            javafx.scene.image.Image image = clipboard.getImage();
-            savePicture.accept(image, saved -> {
-                if (saved != null) {
-                    addMention(AgentMention.upload(saved));
-                }
-            });
-            return true;
-        }
-        return false;
-    }
-
-    /** The command the configured keymap binds {@code e}'s chord to ({@code nav.lineDown} for Emacs C-n), or null. */
-    private static @Nullable String keymapCommand(KeyEvent e) {
-        com.editora.command.KeymapManager keymap = com.editora.command.TextInputKeymap.sharedKeymap();
-        if (keymap == null) {
-            return null;
-        }
-        String chord = com.editora.command.KeyDispatcher.chord(e);
-        return chord == null ? null : keymap.commandFor(chord);
+        return assist.pasteAttachments(clipboard);
     }
 
     private void onInputKey(KeyEvent e) {
-        String command = keymapCommand(e);
-        boolean paste = (e.isShortcutDown() && e.getCode() == KeyCode.V && !e.isShiftDown() && !e.isAltDown())
-                || "edit.paste".equals(command); // Emacs C-y too
-        if (paste && pasteAttachments(Clipboard.getSystemClipboard())) {
-            e.consume();
-            return;
+        if (assist.handleKey(e)) {
+            return; // a pasted file, the @ or / list, Backspace on an attachment
         }
-        // The keymap's line up/down (Emacs C-p/C-n) and cancel (C-g) do here what the arrows and Esc do.
-        boolean down = e.getCode() == KeyCode.DOWN || "nav.lineDown".equals(command);
-        boolean up = e.getCode() == KeyCode.UP || "nav.lineUp".equals(command);
-        boolean cancel = e.getCode() == KeyCode.ESCAPE || "edit.cancel".equals(command);
-        if (suggestions.showing()) {
-            if (down) {
-                suggestions.move(1);
-            } else if (up) {
-                suggestions.move(-1);
-            } else if (cancel) {
-                suggestions.hide();
-            } else if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.TAB) {
-                if (e.isShiftDown() && e.getCode() == KeyCode.ENTER) {
-                    return;
-                }
-                suggestions.choose();
-            } else {
-                return;
-            }
-            e.consume();
-            return;
-        }
-        String text = input.getText() == null ? "" : input.getText();
-        if (e.getCode() == KeyCode.BACK_SPACE && text.isEmpty() && !mentions.isEmpty()) {
-            e.consume(); // an empty prompt: Backspace takes the last attachment off, as in a chat app (AGENTUI-7)
-            mentions.remove(mentions.size() - 1);
-            refreshChips();
-        } else if (e.getCode() == KeyCode.ENTER && !e.isShiftDown()) {
+        if (e.getCode() == KeyCode.ENTER && !e.isShiftDown()) {
             e.consume();
             send();
         } else if (e.getCode() == KeyCode.ESCAPE && busy) {
             e.consume();
             onStop.run();
-        } else if (up && input.getCaretPosition() == 0 && historyAt > 0) {
-            e.consume();
-            if (historyAt == history.size()) {
-                historyDraft = text;
-            }
-            historyAt--;
-            input.setText(history.get(historyAt));
-            input.positionCaret(0);
-        } else if (down && input.getCaretPosition() == text.length() && historyAt < history.size()) {
-            e.consume();
-            historyAt++;
-            input.setText(historyAt == history.size() ? historyDraft : history.get(historyAt));
-            input.positionCaret(input.getLength());
+        } else {
+            assist.handleHistoryKey(e);
         }
     }
 
@@ -1299,7 +1174,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     /** The prompts Up walks, oldest first. For tests. */
     List<String> history() {
-        return List.copyOf(history);
+        return assist.history();
     }
 
     /**
@@ -1335,106 +1210,19 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     private boolean giveBack(Outgoing stopped) {
         String now = input.getText() == null ? "" : input.getText();
-        if (!now.isBlank() || !mentions.isEmpty()) {
+        if (!now.isBlank() || !assist.mentions().isEmpty()) {
             return false;
         }
         input.setText(stopped.text());
         input.positionCaret(input.getLength());
-        mentions.addAll(stopped.mentions());
+        assist.addMentions(stopped.mentions());
         contextIncluded = stopped.context();
         refreshChips();
         return true;
     }
 
     private void remember(String text) {
-        if (!text.isEmpty()
-                && (history.isEmpty() || !history.get(history.size() - 1).equals(text))) {
-            history.add(text);
-            if (history.size() > MAX_HISTORY) {
-                history.remove(0);
-            }
-        }
-        historyAt = history.size();
-        historyDraft = "";
-    }
-
-    /** The {@code @word} or {@code /word} being typed at the caret, or null. Pure. */
-    record Trigger(char sigil, int start, String query) {}
-
-    /**
-     * What the caret is completing in {@code text}: {@code /name} at the very start of the prompt, or {@code @word}
-     * after the start or a space. Null for neither. Pure.
-     */
-    static @Nullable Trigger trigger(String text, int caret) {
-        if (caret < 0 || caret > text.length()) {
-            return null;
-        }
-        int start = caret;
-        while (start > 0 && !Character.isWhitespace(text.charAt(start - 1))) {
-            start--;
-        }
-        if (start == caret || start >= text.length()) {
-            return null;
-        }
-        char sigil = text.charAt(start);
-        if (sigil == '/' && start == 0) {
-            return new Trigger('/', 0, text.substring(1, caret));
-        }
-        if (sigil == '@') {
-            return new Trigger('@', start, text.substring(start + 1, caret));
-        }
-        return null;
-    }
-
-    private void updateSuggestions() {
-        String text = input.getText() == null ? "" : input.getText();
-        Trigger t = trigger(text, input.getCaretPosition());
-        long query = ++mentionQuery;
-        if (t == null) {
-            suggestions.hide();
-            return;
-        }
-        if (t.sigil() == '/') {
-            String q = t.query().toLowerCase(java.util.Locale.ROOT);
-            List<AgentSuggestions.Suggestion> rows = new ArrayList<>();
-            for (SlashCommand c : slashSource.get()) {
-                if (c.name().toLowerCase(java.util.Locale.ROOT).startsWith(q)) {
-                    rows.add(new AgentSuggestions.Suggestion("/" + c.name(), c.description(), () -> runSlash(c)));
-                }
-            }
-            suggestions.show(rows);
-            return;
-        }
-        mentionSource.accept(t.query(), found -> {
-            if (query != mentionQuery) {
-                return; // the user typed on: a newer query is out
-            }
-            List<AgentSuggestions.Suggestion> rows = new ArrayList<>();
-            for (AgentMention m : found) {
-                rows.add(new AgentSuggestions.Suggestion(m.label(), m.detail(), () -> chooseMention(t, m)));
-            }
-            suggestions.show(rows);
-        });
-    }
-
-    private void chooseMention(Trigger t, AgentMention m) {
-        String text = input.getText() == null ? "" : input.getText();
-        int end = Math.min(text.length(), t.start() + 1 + t.query().length());
-        input.setText(text.substring(0, t.start()) + text.substring(end));
-        input.positionCaret(t.start());
-        suggestions.hide();
-        addMention(m);
-    }
-
-    private void runSlash(SlashCommand c) {
-        suggestions.hide();
-        if (c.run() != null) {
-            input.clear();
-            c.run().run();
-        } else {
-            input.setText("/" + c.name() + " ");
-            input.positionCaret(input.getLength());
-        }
+        assist.remember(text);
     }
 
     /** Matches the input + plain transcript lines to the editor's font family/size (rendered Markdown
@@ -2347,9 +2135,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         refreshUsageShown();
         queued.clear();
         // Up and Down walk this chat's prompts: a reopened chat gives its own back as it replays them.
-        history.clear();
-        historyAt = 0;
-        historyDraft = "";
+        assist.clearHistory();
         inFlight = null;
         stopAsked = false;
         refreshChips();

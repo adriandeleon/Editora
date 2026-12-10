@@ -64,6 +64,9 @@ class AcpClientConfigTest {
             var started = client.newSession(Path.of("."));
             respond(client, process.take(), modern);
             assertEquals("model-a", started.join().currentModelId());
+            assertTrue(
+                    client.setEffort("s1", "high").isCompletedExceptionally(),
+                    "an agent with no thought_level option has no effort to set: refused, nothing sent");
             var changed = client.setModel("s1", "model-b");
             var request = process.take();
             assertEquals("session/set_config_option", request.path("method").asText());

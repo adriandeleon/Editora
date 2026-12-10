@@ -7,6 +7,7 @@ import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -32,7 +33,12 @@ import org.jspecify.annotations.Nullable;
  * and a reply), {@code resumereplay} (it offers no {@code session/load}, yet replays a prompt and a reply to a
  * {@code session/resume}, as the Claude Code CLI wrapper did: ADE review 2026-12-10, L2), {@code plan} (a plan mode among the modes, the session in it; every prompt is answered with
  * {@code MODE[<mode>] PROMPT[[<text>]]}, so a test sees both), {@code replay <file>} (each turn is played from a
- * fixture file: see {@link Replay}; the screenshot harness's ADE pictures use it).
+ * fixture file: see {@link Replay}; the screenshot harness's ADE pictures use it), {@code effort} (as
+ * {@code configopts}, with an effort level as a {@code thought_level} option: Low, Medium, High).
+ *
+ * <p>Words of a prompt for the ADE composer's tests: {@code #attached} answers {@code ATTACHED[[name, …]]} with the
+ * names of the resources the prompt carried, {@code #usage} reports {@code usage_update} (90k of 100k tokens, $0.42),
+ * {@code #commands} offers the slash commands {@code /compact} and {@code /review}.
  */
 public final class FakeAcpAgent {
 
@@ -46,6 +52,12 @@ public final class FakeAcpAgent {
 
     /** The session's mode. */
     private String mode = "ask";
+
+    /** The content blocks of the prompt being answered: its text, then what it attached. */
+    private @Nullable JsonNode lastPrompt;
+
+    /** The session's effort level, in the {@code effort} scenario. */
+    private String effort = "medium";
 
     /** The request id of the plan approval {@code #planask} asks for. */
     private static final long PLAN_REQUEST = 702;
@@ -268,6 +280,8 @@ public final class FakeAcpAgent {
                 case "session/set_config_option" -> {
                     if (params.path("configId").asText().equals("model-option")) {
                         model = params.path("value").asText();
+                    } else if (params.path("configId").asText().equals("effort-option")) {
+                        effort = params.path("value").asText();
                     } else {
                         mode = params.path("value").asText();
                     }
@@ -275,6 +289,7 @@ public final class FakeAcpAgent {
                 }
                 case "session/prompt" -> {
                     String text = params.path("prompt").path(0).path("text").asText();
+                    lastPrompt = params.path("prompt");
                     if (scenario.equals("plan")) {
                         chunk(session, "MODE[" + mode + "] PROMPT[[" + text.replace("\n", "⏎") + "]]");
                     }
@@ -381,6 +396,37 @@ public final class FakeAcpAgent {
                 entries.addObject().put("content", "Fix the bug").put("status", "pending");
             });
             chunk(session, "Here is my plan.");
+        } else if (text.contains("#attached")) {
+            List<String> names = new ArrayList<>();
+            JsonNode blocks = lastPrompt;
+            for (int i = 1; blocks != null && i < blocks.size(); i++) {
+                JsonNode b = blocks.get(i);
+                String body = b.path("text").asText("");
+                String name = b.has("resource")
+                        ? b.path("resource").path("uri").asText("?")
+                        : b.has("uri")
+                                ? b.path("uri").asText()
+                                : body.contains("name=\"")
+                                        ? body.substring(
+                                                body.indexOf("name=\"") + 6,
+                                                body.indexOf('"', body.indexOf("name=\"") + 6))
+                                        : "?";
+                names.add(name.substring(name.lastIndexOf('/') + 1));
+            }
+            chunk(session, "ATTACHED[[" + String.join(", ", names) + "]]");
+        } else if (text.contains("#usage")) {
+            update(session, "usage_update", u -> {
+                u.put("used", 90_000).put("size", 100_000);
+                u.putObject("cost").put("amount", 0.42).put("currency", "USD");
+            });
+            chunk(session, "counted");
+        } else if (text.contains("#commands")) {
+            update(session, "available_commands_update", u -> {
+                ArrayNode commands = u.putArray("availableCommands");
+                commands.addObject().put("name", "compact").put("description", "Summarize the chat so far");
+                commands.addObject().put("name", "review").put("description", "Review the changes");
+            });
+            chunk(session, "offered");
         } else if (text.contains("#echo")) {
             chunk(session, "PROMPT[[" + text.replace("\n", "⏎") + "]]");
         } else if (text.contains("#hang")) {
@@ -430,12 +476,12 @@ public final class FakeAcpAgent {
         return (nl >= 0 ? rest.substring(0, nl) : rest).strip();
     }
 
-    private static ObjectNode sessionInfo(String scenario, String session, String model, String mode) {
+    private ObjectNode sessionInfo(String scenario, String session, String model, String mode) {
         ObjectNode info = M.createObjectNode().put("sessionId", session);
         if (scenario.equals("bare")) {
             return info;
         }
-        if (scenario.equals("configopts")) {
+        if (scenario.equals("configopts") || scenario.equals("effort")) {
             ArrayNode options = info.putArray("configOptions");
             ObjectNode modelOption = options.addObject()
                     .put("type", "select")
@@ -453,6 +499,21 @@ public final class FakeAcpAgent {
             ArrayNode modeValues = modeOption.putArray("options");
             modeValues.addObject().put("value", "ask").put("name", "Ask");
             modeValues.addObject().put("value", "code").put("name", "Code");
+            if (scenario.equals("effort")) {
+                ObjectNode effortOption = options.addObject()
+                        .put("type", "select")
+                        .put("category", "thought_level")
+                        .put("id", "effort-option")
+                        .put("currentValue", effort);
+                ArrayNode effortValues = effortOption.putArray("options");
+                effortValues.addObject().put("value", "low").put("name", "Low").put("description", "answers fast");
+                effortValues.addObject().put("value", "medium").put("name", "Medium");
+                effortValues
+                        .addObject()
+                        .put("value", "high")
+                        .put("name", "High")
+                        .put("description", "thinks longer");
+            }
             return info;
         }
         ObjectNode models = info.putObject("models").put("currentModelId", model);

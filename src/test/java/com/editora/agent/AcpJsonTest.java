@@ -44,6 +44,25 @@ class AcpJsonTest {
         assertEquals("local/model", params.path("value").asText());
     }
 
+    /** ADE review 2026-12-10, U13: an effort or reasoning level the agent offers ({@code thought_level}) is read. */
+    @Test
+    void aThoughtLevelConfigOptionIsTheSessionsEffort() throws Exception {
+        var result = m.readTree("""
+                {"sessionId":"s1","configOptions":[
+                   {"id":"effort","category":"thought_level","type":"select","currentValue":"high",
+                    "options":[{"value":"low","name":"Low","description":"fast"},{"value":"high","name":"High"}]}]}
+                """);
+        var info = AcpJson.parseSessionInfo(result);
+        assertEquals("high", info.currentEffortId());
+        assertEquals(
+                List.of(new AcpJson.ModeInfo("low", "Low", "fast"), new AcpJson.ModeInfo("high", "High", "")),
+                info.efforts());
+        assertTrue(info.models().isEmpty(), "an effort is not a model");
+        var none = AcpJson.parseSessionInfo(m.readTree("{\"sessionId\":\"s1\"}"));
+        assertTrue(none.efforts().isEmpty());
+        assertNull(none.currentEffortId());
+    }
+
     @Test
     void unsupportedConfigOptionsDoNotHideLegacyCatalogs() throws Exception {
         var result = m.readTree("""
