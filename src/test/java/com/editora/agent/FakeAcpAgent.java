@@ -29,7 +29,8 @@ import org.jspecify.annotations.Nullable;
  * answers without an id), {@code newfail} / {@code resumefail} (the request is refused), {@code exit}
  * (the process ends at once), {@code slownew} ({@code session/new} answers once the test creates
  * {@link #GATE} in the agent's working folder), {@code load} (it offers {@code session/load}, which replays a prompt
- * and a reply), {@code plan} (a plan mode among the modes, the session in it; every prompt is answered with
+ * and a reply), {@code resumereplay} (it offers no {@code session/load}, yet replays a prompt and a reply to a
+ * {@code session/resume}, as the Claude Code CLI wrapper did: ADE review 2026-12-10, L2), {@code plan} (a plan mode among the modes, the session in it; every prompt is answered with
  * {@code MODE[<mode>] PROMPT[[<text>]]}, so a test sees both), {@code replay <file>} (each turn is played from a
  * fixture file: see {@link Replay}; the screenshot harness's ADE pictures use it).
  */
@@ -217,11 +218,7 @@ public final class FakeAcpAgent {
                 case "session/load" -> {
                     // A load replays the chat as updates before it answers (scenario "load").
                     session = params.path("sessionId").asText();
-                    update(
-                            session,
-                            "user_message_chunk",
-                            u -> u.putObject("content").put("type", "text").put("text", "replayed prompt"));
-                    chunk(session, "REPLAYED[[" + session + "]]");
+                    replayChat(session);
                     result(id, sessionInfo(scenario, session, model, mode));
                 }
                 case "session/new" -> {
@@ -244,6 +241,9 @@ public final class FakeAcpAgent {
                         error(id, "unknown session");
                     } else {
                         session = params.path("sessionId").asText();
+                        if (scenario.equals("resumereplay")) {
+                            replayChat(session); // unannounced: no loadSession was offered
+                        }
                         result(id, sessionInfo(scenario, session, model, mode));
                     }
                 }
@@ -289,6 +289,15 @@ public final class FakeAcpAgent {
                 default -> error(id, "unsupported: " + method);
             }
         }
+    }
+
+    /** Replays a stored chat as updates: one prompt and its reply, which names the session. */
+    private void replayChat(String session) {
+        update(
+                session,
+                "user_message_chunk",
+                u -> u.putObject("content").put("type", "text").put("text", "replayed prompt"));
+        chunk(session, "REPLAYED[[" + session + "]]");
     }
 
     /**
