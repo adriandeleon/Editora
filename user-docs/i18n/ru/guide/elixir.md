@@ -7,7 +7,7 @@ source: ebb2422c9752
 Elixir получает анализ кода и отладку от ElixirLS — сервера и
 отладчика в одном — и запускается через Mix.
 
-![lib/shelf.ex в редакторе, defmodule с moduledoc и панель «Структура» со списком функций модуля Shelf: main, checkout, parse_quantity и приватные parse_or и format](/screenshots/docs/lang-elixir.png "Модуль Elixir и его структура на панели «Структура».")
+![lib/shelf.ex в редакторе, defmodule с moduledoc и окно «Структура» со списком функций модуля Shelf: main, checkout, parse_quantity и приватные parse_or и format](/screenshots/docs/lang-elixir.png "Модуль Elixir и его структура в окне «Структура».")
 
 ## Языковой сервер
 
