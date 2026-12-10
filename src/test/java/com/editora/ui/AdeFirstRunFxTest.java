@@ -8,9 +8,11 @@ import java.util.concurrent.Callable;
 
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.Region;
+import javafx.stage.Stage;
 
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
@@ -227,7 +229,32 @@ class AdeFirstRunFxTest {
             assertTrue(ai.onProperty().get(), "Start comes on");
             assertNull(find(content, "ade-ai-card"), "the card goes once AI is on");
             assertTrue(content.getChildrenUnmodifiable().contains(fields));
-            // AI on from the start: no card at all.
+        });
+    }
+
+    @Test
+    void theNewSessionWindowFitsTheFieldsOnceTheCardGoes() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            Settings settings = new Settings();
+            AdeFirstRun ai = new AdeFirstRun(() -> settings, () -> {
+                settings.setAiEnabled(true);
+                settings.setAgentSupport(true);
+            });
+            Label fields = new Label("fields");
+            Parent content = (Parent) AdeNewSessionDialog.withAiCard(fields, ai);
+            Stage stage = new Stage();
+            try {
+                stage.setScene(new Scene(content));
+                stage.show();
+                double withCard = stage.getHeight();
+                ((Button) find(content, "ade-ai-turn-on")).fire();
+                assertTrue(
+                        stage.getHeight() < withCard,
+                        "no empty band where the card was: " + stage.getHeight() + " vs " + withCard);
+            } finally {
+                stage.close();
+            }
+            // AI on now: a new dialog has no card at all.
             assertNull(find(AdeNewSessionDialog.withAiCard(new Label("x"), ai), "ade-ai-card"));
         });
     }

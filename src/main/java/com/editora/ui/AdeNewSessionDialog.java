@@ -234,11 +234,18 @@ final class AdeNewSessionDialog {
 
     /**
      * The dialog's content: {@code fields}, under {@code ai}'s Turn on AI card while AI is off. The card goes once AI is
-     * on, and Start (bound to {@link AdeFirstRun#onProperty}) comes on with it.
+     * on, and Start (bound to {@link AdeFirstRun#onProperty}) comes on with it; the window then fits the fields, so no
+     * empty band stays where the card was.
      */
     static Node withAiCard(Node fields, AdeFirstRun ai) {
         javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(fields);
-        javafx.scene.layout.Region card = ai.card(() -> box.getChildren().removeIf(n -> n != fields));
+        javafx.scene.layout.Region card = ai.card(() -> {
+            box.getChildren().removeIf(n -> n != fields);
+            javafx.scene.@Nullable Scene scene = box.getScene();
+            if (scene != null && scene.getWindow() != null) {
+                scene.getWindow().sizeToScene();
+            }
+        });
         if (card != null) {
             box.getChildren().addFirst(card);
             com.editora.editor.UiZoom.spacing(box, 12);
