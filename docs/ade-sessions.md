@@ -26,6 +26,7 @@ and `AgentCoordinator` are package-private there.
 | `AdeIdleAgents` | Which chats let go of their agent: the idle delay and the cap on live external agents (pure, own clock) |
 | `AdeIdleRelease` | The idle release itself: the timer, the chats it released, and releasing them per `AdeIdleAgents` |
 | `AdeAttention` | Getting you to the chat that needs you: next waiting, auto-advance, Ctrl+1…9, notifications |
+| `AdeChatActions` | What a chat's transcript asks: Rewind to here, the recap's buttons, the plan actions |
 | `AdeHistoryRecorder` | Local History for an agent's writes to closed files, with no IDE window |
 
 `AdeController` (in `com.editora.ade`) only knows the `Content` interface, which has the sidebar, the centre

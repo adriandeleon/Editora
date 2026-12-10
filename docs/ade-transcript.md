@@ -125,13 +125,13 @@ ACP has no message for "approve this plan". Agents use one of two things it does
   and the IDE panel show it answered; one answered on a card makes the task list stop waiting. The task list keeps the card's
   grace period (`AgentCoordinator.PERMISSION_GRACE_NANOS`) against a stray click as the plan appears.
 - **Comments as prompts.** Reject's comment ("I rejected the plan. Revise it: …") and a comment written on the Plan
-  pane go through `AdeSessions.sendAfterTurn`: sent now when no turn runs, else held by a one-shot view of the chat's
+  pane go through `AdeChatActions.sendAfterTurn`: sent now when no turn runs, else held by a one-shot view of the chat's
   model and sent when its `Busy(false)` comes, to that chat even if another is shown by then. When that chat can no
   longer take it then (its agent ended with the turn, its IDE window moved on), nothing resumes for it: the comment
   goes to that chat's composer, at once when it is shown, else when it is next shown, and the echo area says so
   (`ade.plan.notSent`, `ade.plan.notSentHidden`; ADE review 2026-12 round 2, A4).
 - **Where it lives.** `AdeTranscript.setPlanHost` gives the task list an `AdeTurnCards.PlanHost`: the chat's modes and current
-  mode, switch mode, send after the turn, stop the turn, show the Plan pane. `AdeSessions.ChatPlanHost` implements it
+  mode, switch mode, send after the turn, stop the turn, show the Plan pane. `AdeChatActions.ChatPlanHost` implements it
   for a chat the ADE runs and for one an IDE window runs (through that window's `AgentSession`).
 - **Not kept.** A plan mode plan rejected without a comment still has the agent in plan mode. Shown again later (another
   chat, then back), the task list offers the plan again, as the agent's state says.
@@ -164,7 +164,7 @@ UX comparison item 8, M5's half. `AdeRecapAsker` makes the recap's question and 
 
 | Kind | Written as | Does |
 | --- | --- | --- |
-| Reply | `{"label": …, "reply": …}`; no `reply` sends the label | Sends the text as the chat's next prompt, through `AdeSessions.sendAfterTurn`: now, or when a running turn ends |
+| Reply | `{"label": …, "reply": …}`; no `reply` sends the label | Sends the text as the chat's next prompt, through `AdeChatActions.sendAfterTurn`: now, or when a running turn ends |
 | Command on the allowlist | `{"label": …, "command": "tool.adeDiff"}` | Runs that ADE window command. A pane already shown takes the focus, so the command does not hide it |
 | Any other command | `{"label": …, "command": "file.delete"}` | Shown as muted text (`.ade-box-offered`). Its tooltip and accessible help say why: "Offered by the agent, not run". It is never run |
 

@@ -208,7 +208,7 @@ class AdeRewindSessionsFxTest {
 
             // The command offers what is left to rewind: the third prompt only.
             List<List<Integer>> offered = new ArrayList<>();
-            sessions.chooseRewind = turns -> {
+            sessions.chatActions.chooseRewind = turns -> {
                 offered.add(turns);
                 return null;
             };
