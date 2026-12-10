@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -190,7 +191,18 @@ final class AdeSessionList extends VBox {
     private final Label empty = new Label(tr("ade.sessions.none"));
     private List<SessionRecord> records = List.of();
     /** The IDE's projects as last given, resolved for matching: made again only when they change. */
-    private AdeProjects.Matcher matcher = new AdeProjects.Matcher(List.of());
+    private AdeProjects.Matcher matcher = AdeProjects.Matcher.plain(List.of());
+    /**
+     * Where the real paths of the projects' roots and the chats' folders are looked up: a thread of its own, never the
+     * FX thread (#2255 review, P5). A test may run them in place.
+     */
+    java.util.concurrent.Executor resolveOn = com.editora.process.BlockingTasks.named("ade-projects");
+    /** Where a resolved matcher comes back: the FX thread. A test may run it in place. */
+    java.util.concurrent.Executor fxThread = javafx.application.Platform::runLater;
+    /** Whether a look-up is under way, and whether another is wanted after it. */
+    private boolean resolving;
+
+    private boolean resolveAgain;
     /** The ids of the projects an IDE window shows. */
     private Set<String> openProjects = Set.of();
     /** The chats placed under the projects: worked out on a catalog or project-list change, never per row. */
@@ -198,7 +210,7 @@ final class AdeSessionList extends VBox {
     /** How many times the chats were placed (tests: once per change). */
     private int placings;
     /** The folded headings, by key; All projects is folded unless {@link #allProjectsOpen}. */
-    private final Set<String> collapsed = new HashSet<>();
+    private final Set<String> collapsed = new LinkedHashSet<>(); // the oldest fold first: ade-state.json cuts there
 
     private boolean allProjectsOpen;
     /** The chats that are ready to merge (done, with unmerged commits), by id: worked out off the FX thread. */
@@ -379,24 +391,78 @@ final class AdeSessionList extends VBox {
         placed = place(records, matcher, openProjects);
         placings++;
         refill();
+        resolveIfNew();
     }
 
     /**
-     * Shows the chats under {@code projects}, the IDE's project list, with {@code open} (project ids) shown in an IDE
-     * window: the chats are placed again only when either changed. Keeps the selection.
+     * Looks up, off the FX thread, the real paths of the projects' roots and of any chat folder not looked up yet;
+     * the chats are placed again with them once they come back, if that moves one. Until then they are placed by the
+     * paths as written, which is where they belong but for a symlink.
      */
-    void setProjects(List<Project> projects, Set<String> open) {
+    private void resolveIfNew() {
+        if (matcher.projects().isEmpty()) {
+            return; // no root to match: the paths as written place every chat
+        }
+        List<String> folders = new ArrayList<>(records.size());
+        for (SessionRecord r : records) {
+            folders.add(r.projectFolder());
+        }
+        if (matcher.knowsAll(folders) && matcher.resolvedRoots()) {
+            return;
+        }
+        if (resolving) {
+            resolveAgain = true;
+            return;
+        }
+        resolving = true;
+        List<Project> projects = matcher.projects();
+        try {
+            resolveOn.execute(() -> {
+                AdeProjects.Matcher real = AdeProjects.Matcher.resolve(projects, folders);
+                fxThread.execute(() -> resolved(real));
+            });
+        } catch (java.util.concurrent.RejectedExecutionException closing) {
+            resolving = false; // the app is quitting: the paths as written do
+        }
+    }
+
+    /** {@code real} came back: used if the project list is still the one it was made for. FX thread. */
+    private void resolved(AdeProjects.Matcher real) {
+        resolving = false;
+        if (real.projects().equals(matcher.projects())) {
+            matcher = real;
+            Placed next = place(records, matcher, openProjects);
+            boolean moved = !next.projectOf().equals(placed.projectOf());
+            placed = next;
+            if (moved) {
+                refill();
+            }
+        }
+        if (resolveAgain) {
+            resolveAgain = false;
+            resolveIfNew();
+        }
+    }
+
+    /**
+     * Shows the chats under {@code all}, the IDE's project list (its local projects: a remote one is left out), with
+     * {@code open} (project ids) shown in an IDE window: the chats are placed again only when either changed. Keeps
+     * the selection.
+     */
+    void setProjects(List<Project> all, Set<String> open) {
+        List<Project> projects = AdeProjects.local(all);
         boolean listChanged = !projects.equals(matcher.projects());
         if (!listChanged && open.equals(openProjects)) {
             return;
         }
         if (listChanged) {
-            matcher = new AdeProjects.Matcher(projects);
+            matcher = AdeProjects.Matcher.plain(projects); // no disk on the FX thread: the real paths follow (P5)
         }
         openProjects = Set.copyOf(open);
         placed = place(records, matcher, openProjects);
         placings++;
         refill();
+        resolveIfNew();
     }
 
     /** How many times the chats were placed under the projects (tests: once per catalog or project-list change). */
@@ -415,9 +481,12 @@ final class AdeSessionList extends VBox {
         return matcher.projects();
     }
 
-    /** The folded headings' keys: what {@code ade-state.json} keeps, with {@link #allProjectsOpen}. */
+    /**
+     * The folded headings' keys, the oldest fold first: what {@code ade-state.json} keeps, with
+     * {@link #allProjectsOpen}; the store keeps the newest when it cuts the list (#2255 review, P6).
+     */
     List<String> collapsedKeys() {
-        return collapsed.stream().sorted().toList();
+        return List.copyOf(collapsed);
     }
 
     /** Whether All projects is unfolded. */
@@ -449,6 +518,7 @@ final class AdeSessionList extends VBox {
         if (group.kind() == Kind.ALL_PROJECTS) {
             allProjectsOpen = !fold;
         } else if (fold) {
+            collapsed.remove(group.key()); // folded again: now the newest
             collapsed.add(group.key());
         } else {
             collapsed.remove(group.key());
@@ -590,7 +660,8 @@ final class AdeSessionList extends VBox {
     }
 
     private static Group projectGroup(Project p, int count, boolean collapsed, boolean nested) {
-        return new Group(Kind.PROJECT, projectKey(p), p.name(), count, collapsed, p.id(), p.root(), nested);
+        return new Group(
+                Kind.PROJECT, projectKey(p), p.name(), count, collapsed, p.id(), AdeProjects.folderOf(p), nested);
     }
 
     /** The fold key of project {@code p}'s heading. */
@@ -767,7 +838,7 @@ final class AdeSessionList extends VBox {
      */
     static List<Row> rows(List<SessionRecord> all, @Nullable String filter, boolean withArchived) {
         return tree(
-                place(all, new AdeProjects.Matcher(List.of()), Set.of()),
+                place(all, AdeProjects.Matcher.plain(List.of()), Set.of()),
                 filter,
                 withArchived,
                 Set.of(),
@@ -862,7 +933,7 @@ final class AdeSessionList extends VBox {
                     && !used.contains(p.id())
                     && placed.open().contains(p.id())
                     && (!filtering || nameMatches(p, needle))) {
-                inUse.add(new Bucket(p, p.root()));
+                inUse.add(new Bucket(p, AdeProjects.folderOf(p)));
                 used.add(p.id());
             }
         }
@@ -981,11 +1052,15 @@ final class AdeSessionList extends VBox {
         return !needle.isEmpty() && p.name().toLowerCase(Locale.ROOT).contains(needle);
     }
 
-    /** Whether {@code r} waits on you: an answer or a look at a failed turn, or its folder's trust question. Pure. */
+    /**
+     * Whether {@code r} waits on you: an answer, its folder's trust question, or a look at a failed turn not seen yet.
+     * A failed chat that was shown (no longer unread) lists under its project with its ⊗ glyph, so an old failure does
+     * not stay on top for good (#2255 review, P2). Pure.
+     */
     static boolean wantsYou(SessionRecord r, Set<String> asking) {
         return asking.contains(r.id())
                 || r.status() == SessionRecord.Status.NEEDS_YOU
-                || r.status() == SessionRecord.Status.FAILED;
+                || (r.status() == SessionRecord.Status.FAILED && r.unread());
     }
 
     /** Where a chat of no project works, as a Needs you row names it: its folder's last name, or No project. */

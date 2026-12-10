@@ -163,6 +163,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ADE projects sidebar.** A project on a remote host no longer breaks **New session** (on Windows it threw; elsewhere
+  it was offered as a missing folder): the ADE leaves remote projects out. A failed chat leaves **Needs you** once you
+  have opened it. The IDE's **N in ADE** counts as the ADE's heading does. The sidebar no longer resolves folders on
+  the UI thread, keeps the folds you made last when it trims them, and sees an IDE window open or close at once.
+
 - **ADE: Linux re-check fixes.** A chat squashed or cherry-picked into its base from the session header no longer
   goes back under **Ready to merge** on the next refresh or launch; only work after it makes it ready again. After
   such a squash the Diff pane's Branch scope empties at once, as the header does, with no Refresh. The New session

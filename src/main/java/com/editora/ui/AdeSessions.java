@@ -933,8 +933,10 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     AdeNewSessionDialog.Places places(AdeSessionList.@Nullable Group from, boolean toPrompt) {
         List<AdeNewSessionDialog.Choice> choices = new ArrayList<>();
         for (AdeSessionList.Group g : list.headings()) {
-            choices.add(new AdeNewSessionDialog.Choice(
-                    g.name(), Path.of(g.folder()), g.kind() == AdeSessionList.Kind.PROJECT));
+            Path f = AdeProjects.pathOf(g.folder());
+            if (f != null) {
+                choices.add(new AdeNewSessionDialog.Choice(g.name(), f, g.kind() == AdeSessionList.Kind.PROJECT));
+            }
         }
         List<Path> suggested = suggestedFolders();
         for (Path f : suggested) {
@@ -975,8 +977,10 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             case NO_PROJECT ->
                 choices.stream().filter(c -> c.folder() == null).findFirst().orElse(null);
             case PROJECT, FOLDER -> {
-                Path f = Path.of(group.folder());
-                yield choices.stream().filter(c -> c.is(f)).findFirst().orElse(null);
+                Path f = AdeProjects.pathOf(group.folder());
+                yield f == null
+                        ? null
+                        : choices.stream().filter(c -> c.is(f)).findFirst().orElse(null);
             }
             default -> null;
         };

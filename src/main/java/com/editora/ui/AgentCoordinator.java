@@ -251,6 +251,15 @@ final class AgentCoordinator implements AcpClient.Host {
         default void openAde() {}
 
         /**
+         * Hands {@code then}, on the FX thread, how many chats the ADE lists under the project of {@code root}: the
+         * catalog's chats not archived, placed as the ADE's sidebar places them (#2255 review, P3). Counted off the FX
+         * thread; asked only once the catalog is listed. None by default.
+         */
+        default void countInAde(Path root, java.util.function.IntConsumer then) {
+            then.accept(0);
+        }
+
+        /**
          * Moves this window's chat into a new worktree at {@code place} (a new branch from the one checked out at
          * {@code root}): adds the worktree, carries the uncommitted changes over to it (they leave {@code root}),
          * runs {@code moved} (the chat now belongs there), then opens the worktree in its window, which reopens the
@@ -1396,8 +1405,19 @@ final class AgentCoordinator implements AcpClient.Host {
                 history == null ? List.of() : chatsFor(history, root, agentTrees.keySet());
         panel.chats().setEntries(ours);
         panel.chats().setCurrent(session.sessionId());
-        // The catalog is the ADE's: this project's chats in it are the ones the ADE lists under the project.
-        panel.chats().setInAde(root == null ? 0 : ours.size());
+        // The catalog is the ADE's: counted as its sidebar counts the project's heading, all the project's chats not
+        // archived, one started there and not run yet too (#2255 review, P3). Only once the catalog is listed: an
+        // IDE-only start opens no catalog for this.
+        if (root == null || history == null) {
+            panel.chats().setInAde(0);
+        } else {
+            AgentPanel shown = panel;
+            ops.countInAde(root, n -> {
+                if (panel == shown) {
+                    shown.chats().setInAde(n);
+                }
+            });
+        }
     }
 
     /** The chats that ran in {@code root} (every chat when there is no project). Pure. */
