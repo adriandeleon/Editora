@@ -58,7 +58,7 @@ final class AdeTurnActions {
             AgentSession session, AgentChangeSets.Turn turn, @Nullable Window owner, Consumer<String> status) {
         AgentChangeSets changes = session.changes();
         List<Integer> later = changes == null ? List.of() : changes.laterTurnsTouching(turn);
-        if (!Confirm.ask(owner, DiffCoordinator.revertQuestion(turn, later))) {
+        if (!Confirm.ask(owner, revertQuestion(turn, later))) {
             return;
         }
         int created = (int) turn.before().values().stream()
@@ -82,8 +82,8 @@ final class AdeTurnActions {
             Runnable done = () -> {
                 if (pending.decrementAndGet() == 0) {
                     String said = created == 0
-                            ? tr("status.agent.reverted", reverted.get())
-                            : tr("status.agent.revertedCreated", reverted.get(), created);
+                            ? tr("ade.turn.reverted", reverted.get())
+                            : tr("ade.turn.revertedCreated", reverted.get(), created);
                     status.accept(failures.isEmpty() ? said : said + " " + String.join(" ", failures));
                 }
             };
@@ -106,6 +106,23 @@ final class AdeTurnActions {
             }
             done.run();
         });
+    }
+
+    /**
+     * The Undo question of an ADE chat's turn: the IDE's, in words that are true here. The put-back writes a file no
+     * window has open to disk (with a Local History copy first); the IDE's said "nothing is saved", which it was not
+     * (ADE review round 2, D4).
+     */
+    static Confirm.Question revertQuestion(AgentChangeSets.Turn turn, List<Integer> later) {
+        String message = tr("ade.turn.revertConfirm", turn.agent(), turn.fileCount());
+        if (!later.isEmpty()) {
+            message += " "
+                    + tr(
+                            "agent.changes.revertLater",
+                            later.size(),
+                            later.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(", ")));
+        }
+        return new Confirm.Question(tr("agent.changes.revertTitle"), null, message, tr("agent.changes.revertTurn"));
     }
 
     /** {@code failure} as said of {@code file}: its own words when they name the file, else the file's name first. */

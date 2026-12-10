@@ -162,6 +162,7 @@ final class AdeRunTestPane extends AdeFolderPane {
         } else {
             showNote("");
         }
+        shown(list, f != null);
         drawNow();
     }
 

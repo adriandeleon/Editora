@@ -18,6 +18,7 @@ import java.util.Set;
 
 import javafx.application.Platform;
 import javafx.geometry.Orientation;
+import javafx.scene.AccessibleRole;
 import javafx.scene.control.Label;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextArea;
@@ -27,6 +28,7 @@ import javafx.scene.control.TreeView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import com.editora.diff.BinaryDiff;
@@ -60,6 +62,9 @@ final class AdeFilesPane extends AdeFolderPane {
     private final TreeView<Path> tree = new TreeView<>();
     private final Label viewerTitle = new Label();
     private final TextArea viewer = new TextArea();
+    /** The tree over the viewer: shown only while the pane has a folder. */
+    private final SplitPane split;
+
     private final AdeTouchedFiles touched = new AdeTouchedFiles(this::touched);
     /** Every folder of the touched files, up to the root, for the • mark. */
     private final Set<Path> holdsTouched = new HashSet<>();
@@ -104,6 +109,11 @@ final class AdeFilesPane extends AdeFolderPane {
         super(host, tr("ade.filesPane.openTip"));
         summary.getStyleClass().addAll("ade-placeholder", "ade-files-summary");
         summary.setWrapText(true);
+        // Its wrapped lines, never one cut off: the split below takes what room is left (U14, the summary read
+        // "Changed by the agent in this chat: 1 (marked…").
+        summary.setMinHeight(Region.USE_PREF_SIZE);
+        summary.setFocusTraversable(true); // reachable, so a screen reader reads it (with no folder, all there is)
+        summary.setAccessibleRole(AccessibleRole.TEXT);
         tree.setShowRoot(false);
         tree.getStyleClass().add("ade-files-tree");
         tree.setAccessibleText(tr("ade.filesPane.tree"));
@@ -140,7 +150,7 @@ final class AdeFilesPane extends AdeFolderPane {
         viewer.setAccessibleText(tr("ade.filesPane.viewerEmpty"));
         VBox.setVgrow(viewer, Priority.ALWAYS);
         VBox viewerBox = UiZoom.spacing(new VBox(viewerTitle, viewer), 4);
-        SplitPane split = new SplitPane(tree, viewerBox);
+        split = new SplitPane(tree, viewerBox);
         split.setOrientation(Orientation.VERTICAL);
         split.setDividerPositions(0.5);
         split.getStyleClass().add("ade-files-split");
@@ -174,6 +184,7 @@ final class AdeFilesPane extends AdeFolderPane {
             refresh(); // the same folder shown again: what changed while hidden
         }
         summary.setText(f == null ? emptyText() : summaryText(touched.files().size()));
+        shown(split, f != null);
         tree.refresh();
     }
 
@@ -394,6 +405,10 @@ final class AdeFilesPane extends AdeFolderPane {
 
     @Override
     public void focus() {
+        if (folder == null) {
+            summary.requestFocus(); // no folder: the sentence that says why is all there is
+            return;
+        }
         tree.requestFocus();
         if (tree.getSelectionModel().isEmpty()
                 && tree.getRoot() != null

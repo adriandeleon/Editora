@@ -1052,6 +1052,13 @@ class AdeFolderPanesFxTest {
             AdeProblemsPane pane = (AdeProblemsPane) Objects.requireNonNull(p.pane("problems"));
             assertEquals(tr("ade.problemsPane.noFiles"), pane.summaryText());
             assertTrue(pane.rows().isEmpty());
+
+            // ADE review 2026-12-10, U14: a clean chat read "No problems in the files this chat changed (1)." over a
+            // list that said "No problems." again. One sentence now.
+            chat.add(edit(one.resolve("A.java")));
+            pane.refresh();
+            assertEquals(tr("ade.problemsPane.clean", 1), pane.summaryText());
+            assertEquals("", ((javafx.scene.control.Label) pane.list().getPlaceholder()).getText());
         });
     }
 
@@ -1084,6 +1091,149 @@ class AdeFolderPanesFxTest {
             assertNull(AdeTouchedFiles.resolve("rel.txt", null), "a relative path with no folder is none");
             assertNull(AdeTouchedFiles.resolve(" ", one));
         });
+    }
+
+    /**
+     * ADE review 2026-12-10, U14: after Rewind to here put a file back, the Files pane still counted and marked it.
+     * A file only rewound turns touched leaves the touched files; one an earlier turn touched too stays.
+     */
+    @Test
+    void aFileOnlyRewoundTurnsTouchedIsNoLongerTouched() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            List<@Nullable Path> heard = new ArrayList<>();
+            AdeTouchedFiles touched = new AdeTouchedFiles(heard::add);
+            TranscriptModel chat = new TranscriptModel();
+            chat.add(new TranscriptEvent.UserPrompt("one", null, false));
+            chat.add(edit(one.resolve("a.txt")));
+            chat.add(new TranscriptEvent.UserPrompt("two", null, false));
+            chat.add(edit(one.resolve("a.txt")));
+            chat.add(edit(one.resolve("b.txt")));
+            touched.follow(chat, one);
+            assertEquals(Set.of(one.resolve("a.txt"), one.resolve("b.txt")), touched.files());
+
+            chat.add(new TranscriptEvent.Rewound(2, 2, "rewound"));
+            assertEquals(Set.of(one.resolve("a.txt")), touched.files(), "turn 1 changed a.txt too: it stays");
+            assertNull(heard.getLast(), "files leaving are heard as null");
+            touched.follow(chat, one);
+            assertEquals(Set.of(one.resolve("a.txt")), touched.files(), "the replay agrees");
+
+            chat.add(new TranscriptEvent.Rewound(1, 1, "rewound"));
+            assertTrue(touched.files().isEmpty());
+            chat.add(new TranscriptEvent.UserPrompt("three", null, false));
+            chat.add(edit(one.resolve("b.txt")));
+            assertEquals(Set.of(one.resolve("b.txt")), touched.files(), "a later turn touches it again");
+        });
+    }
+
+    /**
+     * ADE review 2026-12-10, U14: the Files pane's head kept "Changed by the agent in this chat: 1" and the folder's dot
+     * after the rewind, and the line was cut off ("(marked…") at the pane's width.
+     */
+    @Test
+    void theFilesPaneDropsARewoundFilesMarksAndItsHeadIsNeverCutOff() throws Exception {
+        Path src = Files.createDirectories(one.resolve("src"));
+        Path a = Files.writeString(src.resolve("A.java"), "class A {}\n");
+        TranscriptModel chat = new TranscriptModel();
+        chat.add(new TranscriptEvent.UserPrompt("one", null, false));
+        chat.add(edit(a));
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = new AdePanes(new KeymapManager(), host);
+            Stage stage = new Stage();
+            Scene scene = new Scene(p.view(), com.editora.config.AdeWindowState.MIN_PANE_WIDTH, 260);
+            scene.getStylesheets()
+                    .addAll(
+                            AdeFilesPane.class
+                                    .getResource("/com/editora/styles/ui-font.css")
+                                    .toExternalForm(),
+                            AdeFilesPane.class
+                                    .getResource("/com/editora/styles/app.css")
+                                    .toExternalForm());
+            stage.setScene(scene);
+            stage.show();
+            stages.add(stage);
+            p.follow(chat, one);
+            p.show("files");
+            return p;
+        });
+        AdeFilesPane pane = FxTestSupport.callOnFx(() -> (AdeFilesPane) panes.pane("files"));
+        Await.until(() -> onFx(() -> child(pane.tree().getRoot(), "src") != null), "listed");
+        FxTestSupport.runOnFx(() -> {
+            pane.view().applyCss();
+            pane.view().layout();
+            javafx.scene.control.Label head =
+                    (javafx.scene.control.Label) pane.view().lookup(".ade-files-summary");
+            assertEquals(tr("ade.filesPane.touched", 1), head.getText());
+            assertTrue(
+                    head.getHeight() >= head.prefHeight(head.getWidth()) - 0.5,
+                    "every wrapped line shows: " + head.getHeight() + " < " + head.prefHeight(head.getWidth()));
+            AdeFilesPane.Entry srcItem = (AdeFilesPane.Entry) child(pane.tree().getRoot(), "src");
+            assertEquals("•", pane.mark(srcItem));
+
+            chat.add(new TranscriptEvent.Rewound(1, 1, "rewound"));
+            assertEquals(tr("ade.filesPane.noneTouched"), pane.summaryText(), "the rewind put the file back");
+            assertEquals("", pane.mark(srcItem), "and its folder's dot goes");
+        });
+    }
+
+    /**
+     * ADE review 2026-12-10, U14: a pane about the chat's run said "No session is open" over an unopened chat's
+     * preview, which shows; it says to open the session. U11: with no chat each folder pane shows its sentence alone,
+     * no head, list or tree, and they come back with a chat.
+     */
+    @Test
+    void aPreviewSaysToOpenTheSessionAndNoChatShowsNoControls() throws Exception {
+        TranscriptModel chat = new TranscriptModel();
+        com.editora.session.SessionRecord record =
+                com.editora.session.SessionRecord.create("claude", one.toString(), "x", 1L);
+        AdePanes panes = FxTestSupport.callOnFx(this::panes);
+        FxTestSupport.runOnFx(() -> {
+            panes.show("terminal");
+            AdeTerminalPane terminal = (AdeTerminalPane) Objects.requireNonNull(panes.pane("terminal"));
+            panes.followChat(new AdePane.Context(chat, one, null, record));
+            assertEquals(tr("ade.terminalPane.preview"), terminal.placeholderText());
+            panes.followChat(null);
+            assertEquals(tr("ade.folderPane.noSession"), terminal.placeholderText(), "no chat: no session is open");
+
+            panes.show("tasks");
+            AdeTasksPane tasks = (AdeTasksPane) Objects.requireNonNull(panes.pane("tasks"));
+            assertEquals(tr("ade.pane.noSession"), tasks.placeholderText());
+            panes.followChat(new AdePane.Context(chat, one, null, record));
+            assertEquals(tr("ade.pane.preview"), tasks.placeholderText());
+            panes.followChat(new AdePane.Context(chat, one, null, null));
+            assertEquals(tr("ade.tasksPane.empty"), tasks.placeholderText(), "a chat with a session: its lists");
+
+            panes.followChat(null);
+            for (String id : List.of("terminal", "files", "runTest", "problems")) {
+                panes.show(id);
+                AdeFolderPane pane = (AdeFolderPane) Objects.requireNonNull(panes.pane(id));
+                assertEquals(List.of(), visibleControls(pane.view()), id + ": its sentence alone");
+                pane.focus();
+            }
+            panes.follow(chat, one);
+            for (String id : List.of("files", "runTest", "problems")) {
+                panes.show(id);
+                AdeFolderPane pane = (AdeFolderPane) Objects.requireNonNull(panes.pane(id));
+                assertTrue(
+                        pane.openInIde.isVisible() && pane.openInIde.getParent().isVisible(), id + ": its head");
+                assertFalse(visibleControls(pane.view()).isEmpty(), id + ": its controls are back");
+            }
+        });
+    }
+
+    /** The controls shown under {@code root}, labels apart: what a pane offers besides its sentences. */
+    static List<String> visibleControls(javafx.scene.Parent root) {
+        List<String> out = new ArrayList<>();
+        for (Node child : root.getChildrenUnmodifiable()) {
+            if (!child.isVisible()) {
+                continue;
+            }
+            if (child instanceof javafx.scene.control.Control c && !(c instanceof javafx.scene.control.Label)) {
+                out.add(c.getClass().getSimpleName());
+            } else if (child instanceof javafx.scene.Parent p) {
+                out.addAll(visibleControls(p));
+            }
+        }
+        return out;
     }
 
     // --- every folder pane -----------------------------------------------------------------------------------------

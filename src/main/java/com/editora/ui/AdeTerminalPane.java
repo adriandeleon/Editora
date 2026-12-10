@@ -42,6 +42,9 @@ final class AdeTerminalPane extends AdeFolderPane {
     private final Label placeholder = new Label();
     private Region body;
 
+    /** Whether the chat shown is an unopened chat's preview (a record, no session). */
+    private boolean previewing;
+
     AdeTerminalPane(AdePaneHost host) {
         super(host, tr("ade.terminalPane.openTip"));
         placeholder.getStyleClass().add("ade-placeholder");
@@ -59,7 +62,19 @@ final class AdeTerminalPane extends AdeFolderPane {
      */
     @Override
     public void followChat(@Nullable Context chat) {
-        follow(chat == null || chat.preview() ? null : chat.transcript(), chat == null ? null : chat.folder());
+        previewing = chat != null && chat.preview();
+        follow(chat == null || previewing ? null : chat.transcript(), chat == null ? null : chat.folder());
+        if (folder == null) {
+            placeholder.setText(placeholderSentence()); // follow does nothing when it already followed nothing
+        }
+    }
+
+    /**
+     * Why there is no terminal: a preview's session is to be opened ("No session is open" read as untrue while the
+     * chat shows, ADE review 2026-12-10, U14), else no session or no folder.
+     */
+    private String placeholderSentence() {
+        return previewing ? tr("ade.terminalPane.preview") : emptyText();
     }
 
     @Override
@@ -72,7 +87,7 @@ final class AdeTerminalPane extends AdeFolderPane {
         Path f = folder;
         showNote(f == null ? "" : errors.getOrDefault(f, ""));
         if (f == null) {
-            placeholder.setText(emptyText());
+            placeholder.setText(placeholderSentence());
             show(placeholder);
             return;
         }

@@ -126,6 +126,7 @@ final class AdeProblemsPane extends AdeFolderPane {
         } else {
             showNote("");
         }
+        shown(list, f != null);
         refresh();
     }
 
@@ -181,7 +182,9 @@ final class AdeProblemsPane extends AdeFolderPane {
                 list.getSelectionModel().select(at);
             }
         }
-        placeholder.setText(folder == null || files == 0 ? "" : tr("ade.problemsPane.none"));
+        // The summary says it all ("No problems in the files this chat changed"); the list under it said "No
+        // problems." again (ADE review 2026-12-10, U14).
+        placeholder.setText("");
     }
 
     @Override
