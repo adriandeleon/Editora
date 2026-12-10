@@ -617,10 +617,9 @@ public final class RunConfigurationsWindow {
                         .toExternalForm()));
         // App.installUiFont attaches this too, but only once the window shows: fitToContent measures before
         // that, and should measure in the font the form is drawn in. (installUiFont skips a sheet already there.)
-        scene.getStylesheets()
-                .add(UiZoom.sheet(RunConfigurationsWindow.class
-                        .getResource("/com/editora/styles/ui-font.css")
-                        .toExternalForm()));
+        for (String sheet : Fonts.uiFontSheets()) {
+            scene.getStylesheets().add(UiZoom.sheet(sheet));
+        }
         stage.setScene(scene);
         UiZoom.follow(stage, () -> {
             stage.setMinWidth(UiZoom.px(MIN_WIDTH));

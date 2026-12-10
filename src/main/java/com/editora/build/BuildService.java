@@ -13,6 +13,8 @@ import com.editora.process.BlockingTasks;
 import com.editora.process.BusyExecutable;
 import com.editora.process.ExecTargets;
 import com.editora.process.OutputPump;
+import com.editora.process.ProcessKind;
+import com.editora.process.ProcessLabel;
 import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.run.NodeRunPlan;
@@ -147,7 +149,9 @@ public final class BuildService {
             process = remote
                     ? RunService.startRemote(workingDir, command, environment)
                     : BusyExecutable.start(processBuilder(workingDir, command, environment));
-            ProcessRegistry.track(process); // so the shutdown hook / reaper can kill it
+            // so the shutdown hook / reaper can kill it
+            ProcessRegistry.track(
+                    process, ProcessLabel.of(ProcessKind.BUILD, ProcessLabel.commandName(argv), workingDir));
         } catch (IOException | RuntimeException e) {
             String message = e.getMessage() == null ? e.toString() : e.getMessage();
             Platform.runLater(() -> {

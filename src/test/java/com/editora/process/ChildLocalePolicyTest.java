@@ -50,6 +50,7 @@ class ChildLocalePolicyTest {
     /** Output is parsed, or only the exit code is read: these may start a child with {@code LC_ALL=C}. */
     private static final Set<String> PARSE_STABLE_FILES = Set.of(
             "AppInfo.java", // git rev-parse of the build's own checkout
+            "activity/MemoryReaders.java", // `ps` (macOS) and `tasklist` (Windows): memory columns, parsed
             "crypto/Pinentry.java", // `gpgconf --list-dirs homedir`: a path
             "dap/AdapterDetection.java", // probe(): `node --version` (also js-debug's minimum), `python -c "import
             // debugpy"`
@@ -102,6 +103,8 @@ class ChildLocalePolicyTest {
             Map.entry("build/BuildService.java", 1), // Maven/Gradle/npm/cargo/go builds
             Map.entry("build/BuildTool.java", 1), // `gradle tasks` (a JVM in the project dir)
             Map.entry("build/GradleHostClasspath.java", 1), // Gradle building a deployment's copy on its host
+            // `env` on a run host: the variables a Spring Boot app run there inherits, its locale ones included
+            Map.entry("run/HostEnvironment.java", 1),
             Map.entry("dap/ExternalLaunches.java", 1), // an external adapter (Delve, CodeLLDB, GDB, …)
             Map.entry("dap/JsSessions.java", 1), // the js-debug adapter (one helper: launch and attach)
             Map.entry("dap/PythonSessions.java", 1), // the debugpy adapter

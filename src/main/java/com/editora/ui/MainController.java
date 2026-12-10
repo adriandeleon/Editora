@@ -2000,6 +2000,8 @@ public class MainController implements McpBridge {
     // --- Doctor (external-tool health screen, a Welcome-style tab; see doctor/ + DoctorCoordinator) ---
 
     final DoctorCoordinator doctorCoordinator = new DoctorCoordinator(coordinatorHost, new DoctorOpsHost(this));
+    /** The Activity tab: what Editora runs and what it costs; samples only while the tab shows. */
+    final ActivityCoordinator activityCoordinator = new ActivityCoordinator(this);
 
     /** This window rewrote a file's notes, bookmarks or breakpoints: the other windows re-read them. */
     void marksStored(MarkMerge.Kind kind, Map<String, ?> bucket, @Nullable String fileKey) {

@@ -29,6 +29,8 @@ import com.editora.process.ChildText;
 import com.editora.process.ExecSpec;
 import com.editora.process.ExecTargets;
 import com.editora.process.OutputPump;
+import com.editora.process.ProcessKind;
+import com.editora.process.ProcessLabel;
 import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.process.RemoteProcess;
@@ -419,7 +421,8 @@ public final class RunService {
                             processBuilder(workingDir, command, env).redirectErrorStream(merge));
             // Track it: the JVM shutdown hook + the orphan reaper only know about tracked processes, so an
             // untracked long-lived program (a dev server) outlived the app and wasn't reaped on the next launch.
-            ProcessRegistry.track(process);
+            ProcessRegistry.track(
+                    process, ProcessLabel.of(ProcessKind.RUN, ProcessLabel.commandName(argv), workingDir));
         } catch (IOException | RuntimeException e) {
             String message = e.getMessage() == null ? e.toString() : e.getMessage();
             Platform.runLater(() -> {

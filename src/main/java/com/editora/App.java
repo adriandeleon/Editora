@@ -476,10 +476,6 @@ public class App extends Application {
         return Os.isMac();
     }
 
-    /** The UI-chrome font stylesheet (the {@code .root} Inter rule). See {@code styles/ui-font.css}. */
-    private static final String UI_FONT_CSS =
-            App.class.getResource("styles/ui-font.css").toExternalForm();
-
     /**
      * Render every window's UI chrome in Inter (UI Kit v1). Dialogs and popups (alerts, the Settings
      * window, the command palette, context menus, tooltips) each live in their own scene that doesn't
@@ -491,6 +487,7 @@ public class App extends Application {
      * explicitly. A listener on the live window list covers windows opened later.
      */
     private static void installUiFont() {
+        Fonts.loadUiFamily(); // the language is known by now; the first-paint load may have run before it was
         // First, so a window's sheets are at the UI zoom before the font sheet joins them.
         UiZoom.install();
         Window.getWindows().addListener((ListChangeListener<Window>) change -> {
@@ -516,11 +513,15 @@ public class App extends Application {
 
     /** Adds the UI-font stylesheet to a scene (idempotent). */
     private static void addFontStylesheet(Scene scene) {
-        String sheet = UiZoom.sheet(UI_FONT_CSS);
-        if (scene == null || scene.getStylesheets().contains(sheet)) {
+        if (scene == null) {
             return;
         }
-        scene.getStylesheets().add(sheet);
+        for (String css : Fonts.uiFontSheets()) {
+            String sheet = UiZoom.sheet(css);
+            if (!scene.getStylesheets().contains(sheet)) {
+                scene.getStylesheets().add(sheet);
+            }
+        }
     }
 
     /**
@@ -813,7 +814,7 @@ public class App extends Application {
             manager.setStartupSessionScan(
                     SessionScan.of(manager.getWorkspaceState().getOpenFiles(), Vfs::parseStorable));
             ConfigManager projectWindow = prefetchProjectWindow(shared, args);
-            StartupPrep.forFirstWindow(shared, UI_FONT_CSS);
+            StartupPrep.forFirstWindow(shared, Fonts.uiFontSheets());
             return new Bootstrap(manager, settings, language, plugins, projectWindow);
         } catch (RuntimeException | Error e) {
             // A failed prefetch is loaded again by the fallback, on a config of its own: let go of this

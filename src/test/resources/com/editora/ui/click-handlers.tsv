@@ -48,6 +48,7 @@ com/editora/ui/AdeRunTestPane.java	list	setOnMouseClicked	a Control: its own rol
 com/editora/ui/AdeSessionList.java	list	setOnMouseClicked	a Control: its own role and keys (Enter on a chat row, or ade.openSession, does what the double-click does)
 com/editora/ui/AdeSplitView.java	box	addEventFilter	a split-view side: a press only makes its side the focused one and goes on to what was pressed; the keyboard does the same by moving the focus into the side (window.other)
 com/editora/ui/AdeTranscript.java	scroll	addEventFilter	the ADE transcript's scroll bar: a release ends the user's own scroll, which decides whether the end is followed; not an action (Page Up/Down, Ctrl+End and the wheel do the same)
+com/editora/terminal/TerminalView.java	this	addEventHandler	the terminal grid: keeps its own press from reaching the tab pane around it, which would take the keyboard; no action of its own
 com/editora/ui/AgentPanel.java	transcriptScroll	addEventFilter	the transcript's scroll bar: a release ends the user's own scroll, which decides whether the end is followed; not an action (Page Up/Down and the wheel do the same)
 com/editora/ui/AgentPanel.java	this	addEventFilter	a press in the chat panel closes a Copy menu left showing; not an action of its own (Escape closes the menu from the keyboard)
 com/editora/ui/AgentSessionsSidebar.java	this	setOnMouseClicked	a ListCell (a Control): Enter on the selected row does the same

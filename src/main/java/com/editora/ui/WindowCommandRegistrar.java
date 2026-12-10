@@ -289,6 +289,9 @@ final class WindowCommandRegistrar {
 
         void showDoctor();
 
+        /** {@code view.activity}: opens or selects the window's Activity tab. */
+        default void showActivity() {}
+
         void showWelcome();
 
         boolean projectsEnabled();
@@ -2354,6 +2357,7 @@ final class WindowCommandRegistrar {
                                         null)));
         host.registry().register(Command.of("view.welcome", host::showWelcome));
         host.registry().register(Command.of("view.doctor", host::showDoctor));
+        host.registry().register(Command.of("view.activity", host::showActivity));
         host.registry().register(Command.of("view.messageLog", host.statusBar()::showMessageLog));
         host.registry().register(Command.of("messageLog.clear", host.statusBar()::clearMessageLog));
         // The Output console's Save Output and Previous Run buttons, as commands on the console that is showing.

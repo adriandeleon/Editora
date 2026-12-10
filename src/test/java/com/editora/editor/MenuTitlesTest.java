@@ -18,4 +18,18 @@ class MenuTitlesTest {
         assertEquals("Snippet: Insert…", MenuTitles.of("Snippet: Insert…"), "Insert… alone says too little");
         assertEquals("Find File…", MenuTitles.of("Find File…"));
     }
+
+    /**
+     * Hindi writes its vowels as combining marks, which a letters-only prefix did not match, so "फ़ाइल: …" stayed on
+     * every Hindi menu row; Chinese has no spaces, so every Chinese remainder read as one word and kept its prefix.
+     */
+    @Test
+    void aPrefixGoesInScriptsWithMarksOrWithoutSpaces() {
+        assertEquals("इस रूप में सहेजें…", MenuTitles.of("फ़ाइल: इस रूप में सहेजें…"));
+        assertEquals("प्रिंट पूर्वावलोकन दिखाएँ", MenuTitles.of("प्रिंट पूर्वावलोकन: प्रिंट पूर्वावलोकन दिखाएँ"));
+        assertEquals("另存为…", MenuTitles.of("文件: 另存为…"));
+        assertEquals("转到行…", MenuTitles.of("Java 工具链: 转到行…"));
+        assertEquals("宏: 录", MenuTitles.of("宏: 录"), "one character alone says too little");
+        assertEquals("Сохранить как…", MenuTitles.of("Файл: Сохранить как…"));
+    }
 }

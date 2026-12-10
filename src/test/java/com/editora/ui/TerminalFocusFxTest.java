@@ -11,10 +11,13 @@ import java.util.concurrent.CountDownLatch;
 import java.util.function.BooleanSupplier;
 
 import javafx.event.Event;
+import javafx.event.EventType;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
 import javafx.stage.WindowEvent;
 
@@ -31,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -77,6 +81,42 @@ class TerminalFocusFxTest {
 
             FxTestSupport.runOnFx(() -> registry.run("tool.terminal"));
             assertFalse(FxTestSupport.callOnFx(() -> toolWindows.isOpen(window)), "a focused one is hidden");
+        }
+    }
+
+    /**
+     * A click on the terminal gives it the keyboard. The press reaches the view's canvas and the view takes focus in
+     * its filter, but the press then bubbled on to the terminal tabs' TabPane, whose behaviour requests focus on every
+     * press: the TabPane kept the keyboard, the cursor stayed hollow, and typed text went nowhere (the 2026-12-09
+     * Windows smoke, W1; JavaFX does this on every platform).
+     */
+    @Test
+    void aClickOnTheTerminalGivesItTheKeyboard(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("notes.txt");
+        Files.writeString(file, "text\n");
+        try (FxWindowFixture fx = FxWindowFixture.create(
+                dir, false, false, false, List.of(new MainController.OpenTarget(file, 0, 0)), c -> {})) {
+            CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
+            ToolWindowManager toolWindows = FxTestSupport.field(fx.controller, "toolWindows");
+            fx.controller.config.getSettings().setTerminalShell(SHELL);
+            FxTestSupport.runOnFx(() -> fx.controller.terminalCoordinator.applySettings());
+
+            FxTestSupport.runOnFx(() -> registry.run("tool.terminal"));
+            await(() -> focusOwner(fx) instanceof TerminalView, "the terminal is open");
+            TerminalView view = (TerminalView) focusOwner(fx);
+            FxTestSupport.runOnFx(toolWindows::focusEditor);
+            await(() -> inEditorArea(focusOwner(fx)), "the editor has the keyboard");
+
+            Node owner = FxTestSupport.callOnFx(() -> {
+                // Where the pointer lands: the canvas the view paints on, under the view and its tab pane.
+                Node under = view.getChildrenUnmodifiable().getFirst();
+                for (var type :
+                        List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED)) {
+                    Event.fireEvent(under, click(type));
+                }
+                return focusOwnerOnFx(fx);
+            });
+            assertSame(view, owner, "the click left the keyboard in " + owner);
         }
     }
 
@@ -238,6 +278,31 @@ class TerminalFocusFxTest {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** A plain primary click a few cells into the terminal's first line. */
+    private static MouseEvent click(EventType<MouseEvent> type) {
+        double x = 30;
+        double y = 8;
+        return new MouseEvent(
+                type,
+                x,
+                y,
+                x,
+                y,
+                MouseButton.PRIMARY,
+                1,
+                false,
+                false,
+                false,
+                false,
+                type == MouseEvent.MOUSE_PRESSED,
+                false,
+                false,
+                false,
+                false,
+                true,
+                null);
     }
 
     private static KeyEvent typed(char c) {

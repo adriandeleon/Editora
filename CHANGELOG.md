@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Russian, Simplified Chinese and Hindi.** The interface, the HTTP Client and the command palette now come in
+  eleven languages: pick one in Settings → Appearance → Language (it takes effect on the next launch). Russian counts
+  use the right form for 1, 2–4 and 5+ (21 файл, 22 файла, 25 файлов), as Polish already did. The Hindi interface uses
+  the bundled IBM Plex Sans Devanagari, because Inter has no Devanagari; Chinese uses the system's CJK font. The
+  translations are machine-made and wait for a native speaker's review.
+- **The user guide in ten more languages.** The guide's Getting started, Customization, Navigation, Help, Editing,
+  Workspace, Version control, Code intelligence, Run & debug, Integrations, Tools and Languages pages, the whole
+  guide, are translated into German, Spanish, French, Italian, Portuguese, Dutch, Polish, Russian, Simplified Chinese
+  and Hindi, using the interface's own words for menus, commands and settings. Once the website publishes them,
+  Help ▸ Documentation and every Help link open the page in the interface language. The translations are
+  machine-made and wait for a native speaker's review.
+- **Activity.** **View: Activity** (Tools menu, or a click on the status bar's busy indicator) opens a tab that shows
+  what Editora is running and what it costs: its own heap, memory, CPU, garbage collection and UI-thread delay; every
+  program it started (language servers, debug adapters, terminals, runs, builds, agents, file watchers) with CPU,
+  memory, uptime and the programs each started in turn; the background work of every window; and the time each plugin
+  takes. A selected program can be stopped (terminals, runs, builds and agents ask first), a language server
+  restarted, background work cancelled, and **Copy Report** puts it all on the clipboard for a bug report. It measures
+  only while the tab is shown, so a closed tab costs nothing.
 - **Approval card scopes.** An agent's permission card offers **Allow once**, **Allow for this session** and
   **Always allow in this project**, and says what a remembered answer covers: a command's program and subcommand
   (*commands starting with “git status”*; never a shell, `sh -c`, or a command that chains, pipes or substitutes),
@@ -91,31 +109,135 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pane is asked about before closing the window, quitting, or archiving or deleting the last session in its folder ends
   it ([docs/ade-sessions.md](docs/ade-sessions.md)).
 
+### Changed
+
+- **Heavy language servers wait their turn.** jdtls, Kotlin and Metals now share a cap for the whole app: one to six
+  may run at once, by the machine's memory, and one to three may index a project from scratch at once, by memory and
+  cores. A server over the cap starts when another stops, and its status bar says so ("jdtls: Java is waiting for a
+  free slot"); an idle one is stopped at once to make room. With several projects or agent worktrees open, the first
+  one's diagnostics arrive in seconds instead of minutes ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#implemented)).
+
+- **An agent's questions keep a language server running.** A server with no file open used to stop three minutes
+  after its last file closed, even while an agent kept asking it for problems, references or symbols. Any request
+  now counts as use: the server stops once three minutes pass with no open file and no request, and one an agent
+  asked within that time is not stopped to make room for a waiting heavy server.
+
+- **Java projects share one library index.** jdtls keeps the indexes of the JDK and of your dependencies once, in
+  `jdtls-shared-index` beside `jdtls-workspaces`, instead of in every project's workspace: each further project or
+  agent worktree adds about 18 MB instead of 153 MB. Servers on remote hosts, in containers and in WSL are unchanged.
+  **LSP: Clear Java Index Caches** also clears the shared folder, but only when no Java server is running
+  ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#shared-library-index-under-concurrency-measured-2026-12-09)).
+
+- **jdtls uses less memory while it indexes.** The Java language server now runs on the G1 collector, which gives free
+  memory back, instead of ParallelGC, which filled its 2 GB limit on every cold index. On Editora's own repository a
+  first index peaks at 1.3–1.6 GB instead of 1.9 GB, in the same time and for no more CPU, and three indexing at
+  once need about 1.8 GB less. A machine with 32 GB of memory can now keep five heavy language servers running
+  instead of four. Your own collector or heap ratio in the server command or `JDK_JAVA_OPTIONS` still wins
+  ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
+
+### Fixed
+
+- **A click on a terminal gives it the keyboard.** The terminal's tab bar took the focus back from every press inside
+  it, so after a click the cursor stayed hollow and what you typed went nowhere. Only the keyboard (the Terminal toggle,
+  or cycling the regions) focused it.
+- **Packaged builds format dates and numbers in your language.** The runtime image left out the JDK's locale data,
+  so every language showed dates as "2026 Dec 8". It now carries the data for each interface language (about 1 MB).
+- **Go to File keeps its `#` when you type at once.** On the first Go to File in a window, the search field selected
+  its `#` for a moment after it opened, so a name typed straight after the shortcut could replace it and search
+  everything instead of only files.
+- **Menus drop the command family in Hindi and Chinese.** "File: New File" reads "New File" inside the File menu;
+  the family prefix was left in place for scripts with vowel signs and for languages without spaces.
+- **A TypeScript server out of memory says so instead of crash-looping.** On a project too big for Node's 4 GB
+  default heap (VS Code's own repository, for one) tsserver aborted within a minute, and Editora restarted it twice,
+  each time filling 4.6 GB, before saying it "keeps crashing" with no reason. It now stays stopped, the status says
+  "TypeScript ran out of memory on <project> (4 GB heap)", and one click raises its memory to twice that and restarts
+  it. **Settings → LSP → TypeScript → Maximum memory (MB)** sets the heap by hand (0 keeps Node's default). On a project
+  of 2,000 TypeScript and JavaScript files or more, a server given a larger heap counts against the heavy-server cap
+  by its size, so it waits for room rather than pushing the machine into swap; a smaller project, which never fills
+  that heap, starts at once ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#implemented)).
+
+- **A chat reopened from Chats shows its past with agents that can load a session.** Editora asked every agent to
+  resume a saved chat, which reopens it without its history; an agent that offers to load a session (Codex's
+  adapter, for one) is now asked to load it, and replays the chat's prompts and replies.
+- **"1 minute ago", not "1 minutes ago".** The ages in the Chats list and the ADE's sidebar have singular and plural
+  forms in every language, with Polish's three.
+- **AI → Toggle Chats List works from its keys.** Ctrl+Shift+. (⌘⇧. on macOS) showed in the menu but did nothing in
+  every keymap; it now shows and hides the Chats list (and the ADE's sessions sidebar).
+
+## [0.31.0] - 2026-12-08
+
+### Added
+
+- **The Editora Agent.** A coding agent that runs inside Editora, with nothing to install: pick **Editora Agent** in
+  Settings → AI Agent and give it a DeepSeek (the default), OpenRouter, LM Studio / Bionic or any OpenAI-compatible
+  endpoint and key, kept apart from AI Actions'. It sees what you are looking at (the file, the caret's method, the
+  selection, where the debugger stopped) and works the way you would in the editor: outline, definition, references,
+  hover and workspace symbols from the language server, then **edit_file**, **write_file** and the server's
+  **rename_symbol**, getting the file's errors and warnings back after each edit. It runs tests in the Tests window,
+  runs a command line in the project (on the host, distribution or container of an SSH, WSL or container project),
+  debugs a failing test under Editora's debugger with breakpoints of its choosing, runs Editora's own commands, shows
+  you a file, and answers in the editor with review comments, a diff to accept or reject, or a walk over the Project
+  Map. Running anything asks first, in every mode; **Ask**, **Edit** and **Plan** modes set how far it goes alone.
+  Secrets in what it reads are replaced by `[REDACTED:…]` before anything goes to the model, a per-chat cost cap
+  (default $0.50) stops it, chats are kept between runs and compacted when they grow long, and a turn that hits a
+  rate limit or an overloaded server tries again.
+- **A first-class AI Agent panel.** Each tool call is a one-line card with its status and time that opens to the files it
+  touched and what it returned; a change shows its lines added and removed (and, for the Editora Agent, the problems
+  the language server then reports); permission questions are cards in the transcript, answered there or with **Agent:
+  Allow / Allow Always / Reject**, without taking the keyboard from the editor; a turn that changed files ends with
+  **Review**, **Undo**, **Keep All** and **Save All**. **@ Add context** (or `@`) attaches the selection, problems, Git
+  changes, project files and symbols; `/` lists commands; a code block has **Insert** and **New Tab**; a model's
+  thinking folds into one line. A prompt sent while a turn runs waits as a **Next:** chip. **Fix with AI Agent** on a
+  Problems row, **Agent: Fix Problem at Caret** and **Ask AI Agent About This Failure** in Test Results send the
+  problem straight to the agent.
+- **Attach files and screenshots to the AI Agent.** **📎 Attach files**, dropping files on the panel or pasting files or
+  a screenshot into the prompt adds them as chips: text goes as text (up to 256 KB), an image (up to 5 MB) as a
+  picture to an agent that reads images.
+- **Agent changes in the gutter, with Keep and Undo per change.** Every line an agent changed that you have not
+  reviewed has an amber mark in the gutter and the minimap; click it (or **Agent: Peek Change**) to see what it
+  replaced, then **Keep** or **Undo** that change alone. **Agent: Next / Previous Change**, **Keep All Changes in File**
+  and **Undo All Changes in File** work from the keyboard. A file with changes to review has an amber dot on its tab
+  and in the Project tree, and the status bar counts the files.
+- **Review an agent's changes by scope.** The agent review tab has a switch: **Last turn**, **Since review**,
+  **Uncommitted** (every change since the last commit) and **Branch** (what the branch changes since it left the
+  default branch, as its pull request would show). **Agent: Review Uncommitted Changes** and **Agent: Review Branch
+  Changes** open the last two directly.
+- **Chats.** A **Chats** column in the AI Agent panel lists the project's chats, newest first, with search, Rename and
+  Delete; click one to reopen it with its transcript. **Agent: Next Chat** / **Previous Chat** (`Ctrl+Shift+]` /
+  `Ctrl+Shift+[`) move between them.
+- **Agent chats in worktrees of their own.** **Agent: New Chat in Worktree…** makes a Git worktree on a new
+  `agent/<task>` branch, opens it in a window of its own and sends the task there, so several agents can work side by
+  side without touching your files. The main window's Chats column shows each one's branch and whether it is working
+  or waiting for you, with **Merge into <branch>** and **Remove Worktree…**; a desktop notification says when a chat in
+  another window needs you.
+- **Agent layout.** **View: Agent Layout** (`Ctrl+Shift+H`, or `editora --agent .` from a terminal, with `--prompt` and
+  `--resume`) gives the AI Agent chat the whole window as one centred column, for when you delegate a task rather than
+  code it yourself. Steps that only look fold into one quiet line; **Workspace** links open the Project, Commit,
+  Terminal, Test Results, Problems and Debug windows beside the chat, and **Agent: Go to the Chat** (`Ctrl+Shift+J`)
+  gives it the window again.
+- **A Testcontainers sample.** `samples/tests/testcontainers` is a Maven project whose JUnit tests start a real
+  PostgreSQL in a container, and the Test Runner page of the user guide says what such tests need from Docker or
+  Podman when Editora runs them.
 - **Add Spring Boot starters to an existing project.** **Spring Boot: Add Starters…** (also in the Spring Boot tool
   window) lists Spring Initializr's starters for your project's Spring Boot version, the ones you have ticked, and
   writes those you pick into your `pom.xml`, `build.gradle` or `build.gradle.kts` as Initializr would, with the BOMs
   and repositories they need. The change opens as a diff first, and goes into the file's tab only if you accept it.
-
 - **New Spring Boot Project on your company's Initializr.** Set your company's own Spring Initializr in Settings →
   Build Tools → Maven → **Spring Initializr URL** (or **Spring Boot: Set Initializr URL…**) and the wizard reads its
   starters and defaults and makes the project with it; the form names the Initializr your choices go to. It takes an
   https address (or http to this computer), a settings import leaves yours as it is, and an MCP client cannot change
   it.
-
 - **AI Actions on your Claude plan.** AI Actions (Explain, Rewrite, Fix, commit messages and the rest) can use the
   **Claude Code CLI**: pick it as the provider in Settings → AI Actions and every action runs through the `claude`
   program you already signed in with `claude auth login`, no API key needed. It uses the AI Agent's Claude Code
   CLI path, runs with all of Claude Code's tools switched off, and the Test button checks the sign-in for free.
-
 - **The Project Map's Spring beans keep up with the code.** The Map asks the Spring Boot server again whenever it
   says its index of the project changed: once it has read the project, and after each Java file you save. A new
   `@Service` shows on the Map without reopening it, and an open Spring Boot tool window refreshes too.
-
 - **Upgrade Spring Boot to its latest patch, after a look at the diff.** In a Spring Boot project's `pom.xml` the
   parent's version says **Upgrade Spring Boot to 3.5.16…** when a newer patch release is out. Click it: the Spring
   Boot server rewrites every Spring Boot version in the pom (with OpenRewrite) and the change opens as a diff with a
   link to the release notes, applied only if you accept it.
-
 - **The AI Agent on your Claude plan.** A new client, **Claude Code CLI (your Claude plan)**, drives the official
   `claude` program directly, signed in with `claude auth login`, so chats use your Pro, Max, Team or Enterprise plan
   with no adapter to install. Claude Code's own tools and Editora's run in the usual chat; its permission questions
@@ -141,29 +263,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Restart one language server.** **LSP: Restart Server…** restarts the active file's server (or one you pick) and
   leaves the others running; Doctor's **Restart Server** button on a server's row does the same. **Restart Language
   Servers** still restarts every one. Either asks first when a Java debug session runs inside the Java server.
-
 - **A language-server status item that says what the server is doing.** The status bar reads **LSP: jdtls · working**
   while it imports or indexes, **· starting**, or **· not responding**, and stays, marked, as **· stopped** when the
   server was given up on, instead of disappearing. Click it for a menu: restart that server, its log, Problems,
   Doctor, its settings. The loading bar now follows the server of the file in front.
-
 - **Server and debug adapter logs.** **LSP: Show Server Log…** opens what a language server said — its stderr, every
   log message (Info ones included) and its notices — read-only, including the last words of one that crashed.
   **Debug: Show Debug Adapter Log** does the same for the debug adapter of the last session.
-
 - **Install a missing debugger from where it is missing.** Debugging a file whose debugger is not installed offers
   an **Install** button on the file, not only directions to Settings → Debugging.
-
 - **Install progress and Cancel.** A download shows how much has arrived, **Install: Cancel** stops the install that
   is running, and a download that stops sending for a minute is given up instead of hanging every later install.
-
 - **New Spring Boot Project.** **File → New Project → New Spring Boot Project…** (also on a folder's **New** menu in the
   project tree) makes a project with Spring Initializr (start.spring.io): the build (Maven or Gradle), language,
   Spring Boot and Java versions, packaging, configuration format, coordinates and searchable starters, each starter
   offered only for the Boot versions it supports. The project opens in its own window on its application class, with a
   Spring Boot run configuration. The form says the choices are sent to start.spring.io. **File → New Project** now
   also holds **New Project From Template…** and **New Maven Project…**.
-
 - **Spring Boot app run configurations.** A new run configuration type runs and debugs a Spring Boot application's
   `main` as a Java main class does, with its active **profiles** (passed as `--spring.profiles.active`) and the JMX
   options the Spring Boot language server's live data needs. Run: Save Run Configuration on a `@SpringBootApplication`
@@ -172,13 +288,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   New HTTP Request), beans and environment, read over JMX by the Spring Boot server from that app alone Its Java files
   show live notes after their lines: what a bean is wired to (click for the running app's hover) and a request
   mapping's URL in the running app (click to open it).
-
 - **A Spring Boot tool window.** In a Spring Boot project, **Tool Window: Spring Boot** lists the project's request
   mappings, configuration classes, controllers, services and other Spring stereotypes, as Spring's language server
   finds them; a row opens its source, and a request mapping becomes an HTTP Client request on the project's
   `server.port`. **Spring Boot: Convert .properties to YAML** (and back) converts the open configuration file in place,
   as one undoable edit.
-
 - **Plugins can decorate files (plugin API level 2).** A Java plugin registers a decorator, which Editora asks about
   each file as it is shown and after each pause in typing, away from your typing. Its answer colours text as
   keywords, types, strings and the rest in the theme's colours, washes ranges, reports problems (underlined, on the
@@ -187,7 +301,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changed is dropped, and **Show decorations** under the plugin in Settings → Plugins turns them off without
   turning the plugin off. Plugins built for level 1 keep loading. See docs/plugins.md and the example plugin, which
   marks every TODO and FIXME.
-
 - **Spring Boot configuration files.** In a Spring Boot project, `application.properties` and `application.yml` (and
   their profile and `bootstrap` variants) complete Spring Boot's keys and those of every library on the classpath,
   show a key's type, default and description on hover, and report unknown keys (with the nearest real one), values of
@@ -196,7 +309,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as they were. A Spring Boot project's Java files get the same server beside jdtls: property keys complete inside
   `@Value("${…}")`, and **Go to Symbol in Workspace** lists the request mappings (search `@/`) and beans (`@+`).
   See the new Spring Boot page of the guide.
-
 - **Several working sets on one Project Map.** ⋯ → Working sets ▸ **Add to Map** opens a set's cards beside the ones
   you have open, as a group with a coloured outline and a chip naming it; add more sets and each is its own group.
   Drag the chip (or Alt+arrows on it) to move the group; its menu saves, tidies, closes or dissolves the group, or
@@ -208,7 +320,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ANSI colours still win. `.log` files in the editor get the same parts. The consoles' new **Filter** button (*Run:
   Filter Output*, *Output: Filter*) opens the log viewer's filter bar: a minimum level, lines to show and lines to
   hide, with a stack trace kept with its ERROR line and new output filtered as it arrives.
-
 - **Plugins can bring languages.** A plugin's `plugin.json` can list `"languages"` (a TextMate grammar in its folder,
   its extensions, file names, comment tokens and indentation) and `"languageServers"`, in the same form as your own
   `languages.json` and `language-servers.json`. They follow the plugin at once, with no restart: enabling it gives
@@ -218,13 +329,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   outside its folder; your own entries win over a plugin's, and of two plugins the first by id. A plugin's server is
   listed in Doctor and Settings → LSP with the plugin's name; what could not be used is said on its Settings row and
   in the Message Log. `examples/gemtext-plugin` is a plugin with one grammar.
-
 - **An AI menu.** While AI is on (Settings → AI, or View: Toggle AI), the menu bar has an **AI** menu between Tools
   and Window: the AI Agent and its sessions, the AI Actions on the selection (with an **Edit with AI** submenu), the
   ones that write a commit message, a pull request description, a regex or a shell command, reviewing and reverting
   what an agent changed, the AI switches, and submenus for the agent's settings, the AI Actions' provider and the MCP
   server. With AI off there is no AI menu.
-
 - **Twelve more AI actions.** Besides Explain and Rewrite, the selection bar's new **More** menu and the editor's
   **AI Actions** submenu offer **Fix** (from the language server's diagnostics, or the problem under the caret),
   **Simplify**, **Add Types**, **Convert…** (functional style, plain loops, async/await, JSON, YAML, or your own
@@ -237,7 +346,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on GitHub and GitLab. The Find bar and the terminal have AI buttons for the regex and the command, the quick fixes
   (Alt+Enter and the lightbulb) end with **Fix with AI** on a line with a problem, and a problem's tooltip has **Fix
   with AI** and **Explain** links.
-
 - **Explain with AI on the Project Map.** With an AI provider set up, a code card's menu explains the code it shows,
   and a folder row's menu explains what the folder is for from its listing and README; the answer streams into the
   Documentation card beside it. Encrypted files are never sent.
@@ -401,39 +509,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Heavy language servers wait their turn.** jdtls, Kotlin and Metals now share a cap for the whole app: one to six
-  may run at once, by the machine's memory, and one to three may index a project from scratch at once, by memory and
-  cores. A server over the cap starts when another stops, and its status bar says so ("jdtls: Java is waiting for a
-  free slot"); an idle one is stopped at once to make room. With several projects or agent worktrees open, the first
-  one's diagnostics arrive in seconds instead of minutes ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#implemented)).
-
-- **An agent's questions keep a language server running.** A server with no file open used to stop three minutes
-  after its last file closed, even while an agent kept asking it for problems, references or symbols. Any request
-  now counts as use: the server stops once three minutes pass with no open file and no request, and one an agent
-  asked within that time is not stopped to make room for a waiting heavy server.
-
-- **Java projects share one library index.** jdtls keeps the indexes of the JDK and of your dependencies once, in
-  `jdtls-shared-index` beside `jdtls-workspaces`, instead of in every project's workspace: each further project or
-  agent worktree adds about 18 MB instead of 153 MB. Servers on remote hosts, in containers and in WSL are unchanged.
-  **LSP: Clear Java Index Caches** also clears the shared folder, but only when no Java server is running
-  ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#shared-library-index-under-concurrency-measured-2026-12-09)).
-
-- **jdtls uses less memory while it indexes.** The Java language server now runs on the G1 collector, which gives free
-  memory back, instead of ParallelGC, which filled its 2 GB limit on every cold index. On Editora's own repository a
-  first index peaks at 1.3–1.6 GB instead of 1.9 GB, in the same time and for no more CPU, and three indexing at
-  once need about 1.8 GB less. A machine with 32 GB of memory can now keep five heavy language servers running
-  instead of four. Your own collector or heap ratio in the server command or `JDK_JAVA_OPTIONS` still wins
-  ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
-
 - **Plugins are Beta.** Settings → Plugins now carries a Beta pill instead of Alpha, and the user guide says so:
   the API is settled enough to build on (level 2 added decorators without breaking a level-1 plugin), and plugins
   keep working across releases.
-
 - **Typing no longer lays out the whole window.** The status bar's Ln/Col segment asked every pane up to the
   window's root for a layout pass on each key, and its width changed with most of them, moving the segments to its
   right. It now keeps its width while the number of digits stays the same and lays out only itself
   (CSS and layout per key about 15 % less in the typing benchmark).
-
 - **The user guide's seven longest pages are split.** Debugging (2,400 lines) is now six pages under **Run & debug**:
   starting a session, the Debug window and every command, then sessions and attaching, breakpoints, stepping and
   values, threads and memory, and adapters and remote debugging. The Project Map has pages for reading code in cards
@@ -445,22 +527,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A TypeScript server out of memory says so instead of crash-looping.** On a project too big for Node's 4 GB
-  default heap (VS Code's own repository, for one) tsserver aborted within a minute, and Editora restarted it twice,
-  each time filling 4.6 GB, before saying it "keeps crashing" with no reason. It now stays stopped, the status says
-  "TypeScript ran out of memory on <project> (4 GB heap)", and one click raises its memory to twice that and restarts
-  it. **Settings → LSP → TypeScript → Maximum memory (MB)** sets the heap by hand (0 keeps Node's default). On a project
-  of 2,000 TypeScript and JavaScript files or more, a server given a larger heap counts against the heavy-server cap
-  by its size, so it waits for room rather than pushing the machine into swap; a smaller project, which never fills
-  that heap, starts at once ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#implemented)).
-
-- **A chat reopened from Chats shows its past with agents that can load a session.** Editora asked every agent to
-  resume a saved chat, which reopens it without its history; an agent that offers to load a session (Codex's
-  adapter, for one) is now asked to load it, and replays the chat's prompts and replies.
-- **"1 minute ago", not "1 minutes ago".** The ages in the Chats list and the ADE's sidebar have singular and plural
-  forms in every language, with Polish's three.
-- **AI → Toggle Chats List works from its keys.** Ctrl+Shift+. (⌘⇧. on macOS) showed in the menu but did nothing in
-  every keymap; it now shows and hides the Chats list (and the ADE's sessions sidebar).
+- **The window title no longer runs under the window buttons.** In a window narrower than the status bar's segments
+  end to end (a full-screen window at 150% scaling is enough), the whole layout ran past the right edge: the title
+  slid under minimise, maximise and close, and the toolbar's Settings gear was cut off. Long status segments now give
+  way instead.
+- **A new file's diff works in a repository reached through a symbolic link.** On macOS (where temporary folders sit
+  under `/var`, a link to `/private/var`) a file not yet looked at was refused with "File is not in the repository".
+- **A closed window is released even while its settings are still being written.** The settings writer's thread held
+  the whole window (about 20 MB) for the rest of the session.
+- **The Markdown and Typst format bar stays on one row,** with the AI actions at its end instead of a second bar
+  floating over it.
+- **Claude Code connected to Editora is told cleanly when Editora stops.** A connection that had just opened could be
+  cut off before its close message arrived.
 - **AI Agent: "Allow for this chat" on a command no longer covers more than its subcommand.** A command whose second
   word is a flag or a path (`git --no-pager log`, `mvn -f a/pom.xml test`), one that runs a shell, an interpreter or
   another command (`bash -c`, `python x.py`, `node -e`, `env`, `xargs`, `sudo`…), and the debugger's **evaluate** are
@@ -476,7 +554,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **AI Agent worktree chats:** a new chat whose branch name is left from an earlier, removed worktree takes the next
   free name instead of failing, and **Merge into <branch>** asks first and refuses while the worktree's window has
   unsaved files.
-
 - **Live Collab: what an admitted guest can do to the host.**
   - **One edit no longer breaks a session.** An edit holding a carriage return is refused (the guest who sent it is
     disconnected), and if the host's editor ever holds other text than an edit said, everyone is sent the host's
@@ -493,26 +570,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **The tool window and dialogs at their usual width.** Names and buttons are no longer cut to "…": Follow and
     Remove are named icon buttons, the file goes on a second line, and the buttons wrap. The Join dialog's labels and
     the guest's whole SSH key fingerprint in the Admit prompt (a field you can copy) are shown in full.
-
 - **Update Editora's tarball command works.** The command for a tarball install now enters the folder the tarball
   really has (`editora-x86_64` or `editora-aarch64`, not `editora-x64` / `editora-arm64`), so `./install.sh` runs; the
   getting-started guide had the same wrong name. For the apt repository it now updates Editora only
   (`sudo apt update && sudo apt install --only-upgrade editora`) instead of upgrading every package on the system.
-
 - **Interactive rebase: skipping a conflicted Reword or Squash no longer rewrites another commit.** Skipping such a
   commit (**Skip** in the Commit window) used to put its new message on the commit before it, which could be outside
   the range or already pushed. Each message now goes only to the commit it was written for.
-
 - **Interactive rebase ignores a `GIT_SEQUENCE_EDITOR` in your environment.** One set there made the rebase do
   nothing while saying it succeeded, or wait on an editor nobody could see.
-
 - **Interactive rebase says when your carried changes conflicted.** If applying your uncommitted changes back after
   the rebase conflicted, it said "Rebased interactively"; now the Commit window opens on the conflicts and the status
   bar says the changes are still in the stash, as Merge and Rebase Onto do.
-
 - **GitHub Show Jobs explains a log that isn't there yet.** `gh` gives a job's log only once the whole run has
   completed; picking a running job, or a job of a run still going, now says so instead of failing.
-
 - **Spring Boot: what a crash, a slow server or a second run left behind.**
   - **Problems.** jdtls's problems in a Spring Boot project's Java file no longer vanish when the Spring Boot
     server starts after the file was checked (trust given late, the server installed or restarted).
@@ -527,17 +598,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     over instead of adding a second search.
   - **New Spring Boot Project** never deletes a file that appears at its target after the form checked it.
   - **Multi-root.** A second project in the window gets its own Spring Boot server.
-
 - **Emmet on Tab expands the whole abbreviation.** `ul>li`, `ul.nav>li.item*3>a` and `.card>h2+p` expanded only
   their last element's HTML snippet (`ul><li></li>`); the whole abbreviation now expands, and a snippet trigger typed
   on its own (`a`) is still the snippet. Tab no longer turns a hyphenated word (`self-contained`) into an element, and
   in an HTML template (`.njk`, `.ejs`, `.hbs`) it no longer expands HTML in a `<script>`, a `<style>`, inside a tag or
   inside a template tag.
-
 - **Saving your languages keeps a picked language.** Saving `languages.json` or `language-servers.json`, or turning a
   plugin with languages on or off, put every tab whose language you picked in the status bar, or that a shebang
   chose, back to plain text.
-
 - **Spring Boot in multi-module and Gradle builds.**
   - **One server per build.** A module's `application.properties`, its Java files and the tool window now share
     one Spring Boot server on the build's root, which models every module. Before, a module's configuration file
@@ -552,16 +620,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Saving** no longer folds the Spring Boot tool window back to "Loading…": it keeps the tree, its folding,
     selection and scroll until the new structure comes. A burst of index updates asks once, and an update of
     another project no longer re-asks the window's Project Map.
-
 - **AI → Cancel takes the "Generating…" spinner down.** Cancelling Explain, Review, Explain Error or a review
   walkthrough left the result tab's spinner over the partial text for good; every AI action now ends as cancelled
   when you cancel it.
-
 - **AI Actions on the Claude Code CLI keep your own setup out, and stop for real.** Each `claude -p` runs in Claude
   Code's safe mode: no `CLAUDE.md` or memory goes with the prompt and your hooks and plugins do not run (sign-in is
   unchanged). Cancel or a timeout now ends the programs `claude` started too, and on Windows a `claude.cmd` under a
   path with a space (`C:\Users\John Smith\…`) no longer fails every action.
-
 - **Spring Boot: easier to start, run and read.**
   - **New Spring Boot Project.**
     - <kbd>Enter</kbd> in the starter search picks the first match instead of creating a project with no starters. <kbd>Down</kbd> goes into the list, and Create is on <kbd>Ctrl</kbd>+<kbd>Enter</kbd> or its button.
@@ -576,10 +641,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - Without the actuator, the tab says so at once and offers **Add Actuator**, instead of minutes of waiting and then an error.
     - While no app runs, it offers **Run Spring Boot App**.
     - A live mapping opens its source.
+    - Live mappings show their methods as badges, like the Structure tab.
+    - New HTTP Request uses the port the running app took (from its "started on port" line), so a profile, `--server.port` or a random port no longer sends the request to the wrong port.
+    - With no app running, New HTTP Request uses the port the window's Spring Boot run configuration would give the app: its `--server.port` (or `-Dserver.port`, `SERVER_PORT`), else `server.port` for the profiles it activates (with included profiles, profile groups and `default` worked out as Spring Boot does), read from the profile's `application-<profile>` files, `config/` folders and multi-document files as Spring Boot reads them, with `${PORT:8081}` placeholders resolved from the configuration, the environment where the app runs (this computer, a remote project's host, or a deployment's host while connected) and the files, else their default.
   - **Tool window.**
     - It opens wide enough to read, with icon buttons and one Refresh for the tab you're on.
     - Request Mappings opens unfolded, with method badges, and a filter narrows the tree.
     - New HTTP Request follows the tab you're on.
+  - **One Spring Boot server per project, across windows.** A second window on the project joins the server the first runs, as it does for jdtls, instead of starting another one; live notes show in each window that has the file open.
   - **Upgrade offer.** The pom's "Upgrade Spring Boot" offer shows even without an XML language server installed.
   - **The sample** in `samples/spring-boot` runs: its deliberate mistakes moved to an inactive `broken` profile.
   - **The Project Map's Spring chip works with the real server.** Editora read every bean-index answer as empty: the request was missing from its protocol interface, so LSP4J dropped the result. The fix restores the Map's Spring chip and the `spring_beans` agent and MCP tool. While the server is still indexing, the chip shows dimmed and says it is waiting.
@@ -591,7 +660,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - The palette's New Spring Boot Project reads "Spring Boot: New Project…".
     - The status bar says "Spring Boot", not the server's jar name.
   - **Settings → LSP** names Spring Boot, and its card says what the server does and that it needs Java 21 or later.
-
 - **Add Starters reads the Spring Boot version the build inherits.** A Maven module, a Gradle subproject, a plugin
   applied without a version or a version catalog got the starters of Initializr's newest Spring Boot, and could write
   Spring Boot 4-only starters into a Spring Boot 3 build. The version now comes from the parent poms, the root build,
@@ -602,7 +670,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A Gradle import error no longer re-indexes the whole project on every Reload.** Only a Maven model failure cleans
   the Java workspace; a failed Gradle synchronization, a plugin that does not resolve or a build script that does not
   compile restarts the server with its index kept.
-
 - **The AI Agent docks again, its prompt takes typing, and long commands stay on one line.** An AI Agent floated
   with **View: Float Tool Window** (or restored floating) could not be docked: its own dock button popped it out into
   a second window, and closing that floated it straight back out. The button now docks it, and the redock from the
@@ -610,7 +677,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prompt ignored typing; any press in the panel, or a move to another window, now closes it. A command wider than its
   card no longer wraps over the cards above and below; it is cut at the card's edge (the full command is in the
   tooltip and the opened card).
-
 - **Coverage keeps each package's files apart.** In a monorepo, two packages' `src/index.ts` (or any same-named files)
   were merged into one file's coverage, and a root `index.js` in a report marked every `index.js`. A report's relative
   paths now belong to the folder it was written for.
@@ -618,7 +684,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stripe below them back onto the report's old line numbers. They now stay where the lines went, faded at once.
 - **Maven's Run Tests with Coverage writes a report when a test fails.** A failing test stopped Maven before
   `jacoco:report`, so the run you most wanted coverage for had none. Test Results still shows the failures.
-
 - **A Gradle build that fails to import no longer re-indexes the whole Java project.** Reload Project Configuration,
   and any build file changed by a pull or a branch switch, used to clean jdtls's workspace when a Gradle project
   failed to configure, often a nested sample's, so a large repository spent minutes re-indexing every time. That
@@ -627,22 +692,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Project Map: Save Group asks before it replaces a working set.** When a working set of the group's name (in
   any case) already shows something else, Save Group now asks first, as Save Current As… does, instead of replacing
   it without a word.
-
 - **Project Map: no whole-project TODO scan after every save.** While the Map shows, a save, or a file that comes or
   goes, now reads again only the files of the folders that changed (and any folder new below them) and merges them
   into the last scan. The whole project is scanned when the Map is shown, its folder changes, or the TODO window is
   refreshed.
-
 - **A Rust crate nested deeper in a project now gets code intelligence.** A crate such as `services/api` is served
   from its own folder, or from the Cargo workspace that holds it, instead of the project root, where rust-analyzer
   never found it.
 - **Agent changes to review clear after you close the file.** A file the agent changed, saved and closed, then
   kept with **Keep All**, no longer stays in the status bar's "1 file with agent changes to review", and a closed
   tab's editor is no longer held in memory for the rest of the session.
-
 - **The turn summary fits a docked AI Agent panel.** In a narrow panel, **Keep All**, **Save All**, **Review** and
   **Undo** move to a row of their own under the file count instead of shrinking to "Kee… Sav… Re… U…".
-
 - **The Editora Agent's and Claude Code's permission buttons, modes and selector names are in your language.**
   Allow, Allow for this chat, Reject, the Mode and Model lists and the modes' names and descriptions were English
   in every locale.
@@ -782,6 +843,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Run Tests with Coverage shows the new report when Test Results is off or busy.**
 - **Coverage on a remote project no longer looks for reports on every tab switch and refocus**, and one look reads at
   most 256 MB of reports; a file that is no report is told apart from its first few KB.
+- **Add Starters makes Lombok work on JDK 23 and later.** Adding an annotation-processor starter (Lombok, the
+  configuration processor) to a Maven build now also lists it in the compiler plugin's `annotationProcessorPaths`, as
+  Initializr's own pom does, with the processors already in the build kept; javac no longer runs processors found only
+  on the class path.
+- **The starter picker puts the starter named like your search first.** Searching "h2" led with OAuth2 Client, and
+  Enter took it; it now leads with H2 Database.
 - **Add Starters or a second New Spring Boot Project while Initializr is still being read now waits for it** instead of
   doing nothing. What an Initializr offers is read again after an hour.
 - **Spring Boot added to a build is taken up when the build is saved**: its configuration files go to the Spring Boot
@@ -842,12 +909,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   window also restyled its toolbar on every zoom step until it was collected.
 - **A screen reader names each commit in the interactive rebase list** (its action, hash and subject); the rows had
   no name.
-
 - **A Markdown preview at its end stays exactly at its end through a re-render.** On macOS a re-render that kept the
   reader's place came back a pixel short of the end.
 - **Closing a window while it looks for a markdownlint config no longer throws.** A look that answered after the window
   closed asked for a lint it could no longer run.
-
 - **The Breakpoints list's Alt keys work in every keymap.** Alt+E, Alt+D, Alt+G and Alt+M in Debug: Breakpoints (and
   Alt+C in Loaded Sources' Modules list) went to the window's keymap first: in Emacs, Alt+G started the `M-g` go-to
   chord and waited for its second key, and in the other keymaps on Windows and Linux an Alt key they do not bind was
@@ -909,16 +974,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   20 s. A move now redraws only the caret and selection (RichTextFX fork 0.11.7-inlay.5). And a frame draws only
   the part of such a line near the screen: a full repaint (the first frame, a resize, closing the window) drew every
   glyph of it, which with software rendering held the window for more than 20 s.
-
 - **A debug adapter that dies as it starts always says so, with what it wrote to stderr.** When debugpy (or an
   external stdio adapter such as `gdb -i dap`) exited before Editora's first message reached it, the failed write
   could report "Could not connect to debugpy: ClosedChannelException" first, and the reason it died was lost.
-
 - **The user guide's debugger pictures show a paused debug session again.** Six of them (pinned values, the logpoint
   console, Loaded Sources, View as JSON, an eval source and Mark Object) showed only the editor, because the capture ran
   before the debugger had stopped. The screenshot runner now waits for the debugger to report that it is suspended,
   and fails the picture when it never does; it also shows the home folder as `/home/ada` in trees and consoles.
-
 - **A trusted folder reached through a symbolic link is trusted.** A folder trusted before Editora had resolved its
   path (on macOS, anything under `/var/folders` or `/tmp`) was stored as spelled, and its contents, resolved, did not
   match: a project's `.venv` was held back and Python's status showed the PATH interpreter instead.

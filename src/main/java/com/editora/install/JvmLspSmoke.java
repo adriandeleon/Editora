@@ -19,6 +19,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.editora.process.ProcessKind;
+import com.editora.process.ProcessLabel;
 import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.google.gson.JsonElement;
@@ -93,7 +95,8 @@ public final class JvmLspSmoke {
             pb.directory(dir.toFile());
             ProcessRunner.applyUserEnv(pb);
             process = pb.start();
-            ProcessRegistry.track(process);
+            ProcessRegistry.track(
+                    process, ProcessLabel.of(ProcessKind.LANGUAGE_SERVER, ProcessLabel.commandName(argv), dir));
             return exchange(process, dir, pom, deadline, hover);
         } catch (IOException e) {
             return Optional.of("could not start " + argv.get(0) + ": " + e.getMessage());

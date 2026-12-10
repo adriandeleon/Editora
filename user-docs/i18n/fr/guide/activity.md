@@ -1,0 +1,82 @@
+---
+title: Activité
+description: "L’onglet Activité : ce qu’Editora exécute et ce que cela coûte (sa propre mémoire et son CPU, les programmes qu’il a lancés, le travail en arrière-plan et le temps des extensions), et comment les arrêter, les redémarrer ou les annuler."
+source: e6c8bd93edcc
+---
+
+**`View: Activity`** (**Affichage : Activité**, dans le menu Outils à côté de
+Doctor, et dans la palette de commandes) ouvre un onglet qui montre ce
+qu’Editora exécute en ce moment et ce que coûte chaque partie. Un clic sur
+l’indicateur d’activité de la barre d’état l’ouvre aussi.
+
+Utilisez-le quand Editora semble lent, que les ventilateurs s’emballent ou
+qu’un serveur de langage paraît bloqué : il vous dit si le coût vient d’Editora
+lui-même, d’un serveur de langage qui réindexe, d’un build, d’un programme du
+terminal ou d’une extension. [Doctor](/docs/doctor) répond à une autre
+question : vos outils sont-ils installés et configurés ?
+
+L’onglet se met à jour toutes les 2 secondes tant que c’est l’onglet affiché.
+Quand il est fermé, caché derrière un autre onglet, ou que sa fenêtre est
+réduite, il ne mesure rien.
+
+![L’onglet Activité : Heap 120 Mo sur 2,00 Go, Mémoire, CPU, ramasse-miettes, threads, tampons et retard du thread de l’interface en haut ; les boutons Arrêter, Redémarrer, Annuler la tâche et Copier le rapport ; la liste montre les programmes lancés par Editora, avec Editora lui-même et le bash d’un terminal, déplié jusqu’au sleep 600 qu’il exécute, chacun avec PID, CPU, mémoire et temps ; la fenêtre d’outils Terminal en dessous exécute sleep 600](/screenshots/docs/activity.png "Activité avec un terminal ouvert : bash compte le sleep qu’il a lancé, et se déplie pour le montrer.")
+
+## Les chiffres du haut
+
+- **Heap** : la mémoire qu’utilise le code Java d’Editora, sur le maximum
+  autorisé.
+- **Mémoire** : toute la mémoire que détient le processus Editora (le heap,
+  plus le runtime Java, le pipeline graphique et les bibliothèques natives).
+- **CPU** : l’activité d’Editora, en pourcentage d’un cœur (200 % équivaut à
+  deux cœurs).
+- **Ramasse-miettes, dernière minute** : le temps passé à libérer de la
+  mémoire. Des secondes ici signifient en général que le heap est presque plein.
+- **Threads** et **Tampons** : le nombre de threads, et la mémoire hors du heap
+  (l’index de recherche est lu depuis le disque de cette façon).
+- **Retard du thread de l’interface** : le retard avec lequel l’interface
+  répond. Quelques millisecondes, c’est normal ; un retard perceptible
+  apparaît ici en centaines, et **plus long** conserve le pire depuis
+  l’ouverture de l’onglet.
+
+## La liste
+
+**Programmes lancés par Editora** liste Editora lui-même et chaque programme
+qu’il exécute : serveurs de langage, adaptateurs de débogage, shells du
+terminal, configurations d’exécution, builds, agents et surveillances de
+fichiers. Chaque ligne indique le type de programme et son dossier de projet,
+avec le CPU, la mémoire et la durée d’exécution. Une ligne compte les programmes
+qu’il a lancés à son tour (jdtls, par exemple, est un script qui lance Java) ;
+dépliez-la pour les voir.
+
+**Non suivis par Editora** n’apparaît que lorsqu’Editora a un processus enfant
+qu’il n’a pas lancé par son registre de processus. Ceux-là ne sont pas arrêtés
+quand Editora se ferme. Si l’un d’eux reste listé, signalez-le avec **Copier le
+rapport**.
+
+**Sur d’autres machines** liste les programmes qui tournent via SSH, dans un
+conteneur ou dans WSL. Ils n’ont pas de chiffres de CPU ni de mémoire.
+
+**Travail en arrière-plan** liste ce que chaque fenêtre fait en arrière-plan
+(une recherche, une installation, une liste de tâches Gradle), avec la durée
+écoulée.
+
+**Extensions** liste chaque extension en cours d’exécution avec le nombre de
+ses appels qu’Editora a chronométrés, le plus lent, le temps total et les
+éventuels échecs. Les extensions partagent la mémoire d’Editora, donc seul leur
+temps peut être affiché, pas leur mémoire. Le chronométrage commence la première
+fois que vous ouvrez l’onglet.
+
+## Agir sur une ligne
+
+Sélectionnez une ligne, puis utilisez les boutons au-dessus de la liste, son
+menu contextuel ou la palette de commandes :
+
+| Action | Commande | S’applique à |
+| --- | --- | --- |
+| **Arrêter** | `activity.stopSelected` | Un programme lancé par Editora, avec les programmes qu’il a lancés. Les terminaux, exécutions, builds et agents demandent d’abord confirmation, car les arrêter peut faire perdre du travail. |
+| **Redémarrer** | `activity.restartSelected` | Un serveur de langage. |
+| **Annuler la tâche** | `activity.cancelSelected` | Un travail en arrière-plan qui peut être annulé. |
+| **Copier la ligne de commande** | `activity.copyCommandLine` | N’importe quel processus. |
+| **Copier le rapport** | `activity.copyReport` | Tout l’onglet, sous forme de texte pour un rapport de bogue. |
+
+![La question Arrêter au-dessus de l’onglet Activité, avec bash sélectionné : Arrêter « bash » et les programmes qu’il a lancés ? Tout ce qu’il n’a pas enregistré est perdu. Annuler et un bouton Arrêter rouge](/screenshots/docs/activity-stop.png "Arrêter sur un terminal demande d’abord ; Annuler le laisse tourner.")

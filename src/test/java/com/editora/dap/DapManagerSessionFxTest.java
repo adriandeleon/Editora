@@ -1353,12 +1353,17 @@ class DapManagerSessionFxTest {
     void restartWaitsForTheOldAdapterToExit() throws Exception {
         Path log = dir.resolve("adapter.log");
         Path python = dir.resolve("python-slow-exit");
+        // Every way out takes a second and is logged: SIGTERM (the trap), and the end of stdin. Stop closes the
+        // adapter's stdin before it sends SIGTERM, so `cat >&3` may end first; the script used to end there at once,
+        // logging nothing, and on the macOS runner (a slower walk of the process table before the SIGTERM) that
+        // read as the new adapter starting before the old one had exited.
         Files.writeString(
                 python,
                 "#!/bin/bash\nif [ \"$1\" = \"-c\" ]; then exit 0; fi\n"
                         + "echo start >> '" + log + "'\n"
-                        + "trap 'sleep 1; echo exit >> \"" + log + "\"; exit 0' TERM\n"
-                        + "exec 3<>/dev/tcp/127.0.0.1/" + adapter.port() + "\ncat <&3 &\ncat >&3\n");
+                        + "finish() { sleep 1; echo exit >> '" + log + "'; exit 0; }\n"
+                        + "trap finish TERM\n"
+                        + "exec 3<>/dev/tcp/127.0.0.1/" + adapter.port() + "\ncat <&3 &\ncat >&3\nfinish\n");
         Files.setPosixFilePermissions(python, PosixFilePermissions.fromString("rwxr-xr-x"));
         CountDownLatch detected = new CountDownLatch(1);
         onFx(() -> {

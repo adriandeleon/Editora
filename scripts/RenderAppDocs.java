@@ -29,7 +29,7 @@ import java.util.stream.Stream;
  * build carries whatever copy it has (none: the docs links go to the website, and the app says why).
  *
  * <p>It renders only when the copy is stale: a fingerprint of everything the render reads that changes in
- * practice (the contents of {@code user-docs/} and {@code pauta.json}, the version in {@code pom.xml}, the
+ * practice (the contents of {@code user-docs/} but its translations, and {@code pauta.json}, the version in {@code pom.xml}, the
  * website checkout's commit) is kept beside the folder in {@code <docs.site.dir>.stamp}, and a render runs when
  * it differs. Command titles come from the sources too but are not part of it, or every string change would cost
  * a render (about 30 s); {@code -Ddocs.render=force} renders anyway. The render goes to a sibling folder that
@@ -185,8 +185,10 @@ public final class RenderAppDocs {
         md.update(("version " + pomVersion(editora) + "\n").getBytes(StandardCharsets.UTF_8));
         md.update(("website " + gitHead(website) + "\n").getBytes(StandardCharsets.UTF_8));
         List<Path> files = new ArrayList<>();
+        // The translations (user-docs/i18n/) are read on the website, not bundled, so they don't change the render.
+        Path translations = editora.resolve("user-docs").resolve("i18n");
         try (Stream<Path> s = Files.walk(editora.resolve("user-docs"))) {
-            s.filter(Files::isRegularFile).forEach(files::add);
+            s.filter(Files::isRegularFile).filter(f -> !f.startsWith(translations)).forEach(files::add);
         }
         files.add(editora.resolve("src/main/resources/com/editora/pauta.json"));
         files.sort(null);

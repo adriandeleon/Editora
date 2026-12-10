@@ -2,7 +2,7 @@
 title: Command line
 description: Command-line flags for opening files, projects, config folders, and the focus modes, and running .http files from the command line.
 category: Help
-order: 4
+order: 5
 ---
 
 Editora takes a few command-line arguments. With the native installers the

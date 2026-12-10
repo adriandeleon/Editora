@@ -2,6 +2,8 @@ package com.editora.build;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -150,7 +152,9 @@ class SpringBootTest {
         assertEquals(8181, SpringBoot.serverPort(project), ".properties first");
 
         Files.writeString(resources.resolve("application.properties"), "server.port=${PORT:8081}\n");
-        assertEquals(9090, SpringBoot.serverPort(project), "a placeholder counts as none: the YAML's then");
+        assertEquals(8081, SpringBoot.serverPort(project), "a placeholder's default");
+        Files.writeString(resources.resolve("application.properties"), "server.port=${PORT}\n");
+        assertEquals(9090, SpringBoot.serverPort(project), "a placeholder with no value and no default: the YAML's");
         Files.writeString(resources.resolve("application.properties"), "server.port=0\n");
         Files.delete(resources.resolve("application.yml"));
         assertEquals(SpringBoot.DEFAULT_PORT, SpringBoot.serverPort(project), "0 is a random port");
@@ -170,6 +174,132 @@ class SpringBootTest {
     }
 
     @Test
+    void aProfilesFileSetsThePortWhenThatProfileIsActive(@TempDir Path project) throws Exception {
+        Path resources = Files.createDirectories(project.resolve("src/main/resources"));
+        Files.writeString(resources.resolve("application.properties"), "server.port=9000\n");
+        Files.writeString(resources.resolve("application-dev.yml"), "server:\n  port: 9100\n");
+        Files.writeString(resources.resolve("application-prod.properties"), "server.port=9200\n");
+
+        assertEquals(9000, SpringBoot.serverPort(project), "no profile active: the main file's");
+        assertEquals(9100, SpringBoot.serverPort(project, List.of("dev")), "the dev profile's file beats the main one");
+        assertEquals(9200, SpringBoot.serverPort(project, List.of("dev", "prod")), "the last profile wins");
+        assertEquals(9100, SpringBoot.serverPort(project, List.of("prod", "dev")));
+        assertEquals(9000, SpringBoot.serverPort(project, List.of("test")), "a profile with no file: the main one's");
+
+        Files.writeString(
+                resources.resolve("application.properties"), "spring.profiles.active=dev\nserver.port=9000\n");
+        assertEquals(9100, SpringBoot.serverPort(project), "the profile the main file activates");
+        assertEquals(9200, SpringBoot.serverPort(project, List.of("prod")), "one named at launch beats the file's");
+
+        Path config = Files.createDirectories(resources.resolve("config"));
+        Files.writeString(config.resolve("application-dev.properties"), "server.port=9300\n");
+        assertEquals(9300, SpringBoot.serverPort(project), "a config/ folder's file beats its parent's");
+    }
+
+    @Test
+    void aMultiDocumentFileSetsThePortOnlyInTheDocumentsForTheActiveProfiles(@TempDir Path project) throws Exception {
+        Path resources = Files.createDirectories(project.resolve("src/main/resources"));
+        Files.writeString(resources.resolve("application.yml"), """
+                server:
+                  port: 9000
+                ---
+                spring:
+                  config:
+                    activate:
+                      on-profile: "dev | local"
+                server:
+                  port: 9100
+                ---
+                spring.config.activate.on-profile: "!dev"
+                management:
+                  server:
+                    port: 9999
+                """);
+        assertEquals(9000, SpringBoot.serverPort(project), "the dev document is for dev only");
+        assertEquals(9100, SpringBoot.serverPort(project, List.of("dev")));
+        assertEquals(9100, SpringBoot.serverPort(project, List.of("local")), "either of dev | local");
+
+        Files.writeString(
+                resources.resolve("application.properties"),
+                "server.port=8181\n#---\nspring.config.activate.on-profile=prod\nserver.port=8282\n");
+        assertEquals(8181, SpringBoot.serverPort(project));
+        assertEquals(8282, SpringBoot.serverPort(project, List.of("prod")), "a .properties file's #--- documents");
+
+        Files.delete(resources.resolve("application.properties"));
+        Files.writeString(
+                resources.resolve("application.yml"),
+                "server:\n  port: 9000\n---\nspring:\n  profiles: dev\nserver:\n  port: 9100\n");
+        assertEquals(9100, SpringBoot.serverPort(project, List.of("dev")), "Boot 2.3's spring.profiles");
+        assertEquals(9000, SpringBoot.serverPort(project));
+    }
+
+    @Test
+    void includedProfilesAndGroupsCountAsSpringBootWorksThemOut(@TempDir Path project) throws Exception {
+        Path resources = Files.createDirectories(project.resolve("src/main/resources"));
+        Files.writeString(resources.resolve("application.yml"), """
+                spring:
+                  profiles:
+                    include:
+                      - common
+                    active: prod
+                    group:
+                      prod:
+                      - proddb
+                      - prodweb
+                      prodweb: [edge, "prod"]
+                server:
+                  port: 9000
+                """);
+        assertEquals(
+                List.of("common", "prod", "proddb", "prodweb", "edge"),
+                SpringBoot.profiles(project, List.of(), List.of()),
+                "included first, then active, each followed by its group's members; a cycle ends");
+        assertEquals(
+                List.of("local"),
+                SpringBoot.profiles(project, List.of("local"), List.of("x")).subList(1, 2));
+
+        Files.writeString(resources.resolve("application-common.properties"), "server.port=9100\n");
+        assertEquals(9100, SpringBoot.serverPort(project), "an included profile's file");
+        Files.writeString(resources.resolve("application-edge.properties"), "server.port=9200\n");
+        assertEquals(9200, SpringBoot.serverPort(project), "a group member's file, after the active profile");
+        Files.writeString(resources.resolve("application-prod.properties"), "server.port=9300\n");
+        assertEquals(9200, SpringBoot.serverPort(project), "a member beats the profile whose group it is in");
+        assertEquals(9000, SpringBoot.serverPort(project, List.of("local"), List.of("none")), "named at launch");
+        assertEquals(9100, SpringBoot.serverPort(project, List.of("local"), List.of()), "the files' include stays");
+
+        Files.delete(resources.resolve("application.yml"));
+        Files.writeString(
+                resources.resolve("application.properties"),
+                "spring.profiles.group.local[0]=common\nspring.profiles.group.local[1]=edge\n");
+        assertEquals(List.of("local", "common", "edge"), SpringBoot.profiles(project, List.of("local"), List.of()));
+        assertEquals(List.of("default"), SpringBoot.profiles(project, List.of(), List.of()), "none active: default");
+        Files.writeString(resources.resolve("application-default.properties"), "server.port=9400\n");
+        assertEquals(9400, SpringBoot.serverPort(project), "the default profile's file");
+    }
+
+    @Test
+    void aPlaceholderIsResolvedFromTheLaunchThenTheFilesThenItsDefault(@TempDir Path project) throws Exception {
+        Path resources = Files.createDirectories(project.resolve("src/main/resources"));
+        Files.writeString(
+                resources.resolve("application.properties"),
+                "server.port=${PORT:${app.port:8081}}\napp.port=${APP_PORT:8282}\n");
+        assertEquals(8282, SpringBoot.serverPort(project), "the files' own app.port, its default");
+        assertEquals(
+                9000,
+                SpringBoot.serverPort(project, List.of(), List.of(), Map.of("APP_PORT", "9000")::get),
+                "a nested one, from the launch");
+        assertEquals(
+                9100,
+                SpringBoot.serverPort(project, List.of(), List.of(), Map.of("PORT", "9100", "APP_PORT", "1")::get),
+                "the outer name first");
+
+        Files.writeString(resources.resolve("application.properties"), "server.port=${a:1}\na=${b}\nb=${a}\n");
+        assertEquals(SpringBoot.DEFAULT_PORT, SpringBoot.serverPort(project), "a cycle ends, with no port");
+        assertEquals("8081", SpringBoot.resolve("${X:8081}", n -> null, 0));
+        assertEquals("plain", SpringBoot.resolve("plain", n -> null, 0));
+    }
+
+    @Test
     void portsAreReadLineByLineSoNoTextIsSlow() {
         assertEquals(9000, SpringBoot.yamlPort("server:\n  # the app's\n  address: 0.0.0.0\n\n  port: 9000\n"));
         assertNull(SpringBoot.yamlPort("server:\n  port: ${PORT:8081}\n"));
@@ -180,5 +310,22 @@ class SpringBootTest {
         assertNull(SpringBoot.propertiesPort("server.port=70000"));
         // CodeQL's case for the old pattern: many tab-only lines under server: are read in linear time.
         assertNull(SpringBoot.yamlPort("server:\n" + "\t\t\n".repeat(50_000) + "x"));
+    }
+
+    @Test
+    void theRunningAppsPortIsReadFromItsWebServersStartedLine() {
+        assertEquals(
+                8081,
+                SpringBoot.startedPort("2026-12-07T10:00:00.000Z  INFO 4242 --- [demo] [main] "
+                        + "o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port 8081 (http) with context "
+                        + "path '/'"));
+        assertEquals(9000, SpringBoot.startedPort("Tomcat started on port(s): 9000 (http) with context path ''"));
+        assertEquals(43117, SpringBoot.startedPort("Jetty started on port 43117 (http/1.1) with context path '/'"));
+        assertEquals(
+                8080, SpringBoot.startedPort("o.s.b.web.embedded.netty.NettyWebServer : Netty started on port 8080"));
+        assertEquals(8443, SpringBoot.startedPort("Undertow started on port(s) 8443 (https)"));
+        assertNull(SpringBoot.startedPort("Tomcat initialized with port 8080 (http)"), "not up yet");
+        assertNull(SpringBoot.startedPort("Started DemoApplication in 1.9 seconds"));
+        assertNull(SpringBoot.startedPort("Tomcat started on port 0 (http)"));
     }
 }

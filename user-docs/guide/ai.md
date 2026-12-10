@@ -29,22 +29,26 @@ is also the [ADE](/docs/ade), a window built around agent sessions (alpha).
 
 While the master switch is on, the menu bar has an **AI** menu, between Tools
 and Window; turn AI off and the menu goes away. It gathers what is otherwise
-spread over the palette and the right-click menus:
+spread over the palette and the right-click menus. The rows you use every day
+are at the top level; the rest is one level down:
 
-- the **AI Agent**: open it, start or resume a session, add the selection to
-  the prompt, ask it to fix the problem at the caret, copy its last answer,
-  stop it;
+- the **AI Agent**: open it, start a session, go to the chat, add the
+  selection to the prompt, ask it to fix the problem at the caret, stop it;
+  **Chats** holds resuming a session, the chats list, the next and previous
+  chat, chats in a worktree, copying the last answer, showing every step and
+  the agent layout;
 - the **AI Actions** on the code at the caret (Explain, Review, Fix, Explain
   Error, Suggest Name), with **Edit with AI** for the ones that change it
-  (Rewrite, Simplify, Convert, Add Types, Add Docs, Generate Tests);
-- the ones that write something elsewhere: a commit message, a pull request
-  description, a regex, a shell command;
-- **Agent: Review Changes**, **Review Changes Since Last Review**, **Review
-  Uncommitted Changes**, **Review Branch Changes** and **Revert Turn**, for what
-  an agent changed;
-- the switches for each part, and three submenus of settings: the agent's, the
-  AI Actions' provider, and the **MCP server** and Claude Code connection
-  outside agents use.
+  (Rewrite, Simplify, Convert, Add Types, Add Docs, Generate Tests) and
+  **Generate with AI** for the ones that write something elsewhere: a commit
+  message, a pull request description, a regex, a shell command;
+- **Review with Agent** (Review Changes, Since Last Review, Uncommitted,
+  Branch, and Send Review Comments to Agent), **Agent Changes in File**, and
+  **Revert Turn**, for what an agent changed;
+- AI's master switch, and three submenus of settings, each with its part's
+  switch on top: the agent's, the AI Actions' provider (with inline
+  completion), and the **MCP server** and Claude Code connection outside
+  agents use.
 
 A row whose part is off is grayed, and its tooltip names the switch that
 turns it on.
@@ -517,7 +521,7 @@ provider's key to another:
   call that was cut off (Editora quit or crashed while it ran) shows as failed,
   and the agent is told it may or may not have taken effect. The newest 40
   chats are kept, in the `agent-chats` folder of the
-  [config folder](/docs/settings), readable by you alone (on macOS and Linux the
+  [config folder](/docs/configuration#config-directory), readable by you alone (on macOS and Linux the
   folder and each file are yours alone from the moment they are made). A chat
   you delete stays deleted, even when its turn was still running.
 - **Long chats are compacted.** When a request has used three quarters of the
@@ -578,7 +582,7 @@ whether its agent is **working** or **waiting for you** (a question it asked).
 Clicking one brings its window forward (or opens it, reopening the chat). A
 worktree chat's menu adds:
 
-- **Merge into <branch>**: commits everything the chat changed in its worktree
+- **Merge into \<branch\>**: commits everything the chat changed in its worktree
   (with the chat's title as the message, your commit hooks running) and merges
   its branch into the branch you are on, as **Git: Merge Branch** does, after
   asking you. Not while its agent is still working, and not while files in its
@@ -595,7 +599,7 @@ you can leave chats running and come back when one needs you. Turn it off with
 
 ### Agent layout
 
-**View: Agent Layout** (in the AI menu, `Ctrl+Shift+H`, `Cmd+Shift+H` on a Mac)
+**View: Agent Layout** (under AI → Chats, `Ctrl+Shift+H`, `Cmd+Shift+H` on a Mac)
 gives the AI Agent chat the whole window, for when you delegate a task rather
 than code it yourself. Nothing restarts: the same window, buffers, language
 servers and chat. The toolbar and the tool-window stripes hide; the menu bar,

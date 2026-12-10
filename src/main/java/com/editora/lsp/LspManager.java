@@ -330,7 +330,9 @@ public final class LspManager {
      * agent session's folder services hold ({@code com.editora.project}). A second manager on a root joins the
      * server already running for it instead of starting another: for jdtls that saved another 1.5 GB and a cold
      * import, and since ADE M2 (decision 1, 2026-12-08) every local server is shared the same way, so a window and
-     * an agent session on one folder run one pyright or gopls. Tests get a registry of their own ({@link
+     * an agent session on one folder run one pyright or gopls, and two windows on a Spring Boot project run one
+     * Spring Boot server, whose live notes go to each window that has the file open (review L8). Tests get a
+     * registry of their own ({@link
      * #setSessionStarterForTest}), so no test joins another's server unless it asks to.
      */
     private static final Map<String, LanguageServerSession> SHARED_SERVERS = new ConcurrentHashMap<>();
@@ -3003,6 +3005,7 @@ public final class LspManager {
         client.focused = () -> windowFocused.getAsBoolean();
         client.onSourceInvalidated = roots -> Platform.runLater(() -> onSourceInvalidated.accept(roots));
         client.onSpringIndexUpdated = projects -> Platform.runLater(() -> onSpringIndexUpdated.accept(projects));
+        client.opener = this; // a note for one open file goes to the windows that have it open
     }
 
     /**

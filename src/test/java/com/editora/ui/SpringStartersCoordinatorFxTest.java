@@ -275,6 +275,10 @@ class SpringStartersCoordinatorFxTest {
         assertTrue(r.after().contains("<artifactId>lombok</artifactId>\n\t\t\t<optional>true</optional>"), r.after());
         assertEquals(bufferOf(pom).text(), r.before(), "nothing in the build yet");
         assertTrue(r.why().contains("4.2.0"), r.why());
+        assertTrue(
+                r.after().contains("<artifactId>maven-compiler-plugin</artifactId>"),
+                "Lombok in the compiler's processor paths: " + r.after());
+        assertTrue(r.why().endsWith(tr("springBoot.starters.processorPaths")), "and the diff says why: " + r.why());
 
         r.decided().complete(new ProposalPane.Decision(true, false, ""));
         Await.until(() -> fx(() -> bufferOf(pom).text()).equals(r.after()), "the change in the build's buffer");

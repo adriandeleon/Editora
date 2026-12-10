@@ -1,0 +1,77 @@
+---
+title: Aktywność
+description: "Karta Aktywność: co uruchamia Editora i ile to kosztuje — jej własna pamięć i CPU, uruchomione przez nią programy, praca w tle i czas wtyczek — oraz jak je zatrzymać, uruchomić ponownie lub anulować."
+source: e6c8bd93edcc
+---
+
+**`View: Activity`** (**Widok: Aktywność**, w menu Narzędzia, obok Doctor, oraz w
+palecie poleceń) otwiera kartę, która pokazuje, co Editora uruchamia w tej chwili
+i ile kosztuje każda część. Otwiera ją też kliknięcie wskaźnika zajętości na
+pasku stanu.
+
+Używaj jej, gdy Editora działa wolno, wentylatory przyspieszają albo serwer języka
+wydaje się zawieszony: pokazuje, czy kosztem jest sama Editora, serwer języka
+ponownie indeksujący projekt, budowanie, program w terminalu czy wtyczka.
+[Doctor](/docs/doctor) odpowiada na inne pytanie — czy twoje narzędzia są
+zainstalowane i skonfigurowane.
+
+Karta odświeża się co 2 sekundy, dopóki to na nią patrzysz. Gdy jest zamknięta,
+schowana za inną kartą albo jej okno jest zminimalizowane, niczego nie mierzy.
+
+![Karta Aktywność: u góry Sterta 120 MB z 2.00 GB, Pamięć, CPU, odśmiecanie pamięci, wątki, bufory i opóźnienie wątku interfejsu; przyciski Zatrzymaj, Uruchom ponownie, Anuluj zadanie i Kopiuj raport; lista pokazuje Programy uruchomione przez Editorę z samą Editorą i bashem terminala, rozwiniętym do uruchomionego przez niego sleep 600, każdy z PID, CPU, pamięcią i czasem; poniżej panel Terminal uruchamia sleep 600](/screenshots/docs/activity.png "Aktywność z otwartym terminalem: bash wlicza uruchomiony przez siebie sleep i rozwija się, aby go pokazać.")
+
+## Wartości u góry
+
+- **Sterta** — pamięć używana przez kod Java Editory, w odniesieniu do
+  maksimum, jakie może wykorzystać.
+- **Pamięć** — cała pamięć zajmowana przez proces Editory (sterta oraz środowisko
+  uruchomieniowe Java, potok graficzny i biblioteki natywne).
+- **CPU** — jak bardzo zajęta jest Editora, jako procent jednego rdzenia (200 %
+  oznacza pracę dwóch rdzeni).
+- **Odśmiecanie pamięci, ostatnia minuta** — czas poświęcony na zwalnianie
+  pamięci. Sekundy w tym miejscu zwykle oznaczają, że sterta jest prawie pełna.
+- **Wątki** i **Bufory** — liczba wątków i pamięć poza stertą (w ten sposób
+  odczytywany jest z dysku indeks wyszukiwania).
+- **Opóźnienie wątku interfejsu** — jak późno odpowiada interfejs użytkownika.
+  Kilka milisekund to norma; opóźnienie, które da się odczuć, widać tu jako
+  setki, a **najdłuższe** zachowuje najgorsze od otwarcia karty.
+
+## Lista
+
+**Programy uruchomione przez Editorę** zawiera samą Editorę i każdy program, który
+uruchamia: serwery języka, adaptery debugowania, powłoki terminala, konfiguracje
+uruchamiania, budowania, agentów i obserwatory plików. Każdy wiersz pokazuje
+rodzaj programu i jego folder projektu, a także CPU, pamięć i czas działania.
+Wiersz wlicza programy, które z kolei sam uruchomił (jdtls to na przykład skrypt,
+który uruchamia Javę); rozwiń go, aby je zobaczyć.
+
+**Nieśledzone przez Editorę** pojawia się tylko wtedy, gdy Editora ma proces
+potomny, którego nie uruchomiła przez swój rejestr procesów. Takie procesy nie
+są zatrzymywane, gdy Editora kończy działanie. Jeśli któryś pozostaje na liście,
+zgłoś go, używając **Kopiuj raport**.
+
+**Na innych komputerach** zawiera programy działające przez SSH, w kontenerze lub
+w WSL. Nie mają wartości CPU ani pamięci.
+
+**Praca w tle** zawiera to, co każde okno robi w tle — wyszukiwanie, instalację,
+listę zadań Gradle — wraz z czasem trwania.
+
+**Wtyczki** zawiera każdą działającą wtyczkę z liczbą jej wywołań zmierzonych
+przez Editorę, najwolniejszym z nich, łącznym czasem i ewentualnymi
+niepowodzeniami. Wtyczki współdzielą pamięć Editory, więc można pokazać tylko ich
+czas, a nie pamięć. Pomiar zaczyna się przy pierwszym otwarciu karty.
+
+## Działania na wierszu
+
+Zaznacz wiersz, a potem użyj przycisków nad listą, jego menu kontekstowego lub
+palety poleceń:
+
+| Działanie | Polecenie | Dotyczy |
+| --- | --- | --- |
+| **Zatrzymaj** | `activity.stopSelected` | Programu uruchomionego przez Editorę wraz z programami, które sam uruchomił. Terminale, uruchomienia, budowania i agenci najpierw pytają, bo ich zatrzymanie może spowodować utratę pracy. |
+| **Uruchom ponownie** | `activity.restartSelected` | Serwera języka. |
+| **Anuluj zadanie** | `activity.cancelSelected` | Pracy w tle, którą można anulować. |
+| **Kopiuj wiersz poleceń** | `activity.copyCommandLine` | Dowolnego procesu. |
+| **Kopiuj raport** | `activity.copyReport` | Całej karty, jako tekstu do zgłoszenia błędu. |
+
+![Pytanie o zatrzymanie nad kartą Aktywność, z zaznaczonym bashem: Zatrzymać „bash” i uruchomione przez niego programy? Wszystko, czego nie zapisał, zostanie utracone. Anuluj i czerwony przycisk Zatrzymaj](/screenshots/docs/activity-stop.png "Zatrzymaj na terminalu najpierw pyta; Anuluj pozostawia go uruchomionym.")

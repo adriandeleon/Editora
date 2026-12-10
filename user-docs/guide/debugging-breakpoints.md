@@ -492,7 +492,7 @@ the caret's line. The mark follows its member as you edit. When a line has a
 line breakpoint too, the gutter shows the line breakpoint, and a click on an
 unmarked line still sets a line breakpoint.
 
-![Shelf.java with a field watchpoint's mark, a dot with an eye, beside line 13, private final List<Item> items;, and a method breakpoint's mark, a dot with an arrow into it, beside line 39, Receipt checkout(int limit) {](/screenshots/docs/debug-member-marks.png "A field watchpoint marked on its field and a method breakpoint on its method.")
+![Shelf.java with a field watchpoint's mark, a dot with an eye, beside line 13, private final List\<Item\> items;, and a method breakpoint's mark, a dot with an arrow into it, beside line 39, Receipt checkout(int limit) {](/screenshots/docs/debug-member-marks.png "A field watchpoint marked on its field and a method breakpoint on its method.")
 
 The marks are placed from the Java language server's outline of the file, so
 without it there are none; the breakpoints still stop the program. Only the

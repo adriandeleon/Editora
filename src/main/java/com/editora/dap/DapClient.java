@@ -42,6 +42,8 @@ import java.util.logging.Logger;
 import com.editora.config.PathKeys;
 import com.editora.i18n.Messages;
 import com.editora.lsp.AsyncPipeWriter;
+import com.editora.process.ProcessKind;
+import com.editora.process.ProcessLabel;
 import com.editora.process.ProcessRegistry;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
@@ -1196,7 +1198,8 @@ public final class DapClient implements IDebugProtocolClient {
                 ProcessRegistry.killTree(process);
                 return CompletableFuture.failedFuture(new CancellationException("disposed"));
             }
-            ProcessRegistry.track(process); // reaped on JVM exit / next-run startup if we die without dispose()
+            // reaped on JVM exit / next-run startup if we die without dispose()
+            ProcessRegistry.track(process, ProcessLabel.of(ProcessKind.DEBUG_ADAPTER, adapterId, null));
             watchProcess(process);
             Launcher<IDebugProtocolServer> launcher = DSPLauncher.createClientLauncher(
                     this,
@@ -1306,7 +1309,9 @@ public final class DapClient implements IDebugProtocolClient {
             ProcessRegistry.killTree(process);
             return;
         }
-        ProcessRegistry.track(process); // reaped on JVM exit / next-run startup if we die without dispose()
+        // reaped on JVM exit / next-run startup if we die without dispose()
+        String named = adapterId;
+        ProcessRegistry.track(process, ProcessLabel.of(ProcessKind.DEBUG_ADAPTER, named == null ? "" : named, null));
         watchProcess(process);
     }
 

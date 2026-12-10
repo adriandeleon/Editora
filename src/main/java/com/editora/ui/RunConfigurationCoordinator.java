@@ -749,6 +749,25 @@ final class RunConfigurationCoordinator {
         });
     }
 
+    /**
+     * The Spring Boot configuration this window runs its app with: the selected configuration when it is a Spring
+     * Boot one, else the first saved Spring Boot one (the one Run Spring Boot App runs), else null.
+     */
+    @Nullable
+    RunConfiguration springBootConfig() {
+        String selected = host.config().getWorkspaceState().getSelectedRunConfig();
+        RunConfiguration first = null;
+        for (RunConfiguration c : savedConfigs()) {
+            if (c.isSpringBoot()) {
+                if (c.name().equals(selected)) {
+                    return c;
+                }
+                first = first == null ? c : first;
+            }
+        }
+        return first;
+    }
+
     /** Where a project's application class is looked for: a thread of its own (a seam: a test may look in place). */
     Executor springBootLooks = BlockingTasks.named("spring-boot-run-config");
 
