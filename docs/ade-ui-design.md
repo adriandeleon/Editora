@@ -195,7 +195,7 @@ for every Editora change still hold too.
   - MENU-01/02/15/16: the in-window bar's rows are commands with their chord.
   - MENU-05/07/08/09: right-click menus on rows, hunks and tool cards, closed by a press outside or Esc, opened
     by Shift+F10.
-  - MENU-12: Archive and Undo all are styled as danger.
+  - MENU-12: Delete (session row) and Undo Hunk (Diff pane row) are styled as danger. Archive is not: it can be undone.
   - MENU-17: the menu bar is reachable from the keyboard.
 - **Notifications:**
   - TRAY-09/10: one notifier, only when the ADE is not in front. Each kind (waiting, done, failed) has its own

@@ -153,32 +153,31 @@ Each milestone lands as one or more PRs against `feat/ade`.
 | M1a Transcript model | `com.editora.session.TranscriptModel`; panel becomes a view (`AgentPanelView`); shared permissions | Agent tests unchanged and green; one chat in two panels (`AgentTwoViewsFxTest`) | Merged (#2153) |
 | M1b Agent session | `AgentSession` out of `AgentCoordinator`: client lifecycle, write rules, N sessions per process | Existing agent tests green; two live sessions in one window (`AgentTwoSessionsFxTest`) | Merged (#2159) |
 | M1c Session catalog | `SessionRecord`, `SessionCatalog` (`sessions/index.json`), migration from `agent-sessions.json`. See [subsystems/ai.md](subsystems/ai.md#the-session-catalog) | Migration test; Chats list reads the catalog | Merged (#2161 catalog; Chats list reads it: #2172) |
-| M2 Project services | Ref-counted per-folder LSP/Git/run; windowless `McpBridge`; router fallback | A turn completes on a folder with no window; startup A/B unchanged. Design: [ade-m2-project-services.md](ade-m2-project-services.md); 7 decisions taken 2026-12-08 | Steps 1–2 merged (#2169); steps 3–6 merged (#2174: test-run tracker, windowless writer, windowless bridge and router, harness, ADE chats on the folder's services, exit test). Step 7 A/B done 2026-12-08 (no ▲; startup unchanged under Xvfb; results in the M2 doc). Left: a clean tab-open re-run (+5–6 % under load, not on M2's path), startup A/B on an app image |
+| M2 Project services | Ref-counted per-folder LSP/Git/run; windowless `McpBridge`; router fallback | A turn completes on a folder with no window; startup A/B unchanged. Design: [ade-m2-project-services.md](ade-m2-project-services.md); 7 decisions taken 2026-12-08 | Steps 1–2 merged (#2169); steps 3–6 merged (#2174: test-run tracker, windowless writer, windowless bridge and router, harness, ADE chats on the folder's services, exit test). Step 7 A/B done 2026-12-08 (no ▲; startup unchanged under Xvfb; results in the M2 doc); a tab-open re-run on 2026-12-09 (7 reps) has no ▲ or ▲? either. Left: startup A/B on an app image |
 | M3 ADE window | `AdeController`, `--ade`, Start with, sidebar, transcript, composer, New session dialog, Alpha pill | Sessions created/resumed/archived with only the ADE open; one session live in both windows. Launch half (`--ade`, Start with, empty window, quit rule): [ade-launch.md](ade-launch.md). Sessions half (sidebar, transcript, composer, New session, windowless chats): [ade-sessions.md](ade-sessions.md) | Merged (#2163, #2167) |
-| M4 Side panes | Diff, Plan, Tasks, Terminal, Files, Problems, Run/Test; links open the IDE. Pane host, stripe, `tool.ade*` commands, Plan, Tasks, Diff and the folder panes: [ade-side-panes.md](ade-side-panes.md) | A fix-a-bug loop done from the ADE, reviewed in the IDE | Plan + Tasks merged (#2177); Diff pane (Keep/Undo per hunk, K/U/Alt+↓↑/Enter) with M5's worktrees (#2189); Terminal, Files, Run / Test and Problems in PR #2190, which carries #2189 |
-| M5 Parallel + attention | Worktree per session, status, badges, notifications, split view, wrap-up, idle release, LSP caps ([ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md)). Worktree per session and per-chat change sets: [ade-worktrees.md](ade-worktrees.md) | Five sessions on two projects; memory measured | Worktree per session (New session switch with name and base, remembered per project; failure paths; removal asks first) and per-chat change sets in one PR with the Diff pane; memory measured; LSP caps (heavy-server slots, cold-index queue) merged (#2191); split view (`Ctrl+Alt+\`) and idle release (10-minute delay, cap of 6 live external agents) in PR #2207 against `feat/ade` ([ade-sessions.md](ade-sessions.md)) |
-| M6 Ship | PR pane, user guide, [`docs/subsystems/ade.md`](subsystems/ade.md), ADR superseding "no second shell" ([0022](decisions/0022-ade-window-profile.md)), translations, website | Pauta audit clean; Linux/macOS/Windows smoke green | ADR and subsystem doc merged (#2187); PR pane with Open PR, the PR and checks banner and archive on merge in a PR against `feat/ade` ([ade-side-panes.md](ade-side-panes.md#the-pr-pane)); user guide, translations and website to do |
+| M4 Side panes | Diff, Plan, Tasks, Terminal, Files, Problems, Run/Test; links open the IDE. Pane host, stripe, `tool.ade*` commands, Plan, Tasks, Diff and the folder panes: [ade-side-panes.md](ade-side-panes.md) | A fix-a-bug loop done from the ADE, reviewed in the IDE | Merged: Plan + Tasks (#2177); Diff pane (Keep/Undo per hunk, K/U/Alt+↓↑/Enter) with M5's worktrees (#2189); Terminal, Files, Run / Test and Problems (#2190) |
+| M5 Parallel + attention | Worktree per session, status, badges, notifications, split view, wrap-up, idle release, LSP caps ([ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md)). Worktree per session and per-chat change sets: [ade-worktrees.md](ade-worktrees.md) | Five sessions on two projects; memory measured | Worktree per session (New session switch with name and base, remembered per project; failure paths; removal asks first) and per-chat change sets in one PR with the Diff pane; memory measured; LSP caps (heavy-server slots, cold-index queue) merged (#2191); attention, badges and notifications merged (#2206); split view (`Ctrl+Alt+\`) and idle release (10-minute delay, cap of 6 live external agents) merged (#2207) ([ade-sessions.md](ade-sessions.md)) |
+| M6 Ship | PR pane, user guide, [`docs/subsystems/ade.md`](subsystems/ade.md), ADR superseding "no second shell" ([0022](decisions/0022-ade-window-profile.md)), translations, website | Pauta audit clean; Linux/macOS/Windows smoke green | Merged: ADR and subsystem doc (#2187); PR pane with Open PR, the PR and checks banner and archive on merge (#2200, [ade-side-panes.md](ade-side-panes.md#the-pr-pane)); user guide (#2198). Pauta audit and Linux and Windows smoke run 2026-12-09; their fixes in #2204, #2205, #2206, #2207, #2219, #2232 and the after-the-merge-chain PR. Left: the fixes that wait for the `AdeSessions` split, macOS smoke, translations (native review) and website |
 
 Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08 (item numbers are its ranks):
 
-- **M3 follow-ups** (M3 merged before the comparison): items 1 (lifecycle groups; PR #2206), 5 (session header; built,
-  in PR #2204), 6 (approval card scope menu; built, in PR #2193), 8 (end-of-transcript box: PR #2194, split back into a
+- **M3 follow-ups** (M3 merged before the comparison): items 1 (lifecycle groups; #2206), 5 (session header;
+  #2204), 6 (approval card scope menu; #2193), 8 (end-of-transcript box: #2194, split back into a
   pinned task list and a wrap-up card on 2026-12-09, [ade-transcript.md](ade-transcript.md); its recap buttons stay
-  M5's) and 16 (keyboard: the design's chords in every keymap, Ctrl+1…9, Ctrl+/; PR #2206), as follow-up PRs against
+  M5's) and 16 (keyboard: the design's chords in every keymap, Ctrl+1…9, Ctrl+/; #2206), all merged into
   `feat/ade`.
 - **Dogfood check:** two weeks of daily use of the ADE, then a comparison with the IDE's agent layout. The comparison
   asked for it before M4; M4 had started, so it gates M6.
-- **M4:** items 3 (Diff pane scope switch reusing `ReviewScopeBar`, Mark as reviewed; built, in PR #2199), 4 (local ways
-  back: Merge, Cherry-pick, Push; built, in PR #2204), 7 (send all review comments with one key; built, in PR #2199), 9
-  (plan card actions: Implement, Approve only, Reject, Open plan; PR #2194) and 12 (Rewind to here; built, in the Rewind
-  and recap buttons PR).
-- **M5:** items 2 (next session needing you, auto-advance; PR #2206), 8 (recap buttons; built, in the Rewind and recap
-  buttons PR), 10 (Hand off; built, in PR #2204), 11 (worktree cap and snapshots; built, in PR #2199), 13
-  (notification toggles: off, when not viewing, always; PR #2206) and 14 (keep the machine awake: the hook in PR
+- **M4:** items 3 (Diff pane scope switch reusing `ReviewScopeBar`, Mark as reviewed; #2199), 4 (local ways
+  back: Merge, Cherry-pick, Push; #2204), 7 (send all review comments with one key; #2199), 9
+  (plan card actions: Implement, Approve only, Reject, Open plan; #2194) and 12 (Rewind to here; #2205), all merged.
+- **M5:** items 2 (next session needing you, auto-advance; #2206), 8 (recap buttons; #2205), 10 (Hand off;
+  #2204), 11 (worktree cap and snapshots; #2199), 13
+  (notification toggles: off, when not viewing, always; #2206) and 14 (keep the machine awake: the hook in
   #2206; the OS calls, a logind inhibitor lock, an IOKit assertion and `SetThreadExecutionState`, in
-  `power/SleepInhibitor`, PR #2225).
+  `power/SleepInhibitor`, #2225), all merged.
 - **M6:** items 4 (Open PR) and 15 (PR and checks banner; Fix checks drafts a message and does not send it), and
-  auto-archive when a session's PR merges. Built, with the PR pane, in a PR against `feat/ade`.
+  auto-archive when a session's PR merges. Merged with the PR pane (#2200).
 
 Later: Auto-fix on CI failure, side sessions, a browser preview pane, plugin-contributed ADE panes (additive API
 level, gated on `apiVersion`).

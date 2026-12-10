@@ -577,8 +577,10 @@ adl accepted every recommendation below on 2026-12-08.
   - None of that cost is M2's. The memory mode opens files with no project, so no window takes a services lease
     and M2's services code never runs. The quiet pair's sampled profiles match frame for frame (markdown scroll
     anchor, line highlighter and gutter CSS, render sync), and no `com.editora.project` frame appears in either
-    profile. A clean tab-open A/B (with no other Maven running) would settle the 5–6 %; it is listed under "Left
-    after M2".
+    profile.
+- **Tab-open re-run, 2026-12-09: `PERF_MODES=memory:30`, 7 interleaved reps, same two builds.** Load average 2.2 at
+  the start, 5.1 at the end. Every memory metric is within 1 % (tab open 315 vs 316 ms FX, 311 vs 311 ms wall;
+  heap per tab 4.95 vs 4.98 MB). Nothing ▲ or ▲?: the +5–6 % was noise.
 - **Startup: `scripts/measure-startup.sh`, 15 interleaved rounds per build.** It ran under `xvfb-run` with source
   launchers (`java -cp target/classes:perf-cp.txt com.editora.Launcher`) and a clean config, opening one file.
 
@@ -614,7 +616,4 @@ adl accepted every recommendation below on 2026-12-08.
 - **The Tests window as a view over `TestRunTracker`** (see step 3).
 - **Startup on a real display.** The A/B above ran under Xvfb. A run on the Mac, with hardware rendering and a
   packaged app, would confirm it.
-- **A clean tab-open A/B.** `PERF_MODES=memory:30` with 7+ reps on a machine nobody else is building on, to settle
-  the +5–6 % the quiet pairs showed (step 7). M2's services code is not on that path; a real gap would bisect
-  across the four merges (#2169, #2172, #2174, #2176).
 - **Windowless debugging** (decision 4).
