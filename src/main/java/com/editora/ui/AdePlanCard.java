@@ -62,7 +62,7 @@ final class AdePlanCard extends VBox {
     AdePlanCard(String text, String waitingTitle, @Nullable Consumer<String> onLink) {
         this.text = text.strip();
         this.onLink = onLink;
-        getStyleClass().addAll("ade-box", "ade-plan-card");
+        getStyleClass().addAll("ade-box", "ade-plan-card", "ade-plan-needs-you"); // amber: it waits on you
         UiZoom.spacing(this, 6);
         setAccessibleRole(AccessibleRole.PARENT);
         setAccessibleText(tr("ade.planCard.name"));

@@ -6459,14 +6459,14 @@
 .ade-transcript .ade-box-offered { -fx-text-fill: -color-fg-muted; -fx-padding: 0 4 0 4; }
 /* The plan card (AdePlanCard): one card in the transcript for a plan that waits for approval, in the app's "needs
    you" amber while it waits; once answered it stays, quiet, so the approved plan can be read again (U2). */
-.ade-transcript .ade-plan-card {
+.ade-transcript .ade-plan-card.ade-plan-needs-you {
     -fx-background-color: -state-amber-bg;
     -fx-border-color: -state-amber-emphasis;
     -fx-background-radius: 6;
     -fx-border-radius: 6;
     -fx-padding: 8 12 8 12;
 }
-.ade-transcript .ade-plan-card:answered {
+.ade-transcript .ade-plan-card.ade-plan-needs-you:answered {
     -fx-background-color: -color-bg-subtle;
     -fx-border-color: -color-border-muted;
 }

@@ -45,6 +45,12 @@ class MenuRowCommandCoverageTest {
                             + " picker, so it is no exact equivalent to tag (MENU-15). Copy on a card copies that card"
                             + " (ade.transcript.copyLastReply copies the latest reply from the keys)"),
             allow(
+                    "AdeTurnCards",
+                    1,
+                    "the plan card's More lists the agent's own answers to its plan request, a row per option it sent,"
+                            + " in its words: an option is no command (ade.plan.implement, approveOnly and reject cover the"
+                            + " usual answers)"),
+            allow(
                     "AgentPanel",
                     1,
                     "Copy on a reply or prompt copies that one (agent.copyLastAnswer copies the latest from the keys)"),

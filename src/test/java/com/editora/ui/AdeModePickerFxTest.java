@@ -291,6 +291,12 @@ class AdeModePickerFxTest {
                 () -> assertTrue(replies(sessions.chat(first).transcript()).contains("MODE[plan] PROMPT[[one]]")));
         String second = startDone(sessions, "two");
         FxTestSupport.runOnFx(() -> {
+            // The turn ended in plan mode: its plan waits, and a waiting plan keeps its agent (ADE full review
+            // 2026-12-10, L3). Answered, the chat is idle like any other.
+            com.editora.session.TranscriptModel firstModel =
+                    sessions.chat(first).transcript();
+            assertTrue(firstModel.planWaits());
+            firstModel.answerPlan(firstModel.waitingPlan(), com.editora.session.TranscriptEvent.PlanOutcome.REJECT);
             now.addAndGet(DELAY);
             sessions.releaseIdle();
             assertTrue(sessions.releasedIdle(first));
