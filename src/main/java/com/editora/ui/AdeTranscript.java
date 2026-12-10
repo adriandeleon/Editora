@@ -97,6 +97,18 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     private final HBox busyRow;
     private final VBox emptyState;
 
+    /** The find bar over the transcript (Ctrl+F in the CUA keymap, or the keymap's find chord). */
+    private final ConsoleFindBar findBar;
+
+    /** What the find bar searches: the entries' text. */
+    private final FindTarget findTarget = new FindTarget();
+
+    /** The entry holding the match found last, marked while the bar is open; or null. */
+    private @Nullable AdeTranscriptEntry findHit;
+
+    /** Told when the transcript's text changed while the find bar watches it; or null. */
+    private @Nullable Runnable findTextChanged;
+
     /** While a view attaches, the entries replayed to it, added to the flow at once when the replay ends. */
     private final List<AdeTranscriptEntry> replay = new ArrayList<>();
 
@@ -184,7 +196,16 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         emptyState.setMouseTransparent(true);
         UiZoom.maxWidth(emptyState, 420);
         emptyState.visibleProperty().bind(Bindings.isEmpty(entries));
-        StackPane body = new StackPane(scroll, emptyState);
+        // Find in the transcript: the IDE's find bar over its text, over the transcript's top right (U16).
+        findBar = ConsoleFindBar.overTarget(() -> findTarget);
+        StackPane.setAlignment(findBar, Pos.TOP_RIGHT);
+        scroll.addEventHandler(KeyEvent.KEY_PRESSED, e -> {
+            if (ConsoleFindBar.isFindChord(e)) {
+                openFind();
+                e.consume();
+            }
+        });
+        StackPane body = new StackPane(scroll, emptyState, findBar);
         VBox.setVgrow(body, Priority.ALWAYS);
 
         ProgressIndicator spinner = new ProgressIndicator(ProgressIndicator.INDETERMINATE_PROGRESS);
@@ -444,6 +465,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         int before = reply.chars();
         reply.append(chunk);
         chars += reply.chars() - before;
+        textChanged();
         if (reply.node != null) {
             renderThrottle.request();
         }
@@ -464,6 +486,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         String kept = chunk.length() > room ? chunk.substring(0, Math.max(0, room)) : chunk;
         thought.text.append(kept);
         chars += kept.length();
+        textChanged();
         if (thought.node instanceof AgentThoughtBlock block) {
             block.append(kept);
         }
@@ -485,6 +508,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         int before = tool.chars();
         tool.update(call, stamp());
         chars += tool.chars() - before;
+        textChanged();
     }
 
     private void setBusy(boolean on) {
@@ -538,6 +562,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         if (replaying) {
             return;
         }
+        textChanged();
         trim();
         if (following) {
             scrollToEnd();
@@ -574,6 +599,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         }
         chars = kept;
         entries.remove(0, drop);
+        textChanged();
     }
 
     private void forget(AdeTranscriptEntry gone) {
@@ -604,6 +630,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         title = "";
         following = true;
         entries.clear();
+        findHit = null;
+        textChanged();
     }
 
     /** When something happened: now, or 0 for what a replay shows (it took no time this view saw). */
@@ -643,6 +671,9 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             if (entry instanceof AdeTranscriptEntry.Reply reply && node instanceof VBox wrapper) {
                 renderReply(reply, wrapper);
             }
+        }
+        if (entry == findHit && !node.getStyleClass().contains(FIND_HIT)) {
+            node.getStyleClass().add(FIND_HIT); // rebuilt since it was found
         }
         built.put(entry, Boolean.TRUE);
         evict(entry);
@@ -940,6 +971,141 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         }
         e.consume();
         afterUserScroll();
+    }
+
+    // --- find ---------------------------------------------------------------------------------------
+
+    /** The style class of the entry holding the match found. */
+    static final String FIND_HIT = "ade-find-hit";
+
+    /** Opens the find bar over the transcript, or steps to the next match when it is open. */
+    void openFind() {
+        findBar.openOrNext(null);
+    }
+
+    /** Opens the find bar with {@code query} and finds its first match (Search Sessions chose this chat). */
+    void find(String query) {
+        if (findBar.isShowing()) {
+            findBar.close();
+        }
+        findBar.open(query);
+    }
+
+    /** The transcript it shows. */
+    TranscriptModel model() {
+        return model;
+    }
+
+    /** The find bar (tests). */
+    ConsoleFindBar findBar() {
+        return findBar;
+    }
+
+    /** The entry holding the match found last (tests). */
+    @Nullable
+    AdeTranscriptEntry findHit() {
+        return findHit;
+    }
+
+    private void textChanged() {
+        Runnable changed = findTextChanged;
+        if (changed != null) {
+            changed.run();
+        }
+    }
+
+    /** Marks {@code entry}, the one holding the match found, and takes the mark off the one before. */
+    private void markFound(@Nullable AdeTranscriptEntry entry) {
+        AdeTranscriptEntry before = findHit;
+        if (before != null && before.node != null) {
+            before.node.getStyleClass().remove(FIND_HIT);
+        }
+        findHit = entry;
+        if (entry != null && entry.node != null && !entry.node.getStyleClass().contains(FIND_HIT)) {
+            entry.node.getStyleClass().add(FIND_HIT);
+        }
+    }
+
+    /**
+     * The transcript's text as the find bar reads it: each entry's text (a prompt, a reply's Markdown, a thought, a
+     * tool call's title, a line, a failure), one after another with a blank line between. A match selects its entry:
+     * it is scrolled into view and marked.
+     */
+    private final class FindTarget implements ConsoleFindBar.Target {
+        /** The entries {@link #text} read, and where each one's text starts in it. */
+        private List<AdeTranscriptEntry> read = List.of();
+
+        private int[] starts = new int[0];
+        private int selection;
+
+        @Override
+        public String text() {
+            StringBuilder sb = new StringBuilder();
+            List<AdeTranscriptEntry> shown = new ArrayList<>(entries.size());
+            int[] at = new int[entries.size()];
+            for (AdeTranscriptEntry e : entries) {
+                String t = e.copyText();
+                if (t == null || t.isEmpty()) {
+                    continue;
+                }
+                if (!sb.isEmpty()) {
+                    sb.append("\n\n");
+                }
+                at[shown.size()] = sb.length();
+                shown.add(e);
+                sb.append(t);
+            }
+            read = shown;
+            starts = java.util.Arrays.copyOf(at, shown.size());
+            return sb.toString();
+        }
+
+        @Override
+        public Object source() {
+            return AdeTranscript.this;
+        }
+
+        @Override
+        public int selectionStart() {
+            return selection;
+        }
+
+        @Override
+        public void select(int start, int end) {
+            selection = start;
+            int i = java.util.Arrays.binarySearch(starts, start);
+            int index = i >= 0 ? i : -i - 2;
+            if (index < 0 || index >= read.size()) {
+                return;
+            }
+            AdeTranscriptEntry entry = read.get(index);
+            int row = entries.indexOf(entry);
+            if (row < 0) {
+                return; // trimmed meanwhile
+            }
+            following = row == entries.size() - 1;
+            flow.show(row);
+            flow.layout();
+            markFound(entry);
+        }
+
+        @Override
+        public void focus() {
+            markFound(null);
+            scroll.requestFocus();
+        }
+
+        @Override
+        public Runnable watch(Consumer<int @Nullable []> changed) {
+            Runnable told = () -> changed.accept(null);
+            findTextChanged = told;
+            return () -> {
+                if (findTextChanged == told) {
+                    findTextChanged = null;
+                }
+                markFound(null);
+            };
+        }
     }
 
     // --- permissions --------------------------------------------------------------------------------

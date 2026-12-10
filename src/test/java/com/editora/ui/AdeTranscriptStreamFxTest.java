@@ -108,10 +108,7 @@ class AdeTranscriptStreamFxTest {
                     null,
                     null,
                     MarkdownRenderer.ImagePolicy.DATA_ONLY);
-            assertEquals(
-                    textOf(whole),
-                    textOf(reply.node),
-                    "the kept blocks and the rest read as one whole render");
+            assertEquals(textOf(whole), textOf(reply.node), "the kept blocks and the rest read as one whole render");
         });
     }
 

@@ -6301,6 +6301,11 @@
 .ade-transcript .ade-reply .markdown-preview-wrap { -fx-padding: 4 2 4 2; -fx-background-color: transparent; }
 .ade-transcript .ade-reply .markdown-preview { -fx-padding: 0; -fx-spacing: 10; -fx-background-color: transparent; }
 .ade-transcript .ade-reply-plain { -fx-text-fill: -color-fg-default; -fx-padding: 4 2 4 2; }
+/* Find in the transcript: the entry holding the match found (ADE review 2026-12-10, U16). */
+.ade-transcript .ade-find-hit { -fx-background-color: -color-accent-subtle; -fx-background-radius: 4; }
+/* A closed chat read from its log: the line with its title and Open over the transcript (U17). */
+.ade-past-header { -fx-border-color: transparent transparent -color-border-muted transparent; }
+.ade-past-title { -fx-font-weight: bold; }
 .ade-transcript .ade-tool {
     -fx-background-color: transparent;
     -fx-border-color: transparent transparent transparent -color-border-muted;

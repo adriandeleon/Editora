@@ -122,7 +122,8 @@ public final class SessionCatalog {
     }
 
     /**
-     * Where chat {@code id}'s transcript lives: {@code sessions/<id>.jsonl}. Nothing writes it yet.
+     * Where chat {@code id}'s transcript log lives: {@code sessions/<id>.jsonl}, written by the ADE window that runs the
+     * chat ({@link TranscriptLog}) and removed with the chat.
      *
      * @throws IllegalArgumentException when {@code id} is not a valid session id
      */
