@@ -1,0 +1,189 @@
+# ADE: the IDE's projects in the sessions sidebar (plan, 2026-12-10)
+
+Status: plan; adl took all four recommended decisions on 2026-12-10 (see [Decisions](#decisions)). Target branch:
+`feat/ade`, one PR.
+
+## Problem
+
+The IDE and the ADE do not share a notion of "project". The IDE has a project list; the ADE has chats with folders.
+
+- **The IDE** keeps its projects in `projects.json` (`ProjectManager`). Each `Project(id, name, root)` has a name the
+  user can change and one root folder. The index also lists the projects whose windows were open at the last quit
+  (`openProjectIds`).
+- **The ADE** never reads that list. Its sidebar (`AdeSessionList`, sort `PROJECT`) makes one heading per folder
+  that some chat in the catalog (`SessionRecord.projectFolder`) uses, named after the folder. A chat with no folder
+  shows under **No project**.
+
+So:
+
+1. A project with no chats is not in the ADE. You cannot start from a project you see. New session asks for a folder
+   instead (`AdeNewSessionDialog`, an editable combo of `suggestedFolders()` plus Browse).
+2. A project renamed in the IDE keeps its folder name in the ADE.
+3. A folder that is not an IDE project gets a heading of its own, looking just like a project.
+4. Nothing in the IDE window says a project has ADE sessions.
+
+## Goal
+
+The ADE's sidebar is a tree of the IDE's projects, and every session hangs off one. Starting a session starts it in a
+project. The two windows show the same projects under the same names, and a change in one shows in the other.
+
+Non-goals:
+
+- Multi-root projects (`Project` has one root).
+- Changing how chats are stored.
+- Project-level settings beyond what the worktree choice already remembers.
+
+## Design
+
+### 1. Sidebar: projects, then their sessions
+
+```
+SESSIONS                               ⇅  +
+NEEDS YOU (2)                              ← across every project (decision 3)
+  ! Fix the flaky watcher test   Editora
+  ⊗ Bump Gradle                  Torrenta
+▾ Editora                         3     +  ← IDE project name, count, New session here
+    ◌ Mode picker in the composer
+    ✓ Catalog wording
+    · Rewind wording
+▾ Torrenta                        1     +
+    ✓ Bump Gradle
+▸ All projects (14)                         ← decision 1
+OTHER FOLDERS                              ← decision 2
+  ▾ ~/scratch/demo                  Add as project
+NO PROJECT
+    · Ask about JPMS
+```
+
+- **Project headings.** Each heading shows the IDE project's name and the number of unarchived chats. On hover or
+  focus it shows a **+** that starts a session in that project. Its context menu has New Session Here, Open in IDE
+  and Collapse / Expand. An Other folders heading also has Add as Project (decision 2).
+- **Collapsing.** Headings collapse and expand with Left / Right on the heading or a click on the chevron. The state
+  is kept per project in `ade-state.json`.
+- **Keyboard.** Up / Down still skip expanded headings, as today. A collapsed heading is focusable, because it is
+  the only way to reach that project.
+- **Order of projects.** The one with the newest chat activity comes first. At equal activity, projects open in an
+  IDE window come before the rest.
+- **Order of chats.** In a project, pinned chats come first, then the newest, as today.
+- **Filter.** The filter matches project names too: a project whose name matches shows all its chats.
+
+### 2. Which project a chat belongs to
+
+A pure function, `AdeProjects.projectOf(record, projects)`, decides:
+
+- **Exact match first:** the project whose `root` equals the record's `projectFolder` after `toRealPath`, falling
+  back to `normalize` when the folder is gone.
+- **Then a parent:** the project whose root is the longest parent of the folder, for a chat started in a subfolder.
+- **Worktree chats** already store their project's folder in `projectFolder`, so they land under their project with
+  no extra work.
+- **No match** goes under **Other folders** (decision 2). **An empty folder** goes under **No project**.
+
+Nothing new is written to `SessionRecord`: no project id, no migration.
+
+- Renaming a project changes only its heading.
+- Moving a project's root on disk leaves its chats under Other folders, as a moved folder behaves today.
+
+The mapping is computed once per catalog or project-list change, never per row or per frame. The catalog already
+notifies the list, and `ProjectManager` gets a change listener (section 4).
+
+### 3. New session starts in a project
+
+- **The Project combo.** The dialog's folder combo becomes a Project combo. It lists the IDE's projects by name in
+  the sidebar's order, then the other folders the catalog knows, then **Other folder…** (the current Browse). The
+  combo shows the name; its tooltip and accessible text say the path.
+- **Default choice.** The project of the focused sidebar row (a heading, or a chat in it). Failing that, the project
+  of the chat shown, then the first project.
+- **Starting from a heading.** The **+**, the New Session Here row and the New session chord on a heading all open
+  the dialog with that project chosen and the focus in First prompt.
+- **A folder that isn't a project,** picked with Other folder…, is handled as decision 2 says.
+- **Worktree settings.** The worktree switch and base branch stay remembered per folder
+  (`AdeWorktreeChoice.remembered`), now shown per project.
+
+### 4. One project list for both windows
+
+- **A change listener.** `ProjectManager` gets `addListener(Runnable)`, fired on the FX thread after an add, a
+  remove, a rename, or a reload through `StoreSync` (another process wrote the index). The ADE sidebar, the New
+  session dialog and the IDE's project menus listen to it.
+- **Adding from the ADE.** Add as Project (decision 2) goes through the same `ProjectManager.add` that the IDE's
+  Open Folder uses. The IDE's recent projects, Welcome page and project switcher see the new project at once.
+- **Removing a project in the IDE:** see decision 4.
+
+### 5. The IDE side
+
+- **The agent panel.** Its chats list already reads the catalog (decision 7 of [ade-plan.md](ade-plan.md)). Its
+  heading gets "N in ADE" for the window's project when the ADE has unarchived chats in it. That text is a link that
+  opens the ADE on that project.
+- **Window ▸ Open ADE (Ctrl+Alt+A)** opens or raises the ADE with the IDE window's project expanded and its newest
+  chat selected. With no chats, the project's heading gets the focus.
+- **`editora --ade --project X`** (already exists) selects that project the same way.
+
+### 6. Status grouping
+
+Today the sort icon switches between **By project** and **By status** (decision 8 of [ade-plan.md](ade-plan.md)).
+By status existed mainly so a waiting chat is never lost. A **Needs you** group pinned above the projects does that
+job, even when the chat's project is collapsed. Decision 3 settles whether By status stays.
+
+## Decisions
+
+adl took the recommendation on all four (2026-12-10). The options are kept for the record.
+
+| # | Question | Options | Taken |
+| --- | --- | --- | --- |
+| 1 | Which IDE projects show? | (a) All of them. (b) Those with chats or an open IDE window, the rest under a collapsed **All projects (N)** | **(b)**. With dozens of projects, (a) buries the ones in use. All projects is one key away, and the filter searches it |
+| 2 | Where do chats in a folder that isn't an IDE project go? | (a) Add the folder to the IDE's projects automatically. (b) An **Other folders** group with Add as Project | **(b)**. The ADE shouldn't change the IDE's project list behind the user's back |
+| 3 | What happens to the By status sort? | (a) Drop it and keep a cross-project **Needs you** group on top. (b) Keep it as a second view | **(a)**. One way to read the sidebar; Needs you covers the attention case, and Ready to merge shows as the row glyph |
+| 4 | What happens to a project's chats when it's removed in the IDE? | (a) Archive them. (b) Keep them, shown under Other folders | **(b)**. Chats hold history, archiving them is one action away, and removing a project from a recent list is often casual |
+
+## Steps
+
+All in one PR against `feat/ade`, with commits in this order:
+
+1. `ProjectManager.addListener`, with tests for add, remove, rename and an external reload.
+2. `AdeProjects.projectOf` (pure), with tests for:
+   - an exact root, a subfolder and a symlinked root;
+   - a missing folder, a worktree record and an empty folder;
+   - two projects nested in each other (the longest root wins).
+3. The sidebar tree. Rewrite the grouping in `AdeSessionList`; `Group` gains a project id and a kind. It covers:
+   - project headings with names, counts and **+**;
+   - collapse state in `ade-state.json`;
+   - the Needs you, All projects, Other folders and No project groups;
+   - the filter on project names.
+4. New session's Project combo, its defaults and the heading entry points.
+5. Add as Project (decision 2), removal handling (decision 4) and the By status change (decision 3). That includes
+   migrating the `adeSidebarSort` setting if By status goes.
+6. The IDE side: "N in ADE" in the agent panel, and Open ADE on the window's project.
+7. Docs and strings:
+   - [ade-sessions.md](ade-sessions.md) (the sidebar) and [ade-ui-design.md](ade-ui-design.md) (layout, states);
+   - [ade-plan.md](ade-plan.md): a new row, and an update to decision 8;
+   - `user-docs/guide/ade.md` and the CHANGELOG;
+   - all 11 catalogs.
+
+## Tests
+
+- **Pure:**
+  - `AdeProjectsTest` covers the mapping cases above.
+  - `AdeSessionListTest` covers the grouping's order and counts.
+- **FX:**
+  - A project with no chats shows, if decision 1 allows. Its **+** opens New session with that project chosen.
+  - A rename in `ProjectManager` renames the heading without a relaunch.
+  - A chat waiting on you shows under Needs you while its project is collapsed.
+  - Keyboard: Tab lands on the first chat, Left / Right collapse and expand, and Up / Down reach a collapsed heading.
+  - Add as Project makes the IDE's project list grow.
+- **Pauta:**
+  - Headings have accessible names that include the count and the collapsed state.
+  - The accessible-name sweep covers the new controls.
+  - Every menu row is tagged with its command.
+- **Perf:**
+  - The mapping runs once per change.
+  - A sidebar with 50 projects and 500 chats rebuilds within the frame budget, checked by a guard-style timing test
+    like the existing list tests.
+  - The startup A/B is unchanged: the sidebar builds when the ADE opens, never on an IDE-only start.
+
+## Risks
+
+| Risk | Answer |
+| --- | --- |
+| Many projects make the sidebar long | Decision 1 (b), the kept collapse state, and the filter |
+| Path matching misses (symlinks, letter case on macOS and Windows) | `toRealPath`, a case-insensitive compare where the file system is, and tests in the Windows and macOS lanes |
+| Two windows write `projects.json` at once | `StoreSync` already handles that, and the listener only reads |
+| People lose the status view they rely on | Needs you sits on top, and decision 3 is adl's |

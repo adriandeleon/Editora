@@ -241,6 +241,8 @@ The [UX comparison](ade-ux-comparison-2026-12.md) reversed none of 1–7 and sha
   Plan, Tasks, Diff, Terminal, Files, Run / Test and Problems panes.
 - [ade-worktrees.md](ade-worktrees.md) — M5: a worktree per session (making, failure paths, removal) and each chat's
   own turn change sets.
+- [ade-projects.md](ade-projects.md) — plan: the IDE's projects as the sidebar's tree, sessions under each project,
+  New session from a project; decisions taken 2026-12-10.
 - [ade-smoke-2026-12.md](ade-smoke-2026-12.md) — the first Linux / Windows smoke test of the ADE (toward M6's
   "smoke green"): results per platform, the fixes, and the open findings.
 
