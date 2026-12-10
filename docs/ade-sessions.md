@@ -10,7 +10,7 @@ and `AgentCoordinator` are package-private there.
 
 | Class | What it is |
 | --- | --- |
-| `AdeSessions` | The window's content (`AdeController.Content`): the chats, the catalog wiring, the commands |
+| `AdeSessions` | The window's content (`AdeController.Content`): the chats, the catalog, the commands; wires the rest |
 | `AdeChat` | One chat the window holds: run here (`AdeChatPlace`) or by an IDE window; its record helpers |
 | `AdeSessionList` | The sidebar: chats grouped by lifecycle or by project folder, a filter, the archived view |
 | `AdeReadyToMerge` | Which done chats are ready to merge: git asked off the FX thread, once per chat state |

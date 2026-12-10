@@ -39,7 +39,7 @@ IDE windows (MainController, one per project)       ADE window (AdeController, o
 | Package | What lives there |
 | --- | --- |
 | `com.editora.ade` | `AdeController`: the window itself, and its `Host`, `Content` and `Panes` interfaces. Nothing else. |
-| `com.editora.ui` | `AdeWindows` (the window manager's side), `AdeSessions`, `AdeSessionList`, `AdeComposer`, `AdeNewSessionDialog`, `AdeChatPlace`, `AdeHistoryRecorder`, `AdeTranscript`, `AdePanes`, `AdePane`, `AdePlanPane`, `AdeTasksPane`, `AdeChrome`; on the shared side `AgentSession`, `WindowlessMcpBridge`, `WindowlessWriters`, `HeadlessLspSetup` |
+| `com.editora.ui` | `AdeWindows` (the window manager's side), `AdeSessions` (and the classes it is split into, listed in [ade-sessions.md](../ade-sessions.md)), `AdeSessionList`, `AdeComposer`, `AdeNewSessionDialog`, `AdeChatPlace`, `AdeHistoryRecorder`, `AdeTranscript`, `AdePanes`, `AdePane`, `AdePlanPane`, `AdeTasksPane`, `AdeChrome`; on the shared side `AgentSession`, `WindowlessMcpBridge`, `WindowlessWriters`, `HeadlessLspSetup` |
 | `com.editora.session` | `TranscriptModel`, `TranscriptView`, `TranscriptEvent`, `SessionCatalog`, `SessionRecord`, `LegacySessionImport` (pure, no JavaFX) |
 | `com.editora.project` | `ProjectServicesRegistry`, `ProjectServices`, `ProjectDiagnostics`, `TestRunTracker`, `ProjectFileWriter`, `ServedText` (no `ui` imports) |
 | `com.editora.config` | `AdeWindowState` (`ade-state.json`), `CatalogChats`, `Settings.startWithOf` |
@@ -268,7 +268,9 @@ These parts are not on `feat/ade` yet, or not finished. Each milestone doc says 
 1. [ADR 0022](../decisions/0022-ade-window-profile.md) for why, then [ade-plan.md](../ade-plan.md) for the shape and
    the milestones.
 2. `ui/AdeWindows` and `ade/AdeController`: how the window opens and what it asks for (`Host`, `Content`, `Panes`).
-3. `ui/AdeSessions`: the window's content, the catalog wiring, opening and resuming chats.
+3. `ui/AdeSessions`: the window's content, the catalog wiring, opening and resuming chats. Its parts (`AdeChat`,
+   `AdeSides`, `AdeChatOwner`, `AdeAttention`, `AdeChatActions`, `AdeSessionPr`, `AdeHeaderActions`, …) are listed
+   in [ade-sessions.md](../ade-sessions.md).
 4. `ui/AgentSession` (the `Place` interface) and `ui/AdeChatPlace`: how a chat runs with no IDE window.
 5. `session/TranscriptModel` and `session/SessionCatalog`: the shared, pure state.
 6. `project/ProjectServicesRegistry` and `ui/WindowlessMcpBridge`: what an agent uses on a folder no window has.

@@ -442,6 +442,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gives its language server and its live preview a page each. Build tools gives Maven and the test runner pages of
   their own, and the HTTP client splits off its tests and handlers and running requests. Links from the other pages
   and Settings' help links follow the sections to their new pages.
+- **Refactor: the ADE's `AdeSessions` (3,568 → 2,366 lines) is split** into package-private classes that each own
+  one area, with no behaviour change: `AdeChat` (a chat), `AdeChatSide` and `AdeSides` (the split view),
+  `AdeEmptyStates`, `AdeIdleRelease`, `AdeChatOwner` (what a chat asks of the window), `AdeAttention` (next
+  waiting, Ctrl+1…9, notifications), `AdeChatActions` (Rewind, the recap, the plan actions), `AdeSessionPr` and
+  `AdeHeaderActions` (the ways back and Hand off) ([docs/ade-sessions.md](docs/ade-sessions.md)).
 
 ### Fixed
 
