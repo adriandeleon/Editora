@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.editora.base.AppInfo;
 import com.editora.config.SharedConfig;
 import com.editora.container.ContainerExecTarget;
 import com.editora.dap.DebugAdapterLocator;

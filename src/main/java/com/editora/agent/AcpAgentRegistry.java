@@ -3,7 +3,7 @@ package com.editora.agent;
 import java.util.List;
 import java.util.Map;
 
-import com.editora.run.ProgramArgs;
+import com.editora.process.ProgramArgs;
 
 /**
  * The known ACP agent clients Editora can drive over stdio — id, human display name, and default launch

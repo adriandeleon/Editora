@@ -2,7 +2,7 @@ package com.editora.build;
 
 import java.util.List;
 
-import com.editora.run.ProgramArgs;
+import com.editora.process.ProgramArgs;
 
 /**
  * Chooses the argv prefix (before a task's own arguments) for launching a build tool, generalizing the old

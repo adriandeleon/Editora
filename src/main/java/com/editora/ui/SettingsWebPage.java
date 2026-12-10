@@ -19,7 +19,7 @@ import com.editora.doctor.DoctorProbes;
 import com.editora.editor.UiZoom;
 import com.editora.http.HttpNodeChoice;
 import com.editora.perf.OffFx;
-import com.editora.run.ProgramArgs;
+import com.editora.process.ProgramArgs;
 import com.editora.ui.SettingsWindow.Card;
 import com.editora.ui.SettingsWindow.Category;
 import com.editora.web.Browsers;

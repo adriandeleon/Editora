@@ -9,7 +9,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 
-import com.editora.AppInfo;
+import com.editora.base.AppInfo;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
 

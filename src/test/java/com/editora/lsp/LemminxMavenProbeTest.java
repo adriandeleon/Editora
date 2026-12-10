@@ -14,7 +14,7 @@ import java.util.stream.Stream;
 import com.editora.install.InstallCatalog;
 import com.editora.install.JvmLspSmoke;
 import com.editora.install.MavenServerInstall;
-import com.editora.run.ProgramArgs;
+import com.editora.process.ProgramArgs;
 import com.editora.testkit.Await;
 import org.eclipse.lsp4j.Hover;
 import org.eclipse.lsp4j.Position;

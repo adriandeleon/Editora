@@ -159,7 +159,7 @@ public final class Browsers {
     private Browsers() {}
 
     public static Os currentOs() {
-        return switch (com.editora.Os.current()) {
+        return switch (com.editora.base.Os.current()) {
             case MAC -> Os.MAC;
             case WINDOWS -> Os.WINDOWS;
             case LINUX -> Os.LINUX;

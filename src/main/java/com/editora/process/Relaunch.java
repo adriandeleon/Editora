@@ -1,4 +1,4 @@
-package com.editora;
+package com.editora.process;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -8,7 +8,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -92,7 +91,7 @@ public final class Relaunch {
      * In a relaunched process: waits (at most 30 s) for the process it replaces to exit, so the config folder and
      * the single-instance endpoint are free. Does nothing for an ordinary launch.
      */
-    static void awaitPreviousInstance() {
+    public static void awaitPreviousInstance() {
         awaitExit(System.getenv(WAIT_FOR), 30);
     }
 

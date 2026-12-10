@@ -13,8 +13,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-import com.editora.Os;
 import com.editora.agent.PermissionScopes;
+import com.editora.base.Os;
 import com.editora.mcp.McpBridge;
 import com.editora.process.ExecSpec;
 import com.editora.process.ExecTarget;

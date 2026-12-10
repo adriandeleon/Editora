@@ -8,8 +8,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.editora.Os;
-import com.editora.run.ProgramArgs;
+import com.editora.base.Os;
+import com.editora.process.ProgramArgs;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonPrimitive;
 import org.junit.jupiter.api.Assumptions;

@@ -17,29 +17,41 @@ answers a different question — whether your tools are installed and set up.
 The tab updates every 2 seconds while it is the tab you are looking at. When it
 is closed, behind another tab, or its window is minimised, it measures nothing.
 
-![The Activity tab: Heap 120 MB of 2.00 GB, Memory, CPU, garbage collection, threads, buffers and UI thread delay at the top; Stop, Restart, Cancel Task and Copy Report buttons; the list shows Programs Editora started with Editora itself and a terminal's bash, expanded to the sleep 600 it runs, each with PID, CPU, memory and time; the Terminal panel below runs sleep 600](/screenshots/docs/activity.png "Activity with a terminal open: bash counts the sleep it started, and expands to show it.")
+![The Activity tab: cards for CPU, Memory, Heap, UI thread delay, garbage collection, threads and buffers at the top, the first three over a line of their last two minutes; Stop, Restart, Cancel Task and Copy Report buttons; the list shows Programs Editora started with Editora itself and a terminal's bash, expanded to the sleep 600 it runs, each with its icon, PID, CPU, memory and time, with a bar under CPU and Memory; the Terminal panel below runs sleep 600](/screenshots/docs/activity.png "Activity with a terminal open: bash counts the sleep it started, and expands to show it.")
 
 ## The figures at the top
 
-- **Heap** — memory Editora's Java code is using, of the most it may use.
-- **Memory** — all the memory the Editora process holds (the heap, plus the
-  Java runtime, the graphics pipeline and native libraries).
+Each figure is a card. **CPU**, **Memory** and **UI thread delay** draw their
+last two minutes beside the number, so a climb or a spike shows at a glance;
+**Heap** shows a bar of how full it is.
+
 - **CPU** — how busy Editora is, as a percentage of one core (200 % means two
   cores' worth).
-- **Garbage collection, last minute** — time spent freeing memory. Seconds here
-  usually mean the heap is nearly full.
+- **Memory** — all the memory the Editora process holds (the heap, plus the
+  Java runtime, the graphics pipeline and native libraries).
+- **Heap** — memory Editora's Java code is using, of the most it may use.
+- **UI thread delay** — how late the user interface answers, with the worst
+  delay of the last 10 seconds under it. A few milliseconds is normal; a delay
+  you can feel shows up here as hundreds. **Copy Report** also gives the
+  longest one since the tab opened.
+- **Garbage collection** — time spent freeing memory in the last minute.
+  Seconds here usually mean the heap is nearly full.
 - **Threads** and **Buffers** — the number of threads, and memory outside the
   heap (the search index is read from disk this way).
-- **UI thread delay** — how late the user interface answers. A few
-  milliseconds is normal; a delay you can feel shows up here as hundreds, and
-  **longest** keeps the worst one since the tab opened.
+
+A card turns amber when its figure is worth a look and red when it is a
+problem: a UI thread delay of 100 ms (red at half a second) in the last 10
+seconds, a heap 85 % full (red at 95 %), or a second of garbage collection in
+the last minute (red at five).
 
 ## The list
 
 **Programs Editora started** lists Editora itself and each program it runs: language
 servers, debug adapters, terminal shells, Run configurations, builds, agents
 and file watchers. Each row shows what kind of program it is and its project
-folder, with CPU, memory and how long it has run. A row counts the programs it
+folder, with CPU, memory and how long it has run. An icon says what kind of
+program each row is, and a bar under CPU and Memory shows which rows cost the
+most. A row counts the programs it
 started in turn (jdtls, for example, is a script that starts Java); expand it to
 see them.
 

@@ -15,7 +15,7 @@ import com.editora.install.InstallCatalog.Platform;
 import com.editora.io.LoopbackDownloads;
 import com.editora.io.TestArchives;
 import com.editora.lsp.LemminxMavenGuard;
-import com.editora.run.ProgramArgs;
+import com.editora.process.ProgramArgs;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

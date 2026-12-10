@@ -7,7 +7,7 @@ import java.util.Objects;
 import com.editora.config.RunConfiguration;
 import com.editora.editor.EditorBuffer;
 import com.editora.process.ExecTargets;
-import com.editora.run.ProgramArgs;
+import com.editora.process.ProgramArgs;
 import com.editora.run.PythonRunPlan;
 import com.editora.run.RunConfigWorkingDirectory;
 import com.editora.run.ScriptRunCommand;

@@ -47,15 +47,20 @@ jobs:
         with:
           persist-credentials: false
 
-      # This job runs no Maven, so it only reads the cache (the CI Format job's: the poms alone) and never
-      # saves one: an empty ~/.m2 saved under a key the build legs share would leave them downloading again.
+      # This job runs no Maven, so it only reads the cache (the CI Format job's) and never saves one: an empty
+      # ~/.m2 saved under a key the build legs share would leave them downloading again. No job here saves:
+      # a cache saved on a tag is visible to that tag alone, so only master's are worth keeping.
       - name: Set up JDK 25
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-read-only: true
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: format
+          save: 'false'
 
       - name: Check the tag against the pom version
         run: java scripts/release/CheckRelease.java version "$GITHUB_REF_TYPE" "$GITHUB_REF_NAME" pom.xml
@@ -137,9 +142,12 @@ jobs:
         with:
           distribution: liberica
           java-version: '25'
-          cache: maven
-          cache-read-only: true
-          cache-dependency-path: editora/pom.xml
+
+      - name: Restore the Maven repository
+        uses: ./editora/.github/actions/maven-cache
+        with:
+          kind: format
+          save: 'false'
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -200,10 +208,12 @@ jobs:
         with:
           distribution: liberica
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            **/pom.xml
-            .mvn/maven.config
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: dist
+          save: 'false'
 
       # Linux build deps:
       #  - xvfb + GTK/GL libs: the -Pdist build trains a full-GUI AOT cache (scripts/aot_build.java),
@@ -573,10 +583,12 @@ jobs:
           java-version: ${{ matrix.graal }}
           distribution: graalvm
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          cache: maven
-          cache-dependency-path: |
-            **/pom.xml
-            .mvn/maven.config
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: dist
+          save: 'false'
 
       - name: Install Linux Native Image build and GUI test dependencies
         if: runner.os == 'Linux'
@@ -843,8 +855,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-read-only: true
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache
+        with:
+          kind: format
+          save: 'false'
 
       # The notes JReleaser publishes (jreleaser.yml, `changelog.external`): the install text and this
       # version's CHANGELOG.md section, summarised to its entries' leads when it would pass GitHub's limit. The

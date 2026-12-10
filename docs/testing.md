@@ -30,7 +30,9 @@ test class that starts the toolkit (`FxTestTagsTest`), the shape of `CHANGELOG.m
 from the state tokens, no fixed colour in a component rule and no contrast ratio in an FX test
 (`StyleColourGuardTest`), no NullAway report suppressed in `src/main` (`NullAwaySuppressionTest`), no test that sleeps
 (`NoSleepInTestsTest`, see [waiting](#waiting-tests-do-not-sleep)), a config-history fixture for the last release
-(`ConfigHistoryFixtureGuardTest`, see [config history](#config-history-every-releases-settings-still-load)). A change anywhere can
+(`ConfigHistoryFixtureGuardTest`, see [config history](#config-history-every-releases-settings-still-load)), no new dependency
+cycle between packages and no Gson outside LSP and DAP (`ArchitectureTest`, see
+[architecture](architecture.md)). A change anywhere can
 break one, and the narrow tests for the change never run them, so they failed first in CI: in the week to
 12 November 2026 they were the only failure in 17 of the 35 pull-request runs that failed, each a
 fifteen-minute run spent on something that takes seconds to check.
@@ -41,12 +43,14 @@ They carry `@Tag("guard")`. Run them before every push:
 mvn test -Dgroups=guard
 ```
 
-That is 32 classes and 120 tests, about half a minute once the project is compiled, most of it Maven
+That is 46 classes and 183 tests, under a minute once the project is compiled, most of it Maven
 starting.
 
 A new test of this kind gets the tag. It qualifies when it is pure (no toolkit), reads source files,
 resources or build files rather than exercising behaviour, and takes a second or two at most. The whole suite
-still runs them in CI; the tag only makes them cheap to run first.
+still runs them in CI; the tag only makes them cheap to run first. `ArchitectureTest` is the one exception to
+the time limit: ArchUnit reads all of `target/classes` (about 6,000 classes, some seven seconds), and it needs a
+compiled project rather than the sources.
 
 ## Risk review
 
@@ -64,8 +68,9 @@ requests merged before 29 November 2026 the median changed 147 such lines and 5 
 feature still goes in one pull request; one that size is simply the one nobody reads closely unless asked to.
 
 Only adl adds the label. `.claude/settings.json` denies the `gh` commands that would add it, and
-[AGENTS.md](../AGENTS.md) says an agent never does. The check blocks a merge only while it is one of `master`'s
-required checks (the ruleset names it `Risk review`).
+[AGENTS.md](../AGENTS.md) says an agent never does. The check blocks a merge because it is one of `master`'s
+required checks (the ruleset names it `Risk review`). It became one on 10 December 2026, after a pull request
+with auto-merge armed merged on the other two checks while it was still red.
 
 The globs are java.nio `PathMatcher` globs from the repository root (`*` stays in a directory, `**` crosses them),
 and a `!` line takes paths back out: `ConfigSchema.java`, whose version every new setting bumps, is out. The script
@@ -406,7 +411,7 @@ Every package of 300 lines or more has its own line floor (Pauta QUAL-03), measu
 | `terminal` | 0.83 | 86.8% |
 | `deploy` | 0.79 | 82.3% |
 | `dap.jvm` | 0.74 | 77.5% |
-| `com.editora` | 0.68 | 72.0% |
+| `com.editora` | 0.60 | 63.3% |
 | `container` | 0.50 | 53.8% |
 | `ui.WindowCommandRegistrar` (class) | 0.95 | 98.6% |
 | `ui.LspCoordinator` (class) | 0.90 | 92.2% |
@@ -414,7 +419,9 @@ Every package of 300 lines or more has its own line floor (Pauta QUAL-03), measu
 - Each floor is the measured level **less three points, rounded down** to two decimals — a regression
   net, not a target. A floor set earlier that is still higher stays where it is: a floor never goes
   down. Some of those now sit closer than three points (`ui` 0.89 at 90.0%, `install` 0.89 at 90.0%,
-  `lsp` 0.92 at 93.0%); a drop there fails the build sooner.
+  `lsp` 0.92 at 93.0%); a drop there fails the build sooner. The one exception is a package whose
+  code moves out: `com.editora` went from 0.68 to 0.60 on 2026-12-10 when its well-tested `Os`,
+  `AppInfo` and `PautaConformance` moved to `base`, leaving start-up (`App`) behind.
 - `editor.*` holds every editor sub-package, so a new one starts with 0.91; a sub-package measured
   higher is listed again with its own floor, and the higher of the two applies.
 - Packages under 300 lines have no floor of their own (they still count towards the build's totals).
@@ -489,7 +496,8 @@ packaging files as text.
 
 CI runs in two tiers. **`ci.yml`** is the fast lane, about ten minutes: formatting, the whole suite on
 Linux (six shards, coverage floors) and the scripts' own tests. It runs on every pull request and every
-push to `master`, and the two checks `master` requires come from it. **`full-tests.yml`** holds the rest:
+push to `master`, and two of the three checks `master` requires come from it (the third, `Risk review`, is
+`risk-review.yml`'s; see [risk review](#risk-review)). **`full-tests.yml`** holds the rest:
 the pure suite (`-DexcludedGroups=fx`) on `windows-latest` and `macos-15`, the FX suite (`-Dgroups=fx`) on
 `macos-15` in three shards, the FX classes tagged `windows-fx` (`-Dgroups=windows-fx`) on `windows-latest`,
 the probes against real tools (JDT LS and java-debug, the TypeScript
@@ -534,8 +542,8 @@ the [guard tests](#guard-tests) (`mvn test -Dgroups=guard`), not the whole suite
 in about ten minutes, and several sessions share this machine.
 
 **Do not wait for a run.** Open the pull request and go on to the next task, in a new worktree; look at
-the checks when a step of that task is done. `master` requires `Build & Test (JDK 25)` and
-`Format (JDK 25)` but not an up-to-date branch, so a pull request with auto-merge armed
+the checks when a step of that task is done. `master` requires `Build & Test (JDK 25)`,
+`Format (JDK 25)` and `Risk review` but not an up-to-date branch, so a pull request with auto-merge armed
 (`gh pr merge <number> --merge --auto`) merges by itself when they pass. In the week to 12 November 2026 a
 pull request took 1.7 runs on average, about 23 minutes of CI, and 35 of 188 pull-request runs failed.
 
@@ -576,11 +584,15 @@ gh run download <run-id> --pattern 'test-shard-*' --dir target/ci-reports
 java scripts/ci/ShardTests.java timings target/ci-reports/test-shard-*/surefire-reports > scripts/ci/test-timings.txt
 ```
 
-Dependencies come from the Maven cache that `actions/setup-java` restores, so a run should fetch little from
-Maven Central. A cache is saved once per key, by the first job to finish, so the Format job (which needs only
-Spotless) keeps a key of its own: the jobs that build and test hash `.mvn/maven.config` along with the poms
-(`cache-dependency-path`). When it shared their key it saved 20 MB of the 77 MB they need, and every Linux test
-job fetched the rest on every run. What is still fetched is retried: `.mvn/maven.config` gives Maven
+Dependencies come from the Maven cache that `.github/actions/maven-cache` restores, so a run should fetch little
+from Maven Central. Its key is a kind and the hash of `pom.xml` and `.mvn/`; a miss falls back to the newest
+cache of that kind, so a pom change costs only the artifacts it adds, and only master saves, so every branch and
+pull request reads the same few caches. A cache is saved once per key, by the first job to finish, so the Format
+job (which needs only Spotless) is a kind of its own: when it shared the test jobs' key it saved 20 MB of the
+77 MB they need, and every Linux test job fetched the rest on every run. setup-java's own cache (`cache: maven`)
+restores an exact key or nothing: until December 2026 every pom change, and every pull request against
+`feat/ade`, started all ten jobs empty at once, and Central answered 429 (decision record
+[0022](decisions/0022-maven-cache-with-a-fallback.md)). What is still fetched is retried: `.mvn/maven.config` gives Maven
 Resolver five tries and adds 500, 502 and 504 to the answers worth retrying (429 and 503 by default); a
 connection reset or closed before an answer is retried already. A transfer cut off mid-body is not.
 

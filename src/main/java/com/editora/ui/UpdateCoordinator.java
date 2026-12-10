@@ -7,7 +7,7 @@ import java.util.function.Supplier;
 
 import javafx.stage.Window;
 
-import com.editora.AppInfo;
+import com.editora.base.AppInfo;
 import com.editora.config.Settings;
 import com.editora.update.ReleaseInfo;
 import com.editora.update.UpdateService;

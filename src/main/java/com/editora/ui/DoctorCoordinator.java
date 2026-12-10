@@ -20,10 +20,10 @@ import java.util.stream.Collectors;
 
 import javafx.application.Platform;
 
-import com.editora.AppInfo;
-import com.editora.Os;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.ai.AiProvider;
+import com.editora.base.AppInfo;
+import com.editora.base.Os;
 import com.editora.build.BuildTool;
 import com.editora.config.Settings;
 import com.editora.container.ContainerEngine;

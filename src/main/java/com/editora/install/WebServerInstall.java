@@ -11,7 +11,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.lsp.LspServerRegistry;
 import com.editora.perf.BlockingSites;
 import com.editora.process.ProcessRunner;

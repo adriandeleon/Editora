@@ -96,7 +96,7 @@ class McpConnectCommandTest {
         java.nio.file.Path dir = java.nio.file.Path.of("/tmp/not-default");
         java.util.List<String> cmd = McpConnectCommand.relayCommand(dir);
         org.junit.jupiter.api.Assertions.assertTrue(
-                McpConnectCommand.isJava(cmd.get(0), com.editora.Os.isWindows()), cmd.toString());
+                McpConnectCommand.isJava(cmd.get(0), com.editora.base.Os.isWindows()), cmd.toString());
         org.junit.jupiter.api.Assertions.assertTrue(
                 cmd.contains("com.editora.Launcher") || cmd.contains("com.editora/com.editora.Launcher"),
                 cmd.toString());

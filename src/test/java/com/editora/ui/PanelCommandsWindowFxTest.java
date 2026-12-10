@@ -11,7 +11,7 @@ import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.input.Clipboard;
 
-import com.editora.AppInfo;
+import com.editora.base.AppInfo;
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import org.junit.jupiter.api.AfterEach;

@@ -6,10 +6,10 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
-import com.editora.Os;
 import com.editora.agent.AcpClient;
 import com.editora.agent.AcpJson;
 import com.editora.agent.InProcessAcpTransport;
+import com.editora.base.Os;
 import com.editora.process.ProcessRunner;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;

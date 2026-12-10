@@ -201,7 +201,7 @@ public final class EditoraAgent {
     }
 
     static String osName() {
-        return com.editora.Os.name() + " " + com.editora.Os.version();
+        return com.editora.base.Os.name() + " " + com.editora.base.Os.version();
     }
 
     /** Serves one connection until its input ends; then stops any turn in flight. */

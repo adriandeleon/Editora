@@ -13,7 +13,7 @@ import java.util.stream.Stream;
 
 import javafx.application.Platform;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.config.PathDisplay;
 import com.editora.perf.ProbeCache;
 import org.jspecify.annotations.Nullable;
