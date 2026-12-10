@@ -363,19 +363,21 @@ class AdeTranscriptLogFxTest {
     @Test
     void aTrackedModelIsCollectedOnceItsChatIsLetGo() throws Exception {
         AdeChatLogs logs = new AdeChatLogs(new Host(), s -> s);
+        java.lang.ref.ReferenceQueue<TranscriptModel> gone = new java.lang.ref.ReferenceQueue<>();
         java.lang.ref.WeakReference<TranscriptModel> ref = FxTestSupport.callOnFx(() -> {
             TranscriptModel model = new TranscriptModel();
             logs.track("let-go", model);
             model.add(new TranscriptEvent.Line("a"));
             logs.flushAll();
-            return new java.lang.ref.WeakReference<>(model);
+            return new java.lang.ref.WeakReference<>(model, gone);
         });
-        for (int attempt = 0; attempt < 40 && ref.get() != null; attempt++) {
+        boolean collected = false;
+        for (int attempt = 0; attempt < 40 && !collected; attempt++) {
             FxTestSupport.runOnFx(() -> {}); // drain the FX queue: a pending flush can hold the last edge
             System.gc();
-            Thread.sleep(25);
+            collected = gone.remove(50) != null; // waits for the reference itself to be cleared
         }
-        assertTrue(ref.get() == null, "the chat's transcript is not kept by its log writer");
+        assertTrue(collected && ref.get() == null, "the chat's transcript is not kept by its log writer");
     }
 
     @Test
