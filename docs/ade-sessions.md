@@ -28,6 +28,7 @@ and `AgentCoordinator` are package-private there.
 | `AdeAttention` | Getting you to the chat that needs you: next waiting, auto-advance, Ctrl+1…9, notifications |
 | `AdeChatActions` | What a chat's transcript asks: Rewind to here, the recap's buttons, the plan actions |
 | `AdeSessionPr` | The shown chat's pull request: the watch, banner, Open PR, Fix checks, archive on merge |
+| `AdeHeaderActions` | The session header's commands: Review, Open in IDE, the ways back, Hand off, and why not |
 | `AdeHistoryRecorder` | Local History for an agent's writes to closed files, with no IDE window |
 
 `AdeController` (in `com.editora.ade`) only knows the `Content` interface, which has the sidebar, the centre
@@ -146,7 +147,7 @@ project-folder session. Each row is tagged with its command (MENU-05). The ways 
 is not a pass, ICON-18): "Merged into main", "Squashed into main" or "Cherry-picked onto main".
 
 A row that cannot act now is grayed with the reason (KBD-04): the none-open, no-worktree, turn-running, wrong-way,
-agent-cannot-move and already-under-way refusals come from one place, `AdeSessions.headerReason`. The Branch menu
+agent-cannot-move and already-under-way refusals come from one place, `AdeHeaderActions.reason`. The Branch menu
 asks it as it opens (`RowReasons.set`); the window's Session menu and the command palette ask it through
 `Content.unavailable`, the same sentence-giving hook the transcript cards' commands use, which `AdeChrome.menus` hands
 to the menu bar (`MainMenuBar.setMoreReasons`). A grayed Session row chosen anyway says "command: reason" in the echo
