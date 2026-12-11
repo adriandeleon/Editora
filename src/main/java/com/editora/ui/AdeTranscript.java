@@ -99,6 +99,18 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     private final HBox busyRow;
     private final VBox emptyState;
 
+    /** The find bar over the transcript (Ctrl+F in the CUA keymap, or the keymap's find chord). */
+    private final ConsoleFindBar findBar;
+
+    /** What the find bar searches: the entries' text. */
+    private final FindTarget findTarget = new FindTarget();
+
+    /** The entry holding the match found last, marked while the bar is open; or null. */
+    private @Nullable AdeTranscriptEntry findHit;
+
+    /** Told when the transcript's text changed while the find bar watches it; or null. */
+    private @Nullable Runnable findTextChanged;
+
     /** While a view attaches, the entries replayed to it, added to the flow at once when the replay ends. */
     private final List<AdeTranscriptEntry> replay = new ArrayList<>();
 
@@ -127,10 +139,20 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     /** Whether the transcript keeps its end in view as it grows: false once the user scrolls up to read. */
     private boolean following = true;
 
-    private int surfaces;
+    /**
+     * Numbers the replies' diagram surfaces across every transcript, as the AI Agent panel's counter does: a count per
+     * transcript gave two chats the same keys, so each evicted the other's drawn Mermaid diagrams (ADE review
+     * 2026-12-10, T6).
+     */
+    private static final java.util.concurrent.atomic.AtomicLong SURFACES = new java.util.concurrent.atomic.AtomicLong();
+
     private int nodesBuilt;
     private int renders;
     private int finalParses;
+    /** Streaming renders that rebuilt only the reply's unsettled tail. */
+    private int tailRenders;
+    /** Characters parsed by the streaming renders and the finished reply's render (tests: no O(n²) re-parse). */
+    private long charsParsed;
 
     private final FxThrottle renderThrottle =
             new FxThrottle(AgentPanel.RENDER_INTERVAL_MILLIS, false, this::renderStreaming);
@@ -184,7 +206,16 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         emptyState.setMouseTransparent(true);
         UiZoom.maxWidth(emptyState, 420);
         emptyState.visibleProperty().bind(Bindings.isEmpty(entries));
-        StackPane body = new StackPane(scroll, emptyState);
+        // Find in the transcript: the IDE's find bar over its text, over the transcript's top right (U16).
+        findBar = ConsoleFindBar.overTarget(() -> findTarget);
+        StackPane.setAlignment(findBar, Pos.TOP_RIGHT);
+        scroll.addEventHandler(KeyEvent.KEY_PRESSED, e -> {
+            if (ConsoleFindBar.isFindChord(e)) {
+                openFind();
+                e.consume();
+            }
+        });
+        StackPane body = new StackPane(scroll, emptyState, findBar);
         VBox.setVgrow(body, Priority.ALWAYS);
 
         ProgressIndicator spinner = new ProgressIndicator(ProgressIndicator.INDETERMINATE_PROGRESS);
@@ -555,13 +586,14 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         AdeTranscriptEntry.Reply reply = openReply;
         if (reply == null) {
             closeOpen();
-            reply = new AdeTranscriptEntry.Reply("ade-" + (++surfaces) + ":");
+            reply = new AdeTranscriptEntry.Reply("ade-" + SURFACES.incrementAndGet() + ":");
             openReply = reply;
             add(reply);
         }
         int before = reply.chars();
         reply.append(chunk);
         chars += reply.chars() - before;
+        textChanged();
         if (reply.node != null) {
             renderThrottle.request();
         }
@@ -582,6 +614,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         String kept = chunk.length() > room ? chunk.substring(0, Math.max(0, room)) : chunk;
         thought.text.append(kept);
         chars += kept.length();
+        textChanged();
         if (thought.node instanceof AgentThoughtBlock block) {
             block.append(kept);
         }
@@ -603,6 +636,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         int before = tool.chars();
         tool.update(call, stamp());
         chars += tool.chars() - before;
+        textChanged();
     }
 
     private void setBusy(boolean on) {
@@ -656,6 +690,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         if (replaying) {
             return;
         }
+        textChanged();
         trim();
         if (following) {
             scrollToEnd();
@@ -692,6 +727,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         }
         chars = kept;
         entries.remove(0, drop);
+        textChanged();
     }
 
     private void forget(AdeTranscriptEntry gone) {
@@ -728,6 +764,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         title = "";
         following = true;
         entries.clear();
+        findHit = null;
+        textChanged();
     }
 
     /** When something happened: now, or 0 for what a replay shows (it took no time this view saw). */
@@ -771,6 +809,9 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         if (fresh && entry == cursor) {
             node.pseudoClassStateChanged(CURSOR, true);
         }
+        if (entry == findHit && !node.getStyleClass().contains(FIND_HIT)) {
+            node.getStyleClass().add(FIND_HIT); // rebuilt since it was found
+        }
         built.put(entry, Boolean.TRUE);
         evict(entry);
         return node;
@@ -795,44 +836,195 @@ public final class AdeTranscript extends VBox implements TranscriptView {
 
     /**
      * Renders {@code reply}'s Markdown into {@code wrapper}, its node: parsed off the FX thread, the nodes built on it
-     * when the parse lands, if {@code wrapper} still shows the reply. While it streams only the latest parse lands.
+     * when the parse lands, if {@code wrapper} still shows the reply. While it streams only the latest parse lands, and
+     * after its first whole render only the blocks that can still change are parsed and built again: the settled ones
+     * are kept, as the AI Agent panel keeps them ({@link AgentStreamSplit}). A finished reply keeps them too and renders
+     * only the rest, unless it holds what a split render cannot show the same way (ADE review 2026-12-10, T3).
      */
     void renderReply(AdeTranscriptEntry.Reply reply, VBox wrapper) {
         String md = reply.markdown();
         boolean math = MathImages.isEnabled();
+        javafx.scene.layout.Pane blocks = reply.streamBlocks;
+        int from = reply.settledChars;
+        int fromLine = reply.settledLines;
         if (reply.open) {
-            streamParse.submit(() -> parsed(md, math), doc -> land(reply, wrapper, md, doc, true));
+            if (blocks == null) {
+                charsParsed += md.length();
+                streamParse.submit(() -> parsed(md, math), doc -> {
+                    if (reply.open) {
+                        land(reply, wrapper, md, doc); // else finished meanwhile: its whole render lands instead
+                    }
+                });
+                return;
+            }
+            charsParsed += md.length() - from;
+            streamParse.submit(
+                    () -> {
+                        int end = AgentStreamSplit.settledEnd(md, from);
+                        return new TailParse(
+                                end,
+                                fromLine + AgentPanel.newlines(md, from, end),
+                                end > from ? parsed(md.substring(from, end), math) : null,
+                                end < md.length() ? parsed(md.substring(end), math) : null);
+                    },
+                    tail -> {
+                        if (reply.node == wrapper
+                                && reply.open
+                                && reply.streamBlocks == blocks
+                                && reply.settledChars == from) {
+                            landTail(reply, md, from, tail);
+                        }
+                    });
             return;
         }
         finalParses++;
+        boolean tailOnly = blocks != null && reply.renderedChars >= 0;
+        int keep = reply.settledBlocks;
+        charsParsed += tailOnly ? md.length() - from : md.length();
+        OffFx.then(
+                PARSE_SITE,
+                () -> tailOnly && !AgentStreamSplit.needsWholeRender(md, from)
+                        ? new FinalParse(true, parsed(md.substring(from), math))
+                        : new FinalParse(false, parsed(md, math)),
+                answer -> {
+                    finalParses--;
+                    FinalParse parse = answer.value();
+                    if (reply.node != wrapper) {
+                        return; // let go meanwhile: its node renders again when it is built
+                    }
+                    List<Node> tail = parse != null && parse.tailOnly() && blocks != null
+                            ? renderBlocks(md.substring(from), parse.doc(), reply.surface, fromLine, false)
+                            : null;
+                    if (parse == null || !parse.tailOnly()) {
+                        // Whole: it never streamed here, or it holds what spans the split.
+                        land(reply, wrapper, md, parse == null ? null : parse.doc());
+                        return;
+                    }
+                    if (tail == null || blocks == null) {
+                        renderWhole(reply, wrapper, md, math); // the rest is not block-shaped
+                        return;
+                    }
+                    List<Node> children = blocks.getChildren();
+                    children.subList(Math.min(keep, children.size()), children.size())
+                            .clear();
+                    children.addAll(tail);
+                    reply.streamBlocks = null;
+                    reply.renderedChars = md.length();
+                    renders++;
+                    if (following) {
+                        scrollToEnd();
+                    }
+                });
+    }
+
+    /** A finished reply's parse: of the part past its settled blocks when {@code tailOnly}, else of the whole. */
+    private record FinalParse(boolean tailOnly, org.commonmark.node.@Nullable Node doc) {}
+
+    /** A streaming tail parsed off the thread: where the settled part ends, on which line, and the parses each side. */
+    private record TailParse(
+            int end,
+            int endLine,
+            org.commonmark.node.@Nullable Node settled,
+            org.commonmark.node.@Nullable Node tail) {}
+
+    /** Parses a finished reply whole off the FX thread and lands its render: its kept blocks could not take the rest. */
+    private void renderWhole(AdeTranscriptEntry.Reply reply, VBox wrapper, String md, boolean math) {
+        finalParses++;
+        charsParsed += md.length();
         OffFx.then(PARSE_SITE, () -> parsed(md, math), answer -> {
             finalParses--;
-            land(reply, wrapper, md, answer.value(), false);
+            land(reply, wrapper, md, answer.value());
         });
     }
 
-    private void renderStreaming() {
+    /** Renders the streaming reply now, as the throttle does every {@link AgentPanel#RENDER_INTERVAL_MILLIS}. */
+    void renderStreaming() {
         AdeTranscriptEntry.Reply reply = openReply;
         if (reply != null && reply.node instanceof VBox wrapper) {
             renderReply(reply, wrapper);
         }
     }
 
-    private void land(
-            AdeTranscriptEntry.Reply reply,
-            VBox wrapper,
-            String md,
-            org.commonmark.node.@Nullable Node doc,
-            boolean streaming) {
-        if (reply.node != wrapper || (streaming && !reply.open)) {
-            return; // let go meanwhile, or finished: its whole render lands instead
+    /** Puts a whole render of {@code md} in {@code wrapper}; a streaming reply keeps its blocks for the tail renders. */
+    private void land(AdeTranscriptEntry.Reply reply, VBox wrapper, String md, org.commonmark.node.@Nullable Node doc) {
+        if (reply.node != wrapper) {
+            return; // let go meanwhile: its node renders again when it is built
         }
-        wrapper.getChildren().setAll(rendered(md, doc, reply.surface, streaming));
-        reply.rendered = md;
+        Node rendered = rendered(md, doc, reply.surface, 0, reply.open);
+        wrapper.getChildren().setAll(rendered);
+        reply.renderedChars = md.length();
+        reply.streamBlocks = reply.open ? blocksOf(rendered) : null;
+        reply.settledChars = 0;
+        reply.settledLines = 0;
+        reply.settledBlocks = 0;
         renders++;
         if (following) {
             scrollToEnd();
         }
+    }
+
+    /**
+     * Brings a streaming reply up to date from {@code parse} (of {@code md} past {@code from}): the newly settled
+     * blocks join the kept ones and the tail is built again. A part that is not block-shaped makes the next render
+     * whole.
+     */
+    private void landTail(AdeTranscriptEntry.Reply reply, String md, int from, TailParse parse) {
+        javafx.scene.layout.Pane stream = reply.streamBlocks;
+        if (stream == null) {
+            return;
+        }
+        int end = parse.end();
+        List<Node> settled = end > from
+                ? renderBlocks(md.substring(from, end), parse.settled(), reply.surface, reply.settledLines, true)
+                : List.of();
+        List<Node> tail = end < md.length()
+                ? renderBlocks(md.substring(end), parse.tail(), reply.surface, parse.endLine(), true)
+                : List.of();
+        if (settled == null || tail == null) {
+            reply.streamBlocks = null;
+            renderThrottle.request();
+            return;
+        }
+        List<Node> blocks = stream.getChildren();
+        blocks.subList(Math.min(reply.settledBlocks, blocks.size()), blocks.size())
+                .clear(); // the previous tail
+        blocks.addAll(settled);
+        reply.settledChars = end;
+        reply.settledLines = parse.endLine();
+        reply.settledBlocks = blocks.size();
+        blocks.addAll(tail);
+        reply.renderedChars = md.length();
+        renders++;
+        tailRenders++;
+        if (following) {
+            scrollToEnd();
+        }
+    }
+
+    /**
+     * The container holding one node per top-level block of a rendered reply, or null when it is not shaped that way
+     * (the plain-text fallback), and so cannot be extended block by block.
+     */
+    private static javafx.scene.layout.@Nullable Pane blocksOf(Node rendered) {
+        if (rendered instanceof StackPane wrap
+                && wrap.getChildren().size() == 1
+                && wrap.getChildren().getFirst() instanceof VBox blocks
+                && blocks.getStyleClass().contains("markdown-preview")) {
+            return blocks;
+        }
+        return null;
+    }
+
+    /** The top-level block nodes of {@code md}, detached from their own container; null if not block-shaped. */
+    private @Nullable List<Node> renderBlocks(
+            String md, org.commonmark.node.@Nullable Node doc, String surface, int firstLine, boolean streaming) {
+        javafx.scene.layout.Pane rendered = blocksOf(rendered(md, doc, surface, firstLine, streaming));
+        if (rendered == null) {
+            return null;
+        }
+        List<Node> blocks = new ArrayList<>(rendered.getChildren());
+        rendered.getChildren().clear();
+        return blocks;
     }
 
     /** A parse of {@code md}, or null when the parser threw (the render then falls back to plain text). */
@@ -847,15 +1039,24 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         }
     }
 
-    /** The nodes of a parsed reply, as the AI Agent panel builds them; a plain wrapped label if it cannot be. */
-    private Node rendered(String md, org.commonmark.node.@Nullable Node doc, String surface, boolean streaming) {
+    /**
+     * The nodes of a parsed reply, as the AI Agent panel builds them; a plain wrapped label if it cannot be. {@code md}
+     * starts on line {@code firstLine} of the reply whose diagrams are keyed by {@code surface}.
+     */
+    private Node rendered(
+            String md, org.commonmark.node.@Nullable Node doc, String surface, int firstLine, boolean streaming) {
         Node rendered;
         try {
             if (doc == null) {
                 throw new IllegalStateException("not parsed");
             }
             rendered = MarkdownRenderer.renderDocument(
-                    doc, null, onOpenLink, MarkdownRenderer.ImagePolicy.DATA_ONLY, line -> surface + line, streaming);
+                    doc,
+                    null,
+                    onOpenLink,
+                    MarkdownRenderer.ImagePolicy.DATA_ONLY,
+                    line -> surface + (firstLine + line),
+                    streaming);
         } catch (RuntimeException ex) {
             Label fallback = new Label(md);
             fallback.setWrapText(true);
@@ -920,6 +1121,141 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         }
         e.consume();
         afterUserScroll();
+    }
+
+    // --- find ---------------------------------------------------------------------------------------
+
+    /** The style class of the entry holding the match found. */
+    static final String FIND_HIT = "ade-find-hit";
+
+    /** Opens the find bar over the transcript, or steps to the next match when it is open. */
+    void openFind() {
+        findBar.openOrNext(null);
+    }
+
+    /** Opens the find bar with {@code query} and finds its first match (Search Sessions chose this chat). */
+    void find(String query) {
+        if (findBar.isShowing()) {
+            findBar.close();
+        }
+        findBar.open(query);
+    }
+
+    /** The transcript it shows. */
+    TranscriptModel model() {
+        return model;
+    }
+
+    /** The find bar (tests). */
+    ConsoleFindBar findBar() {
+        return findBar;
+    }
+
+    /** The entry holding the match found last (tests). */
+    @Nullable
+    AdeTranscriptEntry findHit() {
+        return findHit;
+    }
+
+    private void textChanged() {
+        Runnable changed = findTextChanged;
+        if (changed != null) {
+            changed.run();
+        }
+    }
+
+    /** Marks {@code entry}, the one holding the match found, and takes the mark off the one before. */
+    private void markFound(@Nullable AdeTranscriptEntry entry) {
+        AdeTranscriptEntry before = findHit;
+        if (before != null && before.node != null) {
+            before.node.getStyleClass().remove(FIND_HIT);
+        }
+        findHit = entry;
+        if (entry != null && entry.node != null && !entry.node.getStyleClass().contains(FIND_HIT)) {
+            entry.node.getStyleClass().add(FIND_HIT);
+        }
+    }
+
+    /**
+     * The transcript's text as the find bar reads it: each entry's text (a prompt, a reply's Markdown, a thought, a
+     * tool call's title, a line, a failure), one after another with a blank line between. A match selects its entry:
+     * it is scrolled into view and marked.
+     */
+    private final class FindTarget implements ConsoleFindBar.Target {
+        /** The entries {@link #text} read, and where each one's text starts in it. */
+        private List<AdeTranscriptEntry> read = List.of();
+
+        private int[] starts = new int[0];
+        private int selection;
+
+        @Override
+        public String text() {
+            StringBuilder sb = new StringBuilder();
+            List<AdeTranscriptEntry> shown = new ArrayList<>(entries.size());
+            int[] at = new int[entries.size()];
+            for (AdeTranscriptEntry e : entries) {
+                String t = e.copyText();
+                if (t == null || t.isEmpty()) {
+                    continue;
+                }
+                if (!sb.isEmpty()) {
+                    sb.append("\n\n");
+                }
+                at[shown.size()] = sb.length();
+                shown.add(e);
+                sb.append(t);
+            }
+            read = shown;
+            starts = java.util.Arrays.copyOf(at, shown.size());
+            return sb.toString();
+        }
+
+        @Override
+        public Object source() {
+            return AdeTranscript.this;
+        }
+
+        @Override
+        public int selectionStart() {
+            return selection;
+        }
+
+        @Override
+        public void select(int start, int end) {
+            selection = start;
+            int i = java.util.Arrays.binarySearch(starts, start);
+            int index = i >= 0 ? i : -i - 2;
+            if (index < 0 || index >= read.size()) {
+                return;
+            }
+            AdeTranscriptEntry entry = read.get(index);
+            int row = entries.indexOf(entry);
+            if (row < 0) {
+                return; // trimmed meanwhile
+            }
+            following = row == entries.size() - 1;
+            flow.show(row);
+            flow.layout();
+            markFound(entry);
+        }
+
+        @Override
+        public void focus() {
+            markFound(null);
+            scroll.requestFocus();
+        }
+
+        @Override
+        public Runnable watch(Consumer<int @Nullable []> changed) {
+            Runnable told = () -> changed.accept(null);
+            findTextChanged = told;
+            return () -> {
+                if (findTextChanged == told) {
+                    findTextChanged = null;
+                }
+                markFound(null);
+            };
+        }
     }
 
     // --- permissions --------------------------------------------------------------------------------
@@ -995,6 +1331,16 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     /** Markdown renders landed (tests). */
     int renders() {
         return renders;
+    }
+
+    /** Streaming renders that rebuilt only a reply's tail (tests). */
+    int tailRenders() {
+        return tailRenders;
+    }
+
+    /** Characters the reply renders have parsed so far (tests: a long stream parses about its length, not n²). */
+    long charsParsed() {
+        return charsParsed;
     }
 
     /** Whether a reply's render is still out (tests wait for it). */

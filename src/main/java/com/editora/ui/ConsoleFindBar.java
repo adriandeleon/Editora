@@ -292,7 +292,7 @@ final class ConsoleFindBar extends HBox {
         this(() -> Target.of(target.get()), true);
     }
 
-    /** TEST SEAM — a bar over any {@link Target}. */
+    /** A bar over any {@link Target}: the ADE transcript's find, and tests. */
     static ConsoleFindBar overTarget(Supplier<@Nullable Target> target) {
         return new ConsoleFindBar(target, true);
     }

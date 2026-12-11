@@ -45,7 +45,10 @@ class AdeTranscriptCostFxTest {
         FxTestSupport.bootToolkit();
     }
 
-    /** A chat of {@code turns} turns, numbered from {@code from}, of five model entries each: prompt, thought, a call started and done, reply. */
+    /**
+     * A chat of {@code turns} turns, numbered from {@code from}, of four model entries each: prompt, thought, a call
+     * (started and done, kept as one merged entry), reply.
+     */
     static void fill(TranscriptModel model, int from, int turns) {
         for (int i = from; i < from + turns; i++) {
             model.add(new TranscriptEvent.UserPrompt("Question " + i + " about the build", null, false));
@@ -62,7 +65,7 @@ class AdeTranscriptCostFxTest {
     @Test
     void aChatAtTheModelsBoundIsShownWithFewNodes() throws Exception {
         TranscriptModel model = new TranscriptModel();
-        FxTestSupport.runOnFx(() -> fill(model, 0, TranscriptModel.MAX_ENTRIES / 5));
+        FxTestSupport.runOnFx(() -> fill(model, 0, TranscriptModel.MAX_ENTRIES / 4));
         assertEquals(
                 TranscriptModel.MAX_ENTRIES,
                 FxTestSupport.callOnFx(() -> model.entries().size()));
@@ -90,9 +93,10 @@ class AdeTranscriptCostFxTest {
             print("nodes_built_at_attach", built);
             print("scene_nodes", nodes);
             assertEquals(
-                    16_001,
+                    TranscriptModel.MAX_ENTRIES,
                     entries,
-                    "four entries a turn (the call's two updates are one), and the last turn's wrap-up card");
+                    "four entries a turn (the call's two updates are one) and the last turn's wrap-up card, within the"
+                            + " bound");
             assertTrue(FxTestSupport.callOnFx(view::atEnd), "a late view opens at the end of the chat");
             assertTrue(built > 0 && built <= NODES_BUILT_AT_ATTACH, "nodes built to show the end: " + built);
             assertTrue(nodes <= SCENE_NODES, "scene nodes: " + nodes);

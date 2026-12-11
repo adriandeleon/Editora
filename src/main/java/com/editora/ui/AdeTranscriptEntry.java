@@ -1,6 +1,5 @@
 package com.editora.ui;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -255,11 +254,26 @@ abstract sealed class AdeTranscriptEntry {
         private long cut;
         /** Whether chunks still join it: the reply streams until another entry follows or the turn ends. */
         boolean open = true;
-        /** The Markdown its node shows rendered, or null while it shows none rendered yet. */
-        @Nullable
-        String rendered;
+        /**
+         * How many characters of its Markdown its node shows rendered, or -1 while it shows none rendered yet. A
+         * length, not a second copy of the text (ADE review 2026-12-10, T12).
+         */
+        int renderedChars = -1;
         /** Names its Mermaid diagrams by source line, so a re-render finds them drawn. */
         final String surface;
+
+        /**
+         * While it streams: the container of its rendered blocks, or null until a whole render made one (or after
+         * its node was rebuilt). Only the blocks past {@link #settledChars} are parsed and built again per render, as
+         * the AI Agent panel does ({@link AgentStreamSplit}; ADE review 2026-12-10, T3).
+         */
+        javafx.scene.layout.@Nullable Pane streamBlocks;
+        /** Characters at the start of its Markdown whose blocks are settled: rendered once and kept. */
+        int settledChars;
+        /** Lines in {@link #settledChars}: the first line of the rest, which keys its diagrams. */
+        int settledLines;
+        /** Nodes in {@link #streamBlocks} that show the settled part. */
+        int settledBlocks;
 
         Reply(String surface) {
             this.surface = surface;
@@ -294,16 +308,34 @@ abstract sealed class AdeTranscriptEntry {
             return open;
         }
 
+        /**
+         * Characters of a reply shown as plain text until its render lands: enough to fill a screen, so the cell has
+         * about its height from the start, without laying out a 200,000-character Label first (ADE review 2026-12-10,
+         * T14).
+         */
+        static final int PREVIEW_CHARS = 4_000;
+
+        /** The plain text shown until the render lands: its first {@link #PREVIEW_CHARS}, with "…" when cut. */
+        String preview() {
+            return markdown.length() <= PREVIEW_CHARS
+                    ? markdown.toString()
+                    : markdown.substring(0, PREVIEW_CHARS) + "…";
+        }
+
         @Override
         Node build(AdeTranscript transcript) {
             VBox wrapper = new VBox();
             wrapper.getStyleClass().addAll("agent-message", "ade-reply");
             // The text, wrapped, until its render lands: the cell has its height from the start.
-            Label plain = new Label(markdown());
+            Label plain = new Label(preview());
             plain.setWrapText(true);
             plain.getStyleClass().add("ade-reply-plain");
             wrapper.getChildren().add(plain);
-            rendered = null; // the transcript renders it once it is the node
+            renderedChars = -1; // the transcript renders it once it is the node
+            streamBlocks = null; // a new node: the next render is whole
+            settledChars = 0;
+            settledLines = 0;
+            settledBlocks = 0;
             return wrapper;
         }
     }
@@ -354,10 +386,16 @@ abstract sealed class AdeTranscriptEntry {
         }
     }
 
-    /** A tool call: its updates in order, applied to a compact card. */
+    /**
+     * A tool call: its updates merged into one state ({@link TranscriptEvent.ToolCall#merged}), applied to a compact
+     * card. Only the merge is kept, not every update, and its output and diffs count toward the transcript's bound
+     * (ADE review 2026-12-10, T4).
+     */
     static final class Tool extends AdeTranscriptEntry {
         final String id;
-        final List<AcpJson.ToolCall> updates = new ArrayList<>();
+        /** The call as its updates so far leave it, or null before the first. */
+        AcpJson.@Nullable ToolCall state;
+
         final long startedAt;
         long endedAt = -1;
         /** The turn ended with it unfinished. */
@@ -371,9 +409,9 @@ abstract sealed class AdeTranscriptEntry {
         }
 
         void update(AcpJson.ToolCall call, long at) {
-            updates.add(call);
-            String title = call.title();
-            chars += title == null ? 0 : title.length();
+            AcpJson.ToolCall prev = state;
+            state = prev == null ? call : TranscriptEvent.ToolCall.merged(prev, call);
+            chars = TranscriptEvent.ToolCall.chars(state);
             if (endedAt < 0 && call.status() != null && AgentToolCard.finished(call.status())) {
                 endedAt = startedAt == 0 ? 0 : at; // begun before this view came: how long it took is not known
             }
@@ -397,13 +435,9 @@ abstract sealed class AdeTranscriptEntry {
         /** The call's title as its last update gives it (the card's own words: command, file, query). */
         @Override
         String copyText() {
-            for (int i = updates.size() - 1; i >= 0; i--) {
-                String title = updates.get(i).title();
-                if (title != null && !title.isBlank()) {
-                    return title;
-                }
-            }
-            return "";
+            AcpJson.ToolCall now = state;
+            String title = now == null ? null : now.title();
+            return title == null || title.isBlank() ? "" : title;
         }
 
         @Override
@@ -418,8 +452,9 @@ abstract sealed class AdeTranscriptEntry {
                     recorded(() -> startedAt, () -> endedAt < 0 ? transcript.now() : endedAt),
                     transcript.onOpenLocation());
             card.getStyleClass().add("ade-tool");
-            for (AcpJson.ToolCall call : updates) {
-                card.apply(call);
+            AcpJson.ToolCall now = state;
+            if (now != null) {
+                card.apply(now);
             }
             if (abandoned) {
                 card.abandon();

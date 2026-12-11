@@ -541,4 +541,68 @@ class ClaudeCodeAgentTest {
             client.dispose();
         }
     }
+    /**
+     * ADE review 2026-12-10, L2: the wrapper replays a resumed chat from what it kept, so it says it loads sessions;
+     * a client then takes the replay as the chat instead of showing it below what it kept. With nowhere to keep chats
+     * nothing is replayed, and nothing is promised.
+     */
+    @Test
+    void itSaysItLoadsSessionsOnlyWhenItKeepsChatsToReplay() throws Exception {
+        AcpClient none = start("text.jsonl");
+        try {
+            assertFalse(none.loadsSessions(), "nothing is kept, so a resume replays nothing");
+        } finally {
+            none.dispose();
+        }
+        transcripts =
+                new ClaudeTranscript(dir.resolve("transcripts"), new com.fasterxml.jackson.databind.ObjectMapper());
+        AcpClient kept = start("text.jsonl");
+        try {
+            assertTrue(kept.loadsSessions(), "a resume replays what was kept");
+        } finally {
+            kept.dispose();
+        }
+    }
+
+    /**
+     * ADE review 2026-12-10, L5: the {@code claude} processes were not in the {@link
+     * com.editora.process.ProcessRegistry}, so a crash left them running, the Activity view did not list them, and at
+     * quit they raced the JVM's exit. Each is tracked as an agent while it runs, and untracked once stopped.
+     */
+    @Test
+    void theCliProcessIsTrackedAsAnAgentWhileItRuns() throws Exception {
+        List<Process> started = new CopyOnWriteArrayList<>();
+        ClaudeCodeAgent.Starter starter = (argv, folder) -> {
+            List<String> cmd = argv.contains("auth")
+                    ? FakeClaudeCli.command("text.jsonl", "auth", "true")
+                    : FakeClaudeCli.command(
+                            "text.jsonl", argv.subList(1, argv.size()).toArray(String[]::new));
+            Process p = new ProcessBuilder(cmd).directory(folder.toFile()).start();
+            if (!argv.contains("auth")) {
+                started.add(p);
+            }
+            return p;
+        };
+        ClaudeCodeAgent.Config config = new ClaudeCodeAgent.Config(
+                () -> Path.of("claude"), List.of(), "", f -> null, f -> {}, starter, false, null);
+        AcpClient client =
+                new AcpClient(new InProcessAcpTransport("claude-cli", ClaudeCodeAgent.server(config)), dir, host);
+        assertTrue(client.start());
+        try {
+            client.initialize().get(30, TimeUnit.SECONDS);
+            client.newSession(dir).get(60, TimeUnit.SECONDS);
+            assertEquals(1, started.size());
+            Process p = started.get(0);
+            assertTrue(com.editora.process.ProcessRegistry.isTracked(p), "the CLI process is tracked");
+            com.editora.process.ProcessRegistry.Tracked row = com.editora.process.ProcessRegistry.tracked().stream()
+                    .filter(t -> t.process() == p)
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals(com.editora.process.ProcessKind.AGENT, row.label().kind());
+        } finally {
+            client.dispose();
+        }
+        Process p = started.get(0);
+        Await.until(() -> !com.editora.process.ProcessRegistry.isTracked(p), "untracked once the chat stops");
+    }
 }

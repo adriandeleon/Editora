@@ -84,10 +84,46 @@ public sealed interface TranscriptEvent {
 
     /** A tool call, new or updated (views update the call with the same id in place). */
     record ToolCall(AcpJson.ToolCall call) implements TranscriptEvent {
+        /**
+         * What the call holds: its title, command and output, and its diff previews' lines. Its output (up to 20 KB)
+         * and diffs (up to 20 previews) count toward a transcript's memory bound as a reply's text does (ADE review
+         * 2026-12-10, T4).
+         */
         @Override
         public int chars() {
-            String title = call.title();
-            return title == null ? 0 : title.length();
+            return chars(call);
+        }
+
+        /** The characters {@code call} holds (see {@link #chars()}). */
+        public static int chars(AcpJson.ToolCall call) {
+            int n = call.output().length();
+            n += call.title() == null ? 0 : call.title().length();
+            n += call.command() == null ? 0 : call.command().length();
+            for (com.editora.agent.DiffPreview d : call.diffs()) {
+                n += d.path().length();
+                for (com.editora.agent.DiffPreview.Line line : d.lines()) {
+                    n += line.text().length() + 1;
+                }
+            }
+            return n;
+        }
+
+        /**
+         * One call's state after {@code next} follows {@code prev}, as a card applies them: each field the update
+         * gives replaces the one before, and one it leaves empty keeps it. A view shown the merge looks as one shown
+         * both updates in turn.
+         */
+        public static AcpJson.ToolCall merged(AcpJson.ToolCall prev, AcpJson.ToolCall next) {
+            return new AcpJson.ToolCall(
+                    prev.id(),
+                    next.title() != null && !next.title().isEmpty() ? next.title() : prev.title(),
+                    next.kind() != null && !next.kind().isEmpty() ? next.kind() : prev.kind(),
+                    next.status() != null && !next.status().isEmpty() ? next.status() : prev.status(),
+                    next.locations().isEmpty() ? prev.locations() : next.locations(),
+                    next.output().isEmpty() ? prev.output() : next.output(),
+                    next.command() != null && !next.command().isBlank() ? next.command() : prev.command(),
+                    next.diffs().isEmpty() ? prev.diffs() : next.diffs(),
+                    next.problems() != null ? next.problems() : prev.problems());
         }
     }
 
