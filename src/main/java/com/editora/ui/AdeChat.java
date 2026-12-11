@@ -23,6 +23,12 @@ final class AdeChat {
     @Nullable
     String rewindNote;
 
+    /**
+     * The prompt a side session's note started on this chat as its parent (docs/ade-side-sessions.md, D7), until it is
+     * sent: it carries the notes alone, and is never given back to the composer. Null when none waits.
+     */
+    AgentPanel.@Nullable Outgoing wake;
+
     AdeChat(String id, AgentSession session, AdeChatPlace place) {
         this.id = id;
         this.session = session;

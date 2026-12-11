@@ -449,11 +449,18 @@ public final class McpServer {
      */
     public static final String ROOT_HEADER = "Editora-Root";
 
-    /** The tools for this request: scoped to its {@link #ROOT_HEADER} folder when it names an absolute one. */
+    /**
+     * The tools for this request: scoped to its {@link #ROOT_HEADER} folder when it names an absolute one, and with the
+     * side-session tools of the ADE chat whose token ({@link McpChats#TOKEN_HEADER}) it carries.
+     */
     private McpTools toolsFor(HttpExchange ex) {
         McpTools t = tools;
         String header = ex.getRequestHeaders().getFirst(ROOT_HEADER);
         Path root = header == null ? null : rootOf(McpProtocol.decode(header));
+        McpChats.Sessions chat = McpChats.sessionsFor(ex.getRequestHeaders().getFirst(McpChats.TOKEN_HEADER));
+        if (chat != null) {
+            t = t.forChat(chat);
+        }
         return root == null ? t : t.scopedTo(root);
     }
 

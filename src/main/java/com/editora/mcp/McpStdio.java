@@ -84,6 +84,18 @@ public final class McpStdio {
         return method.equals("tasks/result") ? TASK_RESULT_TIMEOUT : REQUEST_TIMEOUT;
     }
 
+    /**
+     * {@link #timeout(String)} for a request with {@code params}: {@code start_session} waits for the user's answer on
+     * its start card, as long as a task's proposal may (docs/ade-side-sessions.md, S3). Pure.
+     */
+    static Duration timeout(String method, @Nullable JsonNode params) {
+        return method.equals("tools/call")
+                        && params != null
+                        && "start_session".equals(params.path("name").asText(""))
+                ? TASK_RESULT_TIMEOUT
+                : timeout(method);
+    }
+
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
 
     /** How long the relay waits before looking for the editor again, to reopen a notification stream. */
@@ -278,6 +290,13 @@ public final class McpStdio {
      */
     private final @Nullable String root;
 
+    /**
+     * The ADE chat token this relay was started with ({@link McpChats#TOKEN_ENV}), sent as {@link
+     * McpChats#TOKEN_HEADER} on each request: the server then offers the chat's side-session tools. Null sends none.
+     * From the environment, never the command line, where any local user could read it.
+     */
+    private volatile @Nullable String chatToken;
+
     McpStdio(Path configDir, Transport transport, PrintStream err) {
         this(configDir, transport, err, null);
     }
@@ -303,7 +322,9 @@ public final class McpStdio {
             System.err.println(usage());
             return OK;
         }
-        new McpStdio(configDir(o, System.getenv()), httpTransport(), System.err, o.root()).run(System.in, System.out);
+        McpStdio relay = new McpStdio(configDir(o, System.getenv()), httpTransport(), System.err, o.root());
+        relay.chatToken(System.getenv(McpChats.TOKEN_ENV));
+        relay.run(System.in, System.out);
         return OK;
     }
 
@@ -651,7 +672,8 @@ public final class McpStdio {
             Reply reply;
             try {
                 posts++;
-                reply = transport.post(endpoint, body, headers, timeout(method), call == null ? () -> {} : call::sent);
+                reply = transport.post(
+                        endpoint, body, headers, timeout(method, params), call == null ? () -> {} : call::sent);
             } catch (IOException e) {
                 why = Unavailable.NOT_RUNNING;
                 break;
@@ -717,7 +739,20 @@ public final class McpStdio {
         if (folder != null) {
             h.put(McpServer.ROOT_HEADER, headerValue(folder));
         }
+        String token = chatToken;
+        if (token != null) {
+            h.put(McpChats.TOKEN_HEADER, token);
+        }
         return h;
+    }
+
+    /**
+     * The ADE chat token to send ({@link McpChats#TOKEN_ENV}'s value); a blank or malformed one is none, so nothing
+     * that is not a token reaches a header.
+     */
+    void chatToken(@Nullable String token) {
+        String t = token == null ? "" : token.strip();
+        chatToken = t.matches("[A-Za-z0-9_-]{16,128}") ? t : null;
     }
 
     /** {@code value} as a header: as it is when plain visible ASCII, else {@code =?base64?…?=}. */
