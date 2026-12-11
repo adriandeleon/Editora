@@ -254,7 +254,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (it was on Start). Before an agent has run, the New session dialog says its models and modes show once it has
   started a session, instead of offering only Agent default without a word. A mode the agent refuses reads "Claude
   Code kept the mode “Ask”: …" instead of "Agent failed: …", and the New session dialog no longer offers it as the
-  last mode used.
+  last mode used. A chat's line in the status bar ("Stopping the turn…", an agent's error) goes when you switch to
+  another chat instead of staying as if about it.
 
 - **ADE projects sidebar.** A project on a remote host no longer breaks **New session** (on Windows it threw; elsewhere
   it was offered as a missing folder): the ADE leaves remote projects out. A failed chat leaves **Needs you** once you

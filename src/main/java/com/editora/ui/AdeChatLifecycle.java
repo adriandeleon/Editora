@@ -855,7 +855,11 @@ final class AdeChatLifecycle {
         if (chat.ide != null) {
             chat.ide.stopTurn();
         } else if (chat.session != null && chat.session.cancel()) {
-            echo.get().say(tr("ade.session.stopping"));
+            if (chat.place != null) {
+                owner.status(chat.place, tr("ade.session.stopping")); // the chat's line: it goes when the chat does
+            } else {
+                echo.get().say(tr("ade.session.stopping"));
+            }
         }
     }
 

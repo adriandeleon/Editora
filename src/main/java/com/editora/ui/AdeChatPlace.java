@@ -52,6 +52,14 @@ final class AdeChatPlace implements AgentSession.Place {
         /** Says {@code text} in the echo area (null clears it). */
         void status(@Nullable String text);
 
+        /**
+         * Says {@code text} in the echo area for the chat of {@code from}: the line goes when that chat is no longer
+         * shown (ADE re-check 2026-12-11, observation 1).
+         */
+        default void status(AdeChatPlace from, @Nullable String text) {
+            status(text);
+        }
+
         /** Where agent processes start: one thread for every chat of the window. */
         ExecutorService lifecycle();
 
@@ -318,7 +326,7 @@ final class AdeChatPlace implements AgentSession.Place {
 
         @Override
         public void setStatus(@Nullable String message) {
-            owner.status(message);
+            owner.status(AdeChatPlace.this, message);
         }
 
         @Override
@@ -328,7 +336,7 @@ final class AdeChatPlace implements AgentSession.Place {
 
         @Override
         public void setError(@Nullable String message) {
-            owner.status(message);
+            owner.status(AdeChatPlace.this, message);
         }
 
         @Override

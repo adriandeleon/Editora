@@ -145,6 +145,33 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
     @Override
     public void status(@Nullable String text) {
         echo.get().say(text);
+        chatSaid = null;
+    }
+
+    /** The chat place whose line the echo area says, and the line; null when the last line was not a chat's. */
+    private @Nullable AdeChatPlace chatSaidBy;
+
+    private @Nullable String chatSaid;
+
+    @Override
+    public void status(AdeChatPlace from, @Nullable String text) {
+        echo.get().say(text);
+        chatSaidBy = from;
+        chatSaid = text;
+    }
+
+    /**
+     * The chats shown changed: a chat's line goes from the echo area once {@code shown} says its chat is not shown on
+     * either side, unless a line was said since (ADE re-check 2026-12-11, observation 1). FX thread.
+     */
+    void chatsShown(java.util.function.Predicate<AdeChatPlace> shown) {
+        AdeChatPlace by = chatSaidBy;
+        String text = chatSaid;
+        if (by != null && text != null && !shown.test(by)) {
+            echo.get().unsay(text);
+            chatSaidBy = null;
+            chatSaid = null;
+        }
     }
 
     @Override

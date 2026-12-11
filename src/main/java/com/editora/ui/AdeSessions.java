@@ -588,6 +588,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 splitHint = false;
                 echoArea.warn(text);
             }
+
+            @Override
+            public void unsay(String text) {
+                echoArea.unsay(text);
+            }
         };
         this.registry = registry;
         registry.register(Command.of(NEW_SESSION, this::newSession));
@@ -1261,7 +1266,21 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             sides.focused.composer.setText(typed.isBlank() ? waiting : typed + "\n\n" + waiting);
             echo.say(tr("ade.plan.notSent"));
         }
+        chatLineFollows();
         idle.changed();
+    }
+
+    /**
+     * A chat's line in the echo area ("Stopping the turn…", a refused mode) goes once neither side shows that chat
+     * (ADE re-check 2026-12-11, observation 1).
+     */
+    private void chatLineFollows() {
+        String focusedId = sides.focused.shownId;
+        String otherId = sides.otherShownId();
+        AdeChat focusedChat = focusedId == null ? null : chats.get(focusedId);
+        AdeChat otherChat = otherId == null ? null : chats.get(otherId);
+        owner.chatsShown(
+                p -> (focusedChat != null && focusedChat.place == p) || (otherChat != null && otherChat.place == p));
     }
 
     private void showClosed(SessionRecord record) {
@@ -1284,6 +1303,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         sides.focused.composer.setAgent(AcpAgentRegistry.from(record.agentId()).displayName());
         sides.focused.center.setBottom(sides.focused.composer);
         showInTitle(record);
+        chatLineFollows();
         idle.changed();
     }
 
@@ -1315,6 +1335,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         sides.focused.center.setCenter(box);
         sides.focused.center.setBottom(null);
         showInTitle(null);
+        chatLineFollows();
         idle.changed();
     }
 

@@ -409,6 +409,9 @@ servers' idle eviction (`SessionTable`) is per server and per window.
   While it resumes, the composer's agent label says "resuming" (`ade.session.resumingAgent`) and so does the echo
   area; once it is back the echo area says so (`ade.session.resumed`, M6 smoke S16). A resume is no turn: a status the replay set to WORKING goes back to what the chat was.
 - Selecting a released chat still starts nothing.
+- A chat's own line in the window's echo area (its agent's status and errors, "Stopping the turn…") goes once neither
+  side shows that chat, unless another line was said since (`AdeChatOwner.chatsShown`, `AdeWindow.Echo.unsay`; ADE
+  re-check 2026-12-11, observation 1). Window lines stay.
 - An agent that replays a `session/resume` it did not announce (no `loadSession` at `initialize`) would show the chat
   twice under the kept transcript, with its prompts numbered after the kept ones. The first replayed update of a
   resume that kept the transcript (`AgentSession.replaceKeptTranscript`) clears it and restarts the turn count, as a
