@@ -634,8 +634,8 @@ class SettingsListEditorsFxTest {
                 tfs.get(0).setText("Fmt");
                 tfs.get(0).fireEvent(new ActionEvent());
                 SettingsWindow.ShortcutActions actions = FxTestSupport.field(w, "shortcutActions");
-                actions.rebind("externalTool.run.fmt", "C-M-9");
-                assertEquals("externalTool.run.fmt", keymap.commandFor("C-M-9"));
+                actions.rebind("externalTool.run.fmt", "C-M-0");
+                assertEquals("externalTool.run.fmt", keymap.commandFor("C-M-0"));
 
                 tfs.get(0).setText("Format JSON");
                 tfs.get(0).fireEvent(new ActionEvent());
@@ -644,7 +644,7 @@ class SettingsListEditorsFxTest {
             FxTestSupport.runOnFx(() -> {
                 assertEquals(
                         "externalTool.run.format-json",
-                        keymap.commandFor("C-M-9"),
+                        keymap.commandFor("C-M-0"),
                         "the chord follows the tool to its new command id");
                 assertFalse(
                         hasBinding(fx.shared.getSettings(), "externalTool.run.fmt"),
@@ -658,7 +658,7 @@ class SettingsListEditorsFxTest {
             });
             FxTestSupport.drainFx();
             FxTestSupport.runOnFx(() -> {
-                assertNull(keymap.commandFor("C-M-9"), "removing the tool frees its chord");
+                assertNull(keymap.commandFor("C-M-0"), "removing the tool frees its chord");
                 assertFalse(hasBinding(fx.shared.getSettings(), "externalTool.run.format-json"));
                 FxTestSupport.<Stage>field(w, "stage").hide();
             });
