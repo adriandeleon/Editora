@@ -446,7 +446,14 @@ class AdeRunningSectionFxTest {
         AdePanes panes = FxTestSupport.callOnFx(this::panes);
         AdeRunningSection section = shown(panes, new TranscriptModel());
         FxTestSupport.runOnFx(() -> {
-            section.scroller().setSkin(null); // as before the scroller's first pulse: its rows are not in the scene
+            // As before the scroller's first pulse: no skin, its rows not in the scene. The content leaves the old
+            // skin first: dropped with the content still in it, the disposed skin's view kept it as a child, and the
+            // next skin taking it asked the disposed one for its ScrollPane, now null (an NPE, when no pulse had come
+            // between: a flake).
+            javafx.scene.Node content = section.scroller().getContent();
+            section.scroller().setContent(null);
+            section.scroller().setSkin(null);
+            section.scroller().setContent(content);
             assertNull(Objects.requireNonNull(section.rowName(1)).getScene(), "the row is out of the scene");
             assertTrue(section.focus());
             assertTrue(owns(section, 1), "the first row has the keyboard at once");
