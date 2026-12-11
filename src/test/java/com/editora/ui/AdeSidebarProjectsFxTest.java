@@ -9,12 +9,14 @@ import javafx.event.Event;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.text.Text;
 import javafx.stage.Stage;
 import javafx.stage.WindowEvent;
 
@@ -306,6 +308,58 @@ class AdeSidebarProjectsFxTest {
                             "add " + scratch),
                     actions.calls);
         });
+    }
+
+    /**
+     * Windows smoke 2026-12-11: an Other folders heading is its whole path, and in the sidebar beside "Add as project"
+     * it was cut at the end, "~\ade-s…", hiding the folder's own name. It is cut at the front now, so the name stays;
+     * a project heading, whose name is that name already, is still cut at the end.
+     */
+    @Test
+    void aLongOtherFolderHeadingKeepsTheFoldersOwnName() throws Exception {
+        Project a = project("A project whose name is long enough to be cut in a sidebar");
+        String deep = ROOT.resolve("a-folder-with-a-long-name")
+                .resolve("and-another-one-inside-it")
+                .resolve("proj")
+                .toString();
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionList list = new AdeSessionList(new Recorded(), null);
+            list.setProjects(List.of(a), Set.of());
+            list.setRecords(List.of(chat(a, "one", 1), SessionRecord.create("claude", deep, "demo", NOW - 120_000L)));
+            Scene scene = new Scene(list, 260, 500);
+            scene.getStylesheets()
+                    .add(AdeSidebarProjectsFxTest.class
+                            .getResource("/com/editora/styles/app.css")
+                            .toExternalForm());
+            Stage stage = new Stage();
+            stage.setScene(scene);
+            stage.show();
+            try {
+                list.applyCss();
+                list.layout();
+                Label folder = headingName(list, AdeSessionList.folderLabel(deep));
+                String shown = ((Text) folder.lookup(".text")).getText();
+                assertTrue(
+                        shown.endsWith("proj") && shown.startsWith(folder.getEllipsisString()),
+                        "the folder's own name shows: " + shown);
+                Label project = headingName(list, a.name());
+                String projectShown = ((Text) project.lookup(".text")).getText();
+                assertTrue(
+                        projectShown.startsWith("A project") && projectShown.endsWith(project.getEllipsisString()),
+                        "a project's name is cut at the end: " + projectShown);
+            } finally {
+                stage.hide();
+            }
+        });
+    }
+
+    private static Label headingName(AdeSessionList list, String name) {
+        for (javafx.scene.Node n : list.lookup(".ade-sessions").lookupAll(".ade-group-name")) {
+            if (n instanceof Label l && name.equals(l.getText())) {
+                return l;
+            }
+        }
+        throw new AssertionError("no heading " + name);
     }
 
     /** Fills {@code menu} as it opens, fires each row and returns the commands they are tagged with. */

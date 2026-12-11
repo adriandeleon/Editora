@@ -128,7 +128,8 @@ public final class GlabJson {
                 text(n, "web_url"),
                 0,
                 0,
-                headSha(n));
+                headSha(n),
+                n.path("draft").asBoolean(false) || n.path("work_in_progress").asBoolean(false));
     }
 
     /** The head commit of a merge request's JSON ({@code ""} when it names none). */

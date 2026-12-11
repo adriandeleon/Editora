@@ -8,8 +8,10 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import com.editora.base.Os;
@@ -29,7 +31,7 @@ import org.jspecify.annotations.Nullable;
  * {@code configopts} (models and modes as {@code configOptions}), {@code nosession} ({@code session/new}
  * answers without an id), {@code newfail} / {@code resumefail} (the request is refused), {@code exit}
  * (the process ends at once), {@code slownew} ({@code session/new} answers once the test creates
- * {@link #GATE} in the agent's working folder), {@code load} (it offers {@code session/load}, which replays a prompt
+ * {@link #GATE} in the agent's working folder), {@code slowresume} ({@code session/resume} likewise), {@code load} (it offers {@code session/load}, which replays a prompt
  * and a reply), {@code resumereplay} (it offers no {@code session/load}, yet replays a prompt and a reply to a
  * {@code session/resume}, as the Claude Code CLI wrapper did: ADE review 2026-12-10, L2), {@code plan} (a plan mode among the modes, the session in it; every prompt is answered with
  * {@code MODE[<mode>] PROMPT[[<text>]]}, so a test sees both), {@code replay <file>} (each turn is played from a
@@ -45,6 +47,16 @@ import org.jspecify.annotations.Nullable;
  * <p>Words of a prompt for the ADE composer's tests: {@code #attached} answers {@code ATTACHED[[name, …]]} with the
  * names of the resources the prompt carried, {@code #usage} reports {@code usage_update} (90k of 100k tokens, $0.42),
  * {@code #commands} offers the slash commands {@code /compact} and {@code /review}.
+ *
+ * <p>Subagents (ACP child sessions, docs/ade-side-sessions.md part A): {@code #subagents}, to a client that opted in
+ * ({@code clientCapabilities.subagents}), starts two, {@code <session>/a} ("Explore the code", from call
+ * {@code task-a}) and {@code <session>/b} ("Check the tests", from {@code task-b}), each with its own text and tool
+ * calls, and asks permission on {@code <session>/b}'s id to run its tests; once answered, both end and so does the
+ * turn. A {@code session/cancel} on a child ends that child, cancelled, and not the turn. To a client that did not opt
+ * in it answers {@code NO-SUBAGENTS}. {@code #bgsubagent} starts {@code <session>/g} ("Scan in the background") and
+ * ends the turn with it still running. {@code #bgask} starts it too, and it asks permission on its own id; once
+ * {@link #GATE} exists the turn ends while the request waits, and once answered it says {@code BG-ANSWER:<optionId>}
+ * and ends.
  */
 public final class FakeAcpAgent {
 
@@ -58,6 +70,18 @@ public final class FakeAcpAgent {
 
     /** The session's mode. */
     private String mode = "ask";
+
+    /** Whether the client opted in to subagent sessions at {@code initialize}. */
+    private boolean subagentsOffered;
+
+    /** The children of {@code #subagents} the client stopped: not ended again when the turn finishes. */
+    private final Set<String> stoppedChildren = new HashSet<>();
+
+    /** The request id of {@code #subagents}' permission request. */
+    private static final long SUBAGENT_REQUEST = 706;
+
+    /** The request id of {@code #bgask}'s permission request, asked after its turn ended. */
+    private static final long BG_REQUEST = 707;
 
     /** The content blocks of the prompt being answered: its text, then what it attached. */
     private @Nullable JsonNode lastPrompt;
@@ -215,12 +239,24 @@ public final class FakeAcpAgent {
                     }
                     continue;
                 }
+                if (msg.path("id").asLong() == BG_REQUEST) { // #bgask's: no turn waits on it
+                    String g = session + "/g";
+                    String chosen =
+                            msg.path("result").path("outcome").path("optionId").asText("");
+                    chunk(g, "BG-ANSWER:" + chosen);
+                    subagent(session, g, null, null, "idle", "end_turn");
+                    continue;
+                }
                 // The editor's answer to a request this agent made during a turn: report it and end the turn.
                 if (msg.has("error")) {
                     chunk(
                             session,
                             "REFUSED[" + msg.path("error").path("code").asInt() + "]:"
                                     + msg.path("error").path("message").asText());
+                } else if (msg.path("id").asLong() == SUBAGENT_REQUEST) {
+                    finishSubagents(
+                            session,
+                            msg.path("result").path("outcome").path("optionId").asText(""));
                 } else {
                     chunk(session, "ANSWER:" + msg.path("result"));
                     String chosen =
@@ -236,6 +272,12 @@ public final class FakeAcpAgent {
                 continue;
             }
             if (!msg.has("id")) {
+                String cancelled = params.path("sessionId").asText("");
+                if (method.equals("session/cancel") && cancelled.startsWith(session + "/")) {
+                    subagent(session, cancelled, null, null, "idle", "cancelled"); // a child stops; the turn goes on
+                    stoppedChildren.add(cancelled);
+                    continue;
+                }
                 if (method.equals("session/cancel") && promptId != null) {
                     endTurn(promptId, "cancelled");
                     promptId = null;
@@ -245,6 +287,8 @@ public final class FakeAcpAgent {
             JsonNode id = msg.get("id");
             switch (method) {
                 case "initialize" -> {
+                    subagentsOffered =
+                            params.path("clientCapabilities").path("subagents").isObject();
                     ObjectNode init = M.createObjectNode().put("protocolVersion", 1);
                     if (scenario.equals("load")) {
                         init.putObject("agentCapabilities").put("loadSession", true);
@@ -279,6 +323,9 @@ public final class FakeAcpAgent {
                     if (scenario.equals("resumefail")) {
                         error(id, "unknown session");
                     } else {
+                        if (scenario.equals("slowresume")) {
+                            awaitGate(); // a resume that takes its time: the user may Stop meanwhile
+                        }
                         session = params.path("sessionId").asText();
                         if (scenario.equals("resumereplay")) {
                             replayChat(session); // unannounced: no loadSession was offered
@@ -350,6 +397,107 @@ public final class FakeAcpAgent {
      * cancel, or for the editor's answer to a request made here).
      */
     private boolean prompt(String session, JsonNode id, String text) {
+        if (text.contains("#bgask") && subagentsOffered) {
+            // A background subagent that asks permission, then its turn ends while the request waits.
+            String g = session + "/g";
+            subagent(session, g, "Scan in the background", "Explore", "running", null);
+            chunk(session, "Started.");
+            ObjectNode p = M.createObjectNode().put("sessionId", g);
+            p.putObject("toolCall")
+                    .put("toolCallId", "scan-1")
+                    .put("title", "Run find .")
+                    .put("kind", "execute");
+            ArrayNode options = p.putArray("options");
+            options.addObject().put("optionId", "once").put("name", "Allow").put("kind", "allow_once");
+            options.addObject().put("optionId", "no").put("name", "Reject").put("kind", "reject_once");
+            subagent(session, g, null, null, "requires_action", null);
+            request(BG_REQUEST, "session/request_permission", p);
+            try {
+                awaitGate(); // the client shows the request before the turn ends
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            endTurn(id, "end_turn");
+            return true;
+        }
+        if (text.contains("#bgsubagent") && subagentsOffered) {
+            // A background subagent: announced, then the turn ends while it still runs.
+            String g = session + "/g";
+            update(
+                    session,
+                    "tool_call",
+                    u -> u.put("toolCallId", "task-g")
+                            .put("title", "Agent: Scan in the background")
+                            .put("kind", "think")
+                            .put("status", "in_progress"));
+            subagent(session, g, "Scan in the background", "Explore", "running", null);
+            linkCall(session, "task-g", g);
+            chunk(session, "Started.");
+            endTurn(id, "end_turn");
+            return true;
+        }
+        if (text.contains("#subagents")) {
+            if (!subagentsOffered) {
+                chunk(session, "NO-SUBAGENTS");
+                endTurn(id, "end_turn");
+                return true;
+            }
+            chunk(session, "Starting two subagents.");
+            String a = session + "/a";
+            String b = session + "/b";
+            update(
+                    session,
+                    "tool_call",
+                    u -> u.put("toolCallId", "task-a")
+                            .put("title", "Agent: Explore the code")
+                            .put("kind", "think")
+                            .put("status", "in_progress"));
+            subagent(session, a, "Explore the code", "Explore", "running", null);
+            linkCall(session, "task-a", a);
+            update(
+                    session,
+                    "tool_call",
+                    u -> u.put("toolCallId", "task-b")
+                            .put("title", "Agent: Check the tests")
+                            .put("kind", "think")
+                            .put("status", "in_progress"));
+            linkCall(session, "task-b", b); // the link comes first here: the run takes it when announced
+            subagent(session, b, "Check the tests", "general", "running", null);
+            chunk(a, "Reading ");
+            chunk(a, "the code.");
+            update(
+                    a,
+                    "tool_call",
+                    u -> u.put("toolCallId", "read-1")
+                            .put("title", "Read Foo.java")
+                            .put("kind", "read")
+                            .put("status", "in_progress"));
+            update(a, "tool_call_update", u -> u.put("toolCallId", "read-1").put("status", "completed"));
+            update(
+                    a,
+                    "agent_thought_chunk",
+                    u -> u.putObject("content").put("type", "text").put("text", "hmm"));
+            update(
+                    b,
+                    "tool_call",
+                    u -> u.put("toolCallId", "run-1")
+                            .put("title", "Run mvn test")
+                            .put("kind", "execute")
+                            .put("status", "pending"));
+            ObjectNode p = M.createObjectNode().put("sessionId", b);
+            p.putObject("toolCall")
+                    .put("toolCallId", "run-1")
+                    .put("title", "Run mvn test")
+                    .put("kind", "execute")
+                    .putObject("rawInput")
+                    .put("command", "mvn test");
+            ArrayNode options = p.putArray("options");
+            options.addObject().put("optionId", "once").put("name", "Allow").put("kind", "allow_once");
+            options.addObject().put("optionId", "no").put("name", "Reject").put("kind", "reject_once");
+            subagent(session, b, null, null, "requires_action", null); // as ACP asks: it waits on the client
+            request(SUBAGENT_REQUEST, "session/request_permission", p);
+            return false;
+        }
         if (text.contains("#stream")) {
             chunk(session, "Hello, ");
             chunk(session, "world.");
@@ -815,6 +963,59 @@ public final class FakeAcpAgent {
         update.put("sessionUpdate", "config_option_update");
         params.set("update", update);
         out.println(message);
+    }
+
+    /** A {@code subagent_update} of {@code child} on {@code session}: a null field is left out. */
+    private void subagent(
+            String session,
+            String child,
+            @Nullable String title,
+            @Nullable String description,
+            String state,
+            @Nullable String stopReason) {
+        update(session, "subagent_update", u -> {
+            u.put("sessionId", child);
+            if (title != null) {
+                u.put("title", title);
+            }
+            if (description != null) {
+                u.put("description", description);
+            }
+            ObjectNode st = u.putObject("state").put("state", state);
+            if (stopReason != null) {
+                st.put("stopReason", stopReason);
+            }
+            if (state.equals("running")) {
+                u.putObject("capabilities").putObject("cancel");
+            }
+        });
+    }
+
+    /** Names {@code child} on the parent's tool call {@code callId} (a {@code session} content item). */
+    private void linkCall(String session, String callId, String child) {
+        update(session, "tool_call_update", u -> {
+            u.put("toolCallId", callId);
+            u.putArray("content").addObject().put("type", "session").put("sessionId", child);
+        });
+    }
+
+    /** {@code #subagents}' request was answered {@code optionId}: both children end, their calls with them. */
+    private void finishSubagents(String session, String optionId) {
+        String a = session + "/a";
+        String b = session + "/b";
+        update(
+                b,
+                "tool_call_update",
+                u -> u.put("toolCallId", "run-1").put("status", optionId.equals("once") ? "completed" : "failed"));
+        chunk(b, "Tests pass.");
+        for (String child : List.of(a, b)) {
+            if (!stoppedChildren.contains(child)) {
+                subagent(session, child, null, null, "idle", "end_turn");
+            }
+        }
+        update(session, "tool_call_update", u -> u.put("toolCallId", "task-a").put("status", "completed"));
+        update(session, "tool_call_update", u -> u.put("toolCallId", "task-b").put("status", "completed"));
+        chunk(session, "SUBAGENTS-DONE:" + optionId);
     }
 
     private void chunk(String session, String text) {
