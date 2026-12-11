@@ -71,6 +71,14 @@ class AdeClassesNotLoadedTest {
                 .filter(line -> line.contains(" com.editora.ade.") || line.contains(" com.editora.ui.AdeWindows"))
                 .toList();
         assertTrue(ade.isEmpty(), () -> "ADE classes loaded on an IDE-only launch:\n" + String.join("\n", ade));
+        // The Run pane's Running section scans the process table: nothing of it loads, so nothing of it scans.
+        List<String> running = loaded.stream()
+                .filter(line -> line.contains(" com.editora.ui.AdeRunning")
+                        || line.contains(" com.editora.ui.AdeAppLabels")
+                        || line.contains("ListeningScan")
+                        || line.contains(" com.editora.process.ListeningParsers"))
+                .toList();
+        assertTrue(running.isEmpty(), () -> "Running-section classes loaded on an IDE-only launch:\n" + running);
         assertFalse(Files.exists(config.resolve("ade-state.json")), "the ADE's state file is not read or written");
     }
 

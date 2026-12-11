@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Executor;
 
+import com.editora.process.ListeningScan;
 import com.editora.project.ProjectServicesRegistry;
 import com.editora.terminal.TerminalPalette;
 import com.editora.terminal.TerminalPalettes;
@@ -60,6 +61,58 @@ interface AdePaneHost {
 
     /** Where a pane reads the disk (a folder's entries, a file to view): never the FX thread in the app. */
     Executor io();
+
+    // --- the Run pane's Running section (docs/ade-side-panes.md)
+    // -------------------------------------------------------
+
+    /** The IDE tool window {@link #showInIde} shows a run's output in. */
+    String RUN = "run";
+
+    /** What finds the processes listening on a port in a folder: none by default (tests of other panes). */
+    default ListeningScan listening() {
+        return ListeningScan.NONE;
+    }
+
+    /** The programs the IDE windows' Run consoles run in {@code folder}, or in a window on it. FX thread. */
+    default List<AdeRunningApps.IdeRun> ideRuns(Path folder) {
+        return List.of();
+    }
+
+    /** The process ids of the agents that work in {@code folder}: what they start is the agent's. Any thread. */
+    default Set<Long> agentPids(Path folder) {
+        return Set.of();
+    }
+
+    /** The process ids of Editora's own helpers (language servers, debug adapters, agents), never listed. Any thread. */
+    default Set<Long> internalPids() {
+        return Set.of();
+    }
+
+    /** The ancestors of {@code pid}, nearest first, with their command lines. Any thread; blocking. */
+    default List<AdeRunningApps.Parent> parents(long pid) {
+        return AdeRunningApps.parentsOf(pid);
+    }
+
+    /** The command line of {@code pid}, the program first. Any thread; blocking. */
+    default List<String> argv(long pid) {
+        return AdeRunningApps.argvOf(pid);
+    }
+
+    /** Asks before a process Editora did not start is stopped; true stops it. No by default. FX thread. */
+    default boolean confirmStop(String title, String question) {
+        return false;
+    }
+
+    /**
+     * Ends process {@code pid} and what it started: politely, then forcibly after a grace period. Refuses a process
+     * that is not the user's. Does nothing by default. FX thread; does not block.
+     */
+    default void stopProcess(long pid) {}
+
+    /** Where the Running section scans: never the FX thread in the app. {@link #io} by default. */
+    default Executor scans() {
+        return io();
+    }
 
     /** A host with no services, no IDE and no shells: the panes show their empty states (tests of other panes). */
     AdePaneHost NONE = new AdePaneHost() {

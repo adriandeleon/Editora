@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -11,14 +12,23 @@ import java.util.function.Supplier;
 
 import javafx.stage.Window;
 
+import com.editora.config.PathKeys;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
+import com.editora.process.BlockingTasks;
+import com.editora.process.ListeningScan;
+import com.editora.process.ProcessKind;
+import com.editora.process.ProcessLabel;
+import com.editora.process.ProcessRegistry;
+import com.editora.process.RemoteProcess;
 import com.editora.project.ProjectServicesRegistry;
 import com.editora.terminal.ShellIntegration;
 import com.editora.terminal.TerminalPalette;
 import com.editora.terminal.TerminalPalettes;
 import com.editora.terminal.TerminalThemes;
 import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
 
 /**
  * The app's {@link AdePaneHost} for the ADE window's side panes: a folder's services from the app's registry, the IDE
@@ -163,6 +173,106 @@ final class AdePaneServices implements AdePaneHost {
             io = pool;
         }
         return pool;
+    }
+
+    // --- the Run pane's Running section ------------------------------------------------------------------------------
+
+    /** How long a stopped app has to end by itself before it is forced: a Spring Boot app's shutdown hooks. */
+    static final long STOP_GRACE_MS = 5000;
+
+    private @Nullable ListeningScan listening;
+
+    @Override
+    public synchronized ListeningScan listening() {
+        ListeningScan scan = listening;
+        if (scan == null) {
+            scan = ListeningScan.forThisOs();
+            listening = scan;
+        }
+        return scan;
+    }
+
+    @Override
+    public List<AdeRunningApps.IdeRun> ideRuns(Path folder) {
+        Path key = folder.toAbsolutePath().normalize();
+        List<AdeRunningApps.IdeRun> out = new ArrayList<>();
+        for (MainController c : windows.liveControllers()) {
+            Process p = c.runCoordinator.runningProcess();
+            if (p == null) {
+                continue;
+            }
+            ProcessLabel label = ProcessRegistry.labelOf(p);
+            Path dir = label == null ? null : label.root();
+            Path root = c.windowProjectRoot();
+            boolean here = (dir != null && dir.toAbsolutePath().normalize().startsWith(key))
+                    || (root != null && PathKeys.samePath(root.toAbsolutePath().normalize(), key));
+            if (here) {
+                out.add(new AdeRunningApps.IdeRun(p.pid(), dir, c.runCoordinator::stopRun, () -> showRun(c)));
+            }
+        }
+        return out;
+    }
+
+    /** The window's Run tool window, its run's live output, in front. */
+    private void showRun(MainController c) {
+        windows.focusWindowOf(c);
+        if (c.runToolWindow != null) {
+            c.toolWindows.open(c.runToolWindow, true);
+        }
+    }
+
+    @Override
+    public Set<Long> agentPids(Path folder) {
+        Path key = folder.toAbsolutePath().normalize();
+        Set<Long> out = new HashSet<>();
+        for (ProcessRegistry.Tracked t : ProcessRegistry.tracked()) {
+            Path root = t.label().root();
+            if (t.label().kind() == ProcessKind.AGENT && root != null && !(t.process() instanceof RemoteProcess)) {
+                Path r = root.toAbsolutePath().normalize();
+                if (r.startsWith(key) || key.startsWith(r)) {
+                    out.add(t.process().pid());
+                }
+            }
+        }
+        return out;
+    }
+
+    @Override
+    public Set<Long> internalPids() {
+        Set<Long> out = new HashSet<>();
+        out.add(ProcessHandle.current().pid());
+        for (ProcessRegistry.Tracked t : ProcessRegistry.tracked()) {
+            ProcessKind kind = t.label().kind();
+            boolean helper = kind == ProcessKind.LANGUAGE_SERVER
+                    || kind == ProcessKind.DEBUG_ADAPTER
+                    || kind == ProcessKind.WATCHER
+                    || kind == ProcessKind.AGENT;
+            if (helper && !(t.process() instanceof RemoteProcess)) {
+                out.add(t.process().pid());
+            }
+        }
+        return out;
+    }
+
+    @Override
+    public boolean confirmStop(String title, String question) {
+        return Confirm.ask(window.get(), title, question, tr("ade.running.stop"));
+    }
+
+    @Override
+    public void stopProcess(long pid) {
+        scans().execute(() -> ProcessHandle.of(pid).ifPresent(h -> {
+            if (ListeningScan.ownedByMe(h)) { // never another user's process
+                ProcessRegistry.stopHandleTree(h, STOP_GRACE_MS);
+            }
+        }));
+    }
+
+    private final java.util.concurrent.Executor scans = BlockingTasks.named("ade-running-scan");
+
+    @Override
+    public java.util.concurrent.Executor scans() {
+        return scans;
     }
 
     /** The window closed: the reader thread ends. */

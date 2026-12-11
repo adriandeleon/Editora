@@ -87,6 +87,8 @@ class ChildLocalePolicyTest {
             "ui/TerminalCoordinator.java", // `ps -A -o ppid=,comm=` on a target: what a remote shell is running
             "update/InstallKind.java", // `rpm -q editora`: whether the rpm owns this install (exit code)
             "process/ProcessRegistry.java", // `kill -INT` before Stop escalates (exit code)
+            "process/LsofListeningScan.java", // the Run pane's scan (macOS): `lsof -F` fields, parsed
+            "process/NetstatListeningScan.java", // the Run pane's scan (Windows): `netstat -ano` + command lines
             "container/ContainerEngine.java", // the engine's inspect / ps output
             "deploy/Deployer.java", // a deployment folder's file listing on its host, and removing files there
             "deploy/LocalFiles.java"); // `git ls-files`: what a deploy sends

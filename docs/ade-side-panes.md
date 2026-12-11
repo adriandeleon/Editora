@@ -5,7 +5,7 @@ from a stripe of eight pane buttons. All eight work:
 
 - **Plan** and **Tasks** (PR #2177), which follow the shown chat's transcript;
 - **Diff**, which came with the worktrees of milestone M5 ([ade-worktrees.md](ade-worktrees.md));
-- **Terminal**, **Files**, **Run / Test** and **Problems** (the second part of M4), which follow the folder the shown
+- **Terminal**, **Files**, **Run** (once Run / Test) and **Problems** (the second part of M4), which follow the folder the shown
   chat works in, through the folder's services from M2 ([ade-m2-project-services.md](ade-m2-project-services.md)).
 
 - **PR** (milestone M6), which follows the shown chat's branch and pull request through the Forge layer, with Open
@@ -39,7 +39,12 @@ The visual design is in [ade-ui-design.md](ade-ui-design.md) (Layout, Keyboard).
 | `AdeTouchedFiles` | `com.editora.ui` | The files a chat's agent touched, read from its transcript |
 | `AdeTerminalPane` | `com.editora.ui` | A terminal per chat folder, made of the IDE's `TerminalPanel` |
 | `AdeFilesPane` | `com.editora.ui` | A read-only tree of the folder and a read-only viewer |
-| `AdeRunTestPane` | `com.editora.ui` | The folder's last test run, live |
+| `AdeRunTestPane` | `com.editora.ui` | The Run pane: the apps that run from the folder, then its last test run, live |
+| `AdeRunningSection` | `com.editora.ui` | The Run pane's Running section: its rows, Open, Show Log and Stop, and the scan loop |
+| `AdeRunningApps` | `com.editora.ui` | Pure: the scan and the IDE's runs merged by process id, and where each came from |
+| `AdeAppLabels` | `com.editora.ui` | Pure: a short name from a command line, and the chat's shell command that started a process |
+| `ListeningScan` | `com.editora.process` | The processes listening on a TCP port in a folder: `ProcListeningScan` (Linux), `LsofListeningScan` (macOS), `NetstatListeningScan` (Windows) |
+| `ListeningParsers` | `com.editora.process` | Pure: `/proc/net/tcp`, `lsof -F` and `netstat -ano` output |
 | `AdeProblemsPane` | `com.editora.ui` | Diagnostics of the files the chat touched |
 
 `AdeSessions` (the window's `Content`) owns the `AdePanes` and gives it to the window through `Content.panes()`.
@@ -64,7 +69,7 @@ is loaded only when an ADE window opens (`AdeClassesNotLoadedTest`).
   `follow(null)`. `follow` detaches the pane from the model it had before it attaches to the new one, so a chat that is
   no longer shown cannot update a pane.
 - **An unopened chat's preview** (the card with Open) gives the panes its folder and record, with an empty transcript
-  and no session (`AdePane.Context.preview()`). Files, Run / Test, Problems and the Diff pane's Git scopes show that
+  and no session (`AdePane.Context.preview()`). Files, Run, Problems and the Diff pane's Git scopes show that
   folder. Plan, Tasks and Terminal say to open the session to see its plan and task lists or use a terminal
   (`ade.pane.preview`, `ade.terminalPane.preview`; they said "No session is open" over a preview that shows, ADE review
   2026-12-10 U14), and the Diff pane's agent scopes say so too (`ade.diff.preview`). A preview has no
@@ -88,7 +93,7 @@ The stripe sits at the window's right edge, outside the split, so it stays when 
 - has a right-click menu (TBAR-12) with one row, the same command: Show while the pane is hidden, Hide while it
   shows;
 - carries a small spinner (TABS-22) while its pane has work under way: the Diff pane while it reads the changes
-  (it says Reading the changes… while its list is empty), Run / Test while a run is going. A pane says so through
+  (it says Reading the changes… while its list is empty), Run while a test run is going. A pane says so through
   `AdePane.busy()`; the other panes are never busy.
 
 The names, chords and the column heading are built again when the keymap changes (`AdeController.settingsApplied`).
@@ -346,7 +351,7 @@ the context. A folder pane overrides `follow(model, folder)`:
 
 **The head line** names the folder (its full path as tooltip and spoken text) and has an **Open in IDE** button. The
 button names what it opens. It is grayed when no chat is shown. A note under it says when an IDE window has the folder
-open (see Run / Test and Problems).
+open (see Run and Problems).
 
 **Changes from other threads** (a test result merged on the build's thread, a diagnostic report) go through
 `refreshSoon()`. It queues one `Platform.runLater` however many changes come before it runs. A refresh queued before
@@ -356,7 +361,7 @@ the new chat could miss its first update (ADE review 2026-12-10, K2).
 **Settings.** `AdePanes.settingsApplied()` passes a settings change on to every pane built (`AdePane.settingsApplied`).
 The Terminal pane applies the terminal settings and the theme's palette to each terminal it keeps (T7).
 
-**The folder's services.** Run / Test and Problems take a lease from the app's `ProjectServicesRegistry` while they
+**The folder's services.** Run and Problems take a lease from the app's `ProjectServicesRegistry` while they
 show a folder, and close it when they leave it. A lease builds no part (decision 7 of the M2 design). The pane reads
 `testsIfBuilt()` and `diagnostics()`, and never starts a language server or a build.
 
@@ -435,7 +440,75 @@ A read-only tree of the folder over a read-only viewer of the file selected in i
   file, it opens at the viewer's caret line. On a folder, Enter expands or collapses it. Open in IDE opens the selected
   file, or the IDE window's Project tree when no file is selected.
 
-### Run / Test
+### Run
+
+The pane was Run / Test. Its name, its command's title (`tool.adeRunTest`, **Side Pane: Run**) and its spoken name say
+Run now; the id `runTest` is kept, so a saved layout and the keymaps' chords still reach it.
+
+#### Running
+
+At the top, the apps that run from the chat's folder (its worktree, else its project): what the agent started from
+its own shell, which Editora's test tracker never sees, what an IDE window runs there, and anything else listening on a
+port from the folder. Two sources, merged by process id (`AdeRunningApps.merge`):
+
+1. **Processes listening on a TCP port whose working directory is the folder or inside it** (`ListeningScan`), this
+   user's only:
+   - **Linux** (`ProcListeningScan`): the listening sockets of this user from `/proc/net/tcp` and `tcp6` (state `0A`,
+     the `uid` column) come first; with none, nothing else is read. Then each `/proc/<pid>` is skipped on its owner
+     (one `stat`) unless it is this user's, and on its `cwd` link unless that is in the folder. Only what is left has its
+     `fd` links read (at most 4,096) for `socket:[inode]`, and its `cmdline`.
+   - **macOS** (`LsofListeningScan`): `lsof -nP -a -u <user> -iTCP -sTCP:LISTEN -Fpcn`, then `lsof -a -p <pids> -d cwd
+     -Fpn` for those processes only; command lines from `ProcessHandle.Info`. The codebase has no libproc binding.
+   - **Windows** (`NetstatListeningScan`): `netstat -ano` (a listening row is told by its foreign address
+     `0.0.0.0:0` or `[::]:0`, not by the state's word, which Windows translates). Another process's working
+     directory is not cheaply readable, so a process counts as in the folder when its **command line names the folder**,
+     read from `Win32_Process` through PowerShell once per process (kept with its start time). **Limit:** a server
+     started with a relative path from inside the folder (`node server.js`) is not listed on Windows.
+2. **The IDE's own runs** (`AdePaneHost.ideRuns`): each IDE window's Run console program
+   (`RunCoordinator.runningProcess`), when it runs in the folder or the window's project is the folder. A listening
+   process that is one of them, or descends from one, adds its ports to that row.
+
+Editora's own helpers (language servers, debug adapters, watchers, agents: `ProcessRegistry` kinds) and this JVM are
+never listed.
+
+**Each row** has a short name from the command line (`AdeAppLabels.label`): *Spring Boot · DemoApplication* (a JVM
+with Spring Boot on its class path, or forked by `mvn spring-boot:run` or `gradle bootRun`), *mvn spring-boot:run*,
+*gradle bootRun*, *java -jar app.jar*, *java Main*, *node server.js*, *python -m http.server*, else the program and its
+first argument. Then its ports, where it came from, and its process id, as words (ACC-05) and as the row's spoken text.
+
+**Where it came from** (`AdeRunningApps.Source`):
+
+- *started by the agent*: an ancestor of the process (`ProcessHandle.parent`, up to 24 levels) is an agent process
+  working in the folder (`ProcessRegistry` kind `AGENT` whose root is the folder or holds it: an ACP agent, or the
+  Claude Code CLI's `claude` process), or a shell command of the chat matches it. A command matches when every word of
+  one of its simple commands, past the program, environment assignments and wrappers (`nohup`, `setsid`, …), is an
+  argument of the process or of one of its ancestors (`./mvnw spring-boot:run` matches the JVM that `mvn` forked).
+  `cd`, `echo`, `curl` and the like match nothing. The commands come from the chat's tool calls
+  (`AcpJson.ToolCall.command`), at most 200, read while the pane shows.
+- *from the IDE*: an IDE window's Run console runs it.
+- *outside the ADE*: neither (a terminal, another tool). Agents of other chats on the same folder count as the agent:
+  the process registry knows an agent by its folder, not by its chat.
+
+**Buttons**, each named after its command with its chord (`CommandTips.name`), reached with Tab; the row's name is
+reachable too (Enter opens it), and Shift+F10 or the Menu key opens the row's menu, whose rows are the same commands
+(MENU-05):
+
+| Command | What it does |
+| --- | --- |
+| `ade.run.openApp` | **Open**: `http://localhost:<first port>` in the system browser (`AdePaneHost.openUrl`). Hidden for an app with no port. |
+| `ade.run.showAppLog` | **Log**: an IDE run's Run tool window, in front. For the agent's app, the file its command sent the output to (`> file`, `>> file`, `&> file`, `1> file`, or `tee file` in the pipeline; never `/dev/null`), opened in the IDE, when the file is there. Hidden otherwise. |
+| `ade.run.stopApp` | **Stop**: an IDE run with that window's own Stop. Any other process only after a question ("Stop java (pid 2716091) on :8080? It wasn't started by Editora."), then SIGTERM to it and its descendants, and a force after 5 s (`ProcessRegistry.stopHandleTree`). A process another user owns is never stopped (`ListeningScan.ownedByMe`). |
+
+Each command acts on the row the keyboard is in, else the first row. With nothing running the section says so in one
+sentence.
+
+**When it scans.** Only while the pane shows a folder, and its window shows (not hidden or minimized). Off the FX
+thread (`AdePaneHost.scans`: a virtual thread in the app), one scan at a time: the next is scheduled 3 s after the last
+one ended (`AdeRunningSection.EVERY`), and 0.6 s after a Stop. Hiding the pane, or moving to another chat, stops the
+loop, detaches from the transcript and drops a scan still under way. Nothing of it loads on an IDE-only start
+(`AdeClassesNotLoadedTest`).
+
+#### Last test run
 
 The last test run in the folder, from the folder's windowless runs (`TestRunTracker`, M2 step 3). These are the runs
 the agent starts with `run_tests` when no IDE window has the folder.
@@ -522,6 +595,10 @@ The rule: **a pane that is not visible does no work per event.**
 
 ### The folder panes
 
+- **The Run pane's scan** is the one timer of the folder panes: at most one scan per 3 s, only while the pane shows in
+  a window on screen, off the FX thread. On Linux a scan with no listening socket of the user reads two small files;
+  otherwise one `stat` and one `readlink` per process, and `fd` tables only of the user's processes in the folder. A
+  hidden pane schedules nothing (`AdeRunningSectionFxTest.oneScanRunsAtATimeOnlyWhileShownAndOnScreenAndHidingStopsIt`).
 - **Hidden, they hold nothing.** `leave()` detaches from the transcript, removes the diagnostics and test-run
   watchers, and closes the lease. A transcript event, a diagnostic report or a test result reaches no hidden pane, and
   queues nothing for it.
@@ -561,6 +638,9 @@ The rule: **a pane that is not visible does no work per event.**
 | `SessionCatalogTest` | `reviewedFiles` and `worktreeSnapshot` are optional, odd values are skipped, and an update writes them |
 | `AdeDiffPaneFxTest` (round 2) | A Branch hunk at a file end with no final newline gets a note, not nothing (D3) |
 | `AdeHunksTest` | Hunks from two texts and from Git's patch, with context; Keep and Undo of one hunk; a new file; a file changed since; CRLF |
+| `AdeRunningSectionFxTest` | The Run pane's Running section: the IDE's runs and the scan merged by process id, with where each came from and its spoken text; Open and Log (an IDE run's window, the agent's log file); Stop asks first for a process Editora did not start and never for an IDE run; the commands act on the row the keyboard is in, and the row menu is tagged; one scan at a time, none while the window is hidden, none after the pane hides (a scan under way is dropped); a chat switched mid-scan is scanned after; a real server a child JVM runs in the folder is found as the agent's |
+| `AdeRunningAppsTest`, `AdeAppLabelsTest` | The merge (IDE runs listed, deduplication by process id, agent by ancestry or command, helpers left out), the log kept only when its file is there; names from command lines; shell lines split into pipelines and redirections; a process matched to the command that started it |
+| `ListeningParsersTest`, `ListeningScanTest` | `/proc/net/tcp`, `lsof` and `netstat` fixtures; the `/proc` reader on a fake `/proc` (another user's processes and sockets, a folder elsewhere, no listening socket); `lsof` and `netstat` asked only what they need; this OS's scan finds a child JVM's server and `stopHandleTree` ends it |
 | `AdeFolderPanesFxTest` | Each folder pane's content, following the chat shown, opening in the IDE, and leaving nothing behind: one terminal per folder, kept while its chat lives and ended after; the terminal takes the focus and lets the region cycle out; the Files tree, marks, viewer, Enter at the caret line, a new file listed without a watcher and without moving the selected row; Enter and double-click on folders and files; Run / Test live from a played `go test -json` run; Problems live, filtered to the touched files, Enter at the line; the touched files read from tool calls and turn summaries; the commands act on the pane that shows; a pane shown and focused in one event (before a pulse makes its skins) still takes the focus |
 | `AdePrTest` | The draft from the chat; the Fix checks prompt and its fence; the number read from a created address; the poll schedule and when it stops; failing checks; each problem's words; the branch read with git (ahead, behind, upstream, unpushed, the remote's default base, detached, an unsafe name never passed) |
 | `AdePrFxTest` | The pane with no pull request (branch, pushed or not, Open PR) and with one (title, state, checks, comments; Enter opens the comment's line; Open in IDE); a hidden pane does not listen; the poll runs only while the chat is shown and the window focused, and a due poll waits for the focus; no forge asked for a chat with nothing to ask; a merge said once; an agent-opened pull request adopted, an old merged or closed one of a reused branch name not (W2); the banner and its Fix checks; Open PR asks first, pushes, creates and writes the record; Cancel does nothing; each failure path (no remote, no forge, forge off, no client, no sign-in, nothing to offer, no branch, push failed, create failed, already has one); the app's host on a real repository with no client run; the rendered rows (each check's shape, resolved and outdated comments), the selection kept over a redraw, Copy on a check, and the note for each obstacle (no folder, no remote, a git error, a failed lookup); the real Open PR dialog (the draft, the push line, no title means no button) |
@@ -680,10 +760,11 @@ way is not archived again for the rest of the window's life.
 
 - The PR pane: merge, review submission, replies to comments and Auto-fix are the IDE's (Open in IDE). A merge is seen
   only while the chat is shown. An Undo of the archive-on-merge is kept for the window's life only, not in the record.
-- With an IDE window open on the folder, Run / Test and Problems show only the windowless runs and diagnostics, and say
+- With an IDE window open on the folder, the Run pane's test run and Problems show only the windowless runs and diagnostics, and say
   where the rest is. Showing the window's own results here is a follow-up.
-- Run / Test shows the windowless test runs only. Runs of a program (Run configurations) have no windowless tracker
-  yet.
+- The Run pane shows the windowless test runs only. The IDE's runs of a program show in its Running section, the
+  Run console's only (a configuration run in a Terminal tab is not listed, unless it listens on a port from the folder).
+- On Windows the Running section places a process by its command line, so one started with a relative path is missed.
 - The Files viewer has no syntax colouring.
 - In the Diff pane: adding a review comment from a hunk (comments are added in the IDE). Kept branch hunks, and
   which comments were sent, are not stored: a new window counts every open comment again.
