@@ -1277,6 +1277,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         restoreDraft(chat.id);
         chatActions.follow(chat, sides.focused.composer); // its @ and / lists, prompts, queue, context and usage
         sides.focused.composer.setBusy(chat.transcript().busy());
+        AgentSession running = chat.session;
+        // A chat shown again while its Stop waits for the agent to start shows Stop waiting.
+        sides.focused.composer.setStopping(chat.transcript().busy() && running != null && running.stopWaitsForStart());
         sides.focused.composer.setAgent(
                 chat.ide != null ? tr("ade.composer.agentInIde", chat.agentName()) : chat.agentName());
         showChoices(sides.focused.composer, chat);
@@ -2154,6 +2157,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         AdeComposer side = chat == null ? null : composerOf(chat.id);
         if (side != null) {
             side.setBusy(session.transcript().busy());
+        }
+        if (chat != null && !session.transcript().busy()) {
+            lifecycle.stopEnded(chat);
         }
         if (chat != null) {
             idle.touch(chat.id); // a turn (or a resume) began or ended

@@ -649,6 +649,14 @@ final class AgentSession implements AcpClient.Host {
         }
     }
 
+    /**
+     * Whether a Stop waits for the agent to start: the turn's prompt, or the one meant to follow a resume, is kept back,
+     * and the turn ends once the agent is up. The ADE says so while the turn still shows as running.
+     */
+    boolean stopWaitsForStart() {
+        return dispatch.get() == DISPATCH_CANCELLED || stoppedWhileResuming;
+    }
+
     /** Whether Stop came during the last resume; asking clears it. FX thread. */
     boolean takeStopWhileResuming() {
         boolean stopped = stoppedWhileResuming;

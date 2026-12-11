@@ -170,6 +170,15 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
         chatSaid = text;
     }
 
+    /** Takes {@code text} from the echo area if it is still the line {@code from} said last. FX thread. */
+    void unsay(AdeChatPlace from, String text) {
+        if (from == chatSaidBy && text.equals(chatSaid)) {
+            echo.get().unsay(text);
+            chatSaidBy = null;
+            chatSaid = null;
+        }
+    }
+
     /**
      * The chats shown changed: a chat's line goes from the echo area once {@code shown} says its chat is not shown on
      * either side, unless a line was said since (ADE re-check 2026-12-11, observation 1). FX thread.
