@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -65,7 +66,8 @@ final class AdeRunningApps {
     /**
      * One row of the section: the app's process, its short name, the program it runs ({@code java}), the ports it
      * listens on, where it came from, the file its output goes to when a shell command of the chat said so, and the
-     * IDE run it is.
+     * IDE run it is, and when the process started, as the scan saw it: a Stop ends that process, never a later one
+     * given the same id (null when the system does not say).
      */
     record App(
             long pid,
@@ -74,20 +76,36 @@ final class AdeRunningApps {
             List<Integer> ports,
             Source source,
             @Nullable Path log,
-            @Nullable IdeRun ide) {
+            @Nullable IdeRun ide,
+            @Nullable Instant started) {
 
         App {
             ports = List.copyOf(ports);
         }
 
+        App(
+                long pid,
+                String name,
+                String program,
+                List<Integer> ports,
+                Source source,
+                @Nullable Path log,
+                @Nullable IdeRun ide) {
+            this(pid, name, program, ports, source, log, ide, null);
+        }
+
         App withPorts(List<Integer> more) {
             TreeSet<Integer> all = new TreeSet<>(ports);
             all.addAll(more);
-            return new App(pid, name, program, List.copyOf(all), source, log, ide);
+            return new App(pid, name, program, List.copyOf(all), source, log, ide, started);
         }
 
         App withLog(@Nullable Path file) {
-            return new App(pid, name, program, ports, source, file, ide);
+            return new App(pid, name, program, ports, source, file, ide, started);
+        }
+
+        App withStarted(@Nullable Instant when) {
+            return new App(pid, name, program, ports, source, log, ide, when);
         }
     }
 
@@ -120,7 +138,8 @@ final class AdeRunningApps {
         List<App> out = new ArrayList<>(apps.size());
         for (App a : apps) {
             Path log = a.log();
-            out.add(log == null || Files.isRegularFile(log) ? a : a.withLog(null));
+            App kept = log == null || Files.isRegularFile(log) ? a : a.withLog(null);
+            out.add(kept.ide() == null ? kept.withStarted(host.startOf(a.pid())) : kept);
         }
         return out;
     }

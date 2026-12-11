@@ -340,7 +340,7 @@ final class AdeRunningSection {
             if (!host.confirmStop(tr("ade.running.stopTitle"), question)) {
                 return false;
             }
-            host.stopProcess(app.pid());
+            host.stopProcess(app.pid(), app.started());
         }
         if (active && !inFlight) {
             next.setDuration(AFTER_STOP);

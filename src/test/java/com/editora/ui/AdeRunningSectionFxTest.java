@@ -134,9 +134,17 @@ class AdeRunningSectionFxTest {
             return answer;
         }
 
+        final List<java.time.@Nullable Instant> stoppedStarts = new ArrayList<>();
+
         @Override
-        public void stopProcess(long pid) {
+        public java.time.@Nullable Instant startOf(long pid) {
+            return java.time.Instant.ofEpochSecond(pid);
+        }
+
+        @Override
+        public void stopProcess(long pid, java.time.@Nullable Instant started) {
             stopped.add(pid);
+            stoppedStarts.add(started);
         }
 
         @Override
@@ -373,6 +381,10 @@ class AdeRunningSectionFxTest {
             host.answer = true;
             stop.fire();
             assertEquals(List.of(2716091L), host.stopped, "yes: stopped");
+            assertEquals(
+                    List.of(java.time.Instant.ofEpochSecond(2716091L)),
+                    host.stoppedStarts,
+                    "the start the scan saw goes with the Stop, so a reused id is refused");
             assertTrue(section.waiting(), "a scan follows soon, so the row goes");
 
             List<Button> ide = Objects.requireNonNull(section.buttons(500));
