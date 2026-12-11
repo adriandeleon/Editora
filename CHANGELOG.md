@@ -120,6 +120,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the ADE window, after 10 minutes unused, or when it crashes (the next use starts it again). The new
   `adeBrowserProgram` setting names the browser's program; blank finds one
   ([docs/ade-browser.md](docs/ade-browser.md#as-built-b1)).
+- **ADE Preview pane.** A new side pane after Run (**Preview**, `Ctrl+Alt+9`, `⌘⌥9` on macOS) shows the chat's own
+  browser tab, live: type an address, a host or just a port (`5173` opens `http://localhost:5173`), or pick one of the
+  chat's running apps, then click, scroll and type in the page. Back, Forward, Reload, and a page size (Fit, Mobile,
+  Tablet, Desktop) sit above it; Ctrl+C / Ctrl+X / Ctrl+V use the clipboard, and Shift+Esc leaves the page. Each chat
+  has its own tab. Nothing starts until you open an address, and a hidden pane costs no frames
+  ([docs/ade-browser.md](docs/ade-browser.md#as-built-b2)).
 - **ADE mode and model pickers.** The ADE composer shows the session's model and permission mode (Ask, Edit, Plan,
   Auto, or whatever the agent offers) as two chips beside Send; pick from them, with **Choose Mode** (`Ctrl+Alt+.`,
   `⌘⌥.` on macOS), **Choose Model**, or **Next Mode** (`Ctrl+Alt+Shift+M`, `⌘⌥⇧M`), in the Session menu's **Mode and
@@ -230,6 +236,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opens, resumes, starts, sends to, moves, archives, deletes and lets go of the window's chats, and holds the window's
   one `disposed` guard; `AdeSessionRecords` is the session catalog as the window hears it
   ([docs/ade-sessions.md](docs/ade-sessions.md)).
+- **ADE session catalog: schema 2, ready for side sessions.** A chat in `sessions/index.json` can name the chat that
+  started it, who started it (you or the parent's agent) and, on a parent, which of its children's reports its agent
+  has heard. The catalog refuses a link that would make a cycle, go a third level deep or hang under an archived
+  chat; deleting a chat keeps its side sessions as top-level chats. Every chat in an older index stays, top-level.
+  Going back to an older build keeps every chat (the links wait in `index.json.v2.bak`), and coming forward again
+  gives them back. Nothing shows yet: the sidebar's families come next
+  ([docs/ade-side-sessions.md](docs/ade-side-sessions.md#as-built-s1)).
 - **Refactor: the ADE adds no package cycles**, with no behaviour change. `ui` no longer names `com.editora.ade`: it
   holds the ADE window as `ui.AdeWindow` and opens it through the `ui.AdeWindowOpener` service that `ade` provides.
   `SharedConfig` no longer owns the session catalog: `session.SessionCatalogs` keeps it per config and is waited for
@@ -283,7 +296,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   started a session, instead of offering only Agent default without a word. A mode the agent refuses reads "Claude
   Code kept the mode “Ask”: …" instead of "Agent failed: …", and the New session dialog no longer offers it as the
   last mode used. A chat's line in the status bar ("Stopping the turn…", an agent's error) goes when you switch to
-  another chat instead of staying as if about it.
+  another chat instead of staying as if about it. **Stop** while a chat's agent is still starting stops the turn, in
+  the ADE and in the IDE's agent panel: the prompt is not sent once the session is up (it did nothing, and the prompt
+  then ran).
 
 - **ADE projects sidebar.** A project on a remote host no longer breaks **New session** (on Windows it threw; elsewhere
   it was offered as a missing folder): the ADE leaves remote projects out. A failed chat leaves **Needs you** once you

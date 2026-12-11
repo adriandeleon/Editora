@@ -534,6 +534,7 @@ class KeymapsTest {
                 "tool.adeRunTest",
                 "tool.adeProblems",
                 "tool.adePr",
+                "tool.adePreview",
                 "ade.nextWaiting",
                 "agent.permission.allow",
                 "agent.permission.allowAlways",
@@ -608,6 +609,7 @@ class KeymapsTest {
         Map<String, String> cua = load("/com/editora/keymaps/cua.json");
         assertEquals("tool.adeDiff", cua.get("C-M-1"));
         assertEquals("tool.adePr", cua.get("C-M-8"));
+        assertEquals("tool.adePreview", cua.get("C-M-9"), "the Preview pane (docs/ade-browser.md)");
         assertEquals("ade.nextWaiting", cua.get("C-M-w"));
         assertEquals("agent.permission.allow", cua.get("C-M-y"));
         assertEquals("agent.permission.allowAlways", cua.get("C-M-S-y"));

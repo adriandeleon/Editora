@@ -55,7 +55,8 @@ is loaded only when an ADE window opens (`AdeClassesNotLoadedTest`).
 
 - **The window decides which pane shows.** `AdeController` registers one command per pane, `tool.ade<Pane>`:
   `tool.adeDiff`, `tool.adePlan`, `tool.adeTasks`, `tool.adeTerminal`, `tool.adeFiles`, `tool.adeRunTest`,
-  `tool.adeProblems`, `tool.adePr` (TABS-13). Running a pane's command shows that pane and moves the focus into it.
+  `tool.adeProblems`, `tool.adePr`, `tool.adePreview` (TABS-13; the Preview pane is
+  [ade-browser.md](ade-browser.md#as-built-b2)'s). Running a pane's command shows that pane and moves the focus into it.
   Running it again while that pane shows hides the column; if the focus was in the pane, it goes back to the
   transcript column (TABS-19). The pane and whether the column shows are kept in `ade-state.json` (`pane`,
   `paneVisible`, already in schema 1), so the window opens the way it was left (TABS-15).
@@ -71,7 +72,7 @@ is loaded only when an ADE window opens (`AdeClassesNotLoadedTest`).
 - **An unopened chat's preview** (the card with Open) gives the panes its folder and record, with an empty transcript
   and no session (`AdePane.Context.preview()`). Files, Run, Problems and the Diff pane's Git scopes show that
   folder. Plan, Tasks and Terminal say to open the session to see its plan and task lists or use a terminal
-  (`ade.pane.preview`, `ade.terminalPane.preview`; they said "No session is open" over a preview that shows, ADE review
+  (`ade.pane.unopened`, `ade.terminalPane.preview`; they said "No session is open" over a preview that shows, ADE review
   2026-12-10 U14), and the Diff pane's agent scopes say so too (`ade.diff.preview`). A preview has no
   run, and a terminal started there would end once another chat shows, since the pane keeps only the live chats'
   folders' terminals (M6 Windows smoke W4).
@@ -98,7 +99,7 @@ The stripe sits at the window's right edge, outside the split, so it stays when 
 
 The names, chords and the column heading are built again when the keymap changes (`AdeController.settingsApplied`).
 
-Window ▸ Side Panes lists the same eight commands, each row titled with its pane's name (TBAR-08, MENU-01). The Command Palette is not in the ADE yet.
+Window ▸ Side Panes lists the same nine commands, each row titled with its pane's name (TBAR-08, MENU-01). The Command Palette is not in the ADE yet.
 
 **No default chords yet.** The design gives the panes Ctrl+Alt+1…8 (`C-M-1`…`C-M-8` in Emacs). Like the other
 ADE-only commands (`ade.*`, [ade-sessions.md](ade-sessions.md)), they get no keymap entry in this PR:
