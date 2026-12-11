@@ -91,6 +91,9 @@ final class AdeChatPlace implements AgentSession.Place {
         /** {@code session}'s mode or model changed ({@link AgentSession.Place#choicesChanged}). */
         default void choicesChanged(AgentSession session) {}
 
+        /** {@code session}'s agent refused mode {@code modeId} ({@link AgentSession.Place#modeRefused}). */
+        default void modeRefused(AgentSession session, String modeId) {}
+
         /**
          * The bridge a chat's agent in {@code folder} talks to (ADE M2 §2a): the folder's services, held until
          * {@link FolderBridge#close} (the agent ended). Null when there is none.
@@ -236,6 +239,11 @@ final class AdeChatPlace implements AgentSession.Place {
     @Override
     public void choicesChanged(AgentSession s) {
         owner.choicesChanged(s);
+    }
+
+    @Override
+    public void modeRefused(AgentSession s, String modeId) {
+        owner.modeRefused(s, modeId);
     }
 
     /** The ADE has no AI Agent panel: the question is the transcript's permission card (M6 smoke S3). */

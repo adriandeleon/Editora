@@ -122,6 +122,12 @@ final class AgentSession implements AcpClient.Host {
         default void choicesChanged(AgentSession session) {}
 
         /**
+         * {@code session}'s agent refused to switch to mode {@code modeId} (a pick, or the start choice): a place that
+         * remembers it as the next session's mode forgets it (ADE re-check 2026-12-11). FX thread.
+         */
+        default void modeRefused(AgentSession session, String modeId) {}
+
+        /**
          * The status line while a permission question waits: where to answer it. An IDE window's is its AI Agent
          * panel; a place without one says where its own question shows.
          */
@@ -645,9 +651,7 @@ final class AgentSession implements AcpClient.Host {
                         then.run();
                         modeMoved();
                     } else {
-                        host.setStatus(tr(
-                                "status.agent.failed",
-                                String.valueOf(rootCause(err).getMessage())));
+                        modeRefused(mode.id(), err);
                     }
                 }));
     }
@@ -779,10 +783,13 @@ final class AgentSession implements AcpClient.Host {
                 startModelId = null;
                 notOffered("ade.choice.modelNotOffered", model);
             } else {
-                chain = chain.thenCompose(v -> took(c.setModel(sid, model), () -> {
-                    currentModelId = model;
-                    return new TranscriptEvent.ModelLabel(offered.name());
-                }));
+                chain = chain.thenCompose(v -> took(
+                        c.setModel(sid, model),
+                        () -> {
+                            currentModelId = model;
+                            return new TranscriptEvent.ModelLabel(offered.name());
+                        },
+                        null));
             }
         }
         String mode = startModeId;
@@ -793,10 +800,13 @@ final class AgentSession implements AcpClient.Host {
                 startModeId = null;
                 notOffered("ade.choice.modeNotOffered", mode);
             } else {
-                chain = chain.thenCompose(v -> took(c.setMode(sid, mode), () -> {
-                    currentModeId = mode;
-                    return new TranscriptEvent.ModeLabel(offered.name());
-                }));
+                chain = chain.thenCompose(v -> took(
+                        c.setMode(sid, mode),
+                        () -> {
+                            currentModeId = mode;
+                            return new TranscriptEvent.ModeLabel(offered.name());
+                        },
+                        err -> modeRefused(mode, err)));
             }
         }
         return chain.thenApply(v -> sid);
@@ -804,10 +814,11 @@ final class AgentSession implements AcpClient.Host {
 
     /**
      * Completes once {@code switched} did, never exceptionally: taken, {@code adopt} sets the field at once (so a
-     * header refresh still queued shows it) and its label goes to the transcript in the inbox's order; refused, the
-     * status line says why.
+     * header refresh still queued shows it) and its label goes to the transcript in the inbox's order; refused,
+     * {@code refused} has the error on the FX thread, or (null) the status line says why.
      */
-    private CompletableFuture<Void> took(CompletableFuture<Void> switched, Supplier<TranscriptEvent> adopt) {
+    private CompletableFuture<Void> took(
+            CompletableFuture<Void> switched, Supplier<TranscriptEvent> adopt, @Nullable Consumer<Throwable> refused) {
         return switched.handle((v, err) -> {
             if (err == null) {
                 TranscriptEvent label = adopt.get();
@@ -815,12 +826,38 @@ final class AgentSession implements AcpClient.Host {
                     transcript.add(label);
                     place.choicesChanged(this);
                 });
+            } else if (refused != null) {
+                Platform.runLater(() -> refused.accept(err));
             } else {
                 String why = String.valueOf(rootCause(err).getMessage());
                 Platform.runLater(() -> host.setStatus(tr("status.agent.failed", why)));
             }
             return null;
         });
+    }
+
+    /**
+     * The agent refused mode {@code asked}: the status line says which mode it kept and why (not "Agent failed": the
+     * session goes on), a start choice of that mode follows the mode in force, and the place forgets it (ADE re-check
+     * 2026-12-11, observations 2 and 5). FX thread.
+     */
+    private void modeRefused(String asked, Throwable err) {
+        String why = String.valueOf(rootCause(err).getMessage());
+        String kept = modes.stream()
+                .filter(m -> m.id().equals(currentModeId))
+                .map(AcpJson.ModeInfo::name)
+                .findFirst()
+                .orElse(currentModeId);
+        String agentName = agent().displayName();
+        host.setStatus(
+                kept != null
+                        ? tr("status.agent.modeKept", agentName, kept, why)
+                        : tr("status.agent.modeRefused", agentName, asked, why));
+        if (asked.equals(startModeId)) {
+            startModeId = currentModeId;
+            place.choicesChanged(this);
+        }
+        place.modeRefused(this, asked);
     }
 
     /** The status line says the agent does not offer {@code id}, and the chat follows the agent's default. */

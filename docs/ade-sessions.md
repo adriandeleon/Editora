@@ -509,7 +509,12 @@ agent is put back in them as it resumes.
 as the agent's last new session started (`Settings.adeStartModels` / `adeStartModes`, per agent id). Changing the
 agent refills them. The rows are always there, so the dialog's height only changes with the worktree rows (N2) and
 with the line under them (`Form.choicesHint`) that says, while the agent has offered neither models nor modes, that
-they come once it has started a session (Windows smoke 2026-12-11, L4).
+they come once it has started a session (Windows smoke 2026-12-11, L4). A mode the agent refuses (an error to
+`session/set_mode`, as a pick or as the start choice) is said as "Claude Code kept the mode “Ask”: …"
+(`status.agent.modeKept`), not as a failure; the chat's start mode follows the mode in force, and the dialog forgets
+the refused mode if it was the agent's remembered one (`AgentSession.Place.modeRefused` →
+`AdeChatLifecycle.forgetStartMode`). The Claude Code CLI refuses by moving the mode back with an update instead (#2281):
+that path changes the chips and says nothing.
 
 **Keys.** `agent.selectMode` and `agent.selectModel`, the IDE's commands, open the IDE's picker (a QuickOpen over the
 same choices, the current one marked) on the focused chat. `ade.cycleMode` moves it to its next mode, wrapping, as

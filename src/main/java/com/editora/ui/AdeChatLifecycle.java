@@ -647,6 +647,16 @@ final class AdeChatLifecycle {
         }
     }
 
+    /**
+     * {@code agent} refused mode {@code modeId}: when it is what the New session dialog would start that agent in next,
+     * the dialog forgets it (ADE re-check 2026-12-11, observation 2).
+     */
+    void forgetStartMode(String agent, String modeId) {
+        if (shared.getSettings().getAdeStartModes().remove(agent, modeId)) {
+            shared.saveSettings();
+        }
+    }
+
     /** Puts {@code value} under {@code key} (null removes it); true when that changed {@code map}. */
     private static boolean keep(Map<String, String> map, String key, @Nullable String value) {
         return value == null ? map.remove(key) != null : !value.equals(map.put(key, value));

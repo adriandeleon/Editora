@@ -1957,6 +1957,14 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         startChoicesChanged(chat);
     }
 
+    /** {@code session}'s agent refused mode {@code modeId}: the next New session does not offer it as the last used. */
+    @Override
+    public void modeRefused(AgentSession session, String modeId) {
+        if (!disposed()) {
+            lifecycle.forgetStartMode(session.agent().id(), modeId);
+        }
+    }
+
     /** {@code chat}'s start choices are its record's model and mode now; the side showing it shows them. */
     private void startChoicesChanged(AdeChat chat) {
         AgentSession session = chat.agentSession();

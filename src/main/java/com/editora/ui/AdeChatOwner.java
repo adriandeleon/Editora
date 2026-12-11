@@ -53,6 +53,9 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
         void reviewChanges(AgentSession session, AgentChangeSets.@Nullable Turn turn);
 
         void choicesChanged(AgentSession session);
+
+        /** {@code session}'s agent refused mode {@code modeId}. */
+        default void modeRefused(AgentSession session, String modeId) {}
     }
 
     private final WindowManager windows;
@@ -247,6 +250,11 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
     @Override
     public void choicesChanged(AgentSession session) {
         events.choicesChanged(session);
+    }
+
+    @Override
+    public void modeRefused(AgentSession session, String modeId) {
+        events.modeRefused(session, modeId);
     }
 
     // --- the window's services, for the session list's flows -------------------------------------------------------
