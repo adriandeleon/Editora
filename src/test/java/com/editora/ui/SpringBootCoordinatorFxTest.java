@@ -684,6 +684,31 @@ class SpringBootCoordinatorFxTest {
     }
 
     @Test
+    void aReadThatGivesUpAfterTheAppConnectedSaysItHasNoActuator() throws Exception {
+        // The build shows no actuator (it comes from elsewhere), yet the app connects and its live data is shown; a
+        // later read that gives up says "no actuator" again, over "is running", rather than nothing.
+        Files.writeString(project.resolve("pom.xml"), WITHOUT_ACTUATOR);
+        var queued = new CopyOnWriteArrayList<Runnable>();
+        FxTestSupport.runOnFx(() ->
+                coordinator = new SpringBootCoordinator(host, ops, Runnable::run, (delay, task) -> queued.add(task)));
+        show();
+        FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
+        String running = tr("springBoot.live.connected", "greeting", "4242");
+        Await.until(() -> fx(() -> panel.live().statusForTest()).equals(running), "connected, its live data shown");
+
+        fakes.get(0).failEverything = true; // every read fails from now on
+        FxTestSupport.runOnFx(() -> panel.live().refreshForTest());
+        for (int i = 1; i < SpringBootCoordinator.NO_ACTUATOR_TRIES; i++) {
+            int asked = i;
+            Await.until(() -> queued.size() == asked, "read " + asked + " failed, another asked for");
+            FxTestSupport.runOnFx(queued.get(asked - 1));
+        }
+        String noActuator = tr("springBoot.live.noActuator", "greeting", "4242");
+        Await.until(() -> fx(() -> panel.live().statusForTest()).equals(noActuator), "the last read gave up");
+        assertTrue(fx(() -> panel.live().actuatorOfferedForTest()));
+    }
+
+    @Test
     void aLiveMappingTheStructureDoesNotHaveSaysSo() throws Exception {
         show();
         var m = new SpringBootLive.Mapping(List.of("GET"), List.of("/nowhere"), "Nowhere#go()");
