@@ -1,0 +1,26 @@
+{
+ "iid": 4718,
+ "state": "opened",
+ "draft": false,
+ "sha": "4b448bb9ecaf2a0a46aa9e71c47cc05f0d2d0050",
+ "diff_refs": {
+  "base_sha": "e10a8fa321315a6bf394cfd10a006603c5f2ec6f",
+  "head_sha": "4b448bb9ecaf2a0a46aa9e71c47cc05f0d2d0050",
+  "start_sha": "127512fa9951d065f39aa830c0347bd55f19bd0b"
+ },
+ "has_conflicts": true,
+ "detailed_merge_status": "discussions_not_resolved",
+ "merge_when_pipeline_succeeds": false,
+ "head_pipeline": {
+  "id": 3186204412,
+  "iid": 21176,
+  "sha": "5ff180b2fedf1f5acc50f9f8c19154f8d56e0093",
+  "ref": "refs/merge-requests/4718/merge",
+  "status": "success",
+  "web_url": "https://gitlab.com/gitlab-org/cli/-/pipelines/3186204412"
+ },
+ "updated_at": "2026-12-11T14:16:57.536Z",
+ "web_url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4718",
+ "source_branch": "rw/df-rate-limit-followups",
+ "target_branch": "main"
+}

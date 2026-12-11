@@ -1,0 +1,26 @@
+{
+ "iid": 4729,
+ "state": "opened",
+ "draft": false,
+ "sha": "33dc33bfba4fe6fc15ec2f3bd7e9cf030b47efb3",
+ "diff_refs": {
+  "base_sha": "77b921e71ff2122fdb2945239926779065d9d6d5",
+  "head_sha": "33dc33bfba4fe6fc15ec2f3bd7e9cf030b47efb3",
+  "start_sha": "0532878fbace9d0c89582a31f7b6954a574831bd"
+ },
+ "has_conflicts": false,
+ "detailed_merge_status": "unchecked",
+ "merge_when_pipeline_succeeds": false,
+ "head_pipeline": {
+  "id": 3184102794,
+  "iid": 21097,
+  "sha": "16196ec603d0e8b5cde3c8777978e49ff5305be8",
+  "ref": "refs/merge-requests/4729/merge",
+  "status": "success",
+  "web_url": "https://gitlab.com/gitlab-org/cli/-/pipelines/3184102794"
+ },
+ "updated_at": "2026-12-11T05:22:23.629Z",
+ "web_url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4729",
+ "source_branch": "duo/fix/8855-pager-closed-clean-exit",
+ "target_branch": "main"
+}
