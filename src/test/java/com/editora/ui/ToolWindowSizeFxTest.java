@@ -54,23 +54,30 @@ class ToolWindowSizeFxTest {
         return new ToolWindow(id, id, ToolWindow.Side.RIGHT, () -> new Label("i"), content, "tool." + id);
     }
 
+    /**
+     * Built on the FX thread, as the app builds it: attaching the editor area to a scene makes the manager ask the
+     * scene for a pulse, which JavaFX allows only there. On the test thread that threw into TestFX's uncaught-exception
+     * handler, which failed a later FX test in the same JVM (MarkdownStreamCodeFxTest on macOS).
+     */
     private static Rig rig(Region contentA, Region contentB) throws Exception {
-        Path dir = Files.createTempDirectory("editora-tw-size");
-        SharedConfig shared = new SharedConfig(dir, false);
-        shared.load();
-        ConfigManager config = new ConfigManager(shared);
-        BorderPane workspace = new BorderPane();
-        ToolWindowManager m =
-                new ToolWindowManager(workspace, new StackPane(new Label("editor")), config, new KeymapManager());
-        ToolWindow a = window("alpha", contentA);
-        ToolWindow b = window("beta", contentB);
-        m.register(a);
-        m.register(b);
-        // A real scene so the split actually lays out — divider positions are meaningless without one.
-        Scene scene = new Scene(workspace, 1200, 800);
-        scene.getRoot().applyCss();
-        scene.getRoot().layout();
-        return new Rig(m, a, b, config, scene);
+        return FxTestSupport.callOnFx(() -> {
+            Path dir = Files.createTempDirectory("editora-tw-size");
+            SharedConfig shared = new SharedConfig(dir, false);
+            shared.load();
+            ConfigManager config = new ConfigManager(shared);
+            BorderPane workspace = new BorderPane();
+            ToolWindowManager m =
+                    new ToolWindowManager(workspace, new StackPane(new Label("editor")), config, new KeymapManager());
+            ToolWindow a = window("alpha", contentA);
+            ToolWindow b = window("beta", contentB);
+            m.register(a);
+            m.register(b);
+            // A real scene so the split actually lays out — divider positions are meaningless without one.
+            Scene scene = new Scene(workspace, 1200, 800);
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            return new Rig(m, a, b, config, scene);
+        });
     }
 
     /** What {@code open} would use for this window — its own remembered size, else its side's. */

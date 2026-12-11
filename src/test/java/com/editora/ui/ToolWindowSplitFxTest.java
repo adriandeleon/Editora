@@ -60,23 +60,30 @@ class ToolWindowSplitFxTest {
         return new ToolWindow(id, id, side, () -> new Label("i"), new Label(id), "tool." + id);
     }
 
+    /**
+     * Built on the FX thread, as the app builds it: attaching the editor area to a scene makes the manager ask the
+     * scene for a pulse, which JavaFX allows only there. On the test thread that threw into TestFX's uncaught-exception
+     * handler, which failed a later FX test in the same JVM (MarkdownStreamCodeFxTest on macOS).
+     */
     private static Rig rig() throws Exception {
-        Path dir = Files.createTempDirectory("editora-tw-split");
-        SharedConfig shared = new SharedConfig(dir, false);
-        shared.load();
-        ConfigManager config = new ConfigManager(shared);
-        BorderPane workspace = new BorderPane();
-        ToolWindowManager m = new ToolWindowManager(workspace, new Region(), config, new KeymapManager());
-        ToolWindow a = window("alpha", ToolWindow.Side.LEFT);
-        ToolWindow b = window("beta", ToolWindow.Side.LEFT);
-        ToolWindow c = window("gamma", ToolWindow.Side.LEFT);
-        m.register(a);
-        m.register(b);
-        m.register(c);
-        Scene scene = new Scene(workspace, 1200, 800);
-        scene.getRoot().applyCss();
-        scene.getRoot().layout();
-        return new Rig(m, a, b, c, config, scene);
+        return FxTestSupport.callOnFx(() -> {
+            Path dir = Files.createTempDirectory("editora-tw-split");
+            SharedConfig shared = new SharedConfig(dir, false);
+            shared.load();
+            ConfigManager config = new ConfigManager(shared);
+            BorderPane workspace = new BorderPane();
+            ToolWindowManager m = new ToolWindowManager(workspace, new Region(), config, new KeymapManager());
+            ToolWindow a = window("alpha", ToolWindow.Side.LEFT);
+            ToolWindow b = window("beta", ToolWindow.Side.LEFT);
+            ToolWindow c = window("gamma", ToolWindow.Side.LEFT);
+            m.register(a);
+            m.register(b);
+            m.register(c);
+            Scene scene = new Scene(workspace, 1200, 800);
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            return new Rig(m, a, b, c, config, scene);
+        });
     }
 
     @Test
