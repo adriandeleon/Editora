@@ -40,7 +40,6 @@ import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 import javafx.util.StringConverter;
 
-import com.editora.ade.AdeController;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
@@ -102,7 +101,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         void changes(Path folder, GitService.ChangesBase base, Consumer<GitChanges.Result> done);
 
         /** The window's echo area. */
-        AdeController.Echo echo();
+        AdeWindow.Echo echo();
 
         /** Changes the chat {@code recordId} in the session catalog, in order with the window's other changes. */
         default void update(String recordId, UnaryOperator<SessionRecord> change) {}

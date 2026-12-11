@@ -28,7 +28,6 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
-import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
@@ -36,6 +35,7 @@ import com.editora.command.KeymapManager;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.session.SessionCatalog;
+import com.editora.session.SessionCatalogs;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
@@ -55,7 +55,7 @@ import static com.editora.i18n.Messages.tr;
  *
  * <p>The catalog is opened, and every change to it written, off the FX thread. FX thread otherwise.
  */
-final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
+final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     private static final Logger LOG = Logger.getLogger(AdeSessions.class.getName());
 
@@ -203,10 +203,10 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
     private final ReadOnlyStringWrapper title = new ReadOnlyStringWrapper("");
     /** Where the focused side's chat works, for the window's title and Show IDE window (U12); null for no chat. */
-    private final javafx.beans.property.ReadOnlyObjectWrapper<AdeController.@Nullable Place> place =
+    private final javafx.beans.property.ReadOnlyObjectWrapper<AdeWindow.@Nullable Place> place =
             new javafx.beans.property.ReadOnlyObjectWrapper<>();
 
-    private AdeController.Echo echo = new AdeController.Echo() {
+    private AdeWindow.Echo echo = new AdeWindow.Echo() {
         @Override
         public void say(@Nullable String text) {}
 
@@ -255,7 +255,8 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         this.shared = shared;
         this.keymap = keymap;
         this.owner = new AdeChatOwner(windows, shared, project, () -> window, () -> echo, this);
-        this.records = new AdeSessionRecords(shared, shared::sessionCatalog, () -> echo, this::disposed, this::listed);
+        this.records = new AdeSessionRecords(
+                shared, SessionCatalogs.of(shared)::open, () -> echo, this::disposed, this::listed);
         this.firstRun = new AdeFirstRun(shared::getSettings, windows::turnOnAiFromAde);
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
         this.readyToMerge = new AdeReadyToMerge(list::setReadyToMerge);
@@ -535,7 +536,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     }
 
     @Override
-    public javafx.beans.property.ReadOnlyObjectProperty<AdeController.@Nullable Place> place() {
+    public javafx.beans.property.ReadOnlyObjectProperty<AdeWindow.@Nullable Place> place() {
         return place.getReadOnlyProperty();
     }
 
@@ -544,7 +545,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
      * title, its folder and its project, not the project the window was opened on (ADE review 2026-12-10, U12).
      */
     private void showInTitle(@Nullable SessionRecord r) {
-        place.set(r == null ? null : new AdeController.Place(AdeChat.folderOf(r), projectOf(r)));
+        place.set(r == null ? null : new AdeWindow.Place(AdeChat.folderOf(r), projectOf(r)));
         title.set(r == null ? "" : titleOf(r));
     }
 
@@ -561,9 +562,9 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     }
 
     @Override
-    public void register(CommandRegistry registry, AdeController.Echo echoArea) {
+    public void register(CommandRegistry registry, AdeWindow.Echo echoArea) {
         // Anything said here replaces the split view's hint, so it is no longer there to clear (M6 W5).
-        this.echo = new AdeController.Echo() {
+        this.echo = new AdeWindow.Echo() {
             @Override
             public void say(@Nullable String text) {
                 splitHint = false;
@@ -720,7 +721,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     }
 
     @Override
-    public AdeController.Panes panes() {
+    public AdeWindow.Panes panes() {
         return panes;
     }
 
@@ -729,7 +730,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         return new AdeChatLogs.Host() {
             @Override
             public void onCatalog(Consumer<SessionCatalog> task) {
-                shared.sessionCatalog(task);
+                SessionCatalogs.of(shared).run(task);
             }
 
             @Override
@@ -1504,7 +1505,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     private AdeChatActions.Host chatActionsHost() {
         return new AdeChatActions.Host() {
             @Override
-            public AdeController.Echo echo() {
+            public AdeWindow.Echo echo() {
                 return echo;
             }
 
@@ -1586,7 +1587,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     private AdeHeaderActions.Host headerActionsHost() {
         return new AdeHeaderActions.Host() {
             @Override
-            public AdeController.Echo echo() {
+            public AdeWindow.Echo echo() {
                 return echo;
             }
 
@@ -1695,7 +1696,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             String clean = name == null ? "" : name.strip();
             if (!clean.isEmpty()) {
                 if (records.isOpen()) {
-                    shared.sessionCatalog(c -> c.rename(record.id(), clean));
+                    SessionCatalogs.of(shared).run(c -> c.rename(record.id(), clean));
                 }
             }
         });
@@ -1722,7 +1723,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     private AdeSessionPr.Host prHost() {
         return new AdeSessionPr.Host() {
             @Override
-            public AdeController.Echo echo() {
+            public AdeWindow.Echo echo() {
                 return echo;
             }
 
@@ -1805,7 +1806,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             }
 
             @Override
-            public AdeController.Echo echo() {
+            public AdeWindow.Echo echo() {
                 return echo;
             }
 
@@ -2288,6 +2289,6 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
     /** Runs {@code then} after every catalog change queued so far is written. */
     void afterWrites(Runnable then) {
-        shared.sessionCatalog(c -> then.run());
+        SessionCatalogs.of(shared).run(c -> then.run());
     }
 }

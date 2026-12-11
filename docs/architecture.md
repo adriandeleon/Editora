@@ -100,8 +100,10 @@ windows. See
 
 On the `feat/ade` branch a second window kind, the ADE (an agent sessions window, at most one per app), runs in the
 same process over the same `SharedConfig`, the shared session catalog and per-folder project services. It loads
-nothing on an IDE-only launch. See [the ADE subsystem](subsystems/ade.md) and
-[ADR 0023](decisions/0023-ade-window-profile.md).
+nothing on an IDE-only launch. Its packages add no package cycle: `com.editora.ade` depends on `ui`, and `ui` holds
+the window as `ui.AdeWindow` and opens it through the `ui.AdeWindowOpener` service `ade` provides; the session
+catalog lives in `session.SessionCatalogs`, kept with `SharedConfig` without `config` naming it. See
+[the ADE subsystem](subsystems/ade.md#no-package-cycles) and [ADR 0023](decisions/0023-ade-window-profile.md).
 
 ```mermaid
 flowchart LR

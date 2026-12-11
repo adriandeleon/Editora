@@ -52,7 +52,7 @@ class AdeWindowFxTest {
     void tearDown() throws Exception {
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.close();
                 }
@@ -70,10 +70,9 @@ class AdeWindowFxTest {
 
     private AdeController awaitAde() throws Exception {
         Await.until(
-                () -> onFx(() ->
-                        fx.windowManager.ade() != null && fx.windowManager.ade().isBuilt()),
+                () -> onFx(() -> fx.ade() != null && fx.ade().isBuilt()),
                 "the ADE window built once its state was read");
-        return FxTestSupport.callOnFx(() -> fx.windowManager.ade());
+        return FxTestSupport.callOnFx(() -> fx.ade());
     }
 
     private int ideWindows() throws Exception {
@@ -107,7 +106,7 @@ class AdeWindowFxTest {
             assertTrue(ade.stage().getTitle().contains("ADE"), ade.stage().getTitle());
             // A second Open ADE brings the same window forward rather than opening another.
             fx.controller.registry.run("window.openAde");
-            assertSame(ade, fx.windowManager.ade());
+            assertSame(ade, fx.ade());
         });
 
         // Closing the last IDE window is not a quit while the ADE is open.
@@ -128,7 +127,7 @@ class AdeWindowFxTest {
         // Closing the ADE with an IDE window open is not a quit either.
         FxTestSupport.runOnFx(() -> {
             ade.close();
-            assertNull(fx.windowManager.ade());
+            assertNull(fx.ade());
             assertFalse(ade.stage().isShowing());
             assertEquals(0, quits.get(), "no quit while an IDE window is open");
         });
@@ -206,7 +205,7 @@ class AdeWindowFxTest {
 
     /** The ADE's sidebar and side pane widths now, as laid out. FX thread. */
     private static double[] columnWidths(AdeController ade) {
-        AdeController.Content content = ade.content();
+        AdeWindow.Content content = ade.content();
         assertNotNull(content);
         Region pane = (Region) ade.stage().getScene().lookup(".ade-side-pane");
         return new double[] {content.sidebar().getWidth(), pane.getWidth()};
@@ -321,17 +320,17 @@ class AdeWindowFxTest {
         FxTestSupport.awaitFxCondition(() -> columnWidths(ade)[0] > 0, "the columns laid out");
         String pane = FxTestSupport.callOnFx(ade::paneShown);
         assertNotNull(pane);
-        FxTestSupport.runOnFx(() -> ade.registry().run(AdeController.paneCommand(pane)));
+        FxTestSupport.runOnFx(() -> ade.registry().run(AdeWindow.paneCommand(pane)));
         // The transcript reaches the split's right edge: no empty column where the pane was.
         FxTestSupport.awaitFxCondition(
                 () -> ade.paneShown() == null && transcriptRightGap(ade) < 10, "the transcript at the right edge");
-        FxTestSupport.runOnFx(() -> ade.registry().run(AdeController.paneCommand(pane)));
+        FxTestSupport.runOnFx(() -> ade.registry().run(AdeWindow.paneCommand(pane)));
         awaitColumns(ade, 260, 480, "the pane back at its width");
     }
 
     /** How far the ADE's middle column ends from the right edge of the columns, in pixels. FX thread. */
     private static double transcriptRightGap(AdeController ade) {
-        AdeController.Content content = ade.content();
+        AdeWindow.Content content = ade.content();
         assertNotNull(content);
         Region center = content.center();
         Region split = (Region) ade.stage().getScene().lookup(".ade-columns");
@@ -341,7 +340,7 @@ class AdeWindowFxTest {
 
     /** Where the ADE's middle column starts, in scene coordinates. FX thread. */
     private static double transcriptLeft(AdeController ade) {
-        AdeController.Content content = ade.content();
+        AdeWindow.Content content = ade.content();
         assertNotNull(content);
         return content.center().localToScene(0, 0).getX();
     }

@@ -6,7 +6,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
 
-import com.editora.ade.AdeController;
 import com.editora.command.CommandRegistry;
 import com.editora.config.SharedConfig;
 import com.editora.session.SessionRecord;
@@ -24,7 +23,7 @@ final class AdeHeaderActions {
 
     /** What the header's commands ask of the window. */
     interface Host {
-        AdeController.Echo echo();
+        AdeWindow.Echo echo();
 
         /** The window's commands, for Review's Diff pane; null before they are registered. */
         @Nullable
@@ -114,7 +113,7 @@ final class AdeHeaderActions {
         }
         CommandRegistry commands = host.registry();
         if (!"diff".equals(panes.shown()) && commands != null) {
-            commands.run(AdeController.paneCommand("diff"));
+            commands.run(AdeWindow.paneCommand("diff"));
         }
         panes.focus();
     }

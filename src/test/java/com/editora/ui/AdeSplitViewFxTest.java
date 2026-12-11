@@ -59,7 +59,7 @@ class AdeSplitViewFxTest {
     void tearDown() throws Exception {
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.saveForQuit();
                     ade.stage().close();
@@ -84,7 +84,7 @@ class AdeSplitViewFxTest {
     }
 
     private AdeController ade() {
-        return fx.windowManager.ade();
+        return fx.ade();
     }
 
     private AdeSessions openAde() throws Exception {
@@ -344,7 +344,7 @@ class AdeSplitViewFxTest {
             // Room for a divider off the middle on a small test screen: each side keeps its minimum width (U3).
             String pane = ade().paneShown();
             if (pane != null) {
-                ade().registry().run(AdeController.paneCommand(pane));
+                ade().registry().run(AdeWindow.paneCommand(pane));
             }
             ade().registry().run(AdeController.TOGGLE_SIDEBAR);
             ade().registry().run(AdeSessions.TOGGLE_SPLIT);

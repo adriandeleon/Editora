@@ -124,7 +124,7 @@ final class AdeSides {
         return shown == null ? null : shown.turnCards().taskCard();
     }
 
-    /** {@code AdeController.Content.centerRegions}: each side and its task card, left to right. */
+    /** {@code AdeWindow.Content.centerRegions}: each side and its task card, left to right. */
     List<@Nullable Region> centerRegions() {
         List<@Nullable Region> out = new ArrayList<>();
         if (!middle.isOpen()) {
@@ -141,7 +141,7 @@ final class AdeSides {
         return out;
     }
 
-    /** {@code AdeController.Content.focusedCenter}. */
+    /** {@code AdeWindow.Content.focusedCenter}. */
     Region focusedCenter() {
         return middle.isOpen() ? middle.sideOf(focused.center) : middle;
     }

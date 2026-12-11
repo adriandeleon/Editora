@@ -5,7 +5,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
@@ -24,6 +26,8 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
+import com.editora.command.Command;
+import com.editora.command.CommandRegistry;
 import com.editora.editor.UiZoom;
 import com.editora.project.ProjectServices;
 import com.editora.project.ProjectServicesRegistry;
@@ -38,7 +42,9 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The ADE's Run / Test pane (docs/ade-side-panes.md): the last test run in the shown chat's folder, from the folder's
+ * The ADE's Run pane (docs/ade-side-panes.md). At the top, the apps that run from the shown chat's folder ({@link
+ * AdeRunningSection}): what the agent started from its shell, what the IDE runs there, and what listens on a port from
+ * the folder otherwise, each with Open, Show Log and Stop. Under it, the last test run in the folder, from the folder's
  * windowless runs ({@link TestRunTracker}, ADE M2) — the runs the agent starts with {@code run_tests} when no IDE window
  * has the folder. A head line says how it went, in words and a glyph of its own shape; one row per test, failures
  * first, each with its status as a glyph and a word; the selected failure's message and stack under the list.
@@ -64,6 +70,12 @@ final class AdeRunTestPane extends AdeFolderPane {
 
     /** The last run as the pane draws it. */
     record Snapshot(String task, boolean running, int exitCode, TestCounts counts, List<Row> rows, int total) {}
+
+    /** The apps that run from the folder, above the test run. */
+    private final AdeRunningSection apps;
+
+    /** The test run's heading, under the apps. */
+    private final Label testsHeading = new Label();
 
     private final Label summary = new Label();
     private final Label task = new Label();
@@ -94,6 +106,9 @@ final class AdeRunTestPane extends AdeFolderPane {
 
     AdeRunTestPane(AdePaneHost host) {
         super(host, tr("ade.runTestPane.openTip"));
+        apps = new AdeRunningSection(host);
+        testsHeading.setText(tr("ade.runTestPane.testsHeading"));
+        testsHeading.getStyleClass().add("ade-running-heading");
         summary.getStyleClass().add("ade-run-summary");
         summary.setWrapText(true);
         summary.setFocusTraversable(true); // reachable, so a screen reader reads how the run went
@@ -129,13 +144,14 @@ final class AdeRunTestPane extends AdeFolderPane {
         detail.setPrefRowCount(6);
         detail.getStyleClass().add("ade-run-detail");
         VBox.setVgrow(list, Priority.ALWAYS);
-        root.getChildren().addAll(summary, task, list, detail);
+        root.getChildren().addAll(apps.view, testsHeading, summary, task, list, detail);
         throttle.setOnFinished(e -> drawNow());
         enter();
     }
 
     @Override
     void leave() {
+        apps.stop();
         throttle.stop();
         Runnable stop = unwatch;
         unwatch = null;
@@ -159,9 +175,12 @@ final class AdeRunTestPane extends AdeFolderPane {
                 unwatch = taken.services().watchTests(this::refreshSoon);
             }
             showNote(host.ideWindowOn(f) ? tr("ade.runTestPane.ideNote") : "");
+            apps.start(model, f);
         } else {
             showNote("");
         }
+        shown(apps.view, f != null);
+        shown(testsHeading, f != null);
         shown(list, f != null);
         drawNow();
     }
@@ -350,6 +369,9 @@ final class AdeRunTestPane extends AdeFolderPane {
 
     @Override
     public void focus() {
+        if (apps.focus()) {
+            return; // the first app that runs
+        }
         if (list.getItems().isEmpty()) {
             summary.requestFocus();
         } else {
@@ -420,7 +442,29 @@ final class AdeRunTestPane extends AdeFolderPane {
         return tr("ade.runTestPane.status." + status.name().toLowerCase(java.util.Locale.ROOT));
     }
 
+    /**
+     * Registers the Running section's commands: each acts on the app the keyboard is in, else the first one, in the Run
+     * pane on screen ({@code shown}).
+     */
+    static void register(CommandRegistry registry, Supplier<@Nullable AdeRunTestPane> shown) {
+        registry.register(Command.of(AdeRunningSection.OPEN, () -> on(shown, s -> s.open(s.target()))));
+        registry.register(Command.of(AdeRunningSection.SHOW_LOG, () -> on(shown, s -> s.showLog(s.target()))));
+        registry.register(Command.of(AdeRunningSection.STOP, () -> on(shown, s -> s.stopApp(s.target()))));
+    }
+
+    private static void on(Supplier<@Nullable AdeRunTestPane> shown, Consumer<AdeRunningSection> action) {
+        AdeRunTestPane pane = shown.get();
+        if (pane != null) {
+            action.accept(pane.apps);
+        }
+    }
+
     // --- for tests ---------------------------------------------------------------------------------------------------
+
+    /** The Running section. */
+    AdeRunningSection apps() {
+        return apps;
+    }
 
     String summaryText() {
         return summary.getText();
