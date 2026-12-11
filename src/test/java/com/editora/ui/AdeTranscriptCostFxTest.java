@@ -148,6 +148,93 @@ class AdeTranscriptCostFxTest {
         }
     }
 
+    /**
+     * A subagent of 500 steps, streamed live with its card on screen (docs/ade-side-sessions.md, A2): folded, it is one
+     * entry and one card however many steps it has; open, its steps are entries of their own, virtualised like the
+     * rest, so the nodes held stay within the cache; folded again, they are gone.
+     */
+    @Test
+    void aFiveHundredStepSubagentFoldedIsOneNode() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        Stage[] stage = new Stage[1];
+        AdeTranscript view = FxTestSupport.callOnFx(() -> {
+            AdeTranscript t = new AdeTranscript(model, location -> {});
+            stage[0] = new Stage();
+            stage[0].setScene(new Scene(new StackPane(t), 900, 700));
+            stage[0].show();
+            t.attach();
+            return t;
+        });
+        try {
+            FxTestSupport.runOnFx(() -> {
+                fill(model, 0, 5);
+                model.add(new TranscriptEvent.ToolCall(
+                        new AcpJson.ToolCall("task", "Agent: Explore", "think", "in_progress", List.of(), "", null)));
+                model.subagent(new AcpJson.SubagentPatch(
+                        "chat/a", "Explore", "Explore", true, "running", null, null, true, null));
+                model.linkSubagent("chat/a", "task");
+            });
+            long start = System.nanoTime();
+            for (int batch = 0; batch < 5; batch++) { // 5 × 100 steps, a pulse between, as a stream comes
+                int from = batch * 100;
+                FxTestSupport.runOnFx(() -> {
+                    for (int i = from; i < from + 100; i++) {
+                        String id = "step-" + i;
+                        model.subagentStep(
+                                "chat/a",
+                                new TranscriptEvent.ToolCall(new AcpJson.ToolCall(
+                                        id, "Read File" + i + ".java", "read", "in_progress", List.of(), "", null)));
+                        model.subagentStep(
+                                "chat/a",
+                                new TranscriptEvent.ToolCall(
+                                        new AcpJson.ToolCall(id, null, null, "completed", List.of(), "", null)));
+                    }
+                });
+                OnFx.pulses(1);
+            }
+            long streamNanos = System.nanoTime() - start;
+            FxTestSupport.runOnFx(() -> view.flow().layout());
+            FxTestSupport.runOnFx(() -> {
+                List<AdeTranscriptEntry> runs = view.entries().stream()
+                        .filter(e -> e instanceof AdeTranscriptEntry.Run || e instanceof AdeTranscriptEntry.RunRow)
+                        .toList();
+                print("subagent_500_stream_ms", streamNanos / 1e6);
+                print("subagent_500_folded_entries", runs.size());
+                assertEquals(1, runs.size(), "folded: one entry for 500 steps");
+                AdeTranscriptEntry.Run run = (AdeTranscriptEntry.Run) runs.getFirst();
+                assertEquals(500, run.run.calls());
+                AgentSubagentCard card = (AgentSubagentCard) run.node;
+                assertTrue(card != null, "its card is on screen");
+                int nodes = countNodes(card);
+                print("subagent_500_folded_card_nodes", nodes);
+                assertTrue(nodes <= 40, "the card's own nodes, whatever its steps: " + nodes);
+                assertEquals("Read File499.java", card.line().getText(), "its latest step");
+
+                view.toggleRun(run);
+                assertEquals(
+                        1 + 500,
+                        view.entries().stream()
+                                .filter(e ->
+                                        e instanceof AdeTranscriptEntry.Run || e instanceof AdeTranscriptEntry.RunRow)
+                                .count(),
+                        "open: its 500 calls are entries of their own");
+            });
+            OnFx.pulses(1);
+            FxTestSupport.runOnFx(() -> {
+                print("subagent_500_open_nodes_held", view.nodesHeld());
+                assertTrue(view.nodesHeld() <= AdeTranscript.NODE_CACHE, "nodes held: " + view.nodesHeld());
+                AdeTranscriptEntry.Run run = (AdeTranscriptEntry.Run) view.entries().stream()
+                        .filter(e -> e instanceof AdeTranscriptEntry.Run)
+                        .findFirst()
+                        .orElseThrow();
+                view.toggleRun(run);
+                assertTrue(view.entries().stream().noneMatch(e -> e instanceof AdeTranscriptEntry.RunRow));
+            });
+        } finally {
+            FxTestSupport.runOnFx(stage[0]::close);
+        }
+    }
+
     private static void print(String name, double value) {
         System.out.println("PERF-BUDGET ade_transcript." + name + " " + value);
     }

@@ -39,6 +39,7 @@ import com.editora.editor.markdown.MarkdownRenderer;
 import com.editora.editor.markdown.MathImages;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
+import com.editora.session.SubagentRun;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
 import com.editora.session.TranscriptView;
@@ -121,6 +122,12 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     private final Map<Long, AdeTranscriptEntry.Permission> permissions = new LinkedHashMap<>();
     private final Map<Long, AdeTranscriptEntry.Summary> summaries = new HashMap<>();
     private final Map<Long, AdeTranscriptEntry.PlanWait> planWaits = new HashMap<>();
+    /** The subagent cards, by run (child session) id (docs/ade-side-sessions.md, A2). */
+    private final Map<String, AdeTranscriptEntry.Run> runs = new HashMap<>();
+    /** The subagent cards, by the id of the tool call that started each: that call's updates are the card's. */
+    private final Map<String, AdeTranscriptEntry.Run> runsByCall = new HashMap<>();
+    /** What Stop on a running subagent card does with its run's id; null: no card offers Stop. */
+    private java.util.function.@Nullable Predicate<String> onStopSubagent;
     /**
      * The entry the keyboard is on (T11): Alt+↑ and Alt+↓ move it over the cards that have a menu, and the Menu key
      * opens its menu. Null: the Menu key opens the newest prompt's on screen, as before.
@@ -353,6 +360,19 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         return null;
     }
 
+    /**
+     * Sets what Stop on a running subagent card does: it is given the run's id, and answers whether the run was asked
+     * to stop ({@code AgentSession.cancelSubagent}).
+     */
+    void setOnStopSubagent(java.util.function.@Nullable Predicate<String> onStop) {
+        this.onStopSubagent = onStop;
+    }
+
+    /** Whether a running subagent's card offers Stop (a past chat's do not). */
+    boolean stopsSubagents() {
+        return onStopSubagent != null;
+    }
+
     /** Sets what a link in a reply, or in a plan, does when clicked. */
     public void setOnOpenLink(Consumer<String> onOpenLink) {
         this.onOpenLink = onOpenLink;
@@ -573,10 +593,9 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 markRewound(r.fromTurn(), r.toTurn());
                 add(new AdeTranscriptEntry.Line(r.note(), false));
             }
-            // A subagent's card comes with A2 (docs/ade-side-sessions.md); until then its Agent call's row shows it,
-            // and its steps are never shown as the chat's own.
-            case TranscriptEvent.Subagent _ -> {}
-            case TranscriptEvent.SubagentStep _ -> {}
+            // A subagent is a card in its call's place; its steps are its own, never the chat's.
+            case TranscriptEvent.Subagent a -> subagent(a.run());
+            case TranscriptEvent.SubagentStep a -> subagentStep(a.run(), a.step());
             case TranscriptEvent.Cleared _ -> {
                 clear();
                 retryable = null;
@@ -644,6 +663,9 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     }
 
     private void toolCall(AcpJson.ToolCall call) {
+        if (runCall(call)) {
+            return; // the call that started a subagent: its card's
+        }
         AdeTranscriptEntry.Tool tool = tools.get(call.id());
         if (tool == null) {
             closeOpen();
@@ -657,6 +679,183 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         tool.update(call, stamp());
         chars += tool.chars() - before;
         textChanged();
+    }
+
+    // --- subagents (docs/ade-side-sessions.md, A2) ------------------------------------------------------------
+
+    /** A subagent announced or changed: its card made, put in its call's place once linked, or shown anew. */
+    private void subagent(SubagentRun run) {
+        AdeTranscriptEntry.Run entry = runs.get(run.id());
+        if (entry == null) {
+            closeOpen();
+            entry = new AdeTranscriptEntry.Run(run);
+            runs.put(run.id(), entry);
+            AdeTranscriptEntry.Tool tool = run.toolCallId() == null ? null : tools.get(run.toolCallId());
+            if (tool == null || !takePlace(tool, entry)) {
+                add(entry);
+            }
+        } else {
+            String was = entry.run.toolCallId();
+            int before = entry.chars();
+            entry.run = run;
+            chars += entry.chars() - before;
+            AdeTranscriptEntry.Tool tool = was == null && run.toolCallId() != null ? tools.get(run.toolCallId()) : null;
+            if (tool != null) {
+                takePlace(tool, entry); // linked after it was announced: it moves to its call's place
+            }
+            entry.refresh();
+        }
+        if (run.toolCallId() != null) {
+            runsByCall.put(run.toolCallId(), entry);
+        }
+        textChanged();
+    }
+
+    /**
+     * Puts {@code entry} where {@code tool} (the call that started it) is, in its place: the call's state becomes the
+     * card's, and the call's row goes. False when the call is no longer shown.
+     */
+    private boolean takePlace(AdeTranscriptEntry.Tool tool, AdeTranscriptEntry.Run entry) {
+        List<AdeTranscriptEntry> shown = replaying ? replay : entries;
+        if (shown.lastIndexOf(tool) < 0) {
+            return false;
+        }
+        boolean wasOpen = entry.open;
+        if (wasOpen) {
+            fold(entry);
+        }
+        if (shown.remove(entry)) {
+            chars -= entry.chars();
+        }
+        int at = shown.lastIndexOf(tool);
+        chars -= tool.chars();
+        forget(tool);
+        entry.call = tool.state;
+        shown.set(at, entry);
+        chars += entry.chars();
+        if (wasOpen) {
+            unfold(entry);
+        }
+        return true;
+    }
+
+    /** An update of the call that started a run: the card's report. True when the call is a run's. */
+    private boolean runCall(AcpJson.ToolCall call) {
+        AdeTranscriptEntry.Run entry = runsByCall.get(call.id());
+        if (entry == null) {
+            return false;
+        }
+        int before = entry.chars();
+        AcpJson.ToolCall prev = entry.call;
+        entry.call = prev == null ? call : TranscriptEvent.ToolCall.merged(prev, call);
+        chars += entry.chars() - before;
+        entry.refresh();
+        textChanged();
+        return true;
+    }
+
+    /** One step of a run: its card's line and counts, and, while it is open, its row. */
+    private void subagentStep(SubagentRun run, TranscriptEvent step) {
+        AdeTranscriptEntry.Run entry = runs.get(run.id());
+        if (entry == null) {
+            return;
+        }
+        int before = entry.chars();
+        entry.run = run;
+        chars += entry.chars() - before;
+        entry.refreshSoon(); // its line and counts, once per pulse however fast it streams
+        List<AdeTranscriptEntry> shown = replaying ? replay : entries;
+        if (!entry.open || shown.lastIndexOf(entry) < 0) {
+            return; // folded, or no longer shown: its line and counts were all there was to change
+        }
+        if (step instanceof TranscriptEvent.ToolCall c) {
+            for (AdeTranscriptEntry row : entry.rows) {
+                if (row instanceof AdeTranscriptEntry.RunCall rc
+                        && rc.id().equals(c.call().id())) {
+                    rc.update(c.call());
+                    return;
+                }
+            }
+            // A new call: after the run's other calls, before its messages row.
+            AdeTranscriptEntry.RunCall row = new AdeTranscriptEntry.RunCall(c.call());
+            int messages = entry.rows.isEmpty() || !(entry.rows.getLast() instanceof AdeTranscriptEntry.RunMessages)
+                    ? entry.rows.size()
+                    : entry.rows.size() - 1;
+            int at = shown.lastIndexOf(entry) + 1 + messages;
+            entry.rows.add(messages, row);
+            shown.add(at, row);
+        } else {
+            List<TranscriptEvent> texts = model.runTexts(entry.id);
+            if (!entry.rows.isEmpty() && entry.rows.getLast() instanceof AdeTranscriptEntry.RunMessages m) {
+                m.update(texts);
+            } else if (!texts.isEmpty()) {
+                AdeTranscriptEntry.RunMessages m = new AdeTranscriptEntry.RunMessages(entry, texts);
+                shown.add(shown.lastIndexOf(entry) + 1 + entry.rows.size(), m);
+                entry.rows.add(m);
+            }
+        }
+        textChanged();
+        if (following && !replaying) {
+            scrollToEnd();
+        }
+    }
+
+    /** Opens {@code entry}'s card, or folds it (a click on its head, Enter, Space, Right, Left). */
+    void toggleRun(AdeTranscriptEntry.Run entry) {
+        if (entry.open) {
+            fold(entry);
+        } else {
+            unfold(entry);
+        }
+        entry.refresh();
+        textChanged();
+    }
+
+    /** Puts {@code entry}'s steps under it, from what the model keeps of them. */
+    private void unfold(AdeTranscriptEntry.Run entry) {
+        List<AdeTranscriptEntry> shown = replaying ? replay : entries;
+        int at = shown.lastIndexOf(entry);
+        entry.open = true;
+        if (at < 0) {
+            return;
+        }
+        entry.rows.clear();
+        for (AcpJson.ToolCall call : model.runCalls(entry.id)) {
+            entry.rows.add(new AdeTranscriptEntry.RunCall(call));
+        }
+        List<TranscriptEvent> texts = model.runTexts(entry.id);
+        if (!texts.isEmpty()) {
+            entry.rows.add(new AdeTranscriptEntry.RunMessages(entry, texts));
+        }
+        shown.addAll(at + 1, entry.rows);
+    }
+
+    /** Takes {@code entry}'s steps out from under it. */
+    private void fold(AdeTranscriptEntry.Run entry) {
+        entry.open = false;
+        if (entry.rows.isEmpty()) {
+            return;
+        }
+        List<AdeTranscriptEntry> shown = replaying ? replay : entries;
+        int at = shown.lastIndexOf(entry);
+        int n = entry.rows.size();
+        if (at >= 0 && at + n < shown.size() && shown.get(at + 1) == entry.rows.getFirst()) {
+            shown.subList(at + 1, at + 1 + n).clear(); // they follow it: one change to the flow
+        } else {
+            shown.removeAll(entry.rows);
+        }
+        for (AdeTranscriptEntry row : entry.rows) {
+            forget(row);
+        }
+        entry.rows.clear();
+    }
+
+    /** Stop on a running card: the agent is asked to stop that subagent ({@code session/cancel} on its session). */
+    void stopRun(AdeTranscriptEntry.Run entry) {
+        java.util.function.Predicate<String> stop = onStopSubagent;
+        if (stop != null && stop.test(entry.id) && entry.node instanceof AgentSubagentCard card) {
+            card.stopAsked(); // until the agent says it stopped
+        }
     }
 
     private void setBusy(boolean on) {
@@ -739,6 +938,10 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             kept -= entries.get(drop).chars();
             drop++;
         }
+        // An open subagent card's rows go with it: never a step under no card.
+        while (drop > 0 && drop < size - 1 && entries.get(drop) instanceof AdeTranscriptEntry.RunRow) {
+            drop++;
+        }
         if (drop == 0) {
             return;
         }
@@ -758,6 +961,15 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             case AdeTranscriptEntry.Permission p -> permissions.remove(p.id, p);
             case AdeTranscriptEntry.Summary s -> summaries.remove(s.id, s);
             case AdeTranscriptEntry.PlanWait w -> planWaits.remove(w.id, w);
+            case AdeTranscriptEntry.Run r -> {
+                runs.remove(r.id, r);
+                String call = r.run.toolCallId();
+                if (call != null) {
+                    runsByCall.remove(call, r);
+                }
+                r.open = false;
+                r.rows.clear();
+            }
             default -> {}
         }
         if (gone == cursor) {
@@ -779,6 +991,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         permissions.clear();
         summaries.clear();
         planWaits.clear();
+        runs.clear();
+        runsByCall.clear();
         cursor = null;
         chars = 0;
         title = "";
@@ -1131,6 +1345,10 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             e.consume();
             return;
         }
+        if (cursor instanceof AdeTranscriptEntry.Run run && runKey(run, e)) {
+            e.consume();
+            return;
+        }
         if (e.getCode() == KeyCode.ESCAPE && cursor != null) {
             markCursor(null);
             e.consume();
@@ -1152,6 +1370,29 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         }
         e.consume();
         afterUserScroll();
+    }
+
+    /**
+     * A key on the subagent card the keyboard is on (Alt+↑ and Alt+↓ move it there): Enter or Space opens or folds it,
+     * Right opens it, Left folds it, as on a sidebar heading. False for any other key.
+     */
+    private boolean runKey(AdeTranscriptEntry.Run run, KeyEvent e) {
+        if (e.isShortcutDown() || e.isAltDown() || e.isShiftDown()) {
+            return false;
+        }
+        boolean toggle = switch (e.getCode()) {
+            case ENTER, SPACE -> true;
+            case RIGHT -> !run.open;
+            case LEFT -> run.open;
+            default -> false;
+        };
+        if (!toggle && e.getCode() != KeyCode.RIGHT && e.getCode() != KeyCode.LEFT) {
+            return false;
+        }
+        if (toggle) {
+            toggleRun(run);
+        }
+        return true;
     }
 
     // --- find ---------------------------------------------------------------------------------------

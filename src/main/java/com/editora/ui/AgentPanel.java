@@ -43,6 +43,7 @@ import com.editora.editor.markdown.MarkdownRenderer;
 import com.editora.editor.markdown.MathImages;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
+import com.editora.session.SubagentRun;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -181,6 +182,14 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     private @Nullable Node currentAgentEntry;
     /** The tool calls the transcript shows, by id: an update finds its card here. */
     private final Map<String, AgentToolCard> toolCards = new HashMap<>();
+    /** The subagents' folded cards, by run id (docs/ade-side-sessions.md, A2: their steps are the ADE's). */
+    private final Map<String, AgentSubagentCard> subagentCards = new HashMap<>();
+    /** The same cards, by the id of the call that started each run: that call's updates are the card's report. */
+    private final Map<String, AgentSubagentCard> subagentByCall = new HashMap<>();
+    /** Show steps in the ADE on a subagent's card; null: not offered. */
+    private @Nullable Runnable onShowInAde;
+    /** Stop on a running subagent's card, given its run's id; null: no Stop. */
+    private java.util.function.@Nullable Predicate<String> onStopSubagent;
     /** What the agent is thinking now, or null when it is not. */
     private @Nullable AgentThoughtBlock currentThought;
     /** The clock cards and thoughts time themselves with (a test sets its own). */
@@ -1366,6 +1375,12 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                 }
             } else if (dropped instanceof AgentToolCard card) {
                 toolCards.remove(card.id());
+            } else if (dropped instanceof AgentSubagentCard card && card.run() != null) {
+                subagentCards.remove(card.run().id(), card);
+                String call = card.run().toolCallId();
+                if (call != null) {
+                    subagentByCall.remove(call, card);
+                }
             } else if (dropped instanceof AgentPermissionCard card && !card.answered()) {
                 card.cancel();
             } else if (dropped == currentThought) {
@@ -1949,6 +1964,12 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
      * the reply and the thought before it, so the next text starts a new message under the card.
      */
     public void toolCall(AcpJson.ToolCall call) {
+        AgentSubagentCard sub = subagentByCall.get(call.id());
+        SubagentRun subRun = sub == null ? null : sub.run();
+        if (sub != null && subRun != null && !toolCards.containsKey(call.id())) {
+            sub.show(subRun, call.output().isBlank() ? sub.report() : call.output(), false); // its report
+            return;
+        }
         AgentToolCard card = toolCards.get(call.id());
         if (card == null) {
             finalizeCurrentMessage();
@@ -1980,6 +2001,85 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         }
         account(card, card.chars());
         trimIfNeeded();
+    }
+
+    /**
+     * Shows subagent {@code run}: a folded card where it was announced (under the call that started it), or the
+     * change on its card. Its steps are not shown here: Show steps in the ADE opens them there.
+     */
+    void subagent(SubagentRun run) {
+        AgentSubagentCard card = subagentCards.get(run.id());
+        if (card == null) {
+            finalizeCurrentMessage();
+            endThought();
+            java.util.function.Predicate<String> stop = onStopSubagent;
+            AgentSubagentCard[] made = new AgentSubagentCard[1];
+            card = new AgentSubagentCard(
+                    false,
+                    () -> {},
+                    stop == null
+                            ? null
+                            : () -> {
+                                if (stop.test(run.id()) && made[0] != null) {
+                                    made[0].stopAsked(); // until the agent says it stopped
+                                }
+                            },
+                    onShowInAde);
+            made[0] = card;
+            subagentCards.put(run.id(), card);
+            transcriptBox.getChildren().add(card);
+        }
+        String call = run.toolCallId();
+        if (call != null && subagentByCall.putIfAbsent(call, card) == null) {
+            takeCallPlace(card, call);
+        }
+        card.show(run, card.report(), false);
+        account(card, run.title().length() + run.description().length());
+        trimIfNeeded();
+    }
+
+    /**
+     * Puts {@code card} in the place of the card of {@code callId}, the call that started its run, as the ADE does:
+     * that call's updates are then the card's report. A call in a quiet line leaves it, and the card follows the line
+     * (or takes its place, when it was the line's only step).
+     */
+    private void takeCallPlace(AgentSubagentCard card, String callId) {
+        AgentToolCard callCard = toolCards.get(callId);
+        if (callCard == null) {
+            return;
+        }
+        List<Node> entries = transcriptBox.getChildren();
+        AgentStepGroup group =
+                callCard.getParent() != null && callCard.getParent().getParent() instanceof AgentStepGroup g ? g : null;
+        Node holder = group != null ? group : callCard;
+        if (!entries.contains(holder)) {
+            return;
+        }
+        toolCards.remove(callId);
+        Object chars = callCard.getProperties().get(ENTRY_CHARS);
+        transcriptChars -= chars instanceof Integer c ? c : 0;
+        entries.remove(card);
+        int at = entries.indexOf(holder);
+        if (group == null || group.remove(callCard)) {
+            entries.set(at, card);
+        } else {
+            entries.add(at + 1, card);
+        }
+    }
+
+    /** The subagent cards shown, by run id (tests). */
+    Map<String, AgentSubagentCard> subagentCards() {
+        return subagentCards;
+    }
+
+    /** Sets what Show steps in the ADE on a subagent's card does; null: not offered. Before the first card. */
+    void setOnShowInAde(@Nullable Runnable onShowInAde) {
+        this.onShowInAde = onShowInAde;
+    }
+
+    /** Sets what Stop on a running subagent's card does with its run's id; null: no Stop. Before the first card. */
+    void setOnStopSubagent(java.util.function.@Nullable Predicate<String> onStop) {
+        this.onStopSubagent = onStop;
     }
 
     /**
@@ -2144,6 +2244,8 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         currentAgentEntry = null;
         currentAgentMarkdown.setLength(0);
         toolCards.clear();
+        subagentCards.clear();
+        subagentByCall.clear();
         currentThought = null;
         cancelPermissions();
         sessionTitle.setText(""); // a new session has no title until its first prompt

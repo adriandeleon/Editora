@@ -482,6 +482,8 @@ final class AgentCoordinator implements AcpClient.Host {
             panel.setOnOpenLink(host::openExternalUrl);
             panel.setOnDetach(this::toggleDetach);
             panel.setOnOpenLocation(this::openLocation);
+            panel.setOnShowInAde(ops::openAde); // a subagent's steps (docs/ade-side-sessions.md, D1)
+            panel.setOnStopSubagent(run -> session.cancelSubagent(run));
             panel.setOnReviewDiff(path -> {
                 try {
                     ops.reviewFile(Path.of(path));

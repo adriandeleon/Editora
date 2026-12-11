@@ -1,9 +1,9 @@
 # ADE: side sessions and subagents (plan, 2026-12-10)
 
-Status: built on 2026-12-11: A1 (see [As built (A1)](#as-built-a1)), S1, the catalog (see
-[As built (S1)](#as-built-s1)), S2, side sessions started by the user (see [As built (S2)](#as-built-s2)), and S3,
-side sessions started by agents (see [As built (S3)](#as-built-s3)); A2 and S4 are still a plan. adl took all eleven
-recommended decisions on 2026-12-11 (see [Decisions](#decisions)).
+Status: built on 2026-12-11: A1 (see [As built (A1)](#as-built-a1)), A2, the subagent card (see
+[As built (A2)](#as-built-a2)), S1, the catalog (see [As built (S1)](#as-built-s1)), S2, side sessions started by the
+user (see [As built (S2)](#as-built-s2)), and S3, side sessions started by agents (see [As built (S3)](#as-built-s3));
+S4 is still a plan. adl took all eleven recommended decisions on 2026-12-11 (see [Decisions](#decisions)).
 
 This is row 26 of the feature matrix in [ade-full-review-2026-12-10.md](ade-full-review-2026-12-10.md) ("Subagents,
 side sessions": ✗ in the ADE, ✅ in Claude Code Desktop, Codex and VS Code), the last large gap that
@@ -468,7 +468,7 @@ this section is what the code does.
 
 **The protocol.** `AcpJson.initializeParams(mapper, true)` sends `clientCapabilities.subagents: {}`; `AgentSession`
 asks for it, for the ADE's chats and the IDE panel's alike; other callers (`AcpClient.initialize()`, such as the AI
-actions' agent client) keep the old handshake. The IDE panel ignores runs until A2, as the ADE does. `AcpJson` parses `subagent_update` into `UpdateKind.SUBAGENT` with a `SubagentPatch` (only the fields
+actions' agent client) keep the old handshake. In A1 the IDE panel ignored runs, as the ADE did. `AcpJson` parses `subagent_update` into `UpdateKind.SUBAGENT` with a `SubagentPatch` (only the fields
 the agent sent; a state given as a bare string is read too; `capabilities.cancel` as an object means cancellable,
 `capabilities: null` or `{}` means not). A tool call's `session` content item becomes `Update.childSession`, and a
 permission request keeps its `sessionId` (`PermissionRequest.sessionId`).
@@ -488,7 +488,7 @@ know subagents ignores them and never draws a child's step as the chat's own.
   all its steps; a lone run left over the bounds loses its oldest steps.
 - A run that ends (`idle`) ends its unfinished child calls `failed` and settles its own pending permission requests
   unanswered, which `AgentSession` sends to the agent as `cancelled`, as ACP asks of a client.
-- `AdeTranscript` and `AgentPanelView` ignore both events until A2 brings the card; the `Agent` call's row is
+- In A1, `AdeTranscript` and `AgentPanelView` ignored both events (A2 draws them); the `Agent` call's row was
   unchanged. `TranscriptLog` (the ADE's transcript log) does not log runs yet.
 
 **Routing** (`AgentSession`): an update or permission request whose `sessionId` is an announced run goes to that run
@@ -533,6 +533,58 @@ attach), `AcpJsonSubagentTest`, `AcpClientSubagentsTest` and `AdeSubagentRunsFxT
 `#subagents`: two runs, a permission from one, Stop), `AdeIdleReleaseFxTest` (`#bgsubagent`), `ClaudeSubagentsTest`
 (the fixture through `ClaudeUpdates`) and `ClaudeCodeAgentSubagentsTest` (through `AcpClient`: three runs, the
 background one ending after its turn, the permission's child id and states, `stop_task`, no opt-in, resume).
+
+### As built (A2)
+
+A2 (2026-12-11) draws the runs. Where it differs from the design above, this section is what the code does.
+
+**The card** is `AgentSubagentCard`, shared by both views. Its head is a `PressableBox` (a button to the keyboard and
+a screen reader) holding the chevron, the state glyph, *Agent · title · role*, *n steps · duration*, and Stop while
+the run is active and cancellable. The line under the head shows the latest step while the run is active, its error
+if it failed, or else *Report:* and the first line of the call's result. Its accessible text is
+`agent.subagent.accessibleOpen` or `accessibleFolded` (*Subagent Explore the code, running, 3 steps, folded*).
+Stop calls `AgentSession.cancelSubagent` and is disabled until the run's next state. A past chat's cards (`AdePastChat`)
+have no Stop.
+
+**In the ADE** (`AdeTranscript`):
+
+- A run is the entry `AdeTranscriptEntry.Run`. Once it is linked, it takes the place of its call's `Tool` entry,
+  whichever of the two came first. The call's later updates go to the run (merged), and its result is the report.
+  A run that no call names gets a card of its own where it was announced.
+- Folded is the default: one entry and one node. Opening it inserts one `RunCall` per child call (an `AgentToolCard`,
+  indented, with a rule on its left) and one `RunMessages` row (*Messages (n)*, folded, holding the subagent's words)
+  right after it. Those rows come from `TranscriptModel.runCalls`/`runTexts`, so a late view or a resumed chat opens
+  with the same steps. While the card is open, a new step adds or updates its row; folding takes the rows out of the
+  flow and drops their nodes.
+- Keys: Enter and Space (the head's own), Right to open, Left to fold. With the keyboard's place on the card
+  (`Alt+↑`/`Alt+↓`), the same keys work from the transcript.
+- Trimming over the bounds never leaves a step row without its card. `clear` and `forget` drop the run's maps.
+- Runs are not abandoned at the turn's end: a background run goes on after it, and the run's own state says when it
+  ends.
+- The ADE has no Show Every Step toggle, so nothing opens all cards at once. The IDE panel's `stepDetail` does not
+  open its cards either, because they never open (below).
+
+**In the IDE panel** (`AgentPanel.subagent`, through `AgentPanelView`): the same card, folded only. It takes the place
+of its call's card (a call in a quiet line leaves it, and the card follows the line), and the call's later
+updates become its report. *Show steps in the ADE* runs `ops.openAde()`, as **Window ▸ Open ADE** does. It opens the
+ADE but not this chat's steps, since an IDE window's chat is not one of the ADE's (D1).
+
+**Performance.** `AdeTranscriptCostFxTest.aFiveHundredStepSubagentFoldedIsOneNode` streams a 500-step run live with
+its card on screen. Folded, it is 1 entry and 12 nodes. Opened, its 500 rows are virtualised (39 nodes held, within
+`NODE_CACHE`). Folded again, they are gone. A step redraws a folded card on the next pulse
+(`AgentSubagentCard.showSoon`), once however many steps come before it, and the card's style class changes only with
+the run's state. A/B against feat/ade before A2 (which draws no card): a scratch bench (40 measured runs after 20
+warm-ups, seven paired rounds, Linux, headless, on a loaded machine) attaches a 50-turn chat holding a 500-step run
+to a shown `AdeTranscript`, then streams 1,000 more step events with the run on screen. Attach medians: 13.5 ms on A2
+against 16.2 ms (median ratio of paired rounds 0.86). Streaming medians: 1.1 ms against 1.7 ms (ratio 0.71). A2 is
+not really faster: that is the machine's noise, but neither is worse. Before the per-pulse redraw, streaming took 13
+to 20 ms against 1.1 ms. ADE startup loads none of this: `AgentSubagentCard` is first loaded when a run is shown, and
+`AdeClassesNotLoadedTest` still passes.
+
+**Tests.** `AdeSubagentCardFxTest`: the run takes its call's place, folded with its latest step; it opens and folds by
+mouse, by keys on the head and by keys on the transcript; new steps while open; the messages row; the report; Stop
+once, and no Stop in a past chat; linked first or never; a late view; every control named (ACC-01); the IDE panel's
+card. `AdeTranscriptCostFxTest` covers the 500-step run.
 
 ## As built (S1)
 
