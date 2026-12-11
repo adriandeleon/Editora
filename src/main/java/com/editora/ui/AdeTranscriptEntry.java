@@ -701,6 +701,30 @@ abstract sealed class AdeTranscriptEntry {
         }
     }
 
+    /** A side session's note ({@link AdeSideNoteCard}): its turn ended, or it waits on you. */
+    static final class SideNote extends AdeTranscriptEntry {
+        final TranscriptEvent.SideNote note;
+
+        SideNote(TranscriptEvent.SideNote note) {
+            this.note = note;
+        }
+
+        @Override
+        int chars() {
+            return note.chars();
+        }
+
+        @Override
+        String copyText() {
+            return AdeSideNoteCard.line(note);
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            return AdeSideNoteCard.node(note, transcript.sideNoteActions());
+        }
+    }
+
     /** A failed turn, with Retry when it can be sent again. */
     static final class Failure extends AdeTranscriptEntry {
         final String message;

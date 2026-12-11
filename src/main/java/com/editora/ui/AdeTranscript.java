@@ -249,6 +249,18 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         getChildren().addAll(cards.taskCard(), body, busyRow);
     }
 
+    /** What a side session's note card's buttons do (null: no buttons, as in a transcript with no window). */
+    private AdeSideNoteCard.@Nullable Actions sideNotes;
+
+    /** Gives the note cards of side sessions their buttons (docs/ade-side-sessions.md); before they are built. */
+    void setSideNoteActions(AdeSideNoteCard.@Nullable Actions actions) {
+        this.sideNotes = actions;
+    }
+
+    AdeSideNoteCard.@Nullable Actions sideNoteActions() {
+        return sideNotes;
+    }
+
     /** Sets what the task list's plan actions do to the chat's agent (docs/ade-transcript.md, "Plan actions"). */
     void setPlanHost(AdeTurnCards.PlanHost host) {
         this.planHost = host;
@@ -514,6 +526,10 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             case TranscriptEvent.Line l -> {
                 closeOpen();
                 add(new AdeTranscriptEntry.Line(l.text(), false));
+            }
+            case TranscriptEvent.SideNote n -> {
+                closeOpen();
+                add(new AdeTranscriptEntry.SideNote(n));
             }
             case TranscriptEvent.Failure f -> {
                 closeOpen();
