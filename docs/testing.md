@@ -44,7 +44,7 @@ They carry `@Tag("guard")`. Run them before every push:
 mvn test -Dgroups=guard
 ```
 
-That is 47 classes and 190 tests, under a minute once the project is compiled, most of it Maven
+That is 47 classes and 192 tests, under a minute once the project is compiled, most of it Maven
 starting.
 
 A new test of this kind gets the tag. It qualifies when it is pure (no toolkit), reads source files,
@@ -457,6 +457,12 @@ When a package's coverage rises, raise its floor so the gain cannot slip away un
 4. To check the new floors against that run before pushing, download its `classes` artifact and the six
    `test-shard-N` artifacts, join their `jacoco-shard-N.exec` into `target/jacoco.exec`, put the classes
    in `target/classes`, and run `mvn jacoco:check@jacoco-check`, as CI's build job does. No test runs.
+
+**What the report leaves out.** CI measures on Linux, so code that only Windows can run would sit uncovered under its
+package's floor. One class is left out of JaCoCo for that reason: `browser.WindowsPipeNative`, the ADE browser's
+kernel32 launcher (FFM), measured on Windows instead (docs/ade-browser.md, "As built (D7)"). Its pure layouts stay in
+`WindowsPipeLaunch`, measured here. `BuildHygieneTest` fails if an exclusion is added for code that is not
+Windows-native.
 
 CI writes the two totals to the job summary and uploads the HTML report from the JDK 25 lane as the
 `jacoco-report` artifact.
