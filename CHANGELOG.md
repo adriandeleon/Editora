@@ -188,6 +188,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `AdeEmptyStates`, `AdeIdleRelease`, `AdeChatOwner` (what a chat asks of the window), `AdeAttention` (next
   waiting, Ctrl+1…9, notifications), `AdeChatActions` (Rewind, the recap, the plan actions), `AdeSessionPr` and
   `AdeHeaderActions` (the ways back and Hand off) ([docs/ade-sessions.md](docs/ade-sessions.md)).
+- **Refactor: `AdeSessions` is split further (3,180 → 2,293 lines)**, with no behaviour change. `AdeChatLifecycle`
+  opens, resumes, starts, sends to, moves, archives, deletes and lets go of the window's chats, and holds the window's
+  one `disposed` guard; `AdeSessionRecords` is the session catalog as the window hears it
+  ([docs/ade-sessions.md](docs/ade-sessions.md)).
 - **ADE: a long reply streams smoothly.** While a reply streams, the ADE transcript renders only its new tail, as the
   IDE's agent panel does, instead of the whole reply every time: on a 43,000-character reply each update takes about
   18 ms instead of about 107 ms. A tool call's output now counts toward the transcript's memory bound, and only its

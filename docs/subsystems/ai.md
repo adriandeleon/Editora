@@ -313,7 +313,8 @@ its turn summaries (ADE M5, [ade-worktrees.md](../ade-worktrees.md#change-sets-p
 - Every other session (every ADE chat, and `startSession()`) gets change sets of its own. Undoing a turn in one chat
   leaves another chat's files and turns alone.
 - `AgentSession.beginTurn()` / `endTurn()` record the turn; `endTurn()` adds the turn summary to the session's own
-  transcript. `AgentCoordinator.sendPrompt` calls them for the panel's session; `AdeSessions.send` for an ADE chat.
+  transcript. `AgentCoordinator.sendPrompt` calls them for the panel's session; `AdeChatLifecycle.sendTo` for an ADE
+  chat.
 - `AgentSession.putBack(file, expected, text)` puts text back as one undoable edit in an open buffer, or a
   conditional write with a Local History copy for a closed file. The ADE's turn Undo and Diff pane use it.
 
