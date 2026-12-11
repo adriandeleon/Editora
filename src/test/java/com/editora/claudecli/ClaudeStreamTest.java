@@ -246,4 +246,63 @@ class ClaudeStreamTest {
         assertEquals("deny", deny.path("behavior").asText());
         assertTrue(deny.path("interrupt").asBoolean());
     }
+
+    @Test
+    void aRateLimitEventGivesEveryWindowTheCliTracks() {
+        // As Claude Code CLI 2.1.332 wrote it (a Max plan with only a weekly window, 2026-12-11).
+        String line = "{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"allowed\","
+                + "\"resetsAt\":1797138000,\"rateLimitType\":\"seven_day\",\"overageStatus\":\"rejected\","
+                + "\"overageDisabledReason\":\"org_level_disabled\",\"isUsingOverage\":false,"
+                + "\"unifiedWindows\":{\"seven_day\":{\"utilization\":0.59,\"resetsAt\":1797138000,"
+                + "\"status\":\"allowed\"}}},\"uuid\":\"af1dc375\",\"session_id\":\"c7f2da9a\"}";
+        ClaudeStream.RateLimit r = assertInstanceOf(ClaudeStream.RateLimit.class, ClaudeStream.parse(m, line));
+        assertEquals("allowed", r.status());
+        assertEquals("seven_day", r.limiting());
+        assertTrue(r.complete());
+        assertEquals("rejected", r.overageStatus());
+        assertFalse(r.usingOverage());
+        assertEquals(1, r.windows().size());
+        ClaudeStream.LimitWindow w = r.windows().get(0);
+        assertEquals("seven_day", w.id());
+        assertEquals(0.59, w.utilization(), 1e-9);
+        assertEquals(1797138000L, w.resetsAt());
+        assertEquals("allowed", w.status());
+        assertTrue(Double.isNaN(w.surpassedThreshold()));
+    }
+
+    @Test
+    void aRateLimitEventKeepsTheCliOrderAndThresholds() {
+        String line = "{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"allowed_warning\","
+                + "\"unifiedWindows\":{\"five_hour\":{\"utilization\":0.93,\"resetsAt\":10,"
+                + "\"status\":\"allowed_warning\",\"surpassedThreshold\":0.9},"
+                + "\"seven_day\":{\"utilization\":0.2,\"resetsAt\":20},\"later_window\":{\"resetsAt\":30}}}}";
+        ClaudeStream.RateLimit r = assertInstanceOf(ClaudeStream.RateLimit.class, ClaudeStream.parse(m, line));
+        assertEquals(
+                List.of("five_hour", "seven_day"),
+                r.windows().stream().map(ClaudeStream.LimitWindow::id).toList(),
+                "a window with no utilization is left out");
+        assertEquals(0.9, r.windows().get(0).surpassedThreshold(), 1e-9);
+        assertEquals("", r.windows().get(1).status(), "a window with no status says none");
+    }
+
+    @Test
+    void anOlderRateLimitEventGivesTheLimitingWindowAlone() {
+        String line = "{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"rejected\","
+                + "\"rateLimitType\":\"five_hour\",\"utilization\":1.02,\"resetsAt\":1797000000,"
+                + "\"isUsingOverage\":true}}";
+        ClaudeStream.RateLimit r = assertInstanceOf(ClaudeStream.RateLimit.class, ClaudeStream.parse(m, line));
+        assertFalse(r.complete());
+        assertTrue(r.usingOverage());
+        assertEquals(
+                List.of(new ClaudeStream.LimitWindow("five_hour", 1.02, 1797000000L, "rejected", Double.NaN)),
+                r.windows());
+        assertInstanceOf(
+                ClaudeStream.Ignored.class,
+                ClaudeStream.parse(m, "{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"allowed\"}}"),
+                "no window at all: nothing to show");
+        assertInstanceOf(
+                ClaudeStream.Ignored.class,
+                ClaudeStream.parse(m, "{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"utilization\":0.5}}"),
+                "no status: the CLI itself drops such an event");
+    }
 }

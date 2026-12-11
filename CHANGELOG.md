@@ -78,6 +78,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `Ctrl+Alt+Shift+M`; Auto and bypass modes in amber) and the reasoning effort, and a meter shows the context window
     in use and the session's cost. **Stop** while the agent is still starting ends the turn once it is up, and says
     so until then ([docs/ade-sessions.md](docs/ade-sessions.md#mode-and-model)).
+  - **Plan usage limits.** As in Claude Code Desktop, the foot of the sidebar shows how much of your Claude plan's
+    current session and week is used and when each resets; click it for a row per window, the extra usage and when
+    the figures were read. Past a warning threshold it turns amber, at the limit red, and the composer says so over
+    the field. The figures come from Claude Code's own answers (its `rate_limit_event`), so Editora sends no request
+    for them, and they show once a Claude Code chat or AI action has answered ([docs/ade-plan-usage.md](docs/ade-plan-usage.md)).
   - **Side panes.** One at a time, from a stripe or **Window → Side Panes**, each following the chat shown: **Diff**
     (the Branch, Uncommitted, Since review or Last turn; **Mark as reviewed**; **Send all review comments**), **Plan**,
     **Tasks**, a **Terminal** in the chat's folder (the chat chords such as New Session still reach the window from

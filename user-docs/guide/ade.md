@@ -621,6 +621,22 @@ Beside **Send**, a meter shows how much of the agent's context window the chat
 uses, amber from 80 % and red from 95 %; its tooltip has the tokens and what
 the session cost, when the agent says.
 
+### Plan usage limits
+
+With Claude Code, the foot of the sidebar shows how much of your Claude plan
+is used, as Claude Code Desktop does: **Session** (the current 5-hour window)
+and **Week**, each as a share. Click it, or press Enter on it, for a row per
+window with its bar and when it resets, the time the figures were read, and
+whether extra usage is on.
+
+Past a warning threshold the figures turn amber and a line over the composer
+says how much is used and when it resets; at the limit they turn red and the
+line says the limit is reached.
+
+The figures come with Claude Code's own answers, so Editora asks nothing more
+of your account for them. They show once a Claude Code chat or AI action has
+answered since Editora started, and other agents add nothing to them.
+
 ### Mode and model
 
 Beside **Send**, two chips show the session's **model** and **mode**. The mode

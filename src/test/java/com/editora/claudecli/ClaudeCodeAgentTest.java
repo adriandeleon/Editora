@@ -108,6 +108,9 @@ class ClaudeCodeAgentTest {
     private final List<Path> afterWrites = new CopyOnWriteArrayList<>();
     private ClaudeTranscript transcripts;
 
+    /** Where the agents this test starts send the CLI's plan limits: this test's own, never the process's. */
+    private final ClaudePlanUsage planUsage = new ClaudePlanUsage(java.time.Clock.systemUTC());
+
     /** The {@code agentPreferEditoraTools} setting the agents this test starts are made with. */
     private boolean preferTools;
 
@@ -145,8 +148,8 @@ class ClaudeCodeAgentTest {
                 false,
                 transcripts,
                 preferTools);
-        AcpClient client =
-                new AcpClient(new InProcessAcpTransport("claude-cli", ClaudeCodeAgent.server(config)), dir, host);
+        AcpClient client = new AcpClient(
+                new InProcessAcpTransport("claude-cli", ClaudeCodeAgent.server(config, planUsage)), dir, host);
         assertTrue(client.start());
         client.initialize().get(30, TimeUnit.SECONDS);
         return client;
@@ -215,6 +218,29 @@ class ClaudeCodeAgentTest {
             String args = argv();
             assertTrue(args.contains("--session-id\n" + sid + "\n"), args);
             assertTrue(args.contains("--permission-mode\ndefault\n"), args);
+        } finally {
+            client.dispose();
+        }
+    }
+
+    @Test
+    void theCliPlanLimitsReachThePlanUsageStore() throws Exception {
+        assertNull(planUsage.latest());
+        AcpClient client = start("rate-limit.jsonl");
+        try {
+            String sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            assertEquals("end_turn", client.prompt(sid, "Hi").get(60, TimeUnit.SECONDS));
+            ClaudePlanUsage.Snapshot s = planUsage.latest();
+            assertNotNull(s, "the turn's rate_limit_event was taken in");
+            assertEquals("allowed_warning", s.status());
+            assertEquals(
+                    List.of(ClaudePlanUsage.FIVE_HOUR, ClaudePlanUsage.SEVEN_DAY),
+                    s.windows().stream().map(ClaudePlanUsage.Window::id).toList());
+            ClaudePlanUsage.Window week = s.window(ClaudePlanUsage.SEVEN_DAY);
+            assertNotNull(week);
+            assertEquals(0.91, week.used(), 1e-9);
+            assertTrue(week.warning());
+            assertEquals("Hello from Claude", host.text(AcpJson.UpdateKind.AGENT_MESSAGE), "the turn is unchanged");
         } finally {
             client.dispose();
         }
@@ -876,8 +902,8 @@ class ClaudeCodeAgentTest {
         };
         ClaudeCodeAgent.Config config = new ClaudeCodeAgent.Config(
                 () -> Path.of("claude"), List.of(), "", f -> null, f -> {}, starter, false, null);
-        AcpClient client =
-                new AcpClient(new InProcessAcpTransport("claude-cli", ClaudeCodeAgent.server(config)), dir, host);
+        AcpClient client = new AcpClient(
+                new InProcessAcpTransport("claude-cli", ClaudeCodeAgent.server(config, planUsage)), dir, host);
         assertTrue(client.start());
         try {
             client.initialize().get(30, TimeUnit.SECONDS);
