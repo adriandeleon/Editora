@@ -410,14 +410,14 @@ gap behind it is D7.
 Open PRs against `feat/ade` when this was last updated:
 
 - #2321 B3: browser tools for the chat's agent.
-- #2323 two tests stop leaking exceptions into later FX tests (CI shard 5).
+- #2327 browser coverage back over its floor (the browser session).
 - None from this review. #2322 (N1) and #2325 (F1) merged; #2324 (C7b) closed as a duplicate of #2323.
 
 Merged during the review:
 
 - From this review: #2297 (master merged in), #2299 (downgrade), #2302 (Stop), #2310, #2313, #2314 and #2315 (full-CI
   fixes).
-- From other sessions: #2293 (C1), #2298 (S2), #2311 (S3), #2301 (A2), #2305 (palette switches), #2295 (Terminal
+- From other sessions: #2323 (C7b, and a guard against leaked exceptions), #2326 (Auto-fix decisions), #2293 (C1), #2298 (S2), #2311 (S3), #2301 (A2), #2305 (palette switches), #2295 (Terminal
   chords), #2300 (Running list), #2307 and #2318 (Stop and Running focus), #2292 and #2316 (test teardown), #2317
   (`--remote-debugging-pipe`), #2320, #2296 (guide in ten languages) and #2294 (Auto-fix plan).
 
