@@ -296,6 +296,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 AdeChat shown = side.shownChat;
                 if (shown != null) {
                     choices.pick(shown, kind, id);
+                } else {
+                    pickForPreview(side, kind, id);
                 }
             });
         }
@@ -1331,13 +1333,17 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         }
         sides.focused.shownId = record.id();
         // Shown read-only from its transcript log; Open, or a first prompt, resumes it (U17).
-        AdePastChat past = logs.closedView(record, () -> open(record));
+        // Open reads the record again: a pick on the chips since it showed is in it.
+        AdePastChat past =
+                logs.closedView(record, () -> open(record(record.id()).orElse(record)));
         VBox.setVgrow(past, Priority.ALWAYS);
         sides.focused.center.setTop(null);
         sides.focused.center.setCenter(past);
         restoreDraft(record.id());
         sides.focused.composer.setBusy(false);
         sides.focused.composer.setAgent(AcpAgentRegistry.from(record.agentId()).displayName());
+        // Its model and mode, not the last chat's (or none, on the first chat the window shows).
+        showChoices(sides.focused.composer, record);
         sides.focused.center.setBottom(sides.focused.composer);
         showInTitle(record);
         chatLineFollows();
@@ -2270,6 +2276,34 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         composer.setChoices(
                 choices.state(AdeAgentChoices.Kind.MODEL, chat), choices.state(AdeAgentChoices.Kind.MODE, chat));
         composer.setEffort(choices.effortState(chat)); // where the agent offers an effort level (U13)
+    }
+
+    /** Shows the model and mode {@code record}, a chat shown read-only from its log, starts with (U17). */
+    private void showChoices(AdeComposer composer, SessionRecord record) {
+        composer.setChoices(
+                choices.state(AdeAgentChoices.Kind.MODEL, record), choices.state(AdeAgentChoices.Kind.MODE, record));
+        composer.setEffort(null); // offered only while an agent runs
+    }
+
+    /**
+     * A pick on the chips of the chat {@code side} shows read-only from its log: kept in its record, which Open, or a
+     * prompt, resumes it with (ADE re-check 2026-12-11: the preview showed no chips at all).
+     */
+    private void pickForPreview(AdeChatSide side, AdeAgentChoices.Kind kind, String id) {
+        String shownId = side.shownId;
+        SessionRecord record = shownId == null || kind == AdeAgentChoices.Kind.EFFORT
+                ? null
+                : record(shownId).orElse(null);
+        if (record == null || disposed() || lifecycle.current(record) != null) {
+            return;
+        }
+        SessionRecord picked = AdeAgentChoices.withChoice(record, kind, id);
+        records.put(picked); // read as it is before the catalog lists it back
+        update(record.id(), r -> AdeAgentChoices.withChoice(r, kind, id));
+        showChoices(side.composer, picked);
+        echo.say(tr(
+                kind == AdeAgentChoices.Kind.MODE ? "ade.choice.mode.later" : "ade.choice.model.later",
+                choices.state(kind, picked).name()));
     }
 
     /** What the chats' modes and models ask of the window. */
