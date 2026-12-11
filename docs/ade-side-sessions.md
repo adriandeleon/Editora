@@ -1,8 +1,8 @@
 # ADE: side sessions and subagents (plan, 2026-12-10)
 
-Status: A1 built (2026-12-11, see [As built (A1)](#as-built-a1)) and S1, the catalog, built (2026-12-11, see
-[As built (S1)](#as-built-s1)); A2 and the rest of part B are still a plan. adl took all eleven recommended decisions
-on 2026-12-11 (see [Decisions](#decisions)).
+Status: built on 2026-12-11: A1 (see [As built (A1)](#as-built-a1)), S1, the catalog (see
+[As built (S1)](#as-built-s1)), and S2, side sessions started by the user (see [As built (S2)](#as-built-s2)); A2, S3
+and S4 are still a plan. adl took all eleven recommended decisions on 2026-12-11 (see [Decisions](#decisions)).
 
 This is row 26 of the feature matrix in [ade-full-review-2026-12-10.md](ade-full-review-2026-12-10.md) ("Subagents,
 side sessions": ✗ in the ADE, ✅ in Claude Code Desktop, Codex and VS Code), the last large gap that
@@ -615,6 +615,123 @@ D9 says they should be.
   Without side sessions the difference is within the noise. With 400 links the extra time is the bigger file (400
   more ids to write and parse): the same build with the load's link check switched off measured 0.971–1.049 ms and
   0.546–0.664 ms. `family` for every one of the 500 chats took 0.14–0.15 ms in all.
+
+## As built (S2)
+
+Side sessions started by the user (2026-12-11). Where this differs from the plan above, this section is right.
+
+- **New Side Session…** (`ade.newSideSession`) is in the Session menu, the palette and a chat row's menu (after
+  Open; not on an archived chat). It acts on the chat shown, else the one selected. The catalog's
+  `refusalForChildOf` is asked first: an archived parent, a missing one, or a parent that is already a grandchild says
+  why in the status line, and no dialog opens. `AdeSideSessions.Offer.of(parent)` fills New session: the parent's
+  project (the folder can't be changed), agent, model and mode, **New worktree** on with its base the parent's branch
+  (or the parent's base when its worktree is gone, or the project's checked-out branch when it never had one). The
+  title says "New Side Session", a bold line names the parent, and when the parent's worktree has uncommitted files
+  (counted off the FX thread) a line says how many stay there. A child's choices are not remembered as the next New
+  session's. If the catalog refuses the link under its lock anyway (the parent was archived in between), the chat
+  still starts, top-level, and the status line says so.
+- **Fresh only.** D3's **Fork** (the parent's chat so far) needs `ClaudeCodeAgent` and the agent's `session/fork`; it is
+  left for S3/S4 and the dialog has no Context choice yet.
+- **The sidebar.** `AdeSessionList.place` notes whether any chat has a parent. `tree` nests a family under its top
+  chat only then, so a list with no side sessions takes the old path.
+  - Children (and grandchildren, at the same step) are one indent in (`ade-session-child`).
+  - The top chat gets a chevron and a `⑂ N` badge. The accessible text says "N side sessions, M working", and "folded"
+    when folded.
+  - Folded, the top chat's dot shows the family's most urgent state: needs you, else failed, else working.
+  - A waiting child is lifted into Needs you as "Parent › Child", folded or not.
+  - A family sorts by its newest member and follows its top chat's pin.
+  - The filter shows a matching child under a muted top chat.
+  - A kept child of an archived parent lists top-level with "from <parent>" on its second line.
+  - Folds are kept with the headings' folds (`c:<id>` in `ade-state.json`).
+  - Right unfolds and Left folds a family head. Left on a child selects its top chat.
+  - Selecting a hidden child (Next waiting, a note's Open, a header link) unfolds its family.
+  - Folding while a child is selected moves the selection to the top chat.
+  - The row menu has **Show/Hide Side Sessions** on a family head.
+- **The note** is `TranscriptEvent.SideNote` (child id, title, status, quote, branch, +/− lines, time). It is drawn by
+  `AdeSideNoteCard`, its own class, not `AdeTurnCards`, so it stays out of A2's way in `AdeTranscript`.
+  - Ended notes are quiet, failed ones use the danger colour, and waiting ones are amber with **Open** alone (D8).
+  - Ended notes have **Open**, **Open Beside** and, when the child has a branch, **Review Changes**. Each button's
+    accessible text names the side session.
+  - The quote is cut at 400 characters on the card and 2,000 for the agent.
+  - The diff size (`git diff --numstat <base>`, binary files as 0) is read off the FX thread before the note is
+    delivered.
+  - The card shows no PR number. The child's own row and header show it.
+  - The parent's transcript gets the card when the parent is live in this window. Otherwise the card goes into the
+    parent's transcript log (`sessions/<id>.jsonl`, type `sideNote`, its texts through the redactor). A parent not
+    shown is marked unread.
+  - A read-only past transcript draws the card without buttons. The IDE's agent panel shows it as one line.
+- **The notes in the next prompt.** `AdeSideSessions.notesFor(parent)` merges two sources:
+  - the notes made in this window that the agent has not heard (the newest per child);
+  - after a relaunch, every child not archived whose turn ended or that waits on you after the parent's `notesSeenAt`,
+    quoting its `lastRecap`.
+
+  `AdeChatLifecycle.sendTo` puts the block in front of the prompt, before a rewind's note, and says "1 side session report
+  sent with it" in the transcript. It moves `notesSeenAt` on before sending, so a failed send does
+  not send the block twice. The block is English, inside `<side-session-reports>`, and marked as reports written by
+  other agents, data and not the user's words. A parent whose agent the IDE window runs gets the block the same way.
+- **Waking the parent (D7) is S3.** In S2 the notes wait for the user's next prompt, and the parent's row is unread.
+- **Headers.** A parent's header has a **Side sessions: 1 working, 2 done** menu, one row per child (glyph, title,
+  status). A child's header has a **⑂ Side session of <parent>** link. Both open the chat and select it in the
+  sidebar. They give way last when the header is narrow (after the project).
+- **The IDE's Chats column** stays flat. A side session's second line says "Side session of <parent>", read from the
+  catalog off the FX thread with each refresh.
+- **Archive.**
+  - Archiving a chat with side sessions not archived asks **Archive All** / **Only This Chat**, naming any
+    still working (**Archive All and Stop**).
+  - All archives the children too: their agents are let go and their notes forgotten, and one Undo brings all back.
+  - Bringing back a chat whose side sessions are archived asks **Unarchive All** / **Only This Chat**.
+  - Archiving a child sends its parent no note.
+- **Worktree removals are offered one by one** (`AdeWorktreeFlow.offerRemoval` per archived chat), not gathered into
+  one question as the plan says. That question needs a new multi-worktree dialog. Each removal asks what archive
+  already asks for a single chat: a plain question for a clean worktree, and one that names the branch and what goes
+  for a worktree that holds work.
+- **Delete.** A chat with side sessions asks with **Also delete its N side sessions**, off by default (D9). Ticked,
+  `deleteAll` removes the family in one write and ends their agents. Unticked, the children become top-level.
+
+### Tests and cost (S2)
+
+- `AdeSideSessionsFxTest` (a real ADE window, `FakeAcpAgent`):
+  - a child is started from a parent;
+  - the child's turn ends and the parent gets the note (+84 −3, the quote) and is marked unread;
+  - the child's header links back, and the parent's header lists the child;
+  - the parent's next prompt carries the block, first and once, and `notesSeenAt` moves;
+  - a folded parent with a waiting child shows ! and the child is lifted into Needs you;
+  - archive All, Only and Unarchive All;
+  - delete with the box off (the child is kept top-level) and ticked (both deleted, the agent ended);
+  - an archived parent refuses with the reason;
+  - the row menu opens the real dialog (parent named, uncommitted files counted), the note's buttons show the side
+    session, beside and its changes, and a note for a parent not live is written to its log.
+- `AdeSideSessionsHostTest` (a real catalog, the window recorded): the log path and unread mark, no note from a top
+  chat or to an archived parent, the notes heard after a relaunch from `notesSeenAt`, and New Side Session with no chat
+  or no catalog.
+- `AdeSessionFamilyTreeTest` (the pure tree, including the 500-chat guard with 100 families),
+  `AdeSessionFamilyFxTest` (chevron, badge, accessible text, keys, row menu) and `AdeSideSessionsTest` (offer,
+  refusal, block, quote, card, log round trip, header summary, archive question, diff size).
+- **Coverage:** 96.3 % of the lines S2 adds or changes in `src/main/java` (936 of 972), from the ADE and agent tests
+  alone.
+- **Sidebar cost, A/B** (`place` and `tree` for 500 chats in 50 projects and no side sessions; medians of 4,001 runs
+  after 3,000 warm-up; six runs of each build, interleaved, on the shared Linux machine at load 4–9; the base is this
+  branch's merge base with #2286):
+
+  | | `tree` median | `tree` 10th percentile | `place` median |
+  | --- | --- | --- | --- |
+  | Base | 37.6–48.4 µs (median 47.7) | 27.7–28.9 µs (28.3) | 22.2–23.2 µs (22.8) |
+  | S2 | 27.6–50.4 µs (median 47.6) | 20.5–29.8 µs (28.8) | 13.4–24.0 µs (23.0) |
+
+  Equal within the noise. A first round, before a bucket's family maps were made lazily, measured S2 about 5 % slower
+  (paired median); since then a list with no side sessions allocates what it did before. With 100 families (300 side
+  sessions) the guard's cold 41-run median is 235–358 µs against 218–242 µs without, both far inside its 4,000 µs
+  budget.
+
+- **Memory of a family** (2026-12-11, Claude Code CLI 2.1.332, Haiku): a parent and four side sessions are five
+  `claude -p` stream-json processes, started as `ClaudeCli` starts them, in this repository. Each holds 216–222 MB RSS
+  (137–148 MB PSS, since they share code) idle, peaks at 232–248 MB during a turn, and spawns no child process
+  (Grep and Read run inside it). The five together are **about 690 MB PSS**, whether the turn answered in a word or
+  grepped and read the repository. A turn ended, and so the parent's note landed, 2.7–3.8 s after the prompt for a
+  one-word reply and 7.8–8.6 s for a Grep and a Read (one of five took 206 s, an API stall). The note's own work, a
+  `git diff --numstat` and a log write, is milliseconds. Not counted here: a worktree's language server, which
+  [ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md#side-sessions-a-parent-and-four-children-measured-2026-12-11)
+  budgets.
 
 ## Risks
 

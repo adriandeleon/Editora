@@ -691,9 +691,10 @@ own model (round 2, A1).
 
 ## Commands and keys
 
-The Session menu keeps the session list's rows, navigation, the split view, Stop and Rewind at its top level. Four
-submenus hold the rest (M6 smoke S13; it was 30 rows): **Branch** (Review, Merge, Cherry-pick, Push, both Hand offs,
-Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh), **Plan and Turn** (the transcript cards' commands, and Find in Transcript) and
+The Session menu keeps the session list's rows (New Side Session among them), navigation, the split view and Stop at
+its top level, 20 rows at most. Four submenus hold the rest (M6 smoke S13; it was 30 rows): **Branch** (Review, Merge,
+Cherry-pick, Push, both Hand offs, Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh), **Plan and Turn**
+(the transcript cards' commands, Rewind to Here, which moved there for New Side Session, and Find in Transcript) and
 **Mode and Model** (Choose Mode, Next Mode, Choose Model).
 `AdeSessions.menuRows()` places them and `menuSubmenus()` lists their rows.
 
@@ -715,6 +716,7 @@ Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh), **Plan and Turn**
 | `ade.cycleMode` | `Ctrl+Alt+Shift+M` (`⌘⌥⇧M`, Emacs `C-M-S-m`) |
 | `agent.selectModel` | None |
 | `ade.deleteSession`, `ade.showArchived` | None |
+| `ade.newSideSession` | None; the Session menu, the palette and a chat row's menu ([ade-side-sessions.md](ade-side-sessions.md#as-built-s2)) |
 | `ade.searchSessions`, `ade.transcript.find` | None; in the transcript, the keymap's find key opens its find bar |
 | `ade.session.review`, `ade.session.openInIde` | None |
 | `ade.session.merge`, `ade.session.cherryPick`, `ade.session.push` | None |

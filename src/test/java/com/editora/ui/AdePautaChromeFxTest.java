@@ -387,9 +387,9 @@ class AdePautaChromeFxTest {
                     7, subs.get(com.editora.i18n.Messages.tr("ade.menu.branch")).size(), subs.toString());
             assertEquals(
                     3, subs.get(com.editora.i18n.Messages.tr("ade.menu.pr")).size(), subs.toString());
-            // The cards' seven, and Find in Transcript (ADE review 2026-12-10, U16).
+            // The cards' seven, Rewind to Here (side sessions S2) and Find in Transcript (ADE review 2026-12-10, U16).
             assertEquals(
-                    8, subs.get(com.editora.i18n.Messages.tr("ade.menu.cards")).size(), subs.toString());
+                    9, subs.get(com.editora.i18n.Messages.tr("ade.menu.cards")).size(), subs.toString());
             // Choose Mode, Next Mode, Choose Model (docs/ade-sessions.md, "Mode and model").
             assertEquals(
                     3, subs.get(com.editora.i18n.Messages.tr("ade.menu.agent")).size(), subs.toString());

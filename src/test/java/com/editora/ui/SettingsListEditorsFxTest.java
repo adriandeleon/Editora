@@ -634,8 +634,10 @@ class SettingsListEditorsFxTest {
                 tfs.get(0).setText("Fmt");
                 tfs.get(0).fireEvent(new ActionEvent());
                 SettingsWindow.ShortcutActions actions = FxTestSupport.field(w, "shortcutActions");
-                actions.rebind("externalTool.run.fmt", "C-M-0");
-                assertEquals("externalTool.run.fmt", keymap.commandFor("C-M-0"));
+                // A chord no bundled keymap binds (C-M-9 is the ADE's Preview pane now).
+                assertNull(keymap.commandFor("C-M-S-F11"), "the test needs a chord the keymap leaves free");
+                actions.rebind("externalTool.run.fmt", "C-M-S-F11");
+                assertEquals("externalTool.run.fmt", keymap.commandFor("C-M-S-F11"));
 
                 tfs.get(0).setText("Format JSON");
                 tfs.get(0).fireEvent(new ActionEvent());
@@ -644,7 +646,7 @@ class SettingsListEditorsFxTest {
             FxTestSupport.runOnFx(() -> {
                 assertEquals(
                         "externalTool.run.format-json",
-                        keymap.commandFor("C-M-0"),
+                        keymap.commandFor("C-M-S-F11"),
                         "the chord follows the tool to its new command id");
                 assertFalse(
                         hasBinding(fx.shared.getSettings(), "externalTool.run.fmt"),
@@ -658,7 +660,7 @@ class SettingsListEditorsFxTest {
             });
             FxTestSupport.drainFx();
             FxTestSupport.runOnFx(() -> {
-                assertNull(keymap.commandFor("C-M-0"), "removing the tool frees its chord");
+                assertNull(keymap.commandFor("C-M-S-F11"), "removing the tool frees its chord");
                 assertFalse(hasBinding(fx.shared.getSettings(), "externalTool.run.format-json"));
                 FxTestSupport.<Stage>field(w, "stage").hide();
             });
