@@ -113,6 +113,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     at most 15 session worktrees; a worktree is saved as a snapshot before it is removed
     (`refs/editora/snapshots/<session>`, uncommitted and new files included) and made again from it when the session
     opens. A chat whose pull request is merged is archived, with Undo ([docs/ade-worktrees.md](docs/ade-worktrees.md)).
+  - **Ways back, branches and the New session dialog (UI/UX review of 2026-12-11, F8).** Merge, squash and Push ask
+    for the commit message of the worktree's uncommitted files (and a squash's), filled in with the session's title;
+    what lands is still only what the question showed. The header's branch copies its name (Open Worktree in IDE is in
+    the **Branch** menu), and that menu has **Open PR…**, and **Fix Checks** while a check fails. A branch named from
+    the first prompt is cut at a length, not five words, ends on no "the" or "in", leaves out `#word` markers, and a
+    prompt with no Latin letters (Russian, Chinese, Hindi) is named by the date and a short code, not `agent/chat`;
+    the dialog says the name before **Start**. First prompt says Enter starts and Shift+Enter adds a line; the base is
+    a list of the project's branches with "main (checked out)" first. With nothing selected the dialog opens on the
+    IDE's active project, then the one used last. The new strings in the ten other languages are machine-made and wait
+    for a native speaker's review.
   - **Agents and tools.** Every ADE chat's agent (Claude Code, Gemini, Codex and the other ACP agents) is offered
     Editora's MCP tools, which work with no IDE window open; **Settings → AI Agent → Ask the agent to prefer Editora's
     tools** (on) asks the Claude Code CLI to use them where they do better than its own grep and compiler runs. An
