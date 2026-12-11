@@ -164,6 +164,12 @@ final class AgentSession implements AcpClient.Host {
      * while the turn showed as working (ADE Linux re-check 2026-12-11, observation 9). One atomic state, so a Stop and
      * the prompt's sending cannot both win.
      */
+    /**
+     * Stop came while the session was resuming (review of #2288): what was to be sent once it is back is not
+     * ({@link #takeStopWhileResuming}). FX thread.
+     */
+    private boolean stoppedWhileResuming;
+
     private final java.util.concurrent.atomic.AtomicInteger dispatch =
             new java.util.concurrent.atomic.AtomicInteger(DISPATCH_NONE);
 
@@ -604,10 +610,15 @@ final class AgentSession implements AcpClient.Host {
     /**
      * Cancels the turn running (the session survives); false when there is no turn or session to cancel. A turn whose
      * prompt has not gone yet (its agent still starting) is cancelled by keeping the prompt back: it ends as soon as
-     * the session is up.
+     * the session is up. During a resume, the prompt meant to follow it is kept back ({@link
+     * #takeStopWhileResuming}).
      */
     boolean cancel() {
         if (dispatch.compareAndSet(DISPATCH_WAITING, DISPATCH_CANCELLED) || dispatch.get() == DISPATCH_CANCELLED) {
+            return true;
+        }
+        if (resuming != null) {
+            stoppedWhileResuming = true; // the prompt meant to follow the resume does not go
             return true;
         }
         AcpClient c = client;
@@ -617,6 +628,13 @@ final class AgentSession implements AcpClient.Host {
         }
         c.cancel(sid);
         return true;
+    }
+
+    /** Whether Stop came during the last resume; asking clears it. FX thread. */
+    boolean takeStopWhileResuming() {
+        boolean stopped = stoppedWhileResuming;
+        stoppedWhileResuming = false;
+        return stopped;
     }
 
     /** Switches the running session's model. */
@@ -722,6 +740,7 @@ final class AgentSession implements AcpClient.Host {
         Path cwd = entry.cwd().isBlank() ? null : Path.of(entry.cwd());
         dispose();
         resuming = entry.sessionId();
+        stoppedWhileResuming = false;
         if (!keepShown) {
             transcript.clear();
             transcript.add(new TranscriptEvent.Title(entry.label()));

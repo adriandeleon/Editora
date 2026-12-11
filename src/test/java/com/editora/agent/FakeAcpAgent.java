@@ -31,7 +31,7 @@ import org.jspecify.annotations.Nullable;
  * {@code configopts} (models and modes as {@code configOptions}), {@code nosession} ({@code session/new}
  * answers without an id), {@code newfail} / {@code resumefail} (the request is refused), {@code exit}
  * (the process ends at once), {@code slownew} ({@code session/new} answers once the test creates
- * {@link #GATE} in the agent's working folder), {@code load} (it offers {@code session/load}, which replays a prompt
+ * {@link #GATE} in the agent's working folder), {@code slowresume} ({@code session/resume} likewise), {@code load} (it offers {@code session/load}, which replays a prompt
  * and a reply), {@code resumereplay} (it offers no {@code session/load}, yet replays a prompt and a reply to a
  * {@code session/resume}, as the Claude Code CLI wrapper did: ADE review 2026-12-10, L2), {@code plan} (a plan mode among the modes, the session in it; every prompt is answered with
  * {@code MODE[<mode>] PROMPT[[<text>]]}, so a test sees both), {@code replay <file>} (each turn is played from a
@@ -322,6 +322,9 @@ public final class FakeAcpAgent {
                     if (scenario.equals("resumefail")) {
                         error(id, "unknown session");
                     } else {
+                        if (scenario.equals("slowresume")) {
+                            awaitGate(); // a resume that takes its time: the user may Stop meanwhile
+                        }
                         session = params.path("sessionId").asText();
                         if (scenario.equals("resumereplay")) {
                             replayChat(session); // unannounced: no loadSession was offered

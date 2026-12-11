@@ -382,6 +382,34 @@ class AdeIdleReleaseFxTest {
     }
 
     @Test
+    void stopWhileAReleasedChatResumesKeepsThePromptThatWaitedBack() throws Exception {
+        AdeSessions sessions = openAde(6, "slowresume");
+        String first = startDone(sessions, "first #echo");
+        startDone(sessions, "second #echo");
+        FxTestSupport.runOnFx(() -> {
+            now.addAndGet(DELAY);
+            sessions.releaseIdle();
+            assertFalse(live(sessions, first));
+            assertTrue(sessions.list().select(first));
+            sessions.send("again #echo"); // the agent resumes first, held until the gate opens
+        });
+        Await.until(() -> onFx(() -> sessions.chat(first).transcript().busy()), "the resume shows as working");
+        FxTestSupport.runOnFx(() -> {
+            fx.ade().registry().run(AdeSessions.STOP);
+            assertEquals(tr("ade.session.stopping"), fx.ade().echoText(), "Stop says it heard");
+        });
+        Files.createFile(project.resolve(FakeAcpAgent.GATE)); // the resume goes on
+        Await.until(() -> onFx(() -> sessions.chat(first).session.isLive()), "the agent is back");
+        Await.until(() -> onFx(() -> !sessions.chat(first).transcript().busy()), "and idle");
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(
+                    replies(sessions.chat(first).transcript()).contains("PROMPT[[again #echo]]"),
+                    "the prompt that waited did not go after Stop");
+            assertEquals("again #echo", sessions.composer().text(), "it is back in the composer");
+        });
+    }
+
+    @Test
     void anAgentThatReplaysTheChatReplacesWhatWasKeptOnce() throws Exception {
         AdeSessions sessions = openAde(6, "load");
         String first = startDone(sessions, "first #echo");
