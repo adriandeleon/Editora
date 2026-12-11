@@ -1,0 +1,1207 @@
+package com.editora.ui;
+
+import java.net.URI;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiPredicate;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.PauseTransition;
+import javafx.animation.Timeline;
+import javafx.application.Platform;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
+import javafx.beans.value.ChangeListener;
+import javafx.beans.value.ObservableBooleanValue;
+import javafx.beans.value.ObservableValue;
+import javafx.geometry.Point2D;
+import javafx.geometry.Pos;
+import javafx.scene.AccessibleRole;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.ChoiceBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.InputMethodEvent;
+import javafx.scene.input.InputMethodRequests;
+import javafx.scene.input.InputMethodTextRun;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.ScrollEvent;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.stage.Stage;
+import javafx.stage.Window;
+import javafx.util.StringConverter;
+
+import com.editora.base.Os;
+import com.editora.browser.BrowserException;
+import com.editora.browser.BrowserTab;
+import com.editora.browser.ChatBrowsers;
+import com.editora.command.Command;
+import com.editora.command.CommandRegistry;
+import com.editora.command.KeyDispatcher;
+import com.editora.editor.ControlNames;
+import com.editora.editor.UiZoom;
+import com.editora.session.TranscriptModel;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * The ADE's Preview pane (docs/ade-browser.md, "The Preview pane"; B2): the shown chat's tab of the ADE's browser,
+ * drawn from its screencast, with an address row (Back, Forward, Reload, the address, a size), the user's mouse,
+ * wheel, keys and input-method text sent back to the page, and an empty state for no chat, no page yet (with the
+ * chat's running apps to open), no browser, and a browser that exited.
+ *
+ * <p>Nothing starts until an address is opened: following a chat that never opened a page starts no browser. Frames
+ * come only while the pane is on screen and its window is not minimised ({@link #follow} with {@code null}, the
+ * window's iconified state); the tab runs on, without frames, while hidden. The page takes the keyboard, as a terminal
+ * does: the ADE's own commands ({@code tool.ade*}, {@code ade.*}, the palette, region cycling, the permission answers)
+ * still reach the window, and Shift+Esc leaves the page for the address. FX thread unless a method says otherwise.
+ */
+final class AdePreviewPane implements AdePane {
+
+    private static final Logger LOG = Logger.getLogger(AdePreviewPane.class.getName());
+
+    static final String BACK = "ade.preview.back";
+    static final String FORWARD = "ade.preview.forward";
+    static final String RELOAD = "ade.preview.reload";
+    static final String ADDRESS = "ade.preview.address";
+
+    /** How long an address the user opened may take to load before the pane says so. */
+    static final Duration LOAD = Duration.ofSeconds(30);
+
+    /** How often the browser is told it is in use while the pane shows its frames. */
+    static final javafx.util.Duration KEEP_ALIVE = javafx.util.Duration.minutes(1);
+
+    /** How long the pane's size must stay put before the screencast is asked again at the new size. */
+    static final javafx.util.Duration RESIZE_QUIET = javafx.util.Duration.millis(150);
+
+    /** The page's size: the pane's own (Fit), or a phone's, a tablet's or a desktop's. */
+    enum Preset {
+        FIT(0, 0, false),
+        MOBILE(375, 812, true),
+        TABLET(768, 1024, true),
+        DESKTOP(1280, 800, false);
+
+        final int width;
+        final int height;
+        final boolean mobile;
+
+        Preset(int width, int height, boolean mobile) {
+            this.width = width;
+            this.height = height;
+            this.mobile = mobile;
+        }
+
+        String title() {
+            return tr("ade.previewPane.size." + name().toLowerCase(Locale.ROOT));
+        }
+    }
+
+    /** What the page area says instead of a page. */
+    enum Empty {
+        NONE,
+        NO_CHAT,
+        NO_PAGE,
+        NO_BROWSER,
+        EXITED
+    }
+
+    private final AdePaneHost host;
+    private final Supplier<@Nullable ChatBrowsers> browsers;
+    private final Consumer<Runnable> fx;
+
+    /** The tab's calls, in order: input, the screencast's start and stop, acknowledgements. */
+    private final ExecutorService calls = Executors.newSingleThreadExecutor(
+            Thread.ofVirtual().name("ade-preview-calls").factory());
+
+    /** Where frames are decoded, one at a time. */
+    private final ExecutorService decoder = Executors.newSingleThreadExecutor(
+            Thread.ofVirtual().name("ade-preview-frames").factory());
+
+    /** Where the browser is reached and pages load: each blocks, so each has its own (virtual) thread. */
+    private final ExecutorService loads = Executors.newThreadPerTaskExecutor(
+            Thread.ofVirtual().name("ade-preview-load-", 0).factory());
+
+    private final AdePreviewFrames frames;
+
+    private final VBox root;
+    private final Button back = new Button();
+    private final Button forward = new Button();
+    private final Button reload = new Button();
+    private final TextField address = new TextField();
+    private final ChoiceBox<Preset> size = new ChoiceBox<>();
+    private final Label status = new Label();
+    private final StackPane stage = new StackPane();
+    private final Pane page = new Pane();
+    private final ImageView image = new ImageView();
+    private final VBox empty = new VBox();
+    private final Label emptyText = new Label();
+    private final HBox emptyActions = new HBox();
+    private final ReadOnlyBooleanWrapper busy = new ReadOnlyBooleanWrapper(false);
+    private final PauseTransition resized = new PauseTransition(RESIZE_QUIET);
+
+    /**
+     * While frames are asked for, the browser is told now and then that it is in use, so a page being watched is not
+     * ended as idle ({@link ChatBrowsers#IDLE}).
+     */
+    private final Timeline keepAlive = new Timeline(new KeyFrame(KEEP_ALIVE, e -> touchBrowser()));
+
+    /** The chat followed (its record id), its folder, and its tab once it has one. */
+    private @Nullable String chatId;
+
+    private @Nullable Path folder;
+    private @Nullable BrowserTab tab;
+    private @Nullable Runnable stopNavigated;
+
+    /** Bumped on each chat change: a reply for an earlier chat is dropped (PERF-03). */
+    private long chatGeneration;
+
+    /** Whether the pane is on screen, following a chat (not {@link #follow} with null). */
+    private boolean shown;
+
+    /** Whether frames are asked for now. */
+    private boolean casting;
+
+    private Preset preset = Preset.FIT;
+    private Empty emptyState = Empty.NO_CHAT;
+
+    /** The size of the page the last frame showed, in CSS pixels: the mouse's position is mapped onto it. */
+    private double pageWidth;
+
+    private double pageHeight;
+
+    /** What the page last put in the address; text other than this in a focused address is the user's. */
+    private String shownAddress = "";
+
+    /** The address last asked for: the no-browser state offers it to the system browser. */
+    private String lastUrl = "";
+
+    /** A mouse move not yet sent: moves are coalesced, the latest wins. */
+    private final AtomicReference<BrowserTab.@Nullable MouseEvent> move = new AtomicReference<>();
+
+    /** The buttons held down, as {@link BrowserTab.Button#bit}s. */
+    private int held;
+
+    private @Nullable Window window;
+    /** Stops the pane hearing the browser's exits; null until it first had a tab. */
+    private @Nullable Runnable stopExit;
+
+    private boolean disposed;
+
+    private final ChangeListener<Boolean> windowState = (o, was, now) -> castIfShown();
+
+    /** The window the pane is in, through its scene: kept, so its listener lives as long as the pane. */
+    private final ObservableValue<@Nullable Window> windowOf =
+            stage.sceneProperty().flatMap(Scene::windowProperty);
+
+    AdePreviewPane(AdePaneHost host) {
+        this(host, host::browsers, Platform::runLater);
+    }
+
+    /** {@code browsers} gives the app's browsers (null: none here); {@code fx} runs on the FX thread. */
+    AdePreviewPane(AdePaneHost host, Supplier<@Nullable ChatBrowsers> browsers, Consumer<Runnable> fx) {
+        this.host = host;
+        this.browsers = browsers;
+        this.fx = fx;
+        this.frames = new AdePreviewFrames(decoder, fx, this::showFrame);
+
+        iconButton(back, Icons.chevronLeft(), BACK, () -> go(-1));
+        iconButton(forward, Icons.chevronRight(), FORWARD, () -> go(1));
+        iconButton(reload, Icons.refresh(), RELOAD, this::reloadPage);
+        address.setPromptText(tr("ade.previewPane.addressPrompt"));
+        address.setAccessibleText(tr("ade.previewPane.address"));
+        address.getStyleClass().add("ade-preview-address");
+        address.setOnAction(e -> open(address.getText()));
+        HBox.setHgrow(address, Priority.ALWAYS);
+        address.setMinWidth(0);
+        size.getItems().setAll(Preset.values());
+        size.setValue(Preset.FIT);
+        size.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(@Nullable Preset p) {
+                return p == null ? "" : p.title();
+            }
+
+            @Override
+            public Preset fromString(String s) {
+                return Preset.FIT;
+            }
+        });
+        size.setAccessibleText(tr("ade.previewPane.size"));
+        ControlNames.tip(size, tr("ade.previewPane.size"));
+        size.getStyleClass().add("ade-preview-size");
+        size.valueProperty().addListener((o, was, now) -> setPreset(now == null ? Preset.FIT : now));
+        HBox row = UiZoom.spacing(new HBox(back, forward, reload, address, size), 4);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.getStyleClass().add("ade-preview-row");
+
+        status.getStyleClass().addAll("ade-placeholder", "ade-preview-status");
+        status.setWrapText(true);
+        status.setAccessibleRole(AccessibleRole.TEXT);
+        setStatus("");
+
+        image.setPreserveRatio(true);
+        image.setSmooth(true);
+        page.getChildren().add(image);
+        page.getStyleClass().add("ade-preview-page");
+        page.setFocusTraversable(true);
+        page.setAccessibleRole(AccessibleRole.IMAGE_VIEW);
+        page.setAccessibleText(tr("ade.previewPane.page"));
+        page.setMinSize(0, 0);
+        keepAlive.setCycleCount(Animation.INDEFINITE);
+        page.getProperties().put(KeyDispatcher.SHELL_KEYS, (BiPredicate<String, String>) AdePreviewPane::reachesWindow);
+        wireInput();
+
+        emptyText.getStyleClass().add("ade-placeholder");
+        emptyText.setWrapText(true);
+        emptyText.setFocusTraversable(true); // reachable, so a screen reader reads why it is empty
+        emptyText.setAccessibleRole(AccessibleRole.TEXT);
+        emptyActions.setAlignment(Pos.CENTER_LEFT);
+        UiZoom.spacing(emptyActions, 6);
+        emptyActions.getStyleClass().add("ade-preview-empty-actions");
+        empty.getChildren().addAll(emptyText, emptyActions);
+        UiZoom.spacing(empty, 8);
+        empty.setAlignment(Pos.TOP_LEFT);
+        empty.getStyleClass().add("ade-preview-empty");
+        UiZoom.padding(empty, 12, 12, 12, 12);
+
+        stage.getChildren().addAll(page, empty);
+        stage.setMinSize(0, 0);
+        stage.getStyleClass().add("ade-preview-stage");
+        VBox.setVgrow(stage, Priority.ALWAYS);
+        stage.widthProperty().addListener((o, was, now) -> areaChanged());
+        stage.heightProperty().addListener((o, was, now) -> areaChanged());
+        resized.setOnFinished(e -> {
+            if (casting) {
+                cast(); // the frames and the Fit page follow the new size
+            }
+        });
+        windowOf.addListener((o, was, now) -> windowChanged(now));
+
+        root = UiZoom.spacing(UiZoom.padding(new VBox(row, status, stage), 4, 8, 8, 8), 6);
+        root.getStyleClass().add("ade-preview-pane");
+        showEmpty(Empty.NO_CHAT);
+        refreshButtons();
+    }
+
+    private static void iconButton(Button b, javafx.scene.Node icon, String command, Runnable action) {
+        b.setGraphic(icon);
+        b.getStyleClass().addAll("flat", "ade-preview-button");
+        b.setFocusTraversable(false); // the palette and the menus have them (TBAR-02, TBAR-08)
+        Icons.name(b, tr("command." + command));
+        b.setOnAction(e -> action.run());
+    }
+
+    // --- following the chat -------------------------------------------------------------------------------------
+
+    @Override
+    public Region view() {
+        return root;
+    }
+
+    @Override
+    public void follow(@Nullable TranscriptModel model) {
+        if (model == null) {
+            hide(); // off screen: no frames, the tab runs on
+        }
+    }
+
+    @Override
+    public void followChat(@Nullable Context chat) {
+        String id = chat == null || chat.record() == null ? null : chat.record().id();
+        if (chat == null) {
+            hide();
+            return;
+        }
+        shown = true;
+        folder = chat.folder();
+        if (id == null) {
+            leaveChat();
+            showEmpty(Empty.NO_CHAT);
+            return;
+        }
+        if (id.equals(chatId)) {
+            castIfShown(); // back on screen
+            return;
+        }
+        leaveChat();
+        chatId = id;
+        long generation = ++chatGeneration;
+        showEmpty(Empty.NO_PAGE);
+        offerRunningApps(generation);
+        ChatBrowsers b = browsers.get();
+        if (b == null) {
+            return;
+        }
+        run(loads, () -> {
+            try {
+                if (b.hasTab(id)) {
+                    BrowserTab t = b.tab(id);
+                    String url = t.url();
+                    fx.accept(() -> {
+                        if (generation == chatGeneration) {
+                            adopt(t);
+                            showUrl(url);
+                        }
+                    });
+                }
+            } catch (BrowserException e) {
+                fx.accept(() -> failed(generation, e));
+            }
+        });
+    }
+
+    /** The pane left the screen: frames stop; the chat and its tab are kept for when it shows again. */
+    private void hide() {
+        shown = false;
+        stopCast();
+    }
+
+    /** Lets go of the chat followed: its frames stop and its navigations are no longer heard. */
+    private void leaveChat() {
+        stopCast();
+        Runnable stop = stopNavigated;
+        stopNavigated = null;
+        if (stop != null) {
+            stop.run();
+        }
+        chatGeneration++;
+        chatId = null;
+        tab = null;
+        pageWidth = 0;
+        pageHeight = 0;
+        image.setImage(null);
+        address.clear();
+        shownAddress = "";
+        setStatus("");
+        busy.set(false);
+        refreshButtons();
+    }
+
+    /** {@code t} is the chat's tab: its navigations fill the address, and its frames show when the pane does. */
+    private void adopt(BrowserTab t) {
+        if (tab == t) {
+            castIfShown();
+            return;
+        }
+        Runnable stop = stopNavigated;
+        if (stop != null) {
+            stop.run();
+        }
+        stopCast();
+        tab = t;
+        long generation = chatGeneration;
+        run(calls, () -> {
+            try {
+                Runnable off = t.onNavigated(url -> fx.accept(() -> {
+                    if (generation == chatGeneration) {
+                        showUrl(url);
+                    }
+                }));
+                fx.accept(() -> {
+                    if (generation == chatGeneration && tab == t) {
+                        stopNavigated = off;
+                    } else {
+                        off.run();
+                    }
+                });
+            } catch (BrowserException e) {
+                fx.accept(() -> failed(generation, e));
+            }
+        });
+        hearExit();
+        showEmpty(Empty.NONE);
+        refreshButtons();
+        castIfShown();
+    }
+
+    /** The page is at {@code url}: the address says so, unless the user is typing another there. */
+    private void showUrl(String url) {
+        if (!address.isFocused() || address.getText().equals(shownAddress)) {
+            address.setText(url);
+        }
+        shownAddress = url;
+        lastUrl = url;
+    }
+
+    // --- opening pages --------------------------------------------------------------------------------------------
+
+    /**
+     * Opens what the user typed: a full address, or a host, a {@code host:port} or a bare port (localhost). Starts
+     * the browser and the chat's tab when there is none.
+     */
+    void open(String typed) {
+        String id = chatId;
+        if (id == null) {
+            return;
+        }
+        String url = normalize(typed);
+        if (url == null) {
+            setStatus(typed.isBlank() ? "" : tr("ade.previewPane.badAddress", typed.strip()));
+            return;
+        }
+        address.setText(url);
+        shownAddress = url;
+        lastUrl = url;
+        ChatBrowsers b = browsers.get();
+        if (b == null) {
+            showEmpty(Empty.NO_BROWSER);
+            return;
+        }
+        long generation = chatGeneration;
+        busy.set(true);
+        setStatus(tr("ade.previewPane.loading", url));
+        page.requestFocus(); // where the keys go once it shows
+        run(loads, () -> {
+            try {
+                BrowserTab t = b.tab(id);
+                fx.accept(() -> {
+                    if (generation == chatGeneration) {
+                        adopt(t);
+                    }
+                });
+                t.navigate(url, LOAD);
+                fx.accept(() -> {
+                    if (generation == chatGeneration) {
+                        busy.set(false);
+                        setStatus("");
+                    }
+                });
+            } catch (BrowserException e) {
+                fx.accept(() -> failed(generation, e));
+            }
+        });
+    }
+
+    /**
+     * The address {@code typed} stands for, or null for none: http, https and file addresses as they are, {@code
+     * about:blank}; a bare port, a loopback host or {@code host:port} as {@code http://}; any other host as {@code
+     * https://}. Browser-internal pages ({@code chrome://}) and other schemes are refused. Pure.
+     */
+    static @Nullable String normalize(String typed) {
+        String t = typed.strip();
+        if (t.isEmpty() || t.chars().anyMatch(Character::isWhitespace)) {
+            return null;
+        }
+        if (t.equals("about:blank")) {
+            return t;
+        }
+        if (t.matches("\\d{1,5}")) {
+            return "http://localhost:" + t;
+        }
+        if (t.startsWith(":") && t.substring(1).matches("\\d{1,5}(/.*)?")) {
+            return "http://localhost" + t;
+        }
+        int scheme = t.indexOf("://");
+        if (scheme > 0) {
+            String s = t.substring(0, scheme).toLowerCase(Locale.ROOT);
+            if (!s.equals("http") && !s.equals("https") && !s.equals("file")) {
+                return null;
+            }
+            String url = s + t.substring(scheme); // HTTP://x opens as http://x
+            return valid(url) ? url : null;
+        }
+        if (t.matches("[A-Za-z][A-Za-z0-9+.-]*:[^0-9].*")) {
+            return null; // another scheme: chrome:, javascript:, data:, view-source:
+        }
+        String host = t.replaceFirst("[:/?#].*$", "").toLowerCase(Locale.ROOT);
+        boolean loopback = host.equals("localhost")
+                || host.endsWith(".localhost")
+                || host.equals("127.0.0.1")
+                || host.startsWith("[");
+        boolean port = t.matches("[^/]*:\\d{1,5}([/?#].*)?");
+        String url = (loopback || port ? "http://" : "https://") + t;
+        return valid(url) ? url : null;
+    }
+
+    private static boolean valid(String url) {
+        try {
+            URI u = URI.create(url);
+            return u.getScheme() != null && (u.getHost() != null || "file".equalsIgnoreCase(u.getScheme()));
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private void go(int delta) {
+        BrowserTab t = tab;
+        if (t != null) {
+            run(calls, () -> {
+                try {
+                    t.go(delta);
+                } catch (BrowserException e) {
+                    LOG.log(Level.FINE, "Back or forward failed", e);
+                }
+            });
+        }
+    }
+
+    private void reloadPage() {
+        BrowserTab t = tab;
+        if (t == null) {
+            if (!lastUrl.isEmpty()) {
+                open(lastUrl); // the browser exited: Reload opens the page again in a new one
+            }
+            return;
+        }
+        run(calls, () -> {
+            try {
+                t.reload();
+            } catch (BrowserException e) {
+                long generation = chatGeneration;
+                fx.accept(() -> failed(generation, e));
+            }
+        });
+    }
+
+    /** What went wrong in generation {@code generation}'s chat, said where it belongs. */
+    private void failed(long generation, BrowserException e) {
+        if (generation != chatGeneration) {
+            return;
+        }
+        busy.set(false);
+        switch (e.reason()) {
+            case NOT_FOUND, BLOCKED_BY_POLICY -> {
+                setStatus(e.userMessage());
+                showEmpty(Empty.NO_BROWSER);
+            }
+            case EXITED -> exited();
+            default -> setStatus(e.userMessage());
+        }
+    }
+
+    /** The browser exited, or the chat's tab closed: the page is gone until it is opened again. */
+    private void exited() {
+        stopCast();
+        tab = null;
+        image.setImage(null);
+        showEmpty(Empty.EXITED);
+        refreshButtons();
+    }
+
+    private void hearExit() {
+        ChatBrowsers b = browsers.get();
+        if (stopExit != null || b == null) {
+            return;
+        }
+        stopExit = b.onExit(why -> fx.accept(() -> {
+            if (!disposed && tab != null) {
+                setStatus(why.userMessage());
+                exited();
+            }
+        }));
+    }
+
+    // --- the screencast -------------------------------------------------------------------------------------------
+
+    /** Asks for frames when the pane shows a tab on screen, in a window that is not minimised; stops them if not. */
+    private void castIfShown() {
+        if (shown && tab != null && windowOpen()) {
+            if (!casting) {
+                cast();
+            }
+        } else {
+            stopCast();
+        }
+    }
+
+    private boolean windowOpen() {
+        Window w = window;
+        return w != null && w.isShowing() && !(w instanceof Stage s && s.isIconified());
+    }
+
+    /** (Re)starts the frames at the page area's size, and lays the page out at the size picked. */
+    private void cast() {
+        BrowserTab t = tab;
+        if (t == null) {
+            return;
+        }
+        double w = Math.max(1, stage.getWidth());
+        double h = Math.max(1, stage.getHeight());
+        double scale = window == null ? 1 : Math.max(1, window.getOutputScaleX());
+        int maxW = (int) Math.ceil(w * scale);
+        int maxH = (int) Math.ceil(h * scale);
+        Preset p = preset;
+        int vw = p == Preset.FIT ? (int) w : p.width;
+        int vh = p == Preset.FIT ? (int) h : p.height;
+        long generation = frames.start();
+        touchBrowser();
+        keepAlive.play();
+        casting = true;
+        Consumer<BrowserTab.Frame> receiver = frames.receiver(t, generation);
+        run(calls, () -> {
+            try {
+                t.viewport(vw, vh, p.mobile);
+                t.screencast(maxW, maxH, receiver);
+            } catch (BrowserException e) {
+                long chat = chatGeneration;
+                fx.accept(() -> failed(chat, e));
+            }
+        });
+    }
+
+    private void stopCast() {
+        if (!casting) {
+            return;
+        }
+        casting = false;
+        frames.stop();
+        keepAlive.stop();
+        BrowserTab t = tab;
+        if (t != null) {
+            run(calls, t::stopScreencast);
+        }
+    }
+
+    /** FX thread, from {@link AdePreviewFrames}: the frame is set, and nothing else is done. */
+    private void showFrame(Image frame, double width, double height) {
+        pageWidth = width;
+        pageHeight = height;
+        image.setImage(frame);
+        if (emptyState != Empty.NONE) {
+            showEmpty(Empty.NONE);
+        }
+        fitImage();
+    }
+
+    private void areaChanged() {
+        fitImage();
+        if (casting) {
+            resized.playFromStart();
+        }
+    }
+
+    private void fitImage() {
+        image.setFitWidth(Math.max(1, stage.getWidth()));
+        image.setFitHeight(Math.max(1, stage.getHeight()));
+    }
+
+    private void setPreset(Preset p) {
+        if (p == preset) {
+            return;
+        }
+        preset = p;
+        if (casting) {
+            cast();
+        }
+    }
+
+    /** The pane's window, once it has one: frames follow whether it shows and whether it is minimised. */
+    private void windowChanged(@Nullable Window now) {
+        Window was = window;
+        if (was != null) {
+            was.showingProperty().removeListener(windowState);
+            if (was instanceof Stage s) {
+                s.iconifiedProperty().removeListener(windowState);
+            }
+        }
+        window = now;
+        if (now != null) {
+            now.showingProperty().addListener(windowState);
+            if (now instanceof Stage s) {
+                s.iconifiedProperty().addListener(windowState);
+            }
+        }
+        castIfShown();
+    }
+
+    /** Tells the browser it is in use, off the FX thread: {@link ChatBrowsers#touch} waits for a start under way. */
+    private void touchBrowser() {
+        ChatBrowsers b = browsers.get();
+        if (b != null) {
+            run(loads, b::touch);
+        }
+    }
+
+    // --- input ----------------------------------------------------------------------------------------------------
+
+    /**
+     * Whether a chord pressed in the page reaches the window rather than the page: the ADE's own commands, the
+     * palette, region cycling and the permission answers. Every other key is the page's. Pure.
+     */
+    static boolean reachesWindow(String token, @Nullable String command) {
+        if (command == null) {
+            return false;
+        }
+        return command.startsWith("tool.ade")
+                || command.startsWith("ade.")
+                || command.equals("palette.show")
+                || command.startsWith("window.other")
+                || command.startsWith("agent.permission.");
+    }
+
+    private void wireInput() {
+        page.addEventHandler(MouseEvent.MOUSE_PRESSED, e -> {
+            page.requestFocus();
+            mouse(e, BrowserTab.MouseAction.PRESSED);
+        });
+        page.addEventHandler(MouseEvent.MOUSE_RELEASED, e -> mouse(e, BrowserTab.MouseAction.RELEASED));
+        page.addEventHandler(MouseEvent.MOUSE_MOVED, e -> mouse(e, BrowserTab.MouseAction.MOVED));
+        page.addEventHandler(MouseEvent.MOUSE_DRAGGED, e -> mouse(e, BrowserTab.MouseAction.MOVED));
+        page.addEventHandler(ScrollEvent.SCROLL, this::wheel);
+        page.addEventHandler(KeyEvent.KEY_PRESSED, this::keyPressed);
+        page.addEventHandler(KeyEvent.KEY_RELEASED, this::keyReleased);
+        page.addEventHandler(KeyEvent.KEY_TYPED, this::keyTyped);
+        page.setInputMethodRequests(new InputMethodRequests() {
+            @Override
+            public Point2D getTextLocation(int offset) {
+                Point2D at = page.localToScreen(0, page.getHeight());
+                return at == null ? Point2D.ZERO : at;
+            }
+
+            @Override
+            public int getLocationOffset(int x, int y) {
+                return 0;
+            }
+
+            @Override
+            public void cancelLatestCommittedText() {}
+
+            @Override
+            public String getSelectedText() {
+                return "";
+            }
+        });
+        page.setOnInputMethodTextChanged(this::inputMethod);
+    }
+
+    /** The page point under ({@code x}, {@code y}) of the page area, or null off the frame. */
+    private @Nullable Point2D pagePoint(double x, double y) {
+        double shownW = image.getLayoutBounds().getWidth();
+        double shownH = image.getLayoutBounds().getHeight();
+        if (image.getImage() == null || shownW <= 0 || shownH <= 0 || pageWidth <= 0 || pageHeight <= 0) {
+            return null;
+        }
+        double px = Math.clamp(x / shownW, 0, 1) * pageWidth;
+        double py = Math.clamp(y / shownH, 0, 1) * pageHeight;
+        return new Point2D(px, py);
+    }
+
+    private static int modifiers(MouseEvent e) {
+        return AdePreviewKeys.modifiers(e.isAltDown(), e.isControlDown(), e.isMetaDown(), e.isShiftDown());
+    }
+
+    private void mouse(MouseEvent e, BrowserTab.MouseAction action) {
+        BrowserTab t = tab;
+        Point2D at = pagePoint(e.getX(), e.getY());
+        e.consume();
+        if (t == null || at == null) {
+            return;
+        }
+        BrowserTab.Button button = button(e.getButton());
+        if (action == BrowserTab.MouseAction.PRESSED) {
+            held |= button.bit;
+        } else if (action == BrowserTab.MouseAction.RELEASED) {
+            held &= ~button.bit;
+        }
+        BrowserTab.MouseEvent event = new BrowserTab.MouseEvent(
+                action,
+                at.getX(),
+                at.getY(),
+                action == BrowserTab.MouseAction.MOVED ? BrowserTab.Button.NONE : button,
+                held,
+                action == BrowserTab.MouseAction.MOVED ? 0 : Math.max(1, e.getClickCount()),
+                modifiers(e));
+        if (action == BrowserTab.MouseAction.MOVED) {
+            if (move.getAndSet(event) == null) {
+                run(calls, () -> {
+                    BrowserTab.MouseEvent latest = move.getAndSet(null);
+                    if (latest != null) {
+                        send(t, () -> t.mouse(latest));
+                    }
+                });
+            }
+            return;
+        }
+        move.set(null); // a press or release goes where it happened, not after an older move
+        run(calls, () -> send(t, () -> t.mouse(event)));
+    }
+
+    private static BrowserTab.Button button(MouseButton b) {
+        return switch (b) {
+            case PRIMARY -> BrowserTab.Button.LEFT;
+            case SECONDARY -> BrowserTab.Button.RIGHT;
+            case MIDDLE -> BrowserTab.Button.MIDDLE;
+            default -> BrowserTab.Button.NONE;
+        };
+    }
+
+    private void wheel(ScrollEvent e) {
+        BrowserTab t = tab;
+        Point2D at = pagePoint(e.getX(), e.getY());
+        e.consume();
+        if (t == null || at == null) {
+            return;
+        }
+        double dx = -e.getDeltaX();
+        double dy = -e.getDeltaY(); // JavaFX counts up as positive; the page, down
+        int mods = AdePreviewKeys.modifiers(e.isAltDown(), e.isControlDown(), e.isMetaDown(), e.isShiftDown());
+        run(calls, () -> send(t, () -> t.wheel(at.getX(), at.getY(), dx, dy, mods)));
+    }
+
+    private static int modifiers(KeyEvent e) {
+        return AdePreviewKeys.modifiers(e.isAltDown(), e.isControlDown(), e.isMetaDown(), e.isShiftDown());
+    }
+
+    private static boolean shortcut(KeyEvent e) {
+        return Os.isMac() ? e.isMetaDown() && !e.isControlDown() : e.isControlDown() && !e.isMetaDown();
+    }
+
+    private void keyPressed(KeyEvent e) {
+        e.consume(); // Tab, arrows and Enter are the page's, never focus traversal
+        if (e.getCode() == KeyCode.ESCAPE && e.isShiftDown()) {
+            address.requestFocus(); // the way out of the page (KBD-15)
+            return;
+        }
+        BrowserTab t = tab;
+        if (t == null) {
+            return;
+        }
+        if (shortcut(e) && !e.isAltDown() && !e.isShiftDown()) {
+            switch (e.getCode()) {
+                case C -> {
+                    copy(t, false);
+                    return;
+                }
+                case X -> {
+                    copy(t, true);
+                    return;
+                }
+                case V -> {
+                    paste(t);
+                    return;
+                }
+                default -> {
+                    // the page's own shortcut
+                }
+            }
+        }
+        BrowserTab.KeyEvent down = AdePreviewKeys.raw(e.getCode(), true, modifiers(e));
+        if (down != null) {
+            run(calls, () -> send(t, () -> t.key(down)));
+        }
+    }
+
+    private void keyReleased(KeyEvent e) {
+        e.consume();
+        BrowserTab t = tab;
+        BrowserTab.KeyEvent up = AdePreviewKeys.raw(e.getCode(), false, modifiers(e));
+        if (t != null && up != null) {
+            run(calls, () -> send(t, () -> t.key(up)));
+        }
+    }
+
+    private void keyTyped(KeyEvent e) {
+        e.consume();
+        BrowserTab t = tab;
+        if (t == null || e.isControlDown() || e.isMetaDown()) {
+            return; // a shortcut went as a raw key
+        }
+        BrowserTab.KeyEvent typed = AdePreviewKeys.typed(e.getCharacter(), modifiers(e));
+        if (typed != null) {
+            run(
+                    calls,
+                    () -> send(t, () -> {
+                        t.key(typed);
+                        t.key(AdePreviewKeys.up(typed));
+                    }));
+        }
+    }
+
+    private void inputMethod(InputMethodEvent e) {
+        BrowserTab t = tab;
+        e.consume();
+        if (t == null) {
+            return;
+        }
+        String committed = e.getCommitted();
+        StringBuilder composed = new StringBuilder();
+        for (InputMethodTextRun run : e.getComposed()) {
+            composed.append(run.getText());
+        }
+        String text = composed.toString();
+        int caret = Math.clamp(e.getCaretPosition(), 0, text.length());
+        run(
+                calls,
+                () -> send(t, () -> {
+                    if (!committed.isEmpty()) {
+                        t.insertText(committed);
+                    }
+                    t.compose(text, caret, caret);
+                }));
+    }
+
+    private void copy(BrowserTab t, boolean cut) {
+        run(
+                calls,
+                () -> send(t, () -> {
+                    String text = t.selection();
+                    if (text.isEmpty()) {
+                        return;
+                    }
+                    fx.accept(() -> {
+                        ClipboardContent content = new ClipboardContent();
+                        content.putString(text);
+                        Clipboard.getSystemClipboard().setContent(content);
+                    });
+                    if (cut) {
+                        t.key(new BrowserTab.KeyEvent(true, "Backspace", "Backspace", 8, "", 0));
+                        t.key(new BrowserTab.KeyEvent(false, "Backspace", "Backspace", 8, "", 0));
+                    }
+                }));
+    }
+
+    private void paste(BrowserTab t) {
+        String text = Clipboard.getSystemClipboard().getString();
+        if (text != null && !text.isEmpty()) {
+            run(calls, () -> send(t, () -> t.insertText(text)));
+        }
+    }
+
+    /** Runs {@code task} on {@code executor}; nothing once the pane was disposed and its executors shut down. */
+    private static void run(ExecutorService executor, Runnable task) {
+        try {
+            executor.execute(task);
+        } catch (RejectedExecutionException disposed) {
+            LOG.log(Level.FINE, "The Preview pane was closed: a call to its page is dropped");
+        }
+    }
+
+    /** A call to the tab, on {@link #calls}: a failure is logged, as input to a page that went is no loss. */
+    private interface Call {
+        void run() throws BrowserException;
+    }
+
+    private void send(BrowserTab t, Call call) {
+        if (t.closed()) {
+            return;
+        }
+        try {
+            call.run();
+        } catch (BrowserException e) {
+            LOG.log(Level.FINE, "Input to the preview's page failed", e);
+        }
+    }
+
+    // --- empty states ---------------------------------------------------------------------------------------------
+
+    private void showEmpty(Empty state) {
+        emptyState = state;
+        boolean none = state == Empty.NONE;
+        empty.setVisible(!none);
+        empty.setManaged(!none);
+        page.setVisible(none);
+        emptyActions.getChildren().clear();
+        switch (state) {
+            case NONE -> emptyText.setText("");
+            case NO_CHAT -> emptyText.setText(tr("ade.previewPane.noChat"));
+            case NO_PAGE -> emptyText.setText(tr("ade.previewPane.noPage"));
+            case NO_BROWSER -> {
+                emptyText.setText(tr("ade.previewPane.noBrowser"));
+                if (!lastUrl.isEmpty()) {
+                    Button system = new Button(tr("ade.previewPane.openInBrowser"));
+                    String url = lastUrl;
+                    system.setOnAction(e -> host.openUrl(url));
+                    emptyActions.getChildren().add(system);
+                }
+            }
+            case EXITED -> {
+                emptyText.setText(tr("ade.previewPane.exited"));
+                if (!lastUrl.isEmpty()) {
+                    Button again = new Button(tr("ade.previewPane.openAgain"));
+                    again.setOnAction(e -> open(lastUrl));
+                    emptyActions.getChildren().add(again);
+                }
+            }
+        }
+        refreshButtons();
+    }
+
+    /** Lists the chat's running apps under the no-page state, each a button that opens it here. */
+    private void offerRunningApps(long generation) {
+        Path f = folder;
+        if (f == null) {
+            return;
+        }
+        AdeRunningApps.Ask ask = new AdeRunningApps.Ask(f, host.ideRuns(f), List.of());
+        host.scans().execute(() -> {
+            List<AdeRunningApps.App> apps;
+            try {
+                apps = AdeRunningApps.probe(host, ask);
+            } catch (RuntimeException e) {
+                LOG.log(Level.FINE, "The preview's look for running apps failed", e);
+                return;
+            }
+            fx.accept(() -> {
+                if (generation != chatGeneration || emptyState != Empty.NO_PAGE) {
+                    return;
+                }
+                List<Button> buttons = new ArrayList<>();
+                for (AdeRunningApps.App app : apps) {
+                    for (int port : app.ports()) {
+                        String url = AdeRunningSection.url(port);
+                        Button b = new Button(tr("ade.previewPane.openApp", app.name(), "localhost:" + port));
+                        b.getStyleClass().add("ade-preview-app");
+                        b.setOnAction(e -> open(url));
+                        buttons.add(b);
+                    }
+                }
+                emptyActions.getChildren().setAll(buttons);
+            });
+        });
+    }
+
+    private void setStatus(String text) {
+        status.setText(text);
+        status.setVisible(!text.isEmpty());
+        status.setManaged(!text.isEmpty());
+    }
+
+    private void refreshButtons() {
+        boolean has = tab != null;
+        back.setDisable(!has);
+        forward.setDisable(!has);
+        reload.setDisable(!has && lastUrl.isEmpty());
+        address.setDisable(chatId == null);
+        size.setDisable(chatId == null);
+    }
+
+    @Override
+    public void focus() {
+        if (emptyState == Empty.NONE) {
+            page.requestFocus();
+        } else if (chatId != null) {
+            address.requestFocus();
+        } else {
+            emptyText.requestFocus();
+        }
+    }
+
+    @Override
+    public ObservableBooleanValue busy() {
+        return busy.getReadOnlyProperty();
+    }
+
+    @Override
+    public void dispose() {
+        leaveChat();
+        disposed = true;
+        Runnable stop = stopExit;
+        stopExit = null;
+        if (stop != null) {
+            stop.run(); // the browser outlives the pane
+        }
+        windowChanged(null);
+        calls.shutdown();
+        decoder.shutdown();
+        loads.shutdown();
+    }
+
+    // --- commands -------------------------------------------------------------------------------------------------
+
+    /** Back, Forward, Reload and Open Address: each acts on the Preview pane when it shows. */
+    static void register(CommandRegistry registry, Supplier<@Nullable AdePreviewPane> shown) {
+        registry.register(Command.of(BACK, () -> on(shown, p -> p.go(-1))));
+        registry.register(Command.of(FORWARD, () -> on(shown, p -> p.go(1))));
+        registry.register(Command.of(RELOAD, () -> on(shown, AdePreviewPane::reloadPage)));
+        registry.register(Command.of(
+                ADDRESS,
+                () -> on(shown, p -> {
+                    p.address.requestFocus();
+                    p.address.selectAll();
+                })));
+    }
+
+    private static void on(Supplier<@Nullable AdePreviewPane> shown, Consumer<AdePreviewPane> action) {
+        AdePreviewPane pane = shown.get();
+        if (pane != null) {
+            action.accept(pane);
+        }
+    }
+
+    // --- for tests ------------------------------------------------------------------------------------------------
+
+    Empty emptyState() {
+        return emptyState;
+    }
+
+    String emptyText() {
+        return emptyText.getText();
+    }
+
+    List<Button> emptyButtons() {
+        return emptyActions.getChildren().stream()
+                .filter(Button.class::isInstance)
+                .map(Button.class::cast)
+                .toList();
+    }
+
+    String statusText() {
+        return status.getText();
+    }
+
+    TextField address() {
+        return address;
+    }
+
+    ChoiceBox<Preset> sizeChoice() {
+        return size;
+    }
+
+    Pane page() {
+        return page;
+    }
+
+    ImageView image() {
+        return image;
+    }
+
+    boolean casting() {
+        return casting;
+    }
+
+    boolean keepingAlive() {
+        return keepAlive.getStatus() == Animation.Status.RUNNING;
+    }
+
+    @Nullable
+    BrowserTab tab() {
+        return tab;
+    }
+
+    AdePreviewFrames frames() {
+        return frames;
+    }
+
+    Button backButton() {
+        return back;
+    }
+
+    Button reloadButton() {
+        return reload;
+    }
+}

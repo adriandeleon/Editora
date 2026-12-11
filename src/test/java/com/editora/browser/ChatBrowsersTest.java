@@ -101,6 +101,26 @@ class ChatBrowsersTest {
     }
 
     /**
+     * With a test's clock nothing ends the browser but the test's own {@link ChatBrowsers#idleCheck}: a check 1 ns
+     * short of the limit set no real-time timer that, firing once the test moved the clock on, closed it a second time
+     * (the cause of a close counted twice in {@link #aUseDuringTheIdleWaitPutsTheEndOff}).
+     */
+    @Test
+    void aTestsClockSetsNoTimerOfItsOwn() throws Exception {
+        FakeBrowserEngine engine = new FakeBrowserEngine();
+        AtomicLong now = new AtomicLong();
+        long idle = Duration.ofMinutes(10).toNanos();
+        ChatBrowsers browsers = new ChatBrowsers(engine, Duration.ofMinutes(10), now::get);
+        browsers.tab("chat-a");
+        now.set(idle - 1);
+        browsers.idleCheck(); // 1 ns short: before, a real timer for 1 ns was set here
+        assertFalse(browsers.timerSet(), "no timer of its own");
+        assertEquals(0, engine.closes.get());
+        assertTrue(browsers.running());
+        browsers.shutdown();
+    }
+
+    /**
      * Review of #2278: the idle end and {@link ChatBrowsers#shutdown} closed the engine after they let go of the lock,
      * so a {@link ChatBrowsers#tab} in between got a tab of the browser being ended, closed a moment later.
      */
@@ -198,6 +218,20 @@ class ChatBrowsersTest {
         assertFalse(tab.closed());
         assertNull(browsers.lastExit(), "the new browser did not exit");
         Await.until(() -> engine.closes.get() == 2, "the new browser still ends when idle");
+        browsers.shutdown();
+    }
+
+    @Test
+    void aListenerStoppedHearsNoMoreExits() throws Exception {
+        FakeBrowserEngine engine = new FakeBrowserEngine();
+        ChatBrowsers browsers = new ChatBrowsers(engine, Duration.ofMinutes(10));
+        List<BrowserException> heard = new CopyOnWriteArrayList<>();
+        Runnable stop = browsers.onExit(heard::add);
+        browsers.tab("chat-a");
+        stop.run();
+        engine.crash();
+        assertEquals(List.of(), heard);
+        assertEquals(0, browsers.exitListenerCount());
         browsers.shutdown();
     }
 

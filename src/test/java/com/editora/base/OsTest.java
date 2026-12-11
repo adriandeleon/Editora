@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -19,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@link Os} is the one class that works out which operating system Editora runs on: what it answers for a
  * name, how a test runs as another OS, and — scanning the sources — that no other class works it out for itself.
  */
+@Tag("guard")
 class OsTest {
 
     private static final Path SOURCES = Path.of("src/main/java");
