@@ -37,6 +37,7 @@ Two serialization formats, chosen per file:
 | `projects.json` | JSON | `ProjectManager.Index` | Projects index + open-window set. |
 | `search-history.json` | JSON | `SearchHistory` | Find-in-Files history. One shared instance. |
 | `agent-sessions.json` | JSON | `AgentSessionHistory` | AI Agent chat sessions. One shared instance. |
+| `sessions/index.json` + `sessions/<id>.jsonl` | JSON, JSON lines | `session.SessionCatalog` (`SessionRecord`) | Every agent chat, the ADE's and the IDE's ([the session catalog](ai.md#the-session-catalog)), and each chat's transcript log. Versioned by its own `schemaVersion` (`SessionCatalog.SCHEMA_VERSION`, 2 since side sessions), not a `ConfigSchema` store; its shape is pinned in `StoreShapeGuardTest` all the same. An index from a newer build is copied to `index.json.v<n>.bak` before this build writes it. |
 | `dictionary.txt` | plain text | (in-memory `Set<String>`) | User spell-check words, one per line. |
 | `abbreviations.json` | JSON | `AbbrevStore` | App-global abbreviations. |
 | `snippets/<language>.json` | JSONC | (`SnippetManager`, per window) | User snippets; versioned by a `schemaVersion` member beside the snippets (`SnippetManager.SCHEMA_VERSION`), not a `ConfigSchema` store. |

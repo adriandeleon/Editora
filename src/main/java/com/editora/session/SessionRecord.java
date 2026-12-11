@@ -47,6 +47,13 @@ import org.jspecify.annotations.Nullable;
  *     {@code cherry-pick}, {@link WayBack}); null while it has not. "Ready to merge" no longer applies to a chat whose
  *     branch is still at {@code mergedHead}
  * @param mergedHead the branch's commit that went back, when {@code merged} is set
+ * @param parentId the catalog id of the chat that started this one as a side session; null for a top-level chat.
+ *     {@link SessionCatalog} keeps the links whole: the parent exists, no chat is its own ancestor, and a family is
+ *     at most two levels below its top chat (docs/ade-side-sessions.md, D6). A blank or invalid id reads as null
+ * @param startedBy who started the chat: the user, or the parent's agent through {@code start_session}. Never null;
+ *     {@link StartedBy#USER} when not stored
+ * @param notesSeenAt on a parent: the newest child turn end (epoch milliseconds) its agent has been told about; 0
+ *     for none
  */
 public record SessionRecord(
         String id,
@@ -72,7 +79,23 @@ public record SessionRecord(
         @Nullable String worktreeSnapshot,
         boolean baseTyped,
         @Nullable String merged,
-        @Nullable String mergedHead) {
+        @Nullable String mergedHead,
+        @Nullable String parentId,
+        StartedBy startedBy,
+        long notesSeenAt) {
+
+    /** Who started a chat ({@link #startedBy}). */
+    public enum StartedBy {
+        /** The user: New session, or New Side Session on a chat. */
+        USER,
+        /** The parent chat's agent, through {@code start_session}. */
+        AGENT;
+
+        /** The value stored as {@code name}, case-insensitively; {@link #USER} for anything else. */
+        static StartedBy parse(@Nullable String name) {
+            return name != null && name.strip().equalsIgnoreCase(AGENT.name()) ? AGENT : USER;
+        }
+    }
 
     /** What a chat is doing. Each has its own glyph in the sidebar (docs/ade-ui-design.md, "Status of a session"). */
     public enum Status {
@@ -117,6 +140,11 @@ public record SessionRecord(
         if (worktreeSnapshot != null && worktreeSnapshot.isBlank()) {
             worktreeSnapshot = null;
         }
+        if (!isValidId(parentId)) {
+            parentId = null;
+        }
+        startedBy = startedBy == null ? StartedBy.USER : startedBy;
+        notesSeenAt = Math.max(0, notesSeenAt);
     }
 
     /** True when {@code id} can name a chat: a file-name-safe token, and not the catalog's own index. */
@@ -155,7 +183,10 @@ public record SessionRecord(
                 null,
                 false,
                 null,
-                null);
+                null,
+                null,
+                StartedBy.USER,
+                0L);
     }
 
     public SessionRecord withTitle(String value) {
@@ -183,7 +214,10 @@ public record SessionRecord(
                 worktreeSnapshot,
                 baseTyped,
                 merged,
-                mergedHead);
+                mergedHead,
+                parentId,
+                startedBy,
+                notesSeenAt);
     }
 
     public SessionRecord withStatus(Status value) {
@@ -211,7 +245,10 @@ public record SessionRecord(
                 worktreeSnapshot,
                 baseTyped,
                 merged,
-                mergedHead);
+                mergedHead,
+                parentId,
+                startedBy,
+                notesSeenAt);
     }
 
     public SessionRecord withAcpSessionId(@Nullable String value) {
@@ -239,7 +276,10 @@ public record SessionRecord(
                 worktreeSnapshot,
                 baseTyped,
                 merged,
-                mergedHead);
+                mergedHead,
+                parentId,
+                startedBy,
+                notesSeenAt);
     }
 
     /** The chat in its own worktree {@code folder} on {@code branch}, cut from {@code base}; all null for none. */
@@ -268,7 +308,10 @@ public record SessionRecord(
                 worktreeSnapshot,
                 baseTyped,
                 merged,
-                mergedHead);
+                mergedHead,
+                parentId,
+                startedBy,
+                notesSeenAt);
     }
 
     public SessionRecord withModelAndMode(@Nullable String newModel, @Nullable String newMode) {
@@ -296,7 +339,10 @@ public record SessionRecord(
                 worktreeSnapshot,
                 baseTyped,
                 merged,
-                mergedHead);
+                mergedHead,
+                parentId,
+                startedBy,
+                notesSeenAt);
     }
 
     public SessionRecord withPinned(boolean value) {
@@ -324,7 +370,10 @@ public record SessionRecord(
                 worktreeSnapshot,
                 baseTyped,
                 merged,
-                mergedHead);
+                mergedHead,
+                parentId,
+                startedBy,
+                notesSeenAt);
     }
 
     public SessionRecord withArchived(boolean value) {
@@ -352,7 +401,10 @@ public record SessionRecord(
                 worktreeSnapshot,
                 baseTyped,
                 merged,
-                mergedHead);
+                mergedHead,
+                parentId,
+                startedBy,
+                notesSeenAt);
     }
 
     public SessionRecord withUnread(boolean value) {
@@ -380,7 +432,10 @@ public record SessionRecord(
                 worktreeSnapshot,
                 baseTyped,
                 merged,
-                mergedHead);
+                mergedHead,
+                parentId,
+                startedBy,
+                notesSeenAt);
     }
 
     /** The chat as of a turn at {@code now} (epoch milliseconds). */
@@ -409,7 +464,10 @@ public record SessionRecord(
                 worktreeSnapshot,
                 baseTyped,
                 merged,
-                mergedHead);
+                mergedHead,
+                parentId,
+                startedBy,
+                notesSeenAt);
     }
 
     public SessionRecord withLastRecap(@Nullable String value) {
@@ -437,7 +495,10 @@ public record SessionRecord(
                 worktreeSnapshot,
                 baseTyped,
                 merged,
-                mergedHead);
+                mergedHead,
+                parentId,
+                startedBy,
+                notesSeenAt);
     }
 
     /** The pull request {@code number} on {@code newForge}; 0 and null for none. */
@@ -466,7 +527,10 @@ public record SessionRecord(
                 worktreeSnapshot,
                 baseTyped,
                 merged,
-                mergedHead);
+                mergedHead,
+                parentId,
+                startedBy,
+                notesSeenAt);
     }
 
     /** The files marked as reviewed in the Diff pane, path to fingerprint; empty for none. */
@@ -495,7 +559,10 @@ public record SessionRecord(
                 worktreeSnapshot,
                 baseTyped,
                 merged,
-                mergedHead);
+                mergedHead,
+                parentId,
+                startedBy,
+                notesSeenAt);
     }
 
     /** The ref that keeps the removed worktree's state; null for none. */
@@ -524,7 +591,10 @@ public record SessionRecord(
                 value,
                 baseTyped,
                 merged,
-                mergedHead);
+                mergedHead,
+                parentId,
+                startedBy,
+                notesSeenAt);
     }
 
     /** Whether the user typed the base the worktree was cut from ({@link #baseTyped}). */
@@ -553,7 +623,10 @@ public record SessionRecord(
                 worktreeSnapshot,
                 value,
                 merged,
-                mergedHead);
+                mergedHead,
+                parentId,
+                startedBy,
+                notesSeenAt);
     }
 
     /**
@@ -585,7 +658,82 @@ public record SessionRecord(
                 worktreeSnapshot,
                 baseTyped,
                 way == null ? null : way.id(),
-                way == null ? null : head);
+                way == null ? null : head,
+                parentId,
+                startedBy,
+                notesSeenAt);
+    }
+
+    /**
+     * A side session of chat {@code parent}, started by {@code by}; a null {@code parent} makes it a top-level chat
+     * (and keeps who started it). Only {@link SessionCatalog#add} and {@link SessionCatalog#update} check the link.
+     */
+    public SessionRecord withParent(@Nullable String parent, StartedBy by) {
+        return new SessionRecord(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                model,
+                mode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
+                merged,
+                mergedHead,
+                parent,
+                by,
+                notesSeenAt);
+    }
+
+    /** The newest child turn end, epoch milliseconds, the chat's agent has been told about ({@link #notesSeenAt}). */
+    public SessionRecord withNotesSeenAt(long value) {
+        return new SessionRecord(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                model,
+                mode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
+                merged,
+                mergedHead,
+                parentId,
+                startedBy,
+                value);
+    }
+
+    /** True for a side session: a chat with a parent ({@link #parentId}). */
+    public boolean hasParent() {
+        return parentId != null;
     }
 
     /** How the branch went back, or null ({@link #merged}); an unknown word reads as null. */

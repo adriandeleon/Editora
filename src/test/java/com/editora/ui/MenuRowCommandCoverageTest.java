@@ -33,6 +33,14 @@ class MenuRowCommandCoverageTest {
 
     /** {@code File}: how many untagged rows it may build, and why each is outside the rule or reached otherwise. */
     private static final Map<String, Allowed> ALLOWED = Map.ofEntries(
+            allow(
+                    "AdeSessionHeader",
+                    1,
+                    "a row per side session names that chat, as the sidebar's rows do: a chat is no command"),
+            allow(
+                    "AdeSessionList",
+                    1,
+                    "Show or Hide Side Sessions folds the selected family, as Left and Right on its row and its chevron do"),
             allow("HttpVariableFixes", 1, "a row per fix names the fix; lsp.codeActions offers the same fixes"),
             allow(
                     "ReviewScopeBar",

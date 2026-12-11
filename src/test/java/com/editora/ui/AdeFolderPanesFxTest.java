@@ -1314,7 +1314,7 @@ class AdeFolderPanesFxTest {
             AdeTasksPane tasks = (AdeTasksPane) Objects.requireNonNull(panes.pane("tasks"));
             assertEquals(tr("ade.pane.noSession"), tasks.placeholderText());
             panes.followChat(new AdePane.Context(chat, one, null, record));
-            assertEquals(tr("ade.pane.preview"), tasks.placeholderText());
+            assertEquals(tr("ade.pane.unopened"), tasks.placeholderText());
             panes.followChat(new AdePane.Context(chat, one, null, null));
             assertEquals(tr("ade.tasksPane.empty"), tasks.placeholderText(), "a chat with a session: its lists");
 
@@ -1324,11 +1324,11 @@ class AdeFolderPanesFxTest {
             AdePlanPane plan = (AdePlanPane) Objects.requireNonNull(panes.pane("plan"));
             assertEquals(tr("ade.pane.noSession"), plan.placeholderText());
             panes.followChat(new AdePane.Context(chat, one, null, record));
-            assertEquals(tr("ade.pane.preview"), plan.placeholderText());
+            assertEquals(tr("ade.pane.unopened"), plan.placeholderText());
             panes.followChat(new AdePane.Context(chat, one, null, null));
             assertEquals(tr("ade.planPane.empty"), plan.placeholderText(), "a chat with a session: its plan");
             panes.followChat(new AdePane.Context(chat, one, null, record));
-            assertEquals(tr("ade.pane.preview"), plan.placeholderText(), "from a chat to a preview");
+            assertEquals(tr("ade.pane.unopened"), plan.placeholderText(), "from a chat to a preview");
 
             panes.followChat(null);
             for (String id : List.of("terminal", "files", "runTest", "problems")) {

@@ -727,7 +727,9 @@ public final class ProcessRegistry {
             return;
         }
         Runnable work = () -> {
-            if (!root.isAlive()) {
+            // Editora and what launched it are never stopped. Any other root cannot have Editora below it, so its
+            // descendants are all fair game, including those of a server an agent Editora started had started.
+            if (!root.isAlive() || !stoppable(root, editoraAndAncestors())) {
                 return;
             }
             List<ProcessHandle> descendants = descendantsOf(root);
@@ -747,6 +749,35 @@ public final class ProcessRegistry {
         if (!offFx(work)) {
             work.run();
         }
+    }
+
+    /**
+     * This process's id and its ancestors' (what launched Editora: a shell, a terminal, a notebook server). A stop of a
+     * process Editora did not start never ends one of them. Walks the parent chain.
+     */
+    public static Set<Long> editoraAndAncestors() {
+        Set<Long> out = new java.util.LinkedHashSet<>();
+        Optional<ProcessHandle> at = Optional.of(ProcessHandle.current());
+        while (at.isPresent() && out.add(at.get().pid())) {
+            at = at.get().parent();
+        }
+        return out;
+    }
+
+    /**
+     * Whether {@link #stopHandleTree} may end {@code root}: not Editora, nor what launched it ({@code line}), whose end
+     * would end Editora (master readiness review, R2). Pure.
+     */
+    static boolean stoppable(ProcessHandle root, Set<Long> line) {
+        return !line.contains(root.pid());
+    }
+
+    /**
+     * Whether a process that started at {@code now} is the one seen to start at {@code seen}: false when both are known
+     * and differ (its id was given to a new process). Unknown on either side cannot tell, and says true. Pure.
+     */
+    public static boolean sameProcess(Optional<Instant> now, @Nullable Instant seen) {
+        return seen == null || now.isEmpty() || now.get().equals(seen);
     }
 
     private static void destroyHandle(ProcessHandle handle, boolean force) {

@@ -182,7 +182,11 @@ eleven catalogs. It shows while the agent has offered neither models nor modes.
 9. **Stop while the agent starts (new).** While a chat's agent is still starting, the turn already shows as working
    but **Stop** does nothing and says nothing (`AgentSession.cancel` has no session id yet). The test for observation
    1 had to wait for the session.
-   - **Proposed fix:** say "The agent is still starting" or queue the cancel. Size S, in A1's area.
+   - **Fixed:** #2288 holds a Stop that comes before the prompt went, and the turn ends cancelled once the session is
+     up. The IDE's agent panel still asked for a session id before it called `cancel()`, so its Stop did nothing in
+     that window; `fix/agent-panel-stop-while-starting` fixes that
+     (`AgentCoordinatorSessionFxTest.stoppingWhileTheAgentStartsDropsThePromptAndKeepsTheSession`). A status line
+     that says the agent is still starting is A1's `fix/ade-stop-while-starting-says-so`.
 
 ## Harness notes
 

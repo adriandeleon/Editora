@@ -256,4 +256,32 @@ class AgentChatsCatalogFxTest {
         Await.until(() -> !shown(chats).isEmpty(), "the Chats column lists its rows");
         assertEquals(List.of("acp-a=Ran"), shown(chats), "the Chats column lists only the one that ran");
     }
+
+    /** The Chats column stays flat: a side session's second line names the chat that started it (S2). */
+    @Test
+    void aSideSessionsSecondLineNamesItsParent() throws Exception {
+        AgentSessionsSidebar chats = start();
+        long now = System.currentTimeMillis();
+        SessionRecord parent = chat("acp-parent", project.toString(), "Plan", now - 60_000);
+        inCatalog(c -> {
+            c.add(parent);
+            c.add(chat("acp-child", project.toString(), "Port the test", now)
+                    .withParent(parent.id(), SessionRecord.StartedBy.USER));
+        });
+        Await.until(() -> shown(chats).size() == 2, "both listed, flat");
+        Await.until(
+                () -> onFx(() -> chats.shown().stream()
+                        .anyMatch(e -> e.sessionId().equals("acp-child")
+                                && chats.detailOf(e).startsWith(tr("agent.chats.sideSessionOf", "Plan") + " · "))),
+                "the side session names its parent");
+        FxTestSupport.runOnFx(() -> {
+            AgentSessionHistory.Entry top = chats.shown().stream()
+                    .filter(e -> e.sessionId().equals("acp-parent"))
+                    .findFirst()
+                    .orElseThrow();
+            assertFalse(
+                    chats.detailOf(top).contains(tr("agent.chats.sideSessionOf", "Plan")),
+                    "a top chat's line names no parent: " + chats.detailOf(top));
+        });
+    }
 }
