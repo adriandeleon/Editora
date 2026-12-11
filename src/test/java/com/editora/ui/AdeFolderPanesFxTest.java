@@ -61,6 +61,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * terminal while they are hidden or after the chat is gone.
  */
 @Tag("fx")
+@Tag("windows-fx")
 class AdeFolderPanesFxTest {
 
     @TempDir
@@ -138,7 +139,9 @@ class AdeFolderPanesFxTest {
 
         @Override
         public void openInIde(Path folder, Path file, int line) {
-            opened.add("file " + folder.getFileName() + " " + folder.relativize(file) + ":" + line);
+            // with / on every OS, so one expectation holds on Windows too
+            opened.add("file " + folder.getFileName() + " "
+                    + folder.relativize(file).toString().replace('\\', '/') + ":" + line);
         }
 
         @Override
@@ -641,6 +644,50 @@ class AdeFolderPanesFxTest {
     }
 
     // --- Run / Test ------------------------------------------------------------------------------------------------
+
+    /**
+     * ADE re-check 2026-12-11, F5: "No test run in this folder yet." kept the bold of a run's result line and read as a
+     * third heading under Running and Last test run. With no run it is plain text.
+     */
+    @Test
+    void theRunTestPanesNoRunTextIsNotBoldLikeARunsResult() throws Exception {
+        TranscriptModel chat = new TranscriptModel();
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = new AdePanes(new KeymapManager(), host);
+            Stage stage = new Stage();
+            Scene scene = new Scene(p.view(), 400, 400);
+            scene.getStylesheets()
+                    .addAll(
+                            AdeRunTestPane.class
+                                    .getResource("/com/editora/styles/ui-font.css")
+                                    .toExternalForm(),
+                            AdeRunTestPane.class
+                                    .getResource("/com/editora/styles/app.css")
+                                    .toExternalForm());
+            stage.setScene(scene);
+            stage.show();
+            stages.add(stage);
+            p.follow(chat, one);
+            p.show("runTest");
+            return p;
+        });
+        FxTestSupport.runOnFx(() -> {
+            AdeRunTestPane pane = (AdeRunTestPane) panes.pane("runTest");
+            pane.view().applyCss();
+            javafx.scene.control.Label summary =
+                    (javafx.scene.control.Label) pane.view().lookup(".ade-run-summary");
+            assertEquals(tr("ade.runTestPane.none"), summary.getText());
+            assertFalse(
+                    summary.getFont()
+                            .getStyle()
+                            .toLowerCase(java.util.Locale.ROOT)
+                            .contains("bold"),
+                    "plain, not bold: " + summary.getFont());
+            assertTrue(
+                    summary.getStyleClass().contains("ade-run-none"),
+                    summary.getStyleClass().toString());
+        });
+    }
 
     @Test
     void theRunTestPaneShowsTheAgentsRunLiveAndOpensTheIdesTestResults() throws Exception {

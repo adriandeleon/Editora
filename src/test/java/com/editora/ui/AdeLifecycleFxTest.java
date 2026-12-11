@@ -39,7 +39,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The ADE's open and close paths (ADE full review 2026-12-10, batch B4): a window closed while a worktree is made
  * starts no chat (L4); a close step that throws still stops the agents and tells the window manager (round 2, K4); a
- * dead chat an IDE window took over is shown from there on the split view's other side too (L10).
+ * dead chat an IDE window took over is shown from there on the split view's other side too (L10); a call that comes
+ * after the window closed acts on nothing (L11).
  */
 @Tag("fx")
 class AdeLifecycleFxTest {
@@ -460,6 +461,58 @@ class AdeLifecycleFxTest {
         });
     }
 
+    /**
+     * ADE re-check 2026-12-11, F2: Quit from the ADE with an IDE window open ran that window's quit, whose question
+     * was owned by, and centred on, the IDE window (behind the ADE, or minimized). It is asked from the ADE now.
+     */
+    @Test
+    void aQuitFromTheAdeAsksFromTheAde() throws Exception {
+        start(false);
+        openAde();
+        List<javafx.stage.Window> owners = new java.util.concurrent.CopyOnWriteArrayList<>();
+        Dialogs.answerWith(asked -> {
+            owners.add(asked.dialog().getOwner());
+            return asked.answer(javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE);
+        });
+        try {
+            FxTestSupport.runOnFx(fx.windowManager::quitFromAde); // the fixture's IDE window is open
+        } finally {
+            Dialogs.answerWith(null);
+        }
+        assertEquals(1, owners.size(), "one question: " + owners);
+        FxTestSupport.runOnFx(() -> {
+            assertSame(fx.ade().stage(), owners.getFirst(), "owned by the ADE window, not the IDE's");
+            assertTrue(fx.ade().stage().isShowing(), "Cancel keeps the app running");
+        });
+    }
+
+    /**
+     * ADE re-check 2026-12-11, observation 1: a chat's line ("Stopping the turn…") stayed in the window's echo area
+     * after switching to another chat, as if about it. It goes once the chat that said it is not shown.
+     */
+    @Test
+    void aChatsLineInTheEchoAreaGoesWhenAnotherChatIsShown() throws Exception {
+        start(false);
+        AdeSessions sessions = openAde();
+        String other = startChat(sessions, "other #echo");
+        awaitDone(sessions, other);
+        String busy = startChat(sessions, "#hang");
+        awaitWorking(sessions, busy);
+        Await.until(() -> onFx(() -> sessions.chat(busy).agentSession().isLive()), "its agent has the session");
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.STOP));
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(tr("ade.session.stopping"), fx.ade().echoText(), "said for the chat shown");
+            assertTrue(sessions.list().select(other));
+        });
+        Await.until(() -> onFx(() -> other.equals(sessions.shownId())), "the other chat shown");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals("", fx.ade().echoText(), "gone with the chat that said it");
+            assertTrue(sessions.list().select(busy));
+        });
+        Await.until(() -> onFx(() -> busy.equals(sessions.shownId())), "back on the first");
+        FxTestSupport.runOnFx(() -> assertEquals("", fx.ade().echoText(), "not said again on the way back"));
+    }
+
     /** L8: a failed write of the catalog reached only the log. The echo area says so, once. */
     @Test
     void aFailedCatalogWriteIsSaidOnce() throws Exception {
@@ -528,6 +581,159 @@ class AdeLifecycleFxTest {
             AdeNewSessionDialog.check = real;
             release.countDown();
         }
+    }
+
+    // --- L11: behind one disposed guard ------------------------------------------------------------------------------
+
+    /** An ADE window that ran a chat's turn and then closed: what a call that comes late finds. */
+    private record Closed(AdeSessions sessions, AdeChatLifecycle lifecycle, String id, SessionRecord record) {}
+
+    private Closed closedAfterAChat() throws Exception {
+        start(false);
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "hello #echo");
+        awaitDone(sessions, id);
+        SessionRecord record = recordOf(sessions, id);
+        AdeChatLifecycle lifecycle = FxTestSupport.callOnFx(() -> FxTestSupport.field(sessions, "lifecycle"));
+        closeAde();
+        FxTestSupport.runOnFx(() -> {
+            assertNull(sessions.chat(id), "the close let the chat go");
+            assertEquals(id, sessions.shownId(), "the closed window's side still names it");
+        });
+        return new Closed(sessions, lifecycle, id, record);
+    }
+
+    private void closeAde() throws Exception {
+        FxTestSupport.runOnFx(() -> fx.ade().close());
+        Await.until(() -> onFx(() -> fx.ade() == null), "the ADE closed");
+    }
+
+    /** Waits until the catalog's ordered write chain has run what was put on it so far. */
+    private void catalogWritten() throws InterruptedException {
+        CountDownLatch written = new CountDownLatch(1);
+        SessionCatalogs.of(fx.shared).run(c -> written.countDown());
+        assertTrue(written.await(30, TimeUnit.SECONDS), "the catalog's writes ran");
+    }
+
+    /** A second ADE window, closed, and the chat it showed from the IDE window that runs it. */
+    private record ClosedOnIdeChat(Closed closed, AdeChat shown) {}
+
+    /**
+     * An IDE window runs the chat the ADE ran (it resumed it after the ADE closed), and a second ADE window showed it
+     * from there; then that window closed too.
+     */
+    private ClosedOnIdeChat ideRunsTheChatOfAClosedAde() throws Exception {
+        Closed first = closedAfterAChat();
+        String acp = first.record().acpSessionId();
+        AgentCoordinator ide = fx.controller.agentCoordinator;
+        FxTestSupport.runOnFx(() -> ide.resumeLatest(project, null));
+        Await.until(
+                () -> onFx(
+                        () -> ide.session().isLive() && acp.equals(ide.session().sessionId())),
+                "the IDE window resumed the chat");
+        Await.until(() -> onFx(() -> !ide.session().transcript().busy()), "the IDE window's resume settled");
+        AdeSessions second = openAde();
+        Await.until(() -> onFx(() -> second.list().select(first.id())), "the second window lists the chat");
+        AdeChat shown = FxTestSupport.callOnFx(() -> second.chat(first.id()));
+        assertNotNull(shown);
+        assertSame(ide, shown.ide, "shown from the IDE window that runs it");
+        AdeChatLifecycle lifecycle = FxTestSupport.callOnFx(() -> FxTestSupport.field(second, "lifecycle"));
+        closeAde();
+        return new ClosedOnIdeChat(new Closed(second, lifecycle, first.id(), recordOf(second, first.id())), shown);
+    }
+
+    /** L11: a New session dialog answered after the window closed remembered its mode and model for the next one. */
+    @Test
+    void aNewSessionAnsweredAfterTheAdeClosedStartsAndRemembersNothing() throws Exception {
+        start(false);
+        AdeSessions sessions = openAde();
+        SessionCatalog catalog = sessions.catalog();
+        assertNotNull(catalog);
+        closeAde();
+        FxTestSupport.runOnFx(() -> {
+            sessions.start(new AdeNewSessionDialog.Request(
+                    project, AcpAgentRegistry.AgentDef.CLAUDE, "late #echo", false, "", "", "opus", "plan"));
+            assertNull(sessions.shownId(), "nothing started");
+            String agent = AcpAgentRegistry.AgentDef.CLAUDE.id();
+            assertFalse(fx.shared.getSettings().getAdeStartModes().containsKey(agent), "its mode not remembered");
+            assertFalse(fx.shared.getSettings().getAdeStartModels().containsKey(agent), "nor its model");
+        });
+        catalogWritten();
+        assertEquals(List.of(), catalog.list(), "no chat recorded for the closed window");
+    }
+
+    /** L11: a Send (a Retry) after the window closed cleared its composer and dropped the prompt on a closed resume. */
+    @Test
+    void aSendAfterTheAdeClosedLeavesItsComposerAlone() throws Exception {
+        Closed closed = closedAfterAChat();
+        FxTestSupport.runOnFx(() -> {
+            closed.sessions().composer().setText("a draft");
+            closed.sessions().send("late #echo");
+            assertEquals("a draft", closed.sessions().composer().text(), "the composer is not cleared");
+            assertNull(closed.sessions().chat(closed.id()), "and nothing resumed");
+        });
+    }
+
+    /**
+     * L11: a plan card's action or a queued prompt that came after the window closed went on to the IDE window's
+     * agent that ran the chat, a turn the closed window would never show.
+     */
+    @Test
+    void aPromptSentAfterTheAdeClosedReachesNoIdeWindowsAgent() throws Exception {
+        ClosedOnIdeChat late = ideRunsTheChatOfAClosedAde();
+        AgentCoordinator ide = fx.controller.agentCoordinator;
+        FxTestSupport.runOnFx(() -> {
+            int before = ide.session().transcript().entries().size();
+            late.closed().lifecycle().sendTo(late.shown(), "late #echo");
+            assertFalse(ide.session().transcript().busy(), "no turn started in the IDE window");
+            assertEquals(before, ide.session().transcript().entries().size(), "nor anything shown there");
+        });
+    }
+
+    /** L11: asked for a chat after the window closed, it took the IDE window's chat on again, keeping it reachable. */
+    @Test
+    void aClosedAdeTakesNoIdeWindowsChatOn() throws Exception {
+        Closed closed = ideRunsTheChatOfAClosedAde().closed();
+        FxTestSupport.runOnFx(() -> {
+            assertNull(closed.lifecycle().current(closed.record()), "no chat for a closed window");
+            assertNull(closed.sessions().chat(closed.id()), "and none kept");
+        });
+    }
+
+    /** L11: the catalog stays open after the window closes: an Archive that came late archived the chat. */
+    @Test
+    void anArchiveAfterTheAdeClosedArchivesNothing() throws Exception {
+        Closed closed = closedAfterAChat();
+        FxTestSupport.runOnFx(() -> closed.sessions().archive(closed.record(), true));
+        catalogWritten();
+        assertFalse(recordOf(closed.sessions(), closed.id()).archived(), "not archived");
+    }
+
+    /** L11: a Delete that came late asked its question over a closed window, and deleted the chat. */
+    @Test
+    void aDeleteAfterTheAdeClosedAsksNothingAndDeletesNothing() throws Exception {
+        Closed closed = closedAfterAChat();
+        List<Confirm.Question> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        Confirm.answerWith(q -> {
+            asked.add(q);
+            return true;
+        });
+        FxTestSupport.runOnFx(() -> closed.sessions().delete(closed.record()));
+        catalogWritten();
+        assertEquals(List.of(), asked, "nothing asked");
+        SessionCatalog catalog = closed.sessions().catalog();
+        assertNotNull(catalog);
+        assertTrue(catalog.find(closed.id()).isPresent(), "not deleted");
+    }
+
+    /** L11: a hand off or a way back that let its chat go after the window closed built the closed side again. */
+    @Test
+    void aLetGoAfterTheAdeClosedLeavesItsSidesAlone() throws Exception {
+        Closed closed = closedAfterAChat();
+        FxTestSupport.runOnFx(() -> {
+            closed.lifecycle().letGo(closed.record());
+            assertEquals(closed.id(), closed.sessions().shownId(), "the closed window's side is not shown again");
+        });
     }
 
     private static String git(Path at, String... args) throws Exception {

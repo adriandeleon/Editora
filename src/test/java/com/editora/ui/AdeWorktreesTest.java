@@ -120,6 +120,7 @@ class AdeWorktreesTest {
     void aRepositoryWithNoCommitIsRefused(@TempDir Path dir) throws Exception {
         Path empty = Files.createDirectories(dir.resolve("empty"));
         git(empty, "init", "-q", "-b", "main");
+        git(empty, "config", "core.autocrlf", "false"); // Git for Windows says true: checkouts write CRLF
         assertTrue(AdeWorktrees.inGitRepo(empty));
         AdeWorktrees.Outcome out = AdeWorktrees.create(AdeWorktrees.SYSTEM, empty, "task", null, null);
         assertEquals(AdeWorktrees.Problem.NO_COMMIT, out.problem());
@@ -438,6 +439,7 @@ class AdeWorktreesTest {
     private static Path repo(Path dir) throws Exception {
         Path repo = Files.createDirectories(dir.resolve("repo"));
         git(repo, "init", "-q", "-b", "main");
+        git(repo, "config", "core.autocrlf", "false"); // Git for Windows says true: checkouts write CRLF
         identity(repo);
         Files.writeString(repo.resolve("a.txt"), "a\n");
         git(repo, "add", "a.txt");

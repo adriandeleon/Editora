@@ -347,6 +347,29 @@ class AdeRunningSectionFxTest {
         }));
     }
 
+    /**
+     * ADE re-check 2026-12-11, F3: the row of an app the chat's agent started says so, but Stop's question said "It
+     * wasn't started by Editora." It names the agent now; an app from outside keeps its wording.
+     */
+    @Test
+    void stopsQuestionForAnAppTheAgentStartedSaysTheAgentStartedIt() throws Exception {
+        AdePanes panes = FxTestSupport.callOnFx(this::panes);
+        AdeRunningSection section = shown(panes, new TranscriptModel());
+        FxTestSupport.runOnFx(() -> {
+            host.answer = false;
+            section.stopApp(
+                    new AdeRunningApps.App(8, "x", "python", List.of(8765), AdeRunningApps.Source.AGENT, null, null));
+            section.stopApp(new AdeRunningApps.App(9, "x", "sh", List.of(), AdeRunningApps.Source.AGENT, null, null));
+            assertEquals(
+                    List.of(
+                            tr("ade.running.stopQuestionAgent", "python", 8L, ":8765"),
+                            tr("ade.running.stopQuestionAgentNoPort", "sh", 9L)),
+                    host.questions);
+            assertTrue(host.questions.stream().noneMatch(q -> q.contains("Editora")), host.questions.toString());
+            assertTrue(host.questions.stream().allMatch(q -> q.contains("agent")), host.questions.toString());
+        });
+    }
+
     /** Whether the keyboard is in {@code pid}'s row. */
     private static boolean owns(AdeRunningSection section, long pid) {
         javafx.scene.control.Label name = Objects.requireNonNull(section.rowName(pid));

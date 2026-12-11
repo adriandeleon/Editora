@@ -414,6 +414,35 @@ class AdeModePickerFxTest {
         assertEquals("m1", recordOf(sessions, id).model());
     }
 
+    /**
+     * ADE re-check 2026-12-11, observations 2 and 5: a mode the agent refused read "Agent failed: mode is locked", and
+     * the New session dialog offered it again as the last mode used. The status line says which mode the agent kept;
+     * the refused mode is not remembered, and the chat's record follows the mode in force.
+     */
+    @Test
+    void aStartModeTheAgentRefusesSaysWhichModeItKeptAndIsNotRemembered() throws Exception {
+        AdeSessions sessions = openAde("plan");
+        String id = start(sessions, request(project, "first", null, "locked"));
+        awaitDone(sessions, id);
+        String agent = AcpAgentRegistry.AgentDef.CLAUDE.displayName();
+        Await.until(
+                () -> onFx(() -> echoed(tr("status.agent.modeKept", agent, "Plan", "mode is locked"))),
+                "the status line says which mode the agent kept");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(replies(sessions.chat(id).transcript()).contains("MODE[plan] PROMPT[[first]]"));
+            assertFalse(echoed(tr("status.agent.failed", "mode is locked")), "not as a failure");
+            assertEquals("Plan", modeOf(sessions.composer()).name());
+            assertFalse(
+                    fx.shared.getSettings().getAdeStartModes().containsKey("claude"),
+                    "the refused mode is not the next New session's");
+            assertEquals(
+                    null,
+                    AdeAgentChoices.offer(fx.shared.getSettings(), AcpAgentRegistry.AgentDef.CLAUDE)
+                            .mode());
+        });
+        Await.until(() -> "plan".equals(recordOf(sessions, id).mode()), "the chat follows the mode in force");
+    }
+
     @Test
     void aChatsModeSurvivesTheWindowClosingAndIsPutBackAsItsAgentResumes() throws Exception {
         AdeSessions sessions = openAde("plan");

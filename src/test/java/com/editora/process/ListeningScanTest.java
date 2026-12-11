@@ -15,6 +15,8 @@ import java.util.concurrent.TimeUnit;
 import com.editora.base.Os;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -100,7 +102,10 @@ class ListeningScanTest {
 
     // --- macOS: lsof -------------------------------------------------------------------------------------------------
 
+    // lsof is the macOS scan, and its fixture paths are POSIX ones: Windows reads "/Users/me/app" as relative to the
+    // current drive, so the folder turns into C:\Users\me\app while lsof's cwd stays \Users\me\app\api.
     @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "the macOS lsof scan, on POSIX fixture paths")
     void lsofScanAsksForCwdsOnlyOfTheListeningProcesses() {
         List<List<String>> asked = new ArrayList<>();
         Map<String, String> answers = Map.of(
