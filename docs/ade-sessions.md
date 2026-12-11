@@ -526,6 +526,10 @@ row carries the option's description when the agent gives one.
   goes; the tooltip and the echo area say so. This is simpler than disabling the chip: the same start choice already
   carries the New session dialog's pick and a relaunch's. A chat an IDE window runs cannot keep a pick for later, so
   its chip is disabled while that window's agent is not running.
+- **A chat shown read-only from its log** (not opened, so no `AdeChat`): the chips show its record's model and mode
+  among what its agent last offered (`AdeAgentChoices.state(Kind, SessionRecord)`); a pick goes into the record, which
+  Open, or a prompt, resumes it with. The effort chip is hidden. Before, the preview set no chips, so the first chat a
+  window showed had none and a later one kept the last opened chat's.
 - **Auto and bypass** (`AdeAgentChoices.risky`: `auto`, `bypassPermissions`, `yolo`, `full-access`) skip approval
   prompts. Their chip is amber and starts with ⚠, and their menu row says "no approval prompts", so it does not rest
   on colour (ACC-05). Edit (`acceptEdits`) still asks before commands, and Claude Code's `dontAsk` refuses what was
@@ -740,7 +744,8 @@ row of the list's right-click menu is tagged with the command that does the same
   nothing to pick is disabled with its reason; a pick for an agent released while idle applies as it resumes, before
   the prompt; Choose Mode, Next Mode and Choose Model on the focused chat; New session's mode and model in force before
   the first prompt and remembered per agent; a choice the agent does not offer falls back with a word; a chat's mode
-  survives the window closing; Auto is marked, not only coloured. `AdeAgentChoicesTest` covers the pure rules,
+  survives the window closing; a chat shown from its log shows its model and mode, and a pick there applies as it
+  resumes; Auto is marked, not only coloured. `AdeAgentChoicesTest` covers the pure rules,
   `AdeStartChoicesSettingTest` the settings and their v212 → 213 migration, and
   `AdeNewSessionDialogLayoutFxTest` the dialog's rows.
 - `AdeSessionsFxTest`, with the fake ACP agent:

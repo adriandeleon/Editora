@@ -266,7 +266,8 @@ line with its title and an **Open** button. **Open** (or Enter) resumes it,
 which starts the agent's process again; so does sending it a prompt from the
 composer under it, and the prompt is sent once the agent is back. The resumed
 chat starts with what its log showed. An agent that sends the old conversation
-back as it resumes shows that instead.
+back as it resumes shows that instead. The model and mode chips under it show
+what the chat will start with; a pick there applies as it resumes.
 
 Each chat started in the ADE writes what its transcript shows to a log in your
 Editora folder, `sessions/<id>.jsonl`, readable by you alone. API keys,
