@@ -84,7 +84,7 @@ public final class ChatBrowsers {
     public static void endAll() {
         ChatBrowsers made = app;
         if (made != null) {
-            made.shutdown();
+            made.run(made::shutdown);
         }
     }
 
@@ -174,17 +174,23 @@ public final class ChatBrowsers {
 
     /** Closes chat {@code chatId}'s tab, off the caller's thread. */
     void close(String chatId) {
-        BrowserTab t;
-        synchronized (this) {
-            t = tabs.remove(chatId);
-        }
-        if (t != null) {
-            BrowserTab gone = t;
-            run(gone::close);
-        }
+        // On the worker, never the caller's thread: a start in progress holds the lock for seconds (the FX thread
+        // calls).
+        run(() -> {
+            BrowserTab t;
+            synchronized (this) {
+                t = tabs.remove(chatId);
+            }
+            if (t != null) {
+                t.close();
+            }
+        });
     }
 
-    /** Ends the browser and forgets every tab. Does not block. */
+    /**
+     * Ends the browser and forgets every tab. Waits for a start in progress to finish first, so it is called off the FX
+     * thread; {@link #endAll} is the FX thread's.
+     */
     public void shutdown() {
         synchronized (this) {
             tabs.clear();
