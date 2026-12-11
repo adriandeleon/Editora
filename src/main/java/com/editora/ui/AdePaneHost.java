@@ -68,6 +68,18 @@ interface AdePaneHost {
     /** The IDE tool window {@link #showInIde} shows a run's output in. */
     String RUN = "run";
 
+    /**
+     * Serves {@code file} of {@code folder} on this computer with the HTML preview's live-reload server and returns its
+     * address, for the Preview pane (docs/ade-browser.md, "Links to the rest of Editora"); null where it cannot (the
+     * folder is one the server refuses, or a host with none). Blocking: never on the FX thread.
+     */
+    default @Nullable String serveHtml(Path folder, Path file) {
+        return null;
+    }
+
+    /** {@code file} changed on disk: a page of it, or of its site, served by {@link #serveHtml} reloads. */
+    default void htmlChanged(Path file) {}
+
     /** What finds the processes listening on a port in a folder: none by default (tests of other panes). */
     default ListeningScan listening() {
         return ListeningScan.NONE;

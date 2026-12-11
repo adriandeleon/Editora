@@ -760,6 +760,18 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         this.availabilityChanged = changed;
     }
 
+    /**
+     * A link clicked in a transcript (docs/ade-browser.md, "Links to the rest of Editora"): a page of this computer
+     * opens in the Preview pane, on the chat shown; any other address in the system browser, as before.
+     */
+    void openLink(String url) {
+        if (com.editora.browser.BrowserTools.thisComputer(url)) {
+            panes.preview(url);
+        } else {
+            windows.openUrlFromAde(url);
+        }
+    }
+
     @Override
     public AdeWindow.Panes panes() {
         return panes;
@@ -1276,7 +1288,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             Path file = Path.of(loc.path());
             windows.openInIde(file, loc.line() == null ? 0 : loc.line());
         });
-        transcript.setOnOpenLink(windows::openUrlFromAde);
+        transcript.setOnOpenLink(this::openLink);
         transcript.setPlanHost(chatActions.planHost(chat));
         transcript.setSideNoteActions(sideNoteActions());
         transcript.setOnRewind(turn -> chatActions.rewind(chat, turn));

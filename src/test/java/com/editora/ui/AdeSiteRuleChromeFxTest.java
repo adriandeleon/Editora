@@ -259,5 +259,40 @@ class AdeSiteRuleChromeFxTest {
         ChatBrowsers browsers = ChatBrowsers.ifMade();
         assertNotNull(browsers);
         assertFalse(browsers.driving(id), "no call left driving the tab");
+
+        // B5's links, through the window as the app builds it: a transcript's link to this computer opens in the
+        // Preview pane, on the chat's own tab.
+        AdePanes panes = FxTestSupport.callOnFx(() -> (AdePanes) sessions.panes());
+        FxTestSupport.runOnFx(() -> sessions.openLink("http://127.0.0.1:" + port + "/linked"));
+        assertEquals("preview", FxTestSupport.callOnFx(panes::shown));
+        Await.until(() -> titleIs(browsers, id, "Page /linked"), "the link opened in the chat's tab");
+        assertTrue(hosts.contains("127.0.0.1:" + port), hosts.toString());
+
+        // An HTML file of the folder opens served from it, and reloads when the agent writes it.
+        Path html = Files.writeString(project.resolve("index.html"), "<!doctype html><title>v1</title><p>one");
+        FxTestSupport.runOnFx(() -> panes.previewHtml(project, html));
+        Await.until(() -> titleIs(browsers, id, "v1"), "the HTML file served in the Preview pane");
+        String served = browsers.tab(id).url();
+        assertTrue(served.startsWith("http://127.0.0.1:") && served.endsWith("/index.html"), served);
+        Files.writeString(html, "<!doctype html><title>v2</title><p>two");
+        FxTestSupport.runOnFx(() -> sessions.chat(id)
+                .transcript()
+                .add(new TranscriptEvent.ToolCall(new com.editora.agent.AcpJson.ToolCall(
+                        "write-1",
+                        "Write index.html",
+                        "edit",
+                        "completed",
+                        List.of(new com.editora.agent.AcpJson.Location(html.toString(), null)),
+                        "",
+                        null))));
+        Await.until(() -> titleIs(browsers, id, "v2"), "the page reloaded on the agent's write");
+    }
+
+    private static boolean titleIs(ChatBrowsers browsers, String chatId, String title) {
+        try {
+            return title.equals(browsers.tab(chatId).title());
+        } catch (com.editora.browser.BrowserException e) {
+            return false;
+        }
     }
 }

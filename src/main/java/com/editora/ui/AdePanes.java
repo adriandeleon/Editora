@@ -60,6 +60,7 @@ final class AdePanes implements AdeWindow.Panes {
     static final String OPEN_SELECTED = "ade.pane.openSelected";
     static final String COPY_SELECTED = "ade.pane.copySelected";
     static final String REFRESH_FILES = "ade.files.refresh";
+    static final String OPEN_IN_PREVIEW = "ade.files.openInPreview";
     /**
      * Copies the last reply of the chat shown, as Markdown: the transcript cards' Copy row (MENU-05) from the keyboard
      * and the palette (KBD-01). Registered with the panes' commands, which act on the same chat, until the session
@@ -263,6 +264,41 @@ final class AdePanes implements AdeWindow.Panes {
         }
     }
 
+    /**
+     * Shows the Preview pane on the chat shown and opens {@code url} in the chat's tab, as an address the user opened
+     * (docs/ade-browser.md, "Links to the rest of Editora"): Running's Open, a transcript's link to this computer.
+     */
+    public void preview(String url) {
+        show(PREVIEW);
+        if (built.get(PREVIEW) instanceof AdePreviewPane pane) {
+            pane.open(url);
+        }
+    }
+
+    /**
+     * Shows HTML page {@code file} of {@code folder} in the Preview pane: served on this computer by the HTML preview's
+     * live-reload server (off the FX thread), so it reloads as the agent writes the folder's files. A folder the server
+     * refuses (a home or temporary folder) says so in the pane.
+     */
+    void previewHtml(Path folder, Path file) {
+        host.scans().execute(() -> {
+            String url = host.serveHtml(folder, file);
+            javafx.application.Platform.runLater(() -> {
+                if (url != null) {
+                    preview(url);
+                    return;
+                }
+                show(PREVIEW);
+                if (built.get(PREVIEW) instanceof AdePreviewPane pane) {
+                    pane.say(tr("ade.previewPane.htmlRefused", String.valueOf(file.getFileName())));
+                }
+            });
+        });
+    }
+
+    /** The Preview pane's id. */
+    static final String PREVIEW = "preview";
+
     @Override
     public void show(@Nullable String pane) {
         if (disposed || Objects.equals(pane, shown)) {
@@ -351,6 +387,11 @@ final class AdePanes implements AdeWindow.Panes {
         registry.register(Command.of(COPY_LAST_REPLY, () -> {
             AdePane.Context c = chat;
             RowMenus.copy(c == null ? null : c.transcript().lastReply());
+        }));
+        registry.register(Command.of(OPEN_IN_PREVIEW, () -> {
+            if (shownPane() instanceof AdeFilesPane files) {
+                files.openInPreview();
+            }
         }));
         registry.register(Command.of(REFRESH_FILES, () -> {
             if (shownPane() instanceof AdeFilesPane files) {
@@ -543,8 +584,16 @@ final class AdePanes implements AdeWindow.Panes {
             case "plan" -> new AdePlanPane(prompt -> planComments.accept(prompt));
             case "tasks" -> new AdeTasksPane();
             case "terminal" -> new AdeTerminalPane(host);
-            case "files" -> new AdeFilesPane(host);
-            case "runTest" -> new AdeRunTestPane(host);
+            case "files" -> {
+                AdeFilesPane files = new AdeFilesPane(host);
+                files.setPreview(this::previewHtml);
+                yield files;
+            }
+            case "runTest" -> {
+                AdeRunTestPane run = new AdeRunTestPane(host);
+                run.setPreview(this::preview);
+                yield run;
+            }
             case "preview" -> new AdePreviewPane(host);
             case "problems" -> new AdeProblemsPane(host);
             default -> new Later(pane);

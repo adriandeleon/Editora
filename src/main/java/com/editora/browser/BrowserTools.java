@@ -133,6 +133,15 @@ public final class BrowserTools {
         SiteAsk NOBODY = (host, url) -> null;
     }
 
+    /**
+     * Whether {@code url} is a page of this computer: {@code http} or {@code https} on a loopback host. A transcript's
+     * link to one opens in the ADE's Preview pane (docs/ade-browser.md, "Links to the rest of Editora").
+     */
+    public static boolean thisComputer(String url) {
+        String host = SiteRule.hostOf(url);
+        return host != null && SiteRule.loopback(host);
+    }
+
     /** One lock per chat, so two calls in a chat ask about a host once, not twice. */
     private final Map<String, Object> asking = new ConcurrentHashMap<>();
 
