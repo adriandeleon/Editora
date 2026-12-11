@@ -2,7 +2,6 @@ package com.editora.browser;
 
 import java.util.List;
 import java.util.OptionalLong;
-import java.util.function.Consumer;
 
 /**
  * One browser process the ADE drives, behind a protocol: the Chrome DevTools protocol today ({@link CdpEngine}),
@@ -36,9 +35,21 @@ public interface BrowserEngine extends AutoCloseable {
 
     /**
      * Called once when a running browser exits without {@link #close()}: a crash, a kill, a lost connection. On some
-     * thread of the engine's; the next {@link #start()} starts it again.
+     * thread of the engine's; the next {@link #start()} starts it again. The listener is told which run ended, as
+     * {@link #run()} numbered it: an exit can be heard after a new run started (it waits for a lock the start holds),
+     * and is then not the running browser's.
      */
-    void onExit(Consumer<BrowserException> listener);
+    void onExit(ExitListener listener);
+
+    /** The number of the browser's run now, or of its last one: each new process {@link #start()} makes counts one. */
+    long run();
+
+    /** Hears the exits {@link #onExit} reports. */
+    @FunctionalInterface
+    interface ExitListener {
+        /** Run {@code run} ended without {@link #close()}, for {@code why}. */
+        void exited(long run, BrowserException why);
+    }
 
     /** Ends the browser's process tree. Never throws; a no-op when it is not running. */
     @Override

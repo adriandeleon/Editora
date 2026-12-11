@@ -1,7 +1,6 @@
 package com.editora.browser;
 
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
@@ -19,10 +18,27 @@ import org.jspecify.annotations.Nullable;
 public final class FakeBrowserEngine implements BrowserEngine {
 
     public final AtomicInteger starts = new AtomicInteger();
+    /** Every {@link #start} call, the failed ones too. */
+    public final AtomicInteger startCalls = new AtomicInteger();
+
     public final AtomicInteger closes = new AtomicInteger();
     public final List<Tab> opened = new CopyOnWriteArrayList<>();
-    final List<Consumer<BrowserException>> exitListeners = new ArrayList<>();
+    final List<ExitListener> exitListeners = new CopyOnWriteArrayList<>();
     volatile boolean running;
+    /** Each new run's number, as {@link #run()} gives it. */
+    volatile long runs;
+    /** Runs at the start of each {@link #openTab} when set: it may throw, as a call failed by a lost socket does. */
+    volatile @Nullable Hook onOpen;
+
+    /** Runs at the start of each {@link #close} when set. */
+    volatile @Nullable Runnable onClose;
+
+    /** A step a test puts in a call of the engine's. */
+    @FunctionalInterface
+    interface Hook {
+        void run() throws BrowserException;
+    }
+
     volatile int failNextOpens;
     public volatile @Nullable BrowserException failStart;
 
@@ -54,11 +70,13 @@ public final class FakeBrowserEngine implements BrowserEngine {
 
     @Override
     public void start() throws BrowserException {
+        startCalls.incrementAndGet();
         BrowserException fail = failStart;
         if (fail != null) {
             throw fail;
         }
         starts.incrementAndGet();
+        runs++;
         running = true;
     }
 
@@ -74,6 +92,10 @@ public final class FakeBrowserEngine implements BrowserEngine {
 
     @Override
     public BrowserTab openTab() throws BrowserException {
+        Hook hook = onOpen;
+        if (hook != null) {
+            hook.run();
+        }
         if (failNextOpens > 0) {
             failNextOpens--;
             throw new BrowserException(BrowserException.Reason.EXITED, "the socket closed");
@@ -89,12 +111,21 @@ public final class FakeBrowserEngine implements BrowserEngine {
     }
 
     @Override
-    public void onExit(Consumer<BrowserException> listener) {
+    public void onExit(ExitListener listener) {
         exitListeners.add(listener);
     }
 
     @Override
+    public long run() {
+        return runs;
+    }
+
+    @Override
     public void close() {
+        Runnable hook = onClose;
+        if (hook != null) {
+            hook.run();
+        }
         closes.incrementAndGet();
         running = false;
         for (Tab t : opened) {
@@ -106,8 +137,13 @@ public final class FakeBrowserEngine implements BrowserEngine {
     /** The browser crashed. */
     public void crash() {
         running = false;
+        reportExit(runs);
+    }
+
+    /** Run {@code run}'s exit reaches the listeners (on the caller's thread, as the engine's socket thread would). */
+    void reportExit(long run) {
         BrowserException why = new BrowserException(BrowserException.Reason.EXITED, "killed by signal 9");
-        exitListeners.forEach(l -> l.accept(why));
+        exitListeners.forEach(l -> l.exited(run, why));
     }
 
     /** A tab that records what it was asked: pages, input, screencasts; a test sends it frames and navigations. */
