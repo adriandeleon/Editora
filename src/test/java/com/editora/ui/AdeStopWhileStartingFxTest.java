@@ -42,6 +42,7 @@ class AdeStopWhileStartingFxTest {
 
     @AfterEach
     void tearDown() throws Exception {
+        AgentSession.beforePromptWrite = session -> {};
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
                 AdeController ade = fx.ade();
@@ -127,5 +128,68 @@ class AdeStopWhileStartingFxTest {
                 () -> onFx(() -> transcriptText(t).contains("PROMPT[[second #echo]]")), "the next prompt is answered");
         String after = FxTestSupport.callOnFx(() -> transcriptText(t));
         assertFalse(after.contains("PROMPT[[first"), "the stopped prompt never went later either: " + after);
+    }
+
+    /**
+     * Review of #2288: the prompt went from waiting to sent off the FX thread, and only then was written; a Stop in
+     * between sent {@code session/cancel} before the prompt, which the agent ignored, and the turn ran on. Stop now
+     * waits for the write, so its cancel follows the prompt and ends the turn.
+     */
+    @Test
+    void stopBetweenThePromptsDispatchAndItsWriteStillEndsTheTurn() throws Exception {
+        Path project = Files.createDirectories(dir.resolve("project"));
+        fx = FxWindowFixture.create(dir.resolve("config"), shared -> {
+            var s = shared.getSettings();
+            s.setKeymap("cua");
+            s.setAiEnabled(true);
+            s.setAgentSupport(true);
+            s.setAgentCommand(FakeAcpAgent.commandLine("ok"));
+            shared.getTrustStore().trust(project);
+        });
+        FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
+        Await.until(
+                () -> onFx(() -> fx.ade() != null
+                        && fx.ade().isBuilt()
+                        && fx.ade().content() instanceof AdeSessions s
+                        && s.catalog() != null),
+                "the ADE window built and its session list read");
+        AdeSessions sessions =
+                FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
+        Thread fxThread = FxTestSupport.callOnFx(Thread::currentThread);
+        java.util.concurrent.CountDownLatch stopped = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicBoolean offFx = new java.util.concurrent.atomic.AtomicBoolean();
+        // Between the dispatch and the write: Stop on the FX thread, and wait until it ran or waits for the write.
+        AgentSession.beforePromptWrite = session -> {
+            if (Thread.currentThread() == fxThread || offFx.getAndSet(true)) {
+                return;
+            }
+            javafx.application.Platform.runLater(() -> {
+                fx.ade().registry().run(AdeSessions.STOP);
+                stopped.countDown();
+            });
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(20);
+            try {
+                while (!stopped.await(5, java.util.concurrent.TimeUnit.MILLISECONDS)
+                        && fxThread.getState() != Thread.State.BLOCKED
+                        && System.nanoTime() < deadline) {
+                    // until Stop ran (it did not wait) or waits for this write
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        };
+        FxTestSupport.runOnFx(() -> {
+            sessions.askNewSession = folders -> Optional.of(
+                    new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, "first #hang"));
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
+        });
+        String id = FxTestSupport.callOnFx(sessions::shownId);
+        assertNotNull(id);
+        Await.until(() -> stopped.getCount() == 0, "Stop ran while the prompt was on its way");
+        assertTrue(offFx.get(), "the prompt went off the FX thread, where the race was");
+        TranscriptModel t = FxTestSupport.callOnFx(() -> sessions.chat(id).transcript());
+        Await.until(() -> onFx(() -> !t.busy()), "the turn the agent would otherwise keep running ends");
+        String shown = FxTestSupport.callOnFx(() -> transcriptText(t));
+        assertTrue(shown.contains(tr("agent.turnCancelled")), "ended as stopped: " + shown);
     }
 }

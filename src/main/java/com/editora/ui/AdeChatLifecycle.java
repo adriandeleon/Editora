@@ -392,7 +392,9 @@ final class AdeChatLifecycle {
                                     "ade.session.resumed",
                                     AdeSessionList.titleOf(record))); // not "resuming" for good (M6 S16)
                 }
-                if (thenSend != null && chats.get(made.id) == made) {
+                if (thenSend != null && session.takeStopWhileResuming()) {
+                    giveBack(made, thenSend); // stopped while it resumed: the prompt goes back to the composer
+                } else if (thenSend != null && chats.get(made.id) == made) {
                     sendTo(made, thenSend);
                 }
             }

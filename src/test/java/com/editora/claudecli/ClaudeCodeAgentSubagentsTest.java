@@ -22,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -45,6 +46,9 @@ class ClaudeCodeAgentSubagentsTest {
         final List<AcpJson.PermissionRequest> requests = new CopyOnWriteArrayList<>();
         /** Told of each request before it is answered. */
         volatile Consumer<AcpJson.PermissionRequest> onAsk = r -> {};
+        /** The answer to each request: at once, unless a test waits. */
+        volatile java.util.function.Function<AcpJson.PermissionRequest, CompletableFuture<String>> answer =
+                r -> CompletableFuture.completedFuture("allow_once");
 
         @Override
         public void onUpdate(AcpJson.Update update) {
@@ -74,7 +78,7 @@ class ClaudeCodeAgentSubagentsTest {
         public CompletableFuture<String> requestPermission(AcpJson.PermissionRequest request) {
             requests.add(request);
             onAsk.accept(request);
-            return CompletableFuture.completedFuture("allow_once");
+            return answer.apply(request);
         }
 
         List<AcpJson.SubagentPatch> subagents() {
@@ -93,16 +97,17 @@ class ClaudeCodeAgentSubagentsTest {
     private @Nullable ClaudeTranscript transcripts;
 
     private AcpClient start(boolean offerSubagents) throws Exception {
+        return start(offerSubagents, FakeClaudeCli.fixturePath("subagents.jsonl"));
+    }
+
+    /** Starts a client on the fake CLI replaying {@code fixture}. */
+    private AcpClient start(boolean offerSubagents, Path fixture) throws Exception {
         ClaudeCodeAgent.Starter starter = (argv, folder) -> {
-            if (argv.contains("auth")) {
-                return new ProcessBuilder(FakeClaudeCli.command("subagents.jsonl", "auth", "true"))
-                        .directory(folder.toFile())
-                        .start();
-            }
-            return new ProcessBuilder(FakeClaudeCli.command(
-                            "subagents.jsonl", argv.subList(1, argv.size()).toArray(String[]::new)))
-                    .directory(folder.toFile())
-                    .start();
+            List<String> rest = argv.contains("auth") ? List.of("auth", "true") : argv.subList(1, argv.size());
+            List<String> command = new ArrayList<>(FakeClaudeCli.command("subagents.jsonl"));
+            command.set(command.size() - 1, fixture.toString());
+            command.addAll(rest);
+            return new ProcessBuilder(command).directory(folder.toFile()).start();
         };
         ClaudeCodeAgent.Config config = new ClaudeCodeAgent.Config(
                 () -> Path.of("claude"), List.of(), "", file -> null, file -> {}, starter, false, transcripts, false);
@@ -207,6 +212,185 @@ class ClaudeCodeAgentSubagentsTest {
         } finally {
             client.dispose();
         }
+    }
+
+    /**
+     * The recording with one more request: Gamma, in the background, asks to run {@code find} after its parent's turn
+     * has ended (its {@code result}), and the user takes longer than a second to answer.
+     */
+    private Path gammaAsksAfterItsTurn() throws IOException {
+        List<String> lines = Files.readAllLines(FakeClaudeCli.fixturePath("subagents.jsonl"), StandardCharsets.UTF_8);
+        int glob = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).contains("\"name\":\"Glob\"") && lines.get(i).contains("\"type\":\"assistant\"")) {
+                glob = i;
+            }
+        }
+        assertTrue(glob > 0, "Gamma's Glob call is in the recording");
+        String ask = "{\"dir\":\"out\",\"line\":{\"type\":\"control_request\",\"request_id\":\"bg-req-1\","
+                + "\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"Bash\",\"input\":{\"command\":"
+                + "\"find . -name '*.txt'\"},\"tool_use_id\":\"toolu_bg_find\",\"agent_id\":\"a6d3cb28c9adbd4e4\"}}}";
+        String answer = "{\"dir\":\"in\",\"line\":{\"type\":\"control_response\",\"response\":"
+                + "{\"subtype\":\"success\",\"request_id\":\"bg-req-1\"}}}";
+        List<String> out = new ArrayList<>(lines.subList(0, glob + 1));
+        out.add(ask);
+        out.add(answer);
+        out.addAll(lines.subList(glob + 1, lines.size()));
+        Path fixture = dir.resolve("gamma-asks.jsonl");
+        Files.write(fixture, out, StandardCharsets.UTF_8);
+        return fixture;
+    }
+
+    @Test
+    void aBackgroundSubagentsRequestWaitsForItsAnswerAfterItsTurnEnded() throws Exception {
+        AcpClient client = start(true, gammaAsksAfterItsTurn());
+        try {
+            // Answered only after 1.5 s: the agent checks every second whether the request still has an asker.
+            host.answer = r -> r.title().contains("find")
+                    ? CompletableFuture.supplyAsync(
+                            () -> "allow_once", CompletableFuture.delayedExecutor(1_500, TimeUnit.MILLISECONDS))
+                    : CompletableFuture.completedFuture("allow_once");
+            String sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            client.prompt(sid, "go").get(60, TimeUnit.SECONDS); // the turn ends; Gamma runs on
+            Await.until(
+                    () -> {
+                        try {
+                            return received().stream()
+                                    .anyMatch(n -> n.path("response")
+                                            .path("request_id")
+                                            .asText()
+                                            .equals("bg-req-1"));
+                        } catch (IOException e) {
+                            return false;
+                        }
+                    },
+                    "the CLI gets the answer to Gamma's request");
+            JsonNode answer = received().stream()
+                    .filter(n -> n.path("response").path("request_id").asText().equals("bg-req-1"))
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals(
+                    "allow",
+                    answer.path("response").path("response").path("behavior").asText(),
+                    "the user's answer, not a denial at the turn's end: " + answer);
+            String gamma = host.subagents().get(2).sessionId();
+            AcpJson.PermissionRequest asked = host.requests.getLast();
+            assertEquals(gamma, asked.sessionId(), "asked on Gamma's child session");
+        } finally {
+            client.dispose();
+        }
+    }
+
+    /**
+     * {@code subagents-queued.jsonl} (CLI 2.1.332, recorded against {@code fakeapi.py}): once Gamma ended after its
+     * turn, the CLI ran a turn of its own ({@code result} with {@code origin.kind: "task-notification"}); a prompt
+     * written meanwhile got its own {@code result} after that one, with the first turn's reply again.
+     */
+    @Test
+    void aPromptWrittenWhileTheCliRunsATurnOfItsOwnEndsWithItsOwnResult() throws Exception {
+        AcpClient client = start(true, FakeClaudeCli.fixturePath("subagents-queued.jsonl"));
+        try {
+            String sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            client.prompt(sid, "go").get(60, TimeUnit.SECONDS);
+            Await.until(
+                    () -> host.subagents().stream()
+                                    .filter(p -> "idle".equals(p.state()))
+                                    .count()
+                            >= 3,
+                    "Gamma ends after its turn");
+            // Counted as the prompt's answer comes: on the client's reader, before anything after it.
+            int beta = client.prompt(sid, "second")
+                    .thenApply(stop -> betaChunks(sid))
+                    .get(60, TimeUnit.SECONDS);
+            assertEquals(2, beta, "the prompt ended with its own result, after the CLI's own turn's");
+        } finally {
+            client.dispose();
+        }
+    }
+
+    /**
+     * {@code subagents.jsonl} with the CLI's own turn (after Gamma ended) changed by {@code edit}: its lines from the
+     * whole "Gamma is done too" message to the end.
+     */
+    private Path ownTurn(java.util.function.UnaryOperator<List<String>> edit) throws IOException {
+        List<String> lines = Files.readAllLines(FakeClaudeCli.fixturePath("subagents.jsonl"), StandardCharsets.UTF_8);
+        int done = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).contains("\"type\":\"assistant\"") && lines.get(i).contains("Gamma is done too")) {
+                done = i;
+            }
+        }
+        assertTrue(done > 0, "the CLI's own turn's reply is in the recording");
+        List<String> out = new ArrayList<>(lines.subList(0, done));
+        out.addAll(edit.apply(new ArrayList<>(lines.subList(done, lines.size()))));
+        Path fixture = dir.resolve("own-turn.jsonl");
+        Files.write(fixture, out, StandardCharsets.UTF_8);
+        return fixture;
+    }
+
+    /** Review of #2288: Stop while the CLI runs a turn of its own (no prompt's) interrupts it. */
+    @Test
+    void stopWhileTheCliRunsATurnOfItsOwnInterruptsIt() throws Exception {
+        AcpClient client = start(true, ownTurn(rest -> {
+            // The CLI waits, in its own turn, for what the wrapper writes next.
+            rest.add(1, "{\"dir\":\"in\",\"line\":{\"type\":\"control_request\"}}");
+            return rest;
+        }));
+        try {
+            String sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            client.prompt(sid, "go").get(60, TimeUnit.SECONDS);
+            Await.until(() -> text(host.of(sid)).contains("Gamma is done too"), "the CLI's own turn runs");
+            client.cancel(sid);
+            Await.until(
+                    () -> {
+                        try {
+                            return received().stream()
+                                    .anyMatch(n -> n.path("request")
+                                            .path("subtype")
+                                            .asText()
+                                            .equals("interrupt"));
+                        } catch (IOException e) {
+                            return false;
+                        }
+                    },
+                    "the CLI is asked to interrupt its own turn");
+        } finally {
+            client.dispose();
+        }
+    }
+
+    /** A turn of the CLI's own that fails says so on the chat, as a prompt's does; it ends no prompt's turn. */
+    @Test
+    void aTurnOfTheCliItsOwnThatFailsSaysWhy() throws Exception {
+        AcpClient client = start(true, ownTurn(rest -> {
+            int last = rest.size() - 1;
+            rest.set(
+                    last,
+                    rest.get(last)
+                            .replace(
+                                    "\"subtype\":\"success\",\"is_error\":false",
+                                    "\"subtype\":\"error_during_execution\",\"is_error\":true")
+                            .replace(
+                                    "\"result\":\"Gamma is done too: it found note.txt.\"",
+                                    "\"result\":\"Model overloaded\""));
+            return rest;
+        }));
+        try {
+            String sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            client.prompt(sid, "go").get(60, TimeUnit.SECONDS);
+            String failed = tr("agent.claudeCli.turnFailed", "Model overloaded");
+            Await.until(() -> text(host.of(sid)).contains(failed), "the failure is said");
+        } finally {
+            client.dispose();
+        }
+    }
+
+    /** How many of the chat's own text chunks are " Beta" (each reply of the recording says it once). */
+    private int betaChunks(String sid) {
+        return (int) host.of(sid).stream()
+                .filter(u ->
+                        u.kind() == AcpJson.UpdateKind.AGENT_MESSAGE && u.text().equals(" Beta"))
+                .count();
     }
 
     @Test

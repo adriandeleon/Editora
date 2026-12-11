@@ -60,12 +60,27 @@ public final class ClaudeUpdates {
     /** The subagent each {@code Agent} call started, by its tool use id: that subagent's {@code agent_id}. */
     private final Map<String, String> agentOfCall = new HashMap<>();
 
+    /** How many ended subagents' ids are kept ({@link #gone}): a chat has far fewer subagents than this. */
+    static final int GONE_KEPT = 1_000;
+
+    /**
+     * The {@code agent_id}s and {@code Agent} call ids of subagents that ended and were let go ({@link #prune}), the
+     * newest {@link #GONE_KEPT}: what such a subagent still sends is let go, and it is never announced again.
+     */
+    private final java.util.SequencedSet<String> gone = new java.util.LinkedHashSet<>();
+
     /** One subagent: its child session, the call that started it, and whether it ended. */
     private static final class Child {
         final String sessionId;
         final String agentId;
         final String toolUseId;
         boolean ended;
+        /** Runs in the background: on past its parent's turn. */
+        boolean background;
+        /** Its {@code Agent} call has its result: with {@link #ended}, nothing more names it. */
+        boolean resulted;
+        /** The ids of its messages streamed and not yet seen whole. */
+        final Set<String> streamed = new HashSet<>();
 
         Child(String sessionId, String agentId, String toolUseId) {
             this.sessionId = sessionId;
@@ -201,6 +216,7 @@ public final class ClaudeUpdates {
                 Child c = childOf(d.parentToolUseId(), d.agentId(), out);
                 if (c != null && !d.text().isEmpty()) {
                     streamed.add(d.messageId());
+                    c.streamed.add(d.messageId());
                     out.add(new Routed(
                             c.sessionId,
                             chunk(d.thinking() ? "agent_thought_chunk" : "agent_message_chunk", d.text())));
@@ -214,6 +230,7 @@ public final class ClaudeUpdates {
                     return true;
                 }
                 boolean wasStreamed = streamed.remove(a.messageId());
+                c.streamed.remove(a.messageId());
                 for (ClaudeStream.Block b : a.blocks()) {
                     switch (b) {
                         case ClaudeStream.Text t
@@ -248,7 +265,9 @@ public final class ClaudeUpdates {
 
     /** Whether results {@code r} are a subagent's that this chat leaves out (its subagents are not child sessions). */
     public boolean leftOut(ClaudeStream.ToolResults r) {
-        return r.parentToolUseId() != null && !subagents;
+        String parent = r.parentToolUseId();
+        return parent != null
+                && (!subagents || gone.contains(parent) || (r.agentId() != null && gone.contains(r.agentId())));
     }
 
     /**
@@ -260,7 +279,9 @@ public final class ClaudeUpdates {
         List<Routed> out = new ArrayList<>();
         String agent = agentOfCall.get(result.toolUseId());
         Child c = agent == null ? null : children.get(agent);
-        if (c != null && !r.launched()) {
+        if (c != null && r.launched()) {
+            c.background = true;
+        } else if (c != null) {
             end(c, result.error() ? "failed" : "completed", result.text(), out);
         }
         return out;
@@ -285,6 +306,16 @@ public final class ClaudeUpdates {
         return null;
     }
 
+    /** Whether child session {@code childSession} runs in the background (on past its parent's turn), as known now. */
+    public boolean background(String childSession) {
+        for (Child c : children.values()) {
+            if (c.sessionId.equals(childSession)) {
+                return c.background;
+            }
+        }
+        return false;
+    }
+
     /** A subagent's new state, announced on the chat: {@code requires_action} while one of its requests waits. */
     public Routed state(String childSession, String state) {
         ObjectNode u = update("subagent_update").put("sessionId", childSession);
@@ -298,12 +329,27 @@ public final class ClaudeUpdates {
      */
     public List<Routed> endAll() {
         List<Routed> out = new ArrayList<>();
-        for (Child c : children.values()) {
+        for (Child c : List.copyOf(children.values())) {
             if (!c.ended) {
                 end(c, "killed", "", out);
             }
+            prune(c); // its call's result never comes either
         }
+        streamed.clear(); // nothing streamed comes whole any more
         return out;
+    }
+
+    /** Lets subagent {@code c} go: it ended, and nothing more names it. Its ids are kept, to let go what it sends. */
+    private void prune(Child c) {
+        children.remove(c.agentId);
+        agentOfCall.remove(c.toolUseId);
+        agentCalls.remove(c.toolUseId);
+        streamed.removeAll(c.streamed);
+        gone.add(c.agentId);
+        gone.add(c.toolUseId);
+        while (gone.size() > 2 * GONE_KEPT) {
+            gone.removeFirst();
+        }
     }
 
     /** The subagent started by the {@code Agent} call {@code toolUseId}: the one the CLI named, announced if new. */
@@ -311,6 +357,9 @@ public final class ClaudeUpdates {
         String agent = agentId != null ? agentId : agentOfCall.get(toolUseId);
         if (agent == null) {
             agent = toolUseId; // an older CLI names no agent_id: the call names its subagent
+        }
+        if (gone.contains(agent) || gone.contains(toolUseId)) {
+            return null; // ended and let go: never announced again
         }
         Child c = children.get(agent);
         if (c != null) {
@@ -321,13 +370,17 @@ public final class ClaudeUpdates {
     }
 
     /** Announces subagent {@code agentId} on the chat and names it on the call that started it; once. */
-    private Child child(
+    private @Nullable Child child(
             String agentId, String toolUseId, String title, String agentType, boolean background, List<Routed> out) {
+        if (gone.contains(agentId)) {
+            return null;
+        }
         Child known = children.get(agentId);
         if (known != null) {
             return known;
         }
         Child c = new Child(sessionId + "/" + agentId, agentId, toolUseId);
+        c.background = background;
         children.put(agentId, c);
         agentOfCall.put(toolUseId, agentId);
         String shown = !title.isBlank() ? title : String.valueOf(agentCalls.getOrDefault(toolUseId, ""));
@@ -367,6 +420,9 @@ public final class ClaudeUpdates {
         }
         u.putNull("capabilities"); // an idle subagent cannot be stopped
         out.add(new Routed(null, u));
+        if (c.resulted) {
+            prune(c);
+        }
     }
 
     /** The {@code tool_call} that opens a call's card. */
@@ -413,8 +469,17 @@ public final class ClaudeUpdates {
         if (c != null) {
             // An update's content replaces the card's: the call still names the subagent it started.
             content.addObject().put("type", "session").put("sessionId", c.sessionId);
+            c.resulted = true;
+            if (c.ended) {
+                prune(c);
+            }
         }
         return n;
+    }
+
+    /** How many subagent entries and streamed message ids are still kept (tests: what an ended run leaves). */
+    int tracked() {
+        return children.size() + agentCalls.size() + agentOfCall.size() + streamed.size();
     }
 
     /** The path the call {@code toolUseId} names, when it is a file tool's ({@link #describe}). */

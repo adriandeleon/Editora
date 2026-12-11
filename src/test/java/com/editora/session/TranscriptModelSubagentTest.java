@@ -245,4 +245,34 @@ class TranscriptModelSubagentTest {
         model.subagent(announce("s/z", "Z"));
         assertNull(model.run("s/z").toolCallId(), "a link from before the clear is not kept");
     }
+
+    @Test
+    void endRunsEndsTheActiveOnesCancelledAndTheirRequests() {
+        TranscriptModel model = new TranscriptModel();
+        model.subagent(new AcpJson.SubagentPatch("s/a", "A", "", true, "running", null, null, true, null));
+        model.subagent(new AcpJson.SubagentPatch("s/b", "B", "", true, "idle", "end_turn", null, null, null));
+        String[] answer = {"unset"};
+        model.askPermission(new AcpJson.PermissionRequest("Run it", List.of(), null, "s/a"), a -> answer[0] = a);
+        model.endRuns();
+        assertEquals(0, model.activeRuns());
+        assertEquals("cancelled", model.run("s/a").stopReason());
+        assertEquals("end_turn", model.run("s/b").stopReason(), "an ended run is left as it ended");
+        assertNull(answer[0], "its request settled unanswered");
+    }
+
+    @Test
+    void aRunTheBoundsDroppedIsKnownAsDroppedAndNotLinkedAgain() {
+        TranscriptModel model = new TranscriptModel();
+        model.subagent(new AcpJson.SubagentPatch("s/a", "A", "", true, "running", null, null, true, null));
+        for (int i = 0; i < TranscriptModel.MAX_ENTRIES; i++) {
+            model.add(new TranscriptEvent.Line("line " + i));
+        }
+        assertFalse(model.hasRun("s/a"));
+        assertTrue(model.droppedRun("s/a"));
+        assertFalse(model.droppedRun("s/b"));
+        model.linkSubagent("s/a", "call-1");
+        assertFalse(model.hasRun("s/a"), "its link did not bring it back");
+        model.clear();
+        assertFalse(model.droppedRun("s/a"), "a cleared chat forgets it");
+    }
 }

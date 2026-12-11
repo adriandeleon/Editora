@@ -227,6 +227,12 @@ public final class ClaudeCodeAgent {
         final Object turnLock = new Object();
 
         volatile boolean cancelRequested;
+        /**
+         * The CLI runs a turn of its own, started with no prompt written (a background subagent ended, and the CLI
+         * tells the model): its {@code init} came while no prompt's turn ran, its {@code result} carries an
+         * {@code origin}. Stop interrupts it too.
+         */
+        volatile boolean cliTurn;
 
         Chat(String id, Path folder, @Nullable Path mcpConfig, @Nullable Path promptFile, String model, boolean kept) {
             this.id = id;
@@ -834,6 +840,9 @@ public final class ClaudeCodeAgent {
     /** Stop: the CLI's {@code interrupt}, then, if the turn has not ended in a while, the process is killed. */
     private void cancel(Chat c) {
         if (c.turn == null) {
+            if (c.cliTurn) {
+                sendQuietly(c, m.createObjectNode().put("subtype", "interrupt")); // the CLI's own turn
+            }
             return;
         }
         c.cancelRequested = true;
@@ -1052,6 +1061,7 @@ public final class ClaudeCodeAgent {
         }
         c.process = null;
         c.stdin = null;
+        c.cliTurn = false;
         List<ClaudeUpdates.Routed> gone;
         synchronized (c.updates) {
             gone = c.updates.endAll(); // its subagents went with it, background ones too
@@ -1091,7 +1101,12 @@ public final class ClaudeCodeAgent {
                 }
             }
             case ClaudeStream.ControlRequest r -> waits.submit(() -> answer(c, r));
-            case ClaudeStream.Init i -> follow(c, i.permissionMode());
+            case ClaudeStream.Init i -> {
+                if (c.turn == null) {
+                    c.cliTurn = true; // no prompt of ours: the CLI started this turn itself
+                }
+                follow(c, i.permissionMode());
+            }
             case ClaudeStream.ModeChanged mc -> follow(c, mc.permissionMode());
             case ClaudeStream.Result r -> finish(c, r);
             case ClaudeStream.Assistant a
@@ -1142,6 +1157,20 @@ public final class ClaudeCodeAgent {
     private void finish(Chat c, ClaudeStream.Result r) {
         if (!r.sessionId().isBlank() && !r.signedOut()) {
             c.kept = true;
+        }
+        if (r.ownTurn()) {
+            // The end of a turn the CLI started itself, never a prompt's: a prompt written meanwhile has its own
+            // result after it (Claude Code CLI 2.1.332, recorded in subagents-queued.jsonl).
+            c.cliTurn = false;
+            if (r.isError() && !r.interrupted()) {
+                String detail = !r.text().isBlank() ? r.text() : String.join("\n", r.errors());
+                send(
+                        c,
+                        c.updates.chunk(
+                                "agent_message_chunk",
+                                tr("agent.claudeCli.turnFailed", detail.isBlank() ? r.subtype() : detail)));
+            }
+            return;
         }
         if (c.cancelRequested || r.interrupted()) {
             endTurn(c, null, "cancelled");
@@ -1310,12 +1339,15 @@ public final class ClaudeCodeAgent {
         CompletableFuture<JsonNode> f = requestClient("session/request_permission", params);
         JsonNode result;
         try {
-            while (true) { // no time limit while the user decides; Stop ends the wait
+            // No time limit while the user decides. The chat's own request ends with its turn (Stop, or the turn's
+            // end); a subagent's, with that subagent (its Stop, its end or the process's): a background one asks
+            // after its turn has ended.
+            while (true) {
                 try {
                     result = f.get(1, TimeUnit.SECONDS);
                     break;
                 } catch (TimeoutException e) {
-                    if (c.cancelRequested || c.turn == null) {
+                    if (child == null ? c.cancelRequested || c.turn == null : !childAsks(c, child)) {
                         f.cancel(true);
                         return ClaudeStream.deny(m, "Stopped by the user.", true);
                     }
@@ -1347,6 +1379,16 @@ public final class ClaudeCodeAgent {
                 chosen.equals("allow_always")
                         ? ClaudeStream.sessionRules(m, request.path("permission_suggestions"))
                         : null);
+    }
+
+    /**
+     * Whether subagent {@code child}'s request still has an asker: it runs, and a Stop of its turn did not take it
+     * along (a background one runs on past its turn's end and its Stop; it ends with its own).
+     */
+    private static boolean childAsks(Chat c, String child) {
+        synchronized (c.updates) {
+            return c.updates.runningAgent(child) != null && (!c.cancelRequested || c.updates.background(child));
+        }
     }
 
     /**

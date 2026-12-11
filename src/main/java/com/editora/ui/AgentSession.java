@@ -159,6 +159,18 @@ final class AgentSession implements AcpClient.Host {
     /** The prompt went to the agent: Stop is the agent's {@code session/cancel}. */
     private static final int DISPATCH_SENT = 3;
 
+    /** Held while a turn's prompt goes from waiting to written, and while Stop acts: one sees the other's whole. */
+    private final Object dispatchLock = new Object();
+
+    /** Runs between a prompt's dispatch and its write, under {@link #dispatchLock} (tests: a Stop in between). */
+    static volatile java.util.function.Consumer<AgentSession> beforePromptWrite = s -> {};
+
+    /**
+     * Stop came while the session was resuming (review of #2288): what was to be sent once it is back is not
+     * ({@link #takeStopWhileResuming}). FX thread.
+     */
+    private boolean stoppedWhileResuming;
+
     /**
      * Where the turn's prompt is: Stop on a chat whose agent was still starting did nothing (no session id to cancel)
      * while the turn showed as working (ADE Linux re-check 2026-12-11, observation 9). One atomic state, so a Stop and
@@ -416,9 +428,10 @@ final class AgentSession implements AcpClient.Host {
         transcript.add(new TranscriptEvent.Busy(busy));
         if (!busy) {
             planWaitAfterTurn();
-            // Nothing waits for an answer once the turn is over. After Busy(false): an answer's callback reads the
-            // transcript busy to report "working", which a turn that ended is not (ADE review 2026-12, L11).
-            transcript.cancelPermissions();
+            // Nothing of the turn waits for an answer once it is over; a background subagent still running keeps its
+            // request. After Busy(false): an answer's callback reads the transcript busy to report "working", which a
+            // turn that ended is not (ADE review 2026-12, L11).
+            transcript.cancelTurnPermissions();
         }
         place.busyChanged(this);
     }
@@ -594,28 +607,47 @@ final class AgentSession implements AcpClient.Host {
 
     /** Sends the turn's prompt with {@code prompt}, unless Stop came first: then the turn ends {@code cancelled}. */
     private CompletableFuture<String> prompted(java.util.function.Supplier<CompletableFuture<String>> prompt) {
-        if (!dispatch.compareAndSet(DISPATCH_WAITING, DISPATCH_SENT)) {
-            return CompletableFuture.completedFuture("cancelled");
+        // The prompt is written under the lock Stop takes: a Stop that sees it sent sends session/cancel after it,
+        // never before (a cancel the agent read first left the turn running: review of #2288).
+        synchronized (dispatchLock) {
+            if (!dispatch.compareAndSet(DISPATCH_WAITING, DISPATCH_SENT)) {
+                return CompletableFuture.completedFuture("cancelled");
+            }
+            beforePromptWrite.accept(this);
+            return prompt.get();
         }
-        return prompt.get();
     }
 
     /**
      * Cancels the turn running (the session survives); false when there is no turn or session to cancel. A turn whose
      * prompt has not gone yet (its agent still starting) is cancelled by keeping the prompt back: it ends as soon as
-     * the session is up.
+     * the session is up. During a resume, the prompt meant to follow it is kept back ({@link
+     * #takeStopWhileResuming}).
      */
     boolean cancel() {
-        if (dispatch.compareAndSet(DISPATCH_WAITING, DISPATCH_CANCELLED) || dispatch.get() == DISPATCH_CANCELLED) {
+        synchronized (dispatchLock) {
+            if (dispatch.compareAndSet(DISPATCH_WAITING, DISPATCH_CANCELLED) || dispatch.get() == DISPATCH_CANCELLED) {
+                return true;
+            }
+            if (resuming != null) {
+                stoppedWhileResuming = true; // the prompt meant to follow the resume does not go
+                return true;
+            }
+            AcpClient c = client;
+            String sid = sessionId;
+            if (c == null || sid == null) {
+                return false;
+            }
+            c.cancel(sid);
             return true;
         }
-        AcpClient c = client;
-        String sid = sessionId;
-        if (c == null || sid == null) {
-            return false;
-        }
-        c.cancel(sid);
-        return true;
+    }
+
+    /** Whether Stop came during the last resume; asking clears it. FX thread. */
+    boolean takeStopWhileResuming() {
+        boolean stopped = stoppedWhileResuming;
+        stoppedWhileResuming = false;
+        return stopped;
     }
 
     /** Switches the running session's model. */
@@ -721,6 +753,7 @@ final class AgentSession implements AcpClient.Host {
         Path cwd = entry.cwd().isBlank() ? null : Path.of(entry.cwd());
         dispose();
         resuming = entry.sessionId();
+        stoppedWhileResuming = false;
         if (!keepShown) {
             transcript.clear();
             transcript.add(new TranscriptEvent.Title(entry.label()));
@@ -1141,6 +1174,9 @@ final class AgentSession implements AcpClient.Host {
         AcpJson.UpdateKind textKind = null;
         String textRun = null;
         for (Object event = inbox.poll(); event != null; event = inbox.poll()) {
+            if (event instanceof AcpJson.Update update && fromDroppedRun(update)) {
+                continue;
+            }
             if (event instanceof AcpJson.Update update
                     && (update.kind() == AcpJson.UpdateKind.AGENT_MESSAGE
                             || update.kind() == AcpJson.UpdateKind.AGENT_THOUGHT)) {
@@ -1176,6 +1212,19 @@ final class AgentSession implements AcpClient.Host {
         if (run == null || !transcript.subagentStep(run, chunk)) {
             transcript.add(chunk);
         }
+    }
+
+    /**
+     * Whether {@code update} comes from, or announces, a run the transcript's bounds dropped: it is let go, neither
+     * the chat's own nor a new run (review of #2288).
+     */
+    private boolean fromDroppedRun(AcpJson.Update update) {
+        String id = update.sessionId();
+        if (id != null && !id.equals(sessionId) && transcript.droppedRun(id)) {
+            return true;
+        }
+        AcpJson.SubagentPatch patch = update.subagent();
+        return patch != null && transcript.droppedRun(patch.sessionId());
     }
 
     /**
@@ -1370,6 +1419,7 @@ final class AgentSession implements AcpClient.Host {
             if (ended != null && !ended.isAlive()) {
                 release(ended); // its private folder, if it had one (not a process started since, still running)
             }
+            transcript.endRuns(); // its subagents went with it: nothing will report their end (review of #2288)
             if (place.shown(this)) {
                 busy(false);
                 transcript.add(new TranscriptEvent.Line(tr("agent.exited", code)));
@@ -1758,6 +1808,7 @@ final class AgentSession implements AcpClient.Host {
         if (c != null) {
             release(c); // its private folder goes with it
         }
+        transcript.endRuns(); // the subagents of the session let go: nothing will report their end
         place.ended(this);
         if (place.shown(this)) {
             busy(false);

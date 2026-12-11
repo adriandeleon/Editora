@@ -68,6 +68,11 @@ class AdeSubagentRunsFxTest {
 
     /** Opens the ADE, starts a chat on the fake agent with the {@code #subagents} turn, and waits for its request. */
     private AdeChat startSubagents() throws Exception {
+        return start("Split the work #subagents");
+    }
+
+    /** Opens the ADE, starts a chat on the fake agent with {@code prompt}, and waits for a request of its turn. */
+    private AdeChat start(String prompt) throws Exception {
         Path project = Files.createDirectories(dir.resolve("project"));
         fx = FxWindowFixture.create(dir.resolve("config"), shared -> {
             var s = shared.getSettings();
@@ -90,8 +95,8 @@ class AdeSubagentRunsFxTest {
         AdeSessions sessions =
                 FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
         FxTestSupport.runOnFx(() -> {
-            sessions.askNewSession = folders -> Optional.of(new AdeNewSessionDialog.Request(
-                    project, AcpAgentRegistry.AgentDef.CLAUDE, "Split the work #subagents"));
+            sessions.askNewSession = folders ->
+                    Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, prompt));
             fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         String id = FxTestSupport.callOnFx(sessions::shownId);
@@ -168,6 +173,28 @@ class AdeSubagentRunsFxTest {
                 FxTestSupport.callOnFx(() -> t.runCalls(b.id())).get(0).status());
         assertTrue(FxTestSupport.callOnFx(() -> t.runTexts(b.id()))
                 .contains(new TranscriptEvent.AgentText("Tests pass.")));
+    }
+
+    @Test
+    void aBackgroundSubagentsRequestOutlivesItsTurnUntilAnswered() throws Exception {
+        AdeChat chat = start("Scan it #bgask"); // its request shown while the turn runs
+        TranscriptModel t = FxTestSupport.callOnFx(chat::transcript);
+        Files.createFile(dir.resolve("project").resolve(FakeAcpAgent.GATE)); // now the turn ends
+        Await.until(() -> onFx(() -> !t.busy()), "the turn ends while the subagent's request waits");
+        String g = FxTestSupport.callOnFx(() -> t.runs().get(0).id());
+        assertEquals(1, (int) FxTestSupport.callOnFx(t::pendingPermissions), "its request still waits");
+        assertEquals(1, (int) FxTestSupport.callOnFx(t::activeRuns));
+
+        long card = FxTestSupport.callOnFx(() -> t.entries().stream()
+                .filter(e -> e instanceof TranscriptEvent.Permission)
+                .mapToLong(e -> ((TranscriptEvent.Permission) e).id())
+                .max()
+                .orElseThrow());
+        FxTestSupport.runOnFx(() -> t.settlePermission(card, "once"));
+        Await.until(
+                () -> onFx(() -> t.runTexts(g).contains(new TranscriptEvent.AgentText("BG-ANSWER:once"))),
+                "the subagent heard the answer");
+        Await.until(() -> onFx(() -> t.activeRuns() == 0), "it ends");
     }
 
     @Test
