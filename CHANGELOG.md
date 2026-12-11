@@ -209,6 +209,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   marked as reports, once. The parent's header lists its side sessions; a side session's links back. Archive and delete
   ask about the family. Measured: a parent and four Claude Code CLI side sessions hold about 690 MB
   ([docs/ade-side-sessions.md](docs/ade-side-sessions.md#as-built-s2)).
+- **ADE: agents start side sessions.** A chat's agent can start a side session with Editora's new `start_session`
+  tool, after a card in its transcript asks you (**Start**, **Start, and allow for this chat**, **Not now**; never
+  always). It runs in the parent's mode or a less permissive one, never more, and an agent is refused past four side
+  sessions working or waiting, a second level of nesting, or the project's worktree limit, with the reason shown.
+  `send_to_session` sends a side session a message marked as from its parent's agent (or a side session's message to
+  its parent, as a note), and `list_sessions` lists the family. When a side session ends its turn and its parent is
+  idle, the parent is woken with the notes, at most five times in a row without a prompt from you. The tools are
+  offered only to chats the ADE runs, through a per-chat token in the MCP relay's environment; other MCP clients never
+  see them ([docs/ade-side-sessions.md](docs/ade-side-sessions.md#as-built-s3)).
 
 ### Changed
 

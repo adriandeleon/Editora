@@ -186,6 +186,25 @@ class AdeSideSessionsFxTest {
         Await.until(
                 () -> onFx(() -> sessions.catalog().find(parent).orElseThrow().unread()), "the parent is unread");
 
+        // The parent was idle and has no other side session working: the note starts a turn on it (D7, S3), the
+        // reports first, then Editora's line that no user wrote it.
+        Await.until(
+                () -> onFx(() -> sessions.sideSessions.autoTurns(parent) == 1
+                        && !sessions.chat(parent).transcript().busy()
+                        && String.valueOf(sessions.chat(parent).transcript().lastReply())
+                                .contains(AdeChatLifecycle.WAKE_TEXT.substring(0, 40))),
+                "the parent's agent was woken with the reports");
+        String woken =
+                FxTestSupport.callOnFx(() -> sessions.chat(parent).transcript().lastReply());
+        assertTrue(woken.contains("side-session-reports"), woken);
+        assertTrue(woken.contains("child task #echo"), "the report names the side session: " + woken);
+        assertTrue(
+                woken.indexOf("side-session-reports") < woken.indexOf(AdeChatLifecycle.WAKE_TEXT.substring(0, 40)),
+                "the reports go first");
+        Await.until(
+                () -> onFx(() -> sessions.catalog().find(parent).orElseThrow().notesSeenAt() > 0),
+                "notesSeenAt moved on");
+
         // The child's header links back; the sidebar nests the child under its parent.
         FxTestSupport.runOnFx(() -> {
             AdeSessionHeader header = laidOut(sessions.header());
@@ -213,18 +232,13 @@ class AdeSideSessionsFxTest {
             sessions.send("and now? #echo");
         });
         Await.until(
-                () -> onFx(() -> {
-                    String reply = sessions.chat(parent).transcript().lastReply();
-                    return reply != null && reply.contains("side-session-reports");
-                }),
-                "the parent's agent was sent the reports");
+                () -> onFx(
+                        () -> String.valueOf(sessions.chat(parent).transcript().lastReply())
+                                .contains("and now?")),
+                "the user's prompt was answered");
         String reply =
                 FxTestSupport.callOnFx(() -> sessions.chat(parent).transcript().lastReply());
-        assertTrue(reply.contains("child task #echo"), "the report names the side session: " + reply);
-        assertTrue(reply.indexOf("side-session-reports") < reply.indexOf("and now?"), "the reports go first");
-        Await.until(
-                () -> onFx(() -> sessions.catalog().find(parent).orElseThrow().notesSeenAt() > 0),
-                "notesSeenAt moved on");
+        assertFalse(reply.contains("side-session-reports"), "heard once, in the woken turn: " + reply);
         assertTrue(FxTestSupport.callOnFx(
                 () -> sessions.sideSessions.unheard(parent).isEmpty()));
         assertNull(FxTestSupport.callOnFx(() -> sessions.sideSessions.notesFor(parent)), "not sent again");

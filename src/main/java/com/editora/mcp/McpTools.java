@@ -32,23 +32,34 @@ final class McpTools {
 
     /**
      * Each tool's published {@code inputSchema.properties}, by tool name: {@link #callTool} checks the
-     * arguments it is given against the very schema {@code tools/list} advertises, so the two cannot drift.
+     * arguments it is given against the very schema {@code tools/list} advertises, so the two cannot drift. Built once
+     * and shared, unchanged, by the copies made per request ({@link #scopedTo}, {@link #forChat}).
      */
-    private final Map<String, JsonNode> argumentSchemas = new HashMap<>();
+    private final Map<String, JsonNode> argumentSchemas;
+
+    /**
+     * The ADE chat this request comes from ({@link McpChats}), whose agent is offered the side-session tools; null for
+     * every other client, which neither sees nor may call them.
+     */
+    private final McpChats.@Nullable Sessions chat;
 
     McpTools(McpBridge bridge, ObjectMapper m) {
         this.bridge = bridge;
         this.m = m;
-        for (JsonNode tool : listToolsResult().get("tools")) {
-            argumentSchemas.put(
-                    tool.get("name").asText(), tool.get("inputSchema").get("properties"));
+        this.chat = null;
+        Map<String, JsonNode> schemas = new HashMap<>();
+        for (JsonNode tool : new McpToolCatalog(m).listToolsResult(true).get("tools")) {
+            schemas.put(tool.get("name").asText(), tool.get("inputSchema").get("properties"));
         }
+        this.argumentSchemas = Map.copyOf(schemas);
     }
 
-    private McpTools(McpBridge bridge, ObjectMapper m, Map<String, JsonNode> argumentSchemas) {
+    private McpTools(
+            McpBridge bridge, ObjectMapper m, Map<String, JsonNode> argumentSchemas, McpChats.@Nullable Sessions chat) {
         this.bridge = bridge;
         this.m = m;
-        this.argumentSchemas.putAll(argumentSchemas);
+        this.chat = chat;
+        this.argumentSchemas = argumentSchemas;
     }
 
     /**
@@ -57,7 +68,12 @@ final class McpTools {
      */
     McpTools scopedTo(Path root) {
         McpBridge scoped = bridge.scopedTo(root);
-        return scoped == bridge ? this : new McpTools(scoped, m, argumentSchemas);
+        return scoped == bridge ? this : new McpTools(scoped, m, argumentSchemas, chat);
+    }
+
+    /** These tools for one request of an ADE chat's agent: with its side-session tools, answered by {@code sessions}. */
+    McpTools forChat(McpChats.Sessions sessions) {
+        return new McpTools(bridge, m, argumentSchemas, sessions);
     }
 
     // --- initialize + tools/list (the catalog: no bridge needed) --------------------------------
@@ -71,7 +87,7 @@ final class McpTools {
     }
 
     ObjectNode listToolsResult() {
-        return new McpToolCatalog(m).listToolsResult();
+        return new McpToolCatalog(m).listToolsResult(chat != null);
     }
 
     // --- resources ------------------------------------------------------------------------------
@@ -538,6 +554,7 @@ final class McpTools {
         return switch (name) {
             case "propose_edit" -> true;
             case "edit_buffer" -> bridge.editsNeedApproval();
+            case "start_session" -> chat != null; // its start card waits for the user
             default -> false;
         };
     }
@@ -562,9 +579,16 @@ final class McpTools {
         }
         String name = params.get("name").asText();
         JsonNode args = params.get("arguments");
+        McpChats.Sessions sessions = chat;
+        if (McpChats.TOOLS.contains(name) && sessions == null) {
+            throw new UnknownTool(name); // offered to an ADE chat's agent only: no other client learns of them
+        }
         String invalid = argumentError(name, args);
         if (invalid != null) {
             return errorResult(invalid);
+        }
+        if (sessions != null && McpChats.TOOLS.contains(name)) {
+            return new McpSessionTools(m, sessions).call(name, args);
         }
         return switch (name) {
             case "list_open_files" -> openFilesResult();

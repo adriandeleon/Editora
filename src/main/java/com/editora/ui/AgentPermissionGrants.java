@@ -135,6 +135,20 @@ final class AgentPermissionGrants {
         return choice.optionId();
     }
 
+    /**
+     * Whether rule {@code key} was kept for this session by hand: a rule the editor asks about itself, such as {@link
+     * AgentSession#START_RULE}, which no agent's request can produce ({@link PermissionScopes#ruleFor} keys never
+     * look like it).
+     */
+    boolean keeps(String key) {
+        return sessionRules.contains(key);
+    }
+
+    /** Keeps rule {@code key} for this session: an editor's own card was answered "…, and allow for this chat". */
+    void keep(String key) {
+        sessionRules.add(key);
+    }
+
     /** Forgets the session's rules: the agent session ended. */
     void clear() {
         sessionRules.clear();

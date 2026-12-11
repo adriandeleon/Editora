@@ -79,10 +79,21 @@ class AdeSideSessionsHostTest {
             return catalog;
         }
 
+        /** Changes held back, as the real catalog writes them later on its own thread; null: written at once. */
+        @Nullable
+        List<Runnable> held;
+
         @Override
         public void update(String id, UnaryOperator<SessionRecord> change) {
-            if (catalog != null) {
-                catalog.update(id, change);
+            SessionCatalog open = catalog;
+            if (open == null) {
+                return;
+            }
+            List<Runnable> later = held;
+            if (later != null) {
+                later.add(() -> open.update(id, change));
+            } else {
+                open.update(id, change);
             }
         }
 
@@ -177,6 +188,42 @@ class AdeSideSessionsHostTest {
         assertEquals(1, live.entries().size());
         FxTestSupport.runOnFx(() -> sides.forget(parent.id()));
         assertTrue(FxTestSupport.callOnFx(() -> sides.unheard(parent.id())).isEmpty());
+    }
+
+    @Test
+    void aNoteHeardIsNotHeardAgainWhileTheCatalogStillWritesItsTurnsEnd() throws Exception {
+        realStat = AdeSideSessions.diffStat;
+        AdeSideSessions.diffStat = r -> null;
+        SessionCatalog catalog = new SessionCatalog(config);
+        SessionRecord parent = chat("plan", 1_000);
+        catalog.add(parent);
+        Recorded window = new Recorded(catalog);
+        window.live.put(parent.id(), new TranscriptModel());
+        AdeSideSessions sides = FxTestSupport.callOnFx(() -> new AdeSideSessions(window));
+        // The side session's turn ends: the catalog stamps its record later than the note's time, and the parent's
+        // notesSeenAt is written later still.
+        SessionRecord child = chat("port", 1_500).withParent(parent.id(), StartedBy.AGENT);
+        catalog.add(child);
+        FxTestSupport.runOnFx(() -> sides.turnEnded(child.id(), SessionRecord.Status.DONE, "Done."));
+        Await.until(() -> onFx(() -> !sides.unheard(parent.id()).isEmpty()), "the note delivered");
+        catalog.update(child.id(), r -> r.withStatus(SessionRecord.Status.DONE).withUpdatedAt(Long.MAX_VALUE - 1));
+
+        window.held = new ArrayList<>();
+        AdeSideSessions.Notes notes = FxTestSupport.callOnFx(() -> sides.notesFor(parent.id()));
+        assertNotNull(notes);
+        assertEquals(1, notes.count(), "the note once, not again from the catalog");
+        FxTestSupport.runOnFx(() -> sides.heard(parent.id(), notes.upTo()));
+        assertNull(FxTestSupport.callOnFx(() -> sides.notesFor(parent.id())), "heard: not sent, nor woken for, again");
+        window.held.forEach(Runnable::run);
+        assertNull(FxTestSupport.callOnFx(() -> sides.notesFor(parent.id())), "nor once the catalog has it all");
+    }
+
+    private static boolean onFx(java.util.concurrent.Callable<Boolean> check) {
+        try {
+            return FxTestSupport.callOnFx(check);
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     @Test
