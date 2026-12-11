@@ -629,6 +629,20 @@ class MarkdownPreviewFxTest {
      */
     @Test
     void aReflowAtTheEndStaysAtTheEnd() throws Exception {
+        reflowAtTheEnd(false);
+    }
+
+    /**
+     * {@link #aReflowAtTheEndStaysAtTheEnd} with a pulse between the growth and the queued reflow: the pane lays out
+     * the taller document first and keeps its offset in pixels, not its end, so the reflow found the reader short of
+     * the end and kept the held line instead (macOS CI: 0.776, when a pulse came before the reflow's turn).
+     */
+    @Test
+    void aReflowAfterThePaneLearnedTheNewHeightStaysAtTheEnd() throws Exception {
+        reflowAtTheEnd(true);
+    }
+
+    private void reflowAtTheEnd(boolean paneFirst) throws Exception {
         StringBuilder md = new StringBuilder();
         for (int i = 0; i < 80; i++) {
             md.append("Paragraph ").append(i).append("\n\n");
@@ -654,6 +668,10 @@ class MarkdownPreviewFxTest {
             StackPane root = EditorFx.field(preview(buffer), "root");
             root.setPadding(new Insets(0, 0, 300, 0));
             EditorFx.call(preview(buffer), "reflow", new Class<?>[] {double.class}, 0.0);
+            if (paneFirst) {
+                pane.layout(); // what a pulse before the reflow's turn does
+                assertTrue(pane.getVvalue() < pane.getVmax(), "the pane kept its offset in pixels, not its end");
+            }
         });
         EditorFx.drain();
         EditorFx.onFx(() -> {
