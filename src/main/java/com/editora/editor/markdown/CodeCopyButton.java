@@ -28,8 +28,11 @@ final class CodeCopyButton {
 
     private CodeCopyButton() {}
 
-    /** A button copying {@code code}, shown only while {@code shown} is true (the block is hovered). */
-    static Button create(String code, ObservableBooleanValue shown) {
+    /**
+     * A button copying {@code code}, read when it is pressed (a block still arriving grows under it), shown only while
+     * {@code shown} is true (the block is hovered).
+     */
+    static Button create(java.util.function.Supplier<String> code, ObservableBooleanValue shown) {
         Button button = new Button();
         button.getStyleClass().addAll(STYLE, "flat");
         button.setFocusTraversable(false);
@@ -42,7 +45,7 @@ final class CodeCopyButton {
             PreviewButtons.name(button, Messages.tr("previewmenu.copyCode"));
         });
         button.setOnAction(e -> {
-            MarkdownRenderer.copyToClipboard(code);
+            MarkdownRenderer.copyToClipboard(code.get());
             if (!button.getStyleClass().contains(COPIED)) {
                 button.getStyleClass().add(COPIED);
                 button.setGraphic(MenuIcons.check());
