@@ -238,6 +238,36 @@ runs until a first use, and B1 has no caller yet: B2 (the pane) and B3 (the tool
 for the keyring, and `--use-mock-keychain` does the same for the macOS keychain. The sandbox stays on, and the
 DevTools port listens on loopback, headless Chrome's default.
 
+**The debugging port** (a review of #2278, 2026-12-11). `--remote-debugging-port` has no password. A program of
+*another account* on the same computer can find the port by scanning loopback and connect to it (a web page cannot:
+Chrome refuses a WebSocket from a page's origin unless `--remote-allow-origins` allows it, and Editora never passes
+that). A process that connects drives the browser as the user: it can open `file:///home/<user>/…` and read what the
+user can, and read the profile's cookies. That matters on a shared machine with several accounts; on a one-person
+computer, a program running as the user can read those files anyway. What B1 does about it:
+
+- The profile folder is the user's alone: `ChromiumProcess.ownerOnly` sets it to `0700` on each start, including a
+  folder made before (`ChromiumProcessTest.theProfileIsTheUsersAlone`). The port file, the cookies and the cache are
+  in it, so other accounts cannot read the port from the file, only find it by scanning.
+- The browser ends with Editora. On Linux and macOS a watchdog (`ChromiumProcess.watchdog`) runs beside it: `/bin/sh`
+  blocked reading a pipe whose only writer is Editora's JVM. When Editora ends in any way (a quit, a crash, a
+  `SIGKILL`), the system closes the pipe. The watchdog then sends the browser `SIGTERM`, and `SIGKILL` two seconds
+  later. It signals the pid only while that pid's command line still names the profile, so a pid that was reused is
+  left alone. A normal end stops the watchdog first. On Windows there is no watchdog yet: the process ledger reaps a
+  browser left by a crash when Editora next starts (`ProcessRegistry`). Tested on stand-in programs and on a real
+  Chrome (`ChromiumProcessTest.theWatchdog…`, `ChatBrowsersChromeTest.theWatchdogEndsARealBrowserWhenEditoraEnds`).
+- What stays open: while Editora runs, the port is reachable by other local accounts. **Decision D7** below asks
+  whether to remove it with `--remote-debugging-pipe`.
+
+`--remote-debugging-pipe` speaks the same protocol over the browser's fds 3 (in) and 4 (out), NUL-separated, and opens
+no port. The browser also ends when the pipe closes, so no watchdog is needed. Java's `ProcessBuilder` passes only
+fds 0–2, so each OS needs something:
+
+| OS | What it would take |
+| --- | --- |
+| Linux, macOS | No native code. Make two FIFOs (`mkfifo`) in a `0700` folder, start the browser through `/bin/sh -c 'exec "$0" "$@" 3<"$in" 4>"$out"'`, and open the FIFOs from Java. Or use a small C launcher, but the FIFOs avoid shipping a binary. |
+| Windows | The browser reads fds 3 and 4 as the C runtime's inherited handles, passed in `STARTUPINFO.lpReserved2`, as Node and Puppeteer do. `ProcessBuilder` cannot set that. It needs a `CreateProcessW` call through FFM (Editora already uses FFM on Windows) that fills `lpReserved2`, with two inheritable anonymous pipes. About a day's work with Windows testing. |
+| All | A `CdpPipe` transport beside `CdpSocket` (`CdpConnection` is already transport-free), about 100 lines with tests. B6's Firefox speaks WebDriver BiDi over a WebSocket only, so its port would stay. |
+
 **Where it ends.**
 
 | When | How |
@@ -246,7 +276,7 @@ DevTools port listens on loopback, headless Chrome's default.
 | A chat's agent is released while idle | `AdeIdleRelease.release` calls `chatEnded(id)`. The page comes back on the chat's next use. |
 | The ADE window closes | `WindowManager.adeClosed` calls `ChatBrowsers.endAll()`. There is one ADE window per app. |
 | 10 minutes with no use | `ChatBrowsers`' own timer, on one daemon thread (`ade-browser`). B2 calls `touch()` while the pane shows frames. |
-| The app quits, however it ends | `ProcessRegistry`'s shutdown hook ends the tree. The ledger reaps it after a crash of Editora. |
+| The app quits, however it ends | `ProcessRegistry`'s shutdown hook ends the tree. After a crash or a kill of Editora, the watchdog ends it at once on Linux and macOS, and the ledger reaps it at the next start on Windows (see "The debugging port"). |
 | The browser crashed or was killed | `CdpEngine` notices the exit or the closed socket and ends the helpers left. `ChatBrowsers.lastExit()` keeps the reason for the pane, and the next `tab` starts a new browser. |
 
 Each of these calls is non-blocking and does nothing when no chat has used the browser: no class beyond
@@ -274,7 +304,8 @@ the idle end on a manual clock, a crash, a retry), `BrowsersTest` (the Chromium-
 `AdeBrowserProgramSettingTest` (schema 215), `AdeBrowserHooksFxTest` (archive, delete, idle release and the window's
 close reach the browser; opening the ADE makes none), and `ChatBrowsersChromeTest` against a real headless browser:
 a local page's title, two chats' separate tabs, a closed chat's tab gone, a page that fails or does not finish
-loading, no process of the tree left after the end (checked by PID), the idle end, and a new browser after a kill. That
+loading, no process of the tree left after the end (checked by PID), the idle end, a new browser after a kill, a waiting
+navigation ended at once when its tab or the browser goes, and the watchdog ending a real browser. That
 test skips with its reason where no Chromium-family browser is installed. CI's Linux runners have Chrome, so it is not
 in `expected-skips-linux.txt`.
 
@@ -300,3 +331,4 @@ in `expected-skips-linux.txt`.
 | D4 | Downloads in the agent's tab? | Off. A download asks the user, and saves to the chat's folder. |
 | D5 | Also in the IDE's agent panel? | Later. The tools work there once the IDE offers them; the pane is the ADE's first. |
 | D6 | Firefox: when, and which engine wins when both are installed? | B6, after the Chromium version. Chromium by default (smoother pane); a setting picks Firefox. |
+| D7 | Replace the debugging port with `--remote-debugging-pipe` (no port for other accounts to reach; the browser ends with the pipe)? | **For adl, open.** Recommended: yes, before the ADE leaves beta: Linux and macOS through FIFOs and `sh` (no native code), Windows through FFM `CreateProcessW`. Until then: the profile is `0700`, the watchdog (Linux, macOS), the ledger reap (Windows). See "The debugging port" in [As built (B1)](#as-built-b1). |

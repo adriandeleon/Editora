@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import com.editora.web.Browsers;
 import org.junit.jupiter.api.Test;
@@ -179,6 +180,75 @@ class ChromiumProcessTest {
         } finally {
             started.kill();
             started.process().onExit().join();
+        }
+    }
+
+    /**
+     * Review of #2278: the profile holds the debugging port's file and the pages' cookies, and the port has no password;
+     * it was made with the umask's permissions (0755 here), so another account could read them. It is the user's alone
+     * now, a folder made before included.
+     */
+    @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "POSIX permissions; the fake browsers are shell scripts")
+    void theProfileIsTheUsersAlone() throws Exception {
+        Path fake = script("exits-at-once", "exit 3\n");
+        Path fresh = dir.resolve("fresh");
+        Path older = Files.createDirectories(dir.resolve("older"));
+        Files.setPosixFilePermissions(older, PosixFilePermissions.fromString("rwxr-xr-x"));
+        for (Path profile : List.of(fresh, older)) {
+            assertThrows(
+                    BrowserException.class,
+                    () -> ChromiumProcess.start(fake.toString(), profile, Duration.ofSeconds(30)));
+            assertEquals(
+                    "rwx------",
+                    PosixFilePermissions.toString(Files.getPosixFilePermissions(profile)),
+                    profile.toString());
+        }
+    }
+
+    /**
+     * Review of #2278: a browser outlived an Editora that crashed or was killed, its unauthenticated port open, until the
+     * next start reaped it. The watchdog ends it when Editora's end closes its stdin (closed here by hand, as the OS
+     * does), and a normal end stops the watchdog first.
+     */
+    @Test
+    @DisabledOnOs(
+            value = OS.WINDOWS,
+            disabledReason = "the watchdog is a POSIX shell; the fake browsers are shell scripts")
+    void theWatchdogEndsTheBrowserWhenEditoraEnds() throws Exception {
+        Path fake = script(
+                "writes-port-and-waits",
+                "for a in \"$@\"; do case $a in --user-data-dir=*) d=${a#--user-data-dir=};; esac; done\n"
+                        + "printf '40915\\n/devtools/browser/x\\n' > \"$d/DevToolsActivePort\"\n"
+                        + "while :; do sleep 1; done\n");
+        ChromiumProcess left = ChromiumProcess.start(fake.toString(), dir.resolve("p1"), Duration.ofSeconds(30));
+        Process watchdog = left.watchdog();
+        assertTrue(watchdog != null && watchdog.isAlive(), "a watchdog per browser");
+        watchdog.getOutputStream().close(); // Editora's JVM ended: the OS closes the pipe's writing end
+        assertTrue(left.process().waitFor(10, TimeUnit.SECONDS), "the browser ended with Editora");
+        assertTrue(watchdog.waitFor(10, TimeUnit.SECONDS), "and the watchdog with it");
+
+        ChromiumProcess ended = ChromiumProcess.start(fake.toString(), dir.resolve("p2"), Duration.ofSeconds(30));
+        Process second = ended.watchdog();
+        assertTrue(second != null);
+        ended.kill();
+        assertTrue(second.waitFor(10, TimeUnit.SECONDS), "a normal end stops the watchdog");
+        assertTrue(ended.process().waitFor(10, TimeUnit.SECONDS));
+    }
+
+    /** The watchdog leaves alone a pid whose command line is not the browser's on this profile (a pid used again). */
+    @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "the watchdog is a POSIX shell")
+    void theWatchdogNeverSignalsAnotherProgram() throws Exception {
+        Process other = new ProcessBuilder("sleep", "30").start();
+        try {
+            Process watchdog = ChromiumProcess.watchdog(other.pid(), dir.resolve("profile"));
+            assertTrue(watchdog != null);
+            watchdog.getOutputStream().close();
+            assertTrue(watchdog.waitFor(10, TimeUnit.SECONDS));
+            assertTrue(other.isAlive(), "not the browser: left alone");
+        } finally {
+            other.destroyForcibly();
         }
     }
 

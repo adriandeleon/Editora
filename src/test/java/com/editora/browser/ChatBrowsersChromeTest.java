@@ -23,6 +23,8 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -275,6 +277,23 @@ class ChatBrowsersChromeTest {
     @FunctionalInterface
     private interface ThrowingStep {
         void run() throws Exception;
+    }
+
+    /**
+     * Review of #2278: a real browser's command line names its profile, so its watchdog ends it when Editora ends (its
+     * stdin closed here by hand, as the OS closes it when the JVM dies), with every process of its tree.
+     */
+    @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "no watchdog on Windows")
+    void theWatchdogEndsARealBrowserWhenEditoraEnds() throws Exception {
+        String program = ChromiumProcess.program("", Browsers::chromiumPrograms, Files::isExecutable);
+        ChromiumProcess chrome = ChromiumProcess.start(program, dir.resolve("watched"), Duration.ofSeconds(20));
+        List<ProcessHandle> tree = chrome.process().toHandle().descendants().toList();
+        Process watchdog = chrome.watchdog();
+        assertTrue(watchdog != null);
+        watchdog.getOutputStream().close();
+        assertTrue(chrome.process().waitFor(10, TimeUnit.SECONDS), "the browser ended with Editora");
+        awaitGone(tree);
     }
 
     @Test
