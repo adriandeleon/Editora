@@ -109,6 +109,14 @@ interface AdePaneHost {
      */
     default void stopProcess(long pid) {}
 
+    /**
+     * The app's browser for the Preview pane (docs/ade-browser.md): one per app, its process started on first use;
+     * null where there is none (tests of other panes). Calling it starts nothing.
+     */
+    default com.editora.browser.@Nullable ChatBrowsers browsers() {
+        return null;
+    }
+
     /** Where the Running section scans: never the FX thread in the app. {@link #io} by default. */
     default Executor scans() {
         return io();
