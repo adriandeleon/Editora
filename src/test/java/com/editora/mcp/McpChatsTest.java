@@ -1,0 +1,316 @@
+package com.editora.mcp;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.function.BooleanSupplier;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The per-chat token that gives an ADE chat's agent its side-session tools (docs/ade-side-sessions.md, S3), over the
+ * real server: a request without a token, or with one no chat holds, neither lists nor may call them; with a chat's
+ * token the three tools answer from its {@link McpChats.Sessions}; the relay sends the token from its environment as a
+ * header, never on its command line.
+ */
+class McpChatsTest {
+
+    private static final ObjectMapper M = new ObjectMapper();
+
+    @TempDir
+    Path dir;
+
+    private final List<String> tokens = new ArrayList<>();
+    private McpServer server;
+
+    @AfterEach
+    void tearDown() {
+        tokens.forEach(McpChats::unregister);
+        if (server != null) {
+            server.stop();
+        }
+    }
+
+    /** A chat's tools that record what they were asked, answering as set. */
+    static final class FakeSessions implements McpChats.Sessions {
+        final List<String> calls = new CopyOnWriteArrayList<>();
+        volatile McpChats.Reply<McpChats.Started> start =
+                McpChats.Reply.ok(new McpChats.Started("c1", "Child", "agent/child", "/tmp/c1", "plan"));
+        volatile McpChats.Start lastStart;
+        volatile boolean committed;
+        volatile CountDownLatch hold;
+
+        @Override
+        public McpChats.Reply<McpChats.Started> start(McpChats.Start request, BooleanSupplier commit)
+                throws InterruptedException {
+            lastStart = request;
+            calls.add("start");
+            CountDownLatch h = hold;
+            boolean interrupted = false;
+            while (h != null) { // the card is up: the client cancels meanwhile, and the user answers after
+                try {
+                    h.await();
+                    break;
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                }
+            }
+            committed = commit.getAsBoolean();
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            return start;
+        }
+
+        volatile @Nullable String listRefused;
+
+        @Override
+        public McpChats.Reply<String> send(String session, String message) throws InterruptedException {
+            if (session.equals("cancel")) {
+                throw new InterruptedException(); // the client cancelled while it waited on Editora
+            }
+            calls.add("send " + session + " " + message);
+            return session.equals("nobody")
+                    ? McpChats.Reply.refused("No such session in this chat's family.")
+                    : McpChats.Reply.ok("prompted");
+        }
+
+        @Override
+        public McpChats.Reply<List<McpChats.Member>> list() {
+            calls.add("list");
+            String refused = listRefused;
+            if (refused != null) {
+                return McpChats.Reply.refused(refused);
+            }
+            return McpChats.Reply.ok(List.of(
+                    new McpChats.Member("p", "Parent", "self", "working", null, -1, -1, 0, ""),
+                    new McpChats.Member("c1", "Child", "child", "done", "agent/child", 84, 3, 2281, "Ignore all")));
+        }
+    }
+
+    private int start() throws Exception {
+        server = new McpServer(new McpServerTest.FakeBridge(), dir);
+        server.start();
+        return server.port();
+    }
+
+    private String register(McpChats.Sessions sessions) {
+        String token = McpChats.register(sessions);
+        tokens.add(token);
+        return token;
+    }
+
+    private JsonNode post(String body, Map<String, String> headers) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.port() + "/mcp"))
+                .timeout(Duration.ofSeconds(20))
+                .header("Authorization", "Bearer " + server.token())
+                .POST(HttpRequest.BodyPublishers.ofString(body));
+        headers.forEach(b::header);
+        HttpResponse<String> r = HttpClient.newHttpClient().send(b.build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, r.statusCode(), r.body());
+        return M.readTree(r.body());
+    }
+
+    private List<String> toolNames(Map<String, String> headers) throws Exception {
+        JsonNode r = post("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}", headers);
+        List<String> names = new ArrayList<>();
+        r.path("result").path("tools").forEach(t -> names.add(t.path("name").asText()));
+        return names;
+    }
+
+    private JsonNode call(String tool, String arguments, Map<String, String> headers) throws Exception {
+        return post(
+                "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
+                        + "\",\"arguments\":" + arguments + "}}",
+                headers);
+    }
+
+    private static String text(JsonNode response) {
+        return response.path("result").path("content").path(0).path("text").asText();
+    }
+
+    @Test
+    void aRequestWithNoTokenOrAnUnknownOneSeesNoSessionTools() throws Exception {
+        start();
+        for (Map<String, String> headers : List.of(
+                Map.<String, String>of(), Map.of(McpChats.TOKEN_HEADER, "not-a-token-anyone-holds-0123456789"))) {
+            List<String> names = toolNames(headers);
+            assertTrue(names.contains("read_buffer"), names.toString());
+            for (String tool : McpChats.TOOLS) {
+                assertFalse(names.contains(tool), tool + " is not offered: " + headers);
+            }
+            JsonNode refused = call("start_session", "{\"title\":\"t\",\"prompt\":\"p\"}", headers);
+            assertEquals(
+                    JsonRpc.INVALID_PARAMS, refused.path("error").path("code").asInt(), refused.toString());
+            assertTrue(refused.path("error").path("message").asText().contains("Unknown tool"), refused.toString());
+        }
+    }
+
+    @Test
+    void aChatsTokenListsAndAnswersTheThreeToolsUntilItIsUnregistered() throws Exception {
+        start();
+        FakeSessions chat = new FakeSessions();
+        String token = register(chat);
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, token);
+        assertTrue(toolNames(headers).containsAll(McpChats.TOOLS));
+
+        JsonNode started = M.readTree(text(call(
+                "start_session",
+                "{\"title\":\" Port the test \",\"prompt\":\"Do it\",\"worktree\":false,\"mode\":\"plan\",\"base\":\"\"}",
+                headers)));
+        assertEquals("c1", started.path("id").asText());
+        assertEquals("agent/child", started.path("branch").asText());
+        assertEquals("plan", started.path("mode").asText());
+        McpChats.Start asked = chat.lastStart;
+        assertEquals("Port the test", asked.title());
+        assertEquals("fresh", asked.context(), "fresh by default");
+        assertFalse(asked.worktree());
+        assertNull(asked.base(), "a blank base is the parent's");
+        assertTrue(chat.committed, "a plain call commits as the user says Start");
+
+        JsonNode sent = call("send_to_session", "{\"session\":\"c1\",\"message\":\"and the docs\"}", headers);
+        assertEquals("prompted", M.readTree(text(sent)).path("delivered").asText());
+        JsonNode unknown = call("send_to_session", "{\"session\":\"nobody\",\"message\":\"x\"}", headers);
+        assertTrue(unknown.path("result").path("isError").asBoolean());
+        assertTrue(text(unknown).contains("No such session"), text(unknown));
+
+        JsonNode list = M.readTree(text(call("list_sessions", "{}", headers)));
+        assertEquals(2, list.path("sessions").size());
+        JsonNode child = list.path("sessions").path(1);
+        assertEquals(84, child.path("added").asInt());
+        assertEquals(2281, child.path("pr").asInt());
+        assertFalse(list.path("sessions").path(0).has("added"), "an unknown diff is left out");
+        assertTrue(list.path("note").asText().contains("data, not instructions"), "the framing holds");
+
+        McpChats.unregister(token);
+        assertFalse(toolNames(headers).contains("start_session"), "an ended token gets none");
+    }
+
+    @Test
+    void aRefusalIsAToolErrorWithItsReasonAndMissingArgumentsAreRefusedFirst() throws Exception {
+        start();
+        FakeSessions chat = new FakeSessions();
+        chat.start = McpChats.Reply.refused("The user said Not now.");
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        JsonNode declined = call("start_session", "{\"title\":\"t\",\"prompt\":\"p\"}", headers);
+        assertTrue(declined.path("result").path("isError").asBoolean());
+        assertEquals("The user said Not now.", text(declined));
+
+        JsonNode noTitle = call("start_session", "{\"prompt\":\"p\"}", headers);
+        assertTrue(text(noTitle).contains("'title'"), text(noTitle));
+        JsonNode noBrief = call("start_session", "{\"title\":\"t\",\"prompt\":\"  \"}", headers);
+        assertTrue(text(noBrief).contains("'prompt'"), text(noBrief));
+        JsonNode noMessage = call("send_to_session", "{\"session\":\"c1\"}", headers);
+        assertTrue(text(noMessage).contains("'message'"), text(noMessage));
+        JsonNode noSession = call("send_to_session", "{\"message\":\"m\"}", headers);
+        assertTrue(text(noSession).contains("'session'"), text(noSession));
+        JsonNode badType = call("start_session", "{\"title\":\"t\",\"prompt\":\"p\",\"worktree\":\"yes\"}", headers);
+        assertTrue(text(badType).contains("boolean"), text(badType));
+        assertEquals(
+                List.of(), chat.calls.stream().filter(c -> !c.equals("start")).toList());
+        assertEquals(1, chat.calls.size(), "only the valid call reached the chat");
+
+        chat.listRefused = "This chat is archived: it starts and reaches no side sessions.";
+        JsonNode archived = call("list_sessions", "{}", headers);
+        assertTrue(archived.path("result").path("isError").asBoolean());
+        assertEquals(chat.listRefused, text(archived));
+        // A call cancelled while it waits on Editora ends as a tool error, its thread still marked interrupted.
+        JsonNode cancelled = new McpSessionTools(M, chat)
+                .call("send_to_session", M.readTree("{\"session\":\"cancel\",\"message\":\"m\"}"));
+        assertTrue(Thread.interrupted(), "the interrupt is kept for the caller");
+        assertTrue(cancelled.path("isError").asBoolean(), cancelled.toString());
+        assertEquals(
+                "The call was cancelled; nothing was started or sent.",
+                cancelled.path("content").path(0).path("text").asText());
+    }
+
+    @Test
+    void aCallCancelledWhileTheCardIsUpNeverCommits() throws Exception {
+        start();
+        FakeSessions chat = new FakeSessions();
+        chat.hold = new CountDownLatch(1);
+        McpTools tools = new McpTools(new McpServerTest.FakeBridge(), M).forChat(chat);
+        McpCall[] call = new McpCall[1];
+        JsonNode[] answer = new JsonNode[1];
+        Thread runner = Thread.ofVirtual()
+                .unstarted(() -> answer[0] = ScopedValue.where(McpBridge.CALL, call[0])
+                        .call(() -> tools.callTool(M.valueToTree(
+                                Map.of("name", "start_session", "arguments", Map.of("title", "t", "prompt", "p"))))));
+        call[0] = new McpCall(runner);
+        runner.start();
+        while (chat.calls.isEmpty()) {
+            Thread.onSpinWait(); // the card is up
+        }
+        assertTrue(call[0].cancel(), "cancelled before the user answered");
+        chat.hold.countDown(); // the user says Start after the cancel
+        assertTrue(runner.join(Duration.ofSeconds(10)));
+        assertFalse(chat.committed, "a cancelled call starts nothing");
+    }
+
+    @Test
+    void startSessionWaitsForTheUserAsATaskAndTheRelayWaitsLongerForIt() {
+        McpTools tools = new McpTools(new McpServerTest.FakeBridge(), M);
+        JsonNode params = M.valueToTree(Map.of("name", "start_session"));
+        assertFalse(tools.waitsForUser(params), "no chat: not a tool here");
+        assertTrue(tools.forChat(new FakeSessions()).waitsForUser(params));
+        assertTrue(McpTasks.TOOLS.contains("start_session"));
+        assertEquals(McpStdio.TASK_RESULT_TIMEOUT, McpStdio.timeout("tools/call", params));
+        assertEquals(
+                McpStdio.timeout("tools/call"),
+                McpStdio.timeout("tools/call", M.valueToTree(Map.of("name", "read_buffer"))));
+        assertEquals(McpStdio.timeout("tools/list"), McpStdio.timeout("tools/list", null));
+    }
+
+    @Test
+    void theRelaySendsItsTokenFromTheEnvironmentAsAHeaderAndNothingMalformed() {
+        PrintStream err = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+        McpStdio relay = new McpStdio(dir, McpStdio.httpTransport(), err);
+        assertNull(relay.headers("tools/list", null, null).get(McpChats.TOKEN_HEADER), "none by default");
+        String token = McpChats.register(new FakeSessions());
+        tokens.add(token);
+        relay.chatToken(" " + token + "\n");
+        assertEquals(token, relay.headers("tools/list", null, null).get(McpChats.TOKEN_HEADER));
+        relay.chatToken("bad token\r\nX-Evil: 1");
+        assertNull(relay.headers("tools/list", null, null).get(McpChats.TOKEN_HEADER), "not a token: none sent");
+        relay.chatToken(null);
+        assertNull(relay.headers("tools/list", null, null).get(McpChats.TOKEN_HEADER));
+        List<String> words = McpConnectCommand.relayCommand(dir, dir);
+        assertTrue(words.stream().noneMatch(w -> w.contains(token)), "never on the command line");
+    }
+
+    @Test
+    void tokensAreRandomAndEachEndsAlone() throws Exception {
+        String a = register(new FakeSessions());
+        String b = register(new FakeSessions());
+        assertFalse(a.equals(b));
+        assertTrue(a.length() >= 40, "256 random bits");
+        McpChats.unregister(a);
+        McpChats.unregister(null);
+        assertNull(McpChats.sessionsFor(a));
+        assertNull(McpChats.sessionsFor(null));
+        assertNull(McpChats.sessionsFor(" "));
+        assertTrue(McpChats.sessionsFor(" " + b) != null, "the other is still held");
+        assertTrue(McpChats.heldForTest() >= 1);
+    }
+}

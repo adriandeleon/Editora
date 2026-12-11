@@ -3,10 +3,12 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -42,6 +44,9 @@ final class AdeSideSessions {
     /** How much of a side session's last message its note to the parent's agent quotes. */
     static final int QUOTE_SENT = 2_000;
 
+    /** At most this many turns in a row start on a parent from its side sessions' notes, with no prompt of yours (D7). */
+    static final int AUTO_TURNS = 5;
+
     /** Where the window keeps what this needs: its chats, the catalog and the dialogs. */
     interface Host {
         Optional<SessionRecord> record(String id);
@@ -73,6 +78,14 @@ final class AdeSideSessions {
         /** The window questions are asked over. */
         @Nullable
         Window window();
+
+        /**
+         * Starts a turn on chat {@code parentId} with its side sessions' notes alone, when it can take one now (D7);
+         * true when it did.
+         */
+        default boolean wake(String parentId) {
+            return false;
+        }
     }
 
     /**
@@ -128,6 +141,17 @@ final class AdeSideSessions {
     /** By parent id, the notes its agent has not heard yet: they go in front of its next prompt. */
     private final Map<String, List<TranscriptEvent.SideNote>> unheard = new HashMap<>();
 
+    /** By parent id, how many turns its notes started in a row, with no prompt of yours between (D7). */
+    private final Map<String, Integer> autoTurns = new HashMap<>();
+
+    /**
+     * The side sessions whose turn ended, or that waited on you, while this window held them: their notes come through
+     * {@link #unheard}, so {@link #notesFor} does not read them again from the catalog. The catalog's copy is written on
+     * its own thread, its {@code updatedAt} stamped there, and the parent's {@code notesSeenAt} too: read too early it
+     * would bring a note the agent already heard back, and wake the parent for it twice.
+     */
+    private final Set<String> seenHere = new HashSet<>();
+
     AdeSideSessions(Host host) {
         this.host = host;
     }
@@ -175,6 +199,7 @@ final class AdeSideSessions {
         if (child == null || parent == null) {
             return;
         }
+        seenHere.add(childId);
         long at = System.currentTimeMillis();
         String quote = quote(lastReply);
         Function<SessionRecord, int @Nullable []> stat = diffStat;
@@ -200,6 +225,7 @@ final class AdeSideSessions {
         if (child == null || parent == null) {
             return;
         }
+        seenHere.add(childId);
         deliver(
                 parent.id(),
                 new TranscriptEvent.SideNote(
@@ -211,6 +237,83 @@ final class AdeSideSessions {
                         -1,
                         -1,
                         System.currentTimeMillis()));
+    }
+
+    /**
+     * Side session {@code childId}'s agent sent its parent {@code message} ({@code send_to_session}, S3): the parent
+     * gets it as a note, data in front of its next prompt, never as a prompt of its own. Nothing for a top chat.
+     */
+    void messageToParent(String childId, String message) {
+        SessionRecord child = host.record(childId).orElse(null);
+        SessionRecord parent = child == null ? null : parentOf(child);
+        if (child == null || parent == null) {
+            return;
+        }
+        deliver(
+                parent.id(),
+                new TranscriptEvent.SideNote(
+                        child.id(),
+                        AdeSessionList.titleOf(child),
+                        SessionRecord.Status.WORKING,
+                        quote(message),
+                        child.branch(),
+                        -1,
+                        -1,
+                        System.currentTimeMillis()));
+    }
+
+    // --- waking the parent (D7) ---------------------------------------------------------------------------------
+
+    /** The user sent chat {@code parentId} a prompt: its notes may start turns again. */
+    void userPrompted(String parentId) {
+        autoTurns.remove(parentId);
+    }
+
+    /** How many turns in a row chat {@code parentId}'s notes started (tests). */
+    int autoTurns(String parentId) {
+        return autoTurns.getOrDefault(parentId, 0);
+    }
+
+    /**
+     * Starts a turn on chat {@code parentId} with its notes alone, when D7 allows: it is not archived, no side session
+     * of it still works, and fewer than {@link #AUTO_TURNS} such turns ran in a row; the window then decides whether the
+     * chat can take a turn now ({@link Host#wake}). Otherwise the notes wait for your next prompt, the chat unread.
+     */
+    void mayWake(String parentId) {
+        int turns = autoTurns.getOrDefault(parentId, 0);
+        if (turns >= AUTO_TURNS) {
+            return; // the notes wait for the user's prompt
+        }
+        SessionRecord parent = host.record(parentId).orElse(null);
+        if (mayWake(parent, parent == null ? List.of() : current(descendants(parent, false)), turns)
+                && host.wake(parentId)) {
+            autoTurns.put(parentId, turns + 1);
+        }
+    }
+
+    /**
+     * Whether {@code parent}, whose side sessions are {@code children}, may be woken by their notes after {@code turns}
+     * such turns in a row (D7). Pure.
+     */
+    static boolean mayWake(@Nullable SessionRecord parent, List<SessionRecord> children, int turns) {
+        if (parent == null || parent.archived() || turns >= AUTO_TURNS) {
+            return false;
+        }
+        for (SessionRecord c : children) {
+            if (c.status() == SessionRecord.Status.WORKING) {
+                return false; // the others' notes come when they end: one turn for them all
+            }
+        }
+        return true;
+    }
+
+    /** {@code records} as the window has them now: its copies may be newer than the catalog's. */
+    private List<SessionRecord> current(List<SessionRecord> records) {
+        List<SessionRecord> out = new ArrayList<>(records.size());
+        for (SessionRecord r : records) {
+            out.add(host.record(r.id()).orElse(r));
+        }
+        return out;
     }
 
     /** {@code child}'s parent when it may hear from it (in the catalog, not archived); else null. */
@@ -237,6 +340,9 @@ final class AdeSideSessions {
         }
         if (!host.showing(parentId)) {
             host.update(parentId, r -> r.unread() ? r : r.withUnread(true));
+        }
+        if (wakes(note)) {
+            mayWake(parentId); // a side session's turn ended: its parent may take the note at once (D7)
         }
     }
 
@@ -265,6 +371,7 @@ final class AdeSideSessions {
         if (catalog != null) {
             for (SessionRecord child : catalog.children(parentId)) {
                 if (!latest.containsKey(child.id())
+                        && !seenHere.contains(child.id())
                         && !child.archived()
                         && child.updatedAt() > parent.notesSeenAt()
                         && ended(child.status())) {
@@ -302,9 +409,28 @@ final class AdeSideSessions {
         host.update(parentId, r -> upTo > r.notesSeenAt() ? r.withNotesSeenAt(upTo) : r);
     }
 
+    /**
+     * The window's records were listed again. A note is delivered as soon as its side session's turn ends, but the
+     * catalog writes that turn's end on its own thread, so the side session may still read as working then: each
+     * parent with notes its agent has not heard is checked again now that the records say how its family stands.
+     */
+    void listed() {
+        for (Map.Entry<String, List<TranscriptEvent.SideNote>> e : List.copyOf(unheard.entrySet())) {
+            if (e.getValue().stream().anyMatch(AdeSideSessions::wakes)) {
+                mayWake(e.getKey());
+            }
+        }
+    }
+
+    /** Whether {@code note} may start a turn on its parent: a turn that ended, not a message or a wait on you (D8). */
+    static boolean wakes(TranscriptEvent.SideNote note) {
+        return note.status() != SessionRecord.Status.WORKING && !note.needsYou();
+    }
+
     /** Chat {@code id} is gone or archived: the notes kept for it go. */
     void forget(String id) {
         unheard.remove(id);
+        autoTurns.remove(id);
     }
 
     private static boolean ended(SessionRecord.Status s) {
@@ -366,7 +492,7 @@ final class AdeSideSessions {
             case DONE -> "its turn ended";
             case FAILED -> "its turn failed";
             case NEEDS_YOU -> "it waits on the user";
-            case WORKING -> "it is working";
+            case WORKING -> "it is still working, and sent this chat a message";
             case IDLE -> "its turn was stopped";
         };
     }

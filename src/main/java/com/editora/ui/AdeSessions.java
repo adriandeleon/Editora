@@ -167,6 +167,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** Side sessions: New Side Session, their notes to the parent, and the questions about families. */
     final AdeSideSessions sideSessions;
 
+    /** What the chats' agents do with side sessions through Editora's MCP tools (S3). */
+    final AdeSessionTools sessionTools;
+
     /** Test seam: answers New Side Session instead of showing it, given what it would be filled with. */
     @Nullable
     Function<AdeSideSessions.Offer, Optional<AdeNewSessionDialog.Request>> askSideSession;
@@ -325,6 +328,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 lifecycleHost());
         this.sideSessions = new AdeSideSessions(sideSessionsHost());
         lifecycle.sideSessions(sideSessions);
+        this.sessionTools = new AdeSessionTools(sessionToolsHost());
         // The IDE's projects are the sidebar's tree: read now, and again whenever the list changes (an add, a remove or
         // a rename, here or in an IDE window). Once per change, never per row (docs/ade-projects.md, section 4).
         projectsChanged();
@@ -455,6 +459,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         lifecycle.letGoVanished(before);
         list.setRecords(records.all());
         readyToMerge.update(records.all());
+        sideSessions.listed(); // a side session's turn end now shows: its parent may be woken (D7)
         String pending = selectWhenListed;
         if (pending != null && list.select(pending)) {
             selectWhenListed = null;
@@ -1836,6 +1841,71 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public @Nullable Window window() {
                 return window;
             }
+
+            @Override
+            public boolean wake(String parentId) {
+                return lifecycle.wake(parentId);
+            }
+        };
+    }
+
+    /** What the chats' agents' side-session tools ask of the window (docs/ade-side-sessions.md, S3). */
+    AdeSessionTools.Host sessionToolsHost() {
+        return new AdeSessionTools.Host() {
+            @Override
+            public boolean closed() {
+                return disposed();
+            }
+
+            @Override
+            public @Nullable SessionCatalog catalog() {
+                return records.catalog();
+            }
+
+            @Override
+            public Optional<SessionRecord> record(String id) {
+                return AdeSessions.this.record(id);
+            }
+
+            @Override
+            public @Nullable AgentSession live(String id) {
+                AdeChat chat = chats.get(id);
+                return chat == null ? null : chat.session;
+            }
+
+            @Override
+            public boolean worktreeCapReached(Path project) {
+                return lifecycle.worktreeCapReached(project);
+            }
+
+            @Override
+            public void start(
+                    AdeNewSessionDialog.Request request,
+                    String parentId,
+                    String title,
+                    Consumer<AdeSessionTools.Outcome> done) {
+                lifecycle.startForAgent(request, parentId, title, done);
+            }
+
+            @Override
+            public @Nullable String prompt(String childId, String text) {
+                AdeChat chat = chats.get(childId);
+                if (chat == null || chat.session == null) {
+                    return null; // not open in this window: the user opens it
+                }
+                AgentPanel.Outgoing out = new AgentPanel.Outgoing(text, List.of(), false);
+                if (chat.transcript().busy()) {
+                    chatActions.queue(chat, out); // after its running turn, in its queue
+                    return "queued";
+                }
+                lifecycle.sendTo(chat, out); // a released chat is resumed first
+                return "prompted";
+            }
+
+            @Override
+            public void noteToParent(String childId, String message) {
+                sideSessions.messageToParent(childId, message);
+            }
         };
     }
 
@@ -2158,6 +2228,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         }
         session.startWith(session.modelId(), session.modeId());
         startChoicesChanged(chat);
+    }
+
+    @Override
+    public com.editora.mcp.McpChats.@Nullable Sessions sessionTools(String chatId) {
+        return sessionTools.forChat(chatId);
     }
 
     /** {@code session}'s agent refused mode {@code modeId}: the next New session does not offer it as the last used. */

@@ -101,8 +101,30 @@ public final class AcpJson {
         return newSessionParams(m, cwd, List.of());
     }
 
-    /** An MCP server the client gives the agent: started by the agent as {@code command args} over stdio. */
-    public record McpServer(String name, String command, List<String> args) {}
+    /**
+     * An MCP server the client gives the agent: started by the agent as {@code command args} over stdio, with
+     * {@code env} added to its environment (ACP's {@code env} list; an ADE chat's token goes there, never in
+     * {@code args}, which any local user can read).
+     */
+    public record McpServer(String name, String command, List<String> args, java.util.Map<String, String> env) {
+
+        public McpServer {
+            args = List.copyOf(args);
+            env = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(env));
+        }
+
+        /** A server started with no variables of its own. */
+        public McpServer(String name, String command, List<String> args) {
+            this(name, command, args, java.util.Map.of());
+        }
+
+        /** This server with {@code name}={@code value} added to its environment. */
+        public McpServer withEnv(String name, String value) {
+            java.util.Map<String, String> more = new java.util.LinkedHashMap<>(env);
+            more.put(name, value);
+            return new McpServer(this.name, command, args, more);
+        }
+    }
 
     /** {@code session/new} with {@code servers} for the agent to start (ACP's stdio {@code McpServer}s). */
     public static ObjectNode newSessionParams(ObjectMapper m, String cwd, List<McpServer> servers) {
@@ -120,7 +142,8 @@ public final class AcpJson {
             o.put("command", s.command());
             ArrayNode args = o.putArray("args");
             s.args().forEach(args::add);
-            o.putArray("env");
+            ArrayNode env = o.putArray("env");
+            s.env().forEach((k, v) -> env.addObject().put("name", k).put("value", v));
         }
         return arr;
     }
