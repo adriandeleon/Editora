@@ -160,7 +160,9 @@ per chat and translates between ACP and the CLI's stream-json.
   then the augmented PATH; then `~/.local/bin`, `~/.claude/local`, `~/.npm-global/bin`, `~/.bun/bin`,
   `~/.volta/bin`, Homebrew and `/usr/local/bin`, or `%APPDATA%\npm` and `%LOCALAPPDATA%\Programs\claude` on
   Windows, `.exe`/`.cmd` only); `command` builds the argv (`--permission-prompt-tool stdio`, `--permission-mode`,
-  `--session-id` or `--resume`, `--model`, `--mcp-config <owner-only temp file>`, `AskUserQuestion` disallowed;
+  `--session-id` or `--resume`, `--model`, `--mcp-config <owner-only temp file>`, `AskUserQuestion` disallowed,
+  `--append-system-prompt-file <owner-only temp file>` holding `EDITORA_TOOLS_PROMPT` while the `editora` server is
+  offered and `agentPreferEditoraTools` is on (a preference for Editora's tools, checked by `McpToolPromptTest`);
   a `.cmd` through `cmd /c`); `scrub` removes `ANTHROPIC_*`, the Bedrock/Vertex/Foundry switches and the nesting
   markers (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SSE_PORT`) after `ProcessRunner.applyUserEnv`.
 - `ClaudeStream` (pure) parses the CLI's lines (`system/init`, streamed text and thinking deltas, whole assistant
@@ -483,6 +485,19 @@ refreshes the complete state from responses/notifications, and retains legacy se
 requests for older agents. `AgentCoordinator` applies selector updates on the FX thread and
 ignores updates for a different session. See the
 [ACP selector specification](https://agentclientprotocol.com/protocol/v1/session-config-options).
+
+## Editora's tools for external agents
+
+An external agent (and the Claude Code CLI) gets Editora's MCP server through `session/new` and
+`session/resume`'s `mcpServers`: `Ops.editoraTools()` answers one `editora` server, the relay
+`editora mcp --config-dir <dir> --root <folder>` (`AgentOpsHost.editoraServer`), while
+`agentEditoraTools` and MCP are on. The IDE panel names its window's folder, an ADE chat its own
+(`AdeChatPlace`). The relay sends the folder in the `Editora-Root` header, and `McpServer` answers the
+calls that name no file through `McpBridge.scopedTo(folder)` (`McpWindowRouter.Scoped`: the window
+or session that holds the folder). The Editora Agent is offered none: its tools are in-process. The
+Claude Code CLI is also asked to prefer them (see Claude Code CLI above); ACP has no way to ask
+other agents. The ADE side, and the server with only the ADE open:
+[ade-sessions.md, Editora's tools](../ade-sessions.md#editoras-tools).
 
 ## Agent and MCP writes
 

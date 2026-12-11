@@ -425,6 +425,12 @@ final class FxWindowFixture implements AutoCloseable {
                     }
                 }
                 try {
+                    // An MCP server no window owns (the ADE's) is app-wide state: it must not reach the next test.
+                    WindowMcpSupport.stopUnowned(shared.getSettings(), true);
+                } catch (RuntimeException e) {
+                    cleanupFailure = combineRuntime(cleanupFailure, e);
+                }
+                try {
                     windowManager.projectServices().closeAll(); // folder services a test leased past its windows
                 } catch (RuntimeException e) {
                     cleanupFailure = combineRuntime(cleanupFailure, e);

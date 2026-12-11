@@ -450,6 +450,38 @@ class McpWindowRouterTest {
         assertTrue(home.calls.isEmpty());
     }
 
+    /**
+     * An agent session's relay ({@code editora mcp --root}): the calls that name no file go to the route that holds its
+     * folder, the deepest, not home; one about another folder still goes by its path; a folder nothing holds is refused
+     * rather than answered by another project's window. Before, every such call went home.
+     */
+    @Test
+    void aClientsRootTakesTheCallsThatNameNoFileToTheRouteThatHoldsIt() throws IOException {
+        Path a = Files.createDirectories(dir.resolve("a"));
+        Path aFile = Files.writeString(a.resolve("f.txt"), "f\n");
+        Window home = windows.add("home", a);
+        Window session = windows.add("session", repo);
+        McpBridge scoped = router.scopedTo(repo.resolve("src"));
+        scoped.readBuffer(null);
+        scoped.findInFiles("q", false, false, false);
+        scoped.gitStatus(null);
+        scoped.todoScan();
+        assertEquals(List.of("read null", "find", "git", "todo"), session.calls, "the folder's, not home's");
+        scoped.readBuffer(aFile.toString());
+        assertEquals(List.of("read " + aFile), home.calls, "a file goes by its path, as before");
+        windows.focused = home;
+        scoped.getSelection();
+        assertEquals(List.of("read " + aFile, "selection"), home.calls, "the selection is the user's, where it is");
+        router.readBuffer(null);
+        assertEquals(List.of("read " + aFile, "selection", "read null"), home.calls, "the router itself is unscoped");
+
+        McpBridge nowhere = router.scopedTo(Files.createDirectories(dir.resolve("b")));
+        IllegalStateException refused = assertThrows(IllegalStateException.class, () -> nowhere.readBuffer(null));
+        assertTrue(refused.getMessage().contains(dir.resolve("b").toString()), refused.getMessage());
+        assertTrue(!nowhere.hasWindow(), "no window answers it");
+        assertEquals(4, session.calls.size(), "never another project's answer in its place");
+    }
+
     @Test
     void aBridgeOfOneWindowKeepsOnlyTheMatchesUnderTheRoot() {
         java.util.function.Predicate<String> under = McpBridge.under(repo.toString());

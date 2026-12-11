@@ -28,9 +28,21 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
         if (!mc.config.getSettings().isAgentEditoraTools() || !mc.mcpSupport.mcpEnabled()) {
             return java.util.List.of();
         }
-        java.util.List<String> cmd = com.editora.mcp.McpConnectCommand.relayCommand(mc.config.getConfigDir());
-        return java.util.List.of(new com.editora.agent.AcpJson.McpServer(
-                "editora", cmd.get(0), java.util.List.copyOf(cmd.subList(1, cmd.size()))));
+        // --root: the calls that name no file answer about this window's project, not the server's own window's.
+        return java.util.List.of(editoraServer(mc.config.getConfigDir(), mc.windowProjectRoot()));
+    }
+
+    /**
+     * Editora's MCP server as an agent starts it: {@code editora mcp} for this Editora's config folder, with
+     * {@code --root} when the agent works in a folder ({@link com.editora.mcp.McpConnectCommand#relayCommand}). The AI
+     * Agent panel's and the ADE's chats offer the same one.
+     */
+    static com.editora.agent.AcpJson.McpServer editoraServer(Path configDir, @Nullable Path root) {
+        java.util.List<String> cmd = com.editora.mcp.McpConnectCommand.relayCommand(configDir, root);
+        return new com.editora.agent.AcpJson.McpServer(
+                com.editora.claudecli.ClaudeCodeAgent.EDITORA_SERVER,
+                cmd.get(0),
+                java.util.List.copyOf(cmd.subList(1, cmd.size())));
     }
 
     @Override

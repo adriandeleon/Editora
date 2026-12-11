@@ -97,6 +97,9 @@ class ClaudeCodeAgentTest {
     private final List<Path> afterWrites = new CopyOnWriteArrayList<>();
     private ClaudeTranscript transcripts;
 
+    /** The {@code agentPreferEditoraTools} setting the agents this test starts are made with. */
+    private boolean preferTools;
+
     /** An agent whose {@code claude} replays {@code fixture}; the auth check says {@code loggedIn}. */
     private AcpClient start(String fixture, boolean found, boolean loggedIn, ClaudeCodeAgent.BeforeWrite before)
             throws Exception {
@@ -115,7 +118,8 @@ class ClaudeCodeAgentTest {
                 afterWrites::add,
                 starter,
                 false,
-                transcripts);
+                transcripts,
+                preferTools);
         AcpClient client =
                 new AcpClient(new InProcessAcpTransport("claude-cli", ClaudeCodeAgent.server(config)), dir, host);
         assertTrue(client.start());
@@ -541,6 +545,70 @@ class ClaudeCodeAgentTest {
             client.dispose();
         }
     }
+    /** The value after {@code flag} on the fake CLI's last command line, as a path; null when it was not given. */
+    private @Nullable Path flagValue(String flag) throws IOException {
+        String[] lines = argv().split("\n");
+        Path value = null;
+        for (int i = 0; i < lines.length - 1; i++) {
+            if (lines[i].equals(flag)) {
+                value = Path.of(lines[i + 1]);
+            }
+        }
+        return value;
+    }
+
+    /**
+     * Claude Code used its own Bash, Read and Grep even with Editora's tools offered: nothing said when Editora's did
+     * better. A chat offered Editora's MCP server is asked to prefer them (a file appended to the CLI's system prompt,
+     * deleted with the agent) while the setting is on; a chat offered none, or with the setting off, is asked nothing.
+     */
+    @Test
+    void aChatOfferedEditorasToolsIsAskedToPreferThemWhileTheSettingIsOn() throws Exception {
+        List<AcpJson.McpServer> editora = List.of(new AcpJson.McpServer("editora", "editora", List.of("mcp")));
+        String flag = "--append-system-prompt-file";
+        preferTools = true;
+        AcpClient on = start("text.jsonl");
+        Path prompt;
+        try {
+            on.newSession(dir, editora).get(60, TimeUnit.SECONDS);
+            prompt = flagValue(flag);
+            assertNotNull(prompt, argv());
+            assertEquals(ClaudeCli.EDITORA_TOOLS_PROMPT, Files.readString(prompt, StandardCharsets.UTF_8));
+            assertNotNull(flagValue("--mcp-config"), "with the tools it names");
+        } finally {
+            on.dispose();
+        }
+        Path file = prompt;
+        Await.until(() -> !Files.exists(file), "the prompt file is deleted with the agent");
+
+        Files.delete(dir.resolve(FakeClaudeCli.ARGV));
+        AcpClient noTools = start("text.jsonl");
+        try {
+            noTools.newSession(dir).get(60, TimeUnit.SECONDS);
+            assertNull(flagValue(flag), "no Editora tools offered: nothing to prefer");
+            noTools.resumeSession(
+                            "0f6d1c38-7a1e-4d4c-9a55-2f1d2b0c7e11",
+                            dir,
+                            List.of(new AcpJson.McpServer("other", "other-mcp", List.of())))
+                    .get(60, TimeUnit.SECONDS);
+            assertNull(flagValue(flag), "another server is not Editora's");
+        } finally {
+            noTools.dispose();
+        }
+
+        Files.delete(dir.resolve(FakeClaudeCli.ARGV));
+        preferTools = false;
+        AcpClient off = start("text.jsonl");
+        try {
+            off.resumeSession("0f6d1c38-7a1e-4d4c-9a55-2f1d2b0c7e11", dir, editora)
+                    .get(60, TimeUnit.SECONDS);
+            assertNull(flagValue(flag), "turned off in Settings");
+            assertNotNull(flagValue("--mcp-config"), "the tools are still offered");
+        } finally {
+            off.dispose();
+        }
+    }
+
     /**
      * ADE review 2026-12-10, L2: the wrapper replays a resumed chat from what it kept, so it says it loads sessions;
      * a client then takes the replay as the chat instead of showing it below what it kept. With nowhere to keep chats

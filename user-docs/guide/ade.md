@@ -863,6 +863,11 @@ The ADE is for running and reviewing agents. For these, use an IDE window
 - **Program runs and test results for a folder an IDE window has open.** The
   Run / Test and Problems panes show only what runs without a window.
 
+Editora's own tools need no IDE window: while the [MCP server](/docs/mcp) is
+on, a chat's agent gets them (diagnostics, definitions and references, test
+results, local history), and a search or question that names no file is about
+the chat's folder.
+
 ## Not there yet
 
 The ADE is alpha. These are coming:

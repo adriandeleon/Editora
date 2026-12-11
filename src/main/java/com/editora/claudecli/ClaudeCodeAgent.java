@@ -44,8 +44,9 @@ import static com.editora.i18n.Messages.tr;
  *
  * <ul>
  *   <li>{@code session/new} and {@code session/resume} start the process ({@code --session-id} or {@code --resume}),
- *       with Editora's tools as an MCP server ({@code --mcp-config}) and the before-write hook registered at
- *       {@code initialize}; the CLI's model list becomes the model selector, its slash commands the panel's.
+ *       with Editora's tools as an MCP server ({@code --mcp-config}), a few lines asking it to prefer them
+ *       ({@code --append-system-prompt-file}, {@link Config#preferEditoraTools}) and the before-write hook registered
+ *       at {@code initialize}; the CLI's model list becomes the model selector, its slash commands the panel's.
  *   <li>{@code session/prompt} writes a user message; the CLI's events become {@code session/update}s
  *       ({@link ClaudeUpdates}) and its {@code result} ends the turn.
  *   <li>The CLI's {@code can_use_tool} becomes {@code session/request_permission} (the panel's permission card), and
@@ -112,7 +113,8 @@ public final class ClaudeCodeAgent {
     /**
      * What the agent needs from the editor. {@code binary} finds {@code claude} (called off the FX thread, at each
      * start); {@code extraArgs} are the rest of the user's command setting; {@code model} the model a new chat starts
-     * with (blank: the CLI's own default).
+     * with (blank: the CLI's own default). With {@code preferEditoraTools}, a chat offered Editora's MCP server
+     * ({@value #EDITORA_SERVER}) is asked to prefer its tools ({@link ClaudeCli#EDITORA_TOOLS_PROMPT}).
      */
     public record Config(
             Supplier<@Nullable Path> binary,
@@ -122,7 +124,25 @@ public final class ClaudeCodeAgent {
             AfterWrite afterWrite,
             Starter starter,
             boolean windows,
-            @Nullable ClaudeTranscript transcripts) {}
+            @Nullable ClaudeTranscript transcripts,
+            boolean preferEditoraTools) {
+
+        /** A config that asks nothing of the CLI about Editora's tools. */
+        public Config(
+                Supplier<@Nullable Path> binary,
+                List<String> extraArgs,
+                String model,
+                BeforeWrite beforeWrite,
+                AfterWrite afterWrite,
+                Starter starter,
+                boolean windows,
+                @Nullable ClaudeTranscript transcripts) {
+            this(binary, extraArgs, model, beforeWrite, afterWrite, starter, windows, transcripts, false);
+        }
+    }
+
+    /** The name the editor gives its own MCP server in {@code session/new}: the CLI lists its tools as mcp__editora__*. */
+    public static final String EDITORA_SERVER = "editora";
 
     /** The {@link Starter} that runs the real program: the user's environment, less what {@link ClaudeCli#scrub}s. */
     public static Process startScrubbed(List<String> argv, Path folder) throws IOException {
@@ -178,6 +198,9 @@ public final class ClaudeCodeAgent {
         final Path realFolder;
 
         final @Nullable Path mcpConfig;
+        /** The text appended to the CLI's system prompt ({@link ClaudeCli#EDITORA_TOOLS_PROMPT}), or null. */
+        final @Nullable Path promptFile;
+
         final ClaudeUpdates updates = new ClaudeUpdates(m);
         volatile ClaudeCli.Mode mode = ClaudeCli.Mode.ASK;
         volatile String model;
@@ -199,13 +222,14 @@ public final class ClaudeCodeAgent {
 
         volatile boolean cancelRequested;
 
-        Chat(String id, Path folder, @Nullable Path mcpConfig, String model, boolean kept) {
+        Chat(String id, Path folder, @Nullable Path mcpConfig, @Nullable Path promptFile, String model, boolean kept) {
             this.id = id;
             ClaudeTranscript t = config.transcripts();
             this.transcript = t == null ? null : t.recorder(id);
             this.folder = folder;
             this.realFolder = realPath(folder);
             this.mcpConfig = mcpConfig;
+            this.promptFile = promptFile;
             this.model = model;
             this.kept = kept;
         }
@@ -249,6 +273,7 @@ public final class ClaudeCodeAgent {
             for (Chat c : chats.values()) {
                 stop(c);
                 deleteQuietly(c.mcpConfig);
+                deleteQuietly(c.promptFile);
             }
             pending.values().forEach(f -> f.cancel(true));
             work.shutdownNow();
@@ -348,9 +373,13 @@ public final class ClaudeCodeAgent {
         work.submit(() -> {
             String sid = resumeId != null ? resumeId : UUID.randomUUID().toString();
             Path mcp = null;
+            Path prompt = null;
             try {
                 mcp = writeMcpConfig(servers);
-                Chat c = new Chat(sid, folder, mcp, config.model(), resumeId != null);
+                prompt = config.preferEditoraTools() && offersEditora(servers)
+                        ? ownerOnlyTempFile("editora-claude-prompt-", ".txt", ClaudeCli.EDITORA_TOOLS_PROMPT)
+                        : null;
+                Chat c = new Chat(sid, folder, mcp, prompt, config.model(), resumeId != null);
                 start(c);
                 chats.put(sid, c);
                 if (resumeId != null) {
@@ -360,9 +389,11 @@ public final class ClaudeCodeAgent {
                 advertiseCommands(c);
             } catch (StartFailure e) {
                 deleteQuietly(mcp);
+                deleteQuietly(prompt);
                 error(id, -32603, String.valueOf(e.getMessage()));
             } catch (IOException | RuntimeException e) {
                 deleteQuietly(mcp);
+                deleteQuietly(prompt);
                 LOG.log(Level.WARNING, "Claude Code CLI: the chat could not start", e);
                 error(id, -32603, tr("agent.claudeCli.startFailed", String.valueOf(e.getMessage())));
             }
@@ -392,7 +423,12 @@ public final class ClaudeCodeAgent {
                 binary,
                 config.extraArgs(),
                 new ClaudeCli.Launch(
-                        c.id, c.kept, c.mode, c.model, c.mcpConfig == null ? null : c.mcpConfig.toString()),
+                        c.id,
+                        c.kept,
+                        c.mode,
+                        c.model,
+                        c.mcpConfig == null ? null : c.mcpConfig.toString(),
+                        c.promptFile == null ? null : c.promptFile.toString()),
                 config.windows());
         Process p = config.starter().start(argv, c.folder);
         // Tracked as every other agent process is: reaped after a crash, listed in the Activity view, and killed by
@@ -542,16 +578,30 @@ public final class ClaudeCodeAgent {
         if (all.isEmpty()) {
             return null;
         }
+        return ownerOnlyTempFile("editora-claude-mcp-", ".json", root.toString());
+    }
+
+    /** Whether the panel offers Editora's own MCP server ({@value #EDITORA_SERVER}) among {@code servers}. Pure. */
+    static boolean offersEditora(JsonNode servers) {
+        for (JsonNode s : servers) {
+            if (EDITORA_SERVER.equals(s.path("name").asText(""))
+                    && !s.path("command").asText("").isBlank()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A new temporary file only its owner may read, holding {@code text}. */
+    private static Path ownerOnlyTempFile(String prefix, String suffix, String text) throws IOException {
         Path file;
         try {
             file = Files.createTempFile(
-                    "editora-claude-mcp-",
-                    ".json",
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+                    prefix, suffix, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
         } catch (UnsupportedOperationException notPosix) {
-            file = Files.createTempFile("editora-claude-mcp-", ".json");
+            file = Files.createTempFile(prefix, suffix);
         }
-        Files.writeString(file, root.toString(), StandardCharsets.UTF_8);
+        Files.writeString(file, text, StandardCharsets.UTF_8);
         return file;
     }
 
