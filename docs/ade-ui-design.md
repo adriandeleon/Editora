@@ -48,6 +48,13 @@ session's title, the waiting count, and Show IDE window. The status bar's left s
 the kit, and ICON-18 forbids green as decoration. Each state also has its own shape, so colour is never the
 only signal (ACC-05). A bold title means the session is unread.
 
+**Since 2026-12-10 the sidebar row draws these as Claude Code Desktop does**, in a trailing cluster
+([ade-sessions.md](ade-sessions.md), "The row's indicators"): working a grey ring, waiting on you `!` in an amber
+dot, failed `×` in a red dot, unread a blue dot, done no dot, and ready to merge a violet check badge on the pull
+request's icon. The pull request's icon takes GitHub's state colours (open green, merged purple, closed red, draft
+grey) because adl asked for that convention; the green there names a forge's state, as GitHub shows it, not a
+verification by Editora.
+
 ## Reusing the IDE agent cells
 
 These cells are reused as they are: user turn, agent message, `AgentStepGroup`, `AgentToolCard`,
@@ -75,7 +82,7 @@ Cells that change:
 |---|---|
 | `AgentPermissionCard` | The buttons have fixed labels by option kind (Allow once / Always for this session / Deny). The agent's own `option.name()` becomes the tooltip. Each button shows a chord chip from the keymap. A new outcome says where the request was answered ("Allowed in the IDE window"). The card is amber until it is answered. |
 | Plan entries (☐ ◐ ☑) | They become a card with "N of M", a progress bar and a collapse toggle. It is pinned while working and folds to one line when done. |
-| `AgentSessionsSidebar` | Rows are grouped by project folder. Each row has a status glyph (above), bold when unread, branch · age, diff stats and a pin. Archive replaces Delete (Undo in the echo area, CONF-07). It also gets a filter box (FIND-03). |
+| `AgentSessionsSidebar` | Rows are grouped by project folder. Each row has a trailing cluster (pull request icon and a state dot, see ade-sessions.md), bold when unread, branch · age, diff stats and a pin. Archive replaces Delete (Undo in the echo area, CONF-07). It also gets a filter box (FIND-03). |
 | Wrap-up card (new) | A recap of two or three sentences, pills for what was verified (green only for a check that passed), and at most one question with one or two buttons. The first button is the default. |
 | Diff hunk header (new) | A hunk header with Keep and Undo, plus a Kept fold. The diff pane uses it, and the IDE's agent diff can too. |
 
@@ -241,7 +248,7 @@ for every Editora change still hold too.
    first in their group and show in the header count, and Ctrl+Alt+W jumps to them. The status grouping the
    comparison suggested ("Needs you" on top, then Working, Ready to merge, and Done) was one click away (PR #2206)
    until the IDE's projects became the sidebar's tree ([ade-projects.md](ade-projects.md), 2026-12-10): it went, a
-   Needs you group stays over the projects, and Ready to merge is the row's glyph.
+   Needs you group stays over the projects, and Ready to merge is a check badge on the row's pull request icon.
 3. **Permission scope.** The card offers the agent's options (once, this session, deny). The comparison
    suggests also offering Always and a command-prefix rule. That needs agent support beyond ACP's option kinds.
 4. **⌘⌥W on macOS** is "Close all windows" in many Mac apps. Editora binds nothing there today. If that matters,

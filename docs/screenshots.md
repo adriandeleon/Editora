@@ -119,6 +119,10 @@ The ADE's pictures need chats that are actually running, so the harness has its 
 | `adewait <STATUS> <title regex>` | until that chat is `WORKING`, `NEEDS_YOU`, `DONE`, `IDLE` or `FAILED`, up to 120 s |
 | `adeopen <title regex>`, `adepane <pane>` | shows a chat, or a side pane with the focus in it (`diff`, `plan`, `tasks`, …) |
 | `aderun <command.id>` | an ADE window command, not waited for (`aderun agent.newSession` opens its dialog) |
+| `adefakepr` | before `ade`: the ADE's forge is the tests' fake one (`FakePrHost`), which answers what the script sets |
+| `adepr <OPEN\|DRAFT\|MERGED\|CLOSED> <number> <pass\|fail\|pending\|-> <title regex>` | the fake forge answers that pull request and its check; the chat is shown, so the window's watch reads it and its sidebar row shows it (a merged one is archived, as in the app) |
+| `adeprnumber <number> <title regex>` | the chat's record names that pull request, which the window has not read (its row shows it dashed) |
+| `adestatus <STATUS> <read\|unread> <title regex>`, `adeunarchive <title regex>`, `adeready <title regex>` | the chat's record says that status and read mark; an archived chat comes back; the sidebar shows the chat ready to merge |
 
 A fixture's edits go through the editor (`fs/read_text_file`, then `fs/write_text_file`), so they show in the
 Diff pane and the turn summary as an agent's edits would. The worktrees are made beside the workspace

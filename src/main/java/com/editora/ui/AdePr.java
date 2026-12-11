@@ -141,12 +141,17 @@ final class AdePr {
             return out;
         }
 
-        /** What a poll compares: the state, the head and the checks' buckets. */
+        /** What a poll compares: the state (a draft too), the head and the checks' buckets. */
         String fingerprint() {
             PrViewParser.PrDetail p = pr;
             StringBuilder s = new StringBuilder();
             if (p != null) {
-                s.append(p.number()).append('|').append(p.state()).append('|').append(p.headRefOid());
+                s.append(p.number())
+                        .append('|')
+                        .append(p.state())
+                        .append(p.draft() ? "|draft" : "")
+                        .append('|')
+                        .append(p.headRefOid());
             }
             for (ChecksParser.CheckRun r : runs) {
                 s.append('|').append(r.name()).append('=').append(r.bucket());

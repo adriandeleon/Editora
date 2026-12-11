@@ -52,11 +52,12 @@ import static com.editora.i18n.Messages.tr;
  * with every chat of the session catalog under the project it belongs to ({@link AdeProjects}). Chats waiting on you
  * are lifted into Needs you on top, across projects; the IDE's projects with no chat and no open window wait under a
  * collapsed All projects; folders that are no project are under Other folders, and chats with no folder under No
- * project. Each chat row has its status glyph (its own shape and colour, ACC-05), its title — bold while unread — and
- * when it was used, by which agent; pinned chats lead their project. Headings fold, and the folds are kept in
+ * project. Each chat row has its title — bold while unread — when it was used, by which agent, and a trailing cluster
+ * ({@link AdeRowIndicators}): its pull request's icon by state, and a dot for unread, working, waiting on you or failed
+ * (each its own shape and colour, ACC-05), which "…" replaces under the pointer; pinned chats lead their project. Headings fold, and the folds are kept in
  * {@code ade-state.json}. A filter box narrows the list by title, folder, branch or project name (FIND-03); archived
  * chats show only when asked. There is no status grouping (decision 3 of docs/ade-projects.md): Needs you does its job,
- * and a chat ready to merge says so with its glyph.
+ * and a chat ready to merge says so with a check badge on its pull request's icon.
  *
  * <p>Keys in the list (KBD-13): Enter opens a chat or folds a heading, F2 renames, Delete archives (or, for an
  * archived chat, deletes it after asking), Up and Down step over open headings, Left and Right fold and unfold one,
@@ -98,6 +99,9 @@ final class AdeSessionList extends VBox {
 
         /** A heading was folded or unfolded: the folds are kept in {@code ade-state.json}. */
         default void foldsChanged() {}
+
+        /** The pull request icon of {@code record}'s row was clicked: the row is selected; the PR pane shows. */
+        default void showPr(SessionRecord record) {}
     }
 
     /** What a heading heads (docs/ade-projects.md, section 1). */
@@ -215,6 +219,20 @@ final class AdeSessionList extends VBox {
     private boolean allProjectsOpen;
     /** The chats that are ready to merge (done, with unmerged commits), by id: worked out off the FX thread. */
     private Set<String> readyToMerge = Set.of();
+    /**
+     * The chats' pull requests as this window's watch last read them ({@link AdePrWatch}: the shown chat's only, on its
+     * own back-off), by chat id. Nothing is asked of a forge for a row; a chat whose record names a pull request not
+     * read here yet shows it as not known ({@link AdeRowMarks#unread}).
+     */
+    private final Map<String, AdeRowMarks.Pr> prs = new HashMap<>();
+    /** The cells made, so a change to one chat draws only the row that shows it. */
+    private final Set<Cell> cells = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    /** Chat rows drawn by the list (a refill, a scroll, a refresh), and rows drawn again alone (tests). */
+    private int rowsDrawn;
+
+    private int rowsRedrawn;
+    /** The rows' menu: right-click, the Menu key, Shift+F10 and a row's "…". */
+    private final ContextMenu menu = new ContextMenu();
     /** The chats whose folder's trust question is open: they wait on you though their record says otherwise (S9). */
     private Set<String> asking = Set.of();
 
@@ -334,7 +352,6 @@ final class AdeSessionList extends VBox {
                 }
             }
         });
-        ContextMenu menu = new ContextMenu();
         // JavaFX shows no menu that has no rows yet (ContextMenu.show returns at once), so the rows are made as the
         // menu is asked for, before the list shows it; an empty menu filled only on showing never opened.
         list.addEventFilter(ContextMenuEvent.CONTEXT_MENU_REQUESTED, e -> fillMenu(menu));
@@ -382,14 +399,114 @@ final class AdeSessionList extends VBox {
     }
 
     /**
-     * The chats that are ready to merge now, by id: their rows say so with their glyph (decision 3 of
-     * docs/ade-projects.md). The rows are drawn again; nothing is regrouped.
+     * The chats that are ready to merge now, by id: their rows say so with a check badge on the pull request's icon
+     * (decision 3 of docs/ade-projects.md). Only the rows of chats that changed are drawn again; nothing is regrouped.
      */
     void setReadyToMerge(Set<String> ids) {
         if (!ids.equals(readyToMerge)) {
+            Set<String> changed = new HashSet<>(ids);
+            changed.addAll(readyToMerge);
+            for (String id : ids) {
+                if (readyToMerge.contains(id)) {
+                    changed.remove(id);
+                }
+            }
             readyToMerge = Set.copyOf(ids);
-            list.refresh();
+            redraw(changed);
         }
+    }
+
+    /**
+     * What the window's pull-request watch read for the chat it follows ({@link AdePrWatch#listen}): kept for that
+     * chat's row, which alone is drawn again when it changed. A read still under way, or one that failed, keeps what
+     * the row showed.
+     */
+    void prSeen(AdePrWatch.Snapshot s) {
+        SessionRecord r = s.record();
+        if (r == null
+                || s.reading()
+                || (!s.status().error().isEmpty() && s.status().pr() == null)) {
+            return;
+        }
+        setPr(r.id(), AdeRowMarks.of(s));
+    }
+
+    /** Chat {@code id}'s pull request is {@code pr} now (null: none): its row alone is drawn again, if it changed. */
+    void setPr(String id, AdeRowMarks.@Nullable Pr pr) {
+        if (java.util.Objects.equals(prs.get(id), pr)) {
+            return;
+        }
+        if (pr == null) {
+            prs.remove(id);
+        } else {
+            prs.put(id, pr);
+        }
+        redraw(Set.of(id));
+    }
+
+    /**
+     * The pull request chat {@code r}'s row shows: the one read for it, else the one its record names, not read yet
+     * here; null for none.
+     */
+    AdeRowMarks.@Nullable Pr prOf(SessionRecord r) {
+        AdeRowMarks.Pr seen = prs.get(r.id());
+        if (seen != null && (r.prNumber() == 0 || seen.number() == r.prNumber())) {
+            return seen;
+        }
+        return r.prNumber() > 0 ? AdeRowMarks.unread(r) : null;
+    }
+
+    /** Draws again the rows on screen that show one of {@code ids}, and no other. */
+    private void redraw(Set<String> ids) {
+        if (ids.isEmpty()) {
+            return;
+        }
+        for (Cell c : cells) {
+            if (c.getItem() instanceof Item it && ids.contains(it.record().id()) && !c.isEmpty()) {
+                c.drawChat(it);
+                rowsRedrawn++;
+            }
+        }
+    }
+
+    /** The trailing cluster of chat {@code id}'s row on screen; null when no row shows it (tests). */
+    @Nullable
+    AdeRowIndicators marksOf(String id) {
+        for (Cell c : cells) {
+            if (!c.isEmpty()
+                    && c.getParent() != null
+                    && c.getItem() instanceof Item it
+                    && it.record().id().equals(id)) {
+                return c.marks();
+            }
+        }
+        return null;
+    }
+
+    /** Chat rows drawn by the list itself (a refill, a scroll, a refresh), for tests. */
+    int rowsDrawn() {
+        return rowsDrawn;
+    }
+
+    /** Chat rows drawn again alone, for a change to their own chat, for tests. */
+    int rowsRedrawn() {
+        return rowsRedrawn;
+    }
+
+    /** Selects row {@code index} and opens its menu at {@code anchor}: a row's "…". */
+    private void openMenuAt(javafx.scene.Node anchor, int index) {
+        if (index < 0 || index >= list.getItems().size()) {
+            return;
+        }
+        list.getSelectionModel().select(index);
+        list.getFocusModel().focus(index);
+        fillMenu(menu);
+        menu.show(anchor, javafx.geometry.Side.BOTTOM, 0, 0);
+    }
+
+    /** The rows' menu, for tests. */
+    ContextMenu menu() {
+        return menu;
     }
 
     /** Whether chat {@code r}'s row shows it ready to merge: done or stopped, with its branch ahead of its base. */
@@ -428,6 +545,13 @@ final class AdeSessionList extends VBox {
     /** Shows {@code all}, the catalog's chats as they are now, keeping the selection. */
     void setRecords(List<SessionRecord> all) {
         records = List.copyOf(all);
+        if (!prs.isEmpty()) {
+            Set<String> ids = new HashSet<>();
+            for (SessionRecord r : records) {
+                ids.add(r.id());
+            }
+            prs.keySet().retainAll(ids); // a deleted chat's pull request is not kept
+        }
         placed = place(records, matcher, openProjects);
         placings++;
         refill();
@@ -1094,7 +1218,7 @@ final class AdeSessionList extends VBox {
 
     /**
      * Whether {@code r} waits on you: an answer, its folder's trust question, or a look at a failed turn not seen yet.
-     * A failed chat that was shown (no longer unread) lists under its project with its ⊗ glyph, so an old failure does
+     * A failed chat that was shown (no longer unread) lists under its project with its red × dot, so an old failure does
      * not stay on top for good (#2255 review, P2). Pure.
      */
     static boolean wantsYou(SessionRecord r, Set<String> asking) {
@@ -1133,20 +1257,6 @@ final class AdeSessionList extends VBox {
         } catch (RuntimeException e) {
             return folder;
         }
-    }
-
-    /** The glyph of a chat ready to merge: done, its branch ahead of its base (decision 3, docs/ade-projects.md). */
-    static final String READY_TO_MERGE_GLYPH = "↑";
-
-    /** The glyph that says what a chat is doing: its own shape for each state (ACC-05). Pure. */
-    static String glyph(SessionRecord.Status status) {
-        return switch (status) {
-            case WORKING -> "◌";
-            case NEEDS_YOU -> "!";
-            case DONE -> "✓";
-            case FAILED -> "⊗";
-            case IDLE -> "";
-        };
     }
 
     /** A chat row's second line: pinned, its branch, how long ago it was used, and its agent. Pure. */
@@ -1326,14 +1436,19 @@ final class AdeSessionList extends VBox {
         };
     }
 
+    /** The width a chat's project name keeps before it ends in "…" (Needs you), at 100 %. */
+    static final double PLACE_MIN = 64;
+
     /** A heading or a chat row. */
     private final class Cell extends ListCell<Row> {
-        private final Label status = new Label();
         private final Label title = new Label();
         private final Label sub = new Label();
         private final Label place = new Label();
         private final VBox text = new VBox(title, sub);
-        private final HBox row = new HBox(status, text, place);
+        /** The pull request's icon and the dot, or "…" under the pointer. */
+        private final AdeRowIndicators marks = new AdeRowIndicators(hoverProperty(), this::showPr, this::more);
+
+        private final HBox row = new HBox(text, place, marks);
         /** A title heading's words (Needs you, Other folders, a status group). */
         private final Label group = new Label();
         /** A folding heading: its chevron, name, count, + and, for an other folder, Add as Project. */
@@ -1347,8 +1462,7 @@ final class AdeSessionList extends VBox {
         private @Nullable Group shown;
 
         Cell() {
-            status.getStyleClass().add("ade-session-status");
-            status.setMinWidth(Region.USE_PREF_SIZE);
+            cells.add(this);
             title.getStyleClass().add("ade-session-title");
             title.setTextOverrun(OverrunStyle.ELLIPSIS);
             title.setMinWidth(0);
@@ -1356,7 +1470,13 @@ final class AdeSessionList extends VBox {
             sub.setTextOverrun(OverrunStyle.ELLIPSIS);
             sub.setMinWidth(0);
             place.getStyleClass().add("ade-session-place");
-            place.setMinWidth(0);
+            // A short project name stays whole and the title gives way first; a long one ends in "…" past PLACE_MIN.
+            place.minWidthProperty()
+                    .bind(javafx.beans.binding.Bindings.createDoubleBinding(
+                            () -> Math.min(place.prefWidth(-1), UiZoom.px(PLACE_MIN)),
+                            place.textProperty(),
+                            place.fontProperty(),
+                            UiZoom.factorProperty()));
             place.setTextOverrun(OverrunStyle.ELLIPSIS);
             place.managedProperty().bind(place.visibleProperty());
             HBox.setHgrow(text, Priority.ALWAYS);
@@ -1459,21 +1579,18 @@ final class AdeSessionList extends VBox {
                 setGraphic(heading);
                 return;
             }
-            Item it = (Item) item;
+            rowsDrawn++;
+            drawChat((Item) item);
+        }
+
+        /**
+         * Draws chat row {@code it}: its title, its second line, its project when listed apart, and its trailing
+         * cluster. Run by the list, and alone when only this chat's pull request or readiness changed.
+         */
+        void drawChat(Item it) {
             SessionRecord r = it.record();
             SessionRecord.Status shownStatus = shownStatus(r);
             boolean ready = shownStatus == r.status() && readyToMerge(r);
-            status.setText(ready ? READY_TO_MERGE_GLYPH : glyph(shownStatus));
-            status.getStyleClass().removeIf(c -> c.startsWith("ade-status-"));
-            status.getStyleClass()
-                    .add(
-                            ready
-                                    ? "ade-status-ready-to-merge"
-                                    : "ade-status-"
-                                            + shownStatus
-                                                    .name()
-                                                    .toLowerCase(Locale.ROOT)
-                                                    .replace('_', '-'));
             title.setText(titleOf(r));
             title.getStyleClass().remove("ade-session-unread");
             if (r.unread()) {
@@ -1483,8 +1600,11 @@ final class AdeSessionList extends VBox {
             String where = it.place();
             place.setVisible(where != null);
             place.setText(where == null ? "" : where);
+            AdeRowMarks.Pr pull = prOf(r);
+            marks.show(pull, ready, AdeRowMarks.dotOf(shownStatus, r.unread()), title.getText());
             setGraphic(row);
-            // Unread is said, not only drawn bold; pinned is in the second line (M6 check P6, Pauta ACC-02).
+            // Unread is said, not only drawn bold; pinned is in the second line (M6 check P6, Pauta ACC-02). The dot's
+            // state is said too, and the pull request: neither is colour alone (ACC-05).
             String said = tr(
                     r.unread() ? "ade.session.accessibleUnread" : "ade.session.accessible",
                     title.getText(),
@@ -1492,7 +1612,30 @@ final class AdeSessionList extends VBox {
                             ? tr("ade.sessions.readyToMerge")
                             : tr("ade.status." + shownStatus.name().toLowerCase(Locale.ROOT)),
                     sub.getText());
+            if (pull != null) {
+                said = said + ", " + pull.tooltip();
+            }
             setAccessibleText(where == null ? said : said + ", " + where);
+        }
+
+        /** The pull request's icon was clicked: the row is selected, and the PR pane shows its chat's. */
+        private void showPr() {
+            if (getItem() instanceof Item it && !isEmpty()) {
+                list.getSelectionModel().select(getIndex());
+                actions.showPr(it.record());
+            }
+        }
+
+        /** "…" was clicked: the row's menu, at the button. */
+        private void more(javafx.scene.Node anchor) {
+            if (!isEmpty()) {
+                openMenuAt(anchor, getIndex());
+            }
+        }
+
+        /** The row's trailing cluster, for tests. */
+        AdeRowIndicators marks() {
+            return marks;
         }
     }
 }
