@@ -144,22 +144,25 @@ public final class DebugLog {
         handler.setLevel(Level.ALL); // capture everything the (already level-gated) loggers emit
         Logger.getLogger("").addHandler(handler);
 
-        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
-            String record = line(
-                            Instant.now(),
-                            "SEVERE",
-                            "uncaught",
-                            "Uncaught exception in thread \"" + thread.getName() + "\"" + focusContext())
-                    + System.lineSeparator()
-                    + stackTrace(error);
-            capture(record);
-            // Native Image smoke runs can fail before start() attaches the session log.
-            // Keep those early failures visible in the captured process stderr.
-            if (Boolean.getBoolean("editora.debug.stderr")) {
-                enqueue(new Pending(null, record + System.lineSeparator(), null));
-            }
-            announceUncaught(error, System.currentTimeMillis(), Platform::runLater);
-        });
+        Thread.setDefaultUncaughtExceptionHandler(DebugLog::logUncaught);
+    }
+
+    /** The default uncaught-exception handler {@link #install} sets: logs the exception and announces it. */
+    static void logUncaught(Thread thread, Throwable error) {
+        String record = line(
+                        Instant.now(),
+                        "SEVERE",
+                        "uncaught",
+                        "Uncaught exception in thread \"" + thread.getName() + "\"" + focusContext())
+                + System.lineSeparator()
+                + stackTrace(error);
+        capture(record);
+        // Native Image smoke runs can fail before start() attaches the session log.
+        // Keep those early failures visible in the captured process stderr.
+        if (Boolean.getBoolean("editora.debug.stderr")) {
+            enqueue(new Pending(null, record + System.lineSeparator(), null));
+        }
+        announceUncaught(error, System.currentTimeMillis(), Platform::runLater);
     }
 
     /**
