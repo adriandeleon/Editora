@@ -988,6 +988,11 @@ public final class EditoraAgent {
             }
 
             @Override
+            public String sessionId() {
+                return s.id;
+            }
+
+            @Override
             public @Nullable McpBridge bridge() {
                 return config.bridge();
             }

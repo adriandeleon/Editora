@@ -90,6 +90,27 @@ class AdeAutofixFxTest {
                             apply.run();
                         }
                     }
+
+                    @Override
+                    public AdeAutofix.ChatNow chatNow(String id) {
+                        return records.containsKey(id) ? new AdeAutofix.ChatNow(false, false, false, false) : null;
+                    }
+
+                    @Override
+                    public boolean fire(String id, String prompt) {
+                        events.add("fire " + id);
+                        return true;
+                    }
+
+                    @Override
+                    public void notify(String id, String text) {
+                        events.add("notify " + text);
+                    }
+
+                    @Override
+                    public String redact(String text) {
+                        return text;
+                    }
                 },
                 clock::get,
                 () -> watch);
@@ -330,8 +351,11 @@ class AdeAutofixFxTest {
             assertTrue(v.ready().isEmpty() || v.settlesAt() > 0, "a new comment settles first");
             clock.addAndGet(3 * 60_000);
             e.runDue();
-            assertEquals(1, sw.engine().view(r.id()).ready().size(), "only the newer comment is news");
-            assertTrue(sw.statusLine(rec(r)).contains(tr("ade.autofix.event.comments", 1)), sw.statusLine(rec(r)));
+            // Only the newer comment is news: it starts one turn (AF3), and counts as handled.
+            assertEquals(
+                    1, events.stream().filter(s -> s.equals("fire " + r.id())).count(), events.toString());
+            assertEquals("c3", rec(r).autofix().commentId());
+            assertTrue(sw.engine().view(r.id()).ready().isEmpty());
         });
     }
 
@@ -578,7 +602,14 @@ class AdeAutofixFxTest {
             sw.toggle(watch.now());
             for (String c : forge.calls) {
                 assertTrue(
-                        c.startsWith("watch") || c.startsWith("status") || c.equals("branch") || c.equals("where"),
+                        c.startsWith("watch")
+                                || c.startsWith("status")
+                                || c.equals("branch")
+                                || c.equals("where")
+                                || c.equals("worktree")
+                                || c.startsWith("log ")
+                                || c.startsWith("conflicts ")
+                                || c.startsWith("ancestor "),
                         "only reads: " + c);
             }
             assertTrue(forge.created.isEmpty());
@@ -616,9 +647,7 @@ class AdeAutofixFxTest {
                                     .split("·")[0]
                                     .strip()),
                     pane.autofixStatus());
-            clock.addAndGet(3 * 60_000);
-            sw.engine().runDue();
-            assertTrue(pane.autofixStatus().contains(tr("ade.autofix.event.checks", "build")), pane.autofixStatus());
+            assertTrue(events.contains("fire " + r.id()), "the failed check woke the chat (AF3): " + events);
 
             pane.autofixSwitch().setSelected(false);
             assertFalse(sw.on(r.id()));

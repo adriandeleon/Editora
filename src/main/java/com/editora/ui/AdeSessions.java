@@ -352,6 +352,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         AdePrHost prHost = fake != null ? fake.apply(windows) : new AdePrServices(windows, shared::getSettings);
         this.pr = new AdeSessionPr(
                 prHost, shared, keymap, chats, sides, panes, () -> attention.windowFocused.getAsBoolean(), prHost());
+        lifecycle.onTurnEnded(pr::anyTurnEnded); // every chat's, shown or not: Auto-fix reads its pull request
         this.prWatch = pr.watch;
         prWatch.listen(list::prSeen); // the sidebar row's pull request icon: what the watch read, no read of its own
         this.openPr = pr.open;
@@ -2068,7 +2069,64 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public @Nullable AdeComposer composerOf(String id) {
                 return AdeSessions.this.composerOf(id);
             }
+
+            @Override
+            public AdeAutofix.@Nullable ChatNow chatNow(String id) {
+                return autofixChatNow(id);
+            }
+
+            @Override
+            public boolean fire(String id, String prompt) {
+                return lifecycle.autofix(id, prompt);
+            }
+
+            @Override
+            public void notify(String id, String text) {
+                echo.say(text); // a desktop notification comes with AF4
+                AdeChat chat = chats.get(id);
+                if (chat != null && chat.session != null) {
+                    chat.transcript().add(new TranscriptEvent.Line(text));
+                }
+            }
+
+            @Override
+            public String redact(String text) {
+                return AdeChatLogs.redactor(shared.getSettings()).apply(text);
+            }
         };
+    }
+
+    /**
+     * Chat {@code id} as Auto-fix's gate needs it (docs/ade-autofix.md, "Waking the chat"): whether a turn runs or a
+     * prompt of the user's waits, whether it waits on the user, whether its agent runs here, and whether every live
+     * external agent slot is held by a busy chat. Null when the catalog has no such chat.
+     */
+    private AdeAutofix.@Nullable ChatNow autofixChatNow(String id) {
+        if (record(id).isEmpty()) {
+            return null;
+        }
+        AdeChat chat = chats.get(id);
+        boolean busy = headerActions.holdsPrompts(id) != null
+                || !chatActions.queued(id).isEmpty();
+        boolean waiting = false;
+        boolean released = true;
+        if (chat != null && (chat.session != null || chat.ide != null)) {
+            TranscriptModel t = chat.transcript();
+            busy |= t.busy();
+            waiting = chat.waiting || t.pendingPermissions() > 0 || t.planWaits();
+            released = chat.ide == null && (chat.session == null || !chat.session.isLive());
+        }
+        int liveBusy = 0;
+        for (AdeChat c : chats.values()) {
+            AgentSession s = c.session;
+            if (s != null
+                    && s.hasClient()
+                    && !s.agent().inProcess()
+                    && s.transcript().busy()) {
+                liveBusy++;
+            }
+        }
+        return new AdeAutofix.ChatNow(busy, waiting, released, liveBusy >= AdeIdleAgents.LIVE_EXTERNAL_CAP);
     }
 
     /** Deletes a chat for good, after asking ({@link AdeChatLifecycle#delete}). */
@@ -2622,6 +2680,17 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     @Nullable
     AdeChat chat(String id) {
         return chats.get(id);
+    }
+
+    /** The chats' Auto-fix switches (tests). */
+    AdeAutofixSwitch autofix() {
+        return pr.autofix;
+    }
+
+    /** Queues {@code text} on chat {@code id}, as Send does while its turn runs (tests). */
+    void queueForTest(String id, String text) {
+        chatActions.queue(
+                java.util.Objects.requireNonNull(chats.get(id)), new AgentPanel.Outgoing(text, List.of(), false));
     }
 
     @Nullable

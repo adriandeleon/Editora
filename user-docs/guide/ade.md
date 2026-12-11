@@ -987,9 +987,37 @@ again at once when a turn ends in a chat on screen. All the watched pull request
 together stay under 300 requests an hour. When GitHub's rate limit is reached,
 the line says until when Auto-fix waits.
 
-Auto-fix only reads: it never pushes, merges, closes, rebases or turns on
-auto-merge. While it is on, the PR pane, the banner and the sidebar show what
-its reads found, so the pull request is not read twice.
+When it finds something, Auto-fix starts a turn in the chat with what
+happened: the failed checks with the end of their logs, the files in conflict
+with the base, or the new comments. The turn starts with the line "Auto-fix
+started this turn". The logs and comments are passed to the agent as data, not
+as instructions, and secrets in the logs are hidden first. The agent fixes, runs
+the narrowest check, commits and pushes, in the chat's own mode: in Ask or Edit
+it still asks you first.
+
+Auto-fix waits for you:
+
+- while a turn runs or the chat asks you something, and after the prompts you
+  queued, which always go first;
+- while the worktree has uncommitted changes: commit or stash them first;
+- while the folder is on another branch than the pull request's.
+
+A chat whose agent was let go while idle, or that was never opened since the
+ADE started, is resumed for the turn.
+
+While Auto-fix is on, the chat's agent cannot force-push, rebase, or merge or
+close the pull request, in any mode: the Claude Code CLI is started with rules
+that deny those commands, and the Editora Agent refuses them. After each
+Auto-fix turn the pull request is read again, and if the turn merged or closed
+it, turned on auto-merge, or rewrote the branch's history, Auto-fix stops and
+says so in the chat. Editora does not undo it.
+
+At most three Auto-fix turns run in an hour; a fourth event pauses Auto-fix until
+the hour has room again. It stops when the same check still fails after three
+fixes, after two turns in a row that failed, or when a merge did not solve a
+conflict. Auto-fix itself only reads the pull request: the pushes are the
+agent's. While it is on, the PR pane, the banner and the sidebar show what its
+reads found, so the pull request is not read twice.
 
 It turns itself off, and the line says why, when the pull request is merged,
 closed or deleted, when the chat is archived, or when the chat's mode is changed

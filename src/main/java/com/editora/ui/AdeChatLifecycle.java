@@ -812,6 +812,13 @@ final class AdeChatLifecycle {
 
     /** Puts {@code prompt} back in the composer with what it attached, when {@code chat} is the one it writes to. */
     private void giveBack(AdeChat chat, AgentPanel.Outgoing prompt) {
+        if (prompt == chat.autofix) {
+            // Auto-fix's prompt is never the user's to edit: it could not start (a resume failed or was stopped), which
+            // counts as a failed Auto-fix turn and has Auto-fix read the pull request again.
+            chat.autofix = null;
+            autofixEnded.accept(chat.id, SessionRecord.Status.FAILED);
+            return;
+        }
         AdeComposer side = host.composerOf(chat.id); // either side of the split view
         if (side != null) {
             side.giveBack(prompt);
@@ -834,13 +841,24 @@ final class AdeChatLifecycle {
             return;
         }
         String text = prompt.text();
-        boolean woken = prompt == chat.wake; // a side session's note started it (D7): not the user's prompt
-        if (woken) {
+        boolean byAutofix = prompt == chat.autofix; // Auto-fix started it: not the user's prompt either
+        boolean woken = prompt == chat.wake || byAutofix; // a side session's note started it (D7): not the user's
+        if (byAutofix) {
+            chat.autofix = null;
+        } else if (woken) {
             chat.wake = null;
         } else if (side != null) {
             side.userPrompted(chat.id); // the user is back: notes may start turns again
         }
         String held = headerActions.holdsPrompts(chat.id);
+        if (byAutofix && held == null && chat.ide != null) {
+            // An IDE window's agent runs it: the turn runs there, through the same path as the composer's.
+            SessionRecord running = records.record(chat.id).orElse(null);
+            if (running != null && AdeChat.runsInIde(chat.ide, running.acpSessionId())) {
+                chat.ide.sendPrompt(text, prompt.mentions());
+            }
+            return;
+        }
         if (woken && (held != null || chat.ide != null)) {
             return; // the notes wait for the next prompt; nothing goes back to the composer
         }
@@ -872,7 +890,9 @@ final class AdeChatLifecycle {
         }
         if (known != null && chat.needsResume(known) && idle.isReleased(chat.id)) {
             // Its agent was released while idle: it resumes from the agent's log, then the prompt goes.
-            if (woken) {
+            if (byAutofix) {
+                chat.autofix = prompt; // still Auto-fix's turn once resumed
+            } else if (woken) {
                 chat.wake = prompt; // still the notes' turn once resumed
             }
             if (!resume(chat, known, prompt) && !woken) { // what it attached goes too
@@ -914,7 +934,7 @@ final class AdeChatLifecycle {
         }
         TranscriptModel transcript = session.transcript();
         AdeSideSessions.Notes notes = side == null ? null : side.notesFor(chat.id);
-        if (woken && notes == null) {
+        if (woken && !byAutofix && notes == null) {
             return; // heard meanwhile: nothing to start a turn for
         }
         String rewound = chat.rewindNote; // what a rewind put back: shown under the prompt, sent before it
@@ -930,7 +950,13 @@ final class AdeChatLifecycle {
         String label = woken && known != null && !known.title().isBlank()
                 ? known.title() // the chat keeps its name: the notes' turn has none
                 : AgentCoordinator.sessionLabel(text);
-        if (woken) {
+        if (byAutofix) {
+            // No prompt of the user's: Auto-fix started the turn, said as a line where a prompt would be (the card is
+            // AF4's). The prompt itself goes to the agent.
+            transcript.add(new TranscriptEvent.Line(tr("ade.autofix.woke")));
+            records.update(
+                    chat.id, r -> r.withStatus(SessionRecord.Status.WORKING).withUpdatedAt(System.currentTimeMillis()));
+        } else if (woken) {
             // No prompt of the user's: the turn is the notes' (D7), said as a line where a prompt would be.
             transcript.add(new TranscriptEvent.Line(tr("ade.sideNotes.woke", notes == null ? 0 : notes.count())));
             records.update(
@@ -948,6 +974,7 @@ final class AdeChatLifecycle {
         }
         session.beginTurn(); // what the agent writes from here on is this turn's, in this chat's own change sets
         session.busy(true);
+        chat.autofixTurn = byAutofix;
         if (notes != null && side != null) {
             side.heard(chat.id, notes.upTo()); // sent with this prompt: not again
         }
@@ -983,9 +1010,13 @@ final class AdeChatLifecycle {
                             chat.id,
                             r -> r.withStatus(ended).withUnread(!seen).withUpdatedAt(System.currentTimeMillis()));
                     chat.waiting = false;
+                    boolean autofixTurn = chat.autofixTurn;
+                    chat.autofixTurn = false;
+                    autofixEnded.accept(chat.id, autofixTurn ? ended : null);
                     AdeSideSessions sides = side;
                     if (sides != null) {
-                        sides.turnEnded(chat.id, ended, transcript.lastReply()); // its parent's note, if it has one
+                        // Its parent's note, if it has one; an Auto-fix turn's waits for the user there (D13).
+                        sides.turnEnded(chat.id, ended, transcript.lastReply(), !autofixTurn);
                         // Notes that came while it worked start a turn of their own (D7), once the end's own work
                         // (a queued prompt) is done.
                         Platform.runLater(() -> sides.mayWake(chat.id));
@@ -998,6 +1029,79 @@ final class AdeChatLifecycle {
                                         : AgentAttention.Notice.DONE);
                     }
                 }));
+    }
+
+    /**
+     * Told when a turn sent from this window ends: the chat's id, and how an Auto-fix turn ended (null for any other
+     * turn). Set by the window; FX thread.
+     */
+    private java.util.function.BiConsumer<String, SessionRecord.@Nullable Status> autofixEnded = (id, s) -> {};
+
+    /** Sets what {@link #autofixEnded} tells. */
+    void onTurnEnded(java.util.function.BiConsumer<String, SessionRecord.@Nullable Status> told) {
+        autofixEnded = told;
+    }
+
+    /**
+     * Starts an Auto-fix turn on chat {@code id} with {@code text} (docs/ade-autofix.md, "Waking the chat"), shown or
+     * not: a chat not run here yet, or whose agent was released while idle, is resumed for it, and a live Claude Code
+     * CLI agent started before the switch went on is released and resumed first, so it starts with the deny rules
+     * (D5). False when it cannot start now (a turn runs, it waits on the user, a hand off holds its prompts, its folder
+     * is not trusted or its worktree was removed): Auto-fix tries again later. FX thread.
+     */
+    boolean autofix(String id, String text) {
+        SessionRecord known = records.record(id).orElse(null);
+        if (disposed || known == null || known.archived() || worktrees.working(id)) {
+            return false;
+        }
+        if (headerActions.holdsPrompts(id) != null) {
+            return false;
+        }
+        AdeChat chat = current(known);
+        if (chat == null) {
+            if (known.acpSessionId() == null || worktreeRemoved(known)) {
+                return false; // never ran, or its worktree must be made again: the user opens it
+            }
+            Path folder = AdeChat.folderOf(known);
+            if (folder != null && !shared.getTrustStore().isTrusted(folder)) {
+                return false; // Auto-fix never asks the trust question
+            }
+            chat = chat(id, folder, AcpAgentRegistry.from(known.agentId()), known.model(), known.mode());
+            idle.markReleased(id); // not run here yet: resumed for the turn, as a released chat is
+        }
+        AgentSession session = chat.session;
+        if (session == null) {
+            return false;
+        }
+        TranscriptModel t = session.transcript();
+        if (t.busy() || t.pendingPermissions() > 0 || chat.waiting || chat.autofix != null) {
+            return false;
+        }
+        Path folder = chat.place == null ? null : chat.place.folder();
+        if (chat.ide == null && folder != null && !shared.getTrustStore().isTrusted(folder)) {
+            return false;
+        }
+        Settings settings = shared.getSettings();
+        if (!settings.isAiEnabled() || !settings.isAgentSupport()) {
+            return false; // no agent process while the agent is off
+        }
+        if (chat.ide == null && chat.needsResume(known) && !idle.isReleased(id)) {
+            idle.markReleased(id); // shown from its log, never resumed: resumed for the turn, as a released chat is
+        }
+        String acp = known.acpSessionId();
+        if (chat.ide == null
+                && session.isLive()
+                && session.agent().claudeCli()
+                && com.editora.agent.AgentGuards.guarded(acp)
+                && !com.editora.agent.AgentGuards.startedGuarded(acp)) {
+            // Its deny rules are set when the CLI starts (D5): released, it resumes from its session file with them.
+            session.dispose();
+            idle.markReleased(id);
+        }
+        AgentPanel.Outgoing out = new AgentPanel.Outgoing(text, List.of(), false);
+        chat.autofix = out;
+        sendTo(chat, out);
+        return true;
     }
 
     /** What a turn started by side sessions' notes alone says after them (D7): no message from the user. */

@@ -80,6 +80,45 @@ final class FakePrHost implements AdePrHost {
         done.accept(a);
     }
 
+    /** What {@link #worktree} answers. */
+    volatile AdePrHost.Worktree worktree = new AdePrHost.Worktree("agent/fix", List.of(), "");
+
+    /** What {@link #conflictFiles} answers. */
+    volatile List<String> conflicts = List.of();
+
+    /** What {@link #isAncestor} answers. */
+    volatile @Nullable Boolean ancestor = Boolean.TRUE;
+
+    /** Whether {@link #worktree} holds its answer until the test runs {@link #heldWorktree}. */
+    volatile boolean holdWorktree;
+
+    /** The held worktree answer's delivery; null when none is held. */
+    @Nullable
+    Runnable heldWorktree;
+
+    @Override
+    public void worktree(Path folder, Consumer<AdePrHost.Worktree> done) {
+        calls.add("worktree");
+        if (holdWorktree) {
+            AdePrHost.Worktree w = worktree;
+            heldWorktree = () -> done.accept(w);
+            return;
+        }
+        done.accept(worktree);
+    }
+
+    @Override
+    public void conflictFiles(Path folder, String base, Consumer<List<String>> done) {
+        calls.add("conflicts " + base);
+        done.accept(conflicts);
+    }
+
+    @Override
+    public void isAncestor(Path folder, String branch, String older, String newer, Consumer<@Nullable Boolean> done) {
+        calls.add("ancestor " + older + " " + newer);
+        done.accept(ancestor);
+    }
+
     long watchCalls() {
         return calls.stream().filter(c -> c.startsWith("watch")).count();
     }

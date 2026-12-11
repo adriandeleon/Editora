@@ -454,6 +454,7 @@ public final class ClaudeCodeAgent {
         if (Boolean.FALSE.equals(signedIn(binary, c.folder))) {
             throw new StartFailure(tr("agent.claudeCli.signedOut"));
         }
+        boolean guarded = com.editora.agent.AgentGuards.guarded(c.id); // Auto-fix is on for the chat (D5)
         List<String> argv = ClaudeCli.command(
                 binary,
                 config.extraArgs(),
@@ -463,8 +464,10 @@ public final class ClaudeCodeAgent {
                         c.mode,
                         c.model,
                         c.mcpConfig == null ? null : c.mcpConfig.toString(),
-                        c.promptFile == null ? null : c.promptFile.toString()),
+                        c.promptFile == null ? null : c.promptFile.toString(),
+                        guarded),
                 config.windows());
+        com.editora.agent.AgentGuards.started(c.id, guarded);
         Process p = config.starter().start(argv, c.folder);
         // Tracked as every other agent process is: reaped after a crash, listed in the Activity view, and killed by
         // the shutdown hook rather than left racing the JVM's exit at quit (ADE review 2026-12-10, L5).
