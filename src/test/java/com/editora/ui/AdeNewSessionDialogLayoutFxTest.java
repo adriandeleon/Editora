@@ -114,6 +114,67 @@ class AdeNewSessionDialogLayoutFxTest {
         });
     }
 
+    /**
+     * ADE re-check 2026-12-11, F6: opened from a project's heading (New Session Here, the heading's +), the real dialog
+     * starts with the keyboard in First prompt once it is on screen; opened otherwise, in Project.
+     */
+    @Test
+    void fromAProjectsHeadingTheShownDialogHasTheKeyboardInFirstPrompt() throws Exception {
+        Path repo = Files.createDirectories(dir.resolve("proj"));
+        assertEquals("prompt", focusOnceShown(repo, true), "from a heading: First prompt");
+        assertEquals("folder", focusOnceShown(repo, false), "otherwise: Project");
+    }
+
+    /** Opens the real dialog, reads which field has the keyboard once it is shown, and cancels it. */
+    private static String focusOnceShown(Path repo, boolean toPrompt) throws Exception {
+        java.util.concurrent.CountDownLatch closed = new java.util.concurrent.CountDownLatch(1);
+        javafx.application.Platform.runLater(() -> {
+            com.editora.config.Settings settings = new com.editora.config.Settings();
+            settings.setAiEnabled(true);
+            settings.setAgentSupport(true);
+            AdeNewSessionDialog.Choice here = AdeNewSessionDialog.Choice.folder(repo);
+            try {
+                AdeNewSessionDialog.ask(
+                        null,
+                        new AdeNewSessionDialog.Places(List.of(here), here, toPrompt),
+                        AcpAgentRegistry.AgentDef.CLAUDE,
+                        folder -> AdeWorktreeChoice.Remembered.DEFAULT,
+                        agent -> AdeNewSessionDialog.Offer.NONE,
+                        new AdeFirstRun(() -> settings, () -> {}));
+            } finally {
+                closed.countDown();
+            }
+        });
+        FxTestSupport.awaitFxCondition(() -> dialogWindow() != null, "the dialog on screen");
+        FxTestSupport.drainFx();
+        String owner = FxTestSupport.callOnFx(() -> {
+            javafx.stage.Window w = java.util.Objects.requireNonNull(dialogWindow());
+            Node focused = w.getScene().getFocusOwner();
+            w.hide();
+            return focused instanceof javafx.scene.control.TextArea
+                    ? "prompt"
+                    : focused instanceof javafx.scene.control.ComboBox<?> c
+                                    && !c.getItems().isEmpty()
+                                    && c.getItems().getFirst() instanceof AdeNewSessionDialog.Choice
+                            ? "folder"
+                            : String.valueOf(focused);
+        });
+        assertTrue(closed.await(10, java.util.concurrent.TimeUnit.SECONDS), "the dialog closed");
+        return owner;
+    }
+
+    /** The New session dialog's window while it is on screen, else null. FX thread. */
+    private static javafx.stage.@org.jspecify.annotations.Nullable Window dialogWindow() {
+        for (javafx.stage.Window w : javafx.stage.Window.getWindows()) {
+            if (w instanceof javafx.stage.Stage s
+                    && s.isShowing()
+                    && Messages.tr("ade.newSession.title").equals(s.getTitle())) {
+                return w;
+            }
+        }
+        return null;
+    }
+
     private static KeyEvent enter(boolean shift, boolean control) {
         return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, shift, control, false, false);
     }

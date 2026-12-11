@@ -250,7 +250,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **ADE: fixes from the 2026-12-11 re-check.** The composer's **Stop** stays whole while a turn runs (at the default
   size it read "…"). **Quit** from the ADE with an IDE window open asks from the ADE window, not from the IDE window
   behind it. **Stop** on an app the chat's agent started no longer asks as if it came from outside Editora. The Run pane's "No test run in this folder yet." is plain text,
-  not bold like a run's result.
+  not bold like a run's result. **New Session Here** and a project heading's **+** put the keyboard in First prompt
+  (it was on Start).
 
 - **ADE projects sidebar.** A project on a remote host no longer breaks **New session** (on Windows it threw; elsewhere
   it was offered as a missing folder): the ADE leaves remote projects out. A failed chat leaves **Needs you** once you

@@ -213,7 +213,10 @@ final class AdeNewSessionDialog {
                 offers,
                 () -> dialog.getDialogPane().getScene().getWindow());
         dialog.getDialogPane().setContent(withAiCard(form.grid, ai));
-        dialog.setOnShown(e -> form.firstFocus().requestFocus());
+        // DIALOG_SHOWN comes before the window is on screen, and the show then gives the keyboard to Start: ask once
+        // it is there (re-check 2026-12-11, F6).
+        dialog.setOnShown(e ->
+                javafx.application.Platform.runLater(() -> form.firstFocus().requestFocus()));
         Node startButton = dialog.getDialogPane().lookupButton(start);
         startButton
                 .disableProperty()
