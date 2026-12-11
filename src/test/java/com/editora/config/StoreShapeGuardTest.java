@@ -12,6 +12,8 @@ import java.util.Set;
 import java.util.TreeMap;
 
 import com.editora.config.migration.ConfigSchema;
+import com.editora.session.SessionCatalog;
+import com.editora.session.SessionRecord;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.introspect.BeanPropertyDefinition;
@@ -88,6 +90,27 @@ class StoreShapeGuardTest {
         PINNED.put(ConfigSchema.COLLAB_KEYS, "1:df968719e3ae6bd2");
         PINNED.put(ConfigSchema.HTTP_HISTORY, "5:0fa7c56855a1a291");
         PINNED.put(ConfigSchema.ADE_STATE, "4:5cfb0a06e4d2f640");
+    }
+
+    /**
+     * {@code sessions/index.json} is written field by field ({@code SessionCatalogJson}), not through the config
+     * writer, so it has no {@link ConfigSchema}; it gets the same pin. Its chats are {@link SessionRecord}s, every
+     * component of which is a field in the file. <b>When this fails</b>, bump {@link SessionCatalog#SCHEMA_VERSION},
+     * read the older index in {@code SessionCatalog.load} as the new schema expects (schema 1 → 2 reads every chat as
+     * top-level), and pin the line the failure prints.
+     */
+    private static final String SESSION_CATALOG_PINNED = "2:725291d1774ac7e8";
+
+    @Test
+    void theSessionCatalogChangesShapeOnlyWithItsSchemaVersion() throws Exception {
+        String now = SessionCatalog.SCHEMA_VERSION + ":" + fingerprint(SessionRecord.class);
+        if (!now.equals(SESSION_CATALOG_PINNED)
+                && SESSION_CATALOG_PINNED.startsWith(SessionCatalog.SCHEMA_VERSION + ":")) {
+            fail("SessionRecord changed shape but SessionCatalog.SCHEMA_VERSION did not: an older build would write"
+                    + " the index back without what it does not know, and without keeping a copy. Bump it, then pin:"
+                    + "\n    private static final String SESSION_CATALOG_PINNED = \"" + now + "\";");
+        }
+        assertEquals(SESSION_CATALOG_PINNED, now, "pin the session catalog's new shape in SESSION_CATALOG_PINNED");
     }
 
     @Test

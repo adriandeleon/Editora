@@ -1,6 +1,7 @@
 # ADE: side sessions and subagents (plan, 2026-12-10)
 
-Status: plan, nothing built. adl took all eleven recommended decisions on 2026-12-11 (see [Decisions](#decisions)).
+Status: plan; S1 (the catalog) is built, see [As built (S1)](#as-built-s1). adl took all eleven recommended decisions
+on 2026-12-11 (see [Decisions](#decisions)).
 
 This is row 26 of the feature matrix in [ade-full-review-2026-12-10.md](ade-full-review-2026-12-10.md) ("Subagents,
 side sessions": ✗ in the ADE, ✅ in Claude Code Desktop, Codex and VS Code), the last large gap that
@@ -457,6 +458,80 @@ every catalog.
 | S4 | The Editora Agent: the three tools in its `ToolRegistry`; its own subagent tool if D10 says so | A harness test starts a child through `SessionTools` and hears its note |
 
 A1 and A2 do not depend on S1–S4, and can come first: they make what the Claude Code CLI agent already does visible.
+
+## As built (S1)
+
+The catalog half of part B, with no UI (2026-12-11). Where it differs from the plan above, this section is right.
+
+- **`SessionRecord`** gains `parentId` (nullable; a blank or invalid id reads as null), `startedBy` (`StartedBy.USER`
+  or `AGENT`, `USER` when absent or unknown) and `notesSeenAt` (epoch ms, never negative), with `withParent(parent,
+  by)`, `withNotesSeenAt` and `hasParent()`. Every other `with…` keeps them.
+- **`SessionCatalogJson`** writes `parentId` when set, `startedBy` only for `AGENT` and `notesSeenAt` only when above
+  0, so a catalog with no side sessions differs from schema 1 only in its `schemaVersion`.
+- **`SessionCatalog.SCHEMA_VERSION` is 2.** A schema-1 index is read as it is, every chat top-level, and written as
+  schema 2 at the next change; reading it writes nothing.
+- **The invariants** live in `SessionCatalog.add` and `update`, under the catalog's lock, so they hold however many
+  windows write. A link that breaks one throws `SessionCatalog.FamilyRefused` (an `IllegalArgumentException`, as a
+  duplicate id already was) carrying a `Refusal`: `PARENT_MISSING`, `PARENT_ARCHIVED`, `CYCLE` or `TOO_DEEP`, each with
+  a sentence for an agent or a log. Nothing is written or announced. `update` checks only a change of parent: a rename,
+  an archive or a status change of a child whose parent was archived later is not refused, and making a chat
+  top-level never is. Moving a chat counts the levels of children it takes along. `MAX_DEPTH` is 2: top, child,
+  grandchild (D6).
+- **`refusalForChildOf(parentId)`** answers "may this chat start a side session now?" without a record, for S2's
+  New Side Session and S3's `start_session`; `add` checks again under the lock.
+- **`children(id)`** (newest first, archived included) and **`family(id)`** (the top chat, then each child followed
+  by its own, siblings newest first) read a `View` (the sorted list, each chat by id, each parent's children) that is
+  rebuilt under the lock with each change and read without it, like `list`. `find` now reads it too, so it no longer
+  waits for a write's fsync. With no side sessions the view builds no children map, and `family` returns the chat
+  alone.
+- **Delete (D9).** `delete(id)` is `deleteAll(List.of(id))`. `deleteAll(ids)` removes the chats in one write; a child
+  of a deleted chat that is not in `ids` becomes top-level (`parentId` cleared, `startedBy` kept), and its own children
+  stay under it. Transcript files go only for the deleted chats, after the index is on disk. A parent deleted from an
+  IDE window or another ADE window goes through the same call, so `letGoVanished` needs nothing new.
+- **Broken links on disk** (an index edited by hand, or a bug): `load` keeps every chat and drops only the link that
+  breaks a rule (a missing or self parent; one link per cycle; the first chat past `MAX_DEPTH`, whose own children
+  keep theirs), logging how many. An archived parent keeps its children.
+
+### Downgrades
+
+What a build that knows only schema 1 does with a schema-2 index, checked in its code (`SessionCatalog.load` and
+`keepNewer` on `feat/ade` before S1, which never reached a release: `master` has no session catalog):
+
+1. It copies `index.json` to `index.json.v2.bak` (only when no such copy exists), before anything can write.
+2. It reads every chat: `SessionCatalogJson.readRecord` ignores fields it does not know. No chat is lost.
+3. At its next change it writes the index as schema 1, without `parentId`, `startedBy` and `notesSeenAt`: the side
+   sessions show as top-level chats there.
+
+Coming forward again, S1's `load` sees a schema-1 index beside `index.json.v2.bak` and gives every chat still in the
+index its link, `startedBy` and `notesSeenAt` back from the copy (`restoreLinks`). A chat the older build deleted stays
+deleted, and a restored link to it is dropped as broken. When anything came back, the index is written as schema 2 at
+once and the copy renamed `index.json.v2.bak.restored`, so that the next downgrade's older build makes a fresh copy
+(it never overwrites one). An unreadable copy restores nothing and is left as it is. So a downgrade and back loses
+neither chats nor links; only links made by the older build's own deletes are gone, as D9 says they should be.
+
+### Tests and cost
+
+- `SessionCatalogMigrationTest`: 1 → 2 keeps every chat with every field, all top-level, and writes nothing until a
+  change; a downgrade and back restores the links (with a chat deleted and one added while downgraded); a restored link
+  to a deleted parent is dropped; an unreadable or link-less copy, or one beside a schema-2 index, is left alone.
+- `SessionCatalogFamilyTest`: `children` and `family` from any member; a self link, a cycle, a third level (added or
+  moved) and an archived or missing parent are each refused with their `Refusal`, writing and announcing nothing;
+  becoming top-level is never refused; delete lifts children, `deleteAll` takes those listed; the links survive a
+  reload and are written only when set; odd values and broken links on disk read safely, no chat lost.
+- `StoreShapeGuardTest.theSessionCatalogChangesShapeOnlyWithItsSchemaVersion` pins `SessionRecord`'s shape to
+  `SCHEMA_VERSION`, as the `ConfigSchema` stores are pinned.
+- Cost, 500 chats in 50 projects, medians of 300 runs after a warm-up, three runs each, interleaved, on the shared
+  Linux machine (index on tmpfs, so this is CPU, not the disk):
+
+  | | Load the index | Save one change |
+  | --- | --- | --- |
+  | `feat/ade`, no side sessions | 0.707 / 0.713 / 0.731 ms | 0.382 / 0.403 / 0.428 ms |
+  | S1, no side sessions | 0.752 / 0.728 / 0.739 ms (+3 %) | 0.421 / 0.398 / 0.425 ms (+3 %) |
+  | S1, 100 families (400 links) | 0.994 / 0.999 / 1.018 ms | 0.516 / 0.547 / 0.566 ms |
+
+  Without side sessions the difference is within the noise. With 400 links the extra time is the bigger file (400
+  more ids to write and parse): the same build with the load's link check switched off measured 0.971–1.049 ms and
+  0.546–0.664 ms. `family` for every one of the 500 chats took 0.14–0.15 ms in all.
 
 ## Risks
 

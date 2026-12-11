@@ -17,8 +17,11 @@ import org.jspecify.annotations.Nullable;
  * ignored. Absent optional fields are left out when writing.
  *
  * <pre>{@code
- * { "schemaVersion": 1, "legacyImported": true, "sessions": [ { "id": "…", "agentId": "claude", … } ] }
+ * { "schemaVersion": 2, "legacyImported": true, "sessions": [ { "id": "…", "agentId": "claude", … } ] }
  * }</pre>
+ *
+ * <p>Schema 2 added a side session's link to its parent: {@code parentId}, {@code startedBy} ({@code AGENT}; absent
+ * for the user) and {@code notesSeenAt}. A schema-1 index has none of them, so every chat in it reads as top-level.
  */
 final class SessionCatalogJson {
 
@@ -71,6 +74,14 @@ final class SessionCatalogJson {
         }
         putIfPresent(o, "merged", r.merged());
         putIfPresent(o, "mergedHead", r.mergedHead());
+        // Schema 2: written only when set, so a catalog with no side sessions changes only its schema number.
+        putIfPresent(o, "parentId", r.parentId());
+        if (r.startedBy() != SessionRecord.StartedBy.USER) {
+            o.put("startedBy", r.startedBy().name());
+        }
+        if (r.notesSeenAt() > 0) {
+            o.put("notesSeenAt", r.notesSeenAt());
+        }
         return o;
     }
 
@@ -132,7 +143,10 @@ final class SessionCatalogJson {
                 text(node, "worktreeSnapshot"),
                 node.path("baseTyped").asBoolean(false),
                 text(node, "merged"),
-                text(node, "mergedHead"));
+                text(node, "mergedHead"),
+                text(node, "parentId"),
+                SessionRecord.StartedBy.parse(text(node, "startedBy")),
+                node.path("notesSeenAt").asLong(0));
     }
 
     /** The {@code reviewedFiles} object's text values, by path; entries of another type are skipped. */

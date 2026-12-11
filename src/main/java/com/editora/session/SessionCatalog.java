@@ -6,11 +6,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
@@ -22,6 +29,7 @@ import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Every agent chat, in {@code <configDir>/sessions/index.json}: what the ADE sidebar and the AI Agent panel's Chats
@@ -41,6 +49,19 @@ import com.fasterxml.jackson.databind.SerializationFeature;
  * <p>{@link #importLegacy} brings in the chats of the old {@code agent-sessions.json} once (see
  * {@link LegacySessionImport}); the old file is left as it is, for a downgrade.
  *
+ * <p><b>Side sessions</b> (schema 2, docs/ade-side-sessions.md): a chat may name the chat that started it
+ * ({@link SessionRecord#parentId}). {@link #add} and {@link #update} keep the links whole and refuse, with a
+ * {@link FamilyRefused}, a link to a chat that is not here or is archived, a cycle, and a family more than
+ * {@link #MAX_DEPTH} levels deep (D6). Deleting a chat makes its children top-level unless they go too (D9). An index
+ * read with broken links (edited by hand, or written by a build with a bug) keeps every chat and drops only the
+ * links that break a rule. {@link #children} and {@link #family} answer from an index rebuilt with each change.
+ *
+ * <p><b>Schema 1 → 2</b> adds nothing to a chat: every chat in a schema-1 index is top-level, and the index is
+ * written as schema 2 at its next change. A build that only knows schema 1 copies a schema-2 index to {@code
+ * index.json.v2.bak} before it writes it without the links (see above), so a downgrade loses no chat. When this build
+ * then reads a schema-1 index beside such a copy, it gives the chats still here their links back from it and renames
+ * the copy {@code index.json.v2.bak.restored}.
+ *
  * <p>Thread-safe. The app holds one catalog for every window. Listeners are called on the thread that made the
  * change, after it is written, with the whole list as it then is; a UI hands that to its own thread.
  */
@@ -52,7 +73,54 @@ public final class SessionCatalog {
     /** The old resume history in the config directory, imported by {@link #importLegacy}. */
     public static final String LEGACY_FILE_NAME = "agent-sessions.json";
 
-    public static final int SCHEMA_VERSION = 1;
+    /** 2: side sessions' links ({@code parentId}, {@code startedBy}, {@code notesSeenAt}). */
+    public static final int SCHEMA_VERSION = 2;
+
+    /**
+     * How many levels a family has below its top chat: a side session may start its own, which may not (D6). A chat
+     * whose parent is {@code MAX_DEPTH} levels down is refused.
+     */
+    public static final int MAX_DEPTH = 2;
+
+    /** Why a link to a parent is refused ({@link FamilyRefused}). */
+    public enum Refusal {
+        /** The parent is not in the catalog. */
+        PARENT_MISSING("the parent chat is not in the catalog"),
+        /** The parent is archived: an archived chat starts no side session. */
+        PARENT_ARCHIVED("the parent chat is archived"),
+        /** The chat would be its own ancestor. */
+        CYCLE("a chat cannot be its own ancestor"),
+        /** The family would be more than {@link #MAX_DEPTH} levels deep (D6). */
+        TOO_DEEP("a side session of a side session cannot start its own");
+
+        private final String reason;
+
+        Refusal(String reason) {
+            this.reason = reason;
+        }
+
+        /** Why, in a sentence an agent or a log can read. */
+        public String reason() {
+            return reason;
+        }
+    }
+
+    /** A chat's link to its parent broke a rule of the catalog; nothing was changed. */
+    public static final class FamilyRefused extends IllegalArgumentException {
+
+        private static final long serialVersionUID = 1L;
+
+        private final Refusal refusal;
+
+        FamilyRefused(String id, String parentId, Refusal refusal) {
+            super("Session " + id + " cannot be a side session of " + parentId + ": " + refusal.reason());
+            this.refusal = refusal;
+        }
+
+        public Refusal refusal() {
+            return refusal;
+        }
+    }
 
     /** Told the whole catalog, as {@link #list} gives it, after each change. */
     @FunctionalInterface
@@ -82,10 +150,41 @@ public final class SessionCatalog {
     private final Map<String, SessionRecord> records = new LinkedHashMap<>();
 
     /**
-     * {@link #records} as {@link #list} gives it, set under the lock as they change and read without it: a reader on
-     * the FX thread never waits for a write's fsync (ADE review 2026-12 round 2, L5).
+     * {@link #records} as {@link #list}, {@link #find}, {@link #children} and {@link #family} give them, set under the
+     * lock as they change and read without it: a reader on the FX thread never waits for a write's fsync (ADE review
+     * 2026-12 round 2, L5).
      */
-    private volatile List<SessionRecord> latest = List.of();
+    private volatile View view = View.EMPTY;
+
+    /**
+     * The catalog as it now is: the list, newest first; each chat by id; and each parent's children, newest first.
+     * Built once per change. A catalog with no side sessions has no children map to build.
+     */
+    private record View(
+            List<SessionRecord> list, Map<String, SessionRecord> byId, Map<String, List<SessionRecord>> children) {
+
+        static final View EMPTY = new View(List.of(), Map.of(), Map.of());
+
+        static View of(List<SessionRecord> sorted) {
+            Map<String, SessionRecord> byId = HashMap.newHashMap(sorted.size());
+            Map<String, List<SessionRecord>> children = null;
+            for (SessionRecord r : sorted) {
+                byId.put(r.id(), r);
+                String parent = r.parentId();
+                if (parent != null) {
+                    if (children == null) {
+                        children = new HashMap<>();
+                    }
+                    children.computeIfAbsent(parent, k -> new ArrayList<>(2)).add(r);
+                }
+            }
+            if (children == null) {
+                return new View(sorted, Collections.unmodifiableMap(byId), Map.of());
+            }
+            children.replaceAll((k, v) -> Collections.unmodifiableList(v));
+            return new View(sorted, Collections.unmodifiableMap(byId), Collections.unmodifiableMap(children));
+        }
+    }
 
     private boolean legacyImported;
 
@@ -156,12 +255,81 @@ public final class SessionCatalog {
      * shows as soon as it is made, before it is on disk.
      */
     public List<SessionRecord> list() {
-        return latest;
+        return view.list();
     }
 
-    /** The chat with catalog id {@code id}. */
-    public synchronized Optional<SessionRecord> find(String id) {
-        return Optional.ofNullable(records.get(id));
+    /** The chat with catalog id {@code id}. Never waits for a write under way. */
+    public Optional<SessionRecord> find(String id) {
+        return Optional.ofNullable(view.byId().get(id));
+    }
+
+    /**
+     * The side sessions chat {@code id} started, archived ones included, most recently updated first; empty for a
+     * chat with none or no chat {@code id}. Never waits for a write under way.
+     */
+    public List<SessionRecord> children(String id) {
+        return view.children().getOrDefault(id, List.of());
+    }
+
+    /**
+     * Chat {@code id}'s family: the top chat it descends from (itself, for a top-level chat) first, then everyone
+     * under it, each child followed by its own children, siblings most recently updated first. Archived chats are
+     * included. Empty when there is no chat {@code id}. Never waits for a write under way.
+     */
+    public List<SessionRecord> family(String id) {
+        View v = view;
+        SessionRecord r = v.byId().get(id);
+        if (r == null) {
+            return List.of();
+        }
+        if (v.children().isEmpty()) {
+            return List.of(r);
+        }
+        SessionRecord top = r;
+        for (int steps = 0; top.parentId() != null && steps <= MAX_DEPTH; steps++) {
+            SessionRecord up = v.byId().get(top.parentId());
+            if (up == null) {
+                break;
+            }
+            top = up;
+        }
+        List<SessionRecord> out = new ArrayList<>();
+        addTree(v, top, 0, out);
+        return Collections.unmodifiableList(out);
+    }
+
+    private static void addTree(View v, SessionRecord r, int depth, List<SessionRecord> out) {
+        out.add(r);
+        if (depth < MAX_DEPTH) {
+            for (SessionRecord child : v.children().getOrDefault(r.id(), List.of())) {
+                addTree(v, child, depth + 1, out);
+            }
+        }
+    }
+
+    /**
+     * Why chat {@code parentId} cannot start a side session now, or empty when it can: it is not here, it is archived,
+     * or it is a side session's side session already (D6). Never waits for a write under way; {@link #add} checks
+     * again.
+     */
+    public Optional<Refusal> refusalForChildOf(String parentId) {
+        View v = view;
+        SessionRecord parent = v.byId().get(parentId);
+        if (parent == null) {
+            return Optional.of(Refusal.PARENT_MISSING);
+        }
+        if (parent.archived()) {
+            return Optional.of(Refusal.PARENT_ARCHIVED);
+        }
+        int depth = 0;
+        for (SessionRecord a = parent; a.parentId() != null && depth <= MAX_DEPTH; depth++) {
+            SessionRecord up = v.byId().get(a.parentId());
+            if (up == null) {
+                break;
+            }
+            a = up;
+        }
+        return depth >= MAX_DEPTH ? Optional.of(Refusal.TOO_DEEP) : Optional.empty();
     }
 
     /** The chat the agent knows as {@code acpSessionId}. */
@@ -181,6 +349,7 @@ public final class SessionCatalog {
      * Adds a new chat.
      *
      * @throws IllegalArgumentException when a chat with that id is already in the catalog
+     * @throws FamilyRefused when its {@link SessionRecord#parentId} breaks a rule of the catalog
      */
     public void add(SessionRecord record) {
         List<SessionRecord> snapshot;
@@ -188,6 +357,7 @@ public final class SessionCatalog {
             if (records.containsKey(record.id())) {
                 throw new IllegalArgumentException("Session already in the catalog: " + record.id());
             }
+            checkLink(record.id(), record.parentId());
             records.put(record.id(), record);
             snapshot = saveAndSnapshot();
         }
@@ -199,6 +369,8 @@ public final class SessionCatalog {
      *
      * @return the chat as it now is; empty when there is no chat {@code id}
      * @throws IllegalArgumentException when {@code change} returns a record with another id
+     * @throws FamilyRefused when {@code change} gives the chat a new parent that breaks a rule of the catalog; a
+     *     change that keeps its parent, or makes it top-level, is never refused
      */
     public Optional<SessionRecord> update(String id, UnaryOperator<SessionRecord> change) {
         List<SessionRecord> snapshot;
@@ -214,6 +386,9 @@ public final class SessionCatalog {
             }
             if (updated.equals(current)) {
                 return Optional.of(current);
+            }
+            if (!Objects.equals(updated.parentId(), current.parentId())) {
+                checkLink(id, updated.parentId());
             }
             records.put(id, updated);
             snapshot = saveAndSnapshot();
@@ -236,26 +411,56 @@ public final class SessionCatalog {
         return changes(id, r -> r.withArchived(archived));
     }
 
-    /** Removes chat {@code id} and its transcript file. True when it was there. */
+    /**
+     * Removes chat {@code id} and its transcript file. Its side sessions stay, as top-level chats (D9). True when it
+     * was there.
+     */
     public boolean delete(String id) {
+        return deleteAll(List.of(id)) > 0;
+    }
+
+    /**
+     * Removes the chats {@code ids} and their transcript files, in one write. A side session whose parent goes and
+     * which is not in {@code ids} itself stays, as a top-level chat (D9); its own children stay under it.
+     *
+     * @return how many of {@code ids} were there
+     */
+    public int deleteAll(Collection<String> ids) {
         List<SessionRecord> snapshot;
+        Set<String> removed = new LinkedHashSet<>();
         synchronized (this) {
-            if (records.remove(id) == null) {
-                return false;
+            Map<String, List<SessionRecord>> children = view.children();
+            boolean orphans = false;
+            for (String id : ids) {
+                if (records.remove(id) != null) {
+                    removed.add(id);
+                    orphans |= children.containsKey(id);
+                }
+            }
+            if (removed.isEmpty()) {
+                return 0;
+            }
+            if (orphans) {
+                records.replaceAll((k, r) -> {
+                    String parent = r.parentId();
+                    return parent != null && removed.contains(parent) ? r.withParent(null, r.startedBy()) : r;
+                });
             }
             snapshot = snapshot();
             boolean saved = save();
             // Only once the index no longer lists the chat: else a restart would show it without its transcript.
             if (saved) {
-                try {
-                    files.deleteIfExists(transcriptFile(id));
-                } catch (IOException e) {
-                    saveFailures.accept(e);
+                for (String id : removed) {
+                    try {
+                        files.deleteIfExists(transcriptFile(id));
+                    } catch (IOException e) {
+                        saveFailures.accept(e);
+                    }
                 }
             }
         }
         notifyListeners(snapshot);
-        return true;
+        return removed.size();
     }
 
     /**
@@ -306,6 +511,125 @@ public final class SessionCatalog {
         return legacyImported;
     }
 
+    /**
+     * Refuses chat {@code id}'s link to {@code parentId} when it breaks a rule: the parent is here and not archived, it
+     * does not descend from {@code id}, and {@code id}'s deepest descendant stays within {@link #MAX_DEPTH}. Under the
+     * lock, where {@link #view} matches {@link #records}.
+     */
+    private void checkLink(String id, @Nullable String parentId) {
+        if (parentId == null) {
+            return;
+        }
+        Refusal refusal = linkRefusal(id, parentId);
+        if (refusal != null) {
+            throw new FamilyRefused(id, parentId, refusal);
+        }
+    }
+
+    private @Nullable Refusal linkRefusal(String id, String parentId) {
+        if (parentId.equals(id)) {
+            return Refusal.CYCLE;
+        }
+        SessionRecord parent = records.get(parentId);
+        if (parent == null) {
+            return Refusal.PARENT_MISSING;
+        }
+        int parentDepth = 0;
+        for (String up = parent.parentId(); up != null; parentDepth++) {
+            if (up.equals(id)) {
+                return Refusal.CYCLE;
+            }
+            SessionRecord ancestor = records.get(up);
+            if (ancestor == null || parentDepth > records.size()) {
+                break; // the links are whole (see dropBrokenLinks); this only stops a walk that could not end
+            }
+            up = ancestor.parentId();
+        }
+        if (parent.archived()) {
+            return Refusal.PARENT_ARCHIVED;
+        }
+        return parentDepth + 1 + height(id, 0) > MAX_DEPTH ? Refusal.TOO_DEEP : null;
+    }
+
+    /** How many levels of side sessions are under chat {@code id}: 0 for none. */
+    private int height(String id, int depth) {
+        List<SessionRecord> kids = view.children().get(id);
+        if (kids == null || depth > MAX_DEPTH) {
+            return 0;
+        }
+        int most = 0;
+        for (SessionRecord k : kids) {
+            most = Math.max(most, 1 + height(k.id(), depth + 1));
+        }
+        return most;
+    }
+
+    /**
+     * Makes top-level every chat whose link breaks a rule: its parent is not here, it is its own ancestor, or it is
+     * more than {@link #MAX_DEPTH} levels down. Only the breaking link goes: in a cycle, one link; in a chain too
+     * deep, the link of the first chat past the limit, so the chats under it keep theirs. An archived parent keeps
+     * its children (it was archived after it started them). Under the lock, on {@link #records}.
+     *
+     * @return how many links were dropped
+     */
+    private int dropBrokenLinks() {
+        int dropped = 0;
+        for (SessionRecord r : List.copyOf(records.values())) {
+            String parent = r.parentId();
+            if (parent != null && (parent.equals(r.id()) || !records.containsKey(parent))) {
+                records.put(r.id(), r.withParent(null, r.startedBy()));
+                dropped++;
+            }
+        }
+        // Cycles: walking up from a chat in one comes back to it; its own link goes, which opens the cycle.
+        for (String id : List.copyOf(records.keySet())) {
+            String first = parentOf(id);
+            if (first == null) {
+                continue;
+            }
+            Set<String> seen = new HashSet<>();
+            for (String up = first; up != null; up = parentOf(up)) {
+                if (up.equals(id)) {
+                    SessionRecord r = Objects.requireNonNull(records.get(id));
+                    records.put(id, r.withParent(null, r.startedBy()));
+                    dropped++;
+                    break;
+                }
+                if (!seen.add(up)) {
+                    break; // a cycle above this chat, not through it: its own walk drops it
+                }
+            }
+        }
+        // Too deep: drop the shallowest chat past the limit, then look again, as that lifts everything under it.
+        for (boolean again = true; again; ) {
+            again = false;
+            for (SessionRecord r : records.values()) {
+                if (r.hasParent() && depthOf(r) == MAX_DEPTH + 1) {
+                    records.put(r.id(), r.withParent(null, r.startedBy()));
+                    dropped++;
+                    again = true;
+                    break;
+                }
+            }
+        }
+        return dropped;
+    }
+
+    /** How many ancestors {@code r} has in {@link #records}, whose links have no cycle. */
+    private int depthOf(SessionRecord r) {
+        int depth = 0;
+        for (String up = r.parentId(); up != null && depth <= records.size(); up = parentOf(up)) {
+            depth++;
+        }
+        return depth;
+    }
+
+    /** The parent of chat {@code id} in {@link #records}; null for a top-level chat or no chat {@code id}. */
+    private @Nullable String parentOf(String id) {
+        SessionRecord r = records.get(id);
+        return r == null ? null : r.parentId();
+    }
+
     private boolean changes(String id, UnaryOperator<SessionRecord> change) {
         SessionRecord before = find(id).orElse(null);
         return before != null
@@ -329,10 +653,10 @@ public final class SessionCatalog {
         return now;
     }
 
-    /** The list as it now is, which {@link #list} gives from now on. Under the lock. */
+    /** The list as it now is, which {@link #list} gives from now on (and the {@link View} with it). Under the lock. */
     private List<SessionRecord> snapshot() {
         List<SessionRecord> now = records.values().stream().sorted(RECENT_FIRST).toList();
-        latest = now;
+        view = View.of(now);
         return now;
     }
 
@@ -378,14 +702,79 @@ public final class SessionCatalog {
         if (parsed.skipped() > 0) {
             LOG.warning(() -> "Skipped " + parsed.skipped() + " unreadable entries in " + index);
         }
+        boolean links = false;
         for (SessionRecord r : parsed.records()) {
             // No agent runs before the catalog is read: a chat stored as working was cut off, and one stored as
             // needing you asked something that died with its agent (ADE review round 2, S2).
             boolean cutOff = r.status() == SessionRecord.Status.WORKING || r.status() == SessionRecord.Status.NEEDS_YOU;
             records.put(r.id(), cutOff ? r.withStatus(SessionRecord.Status.IDLE) : r);
+            links |= r.hasParent();
         }
         legacyImported = parsed.legacyImported();
+        // Schema 1 → 2: the chats come as they are, all top-level; the next change writes them as schema 2.
+        Path restoredFrom = parsed.schemaVersion() < SCHEMA_VERSION ? restoreLinks() : null;
+        links |= restoredFrom != null;
+        if (links) {
+            int dropped = dropBrokenLinks();
+            if (dropped > 0) {
+                LOG.warning(() ->
+                        "Made " + dropped + " side sessions top-level in " + index + ": their links broke a rule");
+            }
+        }
         snapshot();
+        if (restoredFrom != null && save()) {
+            try {
+                Files.move(
+                        restoredFrom,
+                        directory.resolve(restoredFrom.getFileName() + ".restored"),
+                        StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException e) {
+                LOG.log(Level.WARNING, "Could not rename " + restoredFrom + " after restoring its links", e);
+            }
+        }
+    }
+
+    /**
+     * After a downgrade: a build that only knew schema 1 kept the schema-2 index as {@code index.json.v2.bak} and
+     * wrote this one without the side sessions' links. Gives each chat still here that had a link in the copy its
+     * {@code parentId}, {@code startedBy} and {@code notesSeenAt} back; chats the older build deleted stay deleted,
+     * and a link whose parent went is dropped by {@link #dropBrokenLinks}. An unreadable copy restores nothing.
+     *
+     * @return the copy when it gave back at least one link (renamed once the index is written), else null
+     */
+    private @Nullable Path restoreLinks() {
+        Path backup = directory.resolve(INDEX_FILE_NAME + ".v" + SCHEMA_VERSION + ".bak");
+        if (!Files.isRegularFile(backup)) {
+            return null;
+        }
+        JsonNode root;
+        try {
+            root = mapper.readTree(Files.readAllBytes(backup));
+        } catch (IOException e) {
+            LOG.log(Level.WARNING, "Not restoring side sessions from " + backup, e);
+            return null;
+        }
+        if (root == null || !root.isObject()) {
+            return null;
+        }
+        int restored = 0;
+        for (SessionRecord kept : SessionCatalogJson.read(root).records()) {
+            SessionRecord now = records.get(kept.id());
+            if (now != null
+                    && !now.hasParent()
+                    && (kept.hasParent() || kept.startedBy() != now.startedBy() || kept.notesSeenAt() > 0)) {
+                records.put(
+                        now.id(),
+                        now.withParent(kept.parentId(), kept.startedBy()).withNotesSeenAt(kept.notesSeenAt()));
+                restored++;
+            }
+        }
+        if (restored == 0) {
+            return null;
+        }
+        int count = restored;
+        LOG.info(() -> "Restored " + count + " side session links from " + backup.getFileName() + " after a downgrade");
+        return backup;
     }
 
     /** Moves an unreadable index aside so the next write cannot destroy it; never writes over it if that fails. */

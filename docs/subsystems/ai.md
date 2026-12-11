@@ -348,7 +348,7 @@ Tests: `AdeRewindFxTest`, `AdeRewindSessionsFxTest`.
 agent session id, project folder, worktree folder/branch/base, title, `Status` (`IDLE`, `WORKING`, `NEEDS_YOU`,
 `DONE`, `FAILED`), model, mode, pinned, archived, unread, created/updated (epoch ms), last recap and pull request.
 There is no cap; an archived chat stays until it is deleted. It offers `list` (newest first), `find`,
-`findByAcpSessionId`, `observe`, `add`, `update`, `rename`, `archive` and `delete`; every change rewrites the whole
+`findByAcpSessionId`, `children`, `family`, `observe`, `add`, `update`, `rename`, `archive`, `delete` and `deleteAll`; every change rewrites the whole
 index with `AtomicFileWrite`, so a failed write leaves the previous index on disk (the change stays in memory, the
 failure goes to the `saveFailures` consumer). A chat stored as `WORKING` is read back as `IDLE`. An index that does
 not parse is moved aside to `index.json.corrupt-<ms>` before anything writes; one from a newer build is copied to
@@ -361,6 +361,29 @@ imported chat's id is derived from its agent session id, and one whose agent ses
 skipped, so a second run adds nothing. After a successful import `legacyImported` is stored in the index and later
 runs do nothing. A missing or malformed old file imports nothing, writes nothing, and is tried again next time. The
 old file is never changed, for a downgrade. Tests: `SessionCatalogTest`, `SessionCatalogMigrationTest`.
+
+**Side sessions** (schema 2, milestone S1 of [ade-side-sessions.md](../ade-side-sessions.md)). A `SessionRecord` may
+name the chat that started it: `parentId` (null for a top-level chat), `startedBy` (`USER` or `AGENT`) and, on a
+parent, `notesSeenAt` (the newest child turn end its agent has been told about, epoch ms). `SessionCatalogJson`
+writes them only when set. `add` and `update` keep the links whole and throw `SessionCatalog.FamilyRefused`, whose
+`Refusal` says why, for a parent that is not there (`PARENT_MISSING`) or is archived (`PARENT_ARCHIVED`), a chat that
+would be its own ancestor (`CYCLE`), and a chat more than `MAX_DEPTH` (2) levels below its top chat (`TOO_DEEP`, D6;
+moving a chat counts the children it takes along). A change that keeps a chat's parent, or makes it top-level, is
+never refused, so the children of a parent archived later keep their link. `refusalForChildOf(parentId)` asks the same
+question before a child exists. `children(id)` (newest first) and `family(id)` (the top chat, then each child followed
+by its own children) answer, like `list` and `find`, from a `View` rebuilt under the lock with each change and read
+without it; a catalog with no side sessions builds no children map. `delete(id)` and `deleteAll(ids)` make the
+children of a deleted chat top-level unless they are deleted too (D9), in the same single write. An index read with a
+broken link (a missing parent, a cycle, a chain too deep) keeps every chat and drops only that link, with a warning.
+
+Schema 1 → 2 adds nothing: every chat in a schema-1 index reads as top-level, and the index is written as schema 2 at
+its next change. A downgrade loses no chat: a build that knows only schema 1 copies the schema-2 index to
+`index.json.v2.bak`, reads every chat (it ignores fields it does not know), and writes the index back without the
+links. When this build then reads a schema-1 index beside that copy, `restoreLinks` gives the chats still there their
+links back from it (a chat the older build deleted stays deleted; a link to one is dropped as broken), writes the index
+at once and renames the copy `index.json.v2.bak.restored`, so the next downgrade keeps a fresh one. Tests:
+`SessionCatalogFamilyTest`, `SessionCatalogMigrationTest`; `StoreShapeGuardTest` pins `SessionRecord`'s shape to the
+schema version.
 
 `SessionCatalogs.open()` opens the catalog once, off the FX thread, and caches it. The IDE adds its chats as
 they start: `AgentOpsHost.rememberSession` runs one find-or-add task on the catalog's ordered chain

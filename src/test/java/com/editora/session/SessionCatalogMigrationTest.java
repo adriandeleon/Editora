@@ -5,6 +5,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.editora.session.SessionRecord.StartedBy;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,9 +15,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The old {@code agent-sessions.json} comes into the catalog once, and is left as it was. */
+/**
+ * The old {@code agent-sessions.json} comes into the catalog once, and is left as it was. And the catalog's own
+ * schema 1 → 2 (side sessions): every chat stays, top-level, and a downgrade and back loses neither chats nor links.
+ */
 class SessionCatalogMigrationTest {
 
     @TempDir
@@ -166,5 +173,172 @@ class SessionCatalogMigrationTest {
         legacy("[ { \"sessionId\": \"a\", \"cwd\": \"/x\", \"label\": \"A\", \"updatedAt\": 1 } ]");
 
         assertEquals(1, SessionCatalog.open(config).list().size());
+    }
+
+    // ---- the catalog's own schema: 1 → 2 ----
+
+    private static final String CATALOG_SCHEMA_1 = """
+            { "schemaVersion" : 1, "legacyImported" : true, "sessions" : [
+              { "id" : "p", "agentId" : "claude", "projectFolder" : "/w", "title" : "Plan", "status" : "DONE",
+                "pinned" : true, "archived" : false, "unread" : false, "createdAt" : 1, "updatedAt" : 30,
+                "reviewedFiles" : { "A.java" : "f00d" }, "baseTyped" : true, "merged" : "squash" },
+              { "id" : "q", "agentId" : "editora", "projectFolder" : "/w", "title" : "Port", "status" : "IDLE",
+                "pinned" : false, "archived" : true, "unread" : true, "createdAt" : 2, "updatedAt" : 20 },
+              { "id" : "r", "agentId" : "gemini", "projectFolder" : "/v", "title" : "Check", "status" : "FAILED",
+                "pinned" : false, "archived" : false, "unread" : false, "createdAt" : 3, "updatedAt" : 10,
+                "prNumber" : 7, "forge" : "github" }
+            ] }
+            """;
+
+    private Path writeIndex(String json) throws IOException {
+        Files.createDirectories(index().getParent());
+        return Files.writeString(index(), json);
+    }
+
+    @Test
+    void schema1To2KeepsEveryChatAllTopLevel() throws IOException {
+        writeIndex(CATALOG_SCHEMA_1);
+
+        SessionCatalog catalog = new SessionCatalog(config);
+
+        assertEquals(
+                List.of("p", "q", "r"),
+                catalog.list().stream().map(SessionRecord::id).toList());
+        for (SessionRecord r : catalog.list()) {
+            assertNull(r.parentId(), r.id());
+            assertEquals(StartedBy.USER, r.startedBy(), r.id());
+            assertEquals(0L, r.notesSeenAt(), r.id());
+            assertEquals(List.of(r), catalog.family(r.id()), "its own family");
+        }
+        SessionRecord p = catalog.find("p").orElseThrow();
+        assertEquals(java.util.Map.of("A.java", "f00d"), p.reviewedFiles(), "the other fields come as they were");
+        assertTrue(p.pinned() && p.baseTyped());
+        assertTrue(catalog.find("q").orElseThrow().archived());
+        assertEquals(7, catalog.find("r").orElseThrow().prNumber());
+        assertTrue(catalog.legacyImported());
+        assertEquals(CATALOG_SCHEMA_1, Files.readString(index()), "reading does not rewrite it");
+
+        assertTrue(catalog.rename("r", "Checked"));
+
+        String written = Files.readString(index());
+        assertTrue(written.contains("\"schemaVersion\" : 2"), written);
+        assertFalse(
+                written.contains("parentId") || written.contains("startedBy") || written.contains("notesSeenAt"),
+                "no side sessions, so only the schema number is new");
+        SessionCatalog reread = new SessionCatalog(config);
+        assertEquals(3, reread.list().size());
+        assertEquals(catalog.list(), reread.list());
+    }
+
+    /**
+     * What a build that only knows schema 1 does with a schema-2 index ({@code SessionCatalog.keepNewer} there): it
+     * copies the index to {@code index.json.v2.bak}, reads every chat (fields it does not know are ignored), and at
+     * its next change writes them back as schema 1 without the links.
+     */
+    private void downgradeAndChange(java.util.function.Consumer<com.fasterxml.jackson.databind.node.ArrayNode> change)
+            throws IOException {
+        Files.copy(index(), index().resolveSibling("index.json.v2.bak"));
+        ObjectMapper json = new ObjectMapper();
+        ObjectNode root = (ObjectNode) json.readTree(index().toFile());
+        root.put("schemaVersion", 1);
+        com.fasterxml.jackson.databind.node.ArrayNode sessions =
+                (com.fasterxml.jackson.databind.node.ArrayNode) root.get("sessions");
+        for (var entry : sessions) {
+            ((ObjectNode) entry).remove(List.of("parentId", "startedBy", "notesSeenAt"));
+        }
+        change.accept(sessions);
+        Files.writeString(index(), json.writerWithDefaultPrettyPrinter().writeValueAsString(root));
+    }
+
+    @Test
+    void aDowngradeAndBackLosesNoChatAndNoLink() throws IOException {
+        SessionCatalog catalog = new SessionCatalog(config);
+        catalog.add(SessionRecord.create("claude", "/w", "Plan", 1L).withNotesSeenAt(77L));
+        String top = catalog.list().getFirst().id();
+        SessionRecord child = SessionRecord.create("claude", "/w", "Port", 2L).withParent(top, StartedBy.AGENT);
+        SessionRecord gone = SessionRecord.create("claude", "/w", "Deleted while downgraded", 3L)
+                .withParent(top, StartedBy.USER);
+        catalog.add(child);
+        catalog.add(gone);
+
+        // The older build deletes one side session and adds a chat of its own.
+        downgradeAndChange(sessions -> {
+            for (int i = 0; i < sessions.size(); i++) {
+                if (gone.id().equals(sessions.get(i).path("id").asText())) {
+                    sessions.remove(i);
+                    break;
+                }
+            }
+            sessions.addObject().put("id", "new-old").put("agentId", "claude").put("title", "Made by the old build");
+        });
+        assertEquals(
+                3, new ObjectMapper().readTree(index().toFile()).get("sessions").size(), "as the older build left it");
+
+        SessionCatalog back = new SessionCatalog(config);
+
+        assertEquals(3, back.list().size());
+        assertEquals(top, back.find(child.id()).orElseThrow().parentId(), "the link is back");
+        assertEquals(StartedBy.AGENT, back.find(child.id()).orElseThrow().startedBy());
+        assertEquals(77L, back.find(top).orElseThrow().notesSeenAt());
+        assertFalse(back.find(gone.id()).isPresent(), "a chat the older build deleted stays deleted");
+        assertNull(back.find("new-old").orElseThrow().parentId());
+        assertEquals(
+                List.of(child.id()),
+                back.children(top).stream().map(SessionRecord::id).toList());
+        assertTrue(Files.readString(index()).contains("\"schemaVersion\" : 2"), "written at once");
+        assertFalse(Files.exists(index().resolveSibling("index.json.v2.bak")), "so a later downgrade keeps a new copy");
+        assertTrue(Files.exists(index().resolveSibling("index.json.v2.bak.restored")));
+        assertEquals(back.list(), new SessionCatalog(config).list(), "and it holds");
+    }
+
+    @Test
+    void aRestoredLinkWhoseParentWentIsDropped() throws IOException {
+        SessionCatalog catalog = new SessionCatalog(config);
+        catalog.add(SessionRecord.create("claude", "/w", "Plan", 1L));
+        String top = catalog.list().getFirst().id();
+        SessionRecord child = SessionRecord.create("claude", "/w", "Port", 2L).withParent(top, StartedBy.AGENT);
+        catalog.add(child);
+        downgradeAndChange(sessions -> {
+            for (int i = 0; i < sessions.size(); i++) {
+                if (top.equals(sessions.get(i).path("id").asText())) {
+                    sessions.remove(i);
+                    break;
+                }
+            }
+        });
+
+        SessionCatalog back = new SessionCatalog(config);
+
+        assertEquals(1, back.list().size());
+        SessionRecord kept = back.find(child.id()).orElseThrow();
+        assertNull(kept.parentId(), "its parent was deleted while downgraded: top-level, as D9 says");
+        assertEquals(StartedBy.AGENT, kept.startedBy());
+    }
+
+    @Test
+    void anUnreadableBackupRestoresNothingAndIsKept() throws IOException {
+        writeIndex(CATALOG_SCHEMA_1);
+        Path backup = Files.writeString(index().resolveSibling("index.json.v2.bak"), "{ not json");
+
+        SessionCatalog catalog = new SessionCatalog(config);
+
+        assertEquals(3, catalog.list().size());
+        assertEquals("{ not json", Files.readString(backup));
+        assertEquals(CATALOG_SCHEMA_1, Files.readString(index()));
+    }
+
+    @Test
+    void aBackupWithNoLinksOrBesideASchema2IndexIsLeftAlone() throws IOException {
+        writeIndex(CATALOG_SCHEMA_1);
+        Path backup = Files.writeString(index().resolveSibling("index.json.v2.bak"), CATALOG_SCHEMA_1);
+
+        new SessionCatalog(config);
+        assertEquals(CATALOG_SCHEMA_1, Files.readString(index()), "nothing to restore, nothing written");
+        assertTrue(Files.exists(backup));
+
+        writeIndex(CATALOG_SCHEMA_1.replace("\"schemaVersion\" : 1", "\"schemaVersion\" : 2"));
+        Files.writeString(backup, "[]");
+        assertEquals(3, new SessionCatalog(config).list().size());
+        assertEquals("[]", Files.readString(backup), "only a schema-1 index looks at the copy");
     }
 }
