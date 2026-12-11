@@ -26,7 +26,7 @@ class AutofixEventsTest {
 
     private static PrWatchAnswer.Comment comment(String id, String author, String at) {
         return new PrWatchAnswer.Comment(
-                id,
+                id, "",
                 author,
                 PrWatchAnswer.Access.WRITE,
                 false,
@@ -66,7 +66,7 @@ class AutofixEventsTest {
             return new PrWatchAnswer.Pr(
                     Forge.GITHUB,
                     12,
-                    "https://github.com/o/r/pull/12",
+                    "https://github.com/o/r/pull/12", "Fix the parser", "me", 3, 1,
                     state,
                     false,
                     "agent/fix",
@@ -278,7 +278,7 @@ class AutofixEventsTest {
     @Test
     void aSubmittedReviewIsOneBatchAtOnce() {
         PrWatchAnswer.Comment review = new PrWatchAnswer.Comment(
-                "r9",
+                "r9", "",
                 "reviewer",
                 PrWatchAnswer.Access.WRITE,
                 false,
@@ -312,7 +312,7 @@ class AutofixEventsTest {
     @Test
     void aReviewWithNoWordsAloneIsNoEvent() {
         PrWatchAnswer.Comment approve = new PrWatchAnswer.Comment(
-                "r9",
+                "r9", "",
                 "reviewer",
                 PrWatchAnswer.Access.WRITE,
                 false,
@@ -336,7 +336,7 @@ class AutofixEventsTest {
     void theUsersOwnAndDisallowedCommentsAreSkipped() {
         PrWatchAnswer.Comment own = comment("t1", "ME", "2026-12-11T14:00:00Z");
         PrWatchAnswer.Comment stranger = new PrWatchAnswer.Comment(
-                "t2",
+                "t2", "",
                 "stranger",
                 PrWatchAnswer.Access.NONE,
                 false,
@@ -351,7 +351,7 @@ class AutofixEventsTest {
                 "",
                 "");
         PrWatchAnswer.Comment unknown = new PrWatchAnswer.Comment(
-                "n3",
+                "n3", "",
                 "someone",
                 PrWatchAnswer.Access.UNKNOWN,
                 false,
@@ -366,7 +366,7 @@ class AutofixEventsTest {
                 "",
                 "");
         PrWatchAnswer.Comment resolved = new PrWatchAnswer.Comment(
-                "t4",
+                "t4", "",
                 "reviewer",
                 PrWatchAnswer.Access.WRITE,
                 false,
@@ -394,7 +394,7 @@ class AutofixEventsTest {
     @Test
     void appsCountOnlyWhenTheSettingSaysSo() {
         PrWatchAnswer.Comment bot = new PrWatchAnswer.Comment(
-                "r1",
+                "r1", "",
                 "copilot-pull-request-reviewer",
                 PrWatchAnswer.Access.NONE,
                 true,
