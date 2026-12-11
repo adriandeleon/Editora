@@ -9,7 +9,6 @@ import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
 import com.editora.config.AgentSessionHistory;
-import com.editora.session.SessionCatalog;
 import com.editora.session.SessionRecord;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
@@ -103,9 +102,7 @@ class AdeChatResumedFromIdeFxTest {
     }
 
     private static SessionRecord record(AdeSessions sessions, String id) {
-        SessionCatalog catalog = sessions.catalog();
-        assertNotNull(catalog);
-        return catalog.find(id).orElseThrow();
+        return ListedChats.recordOf(sessions, id);
     }
 
     private static boolean onFx(Callable<Boolean> check) {

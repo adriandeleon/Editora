@@ -123,9 +123,7 @@ class AdeLifecycleFxTest {
     }
 
     private static SessionRecord recordOf(AdeSessions sessions, String id) {
-        SessionCatalog catalog = sessions.catalog();
-        assertNotNull(catalog);
-        return catalog.find(id).orElseThrow();
+        return ListedChats.recordOf(sessions, id);
     }
 
     private static void awaitDone(AdeSessions sessions, String id) throws InterruptedException {
@@ -522,10 +520,14 @@ class AdeLifecycleFxTest {
         awaitDone(sessions, id);
         SessionCatalog catalog = sessions.catalog();
         assertNotNull(catalog);
-        // An index that cannot be replaced: a folder in its place, with something in it.
+        // An index that cannot be replaced: a folder in its place, with something in it. Swapped while holding the
+        // catalog, whose writes all hold it: a write the finished turn still had queued (its status, its title) put
+        // the file back between the delete and the folder now and then ("in-the-way: Not a directory", locally).
         Path index = catalog.indexFile();
-        Files.delete(index);
-        Files.createDirectories(index.resolve("in-the-way"));
+        synchronized (catalog) {
+            Files.delete(index);
+            Files.createDirectories(index.resolve("in-the-way"));
+        }
         assertTrue(catalog.rename(id, "Renamed once"), "changed in memory, not on disk");
         assertTrue(catalog.rename(id, "Renamed twice"));
         String said = tr("ade.catalog.saveFailed", "\u0000");
