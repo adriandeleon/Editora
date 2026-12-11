@@ -7,7 +7,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import javafx.event.Event;
 import javafx.geometry.Point2D;
@@ -190,6 +192,15 @@ class AdePreviewPaneChromeFxTest {
         }
     }
 
+    /** The /spin page's frame count, its title; -1 while the title is not one. */
+    private static int count(BrowserTab tab) {
+        try {
+            return Integer.parseInt(title(tab));
+        } catch (NumberFormatException notYet) {
+            return -1;
+        }
+    }
+
     @Test
     void anAppFromTheRunningSectionShowsAndCanBeClickedAndTypedInAndHiddenItSendsNoFrames() throws Exception {
         SessionRecord record = SessionRecord.create("claude", folder.toString(), "Chat", 1_000L);
@@ -220,12 +231,28 @@ class AdePreviewPaneChromeFxTest {
         press(KeyCode.ENTER);
         Await.until(() -> title(tab).equals("entered:héll"), "and Enter");
 
+        // The pane stops its screencast at once, but the stop reaches the tab on the pane's calls thread, which a
+        // loaded
+        // machine runs late: frames still come until it does. So the calls thread is held busy here, as on a loaded CI
+        // runner (where reading the count as the pane stopped flaked), and the count is taken once the stop is through.
+        CountDownLatch busy = new CountDownLatch(1);
+        pane.onCallsThread(() -> {
+            try {
+                busy.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
         FxTestSupport.runOnFx(() -> pane.follow(null)); // AdePanes hid the pane
         FxTestSupport.awaitFxCondition(() -> !pane.casting(), "the screencast stopped");
-        long before = pane.frames().received();
+        long asHidden = pane.frames().received();
         tab.navigate("http://localhost:" + port + "/spin", AdePreviewPane.LOAD);
-        int first = Integer.parseInt(title(tab));
-        Await.until(() -> Integer.parseInt(title(tab)) > first + 30, "the hidden page drew 30 more frames");
+        Await.until(() -> pane.frames().received() > asHidden, "frames still come while the stop waits its turn");
+        busy.countDown();
+        pane.onCallsThread(() -> {}).get(10, TimeUnit.SECONDS); // the stop has reached the tab
+        long before = pane.frames().received();
+        int first = count(tab);
+        Await.until(() -> count(tab) > first + 30, "the hidden page drew 30 more frames");
         assertEquals(before, pane.frames().received(), "no frames while hidden");
 
         FxTestSupport.runOnFx(() -> pane.followChat(chat)); // shown again
