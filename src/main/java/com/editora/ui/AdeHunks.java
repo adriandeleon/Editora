@@ -164,6 +164,42 @@ final class AdeHunks {
     }
 
     /**
+     * Keep of a whole file (ADE UI/UX review 2026-12-11, W23): {@code base} with every one of {@code hunks} taken into
+     * it, the last first so the places of the ones before it hold; null when {@code base} no longer has one of them.
+     */
+    static @Nullable String applyAll(@Nullable String base, List<Hunk> hunks) {
+        String text = base == null ? "" : base;
+        List<Hunk> lastFirst = new ArrayList<>(hunks);
+        lastFirst.sort(java.util.Comparator.comparingInt(Hunk::oldStart).reversed());
+        for (Hunk h : lastFirst) {
+            String next = apply(text, h);
+            if (next == null) {
+                return null;
+            }
+            text = next;
+        }
+        return text;
+    }
+
+    /**
+     * Undo of a whole file (W23): {@code now} with every one of {@code hunks} put back, the last first so the places of
+     * the ones before it hold; null when {@code now} no longer has one of them.
+     */
+    static @Nullable String revertAll(String now, List<Hunk> hunks) {
+        String text = now;
+        List<Hunk> lastFirst = new ArrayList<>(hunks);
+        lastFirst.sort(java.util.Comparator.comparingInt(Hunk::newStart).reversed());
+        for (Hunk h : lastFirst) {
+            String next = revert(text, h);
+            if (next == null) {
+                return null;
+            }
+            text = next;
+        }
+        return text;
+    }
+
+    /**
      * {@code text} with {@code expected} at line {@code at} replaced by {@code replacement}; null when it does not have
      * {@code expected} there, or (for a {@code whole} hunk) when it has anything else besides.
      */

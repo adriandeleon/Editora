@@ -45,7 +45,12 @@ import static com.editora.i18n.Messages.tr;
  *
  * <p>The tree reads a folder's entries the first time it is expanded, off the FX thread, and keeps no file watcher:
  * a file the agent touches that its folder does not list yet makes that folder read again, and Refresh reads every
- * expanded folder. While on screen it watches the chat's transcript; hidden, it watches nothing. FX thread.
+ * expanded folder. While on screen it watches the chat's transcript; hidden, it watches nothing.
+ *
+ * <p>Over the tree, a filter field and a <b>Changed only</b> switch (ADE UI/UX review 2026-12-11, W26): either turns
+ * the tree into a flat list of matching files, by their path in the folder. Changed only lists the files the agent
+ * changed; a filter walks the whole folder off the FX thread, as the IDE's walks do (ignored folders left out), so a
+ * file in a folder past {@link #MAX_ENTRIES} entries can be found. FX thread.
  */
 final class AdeFilesPane extends AdeFolderPane {
 
@@ -78,6 +83,24 @@ final class AdeFilesPane extends AdeFolderPane {
 
     /** Set while {@link #update} replaces a folder's rows: the selection it moves and puts back views nothing. */
     private boolean quiet;
+
+    /** Most files a filter lists. */
+    static final int MAX_MATCHES = 500;
+
+    /** How long typing in the filter must pause before the folder is walked. */
+    static final javafx.util.Duration FILTER_QUIET = javafx.util.Duration.millis(150);
+
+    private final javafx.scene.control.TextField filter = new javafx.scene.control.TextField();
+    private final javafx.scene.control.ToggleButton changedOnly = new javafx.scene.control.ToggleButton();
+    private final javafx.scene.layout.HBox filterRow;
+    /** The files that match the filter or Changed only, shown in place of the tree while either is on. */
+    private final javafx.scene.control.ListView<Path> matches = new javafx.scene.control.ListView<>();
+
+    private final Label matchesNote = new Label();
+    private final javafx.animation.PauseTransition filterQuiet = new javafx.animation.PauseTransition(FILTER_QUIET);
+    /** Bumped for each filter asked for: a walk that ends after another was asked for is dropped. */
+    private final java.util.concurrent.atomic.AtomicInteger filterRequest =
+            new java.util.concurrent.atomic.AtomicInteger();
 
     /** One file or folder of the tree. A folder reads its entries the first time it is expanded. */
     final class Entry extends TreeItem<Path> {
@@ -150,13 +173,133 @@ final class AdeFilesPane extends AdeFolderPane {
         viewer.setAccessibleText(tr("ade.filesPane.viewerEmpty"));
         VBox.setVgrow(viewer, Priority.ALWAYS);
         VBox viewerBox = UiZoom.spacing(new VBox(viewerTitle, viewer), 4);
+        filter.setPromptText(tr("ade.filesPane.filter.prompt"));
+        filter.setAccessibleText(tr("ade.filesPane.filter"));
+        filter.getStyleClass().add("ade-files-filter");
+        filter.setMinWidth(0);
+        javafx.scene.layout.HBox.setHgrow(filter, Priority.ALWAYS);
+        filter.textProperty().addListener((o, was, now) -> filterQuiet.playFromStart());
+        filter.setOnAction(e -> applyFilter()); // Enter: now, not after the pause
+        filterQuiet.setOnFinished(e -> applyFilter());
+        changedOnly.setText(tr("ade.filesPane.changedOnly"));
+        changedOnly.getStyleClass().add("small");
+        changedOnly.setMinWidth(Region.USE_PREF_SIZE);
+        changedOnly.setFocusTraversable(true);
+        com.editora.editor.ControlNames.tip(changedOnly, tr("ade.filesPane.changedOnly.tip"));
+        changedOnly.selectedProperty().addListener((o, was, now) -> applyFilter());
+        filterRow = UiZoom.spacing(new javafx.scene.layout.HBox(filter, changedOnly), 6);
+        filterRow.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        matches.getStyleClass().add("ade-files-matches");
+        matches.setAccessibleText(tr("ade.filesPane.matches"));
+        matches.setCellFactory(v -> new MatchCell());
+        matchesNote.getStyleClass().add("ade-placeholder");
+        matchesNote.setWrapText(true);
+        matches.setPlaceholder(matchesNote);
+        matches.getSelectionModel().selectedItemProperty().addListener((o, was, file) -> {
+            if (file != null) {
+                view(file);
+            }
+        });
+        matches.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ENTER && matches.getSelectionModel().getSelectedItem() != null) {
+                openSelected();
+                e.consume();
+            }
+        });
+        matches.setOnMouseClicked(e -> {
+            if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2) {
+                openSelected();
+            }
+        });
+        RowMenus.install(
+                matches,
+                () -> matches.getSelectionModel().getSelectedItem() != null,
+                RowMenus.row(AdePanes.OPEN_SELECTED, Icons.project(), this::openSelected),
+                RowMenus.row(AdePanes.COPY_SELECTED, "edit.copy", Icons.copy(), this::copySelected));
+        RowMenus.onCopyKey(matches, this::copySelected);
         split = new SplitPane(tree, viewerBox);
         split.setOrientation(Orientation.VERTICAL);
         split.setDividerPositions(0.5);
         split.getStyleClass().add("ade-files-split");
         VBox.setVgrow(split, Priority.ALWAYS);
-        root.getChildren().addAll(summary, split);
+        root.getChildren().addAll(summary, filterRow, split);
         enter();
+    }
+
+    /** Whether the filter or Changed only is on: the list of matches shows in place of the tree. */
+    boolean filtering() {
+        return changedOnly.isSelected() || !filter.getText().isBlank();
+    }
+
+    /**
+     * Shows the files that match the filter and Changed only, in place of the tree, or the tree again with neither on.
+     * Changed only reads the files the agent changed; a filter alone walks the folder off the FX thread.
+     */
+    void applyFilter() {
+        filterQuiet.stop();
+        int request = filterRequest.incrementAndGet();
+        Path f = folder;
+        if (f == null || !filtering()) {
+            if (split.getItems().getFirst() != tree) {
+                split.getItems().set(0, tree);
+            }
+            matches.getItems().clear();
+            return;
+        }
+        if (split.getItems().getFirst() != matches) {
+            split.getItems().set(0, matches);
+        }
+        String query = filter.getText().strip().toLowerCase(Locale.ROOT);
+        if (changedOnly.isSelected()) {
+            List<Path> found = new ArrayList<>();
+            for (Path p : touched.files()) {
+                if (query.isEmpty() || relative(p).toLowerCase(Locale.ROOT).contains(query)) {
+                    found.add(p);
+                }
+            }
+            found.sort(java.util.Comparator.comparing(this::relative));
+            showMatches(found, false, query);
+            return;
+        }
+        matchesNote.setText(tr("ade.filesPane.filtering"));
+        matches.getItems().clear();
+        host.io().execute(() -> {
+            List<Path> found = new ArrayList<>();
+            com.editora.search.ProjectWalk.Outcome outcome = com.editora.search.ProjectWalk.walk(
+                    f,
+                    new com.editora.search.ProjectWalk.Options(
+                            64,
+                            MAX_MATCHES,
+                            com.editora.search.GitignoreFilter.load(f),
+                            () -> request != filterRequest.get()), // another filter asked for: this walk is stale
+                    (file, rel, attrs) -> {
+                        if (!rel.toLowerCase(Locale.ROOT).contains(query)) {
+                            return com.editora.search.ProjectWalk.Verdict.SKIP;
+                        }
+                        found.add(file);
+                        return com.editora.search.ProjectWalk.Verdict.ACCEPT;
+                    });
+            found.sort(java.util.Comparator.comparing(p -> p.toString().toLowerCase(Locale.ROOT)));
+            Platform.runLater(() -> {
+                if (request == filterRequest.get() && f.equals(folder)) {
+                    showMatches(found, outcome.capped(), query);
+                }
+            });
+        });
+    }
+
+    private void showMatches(List<Path> found, boolean capped, String query) {
+        Path selected = matches.getSelectionModel().getSelectedItem();
+        matches.getItems().setAll(found);
+        if (selected != null && found.contains(selected)) {
+            matches.getSelectionModel().select(selected);
+        }
+        matchesNote.setText(
+                changedOnly.isSelected() && query.isEmpty()
+                        ? tr("ade.filesPane.noneTouched")
+                        : tr("ade.filesPane.noMatch"));
+        matches.setAccessibleText(
+                capped ? tr("ade.filesPane.matchesCapped", MAX_MATCHES) : tr("ade.filesPane.matches"));
     }
 
     @Override
@@ -185,7 +328,9 @@ final class AdeFilesPane extends AdeFolderPane {
         }
         summary.setText(f == null ? emptyText() : summaryText(touched.files().size()));
         shown(split, f != null);
+        shown(filterRow, f != null);
         tree.refresh();
+        applyFilter(); // the new folder's matches, or the tree
     }
 
     private static String summaryText(int touchedFiles) {
@@ -209,6 +354,11 @@ final class AdeFilesPane extends AdeFolderPane {
         markTouched();
         summary.setText(summaryText(touched.files().size()));
         tree.refresh();
+        if (changedOnly.isSelected()) {
+            applyFilter(); // the changed files are what it lists
+        } else {
+            matches.refresh(); // a ✎ mark
+        }
         if (file == null) {
             return;
         }
@@ -460,6 +610,13 @@ final class AdeFilesPane extends AdeFolderPane {
             summary.requestFocus(); // no folder: the sentence that says why is all there is
             return;
         }
+        if (filtering()) {
+            matches.requestFocus();
+            if (matches.getSelectionModel().isEmpty() && !matches.getItems().isEmpty()) {
+                matches.getSelectionModel().selectFirst();
+            }
+            return;
+        }
         tree.requestFocus();
         if (tree.getSelectionModel().isEmpty()
                 && tree.getRoot() != null
@@ -475,7 +632,7 @@ final class AdeFilesPane extends AdeFolderPane {
         if (f == null) {
             return;
         }
-        if (tree.getSelectionModel().getSelectedItem() instanceof Entry entry && !entry.dir) {
+        if (selectedFile() != null) {
             openSelected();
         } else {
             host.showInIde(f, AdePaneHost.PROJECT);
@@ -486,11 +643,21 @@ final class AdeFilesPane extends AdeFolderPane {
     @Override
     void openSelected() {
         Path f = folder;
-        if (f == null || !(tree.getSelectionModel().getSelectedItem() instanceof Entry entry) || entry.dir) {
+        Path file = selectedFile();
+        if (f == null || file == null) {
             return;
         }
-        Path file = entry.getValue();
         host.openInIde(f, file, file.equals(viewing) ? caretLine() : 0);
+    }
+
+    /** The file selected: in the list of matches while filtering, else in the tree; null for a folder or none. */
+    private @Nullable Path selectedFile() {
+        if (filtering()) {
+            return matches.getSelectionModel().getSelectedItem();
+        }
+        return tree.getSelectionModel().getSelectedItem() instanceof Entry entry && !entry.dir
+                ? entry.getValue()
+                : null;
     }
 
     /** The viewer's caret line, 1-based. */
@@ -508,6 +675,10 @@ final class AdeFilesPane extends AdeFolderPane {
 
     @Override
     boolean copySelected() {
+        if (filtering()) {
+            Path file = matches.getSelectionModel().getSelectedItem();
+            return file != null && RowMenus.copy(file.toString());
+        }
         TreeItem<Path> item = tree.getSelectionModel().getSelectedItem();
         return item != null && RowMenus.copy(item.getValue().toString());
     }
@@ -564,6 +735,40 @@ final class AdeFilesPane extends AdeFolderPane {
     @Nullable
     Entry loaded(Path dir) {
         return loaded.get(dir);
+    }
+
+    javafx.scene.control.TextField filterField() {
+        return filter;
+    }
+
+    javafx.scene.control.ToggleButton changedOnlyButton() {
+        return changedOnly;
+    }
+
+    javafx.scene.control.ListView<Path> matches() {
+        return matches;
+    }
+
+    /** One file that matches: its path in the folder, marked ✎ when the agent changed it. */
+    private final class MatchCell extends javafx.scene.control.ListCell<Path> {
+        @Override
+        protected void updateItem(@Nullable Path path, boolean empty) {
+            super.updateItem(path, empty);
+            getStyleClass().remove("ade-file-touched");
+            if (empty || path == null) {
+                setText(null);
+                setAccessibleText(null);
+                return;
+            }
+            String rel = relative(path);
+            boolean changed = touched.contains(path);
+            setText(changed ? "✎ " + rel : rel);
+            setTextOverrun(javafx.scene.control.OverrunStyle.LEADING_ELLIPSIS); // the name stays, the folders give
+            if (changed) {
+                getStyleClass().add("ade-file-touched");
+            }
+            setAccessibleText(changed ? tr("ade.filesPane.row.touched", rel) : rel);
+        }
     }
 
     private final class Cell extends TreeCell<Path> {

@@ -324,6 +324,124 @@ class AdeDiffPaneFxTest {
         assertEquals(NOW, Files.readString(file), "the undo is undone");
     }
 
+    /** The buttons the list draws, by their text, with their tooltips. FX thread. */
+    private static Map<String, String> buttonTips(AdeDiffPane pane) {
+        pane.view().applyCss();
+        pane.view().layout();
+        Map<String, String> out = new java.util.HashMap<>();
+        for (javafx.scene.Node n : pane.list().lookupAll(".button")) {
+            if (n instanceof javafx.scene.control.Button b && b.getTooltip() != null) {
+                out.merge(b.getText(), b.getTooltip().getText(), (x, y) -> x + " | " + y);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W23: K and U on a file row act on the whole file; the file row has its own Keep and
+     * Undo; each button's tooltip names its key.
+     */
+    @Test
+    void kOnAFileRowKeepsTheWholeFileAndTheButtonsNameTheirKeys() throws Exception {
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the hunks listed");
+        FxTestSupport.runOnFx(() -> {
+            Map<String, String> tips = buttonTips(pane);
+            assertTrue(
+                    tips.getOrDefault(tr("ade.diff.keep"), "").contains(tr("ade.diff.keepFile.tip")), tips.toString());
+            assertTrue(tips.get(tr("ade.diff.keep")).contains(tr("ade.diff.keepHunk.tip")), tips.toString());
+            assertTrue(tips.get(tr("ade.diff.undo")).contains(tr("ade.diff.undoFile.tip")), tips.toString());
+            assertTrue(tips.get(tr("ade.diff.markReviewed")).contains("(R)"), tips.toString());
+            assertTrue(tr("ade.diff.keepHunk.tip").contains("(K)")
+                    && tr("ade.diff.undoHunk.tip").contains("(U)"));
+
+            pane.list().getSelectionModel().select(0); // the file row
+            press(pane, KeyCode.K, false);
+        });
+        FxTestSupport.awaitFxCondition(() -> pane.rows().isEmpty(), "both hunks kept at once");
+        FxTestSupport.runOnFx(() -> {
+            AgentChangeSets changes = session.changes();
+            assertNotNull(changes);
+            assertEquals(NOW, changes.sinceReview().getOrDefault(file, NOW), "the whole file kept into the review");
+            assertEquals(tr("ade.diff.allKept"), pane.placeholderText());
+        });
+        assertEquals(NOW, Files.readString(file), "Keep changes no file");
+    }
+
+    /** W23: U on a file row puts back every hunk of the file, with Undo in the echo area. */
+    @Test
+    void uOnAFileRowPutsTheWholeFileBackAndOffersItBack() throws Exception {
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the hunks listed");
+        FxTestSupport.runOnFx(() -> {
+            pane.list().getSelectionModel().select(0);
+            press(pane, KeyCode.U, false);
+        });
+        FxTestSupport.awaitFxCondition(() -> host.action != null, "the undo to finish");
+        assertEquals(BEFORE, Files.readString(file), "every hunk's lines went back");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(tr("ade.diff.undoneFile", "a.txt"), host.said);
+            host.action.run();
+        });
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the hunks back in the list");
+        assertEquals(NOW, Files.readString(file), "the undo is undone");
+    }
+
+    /** W23: Keep All, in the row menu and as a command, keeps every file listed. */
+    @Test
+    void keepAllKeepsEveryFileListed() throws Exception {
+        Path other = Files.writeString(dir.resolve("b.txt"), "x\n");
+        FxTestSupport.runOnFx(session::beginTurn);
+        session.readTextFile(other.toString(), null, null);
+        session.writeTextFile(other.toString(), "x\ny\n");
+        assertNotNull(FxTestSupport.callOnFx(session::endTurn));
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 3, "both files' hunks listed");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(pane.list().getContextMenu().getItems().stream()
+                    .anyMatch(i -> AdeDiffPane.KEEP_ALL.equals(com.editora.editor.MenuChords.commandOf(i))));
+            com.editora.command.CommandRegistry registry = new com.editora.command.CommandRegistry();
+            AdeDiffPane.register(registry, () -> pane);
+            registry.run(AdeDiffPane.KEEP_ALL);
+            assertEquals(tr("ade.diff.keptFiles", 2), host.said);
+        });
+        FxTestSupport.awaitFxCondition(() -> pane.rows().isEmpty(), "every file kept");
+    }
+
+    /**
+     * W22: an agent file is named by its path in the session's folder, as the Branch scope names it, not by its name
+     * alone; a deep path gives up its folders first, and the tooltip has the whole path.
+     */
+    @Test
+    void anAgentFileIsNamedByItsPathInTheFolder() throws Exception {
+        Path deep = Files.createDirectories(dir.resolve("src/main/deep")).resolve("a.txt");
+        Files.writeString(deep, "x\n");
+        FxTestSupport.runOnFx(session::beginTurn);
+        session.readTextFile(deep.toString(), null, null);
+        session.writeTextFile(deep.toString(), "y\n");
+        assertNotNull(FxTestSupport.callOnFx(session::endTurn));
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 3, "both files listed");
+        FxTestSupport.runOnFx(() -> {
+            List<String> names = pane.rows().stream()
+                    .filter(r -> r instanceof AdeDiffPane.FileRow)
+                    .map(r -> ((AdeDiffPane.FileRow) r).name())
+                    .toList();
+            assertTrue(names.contains("src/main/deep/a.txt"), names.toString());
+            assertTrue(names.contains("a.txt"), "two files of one name told apart: " + names);
+            pane.view().applyCss();
+            pane.view().layout();
+            List<javafx.scene.control.Label> labels = pane.list().lookupAll(".ade-diff-file").stream()
+                    .filter(n -> n instanceof javafx.scene.control.Label)
+                    .map(n -> (javafx.scene.control.Label) n)
+                    .toList();
+            assertFalse(labels.isEmpty());
+            for (javafx.scene.control.Label l : labels) {
+                assertEquals(javafx.scene.control.OverrunStyle.LEADING_ELLIPSIS, l.getTextOverrun(), l.getText());
+            }
+        });
+    }
+
     @Test
     void aHunkTheFileNoLongerHasIsNotUndone() throws Exception {
         AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
