@@ -836,11 +836,13 @@
                                      Each is the line coverage CI measured, less three points, rounded down to two
                                      decimals; where an older floor was already higher it stays (a floor never goes
                                      down). Measured on master d29174057 (CI run 44017533497, the merged six-shard
-                                     report, 2026-11-17). com.editora.editor.* holds every editor sub-package, a new one
-                                     included, at 0.91; the ones measured higher are listed again at their own floor. To
-                                     ratchet: take jacoco.csv from the latest green master run's jacoco-report artifact,
-                                     and raise any floor now more than three points under its package (docs/testing.md,
-                                     "Coverage floors"). -->
+                                     report, 2026-11-17); the thirteen added on 2026-12-10 (activity, base, claudecli,
+                                     collab, collab.net, coverage, harness, mcp.ide, perf, review, secrets, toolchain,
+                                     vim) use the lowest of four master runs up to aa56fea44. com.editora.editor.* holds
+                                     every editor sub-package, a new one included, at 0.91; the ones measured higher are
+                                     listed again at their own floor. To ratchet: take jacoco.csv from the latest green
+                                     master run's jacoco-report artifact, and raise any floor now more than three points
+                                     under its package (docs/testing.md, "Coverage floors"). -->
                                 <rule>
                                     <element>PACKAGE</element>
                                     <includes>
@@ -899,6 +901,7 @@
                                         <include>com.editora.markdown</include>
                                         <include>com.editora.mcp</include>
                                         <include>com.editora.office</include>
+                                        <include>com.editora.review</include>
                                         <include>com.editora.run</include>
                                         <include>com.editora.template</include>
                                         <include>com.editora.test</include>
@@ -918,6 +921,7 @@
                                         <include>com.editora.agent</include>
                                         <include>com.editora.completion</include>
                                         <include>com.editora.config.migration</include>
+                                        <include>com.editora.coverage</include>
                                         <include>com.editora.doctor</include>
                                         <include>com.editora.editor</include>
                                         <include>com.editora.editor.completion</include>
@@ -986,7 +990,9 @@
                                 <rule>
                                     <element>PACKAGE</element>
                                     <includes>
+                                        <include>com.editora.collab</include>
                                         <include>com.editora.plugin</include>
+                                        <include>com.editora.vim</include>
                                     </includes>
                                     <limits>
                                         <limit>
@@ -1003,6 +1009,7 @@
                                         <include>com.editora.history</include>
                                         <include>com.editora.mermaid</include>
                                         <include>com.editora.print</include>
+                                        <include>com.editora.toolchain</include>
                                         <include>com.editora.web</include>
                                     </includes>
                                     <limits>
@@ -1058,6 +1065,7 @@
                                     <element>PACKAGE</element>
                                     <includes>
                                         <include>com.editora.ai</include>
+                                        <include>com.editora.harness</include>
                                         <include>com.editora.terminal</include>
                                     </includes>
                                     <limits>
@@ -1071,6 +1079,20 @@
                                 <rule>
                                     <element>PACKAGE</element>
                                     <includes>
+                                        <include>com.editora.collab.net</include>
+                                    </includes>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.82</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                                <rule>
+                                    <element>PACKAGE</element>
+                                    <includes>
+                                        <include>com.editora.claudecli</include>
                                         <include>com.editora.deploy</include>
                                     </includes>
                                     <limits>
@@ -1078,6 +1100,20 @@
                                             <counter>LINE</counter>
                                             <value>COVEREDRATIO</value>
                                             <minimum>0.79</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                                <rule>
+                                    <element>PACKAGE</element>
+                                    <includes>
+                                        <include>com.editora.mcp.ide</include>
+                                        <include>com.editora.perf</include>
+                                    </includes>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.75</minimum>
                                         </limit>
                                     </limits>
                                 </rule>
@@ -1096,12 +1132,29 @@
                                 </rule>
                                 <rule>
                                     <element>PACKAGE</element>
-                                    <!-- Start-up only (App, StartupPrep, MacOpenFiles) since Os, AppInfo and
+                                    <includes>
+                                        <include>com.editora.activity</include>
+                                    </includes>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.68</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                                <rule>
+                                    <element>PACKAGE</element>
+                                    <!-- com.editora: start-up only (App, StartupPrep, MacOpenFiles) since Os, AppInfo and
                                          PautaConformance moved to base (2026-12-10, 63.3%): lowered with the move.
                                          base keeps them at 0.94 (97.5% on master aa56fea44) though it is under
-                                         300 lines, so the move does not leave them ungated. -->
+                                         300 lines, so the move does not leave them ungated. secrets: 44.2% until
+                                         2026-12-11, when CI began running the Linux keychain binding for real
+                                         (scripts/ci/with-secret-service.sh); the macOS and Windows ones run on their
+                                         own runners, which collect no coverage. -->
                                     <includes>
                                         <include>com.editora</include>
+                                        <include>com.editora.secrets</include>
                                     </includes>
                                     <limits>
                                         <limit>

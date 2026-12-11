@@ -347,7 +347,10 @@ Measured on master d29174057 (CI run 44017533497, 2026-11-17) the full suite cov
 methods and 0.79 branches**. The pure suite alone (`-DexcludedGroups=fx`) covers under half of that,
 which is all the Windows lane exercises.
 
-Every package of 300 lines or more has its own line floor (Pauta QUAL-03), measured on the same run:
+Every package of 300 lines or more has its own line floor (Pauta QUAL-03), measured on the same run.
+The thirteen packages that got their first floor on 2026-12-10 were measured on the four `master`
+runs up to aa56fea44 instead, taking each package's lowest; between those runs a package moved by half
+a point at most:
 
 | Package | Floor | Measured |
 |---|---|---|
@@ -370,6 +373,7 @@ Every package of 300 lines or more has its own line floor (Pauta QUAL-03), measu
 | `markdown` | 0.93 | 96.4% |
 | `mcp` | 0.93 | 95.2% |
 | `office` | 0.93 | 96.9% |
+| `review` | 0.93 | 96.7% |
 | `run` | 0.93 | 94.0% |
 | `template` | 0.93 | 95.9% |
 | `test` | 0.93 | 96.8% |
@@ -377,6 +381,7 @@ Every package of 300 lines or more has its own line floor (Pauta QUAL-03), measu
 | `agent` | 0.92 | 95.5% |
 | `completion` | 0.92 | 95.3% |
 | `config.migration` | 0.92 | 95.8% |
+| `coverage` | 0.92 | 95.9% |
 | `doctor` | 0.92 | 95.1% |
 | `editor` | 0.92 | 95.5% |
 | `editor.completion` | 0.92 | 95.1% |
@@ -397,11 +402,14 @@ Every package of 300 lines or more has its own line floor (Pauta QUAL-03), measu
 | `maven` | 0.89 | 92.5% |
 | `snippet` | 0.89 | 92.4% |
 | `ui` | 0.89 | 90.0% |
+| `collab` | 0.88 | 91.9% |
 | `plugin` | 0.88 | 91.9% |
+| `vim` | 0.88 | 91.3% |
 | `dap` | 0.87 | 90.2% |
 | `history` | 0.87 | 90.5% |
 | `mermaid` | 0.87 | 90.8% |
 | `print` | 0.87 | 90.0% |
+| `toolchain` | 0.87 | 90.8% |
 | `web` | 0.87 | 90.5% |
 | `process` | 0.86 | 88.5% |
 | `recovery` | 0.86 | 89.2% |
@@ -409,10 +417,17 @@ Every package of 300 lines or more has its own line floor (Pauta QUAL-03), measu
 | `crypto` | 0.85 | 88.2% |
 | `io` | 0.84 | 87.4% |
 | `ai` | 0.83 | 86.7% |
+| `harness` | 0.83 | 86.8% |
 | `terminal` | 0.83 | 86.8% |
+| `collab.net` | 0.82 | 85.7% |
+| `claudecli` | 0.79 | 82.8% |
 | `deploy` | 0.79 | 82.3% |
+| `mcp.ide` | 0.75 | 78.8% |
+| `perf` | 0.75 | 78.7% |
 | `dap.jvm` | 0.74 | 77.5% |
+| `activity` | 0.68 | 71.5% |
 | `com.editora` | 0.60 | 63.3% |
+| `secrets` | 0.60 | 63.0% |
 | `container` | 0.50 | 53.8% |
 | `ui.WindowCommandRegistrar` (class) | 0.95 | 98.6% |
 | `ui.LspCoordinator` (class) | 0.90 | 92.2% |

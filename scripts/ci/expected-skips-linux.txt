@@ -198,8 +198,9 @@ com.editora.io.WindowsRecycleBinTest#onWindowsAFileAndAFolderReallyGoToTheRecycl
 com.editora.activity.MacMemoryTest
 # Skips where zsh is not installed (a Linux runner may lack it); the macOS lanes always run it.
 com.editora.terminal.ShellIntegrationPtyTest#zshReportsItsDirectoryPromptsAndExitStatus
-# Opt-in: writes to the machine's real keychain only with EDITORA_REAL_KEYCHAIN_PROBE=1, which only the macOS and
-# Windows pure-test jobs set (they check that it ran).
+# Opt-in: writes to the machine's real keychain only with EDITORA_REAL_KEYCHAIN_PROBE=1, which the macOS and Windows
+# pure-test jobs set, and ci.yml's shard step that runs it again against a private Secret Service
+# (scripts/ci/with-secret-service.sh). All three check that it ran; it stays listed for a plain local `mvn test`.
 com.editora.secrets.SystemKeychainProbeTest
 
 # Opt-in: drives the real window with the screenshot harness only with -Deditora.test.shots=<dir> (docs/screenshots.md).
