@@ -127,9 +127,10 @@ final class AdeComposer extends VBox {
         action.getStyleClass().add("ade-composer-send");
         action.setOnAction(e -> submit());
         action.setDefaultButton(false);
-        // Send and the chips stay whole; when the bar is short (a split view side), the agent's name and Attach files
-        // give way (U3).
+        // Send, Stop and the chips stay whole; when the bar is short (a split view side), the agent's name and Attach
+        // files give way (U3).
         action.setMinWidth(USE_PREF_SIZE);
+        stopButton.setMinWidth(USE_PREF_SIZE);
         for (AdeChoiceChip chip : List.of(effort, model, mode)) {
             chip.setMinWidth(USE_PREF_SIZE);
         }

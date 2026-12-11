@@ -233,6 +233,25 @@ class AdeComposerFxTest {
         });
     }
 
+    /**
+     * ADE re-check 2026-12-11, F1: at the default window size Send and the chips stayed whole while a turn ran, but
+     * Stop, beside them, shrank to "…". Stop stays whole as Send does; the agent's name and Attach give way.
+     */
+    @Test
+    void stopStaysWholeBesideSendWhenTheBarIsShort() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeComposer composer = new AdeComposer(p -> {}, () -> {});
+            composer.setBusy(true);
+            new javafx.scene.Scene(composer, 120, 200); // shorter than the bar: each part gets its minimum
+            composer.applyCss();
+            composer.layout();
+            Button stop = FxTestSupport.field(composer, "stopButton");
+            Button send = FxTestSupport.field(composer, "action");
+            assertFalse(send.isTextTruncated(), "Send stays whole (U3)");
+            assertFalse(stop.isTextTruncated(), "and so does Stop beside it");
+        });
+    }
+
     /** Before: the ADE dropped Usage and ContextUse (U5). The meter shows them and warns from 80 %. */
     @Test
     void theMeterShowsTheContextAndTheSessionsUsageAndWarnsFromEightyPercent() throws Exception {
