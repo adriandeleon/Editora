@@ -19,9 +19,10 @@ The method is the one of the M6 re-check of 2026-12-10.
 **Counts:**
 
 - 19 checks pass and none fails outright.
-- 3 Low findings are fixed in this PR (F1–F3), each with a regression test.
-- 3 findings are left for adl (F4–F6): F4 is a product decision, F5 is cosmetic, F6 is unconfirmed.
-- 8 observations.
+- 5 Low findings are fixed in this PR (F1–F3, F5, F6), each with a regression test.
+- Windows smoke L4 (#2284) is fixed here too, because it is the same dialog as F6.
+- Observations 1, 2 and 5 are fixed in the second pass, after the first report.
+- F4 and observation 3 stay as questions for adl.
 
 ## Checks
 
@@ -108,46 +109,76 @@ the three permission answers. That is the set decided for U8. Its Javadoc says i
 
 **Proposed batch:** S, a one-line list change plus the test's assertion and the `docs/ade-side-panes.md` line.
 
-### F5 (Low, cosmetic, left): the Run pane's "no test run" text is bold like a heading
+### F5 (Low, cosmetic, fixed): the Run pane's "no test run" text is bold like a heading
 
 **Seen:** "No test run in this folder yet. The agent's runs show here as they go." keeps the `ade-run-summary` bold
 style meant for a run's result line ([17](images/ade-recheck-1211/17-running-section.png)). It reads as a third
 heading under Running and Last test run.
 
-**Proposed fix:** an `ade-run-none` class with normal weight and the muted colour. Size XS.
+**Fix:** an `ade-run-none` class with normal weight and the muted colour.
 
-### F6 (Low, unconfirmed): New Session Here may not put the focus in First prompt
+**Test:** `AdeFolderPanesFxTest.theRunTestPanesNoRunTextIsNotBoldLikeARunsResult`. Before the fix the font was Inter
+Bold.
+
+### F6 (Low, confirmed and fixed): New Session Here did not put the keyboard in First prompt
 
 **Seen:** the heading's **+** opened the New session dialog with no focus owner: typed keys went nowhere, and Tab
-went to the Project box. `AdeNewSessionDialog` asks for the focus in `setOnShown`, which JavaFX's
-`Dialog.showAndWait` fires before the stage is on screen.
+went to the Project box. Because this harness has no window manager, it first looked like the harness's doing.
 
-**Doubt:** this harness has no window manager, so a new window never gets the keyboard by itself. The symptom may be
-the harness's.
+**Cause:** the FX test shows the bug is real. `AdeNewSessionDialog` asked for the focus in `setOnShown`, and JavaFX's
+`Dialog.showAndWait` fires that before the window is on screen. The show then gave the keyboard to **Start** (the
+default button), whether the dialog came from a heading or not.
 
-**Proposed check:** an FX test that opens the real dialog from a project's heading and reads the scene's focus owner
-once it is shown, or a look on a desktop with a window manager. If it is real, ask for the focus on the window's
-`focused` change or in a `Platform.runLater` after the show.
+**Fix:** it asks once the window is shown (`Platform.runLater` from `setOnShown`).
 
-## Observations (no change made)
+**Test:** `AdeNewSessionDialogLayoutFxTest.fromAProjectsHeadingTheShownDialogHasTheKeyboardInFirstPrompt`. It opens the
+real dialog both ways; before the fix the focus owner was the Start button.
 
-1. **Stale status line.** "Stopping the turn…", "Agent failed: mode is locked" and "Claude Code does not offer the
-   mode "default"" stay after switching chats. This was already noted in earlier reviews.
-2. **A refused mode is remembered.** After the agent refused "Locked", the New session dialog still offered it as
-   the mode last used.
+### Windows smoke L4 (Low, fixed): Model and Mode say nothing before an agent has run
+
+**Seen:** found in #2284's Windows smoke, on the same dialog as F6. Until the agent has run once in the ADE, Model and
+Mode hold only "Agent default", with nothing saying more will come.
+
+**Fix:** a line under the two rows, "The agent's models and modes show here once it has started a session.", in all
+eleven catalogs. It shows while the agent has offered neither models nor modes.
+
+**Test:** `AdeNewSessionDialogLayoutFxTest.anAgentNotRunYetSaysItsModelsComeOnceItHasStarted`.
+
+## Observations
+
+1. **Stale status line (fixed).** "Stopping the turn…", "Agent failed: mode is locked" and "Claude Code does not offer
+   the mode "default"" stayed after switching chats. This was already noted in earlier reviews.
+   - **Fix:** a chat's line now goes once neither side shows that chat, unless another line was said since. The chat
+     places say their lines through `AdeChatOwner.status(from, text)`, which remembers whose line it is; the clear
+     uses `AdeWindow.Echo.unsay`.
+   - **Test:** `AdeLifecycleFxTest.aChatsLineInTheEchoAreaGoesWhenAnotherChatIsShown`.
+2. **A refused mode is remembered (fixed).** After the agent refused "Locked", the New session dialog still offered
+   it as the mode last used.
+   - **Fix:** a refusal now reaches the ADE through a new additive `AgentSession.Place.modeRefused`, and the dialog
+     forgets the refused mode. The chat's record follows the mode in force.
+   - **Test:** `AdeModePickerFxTest.aStartModeTheAgentRefusesSaysWhichModeItKeptAndIsNotRemembered`, which also covers
+     5.
 3. **MCP is off out of the box.** ADE chats get Editora's tools only when `mcpSupport` is on, and it is off by
    default. With only the ADE open there is no way to turn it on: the ADE has no Settings, and its palette has
    neither the MCP toggle nor **Prefer Editora's tools**. The ADE palette has no theme commands either.
    **Question for adl:** should the ADE offer these switches (in its palette, or on the first-run card)?
 4. **No heading for a non-project folder.** `--ade --project X`, where X is not an IDE project, shows no heading in
    the sidebar until a chat exists in X.
-5. **A refused mode reads as a failure.** It shows as "Agent failed: …". "Claude Code kept the mode …" would say what
-   happened.
+5. **A refused mode reads as a failure (fixed).** It showed as "Agent failed: …".
+   - **Fix:** it now reads "Claude Code kept the mode “Ask”: mode is locked" (`status.agent.modeKept`), in the ADE and
+     in the IDE's AI Agent panel alike.
+   - **Not changed:** the Claude Code CLI's own refusal (#2281) moves the mode back with an update, not an error, so it
+     still changes the chips without a word. Saying it there would mean telling a refusal apart from a later switch,
+     and that belongs in `ClaudeCodeAgent` (A1's area).
 6. **A plan approval in a log preview.** A read-only preview shows a plan approval as "Asked for permission: Ready
    to code?" rather than as the plan card.
 7. **"Not signed in" looks like a reply.** The real CLI's "Not signed in" came back as a normal reply followed by
    Done, not as a failure card with a way to sign in.
 8. **Spacing.** The Plan pane's empty-state text has no padding.
+9. **Stop while the agent starts (new).** While a chat's agent is still starting, the turn already shows as working
+   but **Stop** does nothing and says nothing (`AgentSession.cancel` has no session id yet). The test for observation
+   1 had to wait for the session.
+   - **Proposed fix:** say "The agent is still starting" or queue the cancel. Size S, in A1's area.
 
 ## Harness notes
 
