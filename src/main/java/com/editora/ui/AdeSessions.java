@@ -322,6 +322,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         this.chatActions =
                 new AdeChatActions(chats, sides, panes, owner::localHistory, drafts, unsent, chatActionsHost());
         panes.setPlanComments(chatActions::commentOnPlan);
+        panes.setAskAgent(this::draftFromPane); // the panes' Ask the Agent (ADE UI/UX review 2026-12-11, W24)
         this.headerActions = new AdeHeaderActions(
                 chats, sides, panes, windows, shared, owner, waysBack, worktrees, headerActionsHost());
         this.lifecycle = new AdeChatLifecycle(
@@ -2168,6 +2169,20 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             echo.say(tr("ade.diff.sendInComposer"));
         }
         return false;
+    }
+
+    /**
+     * Ask the Agent from a side pane (W24): {@code prompt} goes into the shown session's composer, after what is written
+     * there, with the focus, for the user to read and send; nothing is sent. As Fix checks drafts its prompt.
+     */
+    void draftFromPane(String prompt) {
+        if (sides.focused.shownId == null) {
+            echo.say(tr("ade.session.noneOpen"));
+            return;
+        }
+        sides.focused.composer.draft(prompt);
+        sides.focused.composer.focusInput();
+        echo.say(tr("ade.ask.drafted"));
     }
 
     @Override

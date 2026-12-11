@@ -19,6 +19,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import com.editora.agent.AcpJson;
+import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
@@ -37,7 +38,11 @@ import static com.editora.i18n.Messages.tr;
  * turn that ended in plan mode) the plan shows over the tasks, whole, since an agent like Claude Code sends it as text
  * with no task list; once approved it stays, as "Approved plan, turn 4", until the next plan (ADE review 2026-12-10,
  * U2). Under the tasks, a comment written on the plan goes to the agent as a prompt, about the selected task when one
- * is selected; while a turn runs it goes as the turn ends. A comment not sent stays with its chat (round 2, K3).
+ * is selected; while a turn runs it goes as the turn ends. A comment not sent stays with its chat (round 2, K3). Enter
+ * sends it, as the composer's Enter does, and Shift+Enter starts a new line (ADE UI/UX review 2026-12-11, C24).
+ *
+ * <p>Under it all, folded, the session's earlier task lists ({@link AdeTasksPane}): the Tasks pane was merged into
+ * this one (W19). With nothing to show, the pane is its one sentence: no empty list, no comment field (V9).
  */
 final class AdePlanPane implements AdePane, TranscriptView {
 
@@ -46,7 +51,14 @@ final class AdePlanPane implements AdePane, TranscriptView {
     private final ProgressBar progress = new ProgressBar(0);
     private final HBox head;
     private final ListView<AcpJson.PlanEntry> list = new ListView<>();
+    /** The sentence the pane shows while it has no tasks and no plan: in place of the list, not inside it (V9). */
     private final Label placeholder = new Label();
+
+    /** The comment field and its Send row: shown only while there is a plan or a task list to comment on (V9). */
+    private final VBox commentBox;
+
+    /** The session's earlier task lists, folded under the current one (W19). */
+    private final AdeTasksPane earlier = new AdeTasksPane();
     /** Whether the chat followed is an unopened chat's preview: the placeholder says to open it. */
     private boolean previewing;
 
@@ -96,7 +108,8 @@ final class AdePlanPane implements AdePane, TranscriptView {
         head.getStyleClass().add("ade-plan-pane-head");
         placeholder.getStyleClass().add("ade-placeholder");
         placeholder.setWrapText(true);
-        list.setPlaceholder(placeholder);
+        placeholder.setFocusTraversable(true); // reachable, so a screen reader reads why the pane is empty
+        placeholder.setAccessibleRole(AccessibleRole.TEXT);
         list.getStyleClass().add("ade-plan-list");
         list.setAccessibleText(tr("ade.planPane.list"));
         list.setCellFactory(v -> new Row(list));
@@ -125,15 +138,21 @@ final class AdePlanPane implements AdePane, TranscriptView {
         comment.setPrefRowCount(2);
         comment.getStyleClass().add("ade-plan-comment");
         comment.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
-            if (e.getCode() == KeyCode.ENTER && e.isShortcutDown()) {
-                sendComment();
-                e.consume();
+            if (e.getCode() != KeyCode.ENTER || e.isAltDown()) {
+                return;
             }
+            if (e.isShiftDown()) {
+                comment.replaceSelection("\n"); // Shift+Enter: a new line, as in the composer
+            } else {
+                sendComment(); // Enter (and the old Ctrl+Enter) sends, as the composer's Enter does (C24)
+            }
+            e.consume();
         });
         comment.textProperty().addListener((o, was, now) -> updateSend());
         send.getStyleClass().add("small");
         send.setMinWidth(Region.USE_PREF_SIZE);
         send.setOnAction(e -> sendComment());
+        ControlNames.tip(send, tr("ade.planPane.comment.sendTip"));
         commentStatus.getStyleClass().add("ade-placeholder");
         commentStatus.setWrapText(true);
         commentStatus.setMinWidth(0);
@@ -141,10 +160,13 @@ final class AdePlanPane implements AdePane, TranscriptView {
         commentStatus.setMaxWidth(Double.MAX_VALUE);
         HBox sendRow = UiZoom.spacing(new HBox(commentStatus, send), 8);
         sendRow.setAlignment(Pos.CENTER_RIGHT);
-        VBox commentBox = UiZoom.spacing(new VBox(comment, sendRow), 4);
+        commentBox = UiZoom.spacing(new VBox(comment, sendRow), 4);
         commentBox.getStyleClass().add("ade-plan-comment-box");
 
-        root = UiZoom.spacing(UiZoom.padding(new VBox(head, waitingBox, list, commentBox), 0, 12, 12, 12), 8);
+        root = UiZoom.spacing(
+                UiZoom.padding(
+                        new VBox(head, waitingBox, placeholder, list, commentBox, earlier.view()), 0, 12, 12, 12),
+                8);
         root.getStyleClass().add("ade-plan-pane");
         show(List.of());
     }
@@ -205,6 +227,7 @@ final class AdePlanPane implements AdePane, TranscriptView {
                 replaying = false;
             }
         }
+        earlier.read(next); // the model's kept lists, read once, not per replayed event
         show(replayed);
         replayed = List.of();
         showWaiting();
@@ -213,11 +236,20 @@ final class AdePlanPane implements AdePane, TranscriptView {
 
     @Override
     public void focus() {
-        list.requestFocus();
+        if (list.isVisible()) {
+            list.requestFocus();
+        } else if (waitingBox.isVisible()) {
+            waitingText.requestFocus();
+        } else {
+            placeholder.requestFocus(); // the sentence that says why the pane is empty
+        }
     }
 
     @Override
     public void apply(TranscriptEvent event) {
+        if (!replaying) {
+            earlier.apply(event); // a prompt or a clear: the earlier lists change, once
+        }
         List<AcpJson.PlanEntry> next;
         switch (event) {
             case TranscriptEvent.UserPrompt p -> {
@@ -298,6 +330,19 @@ final class AdePlanPane implements AdePane, TranscriptView {
         head.setVisible(total > 0);
         head.setManaged(total > 0);
         placeholder.setText(tr(model == null ? emptyKey() : "ade.planPane.empty"));
+        showParts();
+    }
+
+    /**
+     * The list and the comment field show only with something in them or to comment on; otherwise the pane is its
+     * sentence alone, not a sentence over an empty bordered list and a field for a plan that is not there (V9).
+     */
+    private void showParts() {
+        boolean tasks = !plan.isEmpty();
+        boolean planShown = waitingBox.isVisible();
+        AdeFolderPane.shown(list, tasks);
+        AdeFolderPane.shown(placeholder, !tasks && !planShown);
+        AdeFolderPane.shown(commentBox, model != null && (tasks || planShown));
     }
 
     /** The plan {@code id} waits with {@code text} (-1: none waits). Shown at once unless replaying. */
@@ -329,6 +374,7 @@ final class AdePlanPane implements AdePane, TranscriptView {
         boolean on = (waitingId >= 0 || approved) && !waitingText.getText().isBlank();
         waitingBox.setVisible(on);
         waitingBox.setManaged(on);
+        showParts();
     }
 
     private void updateSend() {
@@ -442,6 +488,21 @@ final class AdePlanPane implements AdePane, TranscriptView {
     /** The text the empty pane shows (tests). */
     String placeholderText() {
         return placeholder.getText();
+    }
+
+    /** The sentence shown in place of the empty list (tests). */
+    Label placeholder() {
+        return placeholder;
+    }
+
+    /** The comment field and its Send row (tests). */
+    VBox commentBox() {
+        return commentBox;
+    }
+
+    /** The session's earlier task lists, folded under the current one (tests). */
+    AdeTasksPane earlier() {
+        return earlier;
     }
 
     ListView<AcpJson.PlanEntry> list() {

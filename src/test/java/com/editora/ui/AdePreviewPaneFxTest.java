@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -455,6 +456,66 @@ class AdePreviewPaneFxTest {
             system.fire();
         });
         assertEquals(List.of("http://localhost:4000"), opened);
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W28: "Open in Your Browser" is in the address row, for the page shown, not only
+     * once the browser is gone; off until a page was opened.
+     */
+    @Test
+    void theAddressRowOpensThePageInTheUsersOwnBrowser() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            pane.followChat(chat(folder));
+            assertTrue(pane.externalButton().isDisabled(), "no page yet");
+            assertFalse(pane.openExternally());
+        });
+        openAndShow(chat(folder), "localhost:5050");
+        FxTestSupport.runOnFx(() -> {
+            Button external = pane.externalButton();
+            assertFalse(external.isDisabled());
+            assertTrue(external.isVisible() && external.isManaged(), "in the row with the page");
+            assertTrue(external.getTooltip() != null || external.getAccessibleText() != null);
+            external.fire();
+        });
+        assertEquals(List.of("http://localhost:5050"), opened, "the page shown, in the system browser");
+        com.editora.command.CommandRegistry registry = new com.editora.command.CommandRegistry();
+        AdePreviewPane.register(registry, () -> pane);
+        FxTestSupport.runOnFx(() -> registry.run(AdePreviewPane.OPEN_EXTERNAL));
+        assertEquals(2, opened.size(), "its command does the same");
+    }
+
+    /**
+     * W28: the Run pane's Open on an app shows it in the Preview pane, shown through the window's command, not in the
+     * system browser; with no window to run the command it goes to the system browser as before.
+     */
+    @Test
+    void anAppOpenedFromTheRunPaneShowsInThePreviewPane() throws Exception {
+        AdePane.Context chat = chat(folder);
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = new AdePanes(new com.editora.command.KeymapManager(), host());
+            p.followChat(chat);
+            p.openInPreview("http://localhost:6060/");
+            return p;
+        });
+        assertEquals(List.of("http://localhost:6060/"), opened, "no window: the system browser");
+        com.editora.command.CommandRegistry registry = new com.editora.command.CommandRegistry();
+        List<String> ran = new ArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            registry.register(com.editora.command.Command.of(AdeWindow.paneCommand("preview"), () -> {
+                ran.add("preview");
+                panes.show("preview");
+            }));
+            panes.register(registry);
+            panes.openInPreview("http://localhost:6060/");
+            assertEquals(List.of("preview"), ran, "the window's own command shows the pane");
+            assertEquals("preview", panes.shown());
+        });
+        Await.until(
+                () -> engine.opened.size() == 1
+                        && engine.opened.getFirst().calls.contains("navigate http://localhost:6060/"),
+                "the app opened in the Preview pane");
+        assertEquals(1, opened.size(), "not in the system browser again");
+        FxTestSupport.runOnFx(panes::dispose);
     }
 
     @Test

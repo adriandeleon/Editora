@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Consumer;
 
 import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
@@ -280,13 +281,30 @@ final class AdeRunningSection {
         return a == null || a.isEmpty() ? null : a.getFirst();
     }
 
-    /** Opens {@code app}'s first port in the browser; false when it listens on none. */
+    /**
+     * Opens {@code app}'s first port: in the Preview pane, once the panes set it (W28), else in the system browser.
+     * False when it listens on none.
+     */
     boolean open(AdeRunningApps.@Nullable App app) {
         if (app == null || app.ports().isEmpty()) {
             return false;
         }
-        host.openUrl(url(app.ports().getFirst()));
+        Consumer<String> to = openApp;
+        String url = url(app.ports().getFirst());
+        if (to != null) {
+            to.accept(url);
+        } else {
+            host.openUrl(url);
+        }
         return true;
+    }
+
+    /** Where Open takes an app's address: the Preview pane (W28); null, the system browser. */
+    private @Nullable Consumer<String> openApp;
+
+    /** Sets where Open takes an app's address (the panes': the Preview pane, ADE UI/UX review 2026-12-11, W28). */
+    void setOpenApp(Consumer<String> open) {
+        this.openApp = open;
     }
 
     static String url(int port) {

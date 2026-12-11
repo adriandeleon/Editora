@@ -98,6 +98,8 @@ final class AdePreviewPane implements AdePane {
     static final String RELOAD = "ade.preview.reload";
     static final String ADDRESS = "ade.preview.address";
     static final String CONSOLE = "ade.preview.console";
+    /** Opens the page shown in the user's own browser (ADE UI/UX review 2026-12-11, W28). */
+    static final String OPEN_EXTERNAL = "ade.preview.openInBrowser";
 
     /** How long an address the user opened may take to load before the pane says so. */
     static final Duration LOAD = Duration.ofSeconds(30);
@@ -164,6 +166,9 @@ final class AdePreviewPane implements AdePane {
     private final Button back = new Button();
     private final Button forward = new Button();
     private final Button reload = new Button();
+    /** Open in Your Browser, in the address row (W28): it was offered only once the browser was gone. */
+    private final Button external = new Button();
+
     private final TextField address = new TextField();
     private final ChoiceBox<Preset> size = new ChoiceBox<>();
     private final Label status = new Label();
@@ -261,6 +266,7 @@ final class AdePreviewPane implements AdePane {
         iconButton(back, Icons.chevronLeft(), BACK, () -> go(-1));
         iconButton(forward, Icons.chevronRight(), FORWARD, () -> go(1));
         iconButton(reload, Icons.refresh(), RELOAD, this::reloadPage);
+        iconButton(external, Icons.openInTab(), OPEN_EXTERNAL, this::openExternally);
         address.setPromptText(tr("ade.previewPane.addressPrompt"));
         address.setAccessibleText(tr("ade.previewPane.address"));
         address.getStyleClass().add("ade-preview-address");
@@ -284,7 +290,7 @@ final class AdePreviewPane implements AdePane {
         ControlNames.tip(size, tr("ade.previewPane.size"));
         size.getStyleClass().add("ade-preview-size");
         size.valueProperty().addListener((o, was, now) -> setPreset(now == null ? Preset.FIT : now));
-        HBox row = UiZoom.spacing(new HBox(back, forward, reload, address, size), 4);
+        HBox row = UiZoom.spacing(new HBox(back, forward, reload, address, external, size), 4);
         row.setAlignment(Pos.CENTER_LEFT);
         row.getStyleClass().add("ade-preview-row");
 
@@ -1263,6 +1269,7 @@ final class AdePreviewPane implements AdePane {
         back.setDisable(!has);
         forward.setDisable(!has);
         reload.setDisable(!has && lastUrl.isEmpty());
+        external.setDisable(lastUrl.isEmpty());
         address.setDisable(chatId == null);
         size.setDisable(chatId == null);
     }
@@ -1318,6 +1325,7 @@ final class AdePreviewPane implements AdePane {
         registry.register(Command.of(FORWARD, () -> on(shown, p -> p.go(1))));
         registry.register(Command.of(RELOAD, () -> on(shown, AdePreviewPane::reloadPage)));
         registry.register(Command.of(CONSOLE, () -> on(shown, p -> p.console.toggle())));
+        registry.register(Command.of(OPEN_EXTERNAL, () -> on(shown, AdePreviewPane::openExternally)));
         registry.register(Command.of(AdePreviewConsole.COPY, () -> on(shown, p -> p.console.copySelected())));
         registry.register(Command.of(
                 ADDRESS,
@@ -1325,6 +1333,16 @@ final class AdePreviewPane implements AdePane {
                     p.address.requestFocus();
                     p.address.selectAll();
                 })));
+    }
+
+    /** Opens the page shown, else the last one opened, in the user's own browser (W28); false with none. */
+    boolean openExternally() {
+        String url = lastUrl;
+        if (url.isEmpty()) {
+            return false;
+        }
+        host.openUrl(url);
+        return true;
     }
 
     private static void on(Supplier<@Nullable AdePreviewPane> shown, Consumer<AdePreviewPane> action) {
@@ -1338,6 +1356,10 @@ final class AdePreviewPane implements AdePane {
 
     Empty emptyState() {
         return emptyState;
+    }
+
+    Button externalButton() {
+        return external;
     }
 
     String emptyText() {

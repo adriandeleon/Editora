@@ -7,9 +7,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
 
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -17,10 +19,13 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.project.ProjectDiagnostics;
+import com.editora.project.ProjectServices;
 import com.editora.project.ProjectServicesRegistry;
 import com.editora.text.LspDiagnostic;
 import org.jspecify.annotations.Nullable;
@@ -32,6 +37,11 @@ import static com.editora.i18n.Messages.tr;
  * agent touched ({@link AdeTouchedFiles}), from the folder's windowless diagnostics ({@link ProjectDiagnostics}, ADE
  * M2). Errors first; each row says its severity as a glyph of its own shape and a word, the file and line, and the
  * message. Enter opens the file at the line in the IDE window on the folder; Open in IDE shows that window's Problems.
+ *
+ * <p>The summary names the language servers that checked the files, or says that none checks them here, so "no
+ * problems" is never read as a clean bill when nothing looked (ADE UI/UX review 2026-12-11, W25). Ask the Agent drafts
+ * a prompt about the selected problem, with its file and line, in the session's composer (W24). With no problem the
+ * pane is its summary alone, no empty list (V9).
  *
  * <p>While on screen it watches the chat's transcript (a newly touched file) and the folder's diagnostics, and redraws
  * once per pulse. Hidden, it holds no listener, no watcher and no lease. FX thread.
@@ -48,6 +58,15 @@ final class AdeProblemsPane extends AdeFolderPane {
     private final ListView<Row> list = new ListView<>();
     private final Label placeholder = new Label();
     private final AdeTouchedFiles touched = new AdeTouchedFiles(file -> refreshSoon());
+
+    /** Ask the Agent about the selected problem (W24), under the list. */
+    private final Button askButton = new Button();
+
+    /**
+     * The language servers of the folder's services that run now, by name (W25): a summary per pulse reads them, once.
+     * Tests set their own.
+     */
+    private Function<ProjectServices, List<String>> servers = AdeProblemsPane::serversOf;
 
     private ProjectServicesRegistry.@Nullable Lease lease;
     private @Nullable Runnable unwatch;
@@ -89,10 +108,16 @@ final class AdeProblemsPane extends AdeFolderPane {
                 list,
                 () -> list.getSelectionModel().getSelectedItem() != null,
                 RowMenus.row(AdePanes.OPEN_SELECTED, Icons.problems(), this::openSelected),
-                RowMenus.row(AdePanes.COPY_SELECTED, "edit.copy", Icons.copy(), this::copySelected));
+                RowMenus.row(AdePanes.COPY_SELECTED, "edit.copy", Icons.copy(), this::copySelected),
+                RowMenus.row(AdePanes.ASK_AGENT, Icons.agent(), this::askAgent));
         RowMenus.onCopyKey(list, this::copySelected);
         VBox.setVgrow(list, Priority.ALWAYS);
-        root.getChildren().addAll(summary, list);
+        askButton.setText(tr("ade.ask.button"));
+        askButton.getStyleClass().add("small");
+        askButton.setMinWidth(Region.USE_PREF_SIZE);
+        ControlNames.tip(askButton, tr("ade.ask.problem.tip"));
+        askButton.setOnAction(e -> askAgent());
+        root.getChildren().addAll(summary, list, askButton);
         enter();
     }
 
@@ -126,7 +151,6 @@ final class AdeProblemsPane extends AdeFolderPane {
         } else {
             showNote("");
         }
-        shown(list, f != null);
         refresh();
     }
 
@@ -167,10 +191,18 @@ final class AdeProblemsPane extends AdeFolderPane {
             text = emptyText();
         } else if (files == 0) {
             text = tr("ade.problemsPane.noFiles");
-        } else if (rows.isEmpty()) {
-            text = tr("ade.problemsPane.clean", files);
         } else {
-            text = tr("ade.problemsPane.summary", errors, warnings, others, files);
+            String by =
+                    checkedBy(diagnostics == null || held == null ? List.of() : servers.apply(held.services()), rows);
+            if (rows.isEmpty()) {
+                text = by.isEmpty()
+                        ? tr("ade.problemsPane.unchecked", files)
+                        : tr("ade.problemsPane.cleanBy", files, by);
+            } else {
+                text = by.isEmpty()
+                        ? tr("ade.problemsPane.summary", errors, warnings, others, files)
+                        : tr("ade.problemsPane.summaryBy", errors, warnings, others, files, by);
+            }
         }
         summary.setText(text);
         summary.setAccessibleText(text);
@@ -183,8 +215,65 @@ final class AdeProblemsPane extends AdeFolderPane {
             }
         }
         // The summary says it all ("No problems in the files this chat changed"); the list under it said "No
-        // problems." again (ADE review 2026-12-10, U14).
+        // problems." again (ADE review 2026-12-10, U14), and an empty list drew a large empty box under it (V9).
         placeholder.setText("");
+        shown(list, !rows.isEmpty());
+        shown(askButton, !rows.isEmpty());
+    }
+
+    /**
+     * Who checked the files, for the summary (W25): the language servers that run for the folder, else the sources the
+     * problems name; "" when neither says (no server checks these files here). Pure.
+     */
+    static String checkedBy(List<String> running, List<Row> rows) {
+        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>(running);
+        if (names.isEmpty()) {
+            for (Row r : rows) {
+                String source = r.diagnostic().source();
+                if (source != null && !source.isBlank()) {
+                    names.add(source.strip());
+                }
+            }
+        }
+        return String.join(", ", names);
+    }
+
+    /** The language servers {@code services} runs now, by their names; none when it started none. */
+    static List<String> serversOf(ProjectServices services) {
+        com.editora.lsp.LspManager lsp = services.lspIfBuilt();
+        if (lsp == null) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>();
+        for (String id : lsp.runningServerIds()) {
+            String name = com.editora.lsp.LspServerRegistry.displayNameFor(id);
+            out.add(name == null ? id : name);
+        }
+        return out;
+    }
+
+    /** Has the summary read the running servers from {@code next} (tests). */
+    void servers(Function<ProjectServices, List<String>> next) {
+        servers = next;
+    }
+
+    /**
+     * Ask the Agent (W24): the selected problem, else the first, with its file, line and source, drafted in the
+     * session's composer. False with no problem.
+     */
+    @Override
+    public boolean askAgent() {
+        Row row = list.getSelectionModel().getSelectedItem();
+        if (row == null && !list.getItems().isEmpty()) {
+            row = list.getItems().getFirst();
+        }
+        if (row == null) {
+            return false;
+        }
+        LspDiagnostic d = row.diagnostic();
+        ask.accept(AdeAskAgent.problem(
+                severityWord(d.severity()), relative(row.file()), d.startLine() + 1, d.message(), d.source()));
+        return true;
     }
 
     @Override
@@ -265,6 +354,10 @@ final class AdeProblemsPane extends AdeFolderPane {
 
     ListView<Row> list() {
         return list;
+    }
+
+    Button askButton() {
+        return askButton;
     }
 
     AdeTouchedFiles touched() {
