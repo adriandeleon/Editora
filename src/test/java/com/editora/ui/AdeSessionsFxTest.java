@@ -623,6 +623,10 @@ class AdeSessionsFxTest {
             run(AdeSessions.RENAME_SESSION);
         });
         Await.until(() -> recordOf(sessions, id).title().equals("Renamed chat"), "renamed, trimmed");
+        String acpId = recordOf(sessions, id).acpSessionId();
+        Await.until(
+                () -> "Renamed chat".equals(mirrorLabel(acpId)),
+                "the agent-sessions.json mirror an older build reads has the new name too");
 
         FxTestSupport.runOnFx(() -> {
             sessions.list().select(id);
@@ -648,6 +652,7 @@ class AdeSessionsFxTest {
             assertNull(sessions.shownId(), "the deleted chat is no longer shown");
         });
         Await.until(() -> sessions.catalog().find(id).isEmpty(), "the chat gone from the catalog");
+        Await.until(() -> mirrorLabel(acpId) == null, "and from the mirror, so an older build does not offer it");
 
         // A question answered No deletes nothing.
         Dialogs.answerWith(asked -> null);
@@ -1137,5 +1142,23 @@ class AdeSessionsFxTest {
         Await.until(
                 () -> onFx(() -> sessions.center().lookup(".ade-keymap-card") == null),
                 "the question goes once answered");
+    }
+
+    /** Chat {@code acpId}'s title in {@code agent-sessions.json} (the downgrade mirror), or null when it is not there. */
+    private @org.jspecify.annotations.Nullable String mirrorLabel(String acpId) {
+        try {
+            return FxTestSupport.callOnFx(() -> {
+                var history = fx.shared.agentSessionsIfRead();
+                return history == null
+                        ? null
+                        : history.getList().stream()
+                                .filter(e -> e.sessionId().equals(acpId))
+                                .map(com.editora.config.AgentSessionHistory.Entry::label)
+                                .findFirst()
+                                .orElse(null);
+            });
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

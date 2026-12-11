@@ -1054,6 +1054,10 @@ final class AdeChatLifecycle {
         host.unshow(record.id());
         panes.chatsChanged();
         SessionCatalogs.of(shared).run(c -> c.delete(record.id()));
+        String acpId = record.acpSessionId();
+        if (acpId != null) { // and from the mirror an older build reads after a downgrade (docs/ade-sessions.md)
+            shared.agentSessions(h -> h.remove(acpId));
+        }
         // The chat is gone: only its worktree is left to decide. Its snapshot stays in the repository, named in the
         // echo area, for work you want back by hand.
         worktrees.offerRemoval(
