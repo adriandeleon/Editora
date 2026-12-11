@@ -128,7 +128,8 @@ class AdeRunningAppsTest {
     @Test
     void aLogFileIsReadInTheFolderOrTheHomeFolder() {
         assertEquals(folder.resolve("logs/a.log"), AdeRunningApps.resolve(folder, "logs/../logs/a.log"));
-        assertEquals(Path.of("/tmp/a.log"), AdeRunningApps.resolve(folder, "/tmp/a.log"));
+        Path absolute = folder.getRoot().resolve("tmp").resolve("a.log"); // /tmp/a.log, or C:\tmp\a.log on Windows
+        assertEquals(absolute, AdeRunningApps.resolve(folder, absolute.toString()));
         assertEquals(Path.of(System.getProperty("user.home"), "a.log"), AdeRunningApps.resolve(folder, "~/a.log"));
         assertEquals(":8080, :8081", AdeRunningApps.ports(List.of(8080, 8081)));
         assertEquals("?", AdeRunningApps.program(List.of()));

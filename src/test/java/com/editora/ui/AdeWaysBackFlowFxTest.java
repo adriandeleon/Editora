@@ -35,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * and its {@code finished} run once.
  */
 @Tag("fx")
+@Tag("windows-fx")
 class AdeWaysBackFlowFxTest {
 
     @TempDir
@@ -400,7 +401,9 @@ class AdeWaysBackFlowFxTest {
         assertEquals(tr("ade.back.ask.commits", 10), words.lines().get(0));
         assertTrue(words.lines().contains("  " + tr("ade.back.ask.moreCommits", 2)));
         assertTrue(words.lines().contains(tr("ade.back.ask.uncommitted", 1, tr("ade.back.commitMessage"))));
-        assertTrue(words.lines().contains(tr("ade.back.ask.checkedOutDirty", "main", "/r", 1)));
+        assertTrue(words.lines()
+                .contains(
+                        tr("ade.back.ask.checkedOutDirty", "main", Path.of("/r").toString(), 1)));
 
         AdeWaysBack.Plan pick = new AdeWaysBack.Plan(
                 AdeWaysBack.Kind.CHERRY_PICK,
@@ -420,7 +423,9 @@ class AdeWaysBackFlowFxTest {
                 null);
         AdeWaysBackFlow.Words picked = AdeWaysBackFlow.words(pick, SessionRecord.WayBack.CHERRY_PICK, "T");
         assertFalse(picked.styles());
-        assertTrue(picked.lines().contains(tr("ade.back.ask.checkedOutClean", "main", "/r")));
+        assertTrue(picked.lines()
+                .contains(
+                        tr("ade.back.ask.checkedOutClean", "main", Path.of("/r").toString())));
 
         AdeWaysBack.Plan pushNew = new AdeWaysBack.Plan(
                 AdeWaysBack.Kind.PUSH,
@@ -463,7 +468,7 @@ class AdeWaysBackFlowFxTest {
 
         AgentWorktrees.Place place = new AgentWorktrees.Place("t", "agent/t", Path.of("/r-agent-t"));
         assertEquals(
-                tr("ade.handoff.ask.nothingMoves", "/r"),
+                tr("ade.handoff.ask.nothingMoves", Path.of("/r").toString()),
                 AdeWaysBackFlow.toWorktreeWords(
                                 new AdeHandOff.ToWorktree(place, "main", List.of(), null), Path.of("/r"))
                         .lines()

@@ -240,6 +240,33 @@ public sealed interface TranscriptEvent {
      */
     record PlanAnswered(long id, PlanOutcome outcome) implements TranscriptEvent {}
 
+    /**
+     * A subagent run was announced, or changed ({@link TranscriptModel#subagent}): {@code run} is its state now. Its
+     * first event holds the run's place in the transcript; a view updates the run with the same id in place, and a
+     * replay gives the run's latest state there, followed by its steps. A view that does not draw runs leaves this
+     * out: the tool call that started the run is shown as before (docs/ade-side-sessions.md, part A).
+     */
+    record Subagent(SubagentRun run) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return run.chars();
+        }
+    }
+
+    /**
+     * A step of subagent run {@code run} (its state after the step): {@code step} is one of its tool calls, new or
+     * updated ({@link ToolCall}, merged into the run as a top-level call is), or a chunk of its reply or thinking
+     * ({@link AgentText}, {@link Thought}). Never an entry of the transcript itself: the run keeps its steps, within
+     * the model's bounds. A view that does not draw runs leaves it out, so a subagent's steps never show as the
+     * parent's.
+     */
+    record SubagentStep(SubagentRun run, TranscriptEvent step) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return step.chars();
+        }
+    }
+
     /** The transcript was emptied (a new chat, another agent, a chat reopened). */
     record Cleared() implements TranscriptEvent {}
 

@@ -169,7 +169,12 @@ per chat and translates between ACP and the CLI's stream-json.
   messages, tool results, `result`, control requests and responses; everything else `Ignored`) and builds what
   Editora writes. `ClaudeUpdates` turns events into `session/update`s: streamed text once (a whole message's text
   only when nothing of it streamed), tool cards with their file and, for a change, the diff from the text kept by
-  the hook; a subagent's events are left out.
+  the hook. A subagent's events are left out unless the client opted in to ACP's subagent sessions; then
+  `ClaudeUpdates.route` sends each subagent as a child session `<chat id>/<agent_id>` (`system/task_started` →
+  `subagent_update` running, `task_notification` or the `Agent` call's result → idle), its lines as that child's
+  updates, and `ClaudeCodeAgent` asks the CLI for their text (`forwardSubagentText` in `initialize`), puts a
+  subagent's `can_use_tool` on its child session and turns `session/cancel` on a child into `stop_task`
+  ([ade-side-sessions.md](../ade-side-sessions.md#as-built-a1)).
 - Start (`ClaudeCodeAgent.start`, its own thread): `claude auth status` first (`loggedIn: false` → the signed-out
   message), then the process, then `initialize` with the PreToolUse hook; its `models` are the model selector, its
   `commands` the panel's slash commands. A missing program, a refused start and a sign-in failure (at start, or a
@@ -202,8 +207,10 @@ per chat and translates between ACP and the CLI's stream-json.
   panel shows it as the chat's past (`AgentCoordinator.replaying`); a tool call that never ended is shown
   `failed`. Delete… removes the file.
 - Tests: `FakeClaudeCli` replays sessions recorded from the real CLI (`src/test/resources/com/editora/claudecli`;
-  `scripts/claude-cli-fixtures/record.py` and `sanitize.py` make them; `signed-out.jsonl` is hand-written) for
-  `ClaudeStreamTest`, `ClaudeUpdatesTest` and `ClaudeCodeAgentTest` (through `AcpClient`); `ClaudeCliTest` covers
+  `scripts/claude-cli-fixtures/record.py` and `sanitize.py` make them; `signed-out.jsonl` is hand-written;
+  `subagents.jsonl` was recorded with no account against `fakeapi.py`, a local scripted Messages API) for
+  `ClaudeStreamTest`, `ClaudeUpdatesTest`, `ClaudeSubagentsTest`, `ClaudeCodeAgentTest` and
+  `ClaudeCodeAgentSubagentsTest` (through `AcpClient`); `ClaudeCliTest` covers
   `locate`, `command`, `scrub` and `ClaudeEdits`. Opt-in live run:
   `mvn test -Dtest=ClaudeCodeAgentProbeTest -Dgroups=probe -Deditora.claudecli.probe=true`.
 
@@ -223,6 +230,14 @@ A permission request is the model's: `askPermission` shows it in every view, the
 wins (`settlePermission`), and the other views show it answered (`AgentPermissionCard.settledElsewhere`). The end
 of a turn (`setTurnBusy(false)`) and `clear()` end requests still waiting, unanswered. Tests: `TranscriptModelTest`,
 `AgentTwoViewsFxTest`.
+
+An agent's subagents (ACP child sessions, opted in by `AgentSession`) are the model's `SubagentRun`s:
+`subagent(patch)` makes or patches one, `linkSubagent` ties it to the parent's tool call, and `subagentStep` adds a
+child call or child text to it; the events are `TranscriptEvent.Subagent` and `TranscriptEvent.SubagentStep`, which
+views that draw no subagent card ignore. A run's steps count toward the model's bounds, and a run that ends settles
+its own pending requests. `AgentSession` routes an update or permission request whose `sessionId` is a run to it.
+Tests: `TranscriptModelSubagentTest`, `AdeSubagentRunsFxTest`
+([ade-side-sessions.md](../ade-side-sessions.md#as-built-a1)).
 
 ## Permissions: the approval card's scopes
 

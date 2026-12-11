@@ -330,7 +330,8 @@ public final class PermissionScopes {
                             request.options().stream()
                                     .filter(o -> !o.kind().equals("allow_always"))
                                     .toList(),
-                            request.toolCall())
+                            request.toolCall(),
+                            request.sessionId())
                     : request;
         }
         for (AcpJson.PermissionOption o : request.options()) {
@@ -349,7 +350,8 @@ public final class PermissionScopes {
                 options.add(o);
             }
         }
-        return new AcpJson.PermissionRequest(request.title(), List.copyOf(options), request.toolCall());
+        return new AcpJson.PermissionRequest(
+                request.title(), List.copyOf(options), request.toolCall(), request.sessionId());
     }
 
     /** Whether {@code request}'s options are the scope menu ({@link #withScopes}). Pure. */

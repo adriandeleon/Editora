@@ -184,21 +184,33 @@ public final class AcpClient {
 
     /** {@code initialize} — must be the first request on a fresh process. */
     public CompletableFuture<JsonNode> initialize() {
-        return request("initialize", AcpJson.initializeParams(mapper)).thenApply(result -> {
-            images = result != null
-                    && result.path("agentCapabilities")
-                            .path("promptCapabilities")
-                            .path("image")
-                            .asBoolean(false);
-            embeddedContext = result != null
-                    && result.path("agentCapabilities")
-                            .path("promptCapabilities")
-                            .path("embeddedContext")
-                            .asBoolean(false);
-            loadsSessions = result != null
-                    && result.path("agentCapabilities").path("loadSession").asBoolean(false);
-            return result;
-        });
+        return initialize(false);
+    }
+
+    /**
+     * {@code initialize}, opting in to the agent's subagent (child) sessions when {@code subagents}: only a host that
+     * routes a child's updates and permission requests to it ({@code AgentSession}) opts in, since a child's updates
+     * carry the child's id, not the session's.
+     */
+    public CompletableFuture<JsonNode> initialize(boolean subagents) {
+        return request("initialize", AcpJson.initializeParams(mapper, subagents))
+                .thenApply(result -> {
+                    images = result != null
+                            && result.path("agentCapabilities")
+                                    .path("promptCapabilities")
+                                    .path("image")
+                                    .asBoolean(false);
+                    embeddedContext = result != null
+                            && result.path("agentCapabilities")
+                                    .path("promptCapabilities")
+                                    .path("embeddedContext")
+                                    .asBoolean(false);
+                    loadsSessions = result != null
+                            && result.path("agentCapabilities")
+                                    .path("loadSession")
+                                    .asBoolean(false);
+                    return result;
+                });
     }
 
     /** Whether the agent takes embedded {@code resource} blocks in a prompt (it said so at {@code initialize}). */

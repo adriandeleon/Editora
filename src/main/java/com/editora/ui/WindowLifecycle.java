@@ -4,9 +4,11 @@ import java.util.List;
 
 import javafx.application.Platform;
 import javafx.scene.control.Tab;
+import javafx.stage.Window;
 
 import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A window's lifecycle steps: what it re-checks when it regains focus, closing it (programmatically or once a save
@@ -183,13 +185,18 @@ final class WindowLifecycle {
      * disposes each window's services); the null case is the unit-test/standalone controller.
      */
     boolean onQuit() {
+        return onQuit(null);
+    }
+
+    /** {@link #onQuit()} with its question asked from {@code askFrom} (the ADE window), or from this window. */
+    boolean onQuit(@Nullable Window askFrom) {
         // One question: quitting, and which agents and terminals that ends (in every window, the ADE's too: L7).
         List<String> busy =
                 mc.windowManager != null ? mc.windowManager.busyTerminals() : mc.terminalCoordinator.busyTerminals();
         int agents = mc.windowManager != null
                 ? mc.windowManager.workingAgents()
                 : mc.agentCoordinator.transcript().busy() ? 1 : 0;
-        boolean ok = mc.closes.confirmQuit(busy, agents)
+        boolean ok = mc.closes.confirmQuit(busy, agents, askFrom)
                 && (mc.windowManager != null
                         ? mc.windowManager.confirmCloseAllWindows()
                         : mc.closes.confirmCloseAll(null)); // the quit may wait for a save

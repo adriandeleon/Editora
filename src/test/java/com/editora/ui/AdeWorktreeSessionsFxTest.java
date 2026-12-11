@@ -36,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * session is opened; a session over the cap asks before removing the oldest worktrees that are done with.
  */
 @Tag("fx")
+@Tag("windows-fx")
 class AdeWorktreeSessionsFxTest {
 
     @TempDir
@@ -68,6 +69,7 @@ class AdeWorktreeSessionsFxTest {
     private AdeSessions openAde() throws Exception {
         project = Files.createDirectories(dir.resolve("project"));
         git(project, "init", "-q", "-b", "main");
+        git(project, "config", "core.autocrlf", "false"); // Git for Windows says true: checkouts write CRLF
         git(project, "config", "user.email", "editora-test@example.invalid");
         git(project, "config", "user.name", "Editora Test");
         git(project, "config", "commit.gpgsign", "false");
@@ -131,6 +133,7 @@ class AdeWorktreeSessionsFxTest {
         Path plain = Files.createDirectories(dir.resolve("plain"));
         Path repo = Files.createDirectories(dir.resolve("repo"));
         git(repo, "init", "-q", "-b", "main");
+        git(repo, "config", "core.autocrlf", "false"); // Git for Windows says true: checkouts write CRLF
         FxTestSupport.runOnFx(() -> {
             AdeNewSessionDialog.Form form = new AdeNewSessionDialog.Form(
                     List.of(repo, plain),
@@ -166,7 +169,9 @@ class AdeWorktreeSessionsFxTest {
         Path repo = Files.createDirectories(dir.resolve("repo"));
         Path other = Files.createDirectories(dir.resolve("other"));
         git(repo, "init", "-q", "-b", "main");
+        git(repo, "config", "core.autocrlf", "false"); // Git for Windows says true: checkouts write CRLF
         git(other, "init", "-q", "-b", "main");
+        git(other, "config", "core.autocrlf", "false"); // Git for Windows says true: checkouts write CRLF
         FxTestSupport.runOnFx(() -> {
             AdeNewSessionDialog.Form form = new AdeNewSessionDialog.Form(
                     List.of(repo, other),

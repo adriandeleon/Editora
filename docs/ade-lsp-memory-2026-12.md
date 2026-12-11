@@ -427,6 +427,17 @@ command or in `JDK_JAVA_OPTIONS` keeps out all of G1's tuning, and a user's own 
 the ratio: a minimum above 50 beside our maximum would stop the JVM. The indexing budget drops from 2.0 to **1.6 GB**
 (the highest peak seen with these flags was 1.56 GB). The running budget stays at 1.3 GB.
 
+## The ADE's browser (measured 2026-12-10)
+
+The Preview pane's browser ([ade-browser.md](ade-browser.md#as-built-b1)) is one headless Chromium per app, started on
+first use. With Chrome 158 on Linux its tree holds **242 MB PSS** with one tab (13 processes; 273 MB on the very first
+start, which also builds the profile). Each further chat's tab with a simple page adds **about 13 MB** (10–17 MB, one
+renderer each). Summed RSS reads about 1.06 GB, but most of it is shared pages counted in every process, so PSS is the
+number to budget. A real app's page costs more than the test page, as it would in any browser.
+
+It is not counted against the heavy-server cap: it is one process for the whole app, it is never started on a project's
+behalf, and it ends after 10 minutes with no use. On an 8 GB machine it is the size of one idle pyright.
+
 ## Recommendations
 
 ### What counts against the cap

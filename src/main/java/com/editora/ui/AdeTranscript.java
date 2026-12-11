@@ -573,6 +573,10 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 markRewound(r.fromTurn(), r.toTurn());
                 add(new AdeTranscriptEntry.Line(r.note(), false));
             }
+            // A subagent's card comes with A2 (docs/ade-side-sessions.md); until then its Agent call's row shows it,
+            // and its steps are never shown as the chat's own.
+            case TranscriptEvent.Subagent _ -> {}
+            case TranscriptEvent.SubagentStep _ -> {}
             case TranscriptEvent.Cleared _ -> {
                 clear();
                 retryable = null;

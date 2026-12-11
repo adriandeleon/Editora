@@ -190,6 +190,12 @@ public interface AdeWindow {
         /** Says {@code text} with a link labelled {@code action} that runs {@code run} once (Undo, CONF-07). */
         void sayWithAction(String text, String action, Runnable run);
 
+        /**
+         * Clears the line if it still says {@code text}: a chat's line once that chat is no longer shown (ADE re-check
+         * 2026-12-11, observation 1). A line said since stays.
+         */
+        default void unsay(String text) {}
+
         /** Says {@code text} as an error: in red, and counted in the Message Log (WIN-16). */
         default void error(String text) {
             say(text);

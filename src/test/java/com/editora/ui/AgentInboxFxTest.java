@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -148,6 +149,51 @@ class AgentInboxFxTest {
                     coordinator.transcript().entries().stream()
                             .noneMatch(e -> e instanceof com.editora.session.TranscriptEvent.AgentText),
                     "the new chat is empty: " + coordinator.transcript().entries()));
+        }
+    }
+
+    @Test
+    void whatARunDroppedByTheBoundsStillSendsIsLetGo() throws Exception {
+        // Review of #2288: once the bounds dropped a run, what its child session still sent was the chat's own reply,
+        // and its next subagent_update made a new run.
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            AgentCoordinator coordinator = new AgentCoordinator(new Host(), new Ops());
+            async.onClose(coordinator::shutdown);
+            AcpJson.SubagentPatch running =
+                    new AcpJson.SubagentPatch("s/a", "Scan", "", true, "running", null, null, true, null);
+            FxTestSupport.runOnFx(() -> {
+                coordinator.panel();
+                coordinator.onUpdate(
+                        new AcpJson.Update("s", AcpJson.UpdateKind.SUBAGENT, "", List.of(), null, running, null));
+            });
+            async.awaitFx();
+            FxTestSupport.runOnFx(() -> {
+                com.editora.session.TranscriptModel t = coordinator.transcript();
+                assertTrue(t.hasRun("s/a"));
+                for (int i = 0; i < com.editora.session.TranscriptModel.MAX_ENTRIES; i++) {
+                    t.add(new com.editora.session.TranscriptEvent.Line("line " + i));
+                }
+                assertFalse(t.hasRun("s/a"), "the bounds dropped it");
+                coordinator.onUpdate(new AcpJson.Update("s/a", AcpJson.UpdateKind.AGENT_MESSAGE, "LATE", List.of()));
+                coordinator.onUpdate(new AcpJson.Update(
+                        "s",
+                        AcpJson.UpdateKind.SUBAGENT,
+                        "",
+                        List.of(),
+                        null,
+                        new AcpJson.SubagentPatch("s/a", null, null, true, "idle", "end_turn", null, null, null),
+                        null));
+            });
+            async.awaitFx();
+            FxTestSupport.runOnFx(() -> {
+                com.editora.session.TranscriptModel t = coordinator.transcript();
+                assertTrue(
+                        t.entries().stream()
+                                .noneMatch(e -> e instanceof com.editora.session.TranscriptEvent.AgentText a
+                                        && a.text().contains("LATE")),
+                        "not the chat's own reply");
+                assertFalse(t.hasRun("s/a"), "not a new run");
+            });
         }
     }
 
