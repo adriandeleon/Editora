@@ -397,8 +397,8 @@ acknowledged at once.
 The starts fall in two groups, about 0.2–0.4 s and about 1.2 s, the same for both transports, so they do not change
 the comparison. The CPU drop is the WebSocket's framing and `HttpClient`'s threads, which the pipe does not have: a
 read of 64 KB and a cut at each NUL. No regression; nothing to justify. The benchmark's first run hung: closing the
-engine while frames came deadlocked in B2's screencast, over either transport. That fix is B2's (a regression test in
-`ChatBrowsersChromeTest`).
+engine while frames came deadlocked in B2's screencast, over either transport. #2289 had already merged, so that fix is its
+own PR, #2320, with a regression test in `ChatBrowsersChromeTest`.
 
 **Tests.** `CdpPipeTest` (messages cut at each NUL however the reads fall, a call and a 200 KB answer, a close that
 closes Editora's end, a failing pipe); `PosixPipeLaunchTest` (the launcher's command, an echo through fds 3 and 4 that
