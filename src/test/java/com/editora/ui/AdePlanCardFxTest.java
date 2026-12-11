@@ -15,6 +15,7 @@ import javafx.stage.Stage;
 import com.editora.agent.AcpJson;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -313,5 +314,35 @@ class AdePlanCardFxTest {
             assertNotSame(card, rebuilt);
             assertEquals(tr("ade.planCard.left"), rebuilt.titleText());
         });
+    }
+
+    /**
+     * Reject run as a command in the same pulse the plan arrives in, before the transcript has laid its card out: the
+     * comment field is not in the scene yet, and a requestFocus then is lost. It takes the focus once the card is
+     * shown (AdeCardCommandsFxTest's Reject timed out on this under load, 2026-12-10).
+     */
+    @Test
+    void rejectRightAsThePlanArrivesFocusesTheCommentOnceTheCardIsShown() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        AdeTranscript view = shown(model, new AdeTurnCardsFxTest.Host());
+        FxTestSupport.runOnFx(() -> {
+            model.add(new TranscriptEvent.UserPrompt("Plan it", null, false));
+            model.add(new TranscriptEvent.Busy(true));
+            model.askPermission(AdePlanApprovalTest.planRequest(AdePlanApprovalTest.CLAUDE, "1. Read"), id -> {});
+            AdeTurnCards box = view.turnCards();
+            assertNull(box.commentField().getScene(), "the card is not laid out yet");
+            box.startReject();
+            assertTrue(box.rejecting());
+        });
+        Await.until(
+                () -> {
+                    try {
+                        return FxTestSupport.callOnFx(
+                                () -> view.turnCards().commentField().isFocused());
+                    } catch (Exception e) {
+                        return false;
+                    }
+                },
+                "the comment field takes the focus once its card is shown");
     }
 }

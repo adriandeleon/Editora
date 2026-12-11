@@ -742,7 +742,37 @@ final class AdeTurnCards {
         }
         rejecting = true;
         refresh();
-        comment.requestFocus();
+        focusWhenShown(comment);
+    }
+
+    /**
+     * Focuses {@code field} now, or, when its card is not in the scene yet (Reject run in the pulse its plan arrived
+     * in, before the transcript laid the card out), just after the pulse that shows it, while the comment is still
+     * wanted.
+     */
+    private void focusWhenShown(javafx.scene.Node field) {
+        if (field.getScene() != null) {
+            field.requestFocus();
+            return;
+        }
+        field.sceneProperty().addListener(new javafx.beans.value.ChangeListener<javafx.scene.Scene>() {
+            @Override
+            public void changed(
+                    javafx.beans.value.ObservableValue<? extends javafx.scene.Scene> o,
+                    javafx.scene.@Nullable Scene was,
+                    javafx.scene.@Nullable Scene now) {
+                if (now != null) {
+                    field.sceneProperty().removeListener(this);
+                    // Attached in the middle of the transcript's layout, where the field cannot take the focus yet
+                    // (not tree-visible, no skin): after this pulse, it can.
+                    javafx.application.Platform.runLater(() -> {
+                        if (rejecting && field.getScene() != null) {
+                            field.requestFocus();
+                        }
+                    });
+                }
+            }
+        });
     }
 
     private void cancelReject() {
