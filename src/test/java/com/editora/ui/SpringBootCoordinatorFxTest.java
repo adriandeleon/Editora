@@ -635,39 +635,77 @@ class SpringBootCoordinatorFxTest {
         assertTrue(ops.edited.isEmpty());
     }
 
-    /**
-     * The flake of {@link #addActuatorGivesTheLineToAddWhenTheBuildHasNoPlaceForIt}: the last of the few tries to find
-     * an app with no actuator said "no actuator" again, over the line to add the user had just been given.
-     */
     @Test
-    void theLastTryDoesNotSayNoActuatorOverTheLineToAdd() throws Exception {
+    void theLastTryOfTheConnectKeepsWhatAddActuatorAnswered() throws Exception {
+        // The tries that look for an app without the actuator run out after Add actuator has answered: the answer
+        // (the line to add) stays on the tab rather than "no actuator" again. It was overwritten, and the line lost.
         Files.delete(project.resolve("pom.xml"));
         Files.writeString(
                 project.resolve("build.gradle"), "plugins { id 'org.springframework.boot' version '4.0.0' }\n");
-        appPid = 1; // never found: each look asks again later
-        var queued = new java.util.concurrent.CopyOnWriteArrayList<Runnable>();
+        appPid = 1; // never found
+        var queued = new CopyOnWriteArrayList<Runnable>();
         FxTestSupport.runOnFx(() ->
                 coordinator = new SpringBootCoordinator(host, ops, Runnable::run, (delay, task) -> queued.add(task)));
         show();
         FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
-        Await.until(() -> fx(() -> panel.live().actuatorOfferedForTest()), "the actuator offered");
+        Await.until(() -> queued.size() == 1, "the first try made, and another asked for");
+        assertTrue(fx(() -> panel.live().actuatorOfferedForTest()));
+
         FxTestSupport.runOnFx(() -> panel.live().addActuatorForTest());
-        FxTestSupport.runOnFx(() -> {}); // the line, marshaled to the FX thread
         String gradle = tr(
                 "springBoot.live.actuatorManual",
                 "build.gradle",
                 "implementation 'org.springframework.boot:spring-boot-starter-actuator'");
-        assertEquals(gradle, fx(() -> panel.live().statusForTest()));
+        Await.until(() -> fx(() -> panel.live().statusForTest()).equals(gradle), "the Gradle line given");
+
+        for (int i = 1; i < SpringBootCoordinator.NO_ACTUATOR_TRIES - 1; i++) {
+            FxTestSupport.runOnFx(queued.get(i - 1));
+            int asked = i + 1;
+            Await.until(() -> queued.size() == asked, "try " + asked + " made");
+        }
+        // The last try's answer is held, and given back once the try is made: its "not found" lands after the answer.
+        var held = new java.util.concurrent.CompletableFuture<Object>();
+        fakes.get(0).executeCommandPending = held;
+        FxTestSupport.runOnFx(queued.get(queued.size() - 1));
+        Await.until(() -> lists() == SpringBootCoordinator.NO_ACTUATOR_TRIES, "the last try made");
+        held.complete(JsonParser.parseString("[]"));
+        FxTestSupport.runOnFx(() -> {}); // the last answer, marshaled to the FX thread
+        assertEquals(SpringBootCoordinator.NO_ACTUATOR_TRIES - 1, queued.size(), "no try after the last");
+        assertEquals(gradle, fx(() -> panel.live().statusForTest()), "the line to add stays");
+        assertTrue(!fx(() -> panel.live().actuatorOfferedForTest()), "offered once");
+
+        // Refresh starts a new connect: it says again that the app has no actuator, and offers it.
+        fakes.get(0).executeCommandPending = null;
+        FxTestSupport.runOnFx(() -> panel.live().refreshForTest());
+        assertEquals(
+                tr("springBoot.live.noActuator", "greeting", "4242"),
+                fx(() -> panel.live().statusForTest()));
+        assertTrue(fx(() -> panel.live().actuatorOfferedForTest()));
+    }
+
+    @Test
+    void aReadThatGivesUpAfterTheAppConnectedSaysItHasNoActuator() throws Exception {
+        // The build shows no actuator (it comes from elsewhere), yet the app connects and its live data is shown; a
+        // later read that gives up says "no actuator" again, over "is running", rather than nothing.
+        Files.writeString(project.resolve("pom.xml"), WITHOUT_ACTUATOR);
+        var queued = new CopyOnWriteArrayList<Runnable>();
+        FxTestSupport.runOnFx(() ->
+                coordinator = new SpringBootCoordinator(host, ops, Runnable::run, (delay, task) -> queued.add(task)));
+        show();
+        FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
+        String running = tr("springBoot.live.connected", "greeting", "4242");
+        Await.until(() -> fx(() -> panel.live().statusForTest()).equals(running), "connected, its live data shown");
+
+        fakes.get(0).failEverything = true; // every read fails from now on
+        FxTestSupport.runOnFx(() -> panel.live().refreshForTest());
         for (int i = 1; i < SpringBootCoordinator.NO_ACTUATOR_TRIES; i++) {
             int asked = i;
-            Await.until(() -> queued.size() >= asked, "look " + asked + " will ask again");
+            Await.until(() -> queued.size() == asked, "read " + asked + " failed, another asked for");
             FxTestSupport.runOnFx(queued.get(asked - 1));
         }
-        Await.until(() -> lists() >= SpringBootCoordinator.NO_ACTUATOR_TRIES, "the few tries made");
-        FxTestSupport.runOnFx(() -> {}); // the last answer, marshaled to the FX thread
-        FxTestSupport.runOnFx(() -> {});
-        assertEquals(gradle, fx(() -> panel.live().statusForTest()), "the line to add stays");
-        assertTrue(ops.edited.isEmpty());
+        String noActuator = tr("springBoot.live.noActuator", "greeting", "4242");
+        Await.until(() -> fx(() -> panel.live().statusForTest()).equals(noActuator), "the last read gave up");
+        assertTrue(fx(() -> panel.live().actuatorOfferedForTest()));
     }
 
     @Test

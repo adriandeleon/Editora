@@ -219,20 +219,19 @@ final class SpringBootCoordinator {
     /** The project whose build the Running app tab offers to add the actuator to. */
     private @Nullable Path actuatorProject;
 
-    /** The app the tab said has no actuator, by pid; -1 when none since the last app started. */
-    private long noActuatorSaidFor = -1;
-
     /**
-     * Says the app has no actuator, with the button that adds it: once per app. It is said at once while the few tries
-     * run, and the last try does not say it again over what the tab says since, such as the line to add to a build
-     * Editora cannot edit (that race was the flake of {@code addActuatorGivesTheLineToAddWhenTheBuildHasNoPlaceForIt}).
+     * The connect ({@link #connectRun}) in which Add actuator answered (-1: none yet): a later "no actuator" in the
+     * same connect (its last try, a failed connect or read) keeps that answer, the line to add or what was added,
+     * rather than putting the offer back over it. A new connect says "no actuator" again.
      */
+    private int actuatorAnsweredRun = -1;
+
+    /** Says the app has no actuator, with the button that adds it; not over Add actuator's answer in this connect. */
     private void noActuator(Live l) {
         actuatorProject = l.project();
-        if (noActuatorSaidFor == l.pid()) {
+        if (actuatorAnsweredRun == connectRun) {
             return;
         }
-        noActuatorSaidFor = l.pid();
         liveStatus(tr("springBoot.live.noActuator", projectName(l.project()), String.valueOf(l.pid())), true);
     }
 
@@ -243,7 +242,6 @@ final class SpringBootCoordinator {
      */
     void appStarted(Path project, long pid) {
         live = new Live(project, project, pid, false, true);
-        noActuatorSaidFor = -1;
         if (!ops.serverEnabled() || ops.serverMissing() || !ops.trusted(project)) {
             liveStatus(tr(
                     !ops.serverEnabled()
@@ -325,14 +323,15 @@ final class SpringBootCoordinator {
             Platform.runLater(() -> {
                 Path fileName = build == null ? null : build.getFileName();
                 if (build == null || fileName == null) {
-                    liveStatus(tr("springBoot.live.actuatorManual", "pom.xml", SpringBootRun.actuatorLine("pom.xml")));
+                    actuatorAnswer(
+                            tr("springBoot.live.actuatorManual", "pom.xml", SpringBootRun.actuatorLine("pom.xml")));
                     return;
                 }
                 String name = fileName.toString();
                 ops.editInEditor(
                         build,
                         text -> SpringBootRun.withActuator(name, text),
-                        changed -> liveStatus(
+                        changed -> actuatorAnswer(
                                 changed
                                         ? tr("springBoot.live.actuatorAdded", name)
                                         : tr(
@@ -341,6 +340,12 @@ final class SpringBootCoordinator {
                                                 SpringBootRun.actuatorLine(name))));
             });
         });
+    }
+
+    /** Says Add actuator's answer, which the current connect's later "no actuator" leaves in place. */
+    private void actuatorAnswer(String text) {
+        actuatorAnsweredRun = connectRun;
+        liveStatus(text);
     }
 
     /**
@@ -367,12 +372,13 @@ final class SpringBootCoordinator {
         if (l == null || l.pid() != pid) {
             return;
         }
+        int run = ++connectRun; // first: a new connect says "no actuator" again, after an earlier one's answer
         if (l.actuator()) {
             liveStatus(tr("springBoot.live.connecting", projectName(l.project()), String.valueOf(pid)));
         } else {
             noActuator(l); // said at once, while the few tries run
         }
-        findAndConnect(pid, 0, ++connectRun);
+        findAndConnect(pid, 0, run);
     }
 
     private void findAndConnect(long pid, int attempt, int run) {

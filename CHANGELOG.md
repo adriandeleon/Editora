@@ -227,9 +227,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Spring Boot: the line to add the actuator stays in the Running app tab.** For a build Editora cannot edit,
-  Add actuator gives the line to add, and the last of the few tries to find the app said "runs without the
-  actuator" again over it. That is said once per app now.
 - **ADE: a worktree opened in the IDE stays out of your Projects list.** Open in IDE, a side pane's open in the IDE and
   Show IDE window opened a session's worktree as a project that stayed in the Projects list after the ADE removed the
   worktree. A worktree now opens as a temporary project: not listed, not restored at the next launch, and forgotten
