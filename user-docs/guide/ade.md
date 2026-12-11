@@ -76,6 +76,10 @@ ADE's project when [Projects](/docs/workspace) are on, else the IDE window you
 used last, else a new one. **Window → Show IDE Window on the Project** opens
 the chat's project instead of its worktree.
 
+A worktree opens in the IDE as a temporary project: it is not added to your
+Projects list, and it is forgotten when its IDE window closes. A project you
+already had for that folder is the one used, and it stays.
+
 ### How the two windows relate
 
 - **One list of chats.** The ADE's sidebar and the IDE panel's

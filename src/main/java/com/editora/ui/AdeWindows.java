@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ServiceLoader;
 import java.util.function.Consumer;
@@ -9,8 +10,12 @@ import javafx.stage.Stage;
 import javafx.util.Duration;
 
 import com.editora.command.KeymapManager;
+import com.editora.config.PathKeys;
 import com.editora.config.SharedConfig;
 import com.editora.perf.AfterFirstPaint;
+import com.editora.session.SessionCatalog;
+import com.editora.session.SessionCatalogs;
+import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -117,6 +122,33 @@ final class AdeWindows {
         if (open != null && !open.isClosed() && open.content() instanceof AdeSessions sessions) {
             sessions.projectsChanged();
         }
+    }
+
+    /**
+     * Whether {@code folder} is, or is in, an ADE session's worktree as the session catalog records it: an IDE window
+     * opened on one gets a temporary project, not an entry in your Projects list (ADE review round 2, K5). False while
+     * the catalog is not open. FX thread; reads no disk.
+     */
+    boolean inSessionWorktree(Path folder) {
+        SessionCatalog catalog = SessionCatalogs.of(shared).ifOpen();
+        if (catalog == null) {
+            return false;
+        }
+        Path key = folder.toAbsolutePath().normalize();
+        for (SessionRecord r : catalog.list()) {
+            String tree = r.worktreeFolder();
+            if (tree == null || tree.isBlank()) {
+                continue;
+            }
+            try {
+                if (PathKeys.isAtOrUnder(key, Path.of(tree).toAbsolutePath().normalize())) {
+                    return true;
+                }
+            } catch (InvalidPathException ignored) {
+                // a record written on another OS names no folder here
+            }
+        }
+        return false;
     }
 
     void onShown(Consumer<Stage> then) {
