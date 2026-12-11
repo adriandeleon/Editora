@@ -867,7 +867,14 @@ class AgentCoordinatorSessionFxTest {
             assertEquals(tr("agent.modelLabel", "Model Two"), rig.label("modelLabel"));
             FxTestSupport.runOnFx(rig.coordinator::pickMode);
             rig.choose(2);
-            assertEquals(tr("status.agent.failed", "mode is locked"), rig.host.awaitStatus());
+            // Not "Agent failed": the session goes on, in the mode it kept (ADE re-check 2026-12-11, observation 5).
+            assertEquals(
+                    tr(
+                            "status.agent.modeKept",
+                            AcpAgentRegistry.AgentDef.CLAUDE.displayName(),
+                            "Code",
+                            "mode is locked"),
+                    rig.host.awaitStatus());
             assertEquals(tr("agent.modeLabel", "Code"), rig.label("modeLabel"));
         }
     }

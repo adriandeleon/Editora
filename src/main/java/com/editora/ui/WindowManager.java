@@ -2374,16 +2374,17 @@ public class WindowManager {
     }
 
     /**
-     * The ADE's Quit: an IDE window's own {@code app.quit} when one is open (one question, then each window's
-     * unsaved files, the ADE's state saved with them), else the ADE's state saved and the app ended.
+     * The ADE's Quit: an IDE window's own quit when one is open (one question, asked from the ADE window, then each
+     * window's unsaved files, the ADE's state saved with them), else the ADE's state saved and the app ended.
      */
     void quitFromAde() {
+        AdeWindows a = adeWindows;
         Holder target = focusedHolder();
         if (target != null) {
-            target.controller().registry.run("app.quit");
+            AdeWindow ade = a != null ? a.window() : null;
+            target.controller().onQuit(ade != null && !ade.isClosed() ? ade.stage() : null);
             return;
         }
-        AdeWindows a = adeWindows;
         if (a != null && !a.mayQuit()) {
             return; // the ADE's turns or terminals were kept running (round 2, K1)
         }

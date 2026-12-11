@@ -52,6 +52,14 @@ final class AdeChatPlace implements AgentSession.Place {
         /** Says {@code text} in the echo area (null clears it). */
         void status(@Nullable String text);
 
+        /**
+         * Says {@code text} in the echo area for the chat of {@code from}: the line goes when that chat is no longer
+         * shown (ADE re-check 2026-12-11, observation 1).
+         */
+        default void status(AdeChatPlace from, @Nullable String text) {
+            status(text);
+        }
+
         /** Where agent processes start: one thread for every chat of the window. */
         ExecutorService lifecycle();
 
@@ -90,6 +98,9 @@ final class AdeChatPlace implements AgentSession.Place {
 
         /** {@code session}'s mode or model changed ({@link AgentSession.Place#choicesChanged}). */
         default void choicesChanged(AgentSession session) {}
+
+        /** {@code session}'s agent refused mode {@code modeId} ({@link AgentSession.Place#modeRefused}). */
+        default void modeRefused(AgentSession session, String modeId) {}
 
         /**
          * The bridge a chat's agent in {@code folder} talks to (ADE M2 §2a): the folder's services, held until
@@ -238,6 +249,11 @@ final class AdeChatPlace implements AgentSession.Place {
         owner.choicesChanged(s);
     }
 
+    @Override
+    public void modeRefused(AgentSession s, String modeId) {
+        owner.modeRefused(s, modeId);
+    }
+
     /** The ADE has no AI Agent panel: the question is the transcript's permission card (M6 smoke S3). */
     @Override
     public String permissionWaiting() {
@@ -310,7 +326,7 @@ final class AdeChatPlace implements AgentSession.Place {
 
         @Override
         public void setStatus(@Nullable String message) {
-            owner.status(message);
+            owner.status(AdeChatPlace.this, message);
         }
 
         @Override
@@ -320,7 +336,7 @@ final class AdeChatPlace implements AgentSession.Place {
 
         @Override
         public void setError(@Nullable String message) {
-            owner.status(message);
+            owner.status(AdeChatPlace.this, message);
         }
 
         @Override

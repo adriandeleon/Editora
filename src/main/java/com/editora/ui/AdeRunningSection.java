@@ -283,9 +283,19 @@ final class AdeRunningSection {
         if (ide != null) {
             ide.stop().run();
         } else {
-            String question = app.ports().isEmpty()
-                    ? tr("ade.running.stopQuestionNoPort", app.program(), app.pid())
-                    : tr("ade.running.stopQuestion", app.program(), app.pid(), AdeRunningApps.ports(app.ports()));
+            // An app the chat's agent started says so, as its row does (re-check 2026-12-11, F3).
+            boolean agent = app.source() == AdeRunningApps.Source.AGENT;
+            String on = AdeRunningApps.ports(app.ports());
+            String question;
+            if (app.ports().isEmpty()) {
+                question = agent
+                        ? tr("ade.running.stopQuestionAgentNoPort", app.program(), app.pid())
+                        : tr("ade.running.stopQuestionNoPort", app.program(), app.pid());
+            } else {
+                question = agent
+                        ? tr("ade.running.stopQuestionAgent", app.program(), app.pid(), on)
+                        : tr("ade.running.stopQuestion", app.program(), app.pid(), on);
+            }
             if (!host.confirmStop(tr("ade.running.stopTitle"), question)) {
                 return false;
             }
