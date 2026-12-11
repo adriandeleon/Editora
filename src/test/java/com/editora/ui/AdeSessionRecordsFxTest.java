@@ -124,11 +124,17 @@ class AdeSessionRecordsFxTest {
         shared.sessionCatalog(c -> c.add(first));
         FxTestSupport.awaitFxCondition(
                 () -> records.record(first.id()).isPresent(), "the added chat heard", Duration.ofSeconds(10));
-        assertEquals("First", FxTestSupport.callOnFx(() -> records.record(first.id()).orElseThrow().title()));
+        assertEquals(
+                "First",
+                FxTestSupport.callOnFx(
+                        () -> records.record(first.id()).orElseThrow().title()));
 
         SessionRecord renamed = first.withTitle("Put");
         FxTestSupport.runOnFx(() -> records.put(renamed));
-        assertEquals("Put", FxTestSupport.callOnFx(() -> records.record(first.id()).orElseThrow().title()));
+        assertEquals(
+                "Put",
+                FxTestSupport.callOnFx(
+                        () -> records.record(first.id()).orElseThrow().title()));
         assertEquals(1, FxTestSupport.callOnFx(() -> records.all().size()), "put in place of the one with its id");
 
         FxTestSupport.runOnFx(() -> records.update(first.id(), r -> r.withTitle("Updated")));
@@ -147,5 +153,34 @@ class AdeSessionRecordsFxTest {
         shared.sessionCatalog(c -> {}).get(); // the add is written
         FxTestSupport.drainFx();
         assertEquals(before, FxTestSupport.callOnFx(heard::size), "not heard once stopped");
+    }
+
+    /**
+     * A listing taken before a new chat's add, heard after the chat was put here, does not count the new chat as
+     * listed before: compared with the listing, it would read as deleted elsewhere, and the window let go of it as it
+     * started (the AdeIdleReleaseFxTest and AdeBrowserHooksFxTest flake, 2026-12-10).
+     */
+    @Test
+    void aChatPutButNotYetListedIsNotInWhatWasListedBefore() throws Exception {
+        AdeSessionRecords records = records(shared::sessionCatalog);
+        FxTestSupport.runOnFx(records::open);
+        FxTestSupport.awaitFxCondition(records::isOpen, "the catalog open", Duration.ofSeconds(10));
+        SessionRecord listed = SessionRecord.create("claude", "", "Listed", 1_000L);
+        shared.sessionCatalog(c -> c.add(listed));
+        FxTestSupport.awaitFxCondition(
+                () -> records.record(listed.id()).isPresent(), "the added chat heard", Duration.ofSeconds(10));
+
+        SessionRecord starting = SessionRecord.create("claude", "", "Starting", 2_000L);
+        FxTestSupport.runOnFx(() -> records.put(starting)); // its add is still queued behind another write
+        int heardBefore = FxTestSupport.callOnFx(heard::size);
+        shared.sessionCatalog(c -> c.update(listed.id(), r -> r.withTitle("Changed")))
+                .get(); // a listing without the new chat
+        FxTestSupport.awaitFxCondition(() -> heard.size() > heardBefore, "the change listed", Duration.ofSeconds(10));
+
+        List<SessionRecord> before = FxTestSupport.callOnFx(() -> heard.getLast());
+        assertTrue(before.stream().anyMatch(r -> r.id().equals(listed.id())), "what the catalog listed");
+        assertFalse(
+                before.stream().anyMatch(r -> r.id().equals(starting.id())),
+                "never the chat only put here: it was not listed, so it cannot have vanished");
     }
 }

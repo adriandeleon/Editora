@@ -36,13 +36,20 @@ final class AdeSessionRecords {
 
     private final Supplier<AdeController.Echo> echo;
     private final BooleanSupplier disposed;
-    /** Told, with the records as they were, each time the catalog lists its chats anew. */
+    /** Told, with the records as the catalog last listed them, each time it lists its chats anew. */
     private final Consumer<List<SessionRecord>> listed;
 
     private @Nullable SessionCatalog catalog;
     private @Nullable Runnable unobserve;
 
     private List<SessionRecord> records = List.of();
+
+    /**
+     * The records as the catalog itself last listed them, without those put here since. A listing is posted from the
+     * write thread, so one taken before a new chat's add can arrive after {@link #put}: compared with what was put,
+     * the new chat would read as deleted elsewhere and be let go as it starts.
+     */
+    private List<SessionRecord> lastListed = List.of();
 
     /** Whether the catalog's open failed: New session tries it again rather than wait for good (L8). FX thread. */
     private boolean catalogFailed;
@@ -54,9 +61,9 @@ final class AdeSessionRecords {
     private @Nullable Runnable unwatchSaveFailures;
 
     /**
-     * {@code listed} hears the records as they were before each listing ({@link #all} has the new ones); nothing is
-     * heard once {@code disposed} says the window has gone. {@code opener} opens the catalog: {@code
-     * shared::sessionCatalog}, or a test's (an open that fails).
+     * {@code listed} hears the records as the catalog listed them before each listing, never one only put here
+     * ({@link #all} has the new ones); nothing is heard once {@code disposed} says the window has gone. {@code opener}
+     * opens the catalog: {@code shared::sessionCatalog}, or a test's (an open that fails).
      */
     AdeSessionRecords(
             SharedConfig shared,
@@ -119,8 +126,9 @@ final class AdeSessionRecords {
         if (disposed.getAsBoolean()) {
             return;
         }
-        List<SessionRecord> before = records;
-        records = List.copyOf(all);
+        List<SessionRecord> before = lastListed;
+        lastListed = List.copyOf(all);
+        records = lastListed;
         listed.accept(before);
     }
 
