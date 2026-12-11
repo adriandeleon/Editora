@@ -183,8 +183,12 @@ class AdeRewindSessionsFxTest {
         assertEquals(1, asked.size());
         assertEquals(List.of("unchanged"), whenAsked, "nothing changed before the answer");
         assertEquals(tr("ade.rewind.header.many", 1, 2), asked.get(0).header());
-        assertTrue(asked.get(0).message().contains(a.toString())
-                && asked.get(0).message().contains(b.toString()));
+        // Named from the chat's folder (ADE full review 2026-12-10, U10).
+        assertTrue(
+                asked.get(0).message().contains("  a.txt — ")
+                        && asked.get(0).message().contains("  b.txt — ")
+                        && !asked.get(0).message().contains(a.toString()),
+                asked.get(0).message());
         FxTestSupport.runOnFx(() -> {
             assertEquals(first, sessions.composer().text(), "the first prompt is back to edit and resend");
             assertTrue(sessions.view().promptMenu(1).getItems().get(0).isDisable(), "rewound: not offered again");

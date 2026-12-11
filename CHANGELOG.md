@@ -187,6 +187,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ADE: one plan card, and the cards' keys.** A plan to approve is now one card in the transcript: the plan
+  itself, then **Implement**, **Approve only**, **Reject** and **Open plan** (an agent's own answers under **More**).
+  It stays after you answer and says how; the Plan pane keeps the approved plan while the agent carries it out. A
+  plan that waits keeps its agent from being stopped as idle and still offers its buttons when you come back to the
+  chat, and a rejected plan no longer comes back. The ADE's Terminal pane lets the window's own keys through (side
+  panes, sessions, Toggle Split View, the plan and permission answers); a `-` entry in Settings → Terminal keeps one
+  for the shell. The permission card's Reject is no longer the loudest button, a command shows once, **Reject with a
+  reason…** tells the agent what to do instead, and an answered card folds to one line. A prompt card has a ↶ button
+  for Rewind, whose question names files from the chat's folder. Alt+↑ / Alt+↓ move between the transcript's cards,
+  and the Menu key opens the one reached ([docs/ade-transcript.md](docs/ade-transcript.md#the-plan-card)).
+
 - **ADE projects sidebar.** A project on a remote host no longer breaks **New session** (on Windows it threw; elsewhere
   it was offered as a missing folder): the ADE leaves remote projects out. A failed chat leaves **Needs you** once you
   have opened it. The IDE's **N in ADE** counts as the ADE's heading does. The sidebar no longer resolves folders on

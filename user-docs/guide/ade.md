@@ -256,7 +256,7 @@ one shows that chat with the find bar open on the words.
 
 A chat's agent is a program running on your computer, and several of them use
 a lot of memory. So when nobody has used a chat for ten minutes — no turn
-running, no permission card waiting, and it is not on screen — Editora stops
+running, no permission card or plan waiting, and it is not on screen — Editora stops
 its agent. The chat keeps its transcript and its place in the sidebar, and its
 state does not change: an idle chat is not a failed one. The transcript says
 that the agent was stopped.
@@ -522,7 +522,18 @@ transcript following new text; going back to the end, or sending a prompt,
 starts it again.
 
 While a turn runs, the agent's current task list is pinned over the transcript
-(*Tasks · 2 of 4*), and it folds to one line when the turn ends. Each turn that changed files ends with a summary: **Keep
+(*Tasks · 2 of 4*), and it folds to one line when the turn ends.
+
+When the agent has a plan for you to approve, the transcript shows it on one
+**plan card**: the plan itself (the first 20 lines, with **Show the whole
+plan** for a longer one), then **Implement**, **Approve only**, **Reject**
+and **Open plan**. An agent that asks in its own words, as Claude Code does,
+has those answers under **More**. A plan written in plan mode is the reply
+just above the card. Once you answer, the buttons go and the card says what
+became of the plan (*the agent carries it out*, *your next prompt starts the
+work*, *Plan rejected*); the plan stays there to read again. The plan waits until you
+answer it, even while you look at another chat, and the agent is not stopped
+meanwhile. Choosing another mode in the composer also counts as an answer. Each turn that changed files ends with a summary: **Keep
 All** marks every file as reviewed, **Review** opens the [Diff](#diff) pane on
 that turn, **Undo** puts the turn's files back (after asking, and naming later
 turns that changed the same files), and **Save All** saves the files an IDE
@@ -530,17 +541,18 @@ window has open with unsaved changes.
 
 ### Rewinding to a prompt
 
-Right-click one of your prompts in the transcript and choose **Rewind to
-Here…** to undo what the agent did from that prompt on. From the keyboard,
-press the Menu key or Shift+F10 in the transcript: it opens that menu for the
-newest prompt on screen. **Session ▸ Rewind to Here…** does the same for any
+Point at one of your prompts in the transcript and press its **↶** button, or
+right-click it and choose **Rewind to Here…**, to undo what the agent did from
+that prompt on. From the keyboard, press the Menu key or Shift+F10 in the
+transcript: it opens that menu for the newest prompt on screen, or for the card
+you moved to with `Alt+↑` and `Alt+↓`. **Session ▸ Rewind to Here…** does the same for any
 prompt: it lists the prompts you can still rewind, newest first, for you to
 pick one.
 
 - The files that prompt's turn and every later turn changed go back to how
   they were before that turn. Files the agent did not change are not touched.
-- First a question lists every file and what happens to it. Nothing changes
-  until you choose **Rewind**.
+- First a question lists every file, named from the chat's folder, and what
+  happens to it. Nothing changes until you choose **Rewind and Edit**.
 - A file you edited after the agent left it goes back to its Local History
   copy from before that turn, and the question says your edits since are
   replaced. A file the agent created is left for you to delete.
@@ -563,7 +575,7 @@ When a turn ends, a wrap-up card ends the transcript: whether the turn
 finished, its tasks, and the files it changed. When the turn changed files, it
 also has **Review** and **Undo**. The next prompt takes the card away.
 
-Every button on the task list and the wrap-up card is also a command in the
+Every button on the plan card and the wrap-up card is also a command in the
 Command Palette and the **Session** menu: **Implement the Plan**, **Approve the
 Plan Only**, **Reject the Plan…**, **Open the Plan**, **Review the Last
 Turn**, **Undo the Last Turn…** and **Retry the Failed Turn**. The palette also
@@ -600,7 +612,10 @@ card as the IDE panel. Pick how long the answer lasts:
 
 For a command, a remembered answer covers the program and its subcommand
 (allowing `git status` does not allow `git push`); the card says what it
-covers. Reject, or Esc on the card, denies this once. The card's rules are the
+covers. Reject, or Esc on the card, denies this once. **Reject with a
+reason…** opens a field: what you write goes to the agent as your next
+prompt, after the request is denied. An answered card folds to one line that
+says what was asked and how you answered. The card's rules are the
 same as in the IDE: see the [AI Agent](/docs/ai#ai-agent) page.
 
 **Agent: Allow** (`Ctrl+Alt+Y`), **Agent: Allow for This Session**
@@ -631,6 +646,12 @@ per task with ☐ to do, ◐ in progress or ☑ done, and the agent's priority
 (High, Medium, Low) when it sent one. A new prompt empties it until the agent
 sends that turn's plan. **Plan: Copy Task** (also your Copy chord) and **Plan:
 Copy Plan** copy as a Markdown checklist.
+
+Over the tasks it shows the plan that waits for your answer, and after you
+approve it, the approved plan (*Approved plan, turn 3*) while the agent
+carries it out. A task you selected stays selected as the agent updates the
+plan, and a comment you started writing waits for you when you come back to
+that chat.
 
 ### Tasks
 
@@ -688,8 +709,13 @@ the window closes. When a program still runs in one, Editora asks first,
 before closing the window, quitting, or archiving or deleting the last chat in
 that folder, as it does for the IDE's terminals (Settings → Terminal → **Ask
 before closing a terminal that is running a program**). A folder on another machine (SSH, WSL, a container) gets its
-shell there. `Alt+PgDn` or `Shift+Esc` leaves the terminal. **Open in IDE**
-shows the IDE window's own Terminal on that folder.
+shell there. `Alt+PgDn` or `Shift+Esc` leaves the terminal. The ADE's own
+keys still work while the terminal has the keyboard: the side panes, the
+session commands, the plan's and the permission card's answers, and **Toggle
+Split View**. To keep one of them for the shell, add it with a `-` in front
+to Settings → Terminal → **Commands that reach Editora** (`-ade.toggleSplit`,
+or a whole group: `-ade.*`). **Open in IDE** shows the IDE window's own
+Terminal on that folder.
 
 ### Files
 
@@ -792,7 +818,7 @@ Keys inside a focused list or field:
 | Sessions list | Enter opens, F2 renames, Delete or Backspace archives (deletes an archived chat), ↑ ↓ skip the headings, typing goes to the filter, Shift+F10 or the Menu key opens the row menu |
 | Composer | Enter sends (queues while a turn runs), Shift+Enter adds a line, Esc stops, `@` mentions, `/` commands, ↑ ↓ earlier prompts |
 | Diff pane | K keeps, U undoes, Alt+↓ / Alt+↑ next / previous hunk, Enter opens in the IDE |
-| Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter or Space opens a tool call; Ctrl+F (your keymap's find) finds in it |
+| Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter or Space opens a tool call; Alt+↑ / Alt+↓ move to the previous / next card, the Menu key opens its menu, Esc lets go; Ctrl+F (your keymap's find) finds in it |
 | Permission card | ↑ ↓ choose, Enter answers, Esc denies |
 | New session dialog | Space or Enter flips the **Own worktree** switch |
 

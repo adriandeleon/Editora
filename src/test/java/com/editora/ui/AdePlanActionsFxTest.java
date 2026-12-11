@@ -147,7 +147,7 @@ class AdePlanActionsFxTest {
         awaitState(sessions, AdeTurnCards.State.PLAN);
         FxTestSupport.runOnFx(() -> {
             AdeTurnCards box = box(sessions);
-            assertEquals(tr("ade.box.planReady.tasks", 2), box.titleText());
+            assertEquals(tr("ade.box.planReady.tasks", 2), box.planTitleText());
             assertInstanceOf(AdePlanApproval.InPlanMode.class, box.waiting());
             box.implementButton().fire();
         });

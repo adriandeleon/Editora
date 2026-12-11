@@ -4,11 +4,16 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import com.editora.agent.AcpJson;
@@ -33,6 +38,10 @@ import static com.editora.i18n.Messages.tr;
  * {@code .reject} answer it from anywhere; none answers "Always", which is only ever picked by hand. A click, key or
  * command within {@link AgentCoordinator#PERMISSION_GRACE_NANOS} of it appearing does nothing: a click already on its
  * way to where the card appeared is not an answer.
+ *
+ * <p>In the ADE ({@link #forAde}) the card is quieter (ADE review 2026-12-10, U9): Reject is a plain button, with a
+ * way to reject with a reason that goes to the agent as the next prompt; a command shows once; the hint names the
+ * chords; and an answered card folds to one line, "✓ Allowed once: git status".
  */
 final class AgentPermissionCard extends VBox {
 
@@ -49,6 +58,17 @@ final class AgentPermissionCard extends VBox {
     private @Nullable String answeredKind;
     private boolean answered;
 
+    private final Label what;
+    private final Label hint;
+    private @Nullable Label commandLabel;
+    /** The ADE's look: answered cards fold to one line (null: the panel's, which keeps the card). */
+    private boolean ade;
+    /** Where a reason given with Reject goes (the ADE's next prompt); null: no reason field. */
+    private @Nullable Consumer<String> onReason;
+
+    private @Nullable HBox reasonRow;
+    private @Nullable TextField reasonField;
+
     AgentPermissionCard(
             AcpJson.PermissionRequest request,
             LongSupplier clock,
@@ -63,7 +83,7 @@ final class AgentPermissionCard extends VBox {
 
         Label question = new Label(tr(isEdit() ? "agent.permission.askEdit" : "agent.permission.ask"));
         question.getStyleClass().add("agent-permission-question");
-        Label what = new Label(request.title().isEmpty() ? tr("agent.permissionBody") : request.title());
+        what = new Label(request.title().isEmpty() ? tr("agent.permissionBody") : request.title());
         what.getStyleClass().add("agent-permission-title");
         what.setWrapText(true);
         getChildren().addAll(question, what);
@@ -77,6 +97,7 @@ final class AgentPermissionCard extends VBox {
                 Label cmd = new Label(call.command());
                 cmd.getStyleClass().add("agent-tool-output");
                 cmd.setWrapText(true);
+                commandLabel = cmd;
                 getChildren().add(cmd);
             }
         }
@@ -112,11 +133,124 @@ final class AgentPermissionCard extends VBox {
             buttons.getChildren().add(b);
         }
         buttons.setAccessibleText(tr("agent.permission.answers"));
-        Label hint = new Label(tr("agent.permission.hint"));
+        hint = new Label(tr("agent.permission.hint"));
         hint.getStyleClass().add("agent-permission-hint");
         hint.setWrapText(true);
         getChildren().addAll(buttons, hint);
         addEventFilter(KeyEvent.KEY_PRESSED, this::onKey);
+    }
+
+    /**
+     * Gives the card the ADE's look (U9): Reject is quiet, a command shows once, the hint names {@code allowChord} and
+     * {@code rejectChord} (each null when unbound), an answered card folds to one line, and with {@code onReason} a
+     * Reject can carry a reason, which goes to it as the next prompt's text. Returns the card.
+     */
+    AgentPermissionCard forAde(
+            @Nullable String allowChord, @Nullable String rejectChord, @Nullable Consumer<String> onReason) {
+        ade = true;
+        this.onReason = onReason;
+        getStyleClass().add("ade-permission-card");
+        for (Button b : buttons()) {
+            if (b.getStyleClass().remove("danger")) {
+                b.getStyleClass().add("ade-permission-reject"); // as heavy as Allow once was too loud
+            }
+        }
+        Label cmd = commandLabel;
+        if (cmd != null && sameText(request.title(), cmd.getText())) {
+            getChildren().remove(what); // the command is the title: shown once, as code
+        }
+        hint.setText(
+                allowChord == null || rejectChord == null
+                        ? tr("agent.permission.hint")
+                        : tr("ade.permission.hint", allowChord, rejectChord));
+        if (onReason != null && !answered) {
+            addReasonRow();
+        }
+        return this;
+    }
+
+    /** Whether a title says no more than its command: equal, or the command with a word or quotes around it. */
+    static boolean sameText(String title, @Nullable String command) {
+        if (command == null) {
+            return false;
+        }
+        String t = title.strip();
+        String c = command.strip();
+        return !c.isEmpty() && (t.equals(c) || (t.contains(c) && t.length() <= c.length() + 12));
+    }
+
+    /** "Reject with a reason…": a field whose text goes to the agent after a one-time reject. */
+    private void addReasonRow() {
+        PressableLabel open = new PressableLabel(() -> {});
+        open.setText(tr("ade.permission.reason"));
+        open.setAccessibleText(tr("ade.permission.reason"));
+        open.getStyleClass().addAll("agent-tool-location", "ade-permission-reason-link");
+        TextField field = new TextField();
+        field.setPromptText(tr("ade.permission.reason.prompt"));
+        field.setAccessibleText(tr("ade.permission.reason.prompt"));
+        HBox.setHgrow(field, Priority.ALWAYS);
+        Button send = new Button(tr("ade.permission.reason.send"));
+        send.getStyleClass().add("small");
+        send.setMinWidth(Region.USE_PREF_SIZE);
+        HBox row = UiZoom.spacing(new HBox(field, send), 6);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.getStyleClass().add("ade-permission-reason");
+        row.setVisible(false);
+        row.setManaged(false);
+        open.setAction(() -> {
+            row.setVisible(true);
+            row.setManaged(true);
+            open.setVisible(false);
+            open.setManaged(false);
+            field.requestFocus();
+        });
+        field.setOnAction(e -> rejectWithReason(field.getText()));
+        send.setOnAction(e -> rejectWithReason(field.getText()));
+        field.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.ESCAPE) { // closes the field; Esc on an answer still denies
+                row.setVisible(false);
+                row.setManaged(false);
+                open.setVisible(true);
+                open.setManaged(true);
+                e.consume();
+            }
+        });
+        reasonRow = row;
+        reasonField = field;
+        int at = getChildren().indexOf(buttons) + 1;
+        getChildren().addAll(at, List.of(open, row));
+    }
+
+    /**
+     * Rejects once and sends {@code reason} to the agent as the next prompt (a blank reason only rejects). False when
+     * the card could not be answered (answered already, or within the grace period).
+     */
+    boolean rejectWithReason(String reason) {
+        Consumer<String> sink = onReason;
+        if (!answer("reject_once")) {
+            return false;
+        }
+        String said = reason.strip();
+        if (sink != null && !said.isEmpty()) {
+            sink.accept(said);
+        }
+        return true;
+    }
+
+    /** The reason field, or null without one (tests). */
+    @Nullable
+    TextField reasonField() {
+        return reasonField;
+    }
+
+    /** The hint under the answers (tests). */
+    String hintText() {
+        return hint.getText();
+    }
+
+    /** Whether the title shows apart from the command (tests). */
+    boolean titleShown() {
+        return getChildren().contains(what);
     }
 
     /**
@@ -142,8 +276,8 @@ final class AgentPermissionCard extends VBox {
      * the one focused, Esc denies (the agent's one-time reject; never a standing one).
      */
     private void onKey(KeyEvent e) {
-        if (answered) {
-            return;
+        if (answered || inReasonRow(e.getTarget())) {
+            return; // the reason field's own keys: Esc closes it, Enter sends it
         }
         List<Button> all = buttons();
         int at = all.indexOf(focusedButton());
@@ -168,6 +302,17 @@ final class AgentPermissionCard extends VBox {
             }
             default -> {}
         }
+    }
+
+    /** Whether {@code target} is in the reason row, whose keys are its own. */
+    private boolean inReasonRow(@Nullable Object target) {
+        HBox row = reasonRow;
+        for (Node n = target instanceof Node node ? node : null; row != null && n != null; n = n.getParent()) {
+            if (n == row) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private @Nullable Button focusedButton() {
@@ -271,13 +416,38 @@ final class AgentPermissionCard extends VBox {
 
     private void settle(String key) {
         answered = true;
+        buttons.getChildren().clear(); // nothing left to press, by click, Tab or screen reader
+        if (ade) {
+            // One line: how it was answered, and what it was (U9). The card stays a record, not a form.
+            String outcome = tr("agent.permission.allowed".equals(key) ? "ade.permission.allowedOnce" : key);
+            boolean allowed = key.startsWith("agent.permission.allowed");
+            Label line = new Label(tr(
+                    "ade.permission.folded",
+                    allowed ? "✓" : "agent.permission.unanswered".equals(key) ? "·" : "✗",
+                    outcome,
+                    request.title().isEmpty() ? tr("agent.permissionBody") : request.title()));
+            line.getStyleClass().addAll("agent-permission-outcome", "ade-permission-folded");
+            line.setWrapText(true);
+            getChildren().setAll(line);
+            reasonRow = null;
+            reasonField = null;
+            getStyleClass().add("answered");
+            return;
+        }
         Label done = new Label(tr(key));
         done.getStyleClass().add("agent-permission-outcome");
-        buttons.getChildren().clear(); // nothing left to press, by click, Tab or screen reader
         int at = getChildren().indexOf(buttons);
         getChildren().remove(at, getChildren().size());
         getChildren().add(done);
         getStyleClass().add("answered");
+    }
+
+    /** The answered card's one line in the ADE, or "" (tests). */
+    String foldedText() {
+        if (!ade || !answered || getChildren().isEmpty() || !(getChildren().getFirst() instanceof Label l)) {
+            return "";
+        }
+        return l.getText();
     }
 
     /** The answer buttons, for tests. */

@@ -20,6 +20,11 @@ import javafx.scene.input.KeyEvent;
  * the Emacs keymap's M-x for the palette (adl's call). A chord typed into the setting itself ({@code M-1}) passes
  * whatever it is bound to.
  *
+ * <p>A window may give back more, on any chord: the ADE's Terminal pane passes its own commands ({@code tool.ade*},
+ * {@code ade.*}, the permission answers), so its chords work from inside the pane (ADE review 2026-12-10, U8). An
+ * entry of the allow-list that starts with {@code -} keeps that command, or that chord, with the shell whatever else
+ * would pass it (VS Code's {@code commandsToSkipShell} model): {@code -ade.*} gives the ADE's chords back to the shell.
+ *
  * <p>The terminal's own Copy and Paste are Ctrl+Shift+C/V off macOS and Cmd+C/V on it: plain Ctrl+C and Ctrl+V
  * belong to the shell (SIGINT, readline's literal-next).
  */
@@ -39,6 +44,15 @@ public final class TerminalKeys {
      * @param ideCommands command ids that pass, each exact or ending in {@code .*} for a prefix
      */
     public static boolean reachesEditora(String token, String commandId, List<String> ideCommands, boolean mac) {
+        return reachesEditora(token, commandId, ideCommands, List.of(), mac);
+    }
+
+    /**
+     * Whether a chord still reaches Editora from a focused terminal, where the window also gives back
+     * {@code anyChord} (command ids, exact or ending in {@code *}) on any chord, shell chords included.
+     */
+    public static boolean reachesEditora(
+            String token, String commandId, List<String> ideCommands, List<String> anyChord, boolean mac) {
         if (token == null
                 || isCopyOrPaste(token, mac)
                 || isPromptJump(token, mac)
@@ -55,8 +69,15 @@ public final class TerminalKeys {
         if (commandId == null) {
             return false;
         }
+        boolean own = commandId.equals("tool.terminal") || commandId.startsWith("terminal.");
+        if (!own && kept(token, commandId, ideCommands)) {
+            return false; // "-ade.*" or "-C-M-x": the user keeps it with the shell (never the way out of it)
+        }
         if (listsChord(token, ideCommands)) {
             return true;
+        }
+        if (matches(commandId, anyChord)) {
+            return true; // the window's own, passed on any chord
         }
         if (!matches(commandId, ideCommands)) {
             return false;
@@ -116,15 +137,40 @@ public final class TerminalKeys {
         return !shift && key.length() == 1;
     }
 
-    /** Whether {@code commandId} is in an allow-list of exact ids and {@code prefix.*} entries. */
+    /**
+     * Whether {@code commandId} is in an allow-list of exact ids and prefix entries ending in {@code *}
+     * ({@code tool.*}, {@code tool.ade*}). Entries starting with {@code -} keep things with the shell: never a match.
+     */
     static boolean matches(String commandId, List<String> ideCommands) {
         if (ideCommands == null) {
             return false;
         }
         for (String entry : ideCommands) {
             String e = entry == null ? "" : entry.strip();
-            if (e.endsWith(".*") ? commandId.startsWith(e.substring(0, e.length() - 1)) : commandId.equals(e)) {
+            if (!e.isEmpty() && !e.startsWith("-") && named(commandId, e)) {
                 return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether entry {@code e} (no {@code -}) names {@code commandId}: equal, or a prefix ending in {@code *}. */
+    private static boolean named(String commandId, String e) {
+        return e.endsWith("*") ? commandId.startsWith(e.substring(0, e.length() - 1)) : commandId.equals(e);
+    }
+
+    /** Whether a {@code -} entry keeps {@code commandId}, or {@code token} itself, with the shell. */
+    static boolean kept(String token, String commandId, List<String> ideCommands) {
+        if (ideCommands == null) {
+            return false;
+        }
+        for (String entry : ideCommands) {
+            String e = entry == null ? "" : entry.strip();
+            if (e.length() > 1 && e.startsWith("-")) {
+                String what = e.substring(1);
+                if (what.contains(".") ? named(commandId, what) : what.equals(token)) {
+                    return true;
+                }
             }
         }
         return false;

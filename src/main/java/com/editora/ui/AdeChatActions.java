@@ -197,6 +197,11 @@ final class AdeChatActions {
                     }
 
                     @Override
+                    public @Nullable Path root() {
+                        return folder;
+                    }
+
+                    @Override
                     public void say(String text) {
                         host.echo().say(text);
                     }
@@ -309,6 +314,14 @@ final class AdeChatActions {
         @Override
         public void openPlan() {
             showPlanPane();
+        }
+
+        @Override
+        public void focusComposer() {
+            AdeComposer composer = host.disposed() ? null : host.composerOf(chat.id);
+            if (composer != null) {
+                composer.focusInput();
+            }
         }
     }
 

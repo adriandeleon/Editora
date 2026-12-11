@@ -6469,6 +6469,45 @@
 .ade-transcript .ade-box-why { -fx-text-fill: -color-fg-muted; }
 /* A recap button the agent offered that Editora will not run: shown as text, never as a button. */
 .ade-transcript .ade-box-offered { -fx-text-fill: -color-fg-muted; -fx-padding: 0 4 0 4; }
+/* The plan card (AdePlanCard): one card in the transcript for a plan that waits for approval, in the app's "needs
+   you" amber while it waits; once answered it stays, quiet, so the approved plan can be read again (U2). */
+.ade-transcript .ade-plan-card.ade-plan-needs-you {
+    -fx-background-color: -state-amber-bg;
+    -fx-border-color: -state-amber-emphasis;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-padding: 8 12 8 12;
+}
+.ade-transcript .ade-plan-card.ade-plan-needs-you:answered {
+    -fx-background-color: -color-bg-subtle;
+    -fx-border-color: -color-border-muted;
+}
+.ade-transcript .ade-plan-card:answered .ade-box-title { -fx-text-fill: -color-fg-muted; -fx-font-weight: normal; }
+.ade-transcript .ade-plan-card:answered .ade-box-glyph { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-plan-card .markdown-preview-wrap,
+.ade-transcript .ade-plan-card .markdown-preview { -fx-padding: 0; -fx-background-color: transparent; }
+.ade-transcript .ade-plan-card-note { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-plan-card .ade-box-actions { -fx-padding: 2 0 0 0; }
+/* More is a menu button: sized as the small buttons beside it (.button.small does not reach it). */
+.ade-transcript .ade-plan-card .menu-button.ade-plan-more { -fx-font-size: 0.8em; -fx-padding: 4 6 4 6; }
+/* The permission card in the ADE (U9): Reject as plain as the standing allows, not a solid red bar; an answered card
+   is one muted line. */
+.ade-transcript .ade-permission-card .agent-permission-option.ade-permission-reject { -fx-text-fill: -color-fg-default; }
+.ade-transcript .ade-permission-card.answered { -fx-padding: 2 8 2 8; }
+.ade-transcript .ade-permission-folded { -fx-font-size: 0.95em; }
+/* The ↶ on a prompt card (U10): it floats in the card's corner, shown on hover and while it has the keyboard. */
+.ade-transcript .ade-prompt-rewind { -fx-padding: 0 4 0 4; -fx-font-size: 1.1em; }
+/* The card the keyboard is on (Alt+↑ / Alt+↓, T11): its menu opens with the Menu key. */
+.ade-transcript .ade-prompt:cursor,
+.ade-transcript .ade-tool:cursor,
+.ade-transcript .ade-reply:cursor,
+.ade-transcript .ade-line:cursor,
+.ade-transcript .ade-failure:cursor,
+.ade-transcript .ade-plan-card:cursor {
+    -fx-border-color: -state-accent;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+}
 .ade-transcript .ade-plan-progress { -fx-pref-height: 6; }
 .ade-transcript .ade-plan-progress > .bar { -fx-background-color: -state-accent; -fx-background-insets: 0; -fx-padding: 2; }
 /* While a turn works: the accent spinner and "Working…" under the last entry. */

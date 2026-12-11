@@ -138,11 +138,16 @@ panel's plan box.
 - **A plan is its turn's**, as in the transcript. A new prompt empties the pane until the agent sends that turn's plan.
 - **Empty states.** "No plan in this turn" when the chat has no plan, and "No session is open" when no chat is shown.
 - At most `AgentPanel.MAX_PLAN_ENTRIES` (100) rows, as the panel shows.
-- **The plan waiting for approval.** While the agent asks for its plan to be approved in a permission request (Claude
-  Code's `ExitPlanMode`, see Plan actions in [ade-transcript.md](ade-transcript.md)), the plan it sent shows over the
+- **The plan waiting for approval.** While a plan waits (a permission request such as Claude Code's `ExitPlanMode`,
+  or a plan mode's `PlanWait`; see Plan actions in [ade-transcript.md](ade-transcript.md)), its text shows over the
   tasks, whole, in a read-only text area: "The plan the agent asks you to approve". Such an agent sends its plan as
-  text, often with no task list, so this is what the task list's **Open plan** shows. It goes when the request is answered
-  anywhere, when it ends unanswered, or when the next prompt starts a turn.
+  text, often with no task list, so this is what the plan card's **Open plan** shows. Rejected, left or ended
+  unanswered, it goes. Approved (`PlanAnswered` with `IMPLEMENT` or `APPROVE`), it stays under "Approved plan, turn
+  N" while the next turns carry it out, until another plan waits or the chat is cleared (B5, decision 2).
+- **Selection.** A plan update replaces the rows, and the task selected stays selected, found by its text, so a comment
+  being written goes to the task it was about (T9).
+- **Drafts.** A comment being written is kept per chat (weakly, by its `TranscriptModel`) when the pane follows another
+  chat, and comes back with it (round 2, K3).
 - **Comments go to the agent.** Under the tasks, a field takes a comment on the plan; **Send to agent** (or
   Ctrl+Enter, Cmd+Enter on macOS) sends it to the shown chat's agent as a prompt: "A comment on your plan: …", or,
   with a task selected, "A comment on the task "Fix the bug" of your plan: …". While a turn runs the comment is held
@@ -359,6 +364,12 @@ A terminal in the shown chat's folder. It is the IDE's own Terminal tool window 
   terminal settings are the IDE's, read when the terminal is made.
 - **The keyboard.** A focused terminal keeps every key but the commands it lets through (`TerminalKeys`). The ADE adds
   `window.other` and `window.otherReverse` to that list, so the region cycle (Alt+PgDn / Alt+PgUp) leaves a terminal.
+  It also passes the window's own commands on any chord, shell chords included (U8, `AdeTerminalPane.PASS_THROUGH`,
+  `TerminalPanel.setPassThrough`): `tool.ade*` (the side panes), `ade.*` (sessions, Toggle Split View, the cards) and
+  the three permission answers. A `-` entry in Settings → Terminal → Commands that reach Editora keeps a command id,
+  a prefix ending in `*`, or a chord with the shell (`-ade.*`, `-C-M-x`); it never keeps the terminal's own commands,
+  the way out. No new setting: a second list would have needed a config schema bump. The IDE's Terminal keeps its
+  rule, since none of these are its commands.
   Shift+Escape (`terminal.focusEditor`) always leaves it. In the ADE it moves the focus to the transcript, which is also
   the way out in the Emacs keymap, where `C-x` is the shell's.
 - **Open in IDE** shows the Terminal tool window of the IDE window on the folder. That is the IDE's own terminal, not

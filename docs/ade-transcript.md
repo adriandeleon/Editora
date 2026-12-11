@@ -75,7 +75,8 @@ A turn has two cards (`AdeTurnCards`), as [ade-ui-design.md](ade-ui-design.md) d
 end-of-transcript box on 2026-12-09. The box had been built from the UX comparison's item 8.
 
 - **The task list** is pinned over the transcript, above its scrolling list, so the plan stays in view while the
-  transcript scrolls. It shows only while the turn has a plan, or a plan waits for the user.
+  transcript scrolls. It shows only while the turn has a task list. The plan that waits for the user is not on it: it
+  is the plan card in the transcript (see [The plan card](#the-plan-card)).
 - **The wrap-up card** is the transcript's last entry once a turn ends (`AdeTranscriptEntry.WrapUp`). What the turn
   says after its end goes above it, such as the files it changed or a failure that comes after `Busy(false)`. The next
   turn takes it away.
@@ -84,7 +85,7 @@ end-of-transcript box on 2026-12-09. The box had been built from the UX comparis
 | --- | --- | --- | --- |
 | Hidden | No turn yet; or a turn works and has no plan (the working row says so) | — | — |
 | Working | A turn works and the agent sent a plan | ◐ "Tasks · 2 of 4", a progress bar, one row per task with its glyph (☐ ◐ ☑) and status colour. Open while tasks are left | — |
-| Plan | The agent's plan waits for the user (see Plan actions) | ◇ "Plan ready for review · 3 tasks", the tasks, and Implement, Approve only, Reject, Open plan | — |
+| Plan | The agent's plan waits for the user (see Plan actions) | The tasks, if any, open; the plan card holds ◇ "Plan ready for review · 3 tasks" and Implement, Approve only, Reject, Open plan, More | — |
 | Done | The turn ended | Folded to its line, ☑ when every task is done, muted | ✓ "Done" (✗ "Failed"), "Tasks: 3 of 4 done", "2 files changed" with +N −M, what was answered on a plan; then at most one question and two buttons |
 
 - **Folding.** Each card's head (chevron, glyph, title) is a button: Enter, Space or a click folds or opens it.
@@ -107,7 +108,7 @@ end-of-transcript box on 2026-12-09. The box had been built from the UX comparis
 - **Older turns.** The wrap-up card is the latest turn's. A turn that changed files leaves one line in the
   transcript's history (`.ade-wrapup-line`), with its counts and file links, and no buttons.
 - **Data.** The cards read only model events the transcript already gets: `Plan`, `Busy`, `UserPrompt`, `Failure`,
-  `Permission`, `PermissionSettled`, `TurnSummary`, `TurnFiles`, `ModeLabel`, `Cleared`. The Plan and Tasks panes
+  `Permission`, `PermissionSettled`, `PlanWait`, `PlanAnswered`, `TurnSummary`, `TurnFiles`, `Cleared`. The Plan and Tasks panes
   read the same events, so all three show the same plan ([ade-side-panes.md](ade-side-panes.md)).
 
 ### Plan actions
@@ -140,8 +141,41 @@ ACP has no message for "approve this plan". Agents use one of two things it does
 - **Where it lives.** `AdeTranscript.setPlanHost` gives the task list an `AdeTurnCards.PlanHost`: the chat's modes and current
   mode, switch mode, send after the turn, stop the turn, show the Plan pane. `AdeChatActions.ChatPlanHost` implements it
   for a chat the ADE runs and for one an IDE window runs (through that window's `AgentSession`).
-- **Not kept.** A plan mode plan rejected without a comment still has the agent in plan mode. Shown again later (another
-  chat, then back), the task list offers the plan again, as the agent's state says.
+- **The wait is the model's** (ADE full review 2026-12-10, T5 and L3). `AgentSession.planWaitAfterTurn` runs as the
+  turn's `Busy(false)` comes, whatever view shows the chat. In a plan mode it calls `TranscriptModel.planWait` with the
+  plan mode, the implementing mode and the turn's reply (capped at 20,000 characters). That keeps a
+  `TranscriptEvent.PlanWait` entry. It returns -1 and keeps nothing when a plan waits already, the turn failed, or this
+  turn's plan was answered (a plan rejected in a request leaves the agent in plan mode). Every answer goes through
+  `TranscriptModel.answerPlan(id, outcome)`, and the first answer wins: Implement, Approve only, Reject, More, the
+  card's own buttons. It keeps a `PlanAnswered` entry. A mode change that leaves plan mode (the composer's picker, or
+  the agent's own `current_mode_update`) answers `LEFT` (`AgentSession.modeMoved`). A new prompt and a failure end
+  the wait unanswered. So a view built later (the chat shown again, the split's other side) replays the wait and its
+  answer. A plan rejected once never waits again, and one still waiting keeps working buttons.
+- **Idle release** counts a waiting plan as pending (`AdeIdleRelease.states`, `TranscriptModel.planWaits`). An agent
+  released while its plan waited had no session left for Implement to switch the mode of (L3).
+
+#### The plan card
+
+ADE full review 2026-12-10, U2 and decision 2: one card per plan, in the transcript, holds the plan and its actions.
+It replaced the plan actions on the task list and the permission card that showed the same request a second time.
+
+- **Where.** A plan request's `Permission` entry builds an `AdePlanCard` instead of an `AgentPermissionCard`. A plan
+  mode's `PlanWait` entry builds one under the reply ("The plan is the agent's reply above"), so the plan is not shown
+  twice. Both come from `AdeTurnCards.planCard(id, …)`: the live card, which holds the actions, while that plan
+  waits; else a read-only card that says how it was answered. The entry stays `live()` while unanswered, so the cache
+  never evicts the card with the buttons.
+- **The plan.** A request's plan text is rendered as Markdown off the FX thread (`OffFx`, site
+  `AdePlanCard.parse`), the plain text showing until then. Past 20 lines (`FOLD_LINES`) it shows its head and **Show
+  the whole plan (N lines)**. Its Copy row copies the plan.
+- **Actions.** Implement, Approve only, Reject and Open plan, named with their command's chord (`CommandTips.name`).
+  **More** lists the request's own options in the agent's words, and answers with the one picked; a plan mode has
+  none, so it is hidden.
+- **Answered.** The buttons go, and the head says how: "Plan approved: the agent carries it out" (Implement), "Plan
+  approved: your next prompt starts the work" (Approve only), "Plan rejected", "Plan not answered: plan mode was left",
+  "Plan not answered". The plan stays to be read. The glyph is ✓, ✗ or ·, and the card is muted (`:answered`) or
+  marked rejected (`:rejected`).
+- **Focus (T15).** If the keyboard was inside the card when its buttons went, `PlanHost.focusComposer` gives it to the
+  chat's composer (`AdeChatActions.ChatPlanHost`).
 
 ### Recap buttons
 
@@ -191,6 +225,7 @@ A button's accessible help says what it does: "Sends "…" as your next prompt" 
   sidebar → transcript → task list → side pane, while it shows (`AdeController.Content.taskCard`, ACC-06). The cycle
   focuses its head. It sits inside the transcript column, so the column's own stop skips it.
 - The wrap-up card is in the transcript's flow: Tab reaches its head and buttons as it reaches a permission card's.
+  With no files to fold, its head is text (`AccessibleRole.TEXT`), not a Tab stop that does nothing (T10).
 - Each head is a button named by its title. Its help is "Press to fold", "Press to show the tasks" or "Press to show
   the files". The cards are named "Task list" and "Turn recap". Implement,
   Approve only, Reject and Open plan are buttons in the Tab order, named by their text; a disabled one says why on a line beside
@@ -240,8 +275,9 @@ dogfood check without changes to it.
 UX comparison item 12. Rewind to Here on a user prompt puts back the files that turn and every later turn of the chat
 changed, as they were before that turn. It acts on files only.
 
-**Where.** It is on the prompt card's context menu, and on the **Session: Rewind to Here…** command (`ade.rewind`,
-also a Session menu row). The cards take no focus, so the Menu key and Shift+F10 on the transcript open the menu of
+**Where.** It is the prompt card's ↶ button (U10; `.ade-prompt-rewind`, unmanaged in the card's corner, shown while
+the pointer is over the card or the button has the keyboard, still a Tab stop), on the prompt card's context menu,
+and on the **Session: Rewind to Here…** command (`ade.rewind`, also a Session menu row). The cards take no focus, so the Menu key and Shift+F10 on the transcript open the menu of
 the newest prompt on screen, under its card (`AdeTranscript.showPromptMenuFromKeyboard`, MENU-09). The card's row is
 not tagged with `ade.rewind`: the command opens a picker, the row rewinds its own prompt (MENU-15).
 The command has no default chord, because the keymaps belong to the sidebar and keys work. It lists the chat's
@@ -272,8 +308,9 @@ choice is; one prompt is taken without asking).
    Turns go newest first, so a file several turns changed goes back to its text before the oldest of them. A file
    that no rewound turn changed is never touched.
 4. **It asks first.** The question lists every file, what happens to it and where its text comes from (the first 20
-   files, then a count). It also says that the agent keeps the turns in its context. Nothing changes before the
-   answer.
+   files, then a count), each named from the chat's folder when it is inside it (`AdeRewind.Host.root`,
+   `AdeRewind.shown`). It also says plainly that the agent still remembers those turns, and its button says what
+   happens: **Rewind and Edit**. Nothing changes before the answer.
 5. **It puts the files back** with `AgentSession.putBack`. An open file is restored as one undoable edit. A closed
    file gets a conditional write, with a Local History copy first. Each file is put back only if it still holds what
    the question was worked out from. One typed into meanwhile is left alone and named in the echo area. If any file
@@ -370,12 +407,24 @@ model directly. The grace period against a stray click (`AgentCoordinator.PERMIS
 that is shown. `AdeTranscriptFxTest.aRequestAnsweredInOneViewIsAnsweredInTheOther` checks both directions against a
 real `AgentPanel` and `AgentPanelView`.
 
+The ADE's card (`AgentPermissionCard.forAde`, U9; the IDE panel's is unchanged): Reject is quiet
+(`.ade-permission-reject`), not the red button that outweighed Allow once. A title that only repeats the command is
+dropped, so the command shows once, as code. The hint names the window's Allow and Reject chords. **Reject with a
+reason…** opens a field: **Reject and send** denies once and sends the text as the next prompt, through
+`AdeChatActions.sendAfterTurn` ("I rejected your last request. Do this instead: …"); Esc in the field closes it. An
+answered card folds to one line: ✓ or ✗, the answer, what was asked. Tests: `AdePermissionCardFxTest`.
+
 ## Keyboard
 
 The transcript is a focus stop. Page Up and Page Down scroll it. Ctrl+Home goes to the start and Ctrl+End to the end
 (Cmd on macOS). After the user scrolls up, the transcript stops following its end. It follows again when they scroll
 back to the end, press Ctrl+End, or send a prompt. The cards keep their own keys: a tool row's head and a thought
 open with Enter or Space, and the permission card's buttons are in the Tab order.
+
+Alt+↑ and Alt+↓ move a keyboard place over the cards that have a menu (T11): from the screen's last or first card,
+then card to card, scrolling each into view and marking it (`:cursor`); the scroll pane's accessible help reads the
+card's text. The Menu key and Shift+F10 open the menu of the card it is on (`AdeTranscript.showCursorMenu`), else
+the newest prompt's as before. Esc lets go.
 
 The keymap's find key (`find.show`; Ctrl+F in CUA) in the transcript, or **Find in Transcript**
 (`ade.transcript.find`, Session ▸ Plan and Turn), opens the IDE's find bar over its top right (`ConsoleFindBar.overTarget`; ADE review

@@ -128,6 +128,11 @@ final class AdeRewind {
         /** Asks the user; true to go on. */
         boolean confirm(Confirm.Question question);
 
+        /** The folder the chat works in: the question names files from it (U10). Null: absolute paths. */
+        default @Nullable Path root() {
+            return null;
+        }
+
         /** Tells the user (the echo area). */
         void say(String text);
 
@@ -288,7 +293,7 @@ final class AdeRewind {
 
     /** Shows the plan; on yes, and while no turn runs, puts the files back. FX thread. */
     private static void confirmAndApply(Host host, Plan plan, List<AgentRewindBook.Mark> marks) {
-        if (!host.confirm(question(plan))) {
+        if (!host.confirm(question(plan, host.root()))) {
             return;
         }
         if (host.transcript().busy()) { // a turn began while the question was up
@@ -381,8 +386,16 @@ final class AdeRewind {
         return files.stream().map(Path::toString).collect(Collectors.joining(", "));
     }
 
-    /** The question before a rewind: what happens to each file, and to the agent's context. Pure. */
+    /** The question before a rewind, its files named by their absolute paths. Pure. */
     static Confirm.Question question(Plan plan) {
+        return question(plan, null);
+    }
+
+    /**
+     * The question before a rewind: what happens to each file, named from {@code root} when it is inside it (the
+     * chat's folder; ADE review 2026-12-10, U10), and that the agent still remembers the turns. Pure.
+     */
+    static Confirm.Question question(Plan plan, @Nullable Path root) {
         String header = plan.fromTurn() == plan.toTurn()
                 ? tr("ade.rewind.header.one", plan.fromTurn())
                 : tr("ade.rewind.header.many", plan.fromTurn(), plan.toTurn());
@@ -403,7 +416,7 @@ final class AdeRewind {
                     break;
                 }
                 message.append("  ")
-                        .append(s.file())
+                        .append(shown(s.file(), root))
                         .append(" — ")
                         .append(how(s))
                         .append('\n');
@@ -412,6 +425,14 @@ final class AdeRewind {
         message.append('\n').append(tr("ade.rewind.context"));
         return new Confirm.Question(
                 tr("ade.rewind.title"), header, message.toString().strip(), tr("ade.rewind.action"));
+    }
+
+    /** {@code file} as the question names it: from {@code root} when inside it, else whole. Pure. */
+    static String shown(Path file, @Nullable Path root) {
+        if (root != null && file.isAbsolute() && file.startsWith(root) && !file.equals(root)) {
+            return root.relativize(file).toString();
+        }
+        return file.toString();
     }
 
     /** What happens to one file, as the question says it. */
