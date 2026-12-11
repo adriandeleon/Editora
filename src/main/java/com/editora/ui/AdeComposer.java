@@ -77,6 +77,7 @@ final class AdeComposer extends VBox {
     private final VBox queueRows = new VBox();
     private final HBox meterBox = new HBox();
     private final ProgressBar meter = new ProgressBar(0);
+    private final Bar bar = new Bar();
     private final Label meterLabel = new Label();
     private final AgentPromptAssist assist;
     private final Consumer<AgentPanel.Outgoing> send;
@@ -123,7 +124,7 @@ final class AdeComposer extends VBox {
             }
         });
         agent.getStyleClass().add("ade-composer-agent");
-        agent.setMinWidth(0);
+        agent.setMinWidth(USE_PREF_SIZE);
         action.getStyleClass().add("ade-composer-send");
         action.setOnAction(e -> submit());
         action.setDefaultButton(false);
@@ -182,14 +183,96 @@ final class AdeComposer extends VBox {
         });
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox bar =
-                UiZoom.spacing(new HBox(agent, spacer, meterBox, attach, effort, model, mode, stopButton, action), 8);
+        UiZoom.spacing(bar, 8);
+        bar.getChildren().addAll(agent, spacer, meterBox, attach, effort, model, mode, stopButton, action);
         bar.setAlignment(Pos.CENTER_LEFT);
         VBox.setVgrow(input, Priority.NEVER);
         getChildren().addAll(queueRows, assist.suggestions().view(), chips, input, bar);
         UiZoom.spacing(this, 6);
         UiZoom.padding(this, 8, 12, 10, 12);
         setBusy(false);
+    }
+
+    /**
+     * The row under the field. Where it is short (a side pane open, a split view side), Attach files first shows its
+     * clip alone, named by its tooltip and accessible text, and then the agent's name goes (the chat's row in the
+     * sidebar names it too). Neither is cut short to "Claude C…" or "Attach f…" (Windows smoke 2026-12-11, L3, as the
+     * M6 smoke's S4). Decided as the row is laid out, so each comes back once there is room.
+     */
+    private final class Bar extends HBox {
+        /** 0: all whole; 1: Attach files is its clip alone; 2: the agent's name is hidden too. */
+        private int step;
+
+        /** Attach files' width with its words, measured while they show. */
+        private double wholeAttach;
+
+        /** Attach files' width as its clip alone, measured once it is (0: not yet). */
+        private double clipAttach;
+
+        /** The narrowest step: no agent's name, Attach files as its clip, the chips and Send whole. */
+        @Override
+        protected double computeMinWidth(double height) {
+            double min = needed();
+            if (agent.isManaged()) {
+                min -= agent.prefWidth(-1) + snapSpaceX(getSpacing());
+            }
+            double attachNow = attach.prefWidth(-1);
+            return min - attachNow + Math.min(attachNow, clipAttach > 0 ? clipAttach : attach.minWidth(-1));
+        }
+
+        @Override
+        protected void layoutChildren() {
+            double width = getWidth();
+            int was = step;
+            if (width > 0) {
+                if (step == 0) {
+                    wholeAttach = attach.prefWidth(-1);
+                }
+                while (step < 2 && needed() > width + 0.5) {
+                    step(step + 1);
+                }
+                while (step > 0 && neededOneStepBack() <= width + 0.5) {
+                    step(step - 1);
+                }
+            }
+            super.layoutChildren();
+            if (step != was) {
+                // A child changed inside this pass, which leaves the sizes this row and the composer keep stale.
+                requestLayout();
+                requestParentLayout();
+            }
+        }
+
+        /** The row's width as it is: its managed children whole, the gaps between them and its insets. */
+        private double needed() {
+            double sum = snappedLeftInset() + snappedRightInset();
+            int shown = 0;
+            for (javafx.scene.Node n : getChildren()) {
+                if (n.isManaged()) {
+                    sum += n.prefWidth(-1);
+                    shown++;
+                }
+            }
+            return sum + snapSpaceX(getSpacing()) * Math.max(0, shown - 1);
+        }
+
+        /** The row's width one step back: Attach files with its words, or the agent's name shown again. */
+        private double neededOneStepBack() {
+            return step == 1
+                    ? needed() - attach.prefWidth(-1) + wholeAttach
+                    : needed() + agent.prefWidth(-1) + snapSpaceX(getSpacing());
+        }
+
+        private void step(int to) {
+            step = to;
+            String words = tr("agent.attachFiles");
+            attach.setText(to == 0 ? words : words.substring(0, words.offsetByCodePoints(0, 1)));
+            if (to > 0) {
+                clipAttach = attach.prefWidth(-1);
+            }
+            agent.setVisible(to < 2);
+            agent.setManaged(to < 2);
+        }
     }
 
     /** Sets what a pick from the model, mode or effort chip runs. */

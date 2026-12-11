@@ -504,6 +504,11 @@ The prompt box under the transcript:
 anywhere in the window. When the chat runs in an IDE window, the composer says
 so, and what you send goes to that window's agent.
 
+When the row under the prompt box is short, for example with a side pane open
+or in a split view side, **📎 Attach files** shows only its clip. When there
+is even less room, the agent's name is hidden; the chat's row in the sidebar
+still names its agent. The model and mode pickers and **Send** stay whole.
+
 ### Mentions, attachments and commands
 
 As in the IDE's agent panel:

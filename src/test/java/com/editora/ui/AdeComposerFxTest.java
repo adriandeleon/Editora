@@ -6,15 +6,22 @@ import java.util.ArrayList;
 import java.util.List;
 
 import javafx.event.Event;
+import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.TextArea;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.StackPane;
+import javafx.scene.text.Text;
 
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -298,5 +305,96 @@ class AdeComposerFxTest {
                     composer.effortChip().itemTexts(),
                     "the agent's own words after each level");
         });
+    }
+
+    /**
+     * Windows smoke 2026-12-11, L3: with a side pane open or in a split view side, the bar cut the agent's name and
+     * Attach files short ("Claude C…", "Attach f…"). Now Attach files shows its clip alone first, then the agent's
+     * name goes, and nothing on the bar is cut short; each comes back once there is room.
+     */
+    @Test
+    void aShortBarShowsTheClipAloneThenDropsTheAgentsNameCuttingNothingShort() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeComposer composer = new AdeComposer(p -> {}, () -> {});
+            composer.setAgent("Claude Code");
+            List<AdeAgentChoices.Option> models = List.of(
+                    new AdeAgentChoices.Option("one", "Model One", ""),
+                    new AdeAgentChoices.Option("two", "Model Two", ""));
+            List<AdeAgentChoices.Option> modes = List.of(
+                    new AdeAgentChoices.Option("ask", "Ask", ""), new AdeAgentChoices.Option("code", "Code", ""));
+            composer.setChoices(
+                    AdeAgentChoices.state(
+                            AdeAgentChoices.Kind.MODEL, "Claude Code", true, models, "two", true, List.of(), null),
+                    AdeAgentChoices.state(
+                            AdeAgentChoices.Kind.MODE, "Claude Code", true, modes, "code", true, List.of(), null));
+            new Scene(new StackPane(composer));
+            Label agent = FxTestSupport.field(composer, "agent");
+            Button attach = FxTestSupport.field(composer, "attach");
+            HBox bar = (HBox) attach.getParent();
+
+            layOut(composer, 2000);
+            assertEquals(tr("agent.attachFiles"), attach.getText(), "room for all: the words");
+            assertTrue(agent.isVisible());
+            assertEquals(List.of(), cut(bar));
+            double whole = bar.prefWidth(-1);
+
+            layOut(composer, whole - 20);
+            assertEquals("📎", attach.getText(), "a little short: the clip alone");
+            assertEquals(tr("agent.attachFilesTip"), attach.getAccessibleText(), "still named");
+            assertTrue(agent.isVisible(), "the agent's name stays");
+            assertEquals(List.of(), cut(bar), "nothing cut short");
+            double clip = bar.prefWidth(-1);
+
+            layOut(composer, clip - 20);
+            assertEquals("📎", attach.getText());
+            assertFalse(agent.isVisible(), "shorter: the agent's name goes");
+            assertEquals(List.of(), cut(bar), "nothing cut short");
+
+            layOut(composer, whole + 1);
+            assertEquals(tr("agent.attachFiles"), attach.getText(), "room again: the words come back");
+            assertTrue(agent.isVisible(), "and the agent's name");
+            assertEquals(List.of(), cut(bar));
+        });
+    }
+
+    /** Lays {@code composer} out with its bar {@code barWidth} wide. */
+    private static void layOut(AdeComposer composer, double barWidth) {
+        composer.applyCss();
+        double width = barWidth + composer.snappedLeftInset() + composer.snappedRightInset();
+        composer.resize(width, composer.prefHeight(width));
+        composer.layout();
+        composer.layout(); // a step taken in the first pass is laid out in the second
+    }
+
+    /** The texts on {@code bar} that show cut short, as the user sees them. */
+    private static List<String> cut(HBox bar) {
+        List<String> cut = new ArrayList<>();
+        for (Node n : bar.lookupAll(".text")) {
+            if (n instanceof Text t && shown(t, bar)) {
+                Labeled owner = owner(t);
+                if (owner != null && !owner.getText().equals(t.getText())) {
+                    cut.add(t.getText());
+                }
+            }
+        }
+        return cut;
+    }
+
+    private static boolean shown(Node n, Node upTo) {
+        for (Node at = n; at != null && at != upTo; at = at.getParent()) {
+            if (!at.isVisible()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static @Nullable Labeled owner(Node n) {
+        for (Node at = n.getParent(); at != null; at = at.getParent()) {
+            if (at instanceof Labeled l) {
+                return l;
+            }
+        }
+        return null;
     }
 }

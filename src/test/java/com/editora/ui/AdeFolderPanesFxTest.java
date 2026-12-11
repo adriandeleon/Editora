@@ -61,6 +61,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * terminal while they are hidden or after the chat is gone.
  */
 @Tag("fx")
+@Tag("windows-fx")
 class AdeFolderPanesFxTest {
 
     @TempDir
@@ -138,7 +139,9 @@ class AdeFolderPanesFxTest {
 
         @Override
         public void openInIde(Path folder, Path file, int line) {
-            opened.add("file " + folder.getFileName() + " " + folder.relativize(file) + ":" + line);
+            // with / on every OS, so one expectation holds on Windows too
+            opened.add("file " + folder.getFileName() + " "
+                    + folder.relativize(file).toString().replace('\\', '/') + ":" + line);
         }
 
         @Override
