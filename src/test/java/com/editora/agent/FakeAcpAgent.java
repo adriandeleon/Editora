@@ -177,6 +177,13 @@ public final class FakeAcpAgent {
      */
     public static final String HOLD_MODE = "hold-set-mode";
 
+    /**
+     * While this file is in the agent's working folder as it starts, a polite stop (SIGTERM) does not end it: its
+     * shutdown never finishes, and only a forced kill does. A test holds an agent that is still ending as its window
+     * closes.
+     */
+    public static final String HOLD_EXIT = "hold-exit";
+
     /** Waits until {@link #GATE} exists in the working folder, watching the folder rather than sleeping. */
     private void awaitGate() throws Exception {
         awaitFile(GATE, true);
@@ -207,6 +214,15 @@ public final class FakeAcpAgent {
         System.setOut(new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8));
         if (scenario.equals("exit")) {
             System.exit(3);
+        }
+        if (java.nio.file.Files.exists(Path.of(HOLD_EXIT))) {
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                try {
+                    new java.util.concurrent.CountDownLatch(1).await(); // until a forced kill
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
         }
         System.err.println("fake agent ready"); // an agent's stderr is drained, never parsed
         try {
