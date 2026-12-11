@@ -1,8 +1,10 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -114,15 +116,33 @@ final class AdeSessionRecords {
         heard(opened.list());
     }
 
-    /** The catalog's chats changed (here, in an IDE window, or as it opened). FX thread. */
+    /**
+     * The catalog's chats changed (here, in an IDE window, or as it opened). A chat {@link #put} here that no listing
+     * has carried yet stays: a listing made before its add (another chat's write, heard late) would otherwise drop
+     * it, and the window would let a chat that is just starting go as if it had been deleted elsewhere. FX thread.
+     */
     private void heard(List<SessionRecord> all) {
         if (disposed.getAsBoolean()) {
             return;
         }
         List<SessionRecord> before = records;
-        records = List.copyOf(all);
+        List<SessionRecord> now = new ArrayList<>(all);
+        if (!unlisted.isEmpty()) {
+            for (SessionRecord r : all) {
+                unlisted.remove(r.id());
+            }
+            for (SessionRecord r : before) {
+                if (unlisted.contains(r.id())) {
+                    now.add(r);
+                }
+            }
+        }
+        records = List.copyOf(now);
         listed.accept(before);
     }
+
+    /** The ids of chats {@link #put} here that no listing of the catalog has carried yet. FX thread. */
+    private final Set<String> unlisted = new HashSet<>();
 
     /** Stops hearing the catalog: its listings and its failed writes. Each is a step of the window's close. */
     void stop(CloseSteps steps) {
@@ -162,6 +182,9 @@ final class AdeSessionRecords {
      * chat just made, or one changed, reads as it is from here on.
      */
     void put(SessionRecord added) {
+        if (record(added.id()).isEmpty()) {
+            unlisted.add(added.id()); // new here: kept until a listing carries it (heard)
+        }
         records = withRecord(records, added);
     }
 

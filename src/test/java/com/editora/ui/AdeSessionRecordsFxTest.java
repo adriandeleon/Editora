@@ -124,11 +124,17 @@ class AdeSessionRecordsFxTest {
         shared.sessionCatalog(c -> c.add(first));
         FxTestSupport.awaitFxCondition(
                 () -> records.record(first.id()).isPresent(), "the added chat heard", Duration.ofSeconds(10));
-        assertEquals("First", FxTestSupport.callOnFx(() -> records.record(first.id()).orElseThrow().title()));
+        assertEquals(
+                "First",
+                FxTestSupport.callOnFx(
+                        () -> records.record(first.id()).orElseThrow().title()));
 
         SessionRecord renamed = first.withTitle("Put");
         FxTestSupport.runOnFx(() -> records.put(renamed));
-        assertEquals("Put", FxTestSupport.callOnFx(() -> records.record(first.id()).orElseThrow().title()));
+        assertEquals(
+                "Put",
+                FxTestSupport.callOnFx(
+                        () -> records.record(first.id()).orElseThrow().title()));
         assertEquals(1, FxTestSupport.callOnFx(() -> records.all().size()), "put in place of the one with its id");
 
         FxTestSupport.runOnFx(() -> records.update(first.id(), r -> r.withTitle("Updated")));
@@ -147,5 +153,54 @@ class AdeSessionRecordsFxTest {
         shared.sessionCatalog(c -> {}).get(); // the add is written
         FxTestSupport.drainFx();
         assertEquals(before, FxTestSupport.callOnFx(heard::size), "not heard once stopped");
+    }
+
+    /**
+     * A chat put here as it starts stays listed through a listing made before its add: another chat's write, heard
+     * late. It used to drop the new chat, and the window let it go as if deleted elsewhere: its agent ended before its
+     * first turn (AdeIdleReleaseFxTest and AdeModePickerFxTest timed out under load). Once the catalog lists it, it
+     * goes the catalog's way again.
+     */
+    @Test
+    void aChatJustPutStaysListedThroughAListingFromBeforeItsAdd() throws Exception {
+        AdeSessionRecords records = records(shared::sessionCatalog);
+        FxTestSupport.runOnFx(records::open);
+        FxTestSupport.awaitFxCondition(records::isOpen, "the catalog open", Duration.ofSeconds(10));
+        SessionRecord busy = SessionRecord.create("claude", "", "Busy", 1_000L);
+        shared.sessionCatalog(c -> c.add(busy));
+        FxTestSupport.awaitFxCondition(
+                () -> records.record(busy.id()).isPresent(), "the busy chat heard", Duration.ofSeconds(10));
+
+        SessionCatalog catalog = FxTestSupport.callOnFx(records::catalog);
+        java.util.concurrent.CountDownLatch written = new java.util.concurrent.CountDownLatch(1);
+        Runnable unobserve = catalog.observe(all -> written.countDown()); // after the window's own listener
+        SessionRecord started = SessionRecord.create("claude", "", "Started", 2_000L);
+        FxTestSupport.runOnFx(() -> {
+            records.update(busy.id(), r -> r.withTitle("Busy, still")); // listed without the chat about to start
+            try {
+                assertTrue(written.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            } catch (InterruptedException e) {
+                throw new AssertionError(e);
+            }
+            records.put(started); // the chat starts before that listing is heard
+        });
+        unobserve.run();
+        FxTestSupport.drainFx();
+        assertTrue(
+                FxTestSupport.callOnFx(() -> records.record(started.id()).isPresent()),
+                "the chat just started is still listed");
+        assertEquals(
+                "Busy, still",
+                FxTestSupport.callOnFx(
+                        () -> records.record(busy.id()).orElseThrow().title()));
+
+        shared.sessionCatalog(c -> c.add(started.withTitle("Listed")));
+        FxTestSupport.awaitFxCondition(
+                () -> "Listed".equals(records.record(started.id()).orElseThrow().title()),
+                "the catalog lists it",
+                Duration.ofSeconds(10));
+        shared.sessionCatalog(c -> c.delete(started.id()));
+        FxTestSupport.awaitFxCondition(
+                () -> records.record(started.id()).isEmpty(), "deleted, it goes", Duration.ofSeconds(10));
     }
 }
