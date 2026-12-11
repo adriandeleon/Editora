@@ -504,7 +504,7 @@ then card to card, scrolling each into view and marking it (`:cursor`); the scro
 card's text. The Menu key and Shift+F10 open the menu of the card it is on (`AdeTranscript.showCursorMenu`), else
 the newest prompt's as before. Esc lets go.
 
-The keymap's find key (`find.show`; Ctrl+F in CUA) in the transcript, or **Find in Transcript**
+The keymap's find key (`find.show`; Ctrl+F in CUA) anywhere in the window, the composer included (`AdeController.KEY_ALIASES`; ADE UI/UX review 2026-12-11, W6), or **Find in Transcript**
 (`ade.transcript.find`, Session ▸ Plan and Turn), opens the IDE's find bar over its top right (`ConsoleFindBar.overTarget`; ADE review
 2026-12-10, U16; FIND-01/02). It searches the entries' text, each entry's copy text one after another, and follows
 what arrives while it is open. A match scrolls its entry into view and marks it (`.ade-find-hit`); the mark comes off
