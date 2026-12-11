@@ -260,6 +260,15 @@ final class AgentCoordinator implements AcpClient.Host {
         }
 
         /**
+         * Hands {@code then}, on the FX thread, the side sessions among the catalog's chats: by agent session id, the
+         * title of the chat that started each (docs/ade-side-sessions.md, "The sidebar": the Chats column's second
+         * line). Read off the FX thread; none by default.
+         */
+        default void sideSessionParents(Consumer<java.util.Map<String, String>> then) {
+            then.accept(java.util.Map.of());
+        }
+
+        /**
          * Moves this window's chat into a new worktree at {@code place} (a new branch from the one checked out at
          * {@code root}): adds the worktree, carries the uncommitted changes over to it (they leave {@code root}),
          * runs {@code moved} (the chat now belongs there), then opens the worktree in its window, which reopens the
@@ -1298,13 +1307,26 @@ final class AgentCoordinator implements AcpClient.Host {
     /** The history the Chats column lists, once read; null before. FX thread. */
     private @Nullable ObservableList<AgentSessionHistory.Entry> chatHistory;
 
+    /**
+     * By agent session id, the title of the chat that started each side session in the ADE's catalog
+     * (docs/ade-side-sessions.md: the Chats column stays flat, a side session's second line names its parent). FX
+     * thread.
+     */
+    private java.util.Map<String, String> sideSessionParents = java.util.Map.of();
+
+    /** A chat row's second line: the chat that started it when it is a side session, its worktree, when it ran. */
+    private String chatDetail(AgentSessionHistory.Entry e) {
+        String base = sessionDetailShort(e, Instant.now().getEpochSecond());
+        com.editora.git.GitWorktrees.Worktree tree = treeOf(e);
+        String detail =
+                tree == null ? base : worktreeDetail(tree.branch(), AgentActivity.of(Path.of(tree.path())), base);
+        String parent = sideSessionParents.get(e.sessionId());
+        return parent == null ? detail : tr("agent.chats.sideSessionOf", parent) + " · " + detail;
+    }
+
     /** Gives the panel's Chats column its rows, its actions, and keeps it current as chats are used. FX thread. */
     private void wireChats(AgentSessionsSidebar chats) {
-        chats.setDetail(e -> {
-            String base = sessionDetailShort(e, Instant.now().getEpochSecond());
-            com.editora.git.GitWorktrees.Worktree tree = treeOf(e);
-            return tree == null ? base : worktreeDetail(tree.branch(), AgentActivity.of(Path.of(tree.path())), base);
-        });
+        chats.setDetail(this::chatDetail);
         // Weak: the map outlives windows, and must not keep a closed one's coordinator.
         AgentActivity.addListener(new javafx.beans.WeakInvalidationListener(activityListener));
         chats.setActions(new AgentSessionsSidebar.Actions() {
@@ -1427,6 +1449,13 @@ final class AgentCoordinator implements AcpClient.Host {
             ops.countInAde(root, n -> {
                 if (panel == shown) {
                     shown.chats().setInAde(n);
+                }
+            });
+            // The list stays flat: a side session's second line names the chat that started it.
+            ops.sideSessionParents(parents -> {
+                if (panel == shown && !parents.equals(sideSessionParents)) {
+                    sideSessionParents = parents;
+                    shown.chats().setDetail(this::chatDetail); // drawn again
                 }
             });
         }

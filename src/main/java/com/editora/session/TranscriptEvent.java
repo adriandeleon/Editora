@@ -143,6 +143,35 @@ public sealed interface TranscriptEvent {
         }
     }
 
+    /**
+     * A side session's turn ended, or it waits on you (docs/ade-side-sessions.md, "The note back to the parent"): one
+     * note card in its parent's transcript, made once per child turn. {@code childId} is the side session's catalog id
+     * and {@code title} its title then; {@code status} its status then, as {@link SessionRecord.Status} names it;
+     * {@code quote} the start of its last message ("" for none); {@code branch} its worktree's branch (null: none);
+     * {@code added} and {@code removed} the lines its branch changed against its base (-1: not known); {@code at} when
+     * it ended, in epoch milliseconds.
+     */
+    record SideNote(
+            String childId,
+            String title,
+            SessionRecord.Status status,
+            String quote,
+            @Nullable String branch,
+            int added,
+            int removed,
+            long at)
+            implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return title.length() + quote.length();
+        }
+
+        /** Whether the side session waits on you, rather than having ended its turn. */
+        public boolean needsYou() {
+            return status == SessionRecord.Status.NEEDS_YOU;
+        }
+    }
+
     /** A turn failed with {@code message}; {@code retry} sends it again (null: it cannot be). */
     record Failure(String message, @Nullable Runnable retry) implements TranscriptEvent {
         @Override

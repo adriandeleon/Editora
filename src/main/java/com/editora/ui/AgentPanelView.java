@@ -46,6 +46,8 @@ final class AgentPanelView implements TranscriptView {
             case TranscriptEvent.ToolCall c -> panel.toolCall(c.call());
             case TranscriptEvent.ToolLine l -> panel.appendToolLine(l.command());
             case TranscriptEvent.Line l -> panel.appendLine(l.text());
+            // The panel draws no note card (the ADE's, docs/ade-side-sessions.md): a line saying whose turn ended.
+            case TranscriptEvent.SideNote n -> panel.appendLine(AdeSideNoteCard.line(n));
             case TranscriptEvent.Failure f -> panel.appendError(f.message(), f.retry());
             case TranscriptEvent.Permission p -> {
                 long id = p.id();
