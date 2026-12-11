@@ -1,6 +1,7 @@
 package com.editora.mcp;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -13,8 +14,17 @@ import org.jspecify.annotations.Nullable;
  * {@code start_session}, {@code send_to_session} and {@code list_sessions}, answered by the chat's
  * {@link McpChats.Sessions}. Maps their answers to MCP results by hand, as {@link McpTools} does. A refusal is a tool
  * error whose text says why, for the agent to read.
+ *
+ * <p>The Editora Agent, which takes no MCP, calls the same code in-process through {@link #answer} (milestone S4): the
+ * same arguments, refusals and answers, from the same {@link McpChats.Sessions}.
  */
-final class McpSessionTools {
+public final class McpSessionTools {
+
+    /** A tool's answer for an in-process agent: the text the agent reads, and whether it is a refusal or error. */
+    public record Answer(String text, boolean error) {}
+
+    /** The mapper of {@link #answer}'s calls: thread-safe once made, and made once. */
+    private static final ObjectMapper ANSWERS = new ObjectMapper();
 
     private final ObjectMapper m;
     private final McpChats.Sessions sessions;
@@ -24,11 +34,29 @@ final class McpSessionTools {
         this.sessions = sessions;
     }
 
+    /**
+     * Runs tool {@code name} (one of {@link McpChats#TOOLS}) for an in-process agent, answered by {@code sessions}:
+     * {@code commit} is asked as the user says Start, and false means the call was cancelled first, so nothing starts
+     * ({@link McpChats.Sessions#start}). An interrupt cancels the call. Blocks while the start card waits.
+     */
+    public static Answer answer(
+            McpChats.Sessions sessions, String name, @Nullable JsonNode args, BooleanSupplier commit) {
+        ObjectNode r = new McpSessionTools(ANSWERS, sessions).call(name, args, commit);
+        return new Answer(
+                r.path("content").path(0).path("text").asText(""),
+                r.path("isError").asBoolean(false));
+    }
+
     /** Runs tool {@code name} (one of {@link McpChats#TOOLS}) with {@code args}; arguments are already type-checked. */
     ObjectNode call(String name, @Nullable JsonNode args) {
+        McpCall call = McpBridge.CALL.isBound() ? McpBridge.CALL.get() : null;
+        return call(name, args, () -> call == null || call.commit());
+    }
+
+    private ObjectNode call(String name, @Nullable JsonNode args, BooleanSupplier commit) {
         try {
             return switch (name) {
-                case "start_session" -> start(args);
+                case "start_session" -> start(args, commit);
                 case "send_to_session" -> send(args);
                 default -> list();
             };
@@ -38,7 +66,7 @@ final class McpSessionTools {
         }
     }
 
-    private ObjectNode start(@Nullable JsonNode args) throws InterruptedException {
+    private ObjectNode start(@Nullable JsonNode args, BooleanSupplier commit) throws InterruptedException {
         String title = text(args, "title");
         String prompt = text(args, "prompt");
         if (title == null || title.isBlank()) {
@@ -58,8 +86,7 @@ final class McpSessionTools {
                 worktree,
                 blankless(text(args, "base")),
                 blankless(text(args, "mode")));
-        McpCall call = McpBridge.CALL.isBound() ? McpBridge.CALL.get() : null;
-        McpChats.Reply<McpChats.Started> reply = sessions.start(request, () -> call == null || call.commit());
+        McpChats.Reply<McpChats.Started> reply = sessions.start(request, commit);
         McpChats.Started started = reply.value();
         if (started == null) {
             return error(refusal(reply));

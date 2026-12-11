@@ -69,7 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     The agent can start one too, with Editora's `start_session` tool, after a card asks you (**Start**, **Start, and
     allow for this chat**, **Not now**): in the parent's mode or a less permissive one, at most four working or waiting
     and one level deep, and it can message them with `send_to_session` and list them with `list_sessions`. These tools
-    are offered only to the chats the ADE runs ([docs/ade-side-sessions.md](docs/ade-side-sessions.md)).
+    are offered only to the chats the ADE runs; the Editora Agent has them built in, with the same card and limits
+    ([docs/ade-side-sessions.md](docs/ade-side-sessions.md)).
   - **The transcript.** Prompts, replies, tool calls with their code coloured by language, permission cards (Allow
     once, for this session or always in this project; Reject, or Reject with a reason) and one plan card (Implement,
     Approve only, Reject, Open plan). The agent's task list is pinned over the transcript while it works, and a recap
