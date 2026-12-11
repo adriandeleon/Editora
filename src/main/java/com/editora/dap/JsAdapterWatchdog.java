@@ -23,13 +23,21 @@ final class JsAdapterWatchdog {
 
     private static final Logger LOG = Logger.getLogger(JsAdapterWatchdog.class.getName());
 
-    /** The script: exit once stdin ends or fails. Reading it keeps no server alive that would otherwise stop. */
+    /**
+     * The script: exit once stdin ends or fails. Reading it keeps no server alive that would otherwise stop. Node loads
+     * a {@code --require} script in every worker thread too, where stdin ends at once and {@code process.exit} ends the
+     * thread: js-debug hashes scripts in one, and without it no stop ever showed its frames. So it acts only in the
+     * server's main thread, and not in a node child js-debug starts with its own arguments.
+     */
     static final String SCRIPT = """
             'use strict';
             // Editora: end this js-debug server when Editora, which holds the other end of stdin, is gone.
-            process.stdin.on('end', () => process.exit(0));
-            process.stdin.on('error', () => process.exit(0));
-            process.stdin.resume();
+            if (require('worker_threads').isMainThread
+                && require('path').basename(process.argv[1] || '') === 'dapDebugServer.js') {
+              process.stdin.on('end', () => process.exit(0));
+              process.stdin.on('error', () => process.exit(0));
+              process.stdin.resume();
+            }
             """;
 
     private static final Object LOCK = new Object();

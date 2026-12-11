@@ -2,8 +2,10 @@ package com.editora.process;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -12,7 +14,9 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -70,6 +74,41 @@ class ProcessRegistryProcessTest {
         } finally {
             child.destroyForcibly();
             parent.destroyForcibly();
+        }
+    }
+
+    /**
+     * A process ended with SIGTERM can still write while it shuts down. {@link Process#destroy} closed Editora's ends
+     * of its pipes along with the SIGTERM, so the first thing it wrote on its way out (a shell reporting its killed
+     * foreground job, a server's last log line) killed it with SIGPIPE before its own handler had finished: the
+     * restart test's stand-in debug adapter on the macOS runner, gone at once without logging its exit. Here the
+     * handler writes only once killTree has returned, so the pipes are closed by then if they are closed at all.
+     */
+    @Test
+    void aTerminatedProcessCanStillWriteWhileItShutsDown(@TempDir Path dir) throws Exception {
+        Path go = dir.resolve("go");
+        Path log = dir.resolve("log");
+        Process p = new ProcessBuilder(
+                        "/bin/bash",
+                        "-c",
+                        "trap 'while [ ! -e \"$0\" ]; do sleep 0.05; done; echo bye >&2; echo bye;"
+                                + " echo exit >> \"$1\"; exit 0' TERM; echo up; while :; do sleep 0.05; done",
+                        go.toString(),
+                        log.toString())
+                .start();
+        try {
+            BufferedReader out = new BufferedReader(new InputStreamReader(p.getInputStream()));
+            assertEquals("up", out.readLine(), "the handler is in place"); // not closed: that would close the pipe
+            ProcessRegistry.track(p);
+
+            ProcessRegistry.killTree(p);
+            Files.writeString(go, "");
+
+            assertTrue(p.waitFor(10, TimeUnit.SECONDS), "the process ended");
+            assertEquals(0, p.exitValue(), "it ended by its handler, not of a signal (141: SIGPIPE)");
+            assertEquals(List.of("exit"), Files.readAllLines(log));
+        } finally {
+            p.destroyForcibly();
         }
     }
 
