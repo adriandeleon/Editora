@@ -45,6 +45,7 @@ import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
 import com.editora.config.ReviewThread;
 import com.editora.editops.LineEndings;
+import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.git.GitChanges;
 import com.editora.git.GitService;
@@ -1555,8 +1556,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             name.setMinWidth(0);
             // A deep path gives up its folders first, never its name; the whole path is the tooltip (W22).
             name.setTextOverrun(javafx.scene.control.OverrunStyle.LEADING_ELLIPSIS);
-            javafx.scene.control.Tooltip.install(
-                    name, new javafx.scene.control.Tooltip(f.file().toString()));
+            ControlNames.tip(name, f.file().toString());
             HBox head = UiZoom.spacing(new HBox(name), 6);
             head.getChildren().addAll(AgentDiffView.counts(f.added(), f.removed()));
             if (!f.detail().isEmpty()) {
@@ -1643,7 +1643,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             b.setFocusTraversable(false);
             // One tooltip per text, shared by every row's button: a cell redraws its buttons on each update, and a
             // Tooltip (a popup window) made per button per redraw would cost the list's scrolling.
-            b.setTooltip(keyTips.computeIfAbsent(tip, t -> new javafx.scene.control.Tooltip(tr(t))));
+            b.setTooltip(keyTips.computeIfAbsent(tip, t -> ControlNames.tooltip(tr(t))));
             return b;
         }
 
