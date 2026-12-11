@@ -1436,10 +1436,10 @@ final class AdeSessionList extends VBox {
         };
     }
 
-    /** A heading or a chat row. */
     /** The width a chat's project name keeps before it ends in "…" (Needs you), at 100 %. */
     static final double PLACE_MIN = 64;
 
+    /** A heading or a chat row. */
     private final class Cell extends ListCell<Row> {
         private final Label title = new Label();
         private final Label sub = new Label();
