@@ -1,0 +1,282 @@
+# ADE → master readiness review, 2026-12-11
+
+`feat/ade` holds about 470 commits of the ADE, the agent sessions window, built since 2026-12-08 ([ADR 0023](decisions/0023-ade-window-profile.md),
+[ade-plan.md](ade-plan.md)). This review asks what has to be true before it merges into `master`, and checks each item.
+It fixes what is small (each fix in a pull request against `feat/ade`, with a regression test) and lists the rest with a
+size and a proposed owner. The last section is the draft body of the `feat/ade` → `master` pull request, for adl.
+
+Reviewed: `origin/feat/ade` at `6e61f2b9a` (after #2287, #2289, #2290), merged with `origin/master` at `2966b8a7e`
+(after #2276, #2277, #2282) on branch `merge/master-into-ade-2026-12-11b`.
+
+## Summary
+
+| Area | Verdict | Where |
+| --- | --- | --- |
+| Master merged in | Done, CHANGELOG only conflicted; guards, `ArchitectureTest`, `StackedJavadocTest` and the 679-test ADE set pass | [Merge](#1-master-merged-into-feat-ade) |
+| Gating | Visible to everyone, labelled Alpha; no switch. **Decision for adl** (D1) | [Gating](#2-how-the-ade-is-gated) |
+| IDE-only start loads no ADE classes | Holds (`AdeClassesNotLoadedTest`) | [Classes](#3-an-ide-only-start-loads-no-ade-classes) |
+| Settings and stores | All migrations additive (settings 208 → 215, `ade-state.json` 1 → 4, the session catalog 1 → 2). **One gap fixed**: chats made in 0.31.0 after a downgrade never came back | [Migrations](#4-settings-and-store-migrations-and-a-downgrade-to-0310) |
+| Plugin API | Unchanged | [Plugin API](#5-plugin-api) |
+| Catalogs | All 982 new keys in all 11 catalogs. **Fixed**: 5 strings off the master register (German "du", European Portuguese) | [Catalogs](#6-message-catalogs) |
+| Docs and user guide | Complete in English; the guide's ADE page is not translated yet (in flight) | [Docs](#7-docs-and-the-user-guide) |
+| CHANGELOG | **Rewritten**: 32 ADE entries became one "ADE window (alpha)" entry and one IDE entry | [CHANGELOG](#8-the-changelog) |
+| Licences and NOTICE | No new dependency, no bundled third-party file | [Licences](#9-licences-and-notice) |
+| Platforms | Linux and Windows checked by hand and in CI; **macOS not checked** (the Mac is unreachable) | [Platforms](#10-test-lanes-linux-windows-macos) |
+| Correctness skim | 22 findings in code no reviewer had read (0 High, 8 Medium, 14 Low). **2 Medium fixed** (Stop could end the wrong process) | [Skim](#11-correctness-skim-of-the-unreviewed-areas) |
+| Performance vs master | See the table | [Performance](#12-performance-feat-ade-vs-master) |
+| Full CI | See the run | [Full CI](#13-full-ci) |
+
+## 1. Master merged into feat/ade
+
+PR #2297 (`merge/master-into-ade-2026-12-11b` → `feat/ade`), the same way #2272 did it. It brings three master PRs:
+#2277 (Go to Symbol in Workspace asks for its seed once), #2282 (Add actuator's answer stays) and #2276 (Find in
+Files' focus re-ask), the last of which landed during the review. `feat/ade` itself moved on (#2287, #2289) and was
+merged back in. The only conflict, both times, was `CHANGELOG.md`: both sides appended to Unreleased → Fixed, and
+both were kept.
+
+Checked on the merge: the guard group (191 tests, 0 failures), `ArchitectureTest`, `StackedJavadocTest`,
+`AdeClassesNotLoadedTest`, and every `Ade*Test` / `Ade*FxTest` (679 tests, 0 failures, 1 skipped).
+
+## 2. How the ADE is gated
+
+On master the ADE is **visible to everyone and labelled Alpha**, with no switch to hide it:
+
+- **Window → Open ADE** (`window.openAde`, Ctrl+Alt+A, ⌘⌥A, `C-x 5 a`) is in every IDE window's Window menu and the
+  Command Palette.
+- `editora --ade [--project DIR]` opens it from the command line.
+- **Settings → Workspace → Start with** (`startWith`, default `ide`) can open it at launch.
+- The window's header shows an **Alpha** pill (`ade.alpha.accessible`: "an early version, with rough edges").
+- A session needs AI and the AI Agent on. Both are off in a fresh config, so a new user's first ADE screen is the
+  **Turn on AI** card, which turns them on in place and says what the agent sends where.
+
+Nothing of the ADE runs until it is opened (section 3), so the cost to someone who never opens it is the menu row.
+
+**D1 (adl):** [ade-plan.md](ade-plan.md) says the ADE is "Not in the next release". Merged as it is, the next
+release ships it, as an alpha. If it should not ship yet, the smallest gate is a hidden setting (`adeEnabled`, off)
+that removes `window.openAde` from the menu and palette, makes `--ade` and Start with fall back to the IDE with an
+echo-area line, and is turned on by `--ade` in a dev build. Size S (a day with tests and 11 catalogs). Recommendation:
+ship it as Alpha, as Plugins and Remote ship as Beta; the label and the Turn on AI card already set expectations.
+
+## 3. An IDE-only start loads no ADE classes
+
+`AdeClassesNotLoadedTest` starts the editor in a child JVM with `-Xlog:class+load`, lets it show its first window
+and exit, and fails when a class of `com.editora.ade`, `ui.AdeWindow*`, `session.SessionCatalogs`,
+`com.editora.browser` or the Running section loaded, or when `ade-state.json` was touched. It passes on the merge.
+
+The rule that makes it hold is in [subsystems/ade.md](subsystems/ade.md#no-package-cycles): only `ui.AdeWindows`
+names the ADE window's types where the verifier would load them, and `WindowManager` makes `AdeWindows` the first
+time an ADE window is asked for.
+
+What it does not cover: the other `ui.Ade*` classes (`AdeSessions`, `AdeTranscript`, …) and the shared session code
+(`TranscriptModel`, `AgentSession`), which the IDE's agent panel uses too. Section 12's startup numbers measure the
+whole of it.
+
+## 4. Settings and store migrations, and a downgrade to 0.31.0
+
+adl's rule: data survives releases, both ways. Every store the ADE adds or changes:
+
+| Store | master / 0.31.0 | feat/ade | Steps | A downgrade to 0.31.0 |
+| --- | --- | --- | --- | --- |
+| `settings.json` | 208 | 215 | 7 additive steps, each an identity migration: `startWith`, `agentAllowRules`, `typescriptMaxMemory`, the ADE sidebar and notification keys, start modes and models, `agentPreferEditoraTools`, `adeBrowserProgram` | 0.31.0 sees a newer file, keeps it as `settings.json.v215.bak` and starts from defaults; coming back restores it if 0.31.0 changed nothing, else keeps both and says so (`ConfigMigrations`, the same for every settings bump) |
+| `ade-state.json` | — | 4 | 1 → 4, additive | 0.31.0 does not know the file and leaves it alone |
+| `sessions/index.json` (the catalog) | — | 2 | 1 → 2 (S1, #2287): parent links | 0.31.0 does not know the file; an older `feat/ade` build keeps `index.json.v2.bak` and S1 restores the links from it |
+| `sessions/<id>.jsonl` (transcript logs) | — | new | — | left alone |
+| `agent-sessions.json` (the IDE's old chat list) | read and written | written as a mirror, read once into the catalog | — | 0.31.0 reads it as before |
+| `agent-chats/` (the Editora Agent's chats) | as master | unchanged | — | — |
+
+**Gap found and fixed (PR #2299):** the catalog imported `agent-sessions.json`
+once. Go to 0.31.0, start or use chats there, come back: those chats were in `agent-sessions.json` but never reached
+the catalog, so neither the IDE's Chats list nor the ADE showed them. They were on disk, but lost to the user. And the
+ADE renamed and deleted chats in the catalog only, so after a downgrade 0.31.0 offered ADE-deleted chats under their
+old names. Now:
+
+- On each open, the catalog also brings in the mirror's entries stamped after the index was last written: a chat an
+  older build made or used since (`SessionCatalog.importLegacy`). A chat deleted here and not used since stays
+  deleted, and nothing is rewritten when nothing is new.
+- The ADE's Rename and Delete update the mirror too, as the IDE's always did.
+- Tests: `SessionCatalogMigrationTest.aChatAnOlderBuildMadeAfterTheImportComesInWhenThisBuildRunsAgain`,
+  `aMirrorWrittenAfterTheIndexAddsNothingAndRewritesNothing`, and `AdeSessionsFxTest`'s rename and delete check the
+  mirror. The first and the last fail without the fix.
+
+Left as it is (Low): a rename made in 0.31.0 of a chat the catalog already has does not come back (the catalog's
+title wins); the settings file a downgrade sets aside is the general mechanism, not an ADE one.
+
+## 5. Plugin API
+
+`git diff origin/master...feat/ade -- src/main/java/com/editora/plugin src/test/resources/com/editora/plugin/plugin-api.txt`
+is empty: `Plugin`, `PluginContext`, `ActiveEditor`, `ToolWindowSide` and `PluginApi.VERSION` are unchanged, so
+every installed plugin keeps working (adl's "plugins survive releases" rule). `module-info.java` gains only the
+`uses`/`provides` pair for `ui.AdeWindowOpener` and the new packages' exports to tests.
+
+## 6. Message catalogs
+
+- 982 keys are new against master. Every one is in all 11 catalogs (`MessagesTest`, a guard, checks the key sets;
+  a script compared them again). The values identical to English are proper nouns and loanwords (`Diff`, `Plan`,
+  `Terminal`, `ms`, the window title pattern).
+- **Fixed in the readiness PR:** master moved German to "Sie" and Portuguese to Brazilian before most ADE strings were
+  written, and five strayed: `ade.sessions.dot.unread`, `ade.sessions.dot.needs_you` and
+  `ade.back.changedSinceAsked` said du/dich; `command.ade.run.showAppLog.desc` and `ade.ai.off.body` said
+  ficheiro(s), fornecedor and used «»; `ade.queue.held` also used «». `AdeCatalogToneTest` (guard) now keeps the ADE's
+  strings in register; prompts Editora sends to the agent on your behalf (`*Prompt`, `*.agent.*`) are left out.
+- The ru/zh/hi strings were machine-translated at the first master merge (#2242) and have had no native review; nor
+  have nl and pl. That is true of master's own nl/pl/ru/zh/hi catalogs, and listed for adl, not fixed here.
+
+## 7. Docs and the user guide
+
+- Contributor docs: [subsystems/ade.md](subsystems/ade.md) is the entry point and links every `docs/ade-*.md`;
+  [docs/README.md](README.md) lists it and [ade-plan.md](ade-plan.md). ADR [0023](decisions/0023-ade-window-profile.md).
+- User guide: [user-docs/guide/ade.md](../user-docs/guide/ade.md) (one page, linked from Introduction and AI). It is
+  not translated yet; the ADE guide translation is in flight in its own session, and the guide guard only reports
+  stale or missing translations.
+- **At merge time** (not before, or they would be false): `subsystems/ade.md` "Status: alpha, built on the
+  `feat/ade` integration branch, not yet merged into `master`" and `ade-plan.md`'s status line become "on master since
+  <date>". They are in the draft PR body's checklist below.
+
+## 8. The CHANGELOG
+
+Unreleased had 32 ADE entries: a 78-line "ADE window (alpha)" entry, eleven more Added entries, three refactor notes
+and a schema note under Changed, and fifteen Fixed entries for behaviour no release ever had. Release notes are read by
+users of 0.31.0, for whom none of those "fixes" exist. The readiness PR replaces them with one **ADE window (alpha)**
+entry, a short paragraph and nine sub-bullets (opening it, sessions, the transcript, the composer, side panes,
+worktrees and the ways back, agents and tools, the chrome), and two IDE entries for what the IDE's own users see from
+this work: **The agent panel colours code** and **Stop while the agent starts stops the turn**. The LSP entries under
+Changed (heavy servers wait their turn, the shared Java index, G1 for jdtls) are kept: they change the IDE.
+
+In-flight PRs that add an ADE entry should add to that story's sub-bullets instead.
+
+## 9. Licences and NOTICE
+
+`pom.xml` adds no dependency (the diff is a test system property and a coverage rule for `com.editora.browser`). No
+font, icon, grammar or other third-party file is added under `src/main/resources`; the only new resource is
+`META-INF/services/com.editora.ui.AdeWindowOpener`. The browser engine drives the user's own installed browser and
+ships none of it. The licence guards in the guard group pass. Nothing to add to NOTICE.
+
+## 10. Test lanes: Linux, Windows, macOS
+
+| Platform | CI | By hand |
+| --- | --- | --- |
+| Linux | `ci.yml` runs on every PR into `feat/ade` (the six shards, coverage, fail-before) | Re-check of everything merged 2026-12-10/11 at `360ef2a11` ([ade-recheck-linux-2026-12-11.md](ade-recheck-linux-2026-12-11.md)) |
+| Windows | `full-tests.yml`'s pure suite and `windows-fx` slice; five ADE FX classes are tagged `windows-fx` | Smoke at `5e06e3aae` ([ade-smoke-windows-2026-12-11.md](ade-smoke-windows-2026-12-11.md)); F6, a white window, is open |
+| macOS | `full-tests.yml`'s pure and FX suites | **None.** The Mac is unreachable today (its mDNS name does not resolve). Gap: the menu in the system menu bar, keep-awake through IOKit, `lsof` in the Running section, the Chromium watchdog, ⌘ chords |
+
+**Full tests never ran on `feat/ade`.** `full-tests.yml` triggers on a `full-ci`-labelled pull request into `master`
+only, so no `feat/ade` PR ever ran the Windows and macOS suites; the daily run tests master. This review dispatched
+it on the readiness branch (section 13). Before the master PR merges, its own `full-ci` label runs it again.
+
+## 11. Correctness skim of the unreviewed areas
+
+Reviewed already, and not repeated: [ade-review-2026-12.md](ade-review-2026-12.md) (2026-12-08, the core),
+[ade-review-2026-12-round2.md](ade-review-2026-12-round2.md) (2026-12-09), [ade-full-review-2026-12-10.md](ade-full-review-2026-12-10.md)
+(at `98617fa82`: features, UX and code; its fix pass B1–B18 merged), the Pauta audit, the Linux re-check and the
+Windows smoke of 2026-12-11. The PRs merged after `98617fa82` that only their authors had read are the riskiest:
+the browser engine (#2278), the Running section and keep-awake (#2270), Editora's tools in ADE chats (#2275),
+subagents A1 (#2288) and the sidebar indicators (#2286). Each finding was confirmed by reading its code path unless it
+says otherwise.
+
+### Fixed here
+
+| Id | Severity | Finding | PR |
+| --- | --- | --- | --- |
+| R1 | Medium (High on Windows) | The Running section's **Stop** found the process by id again after its question, so an id given to a new process since the scan (seconds on Windows) was ended, with what it started | #2302: the scan keeps each app's start time; Stop refuses a process that started at another time |
+| R2 | Medium | A program that launched Editora (a notebook server in the chat's folder, say) could be listed and stopped, and the stop's walk then ended Editora's own language servers, agents and terminals | Same PR: Editora and what launched it are not listed and never stopped, so a stop's walk can no longer reach Editora's own process tree |
+
+### Listed, with an owner
+
+| Id | Severity | Finding | Size | Owner |
+| --- | --- | --- | --- | --- |
+| T1 | Medium | Edits a chat makes through Editora's `edit_buffer` / `replace_buffer` never reach its change sets: the turn summary's Review, Undo All and Keep and the Diff pane miss them | M | ADE tools (#2275's owner) |
+| T2 | Medium | One windowless MCP bridge and served-text record per folder for all its chats: chat A's stale `replace_buffer` passes the stale-read check after chat B's edit, and B's change is lost (Local History keeps it) | M | ADE tools |
+| B-F1 | Medium (High on a shared machine) | The browser's debugging port is reachable by other local accounts, which can also write files through downloads | — | Fixed by the in-flight `--remote-debugging-pipe` PR (D7) |
+| B-F2 | Medium | A browser restart within about a second can meet the dying one holding the profile lock | S | Browser sessions (B4) |
+| B-F3 | Medium | Ubuntu's snap Chromium is picked, and cannot reach the profile under `~/.editora` | S | Browser sessions |
+| R3 | Medium (cost, unmeasured) | On macOS the Running section runs `lsof` twice every 3 s while the Run pane shows | S–M | Running section owner, with the Mac check |
+| B-F4 | Low (Medium once the Preview pane calls it on FX) | `ChatBrowsers.running()` / `touch()` wait on locks held through a minute-long start | S | Browser sessions |
+| T3 | Low | A failed agent start keeps the folder's services leased until the chat closes | S | ADE tools |
+| T4 | Low | An MCP server started for the ADE outlives it when an IDE window in Simple mode stays open | S | ADE tools |
+| T5 | Low | A chat in a private folder gets Editora's server without `--root`: `read_buffer` with no path reads the IDE window's active buffer | S | ADE tools |
+| T6 | Low (unconfirmed) | A late subagent update after dispose can revive a run and block idle release forever | S | Subagents (A2's owner) |
+| R4 | Low | The Linux scan reads Editora's own helpers' file descriptors (jdtls: thousands) every 3 s | S | Running section |
+| R5 | Low | A stale IDE row's Stop ends the window's current run | S | Running section |
+| R6 | Low | **Stop App** with no row focused acts on the first row | S | Running section |
+| R7 | Low | The Linux keep-awake lock also blocks a suspend the user asks for; macOS does not | S (decide, document) | adl |
+| R8 | Low (unconfirmed) | A localised `netstat` with a two-word state drops every Windows row | S | Running section |
+| B-F5 | Low | On Windows a crash leaves headless Chrome running until the next start | — | Fixed by the pipe PR |
+| B-F6–F8 | Low | Popup targets never closed; a tab made for a chat that just ended; `onExit` has no remover | S | Browser sessions |
+
+Found sound, among others: no command-line injection into the browser, web pages cannot reach its socket, its
+profile is private; agent writes stay in the folder (real paths), go through the stale-read check and Local History;
+trust is checked before tools are offered; the scan never runs on the FX thread and stops when the pane hides;
+keep-awake is released on every path and dies with the process; the settings steps 213 → 215 keep every choice.
+
+The full reports are in the session notes (`ade-master-readiness/review-*.md`).
+
+## 12. Performance: feat/ade vs master
+
+TBD
+
+## 13. Full CI
+
+TBD
+
+## 14. Decisions for adl
+
+- **D1** Ship the ADE in the next release as Alpha (recommended), or hide it behind a setting first (section 2).
+- **D2** R7: should keep-awake block only idle sleep on Linux, as on macOS?
+- **D3** Native review of the ADE's ru/zh/hi/nl/pl strings before or after the merge.
+
+## In flight on feat/ade (not duplicated here)
+
+- A2: subagent cards in the transcript.
+- B3 and later: the browser's agent tools; the switch to `--remote-debugging-pipe` (D7).
+- S2 and S3: side sessions in the sidebar, `start_session`.
+- The ADE palette switches (MCP, prefer Editora's tools, theme) and the terminal's chat chords (F4).
+- A status line saying Stop while starting was kept.
+- The worktree-test flake fix.
+- The ADE user guide in ten languages; the Auto-fix plan.
+
+## Draft: the feat/ade → master pull request
+
+Not opened. For adl, once D1 is decided, the fix PRs are merged and `feat/ade` is up to date with `master`.
+Title: **ADE window (alpha): agent sessions in their own window**.
+
+```markdown
+Merges the `feat/ade` integration branch: the ADE, a second kind of Editora window made for running agent sessions,
+labelled Alpha. ADR 0023, docs/subsystems/ade.md, the user guide's ADE page.
+
+## What it adds
+
+- **Window → Open ADE** (Ctrl+Alt+A, ⌘⌥A), `editora --ade`, and Settings → Workspace → Start with.
+- A sessions sidebar grouped by project (Needs you, unread, Ready to merge), each session a chat with its own ACP
+  agent (the Claude Code CLI, the Editora Agent, any other) and, if you choose, its own Git worktree.
+- The transcript (cards for tools, plans, permissions, subagents), the composer (queue, @-mentions, modes, models),
+  and side panes: Plan, Tasks, Diff, Terminal, Files, Run (with the apps a chat started), Problems, PR.
+- Worktrees and the ways back: Review, Undo, Rewind, squash or cherry-pick into the base, Open in IDE.
+- Editora's own MCP tools in ADE chats, side-session links, and the browser engine the coming Preview pane uses.
+- For the IDE's own users: the agent panel colours code, and Stop while the agent starts stops the turn.
+
+## What it costs someone who never opens it
+
+- The Window menu row. An IDE-only start loads none of the ADE (`AdeClassesNotLoadedTest`, a guard).
+- Performance against master: see the table in docs/ade-master-readiness-2026-12-11.md, section 12.
+
+## Compatibility
+
+- Settings 208 → 215, seven additive steps. `ade-state.json` (4) and `sessions/` (catalog 2) are new files.
+- A downgrade to 0.31.0 keeps every chat: the IDE's `agent-sessions.json` stays written, and chats 0.31.0 makes or
+  uses come back on the return (#2299).
+- Plugin API unchanged (`plugin-api.txt` has no diff); no new dependency; nothing for NOTICE.
+- 982 new strings, in all 11 catalogs. ru/zh/hi/nl/pl are machine translations awaiting native review.
+
+## Tested
+
+- ci.yml on every PR into feat/ade; full-tests.yml (Windows and macOS suites) on the readiness branch, run <id>.
+- By hand: Linux re-check 2026-12-11, Windows smoke 2026-12-11. **Not on macOS** (see the readiness doc, section 10).
+
+## At merge
+
+- [ ] `docs/subsystems/ade.md` and `docs/ade-plan.md`: status "on master since <date>".
+- [ ] `full-ci` label on this PR, so the Windows and macOS suites run once more on the merge.
+- [ ] Delete `feat/ade` after the merge, once the open PRs against it are retargeted to master.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+```
