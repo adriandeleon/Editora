@@ -160,6 +160,30 @@ jobs:
           java scripts/ci/ShardTests.java alone > target/alone-includes.txt
           ./mvnw -B --no-transfer-progress -Dspotless.check.skip=true -Dsurefire.rerunFailingTestsCount=2 -Dsurefire.includesFile=target/alone-includes.txt test
 
+      # The Linux keychain binding (LinuxSecretServiceStore, libsecret over JNA) run for real: SystemKeychainProbeTest
+      # skips in the step above (no desktop session, so no keyring), so it runs again here inside
+      # scripts/ci/with-secret-service.sh, a private session bus with a throw-away gnome-keyring. Only in the shard
+      # whose list holds it, so that the `build` job gets one report for the class; its coverage joins the shard's.
+      # The Ubuntu archive is added first when the image lists only the Microsoft package source (see ripgrep above).
+      - name: Test the Linux keychain binding against a real Secret Service
+        timeout-minutes: 6
+        run: |
+          if ! grep -q 'SystemKeychainProbeTest' target/shard-includes.txt; then
+            echo "not in this shard"
+            exit 0
+          fi
+          if ! grep -rqs 'archive.ubuntu.com\|ports.ubuntu.com' /etc/apt/sources.list /etc/apt/sources.list.d/; then
+            . /etc/os-release
+            printf 'Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/\nSuites: %s %s-updates\nComponents: main\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' \
+              "$VERSION_CODENAME" "$VERSION_CODENAME" | sudo tee /etc/apt/sources.list.d/ubuntu-archive.sources
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gnome-keyring dbus-daemon libsecret-1-0
+          EDITORA_REAL_KEYCHAIN_PROBE=1 scripts/ci/with-secret-service.sh \
+            ./mvnw -B --no-transfer-progress -Dspotless.check.skip=true -Dtest=SystemKeychainProbeTest -Dsurefire.failIfNoSpecifiedTests=false test
+          report=target/surefire-reports/TEST-com.editora.secrets.SystemKeychainProbeTest.xml
+          grep -q 'skipped="0"' "$report" || { echo "::error::SystemKeychainProbeTest was skipped: no Secret Service answered"; exit 1; }
+
       - name: Thread dumps of a hung test run
         if: always()
         run: |

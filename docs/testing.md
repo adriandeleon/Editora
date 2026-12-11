@@ -427,8 +427,8 @@ a point at most:
 | `dap.jvm` | 0.74 | 77.5% |
 | `activity` | 0.68 | 71.5% |
 | `com.editora` | 0.60 | 63.3% |
+| `secrets` | 0.60 | 63.0% |
 | `container` | 0.50 | 53.8% |
-| `secrets` | 0.41 | 44.2% |
 | `ui.WindowCommandRegistrar` (class) | 0.95 | 98.6% |
 | `ui.LspCoordinator` (class) | 0.90 | 92.2% |
 
