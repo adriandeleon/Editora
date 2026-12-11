@@ -65,7 +65,7 @@ class AdeSessionHeaderFxTest {
     void tearDown() throws Exception {
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.saveForQuit();
                     ade.stage().close();
@@ -97,15 +97,15 @@ class AdeSessionHeaderFxTest {
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(
                 () -> onFx(() -> {
-                    AdeController ade = fx.windowManager.ade();
+                    AdeController ade = fx.ade();
                     return ade != null
                             && ade.isBuilt()
                             && ade.content() instanceof AdeSessions s
                             && s.catalog() != null;
                 }),
                 "the ADE window built and its session list read");
-        AdeSessions sessions = FxTestSupport.callOnFx(
-                () -> (AdeSessions) fx.windowManager.ade().content());
+        AdeSessions sessions =
+                FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
         AdeWorktrees.Git watched = (at, slow, env, args) -> {
             if (Platform.isFxApplicationThread()) {
                 onFxThread.add(String.join(" ", args));
@@ -133,7 +133,7 @@ class AdeSessionHeaderFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders -> Optional.of(
                     new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, prompt, worktree, name));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         Await.until(
                 () -> onFx(
@@ -151,11 +151,11 @@ class AdeSessionHeaderFxTest {
     }
 
     private void run(String command) throws Exception {
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().registry().run(command));
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(command));
     }
 
     private String echo() throws Exception {
-        return FxTestSupport.callOnFx(() -> fx.windowManager.ade().echoText());
+        return FxTestSupport.callOnFx(() -> fx.ade().echoText());
     }
 
     private static Label labelWithText(AdeSessionHeader header, String text) {
@@ -169,7 +169,7 @@ class AdeSessionHeaderFxTest {
     /** The ADE menu bar's Session row for {@code command} (in a submenu or not), its menu opened once so its rows are built and gated. */
     private MenuItem sessionRow(String command) throws Exception {
         return FxTestSupport.callOnFx(() -> {
-            MenuBar bar = (MenuBar) fx.windowManager.ade().stage().getScene().lookup(".ade-menu-bar");
+            MenuBar bar = (MenuBar) fx.ade().stage().getScene().lookup(".ade-menu-bar");
             Menu session = bar.getMenus().stream()
                     .filter(m -> m.getText()
                             .replace("_", "")
@@ -360,8 +360,7 @@ class AdeSessionHeaderFxTest {
                                 project.toRealPath().toString())),
                 words.lines().toString());
         Await.until(
-                () -> onFx(() -> tr("ade.back.archiveAndRemove")
-                        .equals(fx.windowManager.ade().echoActionText())),
+                () -> onFx(() -> tr("ade.back.archiveAndRemove").equals(fx.ade().echoActionText())),
                 "the echo area offers to archive it and remove its worktree");
         assertEquals(tr("ade.back.squashed", "agent/merge-me", "main", 1), echo());
         AdeSessionHeader header = FxTestSupport.callOnFx(sessions::header);
@@ -400,7 +399,7 @@ class AdeSessionHeaderFxTest {
         commitIn(tree, "b.txt", "b\n", "add b");
         AdePanes panes = FxTestSupport.callOnFx(sessions::sidePanes);
         if (!"diff".equals(FxTestSupport.callOnFx(panes::shown))) {
-            run(AdeController.paneCommand("diff"));
+            run(AdeWindow.paneCommand("diff"));
         }
         run(AdeDiffPane.REFRESH); // the commit came after the chat's first reading
         Await.until(
@@ -432,10 +431,10 @@ class AdeSessionHeaderFxTest {
         });
         run(AdeSessions.MERGE);
         String refusal = tr("ade.back.conflicts", "a.txt");
-        Await.until(() -> onFx(() -> refusal.equals(fx.windowManager.ade().echoText())), "the conflict is said");
+        Await.until(() -> onFx(() -> refusal.equals(fx.ade().echoText())), "the conflict is said");
         run(AdeSessions.CHERRY_PICK);
         String picked = tr("ade.back.pickConflicts", "agent edits a", "a.txt");
-        Await.until(() -> onFx(() -> picked.equals(fx.windowManager.ade().echoText())), "the cherry-pick refuses too");
+        Await.until(() -> onFx(() -> picked.equals(fx.ade().echoText())), "the cherry-pick refuses too");
         assertTrue(asked.isEmpty(), "nothing asked");
         assertEquals(mainBefore, git(project, "rev-parse", "main").strip());
         assertEquals("", git(project, "status", "--porcelain").strip());
@@ -454,7 +453,7 @@ class AdeSessionHeaderFxTest {
         FxTestSupport.runOnFx(() -> sessions.waysBack.answer = words -> Optional.of(SessionRecord.WayBack.MERGE));
         run(AdeSessions.PUSH);
         String pushed = tr("ade.back.pushed", "agent/pushed", "origin");
-        Await.until(() -> onFx(() -> pushed.equals(fx.windowManager.ade().echoText())), "pushed");
+        Await.until(() -> onFx(() -> pushed.equals(fx.ade().echoText())), "pushed");
         assertEquals(
                 git(tree, "rev-parse", "HEAD").strip(),
                 git(remote, "rev-parse", "agent/pushed").strip(),
@@ -503,7 +502,7 @@ class AdeSessionHeaderFxTest {
         Files.writeString(project.resolve("mine.txt"), "mine\n");
         run(AdeSessions.HAND_OFF_TO_PROJECT);
         String dirty = tr("ade.handoff.projectDirty", project.toRealPath().toString(), 1, "mine.txt");
-        Await.until(() -> onFx(() -> dirty.equals(fx.windowManager.ade().echoText())), "refused: the project is dirty");
+        Await.until(() -> onFx(() -> dirty.equals(fx.ade().echoText())), "refused: the project is dirty");
         assertNotNull(recordOf(sessions, r.id()).worktreeFolder(), "still in the worktree");
 
         Files.delete(project.resolve("mine.txt"));
@@ -521,15 +520,15 @@ class AdeSessionHeaderFxTest {
                 }),
                 "the chat goes on in the project folder");
         Await.until(
-                () -> onFx(() -> tr("ade.handoff.removeWorktree")
-                        .equals(fx.windowManager.ade().echoActionText())),
+                () -> onFx(
+                        () -> tr("ade.handoff.removeWorktree").equals(fx.ade().echoActionText())),
                 "the worktree's removal is offered");
         assertTrue(Files.exists(tree), "and not done without asking");
         // Merge rehearsal 2026-12-09 (#2199 × #2204): the removal took the chat, live again in the project folder, for
         // one that came back to its worktree (W2) and never removed it.
         Confirm.answerWith(q -> true);
         try {
-            FxTestSupport.runOnFx(() -> fx.windowManager.ade().fireEchoAction());
+            FxTestSupport.runOnFx(() -> fx.ade().fireEchoAction());
             Await.until(() -> !Files.exists(tree), "removed once agreed");
         } finally {
             Confirm.answerWith(null);
@@ -577,7 +576,7 @@ class AdeSessionHeaderFxTest {
         FxTestSupport.runOnFx(() -> sessions.waysBack.answer = words -> {
             AdeChat chat = sessions.chat(r.id());
             sessions.sendAfterTurn(chat, "too soon");
-            said.add(fx.windowManager.ade().echoText());
+            said.add(fx.ade().echoText());
             sentDuring.add(chat.transcript().entries().stream()
                     .filter(e -> e instanceof TranscriptEvent.UserPrompt p
                             && p.text().equals("too soon"))

@@ -605,7 +605,7 @@ class MenuBarModelTest {
         List<String> all = new ArrayList<>(MenuBarModel.allCommandIds());
         // The ADE window's own menu bar names its side panes in Window ▸ Side Panes (AdeController.menuDefs).
         for (String pane : com.editora.config.AdeWindowState.PANES) {
-            all.add(com.editora.ade.AdeController.paneCommand(pane));
+            all.add(AdeWindow.paneCommand(pane));
         }
         List<String> stale = new ArrayList<>();
         for (String key : messages().stringPropertyNames()) {

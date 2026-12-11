@@ -13,7 +13,6 @@ import java.util.function.Supplier;
 
 import javafx.stage.Window;
 
-import com.editora.ade.AdeController;
 import com.editora.config.SharedConfig;
 import com.editora.perf.OffFx;
 import com.editora.session.SessionRecord;
@@ -35,7 +34,7 @@ final class AdeWorktreeFlow {
     static final String SITE = "AdeWorktreeFlow.git";
 
     private final SharedConfig shared;
-    private final Supplier<AdeController.Echo> echo;
+    private final Supplier<AdeWindow.Echo> echo;
     private final Supplier<@Nullable Window> window;
     private final Consumer<Path> trusted;
 
@@ -93,7 +92,7 @@ final class AdeWorktreeFlow {
      */
     AdeWorktreeFlow(
             SharedConfig shared,
-            Supplier<AdeController.Echo> echo,
+            Supplier<AdeWindow.Echo> echo,
             Supplier<@Nullable Window> window,
             Consumer<Path> trusted) {
         this.shared = shared;

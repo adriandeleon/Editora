@@ -12,7 +12,6 @@ import java.util.function.Function;
 import javafx.application.Platform;
 import javafx.stage.Window;
 
-import com.editora.ade.AdeController;
 import com.editora.agent.AcpJson;
 import com.editora.command.CommandRegistry;
 import com.editora.config.AdeWindowState;
@@ -34,7 +33,7 @@ final class AdeChatActions {
 
     /** What the actions ask of the window. */
     interface Host {
-        AdeController.Echo echo();
+        AdeWindow.Echo echo();
 
         /** The dialogs' and the picker's owner; null before the window is built. */
         @Nullable
@@ -258,7 +257,7 @@ final class AdeChatActions {
             }
             // A pane already shown takes the focus: its command would hide it.
             String pane = AdeWindowState.PANES.stream()
-                    .filter(p -> AdeController.paneCommand(p).equals(id))
+                    .filter(p -> AdeWindow.paneCommand(p).equals(id))
                     .findFirst()
                     .orElse(null);
             if (pane != null && pane.equals(panes.shown())) {
@@ -618,7 +617,7 @@ final class AdeChatActions {
         }
         CommandRegistry commands = host.registry();
         if (commands != null) {
-            commands.run(AdeController.paneCommand("plan"));
+            commands.run(AdeWindow.paneCommand("plan"));
         }
     }
 }

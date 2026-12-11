@@ -64,7 +64,7 @@ class AdeSessionsFxTest {
         Dialogs.answerWith(null);
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.saveForQuit(); // ends its chats' agents without asking
                     ade.stage().close();
@@ -92,14 +92,14 @@ class AdeSessionsFxTest {
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(
                 () -> onFx(() -> {
-                    AdeController ade = fx.windowManager.ade();
+                    AdeController ade = fx.ade();
                     return ade != null
                             && ade.isBuilt()
                             && ade.content() instanceof AdeSessions s
                             && s.catalog() != null;
                 }),
                 "the ADE window built and its session list read");
-        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.windowManager.ade().content());
+        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
     }
 
     private static boolean onFx(Callable<Boolean> check) {
@@ -128,7 +128,7 @@ class AdeSessionsFxTest {
                 assertTrue(folders.contains(project), "the window's project is offered: " + folders);
                 return Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, prompt));
             };
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         return FxTestSupport.callOnFx(sessions::shownId);
     }
@@ -174,9 +174,7 @@ class AdeSessionsFxTest {
                             .anyMatch(row -> row instanceof AdeSessionList.Item item
                                     && item.record().id().equals(id)),
                     "the sidebar lists the chat");
-            assertEquals(
-                    "hello there #echo",
-                    fx.windowManager.ade().content().title().get());
+            assertEquals("hello there #echo", fx.ade().content().title().get());
             // The IDE's Chats list can resume it too: it is in agent-sessions.json.
             assertTrue(fx.shared.agentSessionsIfRead() != null
                     && fx.shared.agentSessionsIfRead().getList().stream()
@@ -221,9 +219,9 @@ class AdeSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             assertTrue(session.isLive());
             sessions.list().select(id);
-            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+            fx.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
             assertFalse(session.isLive(), "archiving ends the chat's agent");
-            assertEquals("Undo", fx.windowManager.ade().echoActionText());
+            assertEquals("Undo", fx.ade().echoActionText());
         });
         Await.until(() -> onFx(() -> recordOf(sessions, id).archived()), "the chat archived in the catalog");
         Await.until(
@@ -231,7 +229,7 @@ class AdeSessionsFxTest {
                         .noneMatch(row -> row instanceof AdeSessionList.Item item
                                 && item.record().id().equals(id))),
                 "an archived chat leaves the list");
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().fireEchoAction());
+        FxTestSupport.runOnFx(() -> fx.ade().fireEchoAction());
         Await.until(() -> onFx(() -> !recordOf(sessions, id).archived()), "Undo brings it back");
     }
 
@@ -241,8 +239,8 @@ class AdeSessionsFxTest {
         AdeSessions first = openAde();
         String id = startChat(first, "remember this #echo");
         awaitStatus(first, id, SessionRecord.Status.DONE);
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().close());
-        Await.until(() -> onFx(() -> fx.windowManager.ade() == null), "the first ADE window closed");
+        FxTestSupport.runOnFx(() -> fx.ade().close());
+        Await.until(() -> onFx(() -> fx.ade() == null), "the first ADE window closed");
 
         AdeSessions second = openAde();
         Await.until(() -> onFx(() -> second.list().select(id)), "the new window lists the chat");
@@ -271,8 +269,8 @@ class AdeSessionsFxTest {
         AdeSessions first = openAde();
         String id = startChat(first, "remember this #echo");
         awaitStatus(first, id, SessionRecord.Status.DONE);
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().close());
-        Await.until(() -> onFx(() -> fx.windowManager.ade() == null), "the first ADE window closed");
+        FxTestSupport.runOnFx(() -> fx.ade().close());
+        Await.until(() -> onFx(() -> fx.ade() == null), "the first ADE window closed");
 
         AdeSessions second = openAde();
         Await.until(() -> onFx(() -> second.list().select(id)), "the new window lists the chat");
@@ -297,13 +295,13 @@ class AdeSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             first.askNewSession = folders ->
                     Optional.of(new AdeNewSessionDialog.Request(null, AcpAgentRegistry.AgentDef.CLAUDE, "hi #echo"));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         String id = FxTestSupport.callOnFx(first::shownId);
         awaitStatus(first, id, SessionRecord.Status.DONE);
         assertEquals("", recordOf(first, id).projectFolder(), "a private folder is not kept");
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().close());
-        Await.until(() -> onFx(() -> fx.windowManager.ade() == null), "the first ADE window closed");
+        FxTestSupport.runOnFx(() -> fx.ade().close());
+        Await.until(() -> onFx(() -> fx.ade() == null), "the first ADE window closed");
 
         AdeSessions second = openAde();
         Await.until(() -> onFx(() -> second.list().select(id)), "the new window lists the chat");
@@ -329,8 +327,8 @@ class AdeSessionsFxTest {
         String id = startChat(first, "remember this #echo");
         awaitStatus(first, id, SessionRecord.Status.DONE);
         String acp = recordOf(first, id).acpSessionId();
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().close());
-        Await.until(() -> onFx(() -> fx.windowManager.ade() == null), "the first ADE window closed");
+        FxTestSupport.runOnFx(() -> fx.ade().close());
+        Await.until(() -> onFx(() -> fx.ade() == null), "the first ADE window closed");
 
         fx.shared.getSettings().setAgentCommand(FakeAcpAgent.commandLine("resumefail"));
         AdeSessions second = openAde();
@@ -365,8 +363,8 @@ class AdeSessionsFxTest {
         String id = startChat(first, "remember this #echo");
         awaitStatus(first, id, SessionRecord.Status.DONE);
         String acp = recordOf(first, id).acpSessionId();
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().close());
-        Await.until(() -> onFx(() -> fx.windowManager.ade() == null), "the first ADE window closed");
+        FxTestSupport.runOnFx(() -> fx.ade().close());
+        Await.until(() -> onFx(() -> fx.ade() == null), "the first ADE window closed");
 
         fx.shared.getSettings().setAgentCommand(FakeAcpAgent.commandLine("resumefail"));
         AdeSessions second = openAde();
@@ -405,8 +403,8 @@ class AdeSessionsFxTest {
         String id = startChat(first, "remember this #echo");
         awaitStatus(first, id, SessionRecord.Status.DONE);
         String acp = recordOf(first, id).acpSessionId();
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().close());
-        Await.until(() -> onFx(() -> fx.windowManager.ade() == null), "the first ADE window closed");
+        FxTestSupport.runOnFx(() -> fx.ade().close());
+        Await.until(() -> onFx(() -> fx.ade() == null), "the first ADE window closed");
 
         AdeSessions second = openAde();
         Await.until(() -> onFx(() -> second.list().select(id)), "the new window lists the chat");
@@ -434,7 +432,7 @@ class AdeSessionsFxTest {
             sessions.list().select(id);
             Confirm.answerWith(q -> true); // archiving a working chat asks first (L6)
             try {
-                fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+                fx.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
             } finally {
                 Confirm.answerWith(null);
             }
@@ -451,7 +449,7 @@ class AdeSessionsFxTest {
         SessionRecord r = recordOf(sessions, id);
         assertEquals(SessionRecord.Status.IDLE, r.status(), "a chat given up on purpose did not fail");
         assertFalse(r.unread());
-        FxTestSupport.runOnFx(() -> assertEquals("Undo", fx.windowManager.ade().echoActionText()));
+        FxTestSupport.runOnFx(() -> assertEquals("Undo", fx.ade().echoActionText()));
     }
 
     /** Waits until every catalog write queued so far has run. */
@@ -469,7 +467,7 @@ class AdeSessionsFxTest {
         String id = showIdeChat(ide);
         FxTestSupport.runOnFx(ide::newSession); // the IDE window moves on to a new chat
         FxTestSupport.runOnFx(() -> {
-            AdeSessions sessions = (AdeSessions) fx.windowManager.ade().content();
+            AdeSessions sessions = (AdeSessions) fx.ade().content();
             sessions.send("meant for the old chat #echo");
             // Kept in that chat's composer: it shows now read-only from its log, with the composer under it, where a
             // Send resumes it here (ADE review 2026-12-10, U17).
@@ -494,7 +492,7 @@ class AdeSessionsFxTest {
         AgentCoordinator ide = fx.controller.agentCoordinator;
         String id = showIdeChat(ide);
         FxTestSupport.runOnFx(() -> {
-            AdeSessions sessions = (AdeSessions) fx.windowManager.ade().content();
+            AdeSessions sessions = (AdeSessions) fx.ade().content();
             int shownViews = ide.transcript().viewCount(); // the IDE window's and the ADE's
             ide.newSession(); // the IDE window moves on to a new chat
             sessions.open(recordOf(sessions, id));
@@ -516,8 +514,8 @@ class AdeSessionsFxTest {
         start();
         AgentCoordinator ide = fx.controller.agentCoordinator;
         showIdeChat(ide);
-        AdeSessions sessions = FxTestSupport.callOnFx(
-                () -> (AdeSessions) fx.windowManager.ade().content());
+        AdeSessions sessions =
+                FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
         FxTestSupport.runOnFx(() -> assertFalse(sessions.composer().busy()));
         FxTestSupport.runOnFx(() -> ide.sendPrompt("#hang"));
         Await.until(() -> onFx(() -> sessions.composer().busy()), "the IDE's turn shows Stop in the ADE");
@@ -587,11 +585,11 @@ class AdeSessionsFxTest {
 
     /** Runs {@code command} in the ADE window, as its keys or menu would. FX thread. */
     private void run(String command) {
-        fx.windowManager.ade().registry().run(command);
+        fx.ade().registry().run(command);
     }
 
     private String echo() throws Exception {
-        return FxTestSupport.callOnFx(() -> fx.windowManager.ade().echoText());
+        return FxTestSupport.callOnFx(() -> fx.ade().echoText());
     }
 
     @Test
@@ -724,15 +722,15 @@ class AdeSessionsFxTest {
             CoordinatorHost host = place.host();
             assertSame(fx.shared.getSettings(), host.settings());
             assertEquals(project, host.projectRoot());
-            assertSame(fx.windowManager.ade().stage(), host.window());
+            assertSame(fx.ade().stage(), host.window());
             assertNull(host.activeBuffer());
             assertFalse(host.simpleModeActive());
             assertEquals(Files.exists(closed) ? 8L : -1L, host.fileSize(closed));
             assertEquals(-1L, host.fileSize(project.resolve("missing")));
             host.setStatus("from the agent");
-            assertEquals("from the agent", fx.windowManager.ade().echoText(), "the agent's status is the ADE's");
+            assertEquals("from the agent", fx.ade().echoText(), "the agent's status is the ADE's");
             host.setError("went wrong");
-            assertEquals("went wrong", fx.windowManager.ade().echoText());
+            assertEquals("went wrong", fx.ade().echoText());
             assertNotNull(host.removalUndo());
             try {
                 host.overlayHost();
@@ -922,8 +920,8 @@ class AdeSessionsFxTest {
         start();
         AgentCoordinator ide = fx.controller.agentCoordinator;
         String id = showIdeChat(ide);
-        AdeSessions sessions = FxTestSupport.callOnFx(
-                () -> (AdeSessions) fx.windowManager.ade().content());
+        AdeSessions sessions =
+                FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
         Dialogs.answerWith(asked -> asked.answer(ButtonBar.ButtonData.OK_DONE)); // a delete would be confirmed
         FxTestSupport.runOnFx(() -> {
             run(AdeSessions.ARCHIVE_SESSION);
@@ -1072,10 +1070,10 @@ class AdeSessionsFxTest {
         Path ideFolder = ideRoot.toAbsolutePath().normalize();
         AgentCoordinator ide = fx.controller.agentCoordinator;
         String id = showIdeChat(ide);
-        AdeSessions sessions = FxTestSupport.callOnFx(
-                () -> (AdeSessions) fx.windowManager.ade().content());
+        AdeSessions sessions =
+                FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
         assertEquals(ideRoot.toString(), recordOf(sessions, id).projectFolder(), "the IDE's chat works in its project");
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().registry().run("tool.adeTerminal"));
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run("tool.adeTerminal"));
         AdeTerminalPane terminal = FxTestSupport.callOnFx(
                 () -> (AdeTerminalPane) sessions.sidePanes().pane("terminal"));
         Await.until(() -> onFx(() -> terminal.terminals().containsKey(ideFolder)), "a shell in the IDE chat's folder");
@@ -1102,8 +1100,8 @@ class AdeSessionsFxTest {
         start();
         AgentCoordinator ide = fx.controller.agentCoordinator;
         String id = showIdeChat(ide);
-        AdeSessions sessions = FxTestSupport.callOnFx(
-                () -> (AdeSessions) fx.windowManager.ade().content());
+        AdeSessions sessions =
+                FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
         FxTestSupport.runOnFx(() -> {
             assertNotNull(sessions.view());
             assertTrue(fx.windowManager.requestClose(fx.controller));

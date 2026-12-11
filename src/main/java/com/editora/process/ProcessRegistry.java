@@ -184,6 +184,11 @@ public final class ProcessRegistry {
         return out;
     }
 
+    /** What {@code p} was tracked as, or null when it is not tracked. Any thread. */
+    public static @Nullable ProcessLabel labelOf(Process p) {
+        return LIVE.contains(p) ? LABELS.getOrDefault(p, ProcessLabel.UNLABELLED) : null;
+    }
+
     /**
      * {@link #track(Process)}, saying what the process is so the Activity view can name it, group it and act on
      * it ({@link ProcessLabel}).
@@ -708,6 +713,44 @@ public final class ProcessRegistry {
         if (!offFx(work)) {
             work.run(); // the scheduler refused it: the JVM is shutting down
         }
+    }
+
+    /**
+     * Ends {@code root}, a process this JVM did not start (a server an agent started from its own shell), with what it
+     * started, as {@link #killTree} ends one it did: SIGTERM to the descendants and the root now, so a server shuts
+     * down cleanly, then a force-kill of whatever is still alive after {@code graceMs}. Non-blocking: the walk of the
+     * process table runs on the reaper thread. The handle's start time guards against a pid reused since. The caller
+     * makes sure the process is the user's to stop.
+     */
+    public static void stopHandleTree(@Nullable ProcessHandle root, long graceMs) {
+        if (root == null) {
+            return;
+        }
+        Runnable work = () -> {
+            if (!root.isAlive()) {
+                return;
+            }
+            List<ProcessHandle> descendants = descendantsOf(root);
+            destroyHandles(descendants, false);
+            destroyHandle(root, false);
+            Runnable force = () -> {
+                destroyHandles(descendants, true);
+                destroyHandles(descendantsOf(root), true); // started during the grace period
+                destroyHandle(root, true);
+            };
+            try {
+                SCHEDULER.schedule(force, Math.max(0, graceMs), TimeUnit.MILLISECONDS);
+            } catch (RuntimeException rejected) {
+                force.run(); // the JVM is shutting down
+            }
+        };
+        if (!offFx(work)) {
+            work.run();
+        }
+    }
+
+    private static void destroyHandle(ProcessHandle handle, boolean force) {
+        destroyHandles(List.of(handle), force);
     }
 
     /** TEST SEAM — how many of {@code p}'s descendants are remembered. */

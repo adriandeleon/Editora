@@ -1903,6 +1903,16 @@ final class RunCoordinator {
         return consoleRunning() || terminalProgramRunning() || deploying; // a deploy before a launch counts
     }
 
+    /**
+     * The program the Run console runs now on this machine, for the ADE's Run pane (docs/ade-side-panes.md); null when
+     * none runs, or it runs on another host.
+     */
+    @Nullable
+    Process runningProcess() {
+        Process p = service.process();
+        return p == null || p instanceof com.editora.process.RemoteProcess || !p.isAlive() ? null : p;
+    }
+
     /** Whether the console is busy: a program, or the build before one. */
     private boolean consoleRunning() {
         return service.isRunning() || beforeLaunch.isActive() || locatingProgram;

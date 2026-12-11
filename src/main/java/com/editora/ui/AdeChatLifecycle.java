@@ -15,13 +15,13 @@ import java.util.logging.Logger;
 import javafx.application.Platform;
 import javafx.stage.Window;
 
-import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.config.AgentSessionHistory;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.editor.EditorBuffer;
 import com.editora.io.AtomicFileWrite;
+import com.editora.session.SessionCatalogs;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
@@ -91,7 +91,7 @@ final class AdeChatLifecycle {
     private final AdeFirstRun firstRun;
     private final AdeAttention attention;
     private final AdeHeaderActions headerActions;
-    private final Supplier<AdeController.Echo> echo;
+    private final Supplier<AdeWindow.Echo> echo;
     private final Supplier<@Nullable Window> window;
     private final Host host;
 
@@ -111,7 +111,7 @@ final class AdeChatLifecycle {
             AdeFirstRun firstRun,
             AdeAttention attention,
             AdeHeaderActions headerActions,
-            Supplier<AdeController.Echo> echo,
+            Supplier<AdeWindow.Echo> echo,
             Supplier<@Nullable Window> window,
             Host host) {
         this.windows = windows;
@@ -613,7 +613,7 @@ final class AdeChatLifecycle {
         if (!records.isOpen()) {
             return;
         }
-        shared.sessionCatalog(c -> c.add(record));
+        SessionCatalogs.of(shared).run(c -> c.add(record));
         records.added(record); // kept until the catalog lists it
         host.selectWhenListed(record.id());
         AdeChat chat = chat(record.id(), folder, request.agent(), request.model(), request.mode());
@@ -926,11 +926,11 @@ final class AdeChatLifecycle {
         } else {
             worktrees.archiveUndone(record.id()); // a removal still to ask is dropped (round 2 W2)
         }
-        shared.sessionCatalog(c -> c.archive(record.id(), archived));
+        SessionCatalogs.of(shared).run(c -> c.archive(record.id(), archived));
         if (archived) {
             Runnable undo = () -> {
                 worktrees.archiveUndone(record.id());
-                shared.sessionCatalog(c -> c.archive(record.id(), false));
+                SessionCatalogs.of(shared).run(c -> c.archive(record.id(), false));
             };
             echo.get().sayWithAction(tr("ade.session.archived", AdeSessionList.titleOf(record)), tr("ade.undo"), undo);
             worktrees.offerRemoval(
@@ -1014,7 +1014,7 @@ final class AdeChatLifecycle {
         }
         host.unshow(record.id());
         panes.chatsChanged();
-        shared.sessionCatalog(c -> c.delete(record.id()));
+        SessionCatalogs.of(shared).run(c -> c.delete(record.id()));
         // The chat is gone: only its worktree is left to decide. Its snapshot stays in the repository, named in the
         // echo area, for work you want back by hand.
         worktrees.offerRemoval(

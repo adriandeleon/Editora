@@ -468,7 +468,7 @@ public final class Shots {
                             FxTestSupport.runOnFx(() -> fx.windowManager.openAde(folder));
                             FxTestSupport.awaitFxCondition(
                                     () -> {
-                                        com.editora.ade.AdeController a = fx.windowManager.ade();
+                                        com.editora.ade.AdeController a = fx.ade();
                                         return a != null
                                                 && a.isBuilt()
                                                 && a.content() instanceof AdeSessions s
@@ -478,7 +478,7 @@ public final class Shots {
                                     Duration.ofSeconds(60));
                             int fw = w, fh = h;
                             FxTestSupport.runOnFx(() -> {
-                                Stage ade = fx.windowManager.ade().stage();
+                                Stage ade = fx.ade().stage();
                                 offShot.add(stage); // the IDE window stays open (the ADE needs one) but out of view
                                 stage = ade;
                                 stage.setX(0);
@@ -493,7 +493,7 @@ public final class Shots {
                             CountDownLatch started = new CountDownLatch(1);
                             Platform.runLater(() -> {
                                 started.countDown();
-                                if (!fx.windowManager.ade().registry().run(arg)) {
+                                if (!fx.ade().registry().run(arg)) {
                                     System.out.println("  !! command not run: " + arg);
                                 }
                             });
@@ -538,8 +538,8 @@ public final class Shots {
                         }
                         case "adepane" -> { // adepane <pane>: shows that side pane, focused (diff, plan, tasks, …)
                             FxTestSupport.runOnFx(() -> {
-                                var a = fx.windowManager.ade();
-                                String command = com.editora.ade.AdeController.paneCommand(arg);
+                                var a = fx.ade();
+                                String command = AdeWindow.paneCommand(arg);
                                 if (arg.equals(a.paneShown())) {
                                     a.registry().run(command); // hidden, then shown again: showing takes the focus
                                 }
@@ -1069,7 +1069,7 @@ public final class Shots {
 
     /** The ADE window's sessions. FX thread. */
     private AdeSessions adeSessions() {
-        return (AdeSessions) fx.windowManager.ade().content();
+        return (AdeSessions) fx.ade().content();
     }
 
     /** The newest ADE chat whose title matches {@code rx}, or null. FX thread. */

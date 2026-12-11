@@ -320,18 +320,17 @@ class CommandSweepFxTest {
             com.editora.testkit.Await.until(
                     () -> {
                         try {
-                            return FxTestSupport.callOnFx(() -> fx.windowManager.ade() != null
-                                    && fx.windowManager.ade().isBuilt());
+                            return FxTestSupport.callOnFx(
+                                    () -> fx.ade() != null && fx.ade().isBuilt());
                         } catch (Exception e) {
                             return false;
                         }
                     },
                     "the ADE window built");
-            registered.addAll(
-                    ids(FxTestSupport.callOnFx(() -> fx.windowManager.ade().registry())));
+            registered.addAll(ids(FxTestSupport.callOnFx(() -> fx.ade().registry())));
             FxTestSupport.runOnFx(() -> {
-                fx.windowManager.ade().saveForQuit();
-                fx.windowManager.ade().stage().close();
+                fx.ade().saveForQuit();
+                fx.ade().stage().close();
             });
         }
         registered.addAll(ide);
