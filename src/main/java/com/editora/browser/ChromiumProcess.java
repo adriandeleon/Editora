@@ -375,7 +375,7 @@ final class ChromiumProcess {
                 if (!process.isAlive()) {
                     throw exited(program, process, reader, output, !Os.isWindows());
                 }
-                if (version.isDone() || System.nanoTime() - deadline > 0) {
+                if (givesUp(version, System.nanoTime(), deadline)) {
                     throw new BrowserException(
                             BrowserException.Reason.NO_ANSWER,
                             program + " did not answer on its pipe in " + wait.toMillis() + " ms" + tailOf(output));
@@ -386,6 +386,16 @@ final class ChromiumProcess {
             ProcessRegistry.killTree(process);
             throw e;
         }
+    }
+
+    /**
+     * Whether the wait for the browser's first answer ({@code version}) ends unanswered: its time is up, or the call
+     * failed. An answer that came after the last look timed out is no failure: the next look reads it (a check of
+     * {@code isDone()} here took that answer for none, and a browser that answered in 0.16 s "did not answer in
+     * 20000 ms").
+     */
+    static boolean givesUp(CompletableFuture<?> version, long now, long deadline) {
+        return version.isCompletedExceptionally() || now - deadline > 0;
     }
 
     /**

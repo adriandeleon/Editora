@@ -25,6 +25,7 @@ import java.util.logging.Logger;
 import com.editora.agent.InProcessAcpTransport;
 import com.editora.ai.AgentProviders;
 import com.editora.mcp.McpBridge;
+import com.editora.mcp.McpChats;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -185,7 +186,12 @@ public final class EditoraAgent {
         this.config = config;
         McpBridge bridge = config.bridge();
         this.hasWindow = bridge == null || bridge.hasWindow();
-        this.registry = new ToolRegistry(tools(hasWindow));
+        List<Tool> tools = tools(hasWindow);
+        McpChats.Sessions side = config.sideSessions();
+        if (side != null) {
+            tools.addAll(SessionTools.all(side)); // an ADE chat's: its side sessions (docs/ade-side-sessions.md, S4)
+        }
+        this.registry = new ToolRegistry(tools);
         this.client = client;
         this.os = os;
         this.store = config.chatsDir() == null ? null : new ChatStore(config.chatsDir());

@@ -5,11 +5,11 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -115,8 +115,28 @@ public final class ChatBrowsers {
 
     private final List<Consumer<String>> drivingListeners = new CopyOnWriteArrayList<>();
 
-    /** The sites (scheme, host and port) the user opened in each chat's tab from the address row. */
-    private final Map<String, Set<String>> userSites = new HashMap<>(); // guarded by this
+    /**
+     * What the user said of sites in each chat's tab (docs/ade-browser.md, "Which sites the agent may open"): kept
+     * outside this object's lock, which a start holds for seconds, because the tab's guard reads it on the browser's
+     * event thread.
+     */
+    private final Map<String, Sites> sites = new ConcurrentHashMap<>();
+
+    /** One chat's sites: those the user opened in its tab, and the hosts the user allowed, once or for it, or denied. */
+    private static final class Sites {
+        /** Scheme, host and port ({@code https://example.com:443}) of each address the user opened. */
+        final Set<String> opened = ConcurrentHashMap.newKeySet();
+
+        final Set<String> allowed = ConcurrentHashMap.newKeySet();
+        final Set<String> denied = ConcurrentHashMap.newKeySet();
+
+        /** The host allowed once: for the page the agent opened, until it opens another. */
+        volatile @Nullable String once;
+    }
+
+    private Sites sites(String chatId) {
+        return sites.computeIfAbsent(chatId, k -> new Sites());
+    }
 
     private long lastUse; // the clock's nanoseconds, guarded by this
     private @Nullable ScheduledFuture<?> idleCheck; // guarded by this
@@ -279,23 +299,70 @@ public final class ChatBrowsers {
 
     /**
      * The user opened {@code url} in chat {@code chatId}'s tab from the address row: its site may be opened in that
-     * tab from now on, by the agent as well (docs/ade-browser.md, "Which sites the agent may open"). Kept until the
-     * chat's tab closes.
+     * tab from now on, by the agent as well (docs/ade-browser.md, "Which sites the agent may open"), and its host is no
+     * longer denied. Kept until the chat's tab closes. Any thread; never waits for a start.
      */
     public void openedByUser(String chatId, String url) {
         String site = site(url);
         if (site != null) {
-            synchronized (this) {
-                userSites.computeIfAbsent(chatId, k -> new HashSet<>()).add(site);
+            Sites s = sites(chatId);
+            s.opened.add(site);
+            String host = SiteRule.hostOf(url);
+            if (host != null) {
+                s.denied.remove(host);
             }
         }
     }
 
-    /** Whether the user opened {@code url}'s site in chat {@code chatId}'s tab ({@link #openedByUser}). */
-    public synchronized boolean userOpened(String chatId, String url) {
+    /** Whether the user opened {@code url}'s site in chat {@code chatId}'s tab ({@link #openedByUser}). Any thread. */
+    public boolean userOpened(String chatId, String url) {
         String site = site(url);
-        Set<String> sites = userSites.get(chatId);
-        return site != null && sites != null && sites.contains(site);
+        Sites s = sites.get(chatId);
+        return site != null && s != null && s.opened.contains(site);
+    }
+
+    /**
+     * The user answered a site card in chat {@code chatId}: {@code host} is allowed for the chat until its tab closes
+     * ({@code forChat}), or once, for the page the agent opens now. Any thread.
+     */
+    void allowSite(String chatId, String host, boolean forChat) {
+        Sites s = sites(chatId);
+        s.denied.remove(host);
+        if (forChat) {
+            s.allowed.add(host);
+        } else {
+            s.once = host;
+        }
+    }
+
+    /** The user denied {@code host} in chat {@code chatId}: its pages do not load in the chat's tab. Any thread. */
+    void denySite(String chatId, String host) {
+        Sites s = sites(chatId);
+        s.allowed.remove(host);
+        s.denied.add(host);
+        if (host.equals(s.once)) {
+            s.once = null;
+        }
+    }
+
+    /** Ends chat {@code chatId}'s Allow once: the agent opens another page. Any thread. */
+    void endOnce(String chatId) {
+        Sites s = sites.get(chatId);
+        if (s != null) {
+            s.once = null;
+        }
+    }
+
+    /** Whether the user allowed {@code host} in chat {@code chatId}, for the chat or once. Any thread. */
+    boolean siteAllowed(String chatId, String host) {
+        Sites s = sites.get(chatId);
+        return s != null && (s.allowed.contains(host) || host.equals(s.once));
+    }
+
+    /** Whether the user denied {@code host} in chat {@code chatId}. Any thread. */
+    boolean siteDenied(String chatId, String host) {
+        Sites s = sites.get(chatId);
+        return s != null && s.denied.contains(host);
     }
 
     /** {@code url}'s scheme, host and port ({@code https://example.com:443}) for http and https; else null. */
@@ -322,7 +389,7 @@ public final class ChatBrowsers {
             BrowserTab t;
             synchronized (this) {
                 t = tabs.remove(chatId);
-                userSites.remove(chatId);
+                sites.remove(chatId);
             }
             if (t != null) {
                 t.close();

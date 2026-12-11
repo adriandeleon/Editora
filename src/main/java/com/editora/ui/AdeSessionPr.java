@@ -41,6 +41,9 @@ final class AdeSessionPr {
 
         Optional<SessionRecord> record(String id);
 
+        /** Every chat's record, as last listed. */
+        List<SessionRecord> records();
+
         void update(String id, UnaryOperator<SessionRecord> change);
 
         /** Whether the catalog is open: no chat is archived before. */
@@ -63,6 +66,8 @@ final class AdeSessionPr {
 
     final AdePrBanner banner;
     final AdeOpenPr open;
+    /** The chats' Auto-fix switches (docs/ade-autofix.md). */
+    final AdeAutofixSwitch autofix;
 
     private final SharedConfig shared;
     private final Map<String, AdeChat> chats;
@@ -91,10 +96,43 @@ final class AdeSessionPr {
         this.panes = panes;
         this.host = host;
         this.watch = new AdePrWatch(prHost, windowFocused, prEvents());
+        this.autofix = new AdeAutofixSwitch(
+                prHost,
+                new AdeAutofixSwitch.Host() {
+                    @Override
+                    public Optional<SessionRecord> record(String id) {
+                        return host.record(id);
+                    }
+
+                    @Override
+                    public List<SessionRecord> records() {
+                        return host.records();
+                    }
+
+                    @Override
+                    public void update(String id, UnaryOperator<SessionRecord> change) {
+                        host.update(id, change);
+                    }
+                },
+                System::currentTimeMillis,
+                () -> watch);
         this.open = new AdeOpenPr(prHost, host::echo, host::window, keymap, host::update, watch::refresh);
         this.banner = new AdePrBanner(this::fixChecks, this::showPrPane);
         banner.listen(watch);
-        panes.prParts(watch, prHost, snap -> open.open(snap.record(), snap.folder()));
+        panes.prParts(watch, prHost, snap -> open.open(snap.record(), snap.folder()), autofix);
+    }
+
+    /** The catalog listed {@code all}: Auto-fix resumes a switch kept on, and stops for archived or deleted chats. */
+    void listed(List<SessionRecord> all) {
+        autofix.listed(all);
+    }
+
+    /** Auto-fix for the shown chat, on or off ({@code ade.autofix.toggle}); says why when it cannot be turned on. */
+    void toggleAutofix() {
+        String why = autofix.toggle(watch.now());
+        if (!why.isEmpty()) {
+            host.echo().say(why);
+        }
     }
 
     /** Open PR: the dialog for the shown chat's branch. */
@@ -105,6 +143,7 @@ final class AdeSessionPr {
 
     /** The window closes: the banner, the watch and the forge's processes go. */
     void dispose() {
+        autofix.dispose();
         banner.dispose();
         watch.dispose();
         prHost.dispose();
@@ -154,6 +193,7 @@ final class AdeSessionPr {
 
     /** The shown chat's turn ended: its branch may have moved, and a merge seen during the turn archives it now. */
     void turnEnded(AdeChat chat) {
+        autofix.turnEnded(chat.id); // its push may have moved the pull request: Auto-fix reads it at once
         if (chat.id.equals(mergedWhileBusy)) {
             mergedWhileBusy = null;
             host.record(chat.id).ifPresent(this::archiveOnMerge);

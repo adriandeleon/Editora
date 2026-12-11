@@ -7,6 +7,12 @@
    "pullRequest": {
     "number": 15293,
     "url": "https://github.com/cli/cli/pull/15293",
+    "title": "Record automated bug-fix terminal outcomes",
+    "author": {
+     "login": "tidy-dev"
+    },
+    "additions": 213,
+    "deletions": 0,
     "state": "OPEN",
     "isDraft": false,
     "headRefName": "tidy-dev-record-bug-fixer-outcomes",

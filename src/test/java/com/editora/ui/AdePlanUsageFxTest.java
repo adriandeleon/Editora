@@ -81,7 +81,7 @@ class AdePlanUsageFxTest {
         FxTestSupport.awaitFxCondition(
                 () -> u.view().getStyleClass().contains("plan-danger"), "the footer turns red at the limit");
         assertEquals(
-                tr("ade.planUsage.warn.reached", tr("ade.planUsage.window.session")) + " · "
+                tr("ade.planUsage.warn.reached", tr("ade.planUsage.limit.fiveHour")) + " · "
                         + tr("ade.planUsage.resetsInHours", 2L, 0L) + " (refused)",
                 warnings.get(warnings.size() - 1));
 
@@ -96,6 +96,7 @@ class AdePlanUsageFxTest {
     void theComposerSaysTheWarningOverTheField() throws Exception {
         FxTestSupport.runOnFx(() -> {
             AdeComposer composer = new AdeComposer(out -> {}, () -> {});
+            composer.setPlanLimited(true); // a Claude Code session's composer
             assertEquals("", composer.limitWarning());
             composer.setLimitWarning("Current week (all models): 91% of your plan used", false);
             assertEquals("⚠ Current week (all models): 91% of your plan used", composer.limitWarning());

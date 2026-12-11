@@ -214,6 +214,11 @@ public final class FakeBrowserEngine implements BrowserEngine {
             pageLog.message(System.currentTimeMillis(), PageLog.level(level), text, url, List.of());
         }
 
+        /** As {@link #console(String, String)}, thrown at {@code where} ({@code url:line:column}). */
+        public void console(String level, String text, String where) {
+            pageLog.message(System.currentTimeMillis(), PageLog.level(level), text, where, List.of());
+        }
+
         /**
          * The page asked for {@code target} with {@code method}, answered {@code status} in 12 ms (0: not yet, {@link
          * #answer} later). Returns the request's id.

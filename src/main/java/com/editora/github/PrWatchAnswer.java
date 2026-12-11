@@ -98,6 +98,8 @@ public record PrWatchAnswer(Outcome outcome, @Nullable Pr pr, String error, long
      *
      * @param id an id unique within the pull request: a kind letter, then the forge's id ({@code t123}, {@code r9},
      *     {@code c5}, GitLab {@code n77})
+     * @param threadId the review thread a {@link Kind#THREAD} comment is in (GitHub's node id; GitLab: the note's
+     *     own), {@code ""} otherwise
      * @param author the author's login
      * @param access what the forge says of the author's access
      * @param app whether the author is an app (GitHub {@code Bot}, a GitLab project or group bot)
@@ -115,6 +117,7 @@ public record PrWatchAnswer(Outcome outcome, @Nullable Pr pr, String error, long
      */
     public record Comment(
             String id,
+            String threadId,
             String author,
             Access access,
             boolean app,
@@ -135,6 +138,10 @@ public record PrWatchAnswer(Outcome outcome, @Nullable Pr pr, String error, long
      * @param forge the forge
      * @param number its number (GitLab's iid)
      * @param url its page
+     * @param title its title
+     * @param author its author's login
+     * @param additions lines it adds (GitHub; 0 on GitLab)
+     * @param deletions lines it removes (GitHub; 0 on GitLab)
      * @param state open, merged or closed
      * @param draft whether it is a draft
      * @param headBranch the branch it merges from
@@ -153,6 +160,10 @@ public record PrWatchAnswer(Outcome outcome, @Nullable Pr pr, String error, long
             Forge forge,
             int number,
             String url,
+            String title,
+            String author,
+            int additions,
+            int deletions,
             State state,
             boolean draft,
             String headBranch,

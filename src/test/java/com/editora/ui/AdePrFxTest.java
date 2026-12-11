@@ -341,7 +341,7 @@ class AdePrFxTest {
         FxTestSupport.runOnFx(() -> {
             AdePrWatch w = watch();
             AdePanes panes = new AdePanes(new KeymapManager());
-            panes.prParts(w, host, s -> {});
+            panes.prParts(w, host, s -> {}, null);
             TranscriptModel model = new TranscriptModel();
             panes.follow(model, FOLDER);
             panes.show("pr");
