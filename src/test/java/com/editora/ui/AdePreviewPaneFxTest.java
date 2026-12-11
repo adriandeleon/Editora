@@ -611,4 +611,80 @@ class AdePreviewPaneFxTest {
         Await.until(() -> engine.opened.size() == 2, "a new tab");
         Await.until(() -> engine.opened.get(1).calls.contains("navigate http://localhost:4000"), "opened again");
     }
+
+    // --- the agent driving (B3) -----------------------------------------------------------------------------------
+
+    @Test
+    void whileTheAgentDrivesThePaneSaysSoDropsTheUsersInputAndStopTakesOver() throws Exception {
+        AdePane.Context chat = chat(folder);
+        String id = chat.record().id();
+        FakeBrowserEngine.Tab tab = openAndShow(chat, "localhost:4000");
+        ChatBrowsers browsers = ChatBrowsers.ifMade();
+        assertNotNull(browsers);
+        assertFalse(FxTestSupport.callOnFx(pane::drivingShown));
+        java.util.concurrent.atomic.AtomicBoolean stopped = new java.util.concurrent.atomic.AtomicBoolean();
+        Runnable end = browsers.drive(id, () -> stopped.set(true));
+        FxTestSupport.awaitFxCondition(pane::drivingShown, "the agent is using this page");
+        assertEquals(
+                tr("ade.previewPane.driving"),
+                FxTestSupport.callOnFx(() -> ((javafx.scene.control.Label) ((javafx.scene.layout.HBox)
+                                        pane.takeOverButton().getParent())
+                                .getChildren()
+                                .get(0))
+                        .getText()));
+        assertEquals(
+                tr("ade.previewPane.stopAgent.tip"),
+                FxTestSupport.callOnFx(() -> pane.takeOverButton().getAccessibleText()));
+
+        tab.calls.clear();
+        mouse(MouseEvent.MOUSE_MOVED, at(90, 90), 0);
+        mouse(MouseEvent.MOUSE_PRESSED, at(100, 100), 1);
+        key(KeyEvent.KEY_PRESSED, "", KeyCode.TAB, false, false);
+        FxTestSupport.runOnFx(() -> pane.takeOverButton().fire());
+        assertTrue(stopped.get(), "Stop cancels the agent's call");
+        end.run(); // the call ends
+        FxTestSupport.awaitFxCondition(() -> !pane.drivingShown(), "the page is the user's again");
+        mouse(MouseEvent.MOUSE_RELEASED, at(100, 100), 1);
+        Await.until(() -> tab.calls.stream().anyMatch(c -> c.startsWith("mouse RELEASED")), "the user's input");
+        assertTrue(
+                tab.calls.stream()
+                        .noneMatch(c ->
+                                c.startsWith("mouse PRESSED") || c.startsWith("mouse MOVED") || c.startsWith("key")),
+                "what the user did while the agent drove was dropped: " + tab.calls);
+
+        // Another chat's agent driving is not this pane's.
+        Runnable other = browsers.drive("another-chat", () -> {});
+        FxTestSupport.runOnFx(() -> {});
+        assertFalse(FxTestSupport.callOnFx(pane::drivingShown));
+        other.run();
+
+        int listeners = FakeBrowserEngine.drivingListeners(browsers);
+        FxTestSupport.runOnFx(pane::dispose);
+        assertEquals(listeners - 1, FakeBrowserEngine.drivingListeners(browsers), "a closed pane stops hearing");
+        pane = null;
+    }
+
+    @Test
+    void aTabTheAgentOpenedShowsInThePaneAndTheUsersSitesAreTheChats() throws Exception {
+        AdePane.Context chat = chat(folder);
+        String id = chat.record().id();
+        FxTestSupport.runOnFx(() -> pane.followChat(chat));
+        ChatBrowsers browsers = ChatBrowsers.ifMade();
+        assertNotNull(browsers);
+        assertEquals(AdePreviewPane.Empty.NO_PAGE, FxTestSupport.callOnFx(pane::emptyState));
+
+        // The agent's first call makes the chat's tab and opens its app: the pane shows it.
+        Runnable end = browsers.drive(id, () -> {});
+        BrowserTab tab = browsers.tab(id);
+        tab.navigate("http://localhost:5173/", java.time.Duration.ofSeconds(1));
+        end.run();
+        FxTestSupport.awaitFxCondition(() -> pane.emptyState() == AdePreviewPane.Empty.NONE, "the agent's page shows");
+        FxTestSupport.awaitFxCondition(() -> pane.address().getText().equals("http://localhost:5173/"), "its address");
+
+        // An address the user types is a site the chat's agent may open too.
+        assertFalse(browsers.userOpened(id, "https://example.com/other"));
+        FxTestSupport.runOnFx(() -> pane.open("https://example.com/start"));
+        assertTrue(browsers.userOpened(id, "https://example.com/other"));
+        assertFalse(browsers.userOpened("another-chat", "https://example.com/other"));
+    }
 }

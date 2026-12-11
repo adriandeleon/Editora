@@ -14,8 +14,21 @@ final class McpToolCatalog {
 
     private final ObjectMapper m;
 
+    /** Whether the client is an ADE chat's agent, offered the chat's browser tools ({@link McpServer#CHAT_HEADER}). */
+    private final boolean browser;
+
     McpToolCatalog(ObjectMapper m) {
+        this(m, false);
+    }
+
+    McpToolCatalog(ObjectMapper m, boolean browser) {
         this.m = m;
+        this.browser = browser;
+    }
+
+    /** The instructions: {@link #INSTRUCTIONS}, and a word on the browser tools when they are offered. */
+    private String instructions() {
+        return browser ? INSTRUCTIONS + com.editora.browser.BrowserTools.INSTRUCTIONS : INSTRUCTIONS;
     }
 
     /** What the server tells a client it is for (both eras). */
@@ -41,7 +54,7 @@ final class McpToolCatalog {
         }
         r.set("capabilities", caps);
         r.set("serverInfo", McpProtocol.serverInfo(m));
-        r.put("instructions", INSTRUCTIONS);
+        r.put("instructions", instructions());
         return r;
     }
 
@@ -53,7 +66,7 @@ final class McpToolCatalog {
         ObjectNode caps = capabilities();
         caps.putObject("extensions").putObject(McpTasks.EXTENSION); // tasks, the 2026-07-28 extension
         r.set("capabilities", caps);
-        r.put("instructions", INSTRUCTIONS);
+        r.put("instructions", instructions());
         return r;
     }
 
@@ -373,6 +386,11 @@ final class McpToolCatalog {
                 // A client may run it as a legacy task (it waits for the user); the modern era has no such field.
                 ((ObjectNode) t).putObject("execution").put("taskSupport", "optional");
             }
+        }
+        if (browser) {
+            // An ADE chat's agent: its own tab's tools, titled and annotated there (docs/ade-browser.md, B3). Only
+            // then is the browser package loaded.
+            tools.addAll(com.editora.browser.BrowserTools.schemas(m));
         }
         ObjectNode r = m.createObjectNode();
         r.set("tools", tools);

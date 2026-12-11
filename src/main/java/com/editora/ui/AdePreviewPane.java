@@ -155,6 +155,19 @@ final class AdePreviewPane implements AdePane {
     private final TextField address = new TextField();
     private final ChoiceBox<Preset> size = new ChoiceBox<>();
     private final Label status = new Label();
+
+    /** "The agent is using this page", with Stop, while the chat's agent is in a browser tool call (B3). */
+    private final HBox driving = new HBox();
+
+    private final Label drivingText = new Label();
+    private final Button takeOver = new Button();
+
+    /** Whether the agent is driving the tab followed: the user's input to the page is dropped meanwhile. FX thread. */
+    private boolean agentDriving;
+
+    /** What stops hearing which chats' agents drive their tabs; null until a browser is there to hear. */
+    private @Nullable Runnable stopDriving;
+
     private final StackPane stage = new StackPane();
     private final Pane page = new Pane();
     private final ImageView image = new ImageView();
@@ -302,7 +315,25 @@ final class AdePreviewPane implements AdePane {
         });
         windowOf.addListener((o, was, now) -> windowChanged(now));
 
-        root = UiZoom.spacing(UiZoom.padding(new VBox(row, status, stage), 4, 8, 8, 8), 6);
+        drivingText.setText(tr("ade.previewPane.driving"));
+        drivingText.setAccessibleRole(AccessibleRole.TEXT);
+        drivingText.getStyleClass().add("ade-preview-driving-text");
+        drivingText.setMinWidth(0);
+        HBox.setHgrow(drivingText, Priority.ALWAYS);
+        drivingText.setMaxWidth(Double.MAX_VALUE);
+        takeOver.setText(tr("ade.previewPane.stopAgent"));
+        takeOver.setAccessibleText(tr("ade.previewPane.stopAgent.tip"));
+        ControlNames.tip(takeOver, tr("ade.previewPane.stopAgent.tip"));
+        takeOver.getStyleClass().addAll("small", "ade-preview-take-over");
+        takeOver.setOnAction(e -> takeOver());
+        driving.getChildren().addAll(drivingText, takeOver);
+        driving.setAlignment(Pos.CENTER_LEFT);
+        driving.getStyleClass().add("ade-preview-driving");
+        UiZoom.spacing(driving, 6);
+        driving.setVisible(false);
+        driving.setManaged(false);
+
+        root = UiZoom.spacing(UiZoom.padding(new VBox(row, status, driving, stage), 4, 8, 8, 8), 6);
         root.getStyleClass().add("ade-preview-pane");
         showEmpty(Empty.NO_CHAT);
         refreshButtons();
@@ -357,6 +388,13 @@ final class AdePreviewPane implements AdePane {
         if (b == null) {
             return;
         }
+        hearDriving(b);
+        refreshDriving();
+        adoptTab(b, id, generation);
+    }
+
+    /** Shows chat {@code id}'s tab if it has one: one the pane opened before, or the agent's. */
+    private void adoptTab(ChatBrowsers b, String id, long generation) {
         run(loads, () -> {
             try {
                 if (b.hasTab(id)) {
@@ -373,6 +411,45 @@ final class AdePreviewPane implements AdePane {
                 fx.accept(() -> failed(generation, e));
             }
         });
+    }
+
+    // --- the agent driving (B3) -----------------------------------------------------------------------------------
+
+    private void hearDriving(ChatBrowsers b) {
+        if (stopDriving != null) {
+            return;
+        }
+        stopDriving = b.onDriving(id -> fx.accept(() -> {
+            if (!disposed && id.equals(chatId)) {
+                refreshDriving();
+            }
+        }));
+    }
+
+    /**
+     * Shows whether the agent is driving the chat's tab; the first call of an agent that opened the tab itself has the
+     * pane show it.
+     */
+    private void refreshDriving() {
+        ChatBrowsers b = browsers.get();
+        String id = chatId;
+        boolean on = b != null && id != null && b.driving(id);
+        agentDriving = on;
+        driving.setVisible(on);
+        driving.setManaged(on);
+        if (b != null && id != null && tab == null) {
+            adoptTab(b, id, chatGeneration);
+        }
+    }
+
+    /** Stop: the agent's calls on the tab are cancelled, and the page is the user's again. */
+    private void takeOver() {
+        ChatBrowsers b = browsers.get();
+        String id = chatId;
+        if (b != null && id != null) {
+            b.stopDriving(id);
+        }
+        page.requestFocus();
     }
 
     /** The pane left the screen: frames stop; the chat and its tab are kept for when it shows again. */
@@ -392,6 +469,9 @@ final class AdePreviewPane implements AdePane {
         chatGeneration++;
         chatId = null;
         tab = null;
+        agentDriving = false;
+        driving.setVisible(false);
+        driving.setManaged(false);
         pageWidth = 0;
         pageHeight = 0;
         image.setImage(null);
@@ -463,6 +543,10 @@ final class AdePreviewPane implements AdePane {
         if (url == null) {
             setStatus(typed.isBlank() ? "" : tr("ade.previewPane.badAddress", typed.strip()));
             return;
+        }
+        ChatBrowsers known = browsers.get();
+        if (known != null) {
+            known.openedByUser(id, url); // a site the user opens is the chat's: its agent may open it too (B5 rule)
         }
         address.setText(url);
         shownAddress = url;
@@ -827,6 +911,9 @@ final class AdePreviewPane implements AdePane {
                 action == BrowserTab.MouseAction.MOVED ? 0 : Math.max(1, e.getClickCount()),
                 modifiers(e));
         if (action == BrowserTab.MouseAction.MOVED) {
+            if (agentDriving) {
+                return;
+            }
             if (move.getAndSet(event) == null) {
                 run(calls, () -> {
                     BrowserTab.MouseEvent latest = move.getAndSet(null);
@@ -838,7 +925,7 @@ final class AdePreviewPane implements AdePane {
             return;
         }
         move.set(null); // a press or release goes where it happened, not after an older move
-        run(calls, () -> send(t, () -> t.mouse(event)));
+        input(t, () -> t.mouse(event));
     }
 
     private static BrowserTab.Button button(MouseButton b) {
@@ -860,7 +947,7 @@ final class AdePreviewPane implements AdePane {
         double dx = -e.getDeltaX();
         double dy = -e.getDeltaY(); // JavaFX counts up as positive; the page, down
         int mods = AdePreviewKeys.modifiers(e.isAltDown(), e.isControlDown(), e.isMetaDown(), e.isShiftDown());
-        run(calls, () -> send(t, () -> t.wheel(at.getX(), at.getY(), dx, dy, mods)));
+        input(t, () -> t.wheel(at.getX(), at.getY(), dx, dy, mods));
     }
 
     private static int modifiers(KeyEvent e) {
@@ -902,7 +989,7 @@ final class AdePreviewPane implements AdePane {
         }
         BrowserTab.KeyEvent down = AdePreviewKeys.raw(e.getCode(), true, modifiers(e));
         if (down != null) {
-            run(calls, () -> send(t, () -> t.key(down)));
+            input(t, () -> t.key(down));
         }
     }
 
@@ -911,7 +998,7 @@ final class AdePreviewPane implements AdePane {
         BrowserTab t = tab;
         BrowserTab.KeyEvent up = AdePreviewKeys.raw(e.getCode(), false, modifiers(e));
         if (t != null && up != null) {
-            run(calls, () -> send(t, () -> t.key(up)));
+            input(t, () -> t.key(up));
         }
     }
 
@@ -923,12 +1010,10 @@ final class AdePreviewPane implements AdePane {
         }
         BrowserTab.KeyEvent typed = AdePreviewKeys.typed(e.getCharacter(), modifiers(e));
         if (typed != null) {
-            run(
-                    calls,
-                    () -> send(t, () -> {
-                        t.key(typed);
-                        t.key(AdePreviewKeys.up(typed));
-                    }));
+            input(t, () -> {
+                t.key(typed);
+                t.key(AdePreviewKeys.up(typed));
+            });
         }
     }
 
@@ -945,40 +1030,36 @@ final class AdePreviewPane implements AdePane {
         }
         String text = composed.toString();
         int caret = Math.clamp(e.getCaretPosition(), 0, text.length());
-        run(
-                calls,
-                () -> send(t, () -> {
-                    if (!committed.isEmpty()) {
-                        t.insertText(committed);
-                    }
-                    t.compose(text, caret, caret);
-                }));
+        input(t, () -> {
+            if (!committed.isEmpty()) {
+                t.insertText(committed);
+            }
+            t.compose(text, caret, caret);
+        });
     }
 
     private void copy(BrowserTab t, boolean cut) {
-        run(
-                calls,
-                () -> send(t, () -> {
-                    String text = t.selection();
-                    if (text.isEmpty()) {
-                        return;
-                    }
-                    fx.accept(() -> {
-                        ClipboardContent content = new ClipboardContent();
-                        content.putString(text);
-                        Clipboard.getSystemClipboard().setContent(content);
-                    });
-                    if (cut) {
-                        t.key(new BrowserTab.KeyEvent(true, "Backspace", "Backspace", 8, "", 0));
-                        t.key(new BrowserTab.KeyEvent(false, "Backspace", "Backspace", 8, "", 0));
-                    }
-                }));
+        input(t, () -> {
+            String text = t.selection();
+            if (text.isEmpty()) {
+                return;
+            }
+            fx.accept(() -> {
+                ClipboardContent content = new ClipboardContent();
+                content.putString(text);
+                Clipboard.getSystemClipboard().setContent(content);
+            });
+            if (cut) {
+                t.key(new BrowserTab.KeyEvent(true, "Backspace", "Backspace", 8, "", 0));
+                t.key(new BrowserTab.KeyEvent(false, "Backspace", "Backspace", 8, "", 0));
+            }
+        });
     }
 
     private void paste(BrowserTab t) {
         String text = Clipboard.getSystemClipboard().getString();
         if (text != null && !text.isEmpty()) {
-            run(calls, () -> send(t, () -> t.insertText(text)));
+            input(t, () -> t.insertText(text));
         }
     }
 
@@ -994,6 +1075,17 @@ final class AdePreviewPane implements AdePane {
     /** A call to the tab, on {@link #calls}: a failure is logged, as input to a page that went is no loss. */
     private interface Call {
         void run() throws BrowserException;
+    }
+
+    /**
+     * The user's input to the page, sent on {@link #calls}; dropped while the agent drives the page (read here, on the
+     * FX thread, as the input happens, so an input from before Stop is never sent after it).
+     */
+    private void input(BrowserTab t, Call call) {
+        if (agentDriving) {
+            return;
+        }
+        run(calls, () -> send(t, call));
     }
 
     private void send(BrowserTab t, Call call) {
@@ -1115,6 +1207,11 @@ final class AdePreviewPane implements AdePane {
         if (stop != null) {
             stop.run(); // the browser outlives the pane
         }
+        Runnable deaf = stopDriving;
+        stopDriving = null;
+        if (deaf != null) {
+            deaf.run();
+        }
         windowChanged(null);
         calls.shutdown();
         decoder.shutdown();
@@ -1199,6 +1296,15 @@ final class AdePreviewPane implements AdePane {
 
     Button backButton() {
         return back;
+    }
+
+    /** Whether "the agent is using this page" shows (tests). */
+    boolean drivingShown() {
+        return driving.isVisible() && driving.isManaged();
+    }
+
+    Button takeOverButton() {
+        return takeOver;
     }
 
     Button reloadButton() {

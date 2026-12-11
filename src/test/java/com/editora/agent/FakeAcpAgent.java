@@ -38,7 +38,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Editora's MCP server, as the session offered it: {@code #mcp} answers {@code MCP[[<mcpServers>]]} (the last
  * {@code session/new}, {@code session/resume} or {@code session/load}'s), {@code #mcpcall <tool> <json>} runs the first
- * offered server, calls {@code tool} and answers {@code MCPCALL[[<its text>]]}, and {@code #mcpstart} starts it and
+ * offered server, calls {@code tool} and answers {@code MCPCALL[[<its text>]]} (each such line of the prompt in turn,
+ * one answer each), and {@code #mcpstart} starts it and
  * leaves it running ({@code MCPPID[[<pid>]]}, then the {@code #mcp} answer).
  *
  * <p>Words of a prompt for the ADE composer's tests: {@code #attached} answers {@code ATTACHED[[name, …]]} with the
@@ -457,7 +458,12 @@ public final class FakeAcpAgent {
             });
             chunk(session, "offered");
         } else if (text.contains("#mcpcall ")) {
-            chunk(session, "MCPCALL[[" + mcpCall(argument(text, "#mcpcall ")) + "]]");
+            // Each line's call in turn, as an agent's turn makes several (the browser tools' done-when test).
+            for (String line : text.split("\n")) {
+                if (line.contains("#mcpcall ")) {
+                    chunk(session, "MCPCALL[[" + mcpCall(argument(line, "#mcpcall ")) + "]]");
+                }
+            }
         } else if (text.contains("#mcpstart")) {
             chunk(session, "MCPPID[[" + startMcpServer() + "]] MCP[[" + mcpServers + "]]");
         } else if (text.contains("#mcp")) {

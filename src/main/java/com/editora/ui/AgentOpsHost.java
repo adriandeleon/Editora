@@ -39,7 +39,13 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
      * Agent panel's and the ADE's chats offer the same one.
      */
     static com.editora.agent.AcpJson.McpServer editoraServer(Path configDir, @Nullable Path root) {
-        java.util.List<String> cmd = com.editora.mcp.McpConnectCommand.relayCommand(configDir, root);
+        return editoraServer(configDir, root, null);
+    }
+
+    /** {@link #editoraServer(Path, Path)} for ADE chat {@code chat}'s agent, offered the chat's browser tools too. */
+    static com.editora.agent.AcpJson.McpServer editoraServer(
+            Path configDir, @Nullable Path root, @Nullable String chat) {
+        java.util.List<String> cmd = com.editora.mcp.McpConnectCommand.relayCommand(configDir, root, chat);
         return new com.editora.agent.AcpJson.McpServer(
                 com.editora.claudecli.ClaudeCodeAgent.EDITORA_SERVER,
                 cmd.get(0),

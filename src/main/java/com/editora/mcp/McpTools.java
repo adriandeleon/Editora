@@ -30,6 +30,15 @@ final class McpTools {
     private final McpBridge bridge;
     private final ObjectMapper m;
 
+    /** The app's browser tools, shared by every copy of these tools; made on the first browser call. */
+    private final McpBrowsers browsers;
+
+    /** The ADE chat this request's client is the agent of ({@link McpServer#CHAT_HEADER}); null for any other. */
+    private final @Nullable String chat;
+
+    /** The folder the chat works in ({@link McpServer#ROOT_HEADER}); null for none. */
+    private final @Nullable Path chatFolder;
+
     /**
      * Each tool's published {@code inputSchema.properties}, by tool name: {@link #callTool} checks the
      * arguments it is given against the very schema {@code tools/list} advertises, so the two cannot drift.
@@ -37,18 +46,34 @@ final class McpTools {
     private final Map<String, JsonNode> argumentSchemas = new HashMap<>();
 
     McpTools(McpBridge bridge, ObjectMapper m) {
+        this(bridge, m, new McpBrowsers());
+    }
+
+    McpTools(McpBridge bridge, ObjectMapper m, McpBrowsers browsers) {
         this.bridge = bridge;
         this.m = m;
+        this.browsers = browsers;
+        this.chat = null;
+        this.chatFolder = null;
         for (JsonNode tool : listToolsResult().get("tools")) {
             argumentSchemas.put(
                     tool.get("name").asText(), tool.get("inputSchema").get("properties"));
         }
     }
 
-    private McpTools(McpBridge bridge, ObjectMapper m, Map<String, JsonNode> argumentSchemas) {
+    private McpTools(
+            McpBridge bridge,
+            ObjectMapper m,
+            Map<String, JsonNode> argumentSchemas,
+            McpBrowsers browsers,
+            @Nullable String chat,
+            @Nullable Path chatFolder) {
         this.bridge = bridge;
         this.m = m;
         this.argumentSchemas.putAll(argumentSchemas);
+        this.browsers = browsers;
+        this.chat = chat;
+        this.chatFolder = chatFolder;
     }
 
     /**
@@ -57,21 +82,31 @@ final class McpTools {
      */
     McpTools scopedTo(Path root) {
         McpBridge scoped = bridge.scopedTo(root);
-        return scoped == bridge ? this : new McpTools(scoped, m, argumentSchemas);
+        return scoped == bridge && root.equals(chatFolder)
+                ? this
+                : new McpTools(scoped, m, argumentSchemas, browsers, chat, chat == null ? null : root);
+    }
+
+    /**
+     * These tools for one request of ADE chat {@code chatId}'s agent, working in {@code folder} (null: none): the
+     * chat's browser tools are offered too, on its tab (docs/ade-browser.md, B3).
+     */
+    McpTools forChat(String chatId, @Nullable Path folder) {
+        return new McpTools(bridge, m, argumentSchemas, browsers, chatId, folder);
     }
 
     // --- initialize + tools/list (the catalog: no bridge needed) --------------------------------
 
     ObjectNode initializeResult(@Nullable String requested) {
-        return new McpToolCatalog(m).initializeResult(requested);
+        return new McpToolCatalog(m, chat != null).initializeResult(requested);
     }
 
     ObjectNode discoverResult() {
-        return new McpToolCatalog(m).discoverResult();
+        return new McpToolCatalog(m, chat != null).discoverResult();
     }
 
     ObjectNode listToolsResult() {
-        return new McpToolCatalog(m).listToolsResult();
+        return new McpToolCatalog(m, chat != null).listToolsResult();
     }
 
     // --- resources ------------------------------------------------------------------------------
@@ -562,6 +597,9 @@ final class McpTools {
         }
         String name = params.get("name").asText();
         JsonNode args = params.get("arguments");
+        if (name.startsWith(com.editora.browser.BrowserTools.PREFIX)) {
+            return browserTool(name, args);
+        }
         String invalid = argumentError(name, args);
         if (invalid != null) {
             return errorResult(invalid);
@@ -608,6 +646,27 @@ final class McpTools {
                         () -> done(bridge.resolveReview(req(args, "thread_id"), req(args, "note"), agentName(params))));
             default -> throw new UnknownTool(name);
         };
+    }
+
+    /**
+     * A {@code browser_*} call: run on the calling chat's tab by the browser package's tools ({@code
+     * com.editora.browser.BrowserTools}), which load only now. A client that is no ADE chat's agent is offered none,
+     * and told so if it calls one anyway.
+     */
+    private ObjectNode browserTool(String name, @Nullable JsonNode args) {
+        String chatId = chat;
+        if (chatId == null) {
+            return errorResult(name + ": the browser tools act on an ADE chat's own browser tab, and this client is"
+                    + " no ADE chat's agent.");
+        }
+        String invalid = argumentError(name, args, browsers.schemas(m));
+        if (invalid != null) {
+            return errorResult(invalid);
+        }
+        if (!browsers.schemas(m).containsKey(name)) {
+            throw new UnknownTool(name);
+        }
+        return browsers.tools(m).call(chatId, chatFolder, name, args);
     }
 
     private ObjectNode openFilesResult() {
@@ -1093,7 +1152,12 @@ final class McpTools {
      * name, and a {@code path} that is given must name something.
      */
     private @Nullable String argumentError(String tool, JsonNode args) {
-        JsonNode schema = argumentSchemas.get(tool);
+        return argumentError(tool, args, argumentSchemas);
+    }
+
+    /** As {@link #argumentError(String, JsonNode)}, against {@code schemas}. */
+    private static @Nullable String argumentError(String tool, @Nullable JsonNode args, Map<String, JsonNode> schemas) {
+        JsonNode schema = schemas.get(tool);
         if (schema == null || args == null || args.isNull()) {
             return null; // unknown tool: reported by the dispatcher; no arguments: nothing to check
         }

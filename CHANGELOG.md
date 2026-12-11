@@ -126,6 +126,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tablet, Desktop) sit above it; Ctrl+C / Ctrl+X / Ctrl+V use the clipboard, and Shift+Esc leaves the page. Each chat
   has its own tab. Nothing starts until you open an address, and a hidden pane costs no frames
   ([docs/ade-browser.md](docs/ade-browser.md#as-built-b2)).
+- **ADE browser tools for the agent.** An ADE chat's agent can now use its chat's browser tab through Editora's MCP
+  tools: open a page of the app it runs, read it as text with a reference per element, find, click, type, press keys
+  and take a screenshot. The Preview pane shows **The agent is using this page** while it does, with **Stop** to take
+  over. For now the agent may open only this computer's own pages (`localhost`, `127.0.0.1`, `[::1]`), files in the
+  chat's folder, and sites you opened in the pane; a redirect, link or new window to anywhere else is stopped. It never
+  types into a password field, and what it reads from a page is given to it as data, not instructions
+  ([docs/ade-browser.md](docs/ade-browser.md#as-built-b3)).
 - **ADE mode and model pickers.** The ADE composer shows the session's model and permission mode (Ask, Edit, Plan,
   Auto, or whatever the agent offers) as two chips beside Send; pick from them, with **Choose Mode** (`Ctrl+Alt+.`,
   `⌘⌥.` on macOS), **Choose Model**, or **Next Mode** (`Ctrl+Alt+Shift+M`, `⌘⌥⇧M`), in the Session menu's **Mode and

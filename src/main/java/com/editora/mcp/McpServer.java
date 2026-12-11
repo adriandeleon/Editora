@@ -105,9 +105,13 @@ public final class McpServer {
     private volatile @Nullable HttpServer server;
     private @Nullable ExecutorService pool;
 
+    /** The way to the ADE's browser tools, kept across {@link #rebind}; loads nothing of the browser until used. */
+    private final McpBrowsers browsers = new McpBrowsers();
+
     public McpServer(McpBridge bridge, Path configDir) {
         this.configDir = configDir;
-        this.tools = new McpTools(bridge, mapper);
+        browsers.configDir(configDir);
+        this.tools = new McpTools(bridge, mapper, browsers);
         this.token = new Token(randomToken());
         this.notifier = new McpNotifier(mapper, () -> this.tools);
     }
@@ -118,7 +122,7 @@ public final class McpServer {
      * server, so a connected agent isn't dropped (#463). Keeps the same port/token/endpoint file.
      */
     public void rebind(McpBridge bridge) {
-        this.tools = new McpTools(bridge, mapper);
+        this.tools = new McpTools(bridge, mapper, browsers);
         notifier.resourcesChanged(); // another window: other open files
     }
 
@@ -449,12 +453,40 @@ public final class McpServer {
      */
     public static final String ROOT_HEADER = "Editora-Root";
 
-    /** The tools for this request: scoped to its {@link #ROOT_HEADER} folder when it names an absolute one. */
+    /**
+     * The header a relay started with {@code --chat} sends on each request: the ADE chat whose agent it serves. The
+     * chat's browser tools are then offered, on its own tab (docs/ade-browser.md, B3); the files they may open are
+     * those under the {@link #ROOT_HEADER} folder. Like the root, it lets in nothing the token did not already.
+     */
+    public static final String CHAT_HEADER = "Editora-Chat";
+
+    /** The browser named in Settings ({@code adeBrowserProgram}), blank to find one: for the browser tools. */
+    public void browserProgram(java.util.function.Supplier<String> setting) {
+        browsers.program(setting);
+    }
+
+    /**
+     * The tools for this request: for its {@link #CHAT_HEADER} chat when it names one, and scoped to its {@link
+     * #ROOT_HEADER} folder when it names an absolute one.
+     */
     private McpTools toolsFor(HttpExchange ex) {
         McpTools t = tools;
         String header = ex.getRequestHeaders().getFirst(ROOT_HEADER);
         Path root = header == null ? null : rootOf(McpProtocol.decode(header));
+        String chat = chatOf(ex.getRequestHeaders().getFirst(CHAT_HEADER));
+        if (chat != null) {
+            t = t.forChat(chat, root);
+        }
         return root == null ? t : t.scopedTo(root);
+    }
+
+    /** A {@link #CHAT_HEADER} value as a chat id, or null when it is none (letters, digits, {@code . _ -}). Pure. */
+    static @Nullable String chatOf(@Nullable String value) {
+        if (value == null) {
+            return null;
+        }
+        String id = value.strip();
+        return id.matches("[A-Za-z0-9._-]{1,128}") ? id : null;
     }
 
     /** {@code value} as an absolute, normalized folder, or null when it is not one. Pure. */

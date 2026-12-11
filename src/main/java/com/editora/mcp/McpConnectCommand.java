@@ -66,10 +66,22 @@ public final class McpConnectCommand {
      * file answer about that folder rather than the MCP server's own window. Null: none.
      */
     public static List<String> relayCommand(Path configDir, @Nullable Path root) {
+        return relayCommand(configDir, root, null);
+    }
+
+    /**
+     * {@link #relayCommand(Path, Path)} for the agent of ADE chat {@code chat}: {@code --chat} has the server offer
+     * the chat's browser tools, on its own tab (docs/ade-browser.md, B3). Null: none.
+     */
+    public static List<String> relayCommand(Path configDir, @Nullable Path root, @Nullable String chat) {
         List<String> words = relayCommand(configDir);
         if (root != null) {
             words.add("--root");
             words.add(root.toAbsolutePath().normalize().toString());
+        }
+        if (chat != null) {
+            words.add("--chat");
+            words.add(chat);
         }
         return words;
     }

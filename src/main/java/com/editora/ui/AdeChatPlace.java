@@ -139,6 +139,9 @@ final class AdeChatPlace implements AgentSession.Place {
     private final Owner owner;
     private final @Nullable Path folder;
 
+    /** The chat's record id, which its agent's MCP relay names for the browser tools; null in some tests. */
+    private final @Nullable String chatId;
+
     /** The folder's bridge while the chat's agent runs; made when the agent starts. Set on the FX thread. */
     private volatile @Nullable FolderBridge bridge;
 
@@ -148,8 +151,14 @@ final class AdeChatPlace implements AgentSession.Place {
 
     /** A place for a chat in {@code folder} (null: a private folder made for it as its agent starts). */
     AdeChatPlace(Owner owner, @Nullable Path folder) {
+        this(owner, folder, null);
+    }
+
+    /** A place for chat {@code chatId} in {@code folder}: its agent gets the chat's browser tools too. */
+    AdeChatPlace(Owner owner, @Nullable Path folder, @Nullable String chatId) {
         this.owner = owner;
         this.folder = folder;
+        this.chatId = chatId;
         this.host = new Host(); // after owner: Host reads it as it is made
         this.ops = new Ops();
     }
@@ -456,7 +465,7 @@ final class AdeChatPlace implements AgentSession.Place {
                 return List.of();
             }
             folderBridge(); // the lease: the server's calls about the folder are answered from its services
-            return List.of(AgentOpsHost.editoraServer(configDir, folder));
+            return List.of(AgentOpsHost.editoraServer(configDir, folder, chatId)); // --chat: its browser tab
         }
 
         @Override

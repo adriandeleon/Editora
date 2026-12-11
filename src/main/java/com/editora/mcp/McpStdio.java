@@ -278,15 +278,27 @@ public final class McpStdio {
      */
     private final @Nullable String root;
 
+    /**
+     * The ADE chat this relay's client is the agent of ({@code --chat}), sent as {@link McpServer#CHAT_HEADER} on each
+     * request: the server then offers the chat's browser tools ({@code com.editora.browser.BrowserTools}), on its tab.
+     * Null sends none, and no browser tool is offered.
+     */
+    private final @Nullable String chat;
+
     McpStdio(Path configDir, Transport transport, PrintStream err) {
         this(configDir, transport, err, null);
     }
 
     McpStdio(Path configDir, Transport transport, PrintStream err, @Nullable String root) {
+        this(configDir, transport, err, root, null);
+    }
+
+    McpStdio(Path configDir, Transport transport, PrintStream err, @Nullable String root, @Nullable String chat) {
         this.configDir = configDir;
         this.transport = transport;
         this.err = err;
         this.root = root;
+        this.chat = chat;
     }
 
     /** Runs the command for {@code args} (the arguments after {@code mcp}) and returns the exit status. */
@@ -303,7 +315,8 @@ public final class McpStdio {
             System.err.println(usage());
             return OK;
         }
-        new McpStdio(configDir(o, System.getenv()), httpTransport(), System.err, o.root()).run(System.in, System.out);
+        new McpStdio(configDir(o, System.getenv()), httpTransport(), System.err, o.root(), o.chat())
+                .run(System.in, System.out);
         return OK;
     }
 
@@ -328,20 +341,29 @@ public final class McpStdio {
         return v != null && (v.trim().equals("1") || v.trim().equalsIgnoreCase("true"));
     }
 
-    /** The parsed command line; {@code root} is {@code --root}'s absolute folder, or null. */
+    /**
+     * The parsed command line; {@code root} is {@code --root}'s absolute folder, or null; {@code chat} is {@code
+     * --chat}'s ADE chat id, or null.
+     */
     record Options(
             @Nullable String configDir,
             boolean dev,
             boolean help,
-            @Nullable String root) {
+            @Nullable String root,
+            @Nullable String chat) {
         Options(@Nullable String configDir, boolean dev, boolean help) {
-            this(configDir, dev, help, null);
+            this(configDir, dev, help, null, null);
+        }
+
+        Options(@Nullable String configDir, boolean dev, boolean help, @Nullable String root) {
+            this(configDir, dev, help, root, null);
         }
     }
 
     static Options parse(List<String> args) {
         String configDir = null;
         String root = null;
+        String chat = null;
         boolean dev = false;
         boolean help = false;
         for (int i = 0; i < args.size(); i++) {
@@ -364,11 +386,27 @@ public final class McpStdio {
                     throw new IllegalArgumentException("--root needs a folder");
                 }
                 root = absolute(args.get(++i));
+            } else if (a.startsWith("--chat=")) {
+                chat = chatId(a.substring("--chat=".length()));
+            } else if ("--chat".equals(a)) {
+                if (i + 1 >= args.size()) {
+                    throw new IllegalArgumentException("--chat needs an id");
+                }
+                chat = chatId(args.get(++i));
             } else {
                 throw new IllegalArgumentException("unknown argument: " + a);
             }
         }
-        return new Options(configDir, dev, help, root);
+        return new Options(configDir, dev, help, root, chat);
+    }
+
+    /** {@code --chat}'s id: letters, digits, {@code . _ -}, at most 128. */
+    private static String chatId(String v) {
+        String id = v.strip();
+        if (!id.matches("[A-Za-z0-9._-]{1,128}")) {
+            throw new IllegalArgumentException("--chat needs an id of letters, digits, '.', '_' or '-'");
+        }
+        return id;
     }
 
     /** {@code --root}'s folder, which must be absolute: the editor resolves no path against its own directory. */
@@ -398,7 +436,7 @@ public final class McpStdio {
 
     static String usage() {
         return """
-                Usage: editora mcp [--config-dir DIR] [--dev] [--root DIR]
+                Usage: editora mcp [--config-dir DIR] [--dev] [--root DIR] [--chat ID]
 
                 Serves Editora's MCP tools over standard input and output, relaying to the running
                 editor. Turn the server on in Editora (Settings > MCP Server), then add it to an agent
@@ -410,6 +448,8 @@ public final class McpStdio {
                   --dev             the development instance's config folder
                   --root DIR        the folder the agent works in (absolute): the tools that
                                     name no file answer about it
+                  --chat ID         the ADE chat the agent works for: its browser tools are
+                                    offered, on the chat's own tab (the ADE passes this)
                   -h, --help        show this help
 
                 Without them, EDITORA_DEV=1 does what --dev does, and EDITORA_CONFIG_DIR names the
@@ -717,6 +757,10 @@ public final class McpStdio {
         if (folder != null) {
             h.put(McpServer.ROOT_HEADER, headerValue(folder));
         }
+        String id = chat;
+        if (id != null) {
+            h.put(McpServer.CHAT_HEADER, id);
+        }
         return h;
     }
 
@@ -985,7 +1029,7 @@ public final class McpStdio {
     /** What is answered here when the editor can't answer {@code method}. */
     ObjectNode unavailableAnswer(
             JsonNode id, String method, @Nullable JsonNode params, boolean modern, Unavailable why) {
-        McpToolCatalog catalog = new McpToolCatalog(mapper);
+        McpToolCatalog catalog = new McpToolCatalog(mapper, chat != null);
         ObjectNode result = switch (method) {
             case "initialize" ->
                 catalog.initializeResult(

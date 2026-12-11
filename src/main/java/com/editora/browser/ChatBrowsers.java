@@ -1,10 +1,15 @@
 package com.editora.browser;
 
+import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -104,6 +109,15 @@ public final class ChatBrowsers {
     private final List<Consumer<BrowserException>> exitListeners = new CopyOnWriteArrayList<>();
 
     private final Map<String, BrowserTab> tabs = new HashMap<>(); // guarded by this
+
+    /** The agent's tool calls under way on each chat's tab, by what stops each ({@link #drive}). */
+    private final Map<String, List<Runnable>> driving = new HashMap<>(); // guarded by this
+
+    private final List<Consumer<String>> drivingListeners = new CopyOnWriteArrayList<>();
+
+    /** The sites (scheme, host and port) the user opened in each chat's tab from the address row. */
+    private final Map<String, Set<String>> userSites = new HashMap<>(); // guarded by this
+
     private long lastUse; // the clock's nanoseconds, guarded by this
     private @Nullable ScheduledFuture<?> idleCheck; // guarded by this
     private volatile @Nullable BrowserException lastExit;
@@ -193,6 +207,112 @@ public final class ChatBrowsers {
         return exitListeners.size();
     }
 
+    // --- B3: the agent driving a chat's tab ------------------------------------------------------------------------
+
+    /**
+     * The agent of chat {@code chatId} started a tool call on its tab; {@code stop} cancels it (the user took over).
+     * Returns what ends it, which the call runs once it is done. The Preview pane says the agent is driving while any
+     * runs ({@link #onDriving}).
+     */
+    public Runnable drive(String chatId, Runnable stop) {
+        synchronized (this) {
+            driving.computeIfAbsent(chatId, k -> new ArrayList<>()).add(stop);
+        }
+        drivingChanged(chatId);
+        return () -> {
+            boolean was;
+            synchronized (this) {
+                List<Runnable> calls = driving.get(chatId);
+                was = calls != null && calls.remove(stop);
+                if (calls != null && calls.isEmpty()) {
+                    driving.remove(chatId);
+                }
+            }
+            if (was) {
+                drivingChanged(chatId);
+            }
+        };
+    }
+
+    /** Whether the agent of chat {@code chatId} is in a tool call on its tab now. */
+    public synchronized boolean driving(String chatId) {
+        return driving.containsKey(chatId);
+    }
+
+    /** The user took over chat {@code chatId}'s tab: its tool calls under way are cancelled. False when none ran. */
+    public boolean stopDriving(String chatId) {
+        List<Runnable> calls;
+        synchronized (this) {
+            List<Runnable> now = driving.get(chatId);
+            calls = now == null ? List.of() : List.copyOf(now);
+        }
+        for (Runnable stop : calls) {
+            stop.run();
+        }
+        return !calls.isEmpty();
+    }
+
+    /**
+     * {@code listener} hears the id of each chat whose agent starts or stops driving its tab, on the caller's thread,
+     * until the returned stop runs.
+     */
+    public Runnable onDriving(Consumer<String> listener) {
+        drivingListeners.add(listener);
+        return () -> drivingListeners.remove(listener);
+    }
+
+    /** How many listeners hear the driving (tests). */
+    int drivingListenerCount() {
+        return drivingListeners.size();
+    }
+
+    private void drivingChanged(String chatId) {
+        for (Consumer<String> l : drivingListeners) {
+            try {
+                l.accept(chatId);
+            } catch (RuntimeException e) {
+                LOG.log(Level.WARNING, "ADE browser: a driving listener failed", e);
+            }
+        }
+    }
+
+    /**
+     * The user opened {@code url} in chat {@code chatId}'s tab from the address row: its site may be opened in that
+     * tab from now on, by the agent as well (docs/ade-browser.md, "Which sites the agent may open"). Kept until the
+     * chat's tab closes.
+     */
+    public void openedByUser(String chatId, String url) {
+        String site = site(url);
+        if (site != null) {
+            synchronized (this) {
+                userSites.computeIfAbsent(chatId, k -> new HashSet<>()).add(site);
+            }
+        }
+    }
+
+    /** Whether the user opened {@code url}'s site in chat {@code chatId}'s tab ({@link #openedByUser}). */
+    public synchronized boolean userOpened(String chatId, String url) {
+        String site = site(url);
+        Set<String> sites = userSites.get(chatId);
+        return site != null && sites != null && sites.contains(site);
+    }
+
+    /** {@code url}'s scheme, host and port ({@code https://example.com:443}) for http and https; else null. */
+    static @Nullable String site(String url) {
+        try {
+            URI u = new URI(url.strip());
+            String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
+            String host = u.getHost();
+            if (host == null || !(scheme.equals("http") || scheme.equals("https"))) {
+                return null;
+            }
+            int port = u.getPort() >= 0 ? u.getPort() : scheme.equals("https") ? 443 : 80;
+            return scheme + "://" + host.toLowerCase(Locale.ROOT) + ":" + port;
+        } catch (java.net.URISyntaxException e) {
+            return null;
+        }
+    }
+
     /** Closes chat {@code chatId}'s tab, off the caller's thread. */
     void close(String chatId) {
         // On the worker, never the caller's thread: a start in progress holds the lock for seconds (the FX thread
@@ -201,6 +321,7 @@ public final class ChatBrowsers {
             BrowserTab t;
             synchronized (this) {
                 t = tabs.remove(chatId);
+                userSites.remove(chatId);
             }
             if (t != null) {
                 t.close();

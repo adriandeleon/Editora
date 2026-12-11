@@ -469,7 +469,7 @@ final class AdeChatLifecycle {
             AcpAgentRegistry.AgentDef agent,
             @Nullable String model,
             @Nullable String mode) {
-        AdeChatPlace place = new AdeChatPlace(owner, folder);
+        AdeChatPlace place = new AdeChatPlace(owner, folder, id);
         AgentSession session = place.bind(new AgentSession(place, AtomicFileWrite.systemFileOperations()));
         session.setAgent(agent);
         session.startWith(model, mode);
