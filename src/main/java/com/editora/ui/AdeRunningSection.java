@@ -364,12 +364,17 @@ final class AdeRunningSection {
         return tr("ade.running.detail", ports, sourceWords(app.source()), app.pid());
     }
 
-    /** Moves the keyboard to the first row; false when there is none. */
+    /**
+     * Moves the keyboard to the first row; false when there is none. The rows are the scroller's content, in the scene
+     * only once the scroller has its skin (at the pulse after it first shows): a focus asked before that went nowhere,
+     * so the skin is made now.
+     */
     boolean focus() {
         Row first = shown.isEmpty() ? null : shown.values().iterator().next();
         if (first == null) {
             return false;
         }
+        scroller.applyCss();
         first.name.requestFocus();
         return true;
     }
