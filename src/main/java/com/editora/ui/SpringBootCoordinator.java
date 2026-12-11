@@ -219,9 +219,20 @@ final class SpringBootCoordinator {
     /** The project whose build the Running app tab offers to add the actuator to. */
     private @Nullable Path actuatorProject;
 
-    /** Says the app has no actuator, with the button that adds it. */
+    /** The app the tab said has no actuator, by pid; -1 when none since the last app started. */
+    private long noActuatorSaidFor = -1;
+
+    /**
+     * Says the app has no actuator, with the button that adds it: once per app. It is said at once while the few tries
+     * run, and the last try does not say it again over what the tab says since, such as the line to add to a build
+     * Editora cannot edit (that race was the flake of {@code addActuatorGivesTheLineToAddWhenTheBuildHasNoPlaceForIt}).
+     */
     private void noActuator(Live l) {
         actuatorProject = l.project();
+        if (noActuatorSaidFor == l.pid()) {
+            return;
+        }
+        noActuatorSaidFor = l.pid();
         liveStatus(tr("springBoot.live.noActuator", projectName(l.project()), String.valueOf(l.pid())), true);
     }
 
@@ -232,6 +243,7 @@ final class SpringBootCoordinator {
      */
     void appStarted(Path project, long pid) {
         live = new Live(project, project, pid, false, true);
+        noActuatorSaidFor = -1;
         if (!ops.serverEnabled() || ops.serverMissing() || !ops.trusted(project)) {
             liveStatus(tr(
                     !ops.serverEnabled()

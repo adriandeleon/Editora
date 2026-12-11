@@ -210,6 +210,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Spring Boot: the line to add the actuator stays in the Running app tab.** For a build Editora cannot edit,
+  Add actuator gives the line to add, and the last of the few tries to find the app said "runs without the
+  actuator" again over it. That is said once per app now.
 - **ADE: a chat started while the session list was being written is kept.** A change to another chat still
   being written when a new chat started listed the chats without it, and the window took the new chat for
   deleted: its agent stopped as it started and the chat showed Idle. A chat being started now waits for its own

@@ -635,6 +635,41 @@ class SpringBootCoordinatorFxTest {
         assertTrue(ops.edited.isEmpty());
     }
 
+    /**
+     * The flake of {@link #addActuatorGivesTheLineToAddWhenTheBuildHasNoPlaceForIt}: the last of the few tries to find
+     * an app with no actuator said "no actuator" again, over the line to add the user had just been given.
+     */
+    @Test
+    void theLastTryDoesNotSayNoActuatorOverTheLineToAdd() throws Exception {
+        Files.delete(project.resolve("pom.xml"));
+        Files.writeString(
+                project.resolve("build.gradle"), "plugins { id 'org.springframework.boot' version '4.0.0' }\n");
+        appPid = 1; // never found: each look asks again later
+        var queued = new java.util.concurrent.CopyOnWriteArrayList<Runnable>();
+        FxTestSupport.runOnFx(() ->
+                coordinator = new SpringBootCoordinator(host, ops, Runnable::run, (delay, task) -> queued.add(task)));
+        show();
+        FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
+        Await.until(() -> fx(() -> panel.live().actuatorOfferedForTest()), "the actuator offered");
+        FxTestSupport.runOnFx(() -> panel.live().addActuatorForTest());
+        FxTestSupport.runOnFx(() -> {}); // the line, marshaled to the FX thread
+        String gradle = tr(
+                "springBoot.live.actuatorManual",
+                "build.gradle",
+                "implementation 'org.springframework.boot:spring-boot-starter-actuator'");
+        assertEquals(gradle, fx(() -> panel.live().statusForTest()));
+        for (int i = 1; i < SpringBootCoordinator.NO_ACTUATOR_TRIES; i++) {
+            int asked = i;
+            Await.until(() -> queued.size() >= asked, "look " + asked + " will ask again");
+            FxTestSupport.runOnFx(queued.get(asked - 1));
+        }
+        Await.until(() -> lists() >= SpringBootCoordinator.NO_ACTUATOR_TRIES, "the few tries made");
+        FxTestSupport.runOnFx(() -> {}); // the last answer, marshaled to the FX thread
+        FxTestSupport.runOnFx(() -> {});
+        assertEquals(gradle, fx(() -> panel.live().statusForTest()), "the line to add stays");
+        assertTrue(ops.edited.isEmpty());
+    }
+
     @Test
     void aLiveMappingTheStructureDoesNotHaveSaysSo() throws Exception {
         show();
