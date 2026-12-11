@@ -138,7 +138,8 @@ cached by content; asked twice, tokenized once; a stream resumes where its last 
 pass; a fenced `json` block is coloured and an unknown language is plain; an untagged JSON block is sniffed; a block
 still arriving is coloured, keeps its runs from render to render, and past the cap it is plain; the window's sheets),
 `MarkdownStreamCodeFxTest` (a pass's runs, built with few nodes; a landing pass replaces only the changed runs; the
-word an untagged block is given).
+word an untagged block is given), `CodeSniffTest`
+(what plainly is JSON, XML or HTML, and what is not; the cache's bound).
 
 ## The task list and the wrap-up card
 
