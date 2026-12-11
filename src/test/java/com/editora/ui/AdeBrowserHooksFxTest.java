@@ -106,7 +106,12 @@ class AdeBrowserHooksFxTest {
         });
         String id = FxTestSupport.callOnFx(sessions::shownId);
         assertNotNull(id);
-        AdeChatWait.status(sessions, id, SessionRecord.Status.DONE);
+        Await.until(
+                () -> {
+                    SessionRecord r = recordOf(sessions, id);
+                    return r.status() == SessionRecord.Status.DONE && r.acpSessionId() != null;
+                },
+                "the chat is done in the catalog");
         return id;
     }
 

@@ -127,7 +127,12 @@ class AdeIdleReleaseFxTest {
 
     private static void awaitStatus(AdeSessions sessions, String id, SessionRecord.Status status)
             throws InterruptedException {
-        AdeChatWait.status(sessions, id, status);
+        Await.until(
+                () -> {
+                    SessionRecord r = recordOf(sessions, id);
+                    return r.status() == status && r.acpSessionId() != null;
+                },
+                "the chat is " + status + " in the catalog");
     }
 
     private static boolean live(AdeSessions sessions, String id) {
