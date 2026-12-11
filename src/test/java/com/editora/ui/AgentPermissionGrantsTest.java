@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -16,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** What an answer on the scope menu keeps: once nothing, this session the session's rule, always the project's. */
 class AgentPermissionGrantsTest {
@@ -81,6 +83,22 @@ class AgentPermissionGrantsTest {
             Files.deleteIfExists(worktree.resolve(".git"));
             Files.deleteIfExists(worktree);
         }
+    }
+
+    @Test
+    void aFolderNotThereYetInAProjectReachedThroughALinkBelongsToIt() throws Exception {
+        // macOS's temp folder is /var, a link to /private/var: the root resolves, a folder not made yet did not, and
+        // the two compared as unrelated. Windows' RUNNER~1 short name did the same.
+        Path real = Files.createDirectories(project.resolve("real"));
+        Path link = project.resolve("link");
+        try {
+            Files.createSymbolicLink(link, real);
+        } catch (IOException | UnsupportedOperationException e) {
+            assumeTrue(false, "symbolic links unavailable: " + e);
+        }
+        assertTrue(AgentPermissionGrants.belongsTo(link.resolve("sub"), real));
+        assertTrue(AgentPermissionGrants.belongsTo(real.resolve("sub"), link));
+        assertFalse(AgentPermissionGrants.belongsTo(project.resolve("elsewhere"), link));
     }
 
     @Test
