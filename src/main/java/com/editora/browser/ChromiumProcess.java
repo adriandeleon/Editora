@@ -22,6 +22,7 @@ import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.editora.base.Os;
 import com.editora.process.ProcessKind;
 import com.editora.process.ProcessLabel;
 import com.editora.process.ProcessRegistry;
@@ -299,7 +300,7 @@ final class ChromiumProcess {
      * ends a browser left behind there) or when it cannot start; the browser runs either way.
      */
     static @Nullable Process watchdog(long pid, Path profile) {
-        if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows")) {
+        if (Os.isWindows()) {
             return null;
         }
         try {
