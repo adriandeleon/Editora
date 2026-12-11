@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
@@ -119,6 +120,39 @@ class ChatBrowsersTest {
         BrowserTab after = browsers.tab("chat-a");
         assertEquals(2, engine.starts.get());
         assertNotSame(before, after);
+        browsers.shutdown();
+    }
+
+    /**
+     * Review of #2278: a call fails because the browser crashed, and the socket thread's exit report waits for the lock
+     * the failing {@link ChatBrowsers#tab} holds while it starts a new browser. The late report is the old run's: it
+     * leaves the new browser's tab, its idle timer and {@link ChatBrowsers#lastExit} alone.
+     */
+    @Test
+    void anExitHeardAfterATabStartedANewBrowserLeavesTheNewOneBe() throws Exception {
+        FakeBrowserEngine engine = new FakeBrowserEngine();
+        ChatBrowsers browsers = new ChatBrowsers(engine, Duration.ofMillis(300));
+        browsers.tab("chat-a");
+        long crashed = engine.run();
+        AtomicReference<Thread> socket = new AtomicReference<>();
+        engine.onOpen = () -> {
+            engine.onOpen = null;
+            Thread t = Thread.ofPlatform().start(() -> engine.reportExit(crashed));
+            socket.set(t);
+            try {
+                Await.until(() -> t.getState() == Thread.State.BLOCKED, "the exit report waits for the lock");
+            } catch (InterruptedException e) {
+                throw new AssertionError(e);
+            }
+            throw new BrowserException(BrowserException.Reason.EXITED, "the socket closed");
+        };
+        BrowserTab tab = browsers.tab("chat-b");
+        socket.get().join(10_000);
+        assertEquals(2, engine.run(), "a new browser");
+        assertTrue(browsers.hasTab("chat-b"), "its tab is kept");
+        assertFalse(tab.closed());
+        assertNull(browsers.lastExit(), "the new browser did not exit");
+        Await.until(() -> engine.closes.get() == 2, "the new browser still ends when idle");
         browsers.shutdown();
     }
 

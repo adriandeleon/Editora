@@ -47,17 +47,26 @@ public final class CdpEngine implements BrowserEngine {
         String find() throws BrowserException;
     }
 
-    /** One run of the browser: its process, the socket's client and the connection. */
-    private record Running(ChromiumProcess process, HttpClient http, CdpConnection cdp, AtomicBoolean ended) {}
+    /**
+     * One run of the browser: its process, the socket's client, the connection, its number ({@link #run()}) and the tabs
+     * it opened, by target id, so a tab the browser closes is marked closed. A run's tabs are its own: a run that ends
+     * late marks only its tabs closed, never a newer run's.
+     */
+    private record Running(
+            ChromiumProcess process,
+            HttpClient http,
+            CdpConnection cdp,
+            AtomicBoolean ended,
+            long number,
+            Map<String, CdpTab> tabs) {}
 
     private final ProgramFinder finder;
     private final Path profile;
     private final Duration callTimeout;
-    private final List<Consumer<BrowserException>> exitListeners = new CopyOnWriteArrayList<>();
-    /** The tabs this engine opened, by target id, so a tab the browser closes is marked closed. */
-    private final Map<String, CdpTab> opened = new ConcurrentHashMap<>();
+    private final List<ExitListener> exitListeners = new CopyOnWriteArrayList<>();
 
     private @Nullable Running running; // guarded by this
+    private long runs; // guarded by this
 
     /**
      * The engine of the app: the program named in Settings ({@code programSetting}, blank to find one) on the profile
@@ -109,9 +118,9 @@ public final class CdpEngine implements BrowserEngine {
                     "could not connect to " + process.browserSocket() + ": " + e + "\n" + process.outputTail(),
                     e);
         }
-        Running r = new Running(process, http, cdp, new AtomicBoolean());
+        Running r = new Running(process, http, cdp, new AtomicBoolean(), ++runs, new ConcurrentHashMap<>());
         running = r;
-        cdp.onEvent(this::event);
+        cdp.onEvent(e -> event(r, e));
         cdp.onClose(why -> lost(r, why));
         process.process().onExit().thenRun(() -> lost(r, "the browser exited with " + exitCode(process)));
         try {
@@ -134,6 +143,11 @@ public final class CdpEngine implements BrowserEngine {
     }
 
     @Override
+    public synchronized long run() {
+        return runs;
+    }
+
+    @Override
     public synchronized OptionalLong pid() {
         Running r = running;
         return r == null
@@ -152,7 +166,7 @@ public final class CdpEngine implements BrowserEngine {
             throw new BrowserException(BrowserException.Reason.PROTOCOL, "Target.createTarget gave no targetId");
         }
         CdpTab tab = new CdpTab(this, targetId);
-        opened.put(targetId, tab);
+        r.tabs().put(targetId, tab);
         try {
             tab.session(); // attached now, so its first navigation waits on nothing else
         } catch (BrowserException e) {
@@ -171,13 +185,13 @@ public final class CdpEngine implements BrowserEngine {
                 continue;
             }
             String id = info.path("targetId").asText("");
-            out.add(opened.computeIfAbsent(id, t -> new CdpTab(this, t)));
+            out.add(r.tabs().computeIfAbsent(id, t -> new CdpTab(this, t)));
         }
         return out;
     }
 
     @Override
-    public void onExit(Consumer<BrowserException> listener) {
+    public void onExit(ExitListener listener) {
         exitListeners.add(listener);
     }
 
@@ -216,7 +230,13 @@ public final class CdpEngine implements BrowserEngine {
 
     /** {@code targetId} was closed by Editora: it is no longer the engine's. */
     void forget(String targetId) {
-        opened.remove(targetId);
+        Running r;
+        synchronized (this) {
+            r = running;
+        }
+        if (r != null) {
+            r.tabs().remove(targetId);
+        }
     }
 
     // --- inside ------------------------------------------------------------------------------------------------------
@@ -265,18 +285,18 @@ public final class CdpEngine implements BrowserEngine {
      * A browser event: a target that went (the page closed itself) closes its tab; a session that detached is attached
      * again on the tab's next call.
      */
-    private void event(CdpConnection.Event e) {
+    private void event(Running r, CdpConnection.Event e) {
         String targetId = e.params().path("targetId").asText("");
         if (targetId.isEmpty()) {
             return;
         }
         if ("Target.targetDestroyed".equals(e.method())) {
-            CdpTab tab = opened.remove(targetId);
+            CdpTab tab = r.tabs().remove(targetId);
             if (tab != null) {
                 tab.markClosed();
             }
         } else if ("Target.detachedFromTarget".equals(e.method())) {
-            CdpTab tab = opened.get(targetId);
+            CdpTab tab = r.tabs().get(targetId);
             if (tab != null) {
                 tab.detached(e.params().path("sessionId").asText(""));
             }
@@ -298,9 +318,9 @@ public final class CdpEngine implements BrowserEngine {
         BrowserException exit =
                 new BrowserException(BrowserException.Reason.EXITED, tail.isEmpty() ? why : why + ":\n" + tail);
         LOG.log(Level.INFO, "ADE browser: {0}", exit.detail());
-        for (Consumer<BrowserException> l : exitListeners) {
+        for (ExitListener l : exitListeners) {
             try {
-                l.accept(exit);
+                l.exited(r.number(), exit);
             } catch (RuntimeException e) {
                 LOG.log(Level.WARNING, "ADE browser: an exit listener failed", e);
             }
@@ -318,10 +338,10 @@ public final class CdpEngine implements BrowserEngine {
         r.cdp().close();
         r.process().kill();
         r.http().shutdownNow();
-        for (CdpTab tab : List.copyOf(opened.values())) {
+        for (CdpTab tab : List.copyOf(r.tabs().values())) {
             tab.markClosed();
         }
-        opened.clear();
+        r.tabs().clear();
     }
 
     private static String exitCode(ChromiumProcess process) {

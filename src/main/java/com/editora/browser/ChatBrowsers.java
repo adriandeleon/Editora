@@ -252,9 +252,18 @@ public final class ChatBrowsers {
         }
     }
 
-    private void exited(BrowserException why) {
-        lastExit = why;
+    /**
+     * Run {@code run} of the browser exited on its own. Ignored when a newer run started since: the exit was noticed
+     * while a {@link #tab} that held the lock started the browser again (its call failed first), and the tabs, the idle
+     * timer and {@link #lastExit} are the new run's.
+     */
+    private void exited(long run, BrowserException why) {
         synchronized (this) {
+            if (run != engine.run()) {
+                LOG.log(Level.FINE, "ADE browser: run {0} exited after a new one started", run);
+                return;
+            }
+            lastExit = why;
             tabs.clear();
             cancelIdle();
         }

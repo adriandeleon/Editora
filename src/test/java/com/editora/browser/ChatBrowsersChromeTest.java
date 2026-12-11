@@ -178,7 +178,7 @@ class ChatBrowsersChromeTest {
     @Test
     void aKilledBrowserIsReportedAndTheNextUseStartsANewOne() throws Exception {
         List<BrowserException> heard = new CopyOnWriteArrayList<>();
-        browsers.engine().onExit(e -> {
+        browsers.engine().onExit((run, e) -> {
             throw new IllegalStateException("a failing listener does not stop the others");
         });
         browsers.onExit(e -> {

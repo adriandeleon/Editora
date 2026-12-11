@@ -1,12 +1,10 @@
 package com.editora.browser;
 
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalLong;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Consumer;
 
 import com.editora.testkit.Await;
 import org.jspecify.annotations.Nullable;
@@ -17,8 +15,19 @@ public final class FakeBrowserEngine implements BrowserEngine {
     public final AtomicInteger starts = new AtomicInteger();
     public final AtomicInteger closes = new AtomicInteger();
     public final List<Tab> opened = new CopyOnWriteArrayList<>();
-    final List<Consumer<BrowserException>> exitListeners = new ArrayList<>();
+    final List<ExitListener> exitListeners = new CopyOnWriteArrayList<>();
     volatile boolean running;
+    /** Each new run's number, as {@link #run()} gives it. */
+    volatile long runs;
+    /** Runs at the start of each {@link #openTab} when set: it may throw, as a call failed by a lost socket does. */
+    volatile @Nullable Hook onOpen;
+
+    /** A step a test puts in a call of the engine's. */
+    @FunctionalInterface
+    interface Hook {
+        void run() throws BrowserException;
+    }
+
     volatile int failNextOpens;
     volatile @Nullable BrowserException failStart;
 
@@ -45,6 +54,7 @@ public final class FakeBrowserEngine implements BrowserEngine {
             throw fail;
         }
         starts.incrementAndGet();
+        runs++;
         running = true;
     }
 
@@ -60,6 +70,10 @@ public final class FakeBrowserEngine implements BrowserEngine {
 
     @Override
     public BrowserTab openTab() throws BrowserException {
+        Hook hook = onOpen;
+        if (hook != null) {
+            hook.run();
+        }
         if (failNextOpens > 0) {
             failNextOpens--;
             throw new BrowserException(BrowserException.Reason.EXITED, "the socket closed");
@@ -75,8 +89,13 @@ public final class FakeBrowserEngine implements BrowserEngine {
     }
 
     @Override
-    public void onExit(Consumer<BrowserException> listener) {
+    public void onExit(ExitListener listener) {
         exitListeners.add(listener);
+    }
+
+    @Override
+    public long run() {
+        return runs;
     }
 
     @Override
@@ -92,8 +111,13 @@ public final class FakeBrowserEngine implements BrowserEngine {
     /** The browser crashed. */
     void crash() {
         running = false;
+        reportExit(runs);
+    }
+
+    /** Run {@code run}'s exit reaches the listeners (on the caller's thread, as the engine's socket thread would). */
+    void reportExit(long run) {
         BrowserException why = new BrowserException(BrowserException.Reason.EXITED, "killed by signal 9");
-        exitListeners.forEach(l -> l.accept(why));
+        exitListeners.forEach(l -> l.exited(run, why));
     }
 
     /** A tab that records its close. */
