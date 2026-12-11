@@ -11,6 +11,7 @@ import com.editora.agent.AcpJson;
 import com.editora.agent.PermissionScopes;
 import com.editora.config.PathKeys;
 import com.editora.config.Settings;
+import com.editora.io.PathContainment;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -102,10 +103,14 @@ final class AgentPermissionGrants {
         }
     }
 
-    /** {@code p}'s real path, or its absolute normal form when it cannot be resolved. */
+    /**
+     * {@code p}'s real path; for a folder not there (yet), its nearest existing folder's real path with the rest kept,
+     * so it compares with a real root (macOS's /var is /private/var; Windows' RUNNER~1 is the long name). Its absolute
+     * normal form when even that cannot be resolved.
+     */
     private static Path real(Path p) {
         try {
-            return p.toRealPath();
+            return PathContainment.realOrNearest(p);
         } catch (IOException | RuntimeException e) {
             return p.toAbsolutePath().normalize();
         }
