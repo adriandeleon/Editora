@@ -11,6 +11,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
+import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -557,6 +558,15 @@ class LspPanelsFxTest {
             debounce.stop();
             debounce.getOnFinished().handle(null);
         }
+
+        /** What the debounce does when its pause runs out, if it is still waiting for it to: nothing otherwise. */
+        void pauseRunsOut() {
+            PauseTransition debounce = FxTestSupport.field(popup, "debounce");
+            if (debounce.getStatus() == Animation.Status.RUNNING) {
+                debounce.stop();
+                debounce.getOnFinished().handle(null);
+            }
+        }
     }
 
     private SymbolPopupUnderTest symbolPopup() throws Exception {
@@ -638,6 +648,28 @@ class LspPanelsFxTest {
             assertEquals(List.of(new Opened(ALPHA, 4, 6)), t.ops().opened);
             assertFalse(t.overlay().isShowing(), "choosing a symbol closes the picker");
         });
+    }
+
+    /**
+     * Regression: a seeded picker asked for its seed twice. Seeding set the query's text, which started the typing
+     * debounce, and the card's first query ran at once beside it; 150 ms later the debounce asked again, picker closed
+     * or not. {@code LspCoordinatorCommandsFxTest} counted that late second request under load ("expected 1, was 2").
+     */
+    @Test
+    void theSeedIsAskedOnceAndNothingAfterThePickerCloses() throws Exception {
+        SymbolPopupUnderTest t = symbolPopup();
+        FxTestSupport.runOnFx(() -> t.popup().show("Parser"));
+        FxTestSupport.drainFx(); // the query runs once the card is on screen
+        FxTestSupport.runOnFx(t::pauseRunsOut);
+        assertEquals(List.of("Parser"), t.ops().queries, "the seed is asked once");
+
+        FxTestSupport.runOnFx(() -> {
+            t.query().setText("Lexer"); // typed, then closed before the typing pause ran out
+            t.overlay().hide();
+            t.pauseRunsOut();
+        });
+        FxTestSupport.drainFx();
+        assertEquals(List.of("Parser"), t.ops().queries, "a closed picker asks nothing");
     }
 
     @Test
