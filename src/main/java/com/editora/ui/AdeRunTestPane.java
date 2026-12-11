@@ -107,6 +107,7 @@ final class AdeRunTestPane extends AdeFolderPane {
     AdeRunTestPane(AdePaneHost host) {
         super(host, tr("ade.runTestPane.openTip"));
         apps = new AdeRunningSection(host);
+        apps.limitTo(root.heightProperty());
         testsHeading.setText(tr("ade.runTestPane.testsHeading"));
         testsHeading.getStyleClass().add("ade-running-heading");
         summary.getStyleClass().add("ade-run-summary");

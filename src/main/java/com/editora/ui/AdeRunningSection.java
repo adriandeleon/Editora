@@ -10,6 +10,8 @@ import java.util.concurrent.RejectedExecutionException;
 import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.beans.value.ObservableDoubleValue;
+import javafx.geometry.Bounds;
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
@@ -18,6 +20,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -54,6 +57,9 @@ final class AdeRunningSection {
     /** How soon a scan follows a Stop, so the row goes once the app has. */
     static final Duration AFTER_STOP = Duration.millis(600);
 
+    /** The most of the pane's height the rows take before they scroll ({@link #limitTo}). */
+    static final double SHARE = 0.4;
+
     /** The commands of the section's rows; titles are {@code command.<id>}. */
     static final String OPEN = "ade.run.openApp";
 
@@ -64,6 +70,9 @@ final class AdeRunningSection {
     final VBox view;
     private final Label heading = new Label();
     private final VBox rows = new VBox();
+    /** The rows, scrolled: a folder with many listening processes must not push the pane past its window. */
+    private final ScrollPane scroller = new ScrollPane(rows);
+
     private final Label empty = new Label();
     private final Map<Long, Row> shown = new LinkedHashMap<>();
     private final PauseTransition next = new PauseTransition(EVERY);
@@ -90,7 +99,11 @@ final class AdeRunningSection {
         rows.getStyleClass().add("ade-running-rows");
         rows.setAccessibleRole(AccessibleRole.PARENT);
         rows.setAccessibleText(tr("ade.running.list"));
-        view = UiZoom.spacing(new VBox(heading, rows, empty), 4);
+        scroller.setFitToWidth(true);
+        scroller.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroller.setFocusTraversable(false); // the rows are the stops; the scroller only moves them into view
+        scroller.getStyleClass().add("ade-running-scroll");
+        view = UiZoom.spacing(new VBox(heading, scroller, empty), 4);
         view.getStyleClass().add("ade-running");
         next.setOnFinished(e -> tick());
         // A pane shown for the first time joins its window after enter(): scan once it is there.
@@ -219,7 +232,35 @@ final class AdeRunningSection {
         String text = a == null ? tr("ade.running.looking") : a.isEmpty() ? tr("ade.running.none") : "";
         empty.setText(text);
         AdeFolderPane.shown(empty, !text.isEmpty());
-        AdeFolderPane.shown(rows, a != null && !a.isEmpty());
+        AdeFolderPane.shown(scroller, a != null && !a.isEmpty());
+    }
+
+    /**
+     * Caps the rows at {@link #SHARE} of {@code paneHeight}; past that they scroll. Without a cap, forty listening
+     * processes made the section taller than the window, which then drew the pane over its own title bar.
+     */
+    void limitTo(ObservableDoubleValue paneHeight) {
+        scroller.maxHeightProperty()
+                .bind(javafx.beans.binding.Bindings.createDoubleBinding(
+                        () -> Math.max(0, paneHeight.get() * SHARE), paneHeight));
+    }
+
+    /** The rows' scroller (tests). */
+    ScrollPane scroller() {
+        return scroller;
+    }
+
+    /** Scrolls {@code row} into sight: the keyboard reached it. */
+    private void reveal(Node row) {
+        double content = rows.getBoundsInLocal().getHeight();
+        double viewport = scroller.getViewportBounds().getHeight();
+        if (content <= viewport) {
+            return;
+        }
+        Bounds b = row.getBoundsInParent();
+        double top = scroller.getVvalue() * (content - viewport);
+        double y = b.getMinY() < top ? b.getMinY() : b.getMaxY() > top + viewport ? b.getMaxY() - viewport : top;
+        scroller.setVvalue(y / (content - viewport));
     }
 
     // --- actions -----------------------------------------------------------------------------------------------------
@@ -382,6 +423,11 @@ final class AdeRunningSection {
             box = UiZoom.spacing(new HBox(glyph, text, open, log, stop), 6);
             box.setAlignment(Pos.CENTER_LEFT);
             box.getStyleClass().add("ade-running-row");
+            box.focusWithinProperty().addListener((o, was, now) -> {
+                if (now) {
+                    reveal(box);
+                }
+            });
             box.setOnContextMenuRequested(e -> {
                 menu().show(box, e.getScreenX(), e.getScreenY());
                 e.consume();
