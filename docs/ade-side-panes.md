@@ -55,7 +55,8 @@ is loaded only when an ADE window opens (`AdeClassesNotLoadedTest`).
 
 - **The window decides which pane shows.** `AdeController` registers one command per pane, `tool.ade<Pane>`:
   `tool.adeDiff`, `tool.adePlan`, `tool.adeTasks`, `tool.adeTerminal`, `tool.adeFiles`, `tool.adeRunTest`,
-  `tool.adeProblems`, `tool.adePr` (TABS-13). Running a pane's command shows that pane and moves the focus into it.
+  `tool.adeProblems`, `tool.adePr`, `tool.adePreview` (TABS-13; the Preview pane is
+  [ade-browser.md](ade-browser.md#as-built-b2)'s). Running a pane's command shows that pane and moves the focus into it.
   Running it again while that pane shows hides the column; if the focus was in the pane, it goes back to the
   transcript column (TABS-19). The pane and whether the column shows are kept in `ade-state.json` (`pane`,
   `paneVisible`, already in schema 1), so the window opens the way it was left (TABS-15).
@@ -71,7 +72,7 @@ is loaded only when an ADE window opens (`AdeClassesNotLoadedTest`).
 - **An unopened chat's preview** (the card with Open) gives the panes its folder and record, with an empty transcript
   and no session (`AdePane.Context.preview()`). Files, Run, Problems and the Diff pane's Git scopes show that
   folder. Plan, Tasks and Terminal say to open the session to see its plan and task lists or use a terminal
-  (`ade.pane.preview`, `ade.terminalPane.preview`; they said "No session is open" over a preview that shows, ADE review
+  (`ade.pane.unopened`, `ade.terminalPane.preview`; they said "No session is open" over a preview that shows, ADE review
   2026-12-10 U14), and the Diff pane's agent scopes say so too (`ade.diff.preview`). A preview has no
   run, and a terminal started there would end once another chat shows, since the pane keeps only the live chats'
   folders' terminals (M6 Windows smoke W4).
@@ -98,7 +99,7 @@ The stripe sits at the window's right edge, outside the split, so it stays when 
 
 The names, chords and the column heading are built again when the keymap changes (`AdeController.settingsApplied`).
 
-Window ▸ Side Panes lists the same eight commands, each row titled with its pane's name (TBAR-08, MENU-01). The Command Palette is not in the ADE yet.
+Window ▸ Side Panes lists the same nine commands, each row titled with its pane's name (TBAR-08, MENU-01). The Command Palette is not in the ADE yet.
 
 **No default chords yet.** The design gives the panes Ctrl+Alt+1…8 (`C-M-1`…`C-M-8` in Emacs). Like the other
 ADE-only commands (`ade.*`, [ade-sessions.md](ade-sessions.md)), they get no keymap entry in this PR:
@@ -469,7 +470,18 @@ port from the folder. Two sources, merged by process id (`AdeRunningApps.merge`)
    process that is one of them, or descends from one, adds its ports to that row.
 
 Editora's own helpers (language servers, debug adapters, watchers, agents: `ProcessRegistry` kinds) and this JVM are
-never listed.
+never listed. Nor is what is not an app of this chat (`AdeRunningApps.notAnApp`, `inOtherWorktree`; 2026-12-11, when
+about 50 such processes filled the section):
+
+- **An agent's own program**: `claude`, `codex`, `gemini`, `opencode`, `cursor-agent`, `aider` and the ACP wrappers,
+  or `node` running one of their npm packages. Each Claude Code session listens on a port of its own.
+- **A language server or debug adapter Editora installed** (a path under `.editora*/plugins/dap/` or `plugins/lsp/`)
+  that another Editora process runs.
+- **What works in another Git worktree below the folder** (a folder whose `.git` file points into `worktrees/`, such as
+  `.claude/worktrees/<name>`): another session's. A submodule is still the folder's.
+
+The rows scroll once they fill 40 % of the pane (`AdeRunningSection.SHARE`), so the last test run below stays in view;
+the keyboard reaching a row out of sight scrolls it in. The pane column clips what is taller than itself.
 
 **Each row** has a short name from the command line (`AdeAppLabels.label`): *Spring Boot · DemoApplication* (a JVM
 with Spring Boot on its class path, or forked by `mvn spring-boot:run` or `gradle bootRun`), *mvn spring-boot:run*,
@@ -638,8 +650,8 @@ The rule: **a pane that is not visible does no work per event.**
 | `SessionCatalogTest` | `reviewedFiles` and `worktreeSnapshot` are optional, odd values are skipped, and an update writes them |
 | `AdeDiffPaneFxTest` (round 2) | A Branch hunk at a file end with no final newline gets a note, not nothing (D3) |
 | `AdeHunksTest` | Hunks from two texts and from Git's patch, with context; Keep and Undo of one hunk; a new file; a file changed since; CRLF |
-| `AdeRunningSectionFxTest` | The Run pane's Running section: the IDE's runs and the scan merged by process id, with where each came from and its spoken text; Open and Log (an IDE run's window, the agent's log file); Stop asks first for a process Editora did not start, naming the agent for one the chat's agent started, and never for an IDE run; the commands act on the row the keyboard is in, and the row menu is tagged; one scan at a time, none while the window is hidden, none after the pane hides (a scan under way is dropped); a chat switched mid-scan is scanned after; a real server a child JVM runs in the folder is found as the agent's |
-| `AdeRunningAppsTest`, `AdeAppLabelsTest` | The merge (IDE runs listed, deduplication by process id, agent by ancestry or command, helpers left out), the log kept only when its file is there; names from command lines; shell lines split into pipelines and redirections; a process matched to the command that started it |
+| `AdeRunningSectionFxTest` | The Run pane's Running section: the IDE's runs and the scan merged by process id, with where each came from and its spoken text; Open and Log (an IDE run's window, the agent's log file); Stop asks first for a process Editora did not start, naming the agent for one the chat's agent started, and never for an IDE run; the commands act on the row the keyboard is in, and the row menu is tagged; one scan at a time, none while the window is hidden, none after the pane hides (a scan under way is dropped); a chat switched mid-scan is scanned after; fifty apps scroll within their share of the pane, the tests stay in the window and the keyboard scrolls a row in; a real server a child JVM runs in the folder is found as the agent's |
+| `AdeRunningAppsTest`, `AdeAppLabelsTest` | The merge (IDE runs listed, deduplication by process id, agent by ancestry or command, helpers, agent programs and other Editoras' helpers left out), what runs in another worktree below the folder left out, the log kept only when its file is there; names from command lines; shell lines split into pipelines and redirections; a process matched to the command that started it |
 | `ListeningParsersTest`, `ListeningScanTest` | `/proc/net/tcp`, `lsof` and `netstat` fixtures; the `/proc` reader on a fake `/proc` (another user's processes and sockets, a folder elsewhere, no listening socket); `lsof` and `netstat` asked only what they need; this OS's scan finds a child JVM's server and `stopHandleTree` ends it |
 | `AdeFolderPanesFxTest` | Each folder pane's content, following the chat shown, opening in the IDE, and leaving nothing behind: one terminal per folder, kept while its chat lives and ended after; the terminal takes the focus and lets the region cycle out; the Files tree, marks, viewer, Enter at the caret line, a new file listed without a watcher and without moving the selected row; Enter and double-click on folders and files; Run / Test live from a played `go test -json` run; Problems live, filtered to the touched files, Enter at the line; the touched files read from tool calls and turn summaries; the commands act on the pane that shows; a pane shown and focused in one event (before a pulse makes its skins) still takes the focus |
 | `AdePrTest` | The draft from the chat; the Fix checks prompt and its fence; the number read from a created address; the poll schedule and when it stops; failing checks; each problem's words; the branch read with git (ahead, behind, upstream, unpushed, the remote's default base, detached, an unsafe name never passed) |

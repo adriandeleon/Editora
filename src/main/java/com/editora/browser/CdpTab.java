@@ -1,6 +1,8 @@
 package com.editora.browser;
 
 import java.time.Duration;
+import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -10,6 +12,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -30,6 +33,32 @@ final class CdpTab implements BrowserTab {
     private volatile boolean closed;
     /** The navigations waiting for their load now: ended at once when the tab or its session goes. */
     private final List<CompletableFuture<Void>> waits = new CopyOnWriteArrayList<>();
+
+    /** The page's main frame, whose navigations {@link #onNavigated} reports; null until it is known. */
+    private volatile @Nullable String mainFrame;
+
+    /**
+     * What stops the tab's frame listener, set by the first screencast and kept until the tab closes; null before. One
+     * listener for every screencast of the tab, so no frame comes while none hears it.
+     */
+    private final AtomicReference<@Nullable Runnable> frameListener = new AtomicReference<>();
+
+    /**
+     * Guards the screencast's state below. The browser sends a frame only once those before it were acknowledged, and
+     * counts that across a stop and a start, where an acknowledgement sent after the start is ignored: one frame left
+     * unacknowledged stops the tab's frames for good. So every frame handed out is acknowledged before the next stop
+     * or start, queued on the socket under this lock, ahead of it.
+     */
+    private final Object frameLock = new Object();
+
+    /** Where the frames go; null while no screencast takes them, when a frame still on its way is acknowledged. */
+    private @Nullable Consumer<Frame> frames; // guarded by frameLock
+
+    /** The frames handed out and not yet acknowledged. */
+    private final Set<Integer> unacked = new HashSet<>(); // guarded by frameLock
+
+    /** Whether a screencast was started and not stopped. */
+    private boolean casting; // guarded by frameLock
 
     CdpTab(CdpEngine engine, String targetId) {
         this.engine = engine;
@@ -149,6 +178,7 @@ final class CdpTab implements BrowserTab {
     void markClosed() {
         closed = true;
         session = null;
+        stopListening();
         ended("the tab " + targetId + " closed, or the browser went");
     }
 
@@ -189,8 +219,276 @@ final class CdpTab implements BrowserTab {
         ObjectNode lifecycle = engine.params();
         lifecycle.put("enabled", true);
         engine.call(id, "Page.setLifecycleEventsEnabled", lifecycle);
+        mainFrame = engine.call(id, "Page.getFrameTree", null)
+                .path("frameTree")
+                .path("frame")
+                .path("id")
+                .asText(null);
         session = id;
         return id;
+    }
+
+    @Override
+    public boolean go(int delta) throws BrowserException {
+        String s = session();
+        JsonNode history = engine.call(s, "Page.getNavigationHistory", null);
+        JsonNode entries = history.path("entries");
+        int at = history.path("currentIndex").asInt(-1) + delta;
+        if (delta == 0 || at < 0 || at >= entries.size()) {
+            return false;
+        }
+        ObjectNode entry = engine.params();
+        entry.put("entryId", entries.get(at).path("id").asInt());
+        engine.call(s, "Page.navigateToHistoryEntry", entry);
+        return true;
+    }
+
+    @Override
+    public void reload() throws BrowserException {
+        engine.call(session(), "Page.reload", null);
+    }
+
+    @Override
+    public void viewport(int width, int height, boolean mobile) throws BrowserException {
+        String s = session();
+        if (width <= 0 || height <= 0) {
+            engine.call(s, "Emulation.clearDeviceMetricsOverride", null);
+            return;
+        }
+        ObjectNode size = engine.params();
+        size.put("width", width);
+        size.put("height", height);
+        size.put("deviceScaleFactor", 0); // the browser's own
+        size.put("mobile", mobile);
+        engine.call(s, "Emulation.setDeviceMetricsOverride", size);
+    }
+
+    @Override
+    public void screencast(int maxWidth, int maxHeight, Consumer<Frame> to) throws BrowserException {
+        String s = session();
+        listenForFrames();
+        stopCasting(s); // a screencast running is stopped first, every frame it handed out acknowledged
+        ObjectNode start = engine.params();
+        start.put("format", "jpeg");
+        start.put("quality", 80);
+        start.put("maxWidth", Math.max(1, maxWidth));
+        start.put("maxHeight", Math.max(1, maxHeight));
+        start.put("everyNthFrame", 1);
+        synchronized (frameLock) {
+            frames = to;
+            casting = true;
+        }
+        try {
+            engine.call(s, "Page.startScreencast", start);
+        } catch (BrowserException e) {
+            synchronized (frameLock) {
+                if (frames == to) {
+                    frames = null;
+                }
+            }
+            throw e;
+        }
+    }
+
+    /** Starts the tab's one frame listener, if it has none yet. */
+    private synchronized void listenForFrames() throws BrowserException {
+        if (frameListener.get() != null) {
+            return;
+        }
+        frameListener.set(engine.listen(e -> {
+            String s = session;
+            if (!"Page.screencastFrame".equals(e.method()) || s == null || !s.equals(e.sessionId())) {
+                return;
+            }
+            JsonNode p = e.params();
+            int ack = p.path("sessionId").asInt();
+            Consumer<Frame> to;
+            synchronized (frameLock) {
+                to = frames;
+                if (to == null) {
+                    sendAck(s, ack); // no one draws it: the next screencast must not wait on it
+                    return;
+                }
+                unacked.add(ack);
+            }
+            JsonNode meta = p.path("metadata");
+            to.accept(new Frame(
+                    Base64.getDecoder().decode(p.path("data").asText("")),
+                    ack,
+                    meta.path("deviceWidth").asDouble(),
+                    meta.path("deviceHeight").asDouble()));
+        }));
+    }
+
+    @Override
+    public void stopScreencast() {
+        String s = session;
+        if (s == null || closed) {
+            synchronized (frameLock) {
+                frames = null;
+                unacked.clear();
+                casting = false;
+            }
+            return;
+        }
+        try {
+            stopCasting(s);
+        } catch (BrowserException gone) {
+            // the tab or the browser went: no frames either way
+        }
+    }
+
+    /** Lets go of the frames' consumer, acknowledges every frame handed out, and stops a screencast that runs. */
+    private void stopCasting(String s) throws BrowserException {
+        boolean was;
+        synchronized (frameLock) {
+            frames = null;
+            for (int ack : unacked) {
+                sendAck(s, ack);
+            }
+            unacked.clear();
+            was = casting;
+            casting = false;
+        }
+        if (was) {
+            engine.call(s, "Page.stopScreencast", null);
+        }
+    }
+
+    /** Queues frame {@code ack}'s acknowledgement and returns at once: the connection's thread may be the caller. */
+    private void sendAck(String s, int ack) {
+        try {
+            ObjectNode which = engine.params();
+            which.put("sessionId", ack);
+            engine.send(s, "Page.screencastFrameAck", which);
+        } catch (BrowserException gone) {
+            // the browser went with the frame
+        }
+    }
+
+    /** Stops the frame listener, for good: the tab closed. */
+    private void stopListening() {
+        synchronized (frameLock) {
+            frames = null;
+            unacked.clear();
+            casting = false;
+        }
+        Runnable stop = frameListener.getAndSet(null);
+        if (stop != null) {
+            stop.run();
+        }
+    }
+
+    /** {@inheritDoc} Returns at once; nothing for a frame a stop or a restart already acknowledged. */
+    @Override
+    public void frameShown(int ack) {
+        String s = session;
+        if (s == null) {
+            return;
+        }
+        synchronized (frameLock) {
+            if (unacked.remove(ack)) {
+                sendAck(s, ack);
+            }
+        }
+    }
+
+    @Override
+    public void mouse(MouseEvent event) throws BrowserException {
+        ObjectNode m = engine.params();
+        m.put("type", event.action().cdp);
+        m.put("x", event.x());
+        m.put("y", event.y());
+        m.put("button", event.button().cdp);
+        m.put("buttons", event.buttons());
+        m.put("clickCount", event.clicks());
+        m.put("modifiers", event.modifiers());
+        engine.call(session(), "Input.dispatchMouseEvent", m);
+    }
+
+    @Override
+    public void wheel(double x, double y, double dx, double dy, int modifiers) throws BrowserException {
+        ObjectNode w = engine.params();
+        w.put("type", "mouseWheel");
+        w.put("x", x);
+        w.put("y", y);
+        w.put("deltaX", dx);
+        w.put("deltaY", dy);
+        w.put("modifiers", modifiers);
+        engine.call(session(), "Input.dispatchMouseEvent", w);
+    }
+
+    @Override
+    public void key(KeyEvent event) throws BrowserException {
+        ObjectNode k = engine.params();
+        k.put("type", !event.down() ? "keyUp" : event.text().isEmpty() ? "rawKeyDown" : "keyDown");
+        k.put("key", event.key());
+        k.put("code", event.code());
+        k.put("windowsVirtualKeyCode", event.keyCode());
+        k.put("nativeVirtualKeyCode", event.keyCode());
+        k.put("modifiers", event.modifiers());
+        if (event.down() && !event.text().isEmpty()) {
+            k.put("text", event.text());
+            k.put("unmodifiedText", event.text());
+        }
+        engine.call(session(), "Input.dispatchKeyEvent", k);
+    }
+
+    @Override
+    public void insertText(String text) throws BrowserException {
+        ObjectNode t = engine.params();
+        t.put("text", text);
+        engine.call(session(), "Input.insertText", t);
+    }
+
+    @Override
+    public void compose(String text, int selectionStart, int selectionEnd) throws BrowserException {
+        ObjectNode c = engine.params();
+        c.put("text", text);
+        c.put("selectionStart", selectionStart);
+        c.put("selectionEnd", selectionEnd);
+        engine.call(session(), "Input.imeSetComposition", c);
+    }
+
+    @Override
+    public String selection() throws BrowserException {
+        ObjectNode e = engine.params();
+        e.put("expression", "String(getSelection())"); // Editora's own read, never the agent's (no Runtime tool)
+        e.put("returnByValue", true);
+        return engine.call(session(), "Runtime.evaluate", e)
+                .path("result")
+                .path("value")
+                .asText("");
+    }
+
+    @Override
+    public Runnable onNavigated(Consumer<String> listener) throws BrowserException {
+        return engine.listen(e -> {
+            String s = session;
+            if (s == null || !s.equals(e.sessionId())) {
+                return;
+            }
+            JsonNode p = e.params();
+            switch (e.method()) {
+                case "Page.frameNavigated" -> {
+                    JsonNode frame = p.path("frame");
+                    if (!frame.has("parentId")) {
+                        mainFrame = frame.path("id").asText(null);
+                        listener.accept(frame.path("url").asText("")
+                                + frame.path("urlFragment").asText(""));
+                    }
+                }
+                case "Page.navigatedWithinDocument" -> {
+                    String frame = p.path("frameId").asText("");
+                    if (frame.equals(mainFrame)) {
+                        listener.accept(p.path("url").asText(""));
+                    }
+                }
+                default -> {
+                    // not a navigation
+                }
+            }
+        });
     }
 
     private JsonNode info() throws BrowserException {

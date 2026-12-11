@@ -44,6 +44,23 @@ class ChatBrowsersChromeTest {
 
     private static final Duration LOAD = Duration.ofSeconds(30);
 
+    /** A page that changes every animation frame, so a screencast always has a frame to send. */
+    private static final String SPIN = """
+            <!doctype html><html><body style="margin:0"><div id=d style="height:100vh"></div><script>
+            let n = 0; (function tick() { d.style.background = n++ % 2 ? '#c33' : '#3c3';
+              requestAnimationFrame(tick); })();
+            </script></body></html>""";
+
+    /** A field over the whole page whose text, and the page's width, go into the title; a wheel scrolls it. */
+    private static final String FORM = """
+            <!doctype html><html><head><title>form</title><style>
+            body { margin: 0; height: 3000px; } input { position: fixed; inset: 0; width: 100%; height: 100%; }
+            </style></head><body><input id=f value="pick me"
+              oninput="document.title = 'typed:' + this.value"
+              onkeydown="if (event.key === 'ArrowLeft') document.title = 'left'">
+            <script>history.scrollRestoration = 'manual'; addEventListener('scroll', () => document.title = 'scrolled:' + scrollY);</script>
+            </body></html>""";
+
     @TempDir
     Path dir;
 
@@ -64,6 +81,20 @@ class ChatBrowsersChromeTest {
                 Thread.currentThread().interrupt();
             }
             exchange.sendResponseHeaders(404, -1);
+            exchange.close();
+        });
+        server.createContext("/spin", exchange -> {
+            byte[] page = SPIN.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+            exchange.sendResponseHeaders(200, page.length);
+            exchange.getResponseBody().write(page);
+            exchange.close();
+        });
+        server.createContext("/form", exchange -> {
+            byte[] page = FORM.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+            exchange.sendResponseHeaders(200, page.length);
+            exchange.getResponseBody().write(page);
             exchange.close();
         });
         server.createContext("/", exchange -> {
@@ -338,6 +369,108 @@ class ChatBrowsersChromeTest {
             return browsers.engine().tabs().stream().anyMatch(t -> t.id().equals(targetId));
         } catch (BrowserException e) {
             return false;
+        }
+    }
+
+    @Test
+    void theScreencastInputAndHistoryOfATabWorkOnARealPage() throws Exception {
+        BrowserTab tab = browsers.tab("chat-a");
+        List<String> heard = new CopyOnWriteArrayList<>();
+        Runnable stopHearing = tab.onNavigated(heard::add);
+        tab.navigate(base + "first", LOAD);
+        tab.navigate(base + "form", LOAD);
+        Await.until(() -> heard.contains(base + "form"), "the navigation heard");
+
+        tab.viewport(400, 300, false);
+        List<BrowserTab.Frame> frames = new CopyOnWriteArrayList<>();
+        tab.screencast(400, 300, frames::add);
+        Await.until(() -> !frames.isEmpty(), "a frame", LOAD);
+        BrowserTab.Frame frame = frames.getFirst();
+        assertEquals(400, frame.pageWidth(), 1, "the page laid out at the size asked for");
+        assertTrue(frame.jpeg().length > 100 && (frame.jpeg()[0] & 0xff) == 0xff, "a JPEG");
+        tab.frameShown(frame.ack());
+
+        tab.mouse(new BrowserTab.MouseEvent(BrowserTab.MouseAction.MOVED, 200, 150, BrowserTab.Button.NONE, 0, 0, 0));
+        for (BrowserTab.MouseAction a : List.of(BrowserTab.MouseAction.PRESSED, BrowserTab.MouseAction.RELEASED)) {
+            tab.mouse(new BrowserTab.MouseEvent(a, 200, 150, BrowserTab.Button.LEFT, 1, 3, 0)); // a triple click
+        }
+        Await.until(() -> quietly(tab::selection).equals("pick me"), "the triple click selected the field's text");
+        tab.insertText("new");
+        Await.until(() -> quietly(tab::title).equals("typed:new"), "the text replaced the field's");
+        tab.compose("か", 1, 1);
+        Await.until(() -> quietly(tab::title).equals("typed:newか"), "a composition shows in the field");
+        tab.insertText("日");
+        Await.until(() -> quietly(tab::title).equals("typed:new日"), "and is committed");
+        tab.key(new BrowserTab.KeyEvent(true, "!", "Digit1", 49, "!", BrowserTab.SHIFT));
+        tab.key(new BrowserTab.KeyEvent(false, "!", "Digit1", 49, "", BrowserTab.SHIFT));
+        Await.until(() -> quietly(tab::title).equals("typed:new日!"), "a typed key");
+        tab.key(new BrowserTab.KeyEvent(true, "ArrowLeft", "ArrowLeft", 37, "", 0));
+        tab.key(new BrowserTab.KeyEvent(false, "ArrowLeft", "ArrowLeft", 37, "", 0));
+        Await.until(() -> quietly(tab::title).equals("left"), "a raw key");
+        tab.wheel(200, 150, 0, 400, 0);
+        Await.until(() -> quietly(tab::title).startsWith("scrolled:"), "the wheel scrolled the page");
+
+        tab.stopScreencast();
+        tab.stopScreencast(); // twice is nothing
+        int seen = frames.size();
+        tab.reload();
+        Await.until(() -> quietly(tab::title).equals("form"), "reloaded");
+        assertEquals(seen, frames.size(), "no frames after the stop");
+
+        assertTrue(tab.go(-1), "back");
+        Await.until(() -> quietly(tab::url).equals(base + "first"), "back to the first page");
+        assertTrue(tab.go(1), "forward");
+        Await.until(() -> quietly(tab::url).equals(base + "form"), "forward again");
+        assertFalse(tab.go(1), "nothing further");
+        tab.navigate(base + "form#part", LOAD);
+        Await.until(() -> heard.contains(base + "form#part"), "a move within the page heard");
+        tab.viewport(0, 0, false); // the size cleared
+        stopHearing.run();
+        int heardBefore = heard.size();
+        tab.navigate(base + "second", LOAD);
+        assertEquals(heardBefore, heard.size(), "no longer heard");
+        tab.close();
+        tab.stopScreencast(); // a closed tab: nothing, and no throw
+        tab.frameShown(1);
+    }
+
+    /**
+     * A frame its consumer never acknowledged does not stop the tab's next screencast, after a stop or a restart at a
+     * new size: the browser counts unacknowledged frames across both and ignores a late acknowledgement, so the tab
+     * acknowledges them first. Before, a hidden and shown pane, or a resized one, could get no frame again.
+     */
+    @Test
+    void aFrameNeverAcknowledgedDoesNotStopTheNextScreencast() throws Exception {
+        BrowserTab tab = browsers.tab("chat-a");
+        tab.navigate(base + "spin", LOAD);
+        for (int round = 0; round < 5; round++) {
+            List<BrowserTab.Frame> ignored = new CopyOnWriteArrayList<>();
+            tab.screencast(400, 300, ignored::add); // a consumer that never acknowledges
+            Await.until(() -> !ignored.isEmpty(), "a frame, round " + round, LOAD);
+            if (round % 2 == 0) {
+                tab.stopScreencast(); // hidden
+            } // else restarted at once, as a resize does
+            List<BrowserTab.Frame> drawn = new CopyOnWriteArrayList<>();
+            tab.screencast(300 + round, 200, f -> {
+                drawn.add(f);
+                tab.frameShown(f.ack());
+            });
+            Await.until(() -> drawn.size() > 3, "frames go on, round " + round, LOAD);
+            tab.frameShown(ignored.getFirst().ack()); // late, and nothing
+        }
+        tab.stopScreencast();
+    }
+
+    /** What {@code read} gives, or "" while the browser cannot say. */
+    private interface Read {
+        String get() throws BrowserException;
+    }
+
+    private static String quietly(Read read) {
+        try {
+            return read.get();
+        } catch (BrowserException e) {
+            return "";
         }
     }
 

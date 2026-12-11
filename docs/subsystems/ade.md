@@ -21,7 +21,7 @@ build notes for each part are in the milestone docs it links to.
 | [ade-m2-project-services.md](../ade-m2-project-services.md) | Per-folder project services: design, decisions, what was built |
 | [ade-lsp-memory-2026-12.md](../ade-lsp-memory-2026-12.md) | What language servers cost per worktree, and the caps built from it (`LspSlots`) |
 | [ade-browser.md](../ade-browser.md) | A Preview pane and browser tools for the agent (CDP, later WebDriver BiDi for Firefox): the plan, and the engine and process as built (B1) |
-| [ade-side-sessions.md](../ade-side-sessions.md) | Plan: an agent's subagents as folded cards (ACP child sessions), and side sessions started from a chat, nested under it, reporting back |
+| [ade-side-sessions.md](../ade-side-sessions.md) | Plan: an agent's subagents as folded cards (ACP child sessions), and side sessions started from a chat, nested under it, reporting back. As built: A1 (subagents' model and plumbing), S1 (catalog), S2 (`AdeSideSessions`, `AdeSideNoteCard`, the sidebar's families), S3 (`AdeSessionTools`, `McpChats` and the chat token, the start card, waking the parent) |
 | [ai.md](ai.md) | The transcript model, `AgentSession` and the session catalog, from the IDE's side |
 | [ade-review-2026-12.md](../ade-review-2026-12.md), [ade-smoke-2026-12.md](../ade-smoke-2026-12.md), [ade-pauta-audit-2026-12.md](../ade-pauta-audit-2026-12.md) | The correctness review, the first platform smoke test, the Pauta audit |
 
@@ -45,7 +45,8 @@ IDE windows (MainController, one per project)       ADE window (AdeController, o
 | `com.editora.session` | `TranscriptModel`, `TranscriptView`, `TranscriptEvent`, `SessionCatalog`, `SessionRecord`, `LegacySessionImport`, `CatalogChats`; `SessionCatalogs`, the per-process catalog kept with `SharedConfig` (no JavaFX controls; the Chats rows are a `javafx.base` `ObservableList`) |
 | `com.editora.project` | `ProjectServicesRegistry`, `ProjectServices`, `ProjectDiagnostics`, `TestRunTracker`, `ProjectFileWriter`, `ServedText` (no `ui` imports) |
 | `com.editora.config` | `AdeWindowState` (`ade-state.json`), `Settings.startWithOf`; `SharedConfig.kept` and `awaitAtQuit`, where the session catalog is kept and waited for (config does not name `session`) |
-| `com.editora.browser` | The ADE's browser ([ade-browser.md](../ade-browser.md#as-built-b1)): `BrowserEngine`, the CDP engine over the JDK's WebSocket, the Chromium process, and `ChatBrowsers`, one tab per chat. No `ui` imports; the window calls in, through static hooks that make nothing before a first use |
+| `com.editora.browser` | The ADE's browser ([ade-browser.md](../ade-browser.md#as-built-b1)): `BrowserEngine`, the CDP engine over the JDK's WebSocket, the Chromium process, and `ChatBrowsers`, one tab per chat; a tab's screencast, input and history (B2). No `ui` imports; the window calls in, through static hooks that make nothing before a first use |
+| `ui.AdePreviewPane` (+ `AdePreviewFrames`, `AdePreviewKeys`) | The Preview side pane ([ade-browser.md](../ade-browser.md#as-built-b2)): the shown chat's browser tab drawn from its screencast, with an address row, sizes, empty states, and the user's mouse, wheel, keys and input-method text sent back. `AdePaneHost.browsers()` gives it the app's `ChatBrowsers` |
 
 The session pieces live in `com.editora.ui` because `AgentSession` and `AgentCoordinator` are package-private there.
 

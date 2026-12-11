@@ -134,12 +134,16 @@ final class WorkspaceSymbolPopup {
         overlayHost.show(
                 content,
                 () -> {
+                    if (!showing) {
+                        return; // closed before the card came up: ask nothing
+                    }
                     query.requestFocus();
                     query.selectAll();
                     runQuery();
                 },
                 () -> {
                     showing = false;
+                    debounce.stop(); // text typed just before closing asks nothing once closed
                     cancelInFlight();
                 });
     }
@@ -172,7 +176,13 @@ final class WorkspaceSymbolPopup {
     /** The query the in-flight request was issued for, so its results can be ranked when they land. */
     private String lastQuery = "";
 
+    /**
+     * Asks the server for the query's symbols now, replacing the request in flight. It also stops the typing
+     * debounce: the seed {@link #show} sets starts it, and the card's first query ran at once beside it, so 150 ms
+     * later the same text was asked a second time (after the picker closed, too).
+     */
     private void runQuery() {
+        debounce.stop();
         String q = query.getText() == null ? "" : query.getText().trim();
         lastQuery = q;
         cancelInFlight();

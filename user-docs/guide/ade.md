@@ -266,7 +266,8 @@ line with its title and an **Open** button. **Open** (or Enter) resumes it,
 which starts the agent's process again; so does sending it a prompt from the
 composer under it, and the prompt is sent once the agent is back. The resumed
 chat starts with what its log showed. An agent that sends the old conversation
-back as it resumes shows that instead.
+back as it resumes shows that instead. The model and mode chips under it show
+what the chat will start with; a pick there applies as it resumes.
 
 Each chat started in the ADE writes what its transcript shows to a log in your
 Editora folder, `sessions/<id>.jsonl`, readable by you alone. API keys,
@@ -354,11 +355,90 @@ in the list:
 | Archive: the agent stops and the chat leaves the list | **Session: Archive** | Delete or Backspace |
 | Bring an archived chat back | **Session: Archive**, or **Bring back** on its menu | |
 | Delete from the list, after asking | **Session: Delete…** | Delete or Backspace on an archived chat |
+| Start a [side session](#side-sessions) from it | **Session: New Side Session…** | |
 
 Archiving offers **Undo** in the status bar. Deleting cannot be undone; the
 agent's own session files stay where the agent keeps them. If the chat has a
 worktree, archiving or deleting it also asks about the worktree (see
 [Removing a worktree](#removing-a-worktree)).
+
+### Side sessions
+
+A side session is a chat started from another chat, for a piece of work that
+should run beside it: a test to port, a question to check, a fix to try in
+its own branch. It is an ordinary chat with its own agent and worktree. When
+its turn ends, the chat that started it (its parent) hears about it.
+
+**Starting one.** Use **Session: New Side Session…** in the Session menu or
+the palette, or **New Side Session…** on a chat's row menu. The New session
+dialog opens filled from the parent: its project, agent, model and mode, and
+a new worktree cut from the parent's branch. A line names the parent. When
+the parent's worktree has uncommitted files, a line says so: they stay
+there, and the side session starts from the parent's last commit. A chat
+that is archived, or that is itself a side session of a side session,
+starts none, and the status bar says why.
+
+**Started by the agent.** A chat's agent can start side sessions too, with
+Editora's `start_session` tool. It asks you first: a card in its transcript,
+**Start a side session “…”**, says where the side session will work and
+shows the brief the agent wrote for it. **Start** starts it; **Start, and
+allow for this chat** starts it and lets this chat's agent start more without
+asking until the chat's agent stops; **Not now** tells the agent no. A side
+session an agent starts runs the parent's agent and model, in the parent's
+mode or a less permissive one it asked for, never a more permissive one. It
+is not opened for you: it appears under its parent in the sidebar. An agent
+cannot start one when the chat already has four side sessions working or
+waiting on you, from a side session of a side session, or past the project's
+worktree limit; the transcript says why. The agent can also send its side
+sessions messages (marked as from the parent's agent, not from you), and list
+them. A side session's agent can send its parent a message, which arrives as
+a note. Only you answer a side session's permission cards, stop, archive,
+delete or merge it.
+
+**In the sidebar**, side sessions are listed one step in under their
+parent. The parent shows **⑂** and how many it has. Click its arrow, or
+press Left and Right, to fold and unfold them. **Hide Side Sessions** and
+**Show Side Sessions** on its menu do the same. A folded parent's dot shows
+the family's most urgent state. A side session that waits on you always
+shows in **Needs you**, as "Parent › Side session", even when its parent is
+folded. A side session whose parent is archived is listed on its own, with
+"from <parent>" on its second line.
+
+**The note.** When a side session's turn ends, or it waits on you, its
+parent's transcript gets a note. The note shows its title and state, the
+start of its last message, its branch and the lines it changed. **Open**
+shows the side session. **Open Beside** shows it in the split view's other
+side. **Review Changes** opens its changes in the Diff pane. A parent you are
+not looking at is marked unread.
+
+**What the parent's agent hears.** The notes go to the parent's agent with
+your next prompt to the parent, in front of it, marked as reports from side
+sessions and not your words. A line in the transcript says how many went.
+Each note goes once.
+
+**The parent is woken.** When a side session's turn ends while its parent is
+idle and none of the parent's other side sessions is still working, the ADE
+starts a turn on the parent with the notes alone. The transcript says
+"Started by 1 side session report, with no prompt from you". At most five
+such turns run in a row; after that the notes wait for your next prompt to
+the parent, and any prompt from you starts the count again. A parent whose
+agent is not running in the ADE window waits for you too.
+
+**Headers.** A parent's [header](#the-session-header) has a **Side
+sessions** menu that says how many work, wait, are done or failed, and opens
+any of them. A side session's header has a **⑂ Side session of …** link back
+to its parent.
+
+**Archiving and deleting.** Archiving a parent asks whether its side
+sessions go too: **Archive All** or **Only This Chat**. Side sessions still
+working are named, and archived ones are stopped. Bringing the parent back
+asks the same about the side sessions archived with it. Deleting a parent
+deletes only the parent unless you tick **Also delete its side sessions**;
+the side sessions kept become chats of their own. Each worktree is offered
+for removal as usual.
+
+In the IDE's AI Agent panel, the **Chats** list stays flat: a side session's
+second line says which chat started it.
 
 ## Worktrees
 
@@ -602,7 +682,7 @@ Point at one of your prompts in the transcript and press its **↶** button, or
 right-click it and choose **Rewind to Here…**, to undo what the agent did from
 that prompt on. From the keyboard, press the Menu key or Shift+F10 in the
 transcript: it opens that menu for the newest prompt on screen, or for the card
-you moved to with `Alt+↑` and `Alt+↓`. **Session ▸ Rewind to Here…** does the same for any
+you moved to with `Alt+↑` and `Alt+↓`. **Session → Plan and Turn → Rewind to Here…** does the same for any
 prompt: it lists the prompts you can still rewind, newest first, for you to
 pick one.
 
@@ -814,8 +894,8 @@ the Menu key opens its menu. The commands are **Run: Open App in Browser**,
 **Run: Show App Log** and **Run: Stop App**.
 
 On Windows, Editora cannot read another program's working folder, so it lists
-a program only when its command line names the folder (`java -jar
-C:\work\app\target\app.jar`); one started with a relative path is missed.
+a program only when its command line names the folder
+(`java -jar C:\work\app\target\app.jar`); one started with a relative path is missed.
 
 Under it, the last test run in the folder, live: ◐ Running, ✔ Passed or ✖ Failed with
 the counts, then one row per test, failures first, and the selected test's

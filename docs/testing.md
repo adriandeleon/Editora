@@ -30,7 +30,8 @@ test class that starts the toolkit (`FxTestTagsTest`), the shape of `CHANGELOG.m
 from the state tokens, no fixed colour in a component rule and no contrast ratio in an FX test
 (`StyleColourGuardTest`), no NullAway report suppressed in `src/main` (`NullAwaySuppressionTest`), no test that sleeps
 (`NoSleepInTestsTest`, see [waiting](#waiting-tests-do-not-sleep)), a config-history fixture for the last release
-(`ConfigHistoryFixtureGuardTest`, see [config history](#config-history-every-releases-settings-still-load)), no new dependency
+(`ConfigHistoryFixtureGuardTest`, see [config history](#config-history-every-releases-settings-still-load)), no class but
+`Os` reading `os.name` or guessing the system from a path separator (`OsTest`), no new dependency
 cycle between packages and no Gson outside LSP and DAP (`ArchitectureTest`, see
 [architecture](architecture.md)). A change anywhere can
 break one, and the narrow tests for the change never run them, so they failed first in CI: in the week to
@@ -43,7 +44,7 @@ They carry `@Tag("guard")`. Run them before every push:
 mvn test -Dgroups=guard
 ```
 
-That is 46 classes and 183 tests, under a minute once the project is compiled, most of it Maven
+That is 47 classes and 190 tests, under a minute once the project is compiled, most of it Maven
 starting.
 
 A new test of this kind gets the tag. It qualifies when it is pure (no toolkit), reads source files,

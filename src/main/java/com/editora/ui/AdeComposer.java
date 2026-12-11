@@ -305,6 +305,11 @@ final class AdeComposer extends VBox {
         return model;
     }
 
+    /** The Stop button (tests). */
+    Button stopButton() {
+        return stopButton;
+    }
+
     /** The effort chip (tests). */
     AdeChoiceChip effortChip() {
         return effort;
@@ -318,6 +323,19 @@ final class AdeComposer extends VBox {
         ControlNames.tip(action, tip);
         action.setAccessibleText(tip);
         stopButton.setVisible(on);
+        if (!on) {
+            setStopping(false); // the turn ended: whatever Stop waited for is over
+        }
+    }
+
+    /**
+     * Shows that a Stop waits for the agent to start ({@code true}): Stop reads "Stopping…" and is disabled until the
+     * turn ends. A turn that ends, or a chat shown without one waiting, shows Stop as usual.
+     */
+    void setStopping(boolean on) {
+        stopButton.setDisable(on);
+        stopButton.setText(tr(on ? "ade.composer.stopping" : "ade.composer.stop"));
+        stopButton.setAccessibleText(tr(on ? "ade.session.stoppingOnceStarted" : "ade.composer.stop.tooltip"));
     }
 
     /** Whether a turn runs, as the composer shows it. */

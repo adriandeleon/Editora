@@ -526,6 +526,10 @@ row carries the option's description when the agent gives one.
   goes; the tooltip and the echo area say so. This is simpler than disabling the chip: the same start choice already
   carries the New session dialog's pick and a relaunch's. A chat an IDE window runs cannot keep a pick for later, so
   its chip is disabled while that window's agent is not running.
+- **A chat shown read-only from its log** (not opened, so no `AdeChat`): the chips show its record's model and mode
+  among what its agent last offered (`AdeAgentChoices.state(Kind, SessionRecord)`); a pick goes into the record, which
+  Open, or a prompt, resumes it with. The effort chip is hidden. Before, the preview set no chips, so the first chat a
+  window showed had none and a later one kept the last opened chat's.
 - **Auto and bypass** (`AdeAgentChoices.risky`: `auto`, `bypassPermissions`, `yolo`, `full-access`) skip approval
   prompts. Their chip is amber and starts with ⚠, and their menu row says "no approval prompts", so it does not rest
   on colour (ACC-05). Edit (`acceptEdits`) still asks before commands, and Claude Code's `dontAsk` refuses what was
@@ -687,9 +691,10 @@ own model (round 2, A1).
 
 ## Commands and keys
 
-The Session menu keeps the session list's rows, navigation, the split view, Stop and Rewind at its top level. Four
-submenus hold the rest (M6 smoke S13; it was 30 rows): **Branch** (Review, Merge, Cherry-pick, Push, both Hand offs,
-Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh), **Plan and Turn** (the transcript cards' commands, and Find in Transcript) and
+The Session menu keeps the session list's rows (New Side Session among them), navigation, the split view and Stop at
+its top level, 20 rows at most. Four submenus hold the rest (M6 smoke S13; it was 30 rows): **Branch** (Review, Merge,
+Cherry-pick, Push, both Hand offs, Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh), **Plan and Turn**
+(the transcript cards' commands, Rewind to Here, which moved there for New Side Session, and Find in Transcript) and
 **Mode and Model** (Choose Mode, Next Mode, Choose Model).
 `AdeSessions.menuRows()` places them and `menuSubmenus()` lists their rows.
 
@@ -711,6 +716,7 @@ Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh), **Plan and Turn**
 | `ade.cycleMode` | `Ctrl+Alt+Shift+M` (`⌘⌥⇧M`, Emacs `C-M-S-m`) |
 | `agent.selectModel` | None |
 | `ade.deleteSession`, `ade.showArchived` | None |
+| `ade.newSideSession` | None; the Session menu, the palette and a chat row's menu ([ade-side-sessions.md](ade-side-sessions.md#as-built-s2)) |
 | `ade.searchSessions`, `ade.transcript.find` | None; in the transcript, the keymap's find key opens its find bar |
 | `ade.session.review`, `ade.session.openInIde` | None |
 | `ade.session.merge`, `ade.session.cherryPick`, `ade.session.push` | None |
@@ -740,7 +746,8 @@ row of the list's right-click menu is tagged with the command that does the same
   nothing to pick is disabled with its reason; a pick for an agent released while idle applies as it resumes, before
   the prompt; Choose Mode, Next Mode and Choose Model on the focused chat; New session's mode and model in force before
   the first prompt and remembered per agent; a choice the agent does not offer falls back with a word; a chat's mode
-  survives the window closing; Auto is marked, not only coloured. `AdeAgentChoicesTest` covers the pure rules,
+  survives the window closing; a chat shown from its log shows its model and mode, and a pick there applies as it
+  resumes; Auto is marked, not only coloured. `AdeAgentChoicesTest` covers the pure rules,
   `AdeStartChoicesSettingTest` the settings and their v212 → 213 migration, and
   `AdeNewSessionDialogLayoutFxTest` the dialog's rows.
 - `AdeSessionsFxTest`, with the fake ACP agent:

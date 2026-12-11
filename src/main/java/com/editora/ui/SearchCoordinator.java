@@ -282,6 +282,11 @@ final class SearchCoordinator {
     SearchPanel panel() {
         if (panel == null) {
             panel = new SearchPanel(panelActions);
+            panel.focusWithinProperty().addListener((o, was, is) -> {
+                if (is) {
+                    stopFocusRetry(); // the cursor landed: nothing left to ask for (focusQuery)
+                }
+            });
             panel.setHistory(historyView);
             panel.setBackendActive(backendRipgrep);
             refreshScope();
@@ -550,6 +555,7 @@ final class SearchCoordinator {
     void openToggle() {
         boolean open = ops.isToolWindowOpen();
         if (open && panelHasFocus()) {
+            stopFocusRetry();
             ops.closeToolWindow();
             return;
         }
@@ -569,23 +575,42 @@ final class SearchCoordinator {
 
     private static final Duration FOCUS_RETRY = Duration.millis(50);
 
+    /** The re-ask {@link #focusQuery} has queued, or {@code null}; stopped once the panel has the cursor. */
+    private @Nullable PauseTransition focusRetry;
+
     /**
      * Puts the cursor in the query field, and asks again a moment later while it is not there. On macOS a window just
      * opened is laid out a pulse or two later, and the editor kept the focus over a request made before that: the
      * shortcut left the cursor in the file. Stops once the panel has it, or after {@code tries}.
+     *
+     * <p>It asks again only while the panel has not had the cursor since this request: a re-ask still queued once the
+     * cursor had landed took it back from wherever the user, or a file's navigation, moved it next (and a second
+     * {@code C-S-f} then found it inside and closed the window). The panel's focus listener ({@link #panel()}) stops
+     * the queued one when the cursor lands later.
      */
-    private static void focusQuery(SearchPanel p, int tries) {
+    private void focusQuery(SearchPanel p, int tries) {
+        stopFocusRetry();
         p.focusFirstItem();
-        if (tries <= 0) {
+        if (tries <= 0 || p.isFocusWithin()) {
             return;
         }
         PauseTransition again = new PauseTransition(FOCUS_RETRY);
         again.setOnFinished(e -> {
-            if (!p.isFocusWithin()) {
+            if (focusRetry == again) {
+                focusRetry = null;
                 focusQuery(p, tries - 1);
             }
         });
+        focusRetry = again;
         again.play();
+    }
+
+    private void stopFocusRetry() {
+        PauseTransition r = focusRetry;
+        focusRetry = null;
+        if (r != null) {
+            r.stop();
+        }
     }
 
     /** Whether the keyboard focus is in the Find in Files window. */
