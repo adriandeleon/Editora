@@ -242,8 +242,11 @@ class ChatBrowsersChromeTest {
     @Test
     void aPageThatDoesNotFinishLoadingTimesOutWithItsTitleShown() throws Exception {
         BrowserTab tab = browsers.tab("chat-a");
+        tab.navigate(base + "x", LOAD); // the tab's renderer is up: the budget below is the slow page's alone
+        // Its image never comes, so it never loads however long the wait. The wait need only outlast the navigation's
+        // commit: 800 ms did not on a loaded two-core Windows machine (Page.navigate had no answer in 800 ms).
         BrowserException e =
-                assertThrows(BrowserException.class, () -> tab.navigate(base + "slowpage", Duration.ofMillis(800)));
+                assertThrows(BrowserException.class, () -> tab.navigate(base + "slowpage", Duration.ofSeconds(3)));
         assertEquals(BrowserException.Reason.TIMEOUT, e.reason());
         assertTrue(e.detail().contains("did not finish loading"), e.detail());
         assertEquals("Page slowpage", tab.title(), "the page is there; an image is still coming");
@@ -312,13 +315,15 @@ class ChatBrowsersChromeTest {
 
     /**
      * Review of #2278: a real browser's command line names its profile, so its watchdog ends it when Editora ends (its
-     * stdin closed here by hand, as the OS closes it when the JVM dies), with every process of its tree.
+     * stdin closed here by hand, as the OS closes it when the JVM dies), with every process of its tree. On the port
+     * only, since D7: a piped browser ends with its pipe ({@code CdpPipeChromeTest}).
      */
     @Test
     @DisabledOnOs(value = OS.WINDOWS, disabledReason = "no watchdog on Windows")
     void theWatchdogEndsARealBrowserWhenEditoraEnds() throws Exception {
         String program = ChromiumProcess.program("", Browsers::chromiumPrograms, Files::isExecutable);
-        ChromiumProcess chrome = ChromiumProcess.start(program, dir.resolve("watched"), Duration.ofSeconds(20));
+        ChromiumProcess chrome = ChromiumProcess.start(
+                program, dir.resolve("watched"), Duration.ofSeconds(20), ChromiumProcess.Transport.PORT);
         List<ProcessHandle> tree = chrome.process().toHandle().descendants().toList();
         Process watchdog = chrome.watchdog();
         assertTrue(watchdog != null);
