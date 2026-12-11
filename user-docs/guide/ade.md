@@ -1014,6 +1014,38 @@ the longer nothing changes.
 When the pull request is merged, the chat is archived, with Undo in the message
 line. Its worktree stays until you remove it.
 
+#### Auto-fix
+
+The **Auto-fix** switch in the PR pane's head, beside Refresh, watches the
+chat's open pull request while the ADE window is open, whether the chat is shown
+or not and whether the window has the focus or not. It is off for every pull
+request until you turn it on. **Session: Turn Auto-fix On or Off** in the command
+palette, and in the Session menu under Pull Request, does the same for the
+shown chat.
+
+While it is on, a line under the checks says when Auto-fix last read the pull
+request and what it found there: a failed check, a merge conflict with the base,
+or a new review comment from someone who can write to the repository. Comments
+that were there when you turned it on are not counted. It reads the pull request
+every 30 seconds at first, then less and less often while nothing changes, and
+again at once when a turn ends in a chat on screen. All the watched pull requests
+together stay under 300 requests an hour. When GitHub's rate limit is reached,
+the line says until when Auto-fix waits.
+
+Auto-fix only reads: it never pushes, merges, closes, rebases or turns on
+auto-merge. While it is on, the PR pane, the banner and the sidebar show what
+its reads found, so the pull request is not read twice.
+
+It turns itself off, and the line says why, when the pull request is merged,
+closed or deleted, when the chat is archived, or when the chat's mode is changed
+to one that never asks (bypass permissions, YOLO, full access). The switch can't
+be turned on, and the line says why, when there is no open pull request, when
+`gh` or `glab` is missing or not signed in, in Plan mode, in a mode that never
+asks, or when another chat already runs Auto-fix for the same pull request.
+
+The switch is kept with the chat: when the ADE opens again, Auto-fix resumes
+where it was. An IDE window on its own watches nothing.
+
 ### Preview
 
 The chat's own browser tab, live. Editora drives your installed Chrome, Edge,
