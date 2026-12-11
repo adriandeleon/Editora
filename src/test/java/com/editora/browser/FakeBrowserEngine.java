@@ -194,8 +194,45 @@ public final class FakeBrowserEngine implements BrowserEngine {
 
         private volatile @Nullable Consumer<String> blocked;
 
+        /** The tab's console and network, as {@link #log} gives it once asked; a test records into it. */
+        public final PageLog pageLog = new PageLog();
+
+        private volatile boolean logOn;
+        private double clock;
+
         Tab(String id) {
             this.id = id;
+        }
+
+        /** The page logged {@code text} at {@code level} ({@code error}, {@code warning}, {@code log}, …). */
+        public void console(String level, String text) {
+            pageLog.message(System.currentTimeMillis(), PageLog.level(level), text, url, List.of());
+        }
+
+        /** The page asked for {@code target} with {@code method}, answered {@code status} (0: none yet). */
+        public synchronized void request(String method, String target, int status) {
+            String id = "r" + (clock += 1);
+            pageLog.sent(id, System.currentTimeMillis(), clock, method, target, "Fetch", List.of(), false);
+            if (status > 0) {
+                pageLog.responded(id, status, "", List.of());
+                pageLog.finished(id, clock + 0.012);
+            }
+        }
+
+        /** The page asked for {@code target}, which failed with {@code error}. */
+        public synchronized void failedRequest(String target, String error) {
+            String id = "r" + (clock += 1);
+            pageLog.sent(id, System.currentTimeMillis(), clock, "GET", target, "Fetch", List.of(), false);
+            pageLog.failed(id, error, false, clock + 0.001);
+        }
+
+        /** The main frame loads a new document at {@code target}: the strip's page starts again. */
+        public synchronized void newPage(String target) {
+            String id = "d" + (clock += 1);
+            pageLog.sent(id, System.currentTimeMillis(), clock, "GET", target, "Document", List.of(), true);
+            pageLog.responded(id, 200, "OK", List.of());
+            pageLog.finished(id, clock + 0.002);
+            moveTo(target);
         }
 
         private void record(String call) {
@@ -419,6 +456,20 @@ public final class FakeBrowserEngine implements BrowserEngine {
             if (first) {
                 record("guard");
             }
+        }
+
+        @Override
+        public PageLog log() {
+            if (!logOn) {
+                logOn = true;
+                record("log");
+            }
+            return pageLog;
+        }
+
+        @Override
+        public @Nullable PageLog loggedSoFar() {
+            return logOn ? pageLog : null;
         }
 
         @Override
