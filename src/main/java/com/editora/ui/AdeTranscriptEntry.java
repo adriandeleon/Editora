@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -17,8 +18,10 @@ import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 
 import com.editora.agent.AcpJson;
+import com.editora.editor.PressableBox;
 import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
+import com.editora.session.SubagentRun;
 import com.editora.session.TranscriptEvent;
 import org.jspecify.annotations.Nullable;
 
@@ -463,6 +466,203 @@ abstract sealed class AdeTranscriptEntry {
         }
     }
 
+    /**
+     * A subagent of the chat's agent (docs/ade-side-sessions.md, A2): its card, folded by default. It takes the place
+     * of the tool call that started it (for the Claude Code CLI, the {@code Agent} call), whose result is its report;
+     * a run no call names has a card of its own where it was announced. Open, its steps follow it as entries of their
+     * own ({@link #rows}), so a long run is virtualised like the rest of the transcript; folded it is one entry and
+     * one node however many steps it has.
+     */
+    static final class Run extends AdeTranscriptEntry {
+        final String id;
+        SubagentRun run;
+        /** The call that started it, merged, once it is linked; its output is the report. */
+        AcpJson.@Nullable ToolCall call;
+
+        boolean open;
+        /** Its step rows in the transcript while it is open: its calls, then its messages. */
+        final List<AdeTranscriptEntry> rows = new ArrayList<>();
+
+        Run(SubagentRun run) {
+            this.id = run.id();
+            this.run = run;
+        }
+
+        /** The start of the call's result, or null while it has none. */
+        @Nullable
+        String report() {
+            AcpJson.ToolCall c = call;
+            return c == null || c.output().isBlank() ? null : c.output();
+        }
+
+        @Override
+        int chars() {
+            AcpJson.ToolCall c = call;
+            return run.title().length()
+                    + run.description().length()
+                    + (c == null ? 0 : TranscriptEvent.ToolCall.chars(c));
+        }
+
+        @Override
+        String copyText() {
+            return run.title();
+        }
+
+        @Override
+        boolean live() {
+            return run.active();
+        }
+
+        /** Shows the run as it is now on its card, if one is built. */
+        void refresh() {
+            if (node instanceof AgentSubagentCard card) {
+                card.show(run, report(), open);
+            }
+        }
+
+        /** {@link #refresh} on the next pulse, once for however many steps come before it. */
+        void refreshSoon() {
+            if (node instanceof AgentSubagentCard card) {
+                card.showSoon(run, report(), open);
+            }
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            AgentSubagentCard card = new AgentSubagentCard(
+                    true,
+                    () -> transcript.toggleRun(this),
+                    transcript.stopsSubagents() ? () -> transcript.stopRun(this) : null,
+                    null);
+            card.getStyleClass().add("ade-subagent");
+            card.show(run, report(), open);
+            return card;
+        }
+    }
+
+    /** A row of an open subagent card: one of its steps. */
+    sealed interface RunRow permits RunCall, RunMessages {}
+
+    /** One tool call of an open subagent, under its card. */
+    static final class RunCall extends AdeTranscriptEntry implements RunRow {
+        AcpJson.ToolCall state;
+
+        RunCall(AcpJson.ToolCall state) {
+            this.state = state;
+        }
+
+        String id() {
+            return state.id();
+        }
+
+        void update(AcpJson.ToolCall merged) {
+            state = merged;
+            if (node instanceof VBox row && row.getChildren().getFirst() instanceof AgentToolCard card) {
+                card.apply(merged);
+            }
+        }
+
+        @Override
+        int chars() {
+            return 0; // its run's, counted by the model
+        }
+
+        @Override
+        String copyText() {
+            String title = state.title();
+            return title == null || title.isBlank() ? "" : title;
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            AgentToolCard card = new AgentToolCard(state.id(), () -> 0, transcript.onOpenLocation());
+            card.getStyleClass().add("ade-tool");
+            card.apply(state);
+            VBox row = new VBox(card);
+            row.getStyleClass().add("ade-subagent-row");
+            return row;
+        }
+    }
+
+    /** The replies and thoughts of an open subagent: one row, folded to "Messages (n)", under its calls. */
+    static final class RunMessages extends AdeTranscriptEntry implements RunRow {
+        final Run owner;
+        List<TranscriptEvent> texts;
+        boolean open;
+
+        RunMessages(Run owner, List<TranscriptEvent> texts) {
+            this.owner = owner;
+            this.texts = texts;
+        }
+
+        void update(List<TranscriptEvent> now) {
+            texts = now;
+            if (node instanceof VBox row) {
+                fill(row);
+            }
+        }
+
+        @Override
+        int chars() {
+            return 0; // its run's, counted by the model
+        }
+
+        @Override
+        String copyText() {
+            StringBuilder out = new StringBuilder();
+            for (TranscriptEvent e : texts) {
+                String text = e instanceof TranscriptEvent.AgentText t
+                        ? t.text()
+                        : e instanceof TranscriptEvent.Thought t ? t.text() : "";
+                if (!text.isEmpty()) {
+                    out.append(out.isEmpty() ? "" : "\n\n").append(text);
+                }
+            }
+            return out.toString();
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            VBox row = new VBox();
+            row.getStyleClass().addAll("ade-subagent-row", "ade-subagent-messages");
+            PressableBox head = new PressableBox(() -> {
+                open = !open;
+                fill(row);
+            });
+            head.getStyleClass().addAll("agent-tool-head", "ade-subagent-messages-head");
+            Label chevron = new Label();
+            chevron.getStyleClass().add("agent-tool-chevron");
+            Label title = new Label();
+            title.getStyleClass().add("agent-tool-title");
+            head.getChildren().addAll(chevron, title);
+            head.setAlignment(Pos.CENTER_LEFT);
+            UiZoom.spacing(head, 6);
+            Label text = new Label();
+            text.setWrapText(true);
+            text.getStyleClass().add("ade-subagent-text");
+            row.getChildren().addAll(head, text);
+            fill(row);
+            return row;
+        }
+
+        /** Shows the row's state in {@code row} (built by {@link #build}): its head stays, so its focus does. */
+        private void fill(VBox row) {
+            if (!(row.getChildren().get(0) instanceof PressableBox head)
+                    || !(head.getChildren().get(0) instanceof Label chevron)
+                    || !(head.getChildren().get(1) instanceof Label title)
+                    || !(row.getChildren().get(1) instanceof Label text)) {
+                return;
+            }
+            int count = owner.run.messages();
+            chevron.setText(open ? "▾" : "▸");
+            title.setText(tr("agent.subagent.messages", count));
+            head.setAccessibleText(tr(open ? "agent.subagent.messagesOpen" : "agent.subagent.messagesFolded", count));
+            text.setText(open ? copyText() : "");
+            text.setVisible(open);
+            text.setManaged(open);
+        }
+    }
+
     /** A plain line, or a tool line from an agent that names no call. */
     static final class Line extends AdeTranscriptEntry {
         final String text;
@@ -498,6 +698,30 @@ abstract sealed class AdeTranscriptEntry {
             label.setWrapText(true);
             label.getStyleClass().add("ade-line");
             return label;
+        }
+    }
+
+    /** A side session's note ({@link AdeSideNoteCard}): its turn ended, or it waits on you. */
+    static final class SideNote extends AdeTranscriptEntry {
+        final TranscriptEvent.SideNote note;
+
+        SideNote(TranscriptEvent.SideNote note) {
+            this.note = note;
+        }
+
+        @Override
+        int chars() {
+            return note.chars();
+        }
+
+        @Override
+        String copyText() {
+            return AdeSideNoteCard.line(note);
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            return AdeSideNoteCard.node(note, transcript.sideNoteActions());
         }
     }
 

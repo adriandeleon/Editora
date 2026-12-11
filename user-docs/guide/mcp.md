@@ -23,6 +23,11 @@ these tools, in four groups:
 | **Actions** | `open_file`, `execute_command` |
 | **Review** | `list_review_comments`, `add_review_comment`, `reply_to_review_comment`, `resolve_review_comment` |
 
+A chat the ADE runs also gets `start_session`, `send_to_session` and
+`list_sessions`, to start and reach its [side sessions](/docs/ade#side-sessions).
+They are tied to that chat by a token in its MCP relay's environment, so MCP
+clients you connect yourself never see them.
+
 So an agent can observe live state, make **undoable edits**, and drive the editor
 through the same command registry the palette uses. It runs on the JDK's built-in
 HTTP server, so there's no new dependency.

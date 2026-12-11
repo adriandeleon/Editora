@@ -39,13 +39,7 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
      * Agent panel's and the ADE's chats offer the same one.
      */
     static com.editora.agent.AcpJson.McpServer editoraServer(Path configDir, @Nullable Path root) {
-        return editoraServer(configDir, root, null);
-    }
-
-    /** {@link #editoraServer(Path, Path)} for ADE chat {@code chat}'s agent, offered the chat's browser tools too. */
-    static com.editora.agent.AcpJson.McpServer editoraServer(
-            Path configDir, @Nullable Path root, @Nullable String chat) {
-        java.util.List<String> cmd = com.editora.mcp.McpConnectCommand.relayCommand(configDir, root, chat);
+        java.util.List<String> cmd = com.editora.mcp.McpConnectCommand.relayCommand(configDir, root);
         return new com.editora.agent.AcpJson.McpServer(
                 com.editora.claudecli.ClaudeCodeAgent.EDITORA_SERVER,
                 cmd.get(0),
@@ -347,6 +341,24 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
         SessionCatalogs.of(shared).run(catalog -> {
             int n = AdeProjects.countIn(new AdeProjects.Matcher(projects), root, catalog.list());
             javafx.application.Platform.runLater(() -> then.accept(n));
+        });
+    }
+
+    @Override
+    public void sideSessionParents(java.util.function.Consumer<java.util.Map<String, String>> then) {
+        SessionCatalogs.of(mc.config.shared()).run(catalog -> {
+            java.util.Map<String, String> parents = new java.util.HashMap<>();
+            for (com.editora.session.SessionRecord r : catalog.list()) {
+                String acp = r.acpSessionId();
+                String parentId = r.parentId();
+                if (acp != null && parentId != null) {
+                    // Its title as the ADE's sidebar shows it, without loading the sidebar's class in the IDE.
+                    catalog.find(parentId)
+                            .ifPresent(p ->
+                                    parents.put(acp, p.title().isBlank() ? tr("ade.session.untitled") : p.title()));
+                }
+            }
+            javafx.application.Platform.runLater(() -> then.accept(parents));
         });
     }
 

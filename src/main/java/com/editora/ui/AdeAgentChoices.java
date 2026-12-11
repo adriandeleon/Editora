@@ -16,6 +16,7 @@ import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.AcpJson;
 import com.editora.claudecli.ClaudeCli;
 import com.editora.config.Settings;
+import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -111,6 +112,32 @@ final class AdeAgentChoices {
                 chat.session != null,
                 known(host.settings(), session.agent(), kind),
                 wanted);
+    }
+
+    /**
+     * What {@code record}'s {@code kind} chip shows while the chat is shown read-only from its log (U17): no agent runs
+     * for it here, so its record's start choice among what its agent last offered. A pick is kept in the record and
+     * applies as Open, or a prompt, resumes the chat.
+     */
+    State state(Kind kind, SessionRecord record) {
+        AcpAgentRegistry.AgentDef agent = AcpAgentRegistry.from(record.agentId());
+        return state(
+                kind,
+                agent.displayName(),
+                false,
+                List.of(),
+                null,
+                true,
+                known(host.settings(), agent, kind),
+                kind == Kind.MODE ? record.mode() : record.model());
+    }
+
+    /** {@code record} with choice {@code id} of {@code kind} (empty: the agent's default) as its start choice. */
+    static SessionRecord withChoice(SessionRecord record, Kind kind, String id) {
+        String picked = id.isEmpty() ? null : id;
+        return kind == Kind.MODE
+                ? record.withModelAndMode(record.model(), picked)
+                : record.withModelAndMode(picked, record.mode());
     }
 
     /**

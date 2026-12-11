@@ -134,9 +134,17 @@ class AdeRunningSectionFxTest {
             return answer;
         }
 
+        final List<java.time.@Nullable Instant> stoppedStarts = new ArrayList<>();
+
         @Override
-        public void stopProcess(long pid) {
+        public java.time.@Nullable Instant startOf(long pid) {
+            return java.time.Instant.ofEpochSecond(pid);
+        }
+
+        @Override
+        public void stopProcess(long pid, java.time.@Nullable Instant started) {
             stopped.add(pid);
+            stoppedStarts.add(started);
         }
 
         @Override
@@ -308,6 +316,52 @@ class AdeRunningSectionFxTest {
     }
 
     @Test
+    void manyAppsScrollInsideThePaneAndLeaveTheTestsOnScreen() throws Exception {
+        // 2026-12-11: fifty listening processes made the section taller than the window: the pane drew over the title
+        // bar and the tests went off the bottom. The rows now scroll, capped at a share of the pane.
+        List<ListeningProcess> many = new ArrayList<>();
+        for (int i = 0; i < 50; i++) {
+            many.add(new ListeningProcess(
+                    1000 + i, List.of(30000 + i), List.of("node", "/x/server" + i + ".js"), folder));
+        }
+        host.found = many;
+        AdePanes panes = FxTestSupport.callOnFx(this::panes);
+        AdeRunningSection section = shown(panes, new TranscriptModel());
+        FxTestSupport.runOnFx(() -> {
+            Scene scene = section.view.getScene();
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+        });
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(50, Objects.requireNonNull(section.apps()).size());
+            Scene scene = section.view.getScene();
+            AdeRunTestPane pane = (AdeRunTestPane) panes.pane("runTest");
+            double paneHeight = pane.root.getHeight();
+            javafx.scene.control.ScrollPane scroller = section.scroller();
+            assertTrue(scroller.isVisible(), "the rows show");
+            assertTrue(
+                    scroller.getHeight() <= paneHeight * AdeRunningSection.SHARE + 1,
+                    "the rows take at most their share: " + scroller.getHeight() + " of " + paneHeight);
+            javafx.scene.Node list = pane.root.lookup(".ade-run-list");
+            assertNotNull(list);
+            javafx.geometry.Bounds tests = list.localToScene(list.getBoundsInLocal());
+            assertTrue(tests.getMaxY() <= scene.getHeight() + 1, "the tests stay in the window: " + tests);
+            javafx.geometry.Bounds column =
+                    panes.view().localToScene(panes.view().getBoundsInLocal());
+            assertTrue(column.getMinY() >= -1, "nothing draws above the window: " + column);
+            assertNotNull(panes.view().getClip(), "the column clips a pane taller than itself");
+        });
+        // The keyboard reaching the last row scrolls it into sight.
+        FxTestSupport.runOnFx(() -> {
+            javafx.scene.Node last = section.view.lookupAll(".ade-running-name").stream()
+                    .reduce((a, b) -> b)
+                    .orElseThrow();
+            last.requestFocus();
+        });
+        FxTestSupport.awaitFxCondition(() -> section.scroller().getVvalue() > 0.9, "the focused last row scrolled in");
+    }
+
+    @Test
     void stopAsksFirstForAProcessEditoraDidNotStartAndNeverForAnIdeRun() throws Exception {
         int[] ideStops = {0};
         int[] ideLogs = {0};
@@ -327,6 +381,10 @@ class AdeRunningSectionFxTest {
             host.answer = true;
             stop.fire();
             assertEquals(List.of(2716091L), host.stopped, "yes: stopped");
+            assertEquals(
+                    List.of(java.time.Instant.ofEpochSecond(2716091L)),
+                    host.stoppedStarts,
+                    "the start the scan saw goes with the Stop, so a reused id is refused");
             assertTrue(section.waiting(), "a scan follows soon, so the row goes");
 
             List<Button> ide = Objects.requireNonNull(section.buttons(500));
@@ -374,6 +432,25 @@ class AdeRunningSectionFxTest {
     private static boolean owns(AdeRunningSection section, long pid) {
         javafx.scene.control.Label name = Objects.requireNonNull(section.rowName(pid));
         return name.getScene() != null && name.getScene().getFocusOwner() == name;
+    }
+
+    /**
+     * CI, 2026-12-11: the rows are the scroller's content (#2300), which joins the scene only once the scroller has its
+     * skin, at the pulse after it first shows. A focus asked before that pulse (the Run pane's focus right after the
+     * first scan drew) went nowhere, and {@link #theCommandsActOnTheRowTheKeyboardIsInElseTheFirst} timed out on every
+     * CI try. Taking the skin away puts the scroller back in that state.
+     */
+    @Test
+    void theFirstRowTakesTheKeyboardBeforeItsScrollerHasItsSkin() throws Exception {
+        host.found = List.of(new ListeningProcess(1, List.of(3000), List.of("node", "a.js"), folder));
+        AdePanes panes = FxTestSupport.callOnFx(this::panes);
+        AdeRunningSection section = shown(panes, new TranscriptModel());
+        FxTestSupport.runOnFx(() -> {
+            section.scroller().setSkin(null); // as before the scroller's first pulse: its rows are not in the scene
+            assertNull(Objects.requireNonNull(section.rowName(1)).getScene(), "the row is out of the scene");
+            assertTrue(section.focus());
+            assertTrue(owns(section, 1), "the first row has the keyboard at once");
+        });
     }
 
     @Test

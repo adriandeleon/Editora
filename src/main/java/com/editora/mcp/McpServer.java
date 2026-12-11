@@ -454,39 +454,26 @@ public final class McpServer {
     public static final String ROOT_HEADER = "Editora-Root";
 
     /**
-     * The header a relay started with {@code --chat} sends on each request: the ADE chat whose agent it serves. The
-     * chat's browser tools are then offered, on its own tab (docs/ade-browser.md, B3); the files they may open are
-     * those under the {@link #ROOT_HEADER} folder. Like the root, it lets in nothing the token did not already.
+     * The browser named in Settings ({@code adeBrowserProgram}), blank to find one: for the browser tools.
      */
-    public static final String CHAT_HEADER = "Editora-Chat";
-
-    /** The browser named in Settings ({@code adeBrowserProgram}), blank to find one: for the browser tools. */
     public void browserProgram(java.util.function.Supplier<String> setting) {
         browsers.program(setting);
     }
 
     /**
-     * The tools for this request: for its {@link #CHAT_HEADER} chat when it names one, and scoped to its {@link
-     * #ROOT_HEADER} folder when it names an absolute one.
+     * The tools for this request: scoped to its {@link #ROOT_HEADER} folder when it names an absolute one, and, for the
+     * ADE chat whose token ({@link McpChats#TOKEN_HEADER}) it carries, with that chat's browser tools on its own tab
+     * (docs/ade-browser.md, B3; the files they may open are those under the root) and its side-session tools.
      */
     private McpTools toolsFor(HttpExchange ex) {
         McpTools t = tools;
         String header = ex.getRequestHeaders().getFirst(ROOT_HEADER);
         Path root = header == null ? null : rootOf(McpProtocol.decode(header));
-        String chat = chatOf(ex.getRequestHeaders().getFirst(CHAT_HEADER));
+        McpChats.Chat chat = McpChats.chatFor(ex.getRequestHeaders().getFirst(McpChats.TOKEN_HEADER));
         if (chat != null) {
             t = t.forChat(chat, root);
         }
         return root == null ? t : t.scopedTo(root);
-    }
-
-    /** A {@link #CHAT_HEADER} value as a chat id, or null when it is none (letters, digits, {@code . _ -}). Pure. */
-    static @Nullable String chatOf(@Nullable String value) {
-        if (value == null) {
-            return null;
-        }
-        String id = value.strip();
-        return id.matches("[A-Za-z0-9._-]{1,128}") ? id : null;
     }
 
     /** {@code value} as an absolute, normalized folder, or null when it is not one. Pure. */

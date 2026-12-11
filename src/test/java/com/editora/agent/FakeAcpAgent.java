@@ -39,7 +39,8 @@ import org.jspecify.annotations.Nullable;
  * {@code configopts}, with an effort level as a {@code thought_level} option: Low, Medium, High).
  *
  * <p>Editora's MCP server, as the session offered it: {@code #mcp} answers {@code MCP[[<mcpServers>]]} (the last
- * {@code session/new}, {@code session/resume} or {@code session/load}'s), {@code #mcpcall <tool> <json>} runs the first
+ * {@code session/new}, {@code session/resume} or {@code session/load}'s; each started with its {@code env}), {@code
+ * #mcpcall tools/list} answers the names of the tools it offers, {@code #mcpcall <tool> <json>} runs the first
  * offered server, calls {@code tool} and answers {@code MCPCALL[[<its text>]]} (each such line of the prompt in turn,
  * one answer each), and {@code #mcpstart} starts it and
  * leaves it running ({@code MCPPID[[<pid>]]}, then the {@code #mcp} answer).
@@ -177,6 +178,13 @@ public final class FakeAcpAgent {
      */
     public static final String HOLD_MODE = "hold-set-mode";
 
+    /**
+     * While this file is in the agent's working folder as it starts, a polite stop (SIGTERM) does not end it: its
+     * shutdown never finishes, and only a forced kill does. A test holds an agent that is still ending as its window
+     * closes.
+     */
+    public static final String HOLD_EXIT = "hold-exit";
+
     /** Waits until {@link #GATE} exists in the working folder, watching the folder rather than sleeping. */
     private void awaitGate() throws Exception {
         awaitFile(GATE, true);
@@ -207,6 +215,15 @@ public final class FakeAcpAgent {
         System.setOut(new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8));
         if (scenario.equals("exit")) {
             System.exit(3);
+        }
+        if (java.nio.file.Files.exists(Path.of(HOLD_EXIT))) {
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                try {
+                    new java.util.concurrent.CountDownLatch(1).await(); // until a forced kill
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
         }
         System.err.println("fake agent ready"); // an agent's stderr is drained, never parsed
         try {
@@ -658,6 +675,15 @@ public final class FakeAcpAgent {
         return true;
     }
 
+    /** The first offered MCP server's command line as a process, its {@code env} list in its environment. */
+    private ProcessBuilder mcpProcess(List<String> cmd) {
+        ProcessBuilder pb = new ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD);
+        for (JsonNode e : mcpServers.path(0).path("env")) {
+            pb.environment().put(e.path("name").asText(), e.path("value").asText());
+        }
+        return pb;
+    }
+
     /** The first offered MCP server's command line, or null when none was offered. */
     private @Nullable List<String> mcpCommand() {
         JsonNode server = mcpServers.path(0);
@@ -678,10 +704,7 @@ public final class FakeAcpAgent {
         }
         try {
             // Left running, as an agent leaves its MCP servers: what ends this agent must end it too.
-            return String.valueOf(new ProcessBuilder(cmd)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
-                    .start()
-                    .pid());
+            return String.valueOf(mcpProcess(cmd).start().pid());
         } catch (java.io.IOException e) {
             return "failed: " + e.getMessage();
         }
@@ -701,9 +724,7 @@ public final class FakeAcpAgent {
         }
         Process p;
         try {
-            p = new ProcessBuilder(cmd)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
-                    .start();
+            p = mcpProcess(cmd).start();
         } catch (java.io.IOException e) {
             return "failed: " + e.getMessage();
         }
@@ -721,7 +742,16 @@ public final class FakeAcpAgent {
                         ObjectNode call = M.createObjectNode()
                                 .put("jsonrpc", "2.0")
                                 .put("id", 2)
-                                .put("method", "tools/call");
+                                .put("method", tool.equals("tools/list") ? "tools/list" : "tools/call");
+                        if (tool.equals("tools/list")) {
+                            to.println(call);
+                            StringBuilder names = new StringBuilder();
+                            for (JsonNode t : answerTo(from, 2).path("result").path("tools")) {
+                                names.append(names.isEmpty() ? "" : ",")
+                                        .append(t.path("name").asText());
+                            }
+                            return names.toString();
+                        }
                         call.putObject("params").put("name", tool).set("arguments", M.readTree(arguments));
                         to.println(call);
                         JsonNode result = answerTo(from, 2);

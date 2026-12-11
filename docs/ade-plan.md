@@ -47,8 +47,8 @@ milestones and the decisions below.
 | Wrap-up box (recap, one question, buttons) | Take, as a wrap-up card that ends the transcript when the turn ends |
 | Side panes (diff, plan, tasks, terminal, preview, files) | Adapt: Diff, Plan, Tasks, Terminal, Files, Run/Test, Problems, PR |
 | Split view | Take |
-| Side sessions reporting back | Planned: subagents shown in the transcript, side sessions started by the user or the agent ([ade-side-sessions.md](ade-side-sessions.md)) |
-| PR status, CI watch, Auto-fix | PR pane in M6 through the Forge layer; Auto-fix later |
+| Side sessions reporting back | Side sessions started by the user, nested in the sidebar, with a note back to the parent and its next prompt (S2, 2026-12-11). Planned: subagents shown in the transcript, side sessions started by the agent ([ade-side-sessions.md](ade-side-sessions.md)) |
+| PR status, CI watch, Auto-fix | PR pane in M6 through the Forge layer; Auto-fix planned in [ade-autofix.md](ade-autofix.md): a switch per chat, watching its pull request for failed checks, conflicts and review comments, and waking the chat to fix them |
 | Desktop notifications | Take; plus dock/tray badge and IDE status bar count |
 | Cloud sessions, Remote Control, scheduled tasks | Skip for now |
 
@@ -161,7 +161,8 @@ Each milestone lands as one or more PRs against `feat/ade`.
 | M6 Ship | PR pane, user guide, [`docs/subsystems/ade.md`](subsystems/ade.md), ADR superseding "no second shell" ([0023](decisions/0023-ade-window-profile.md)), translations, website | Pauta audit clean; Linux/macOS/Windows smoke green | Merged: ADR and subsystem doc (#2187); PR pane with Open PR, the PR and checks banner and archive on merge (#2200, [ade-side-panes.md](ade-side-panes.md#the-pr-pane)); user guide (#2198). Pauta audit and Linux and Windows smoke run 2026-12-09; their fixes in #2204, #2205, #2206, #2207, #2219, #2232, #2243 and, after the `AdeSessions` split (#2244), the post-split PR. Left: macOS smoke, translations (native review) and website |
 | Projects in the sidebar | The IDE's projects as the sidebar's tree, sessions under each, Needs you on top, All projects, Other folders with Add as Project; New session's Project combo; "N in ADE" and Open ADE on the window's project; By status dropped ([ade-projects.md](ade-projects.md)) | A project with no chats shows and starts a session; a rename seen at once; 50 projects / 500 chats within a frame | PR against `feat/ade` (2026-12-10) |
 | Browser pane | A Preview pane showing the chat's app, driven by the agent through Editora's MCP browser tools; the user's Chromium over CDP, Firefox later over WebDriver BiDi ([ade-browser.md](ade-browser.md)) | Plan reviewed; D1–D6 taken 2026-12-10; B1: headless Chrome opens a local page and reads its title, the process ends with the app, memory measured | Plan (#2267); B1, the engine and the process: PR against `feat/ade` (2026-12-10). B2–B6 to come |
-| Side sessions and subagents (plan) | An agent's subagents as ACP child sessions, folded cards in the transcript; side sessions started from a chat by the user or the agent (`start_session`, `send_to_session`, `list_sessions`), each in its own worktree, nested under its parent, with a note back when its turn ends ([ade-side-sessions.md](ade-side-sessions.md)) | Plan reviewed; D1–D11 taken by adl | Plan (PR against `feat/ade`, 2026-12-10), nothing built |
+| Auto-fix (plan) | While a chat's switch is on, Editora watches its pull request (failed checks, merge conflicts, new review comments from writers) and wakes the chat with a structured event to fix, verify, commit and push; merges the base, never rebases, force-pushes or merges; capped per hour, stops on repeated failure, runs in the chat's own mode ([ade-autofix.md](ade-autofix.md)) | Plan reviewed; D1–D15 taken by adl | Plan (PR against `feat/ade`, 2026-12-11), nothing built; AF1–AF4 to come |
+| Side sessions and subagents (plan) | An agent's subagents as ACP child sessions, folded cards in the transcript; side sessions started from a chat by the user or the agent (`start_session`, `send_to_session`, `list_sessions`), each in its own worktree, nested under its parent, with a note back when its turn ends ([ade-side-sessions.md](ade-side-sessions.md)) | Plan reviewed; D1–D11 taken by adl | Plan (PR against `feat/ade`, 2026-12-10); A1, the subagents' model and plumbing, and S1, the catalog's links (schema 2), built 2026-12-11; S2, side sessions started by the user, built 2026-12-11 |
 
 Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08 (item numbers are its ranks):
 
@@ -183,8 +184,9 @@ Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08 (item
 - **M6:** items 4 (Open PR) and 15 (PR and checks banner; Fix checks drafts a message and does not send it), and
   auto-archive when a session's PR merges. Merged with the PR pane (#2200).
 
-Later: Auto-fix on CI failure, side sessions (planned in [ade-side-sessions.md](ade-side-sessions.md)), a browser
-preview pane, plugin-contributed ADE panes (additive API level, gated on `apiVersion`).
+Later: Auto-fix on CI failure, conflicts and review comments (planned in [ade-autofix.md](ade-autofix.md)), side
+sessions (planned in [ade-side-sessions.md](ade-side-sessions.md)), a browser preview pane, plugin-contributed ADE
+panes (additive API level, gated on `apiVersion`).
 
 ## Branches and pull requests
 
@@ -251,6 +253,8 @@ The [UX comparison](ade-ux-comparison-2026-12.md) reversed none of 1–7 and sha
   New session from a project; decisions taken 2026-12-10.
 - [ade-side-sessions.md](ade-side-sessions.md) — plan: an agent's subagents in the transcript, and side sessions
   started from a chat that nest under it and report back; decisions D1–D11 for adl.
+- [ade-autofix.md](ade-autofix.md) — plan: Auto-fix for a chat's pull request (the watch, its events and API budget,
+  the wake path, safety and caps, the UI); decisions D1–D15 for adl.
 - [ade-smoke-2026-12.md](ade-smoke-2026-12.md) — the first Linux / Windows smoke test of the ADE (toward M6's
   "smoke green"): results per platform, the fixes, and the open findings.
 - [ade-smoke-windows-2026-12-11.md](ade-smoke-windows-2026-12-11.md) — the Windows check of the 2026-12-10 work (the

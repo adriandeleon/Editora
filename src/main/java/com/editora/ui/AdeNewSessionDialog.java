@@ -183,6 +183,16 @@ final class AdeNewSessionDialog {
         static final Offer NONE = new Offer(List.of(), null, List.of(), null);
     }
 
+    /**
+     * New Side Session's parent (docs/ade-side-sessions.md, "Starting a side session"): its title, said over the
+     * fields, and its worktree (null: none), whose uncommitted work stays there: the dialog says so when it has any.
+     */
+    record Side(String parentTitle, @Nullable Path parentTree) {}
+
+    /** How many files are uncommitted in a parent's worktree, read off the FX thread (-1: not known). */
+    static volatile java.util.function.Function<Path, Integer> uncommitted =
+            dir -> AdeWorktrees.changedFiles(AdeWorktrees.SYSTEM, dir);
+
     private AdeNewSessionDialog() {}
 
     /**
@@ -198,11 +208,27 @@ final class AdeNewSessionDialog {
             java.util.function.Function<Path, AdeWorktreeChoice.Remembered> remembered,
             java.util.function.Function<AcpAgentRegistry.AgentDef, Offer> offers,
             AdeFirstRun ai) {
+        return ask(owner, places, agent, remembered, offers, ai, null);
+    }
+
+    /**
+     * {@link #ask(Window, Places, AcpAgentRegistry.AgentDef, java.util.function.Function, java.util.function.Function,
+     * AdeFirstRun)} as New Side Session when {@code side} is set: its title, the parent named over the fields, and the
+     * project fixed as the parent's.
+     */
+    static Optional<Request> ask(
+            @Nullable Window owner,
+            Places places,
+            AcpAgentRegistry.AgentDef agent,
+            java.util.function.Function<Path, AdeWorktreeChoice.Remembered> remembered,
+            java.util.function.Function<AcpAgentRegistry.AgentDef, Offer> offers,
+            AdeFirstRun ai,
+            @Nullable Side side) {
         Dialog<Request> dialog = Dialogs.styled(new Dialog<>());
         if (owner != null) {
             dialog.initOwner(owner);
         }
-        dialog.setTitle(tr("ade.newSession.title"));
+        dialog.setTitle(tr(side == null ? "ade.newSession.title" : "ade.newSideSession.title"));
         dialog.setHeaderText(null);
         ButtonType start = new ButtonType(tr("ade.newSession.start"), ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(start, Dialogs.cancel());
@@ -212,7 +238,10 @@ final class AdeNewSessionDialog {
                 remembered,
                 offers,
                 () -> dialog.getDialogPane().getScene().getWindow());
-        dialog.getDialogPane().setContent(withAiCard(form.grid, ai));
+        if (side != null) {
+            form.side(side);
+        }
+        dialog.getDialogPane().setContent(withAiCard(form.content(), ai));
         // DIALOG_SHOWN comes before the window is on screen, and the show then gives the keyboard to Start: ask once
         // it is there (re-check 2026-12-11, F6).
         dialog.setOnShown(e ->
@@ -242,7 +271,7 @@ final class AdeNewSessionDialog {
      */
     static Node withAiCard(Node fields, AdeFirstRun ai) {
         javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(fields);
-        javafx.scene.layout.Region card = ai.card(() -> {
+        javafx.scene.layout.Region card = ai.card(false, toolsOn -> {
             box.getChildren().removeIf(n -> n != fields);
             javafx.scene.@Nullable Scene scene = box.getScene();
             if (scene != null && scene.getWindow() != null) {
@@ -280,6 +309,11 @@ final class AdeNewSessionDialog {
         final Label notAFolder = new Label();
         /** Where the chat runs: the worktree switch, its name and base; hidden for a folder with no Git. */
         final AdeWorktreeChoice tree;
+
+        /** New Side Session: whose side session it is, over the fields; hidden in New session. */
+        final Label sideOf = new Label();
+        /** New Side Session: the parent's uncommitted work stays in its worktree, said when it has any. */
+        final Label sideUncommitted = new Label();
 
         /** Start, as Enter in First prompt runs it: the dialog's Start button. */
         Runnable onStart = () -> {};
@@ -487,6 +521,51 @@ final class AdeNewSessionDialog {
                 frame = w.getHeight() - scene.getHeight(); // the window's own decorations, read while it is settled
             }
             w.setHeight(Math.ceil(scene.getRoot().prefHeight(scene.getWidth()) + frame));
+        }
+
+        /**
+         * Makes this New Side Session for {@code side}: the parent named over the fields, the project fixed as the
+         * parent's (a side session stays in its parent's project), and a word on the parent's uncommitted work, read
+         * off the FX thread, when it has any.
+         */
+        void side(Side side) {
+            folder.setDisable(true);
+            browse.setDisable(true);
+            sideOf.setText(tr("ade.newSideSession.of", side.parentTitle()));
+            sideOf.getStyleClass().add("ade-new-side-of");
+            sideOf.setWrapText(true);
+            sideUncommitted.getStyleClass().add("ade-placeholder");
+            sideUncommitted.setWrapText(true);
+            sideUncommitted.setVisible(false);
+            sideUncommitted.managedProperty().bind(sideUncommitted.visibleProperty());
+            sideUncommitted.visibleProperty().addListener((o, was, now) -> refit());
+            Path tree = side.parentTree();
+            if (tree != null) {
+                java.util.function.Function<Path, Integer> count = uncommitted;
+                java.util.concurrent.CompletableFuture.supplyAsync(
+                                () -> count.apply(tree), com.editora.process.BlockingTasks.named("ade-side-dirty"))
+                        .exceptionally(failure -> -1)
+                        .thenAccept(n -> javafx.application.Platform.runLater(() -> {
+                            if (n != null && n > 0) {
+                                sideUncommitted.setText(tr("ade.newSideSession.uncommitted", n));
+                                sideUncommitted.setVisible(true);
+                            }
+                        }));
+            }
+            sided = true;
+        }
+
+        private boolean sided;
+
+        /** What the dialog shows: the fields, under the parent's name in New Side Session. */
+        Node content() {
+            if (!sided) {
+                return grid;
+            }
+            javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(sideOf, sideUncommitted, grid);
+            UiZoom.spacing(box, 6);
+            UiZoom.padding(box, 4, 0, 0, 0);
+            return box;
         }
 
         /** Where the focus starts: First prompt when the dialog was opened from a project's heading, else Project. */

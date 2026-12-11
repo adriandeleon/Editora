@@ -134,6 +134,19 @@ final class AdeChatLogs {
                 new AdeTranscriptLog(model, redact, (replay, live) -> host.onCatalog(c -> write(c, id, replay, live))));
     }
 
+    /**
+     * Adds {@code event} to the end of chat {@code id}'s log, for a chat no window here runs: a side session's note to
+     * its parent (docs/ade-side-sessions.md). A copy of the log kept read is dropped, so it is read again when shown.
+     */
+    void append(String id, TranscriptEvent event) {
+        String line = TranscriptLog.line(event, redact);
+        if (line == null) {
+            return;
+        }
+        read.remove(id);
+        host.onCatalog(c -> write(c, id, List.of(), List.of(line)));
+    }
+
     /** Hands every writer's lines to the chain now (the window closes). */
     void flushAll() {
         for (AdeTranscriptLog w : List.copyOf(writers.values())) {

@@ -163,6 +163,23 @@ final class AdeWorktreeFlow {
             @Nullable String base,
             Consumer<AdeWorktrees.Made> made,
             Runnable without) {
+        create(folder, task, name, base, made, why -> {
+            echo.get().error(why);
+            echo.get().sayWithAction(why, tr("ade.worktree.startWithout"), without);
+        });
+    }
+
+    /**
+     * {@link #create(Path, String, String, String, Consumer, Runnable)}, with {@code failed} told why when the worktree
+     * cannot be made (a side session an agent asked for: its call is answered with the reason, and nothing is offered).
+     */
+    void create(
+            Path folder,
+            String task,
+            @Nullable String name,
+            @Nullable String base,
+            Consumer<AdeWorktrees.Made> made,
+            Consumer<String> failed) {
         echo.get().say(tr("ade.worktree.making"));
         AdeWorktrees.Git commands = git;
         OffFx.then(SITE, () -> AdeWorktrees.create(commands, folder, task, name, base), answer -> {
@@ -172,8 +189,7 @@ final class AdeWorktreeFlow {
                 String why = outcome != null
                         ? outcome.detail()
                         : tr("ade.worktree.failed", String.valueOf(answer.failure()));
-                echo.get().error(why);
-                echo.get().sayWithAction(why, tr("ade.worktree.startWithout"), without);
+                failed.accept(why);
                 return;
             }
             // A checkout of a trusted project's own repository is trusted with it, as the IDE's worktree chats are.
