@@ -158,4 +158,61 @@ class ProjectManagerTest {
         assertEquals(a.id(), pm.createOrGet("app", first).id(), "an existing project keeps its id");
         assertEquals(b.id(), pm.createOrGet("app", second).id());
     }
+
+    /**
+     * ADE review round 2, K5: an ADE worktree opened in an IDE window is a temporary project. It is found by root and
+     * id while it lives, but it is never listed, never written, never active and never in the open-window set; it
+     * goes with {@link ProjectManager#delete}, and {@link ProjectManager#createOrGet} of its root lists it.
+     */
+    @Test
+    void aTemporaryProjectIsNeverListedOrWritten(@TempDir Path dir) throws Exception {
+        ProjectManager pm = new ProjectManager(dir);
+        Project mine = pm.createOrGet("repo", dir.resolve("repo"));
+        pm.markOpen(mine.id());
+        pm.setActive(mine.id());
+        Path tree = dir.resolve("repo-agent-fix");
+        Project temp = pm.createTemporary("repo-agent-fix", tree);
+
+        assertTrue(pm.isTemporary(temp.id()));
+        assertFalse(pm.isTemporary(mine.id()));
+        assertEquals(temp, pm.find(tree));
+        assertEquals(temp, pm.byId(temp.id()));
+        assertEquals(mine, pm.byId(mine.id()));
+        assertNull(pm.byId("nope"));
+        assertEquals(temp, pm.createTemporary("again", tree), "one temporary project per root");
+        assertEquals(mine, pm.createTemporary("repo", dir.resolve("repo")), "a listed project is used as it is");
+        assertEquals(List.of(mine), pm.list());
+
+        pm.markOpen(temp.id());
+        pm.setActive(temp.id());
+        pm.setOpenWindows(List.of(mine.id(), temp.id()));
+        assertEquals(List.of(mine.id()), pm.openProjectIds());
+        assertEquals(mine, pm.active(), "a temporary project never becomes the active one");
+        pm.save();
+        assertFalse(Files.readString(dir.resolve("projects.json")).contains(temp.id()));
+        ProjectManager reloaded = new ProjectManager(dir);
+        assertEquals(List.of(mine), reloaded.list());
+        assertNull(reloaded.find(tree), "nothing of it comes back next launch");
+
+        Path state = pm.stateFile(temp);
+        Files.createDirectories(state.getParent());
+        Files.writeString(state, "{}");
+        assertTrue(pm.delete(temp.id()));
+        assertFalse(Files.exists(state), "its window's session goes with it");
+        assertNull(pm.find(tree));
+        assertFalse(pm.isTemporary(temp.id()));
+        assertEquals(List.of(mine), pm.list());
+    }
+
+    /** K5: opening a temporary project's folder as a project of yours lists it, under the same id. */
+    @Test
+    void createOrGetListsATemporaryProject(@TempDir Path dir) {
+        ProjectManager pm = new ProjectManager(dir);
+        Path tree = dir.resolve("tree");
+        Project temp = pm.createTemporary("tree", tree);
+        Project listed = pm.createOrGet("tree", tree);
+        assertEquals(temp, listed);
+        assertFalse(pm.isTemporary(temp.id()));
+        assertEquals(List.of(temp), pm.list());
+    }
 }

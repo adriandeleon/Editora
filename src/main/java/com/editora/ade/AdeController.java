@@ -41,6 +41,7 @@ import com.editora.editor.MenuChords;
 import com.editora.editor.UiZoom;
 import com.editora.ui.AdeChrome;
 import com.editora.ui.AdeWindow;
+import com.editora.ui.CodeSheets;
 import com.editora.ui.CommandPalette;
 import com.editora.ui.MessageLog;
 import com.editora.ui.OverlayHost;
@@ -361,6 +362,7 @@ public final class AdeController implements AdeWindow {
                 .add(UiZoom.sheet(AdeController.class
                         .getResource("/com/editora/styles/app.css")
                         .toExternalForm()));
+        CodeSheets.apply(scene, shared.getSettings().getEditorTheme()); // syntax colours, as the IDE window has them
         KeyDispatcher keys = new KeyDispatcher(registry, keymap, this::say);
         // The keymap's Toggle Comment key lists the keys here, wherever the focus is (the composer too, which a text
         // command's key is otherwise left to).
@@ -770,6 +772,7 @@ public final class AdeController implements AdeWindow {
         Scene scene = stage.getScene();
         if (scene != null) {
             scene.setFill(Themes.backgroundFor(shared.getSettings().getTheme()));
+            CodeSheets.apply(scene, shared.getSettings().getEditorTheme());
         }
     }
 

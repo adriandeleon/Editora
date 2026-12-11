@@ -171,13 +171,38 @@ public final class ClaudeCli {
         }
     }
 
-    /** What a chat's CLI process is started with. */
+    /**
+     * What a chat's CLI process is started with. {@code appendPromptFile} is a file whose text is added to the end of
+     * Claude Code's system prompt ({@code --append-system-prompt-file}), or null for none.
+     */
     public record Launch(
             String sessionId,
             boolean resume,
             Mode mode,
             String model,
-            @Nullable String mcpConfig) {}
+            @Nullable String mcpConfig,
+            @Nullable String appendPromptFile) {
+
+        public Launch(String sessionId, boolean resume, Mode mode, String model, @Nullable String mcpConfig) {
+            this(sessionId, resume, mode, model, mcpConfig, null);
+        }
+    }
+
+    /**
+     * What a chat whose agent is offered Editora's MCP server ({@code mcp__editora__*}) is asked, appended to Claude
+     * Code's system prompt, while the {@code agentPreferEditoraTools} setting is on: where Editora's tools do better than
+     * the CLI's own Bash, Read and Grep. A preference, not a ban; short, because every session pays for it. Each tool it
+     * names is one Editora's MCP server lists (McpToolPromptTest checks).
+     */
+    public static final String EDITORA_TOOLS_PROMPT = """
+            Editora, the editor the user is working in, offers MCP tools (mcp__editora__*) that see its language \
+            servers, open buffers and test runs. Prefer them where they fit; your own tools stay fine for the rest:
+            - after editing code, get_diagnostics for errors, rather than running a compiler or linter for them;
+            - lsp_definition, lsp_references, lsp_hover and workspace_symbols to navigate code, rather than grep;
+            - test_results to read the last test run;
+            - local_history for earlier versions of a file;
+            - open_file to show the user a file.
+            """;
 
     /**
      * The argv that runs {@code binary} as the agent of one chat: print mode over stream-json both ways, partial
@@ -219,6 +244,11 @@ public final class ClaudeCli {
         if (launch.mcpConfig() != null) {
             argv.add("--mcp-config");
             argv.add(launch.mcpConfig());
+        }
+        if (launch.appendPromptFile() != null) {
+            // A file, as --mcp-config is: a multi-line argument does not survive `cmd /c` quoting on Windows.
+            argv.add("--append-system-prompt-file");
+            argv.add(launch.appendPromptFile());
         }
         return argv;
     }

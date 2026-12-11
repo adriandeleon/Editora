@@ -614,7 +614,7 @@ final class AdeChatLifecycle {
             return;
         }
         SessionCatalogs.of(shared).run(c -> c.add(record));
-        records.put(record);
+        records.added(record); // kept until the catalog lists it
         host.selectWhenListed(record.id());
         AdeChat chat = chat(record.id(), folder, request.agent(), request.model(), request.mode());
         if (tree != null && tree.baseChanges() > 0 && chat.session != null) {
@@ -962,7 +962,8 @@ final class AdeChatLifecycle {
     /**
      * Lets go of the chats whose record was listed in {@code before} and is gone now: deleted elsewhere (an IDE
      * window's Chats list), so nothing would show their agent while it ran on (ADE full review 2026-12-10, L1). A chat
-     * whose record was never listed is left alone, as it may be starting.
+     * whose record was never listed is left alone, as it may be starting: {@link AdeSessionRecords#added} keeps it in
+     * the records, even when a listing written before its add is heard after it started.
      */
     void letGoVanished(List<SessionRecord> before) {
         if (chats.isEmpty() || before.isEmpty()) {
@@ -1006,6 +1007,7 @@ final class AdeChatLifecycle {
             return;
         }
         host.forgetDrafts(record.id());
+        records.forget(record.id());
         AdeChat chat = chats.remove(record.id());
         if (chat != null && chat.session != null) {
             chat.session.dispose(); // a live chat's agent ends with it

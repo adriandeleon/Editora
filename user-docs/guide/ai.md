@@ -174,7 +174,7 @@ the ninth, the [Editora Agent](#editora-agent), is built in.
   results and debug state. The agent starts Editora's `editora mcp` for them,
   and asks you before each action as for its other tools. **Settings → AI
   Agent → Give the agent Editora's tools** turns this off; it applies to the
-  next session.
+  next session. [ADE](/docs/ade) chats get them too, with no IDE window open.
 - Its file reads see your open buffers' **unsaved** text.
 - Its edits to open files apply as **undoable buffer edits** that you review and
   save.
@@ -349,7 +349,13 @@ in a terminal.
 - Images you attach to a message (PNG, JPEG, GIF or WebP) are sent to Claude
   Code as images; another kind of image is named by its path.
 - Claude Code runs its own tools (reading and editing files, running commands,
-  searching) and Editora's tools as an MCP server, as above. The **Mode** list
+  searching) and Editora's tools as an MCP server, as above. While it has
+  Editora's tools, a few lines added to its system prompt ask it to prefer
+  them where they do better than its own: diagnostics after an edit,
+  definitions and references rather than searching the text, the last test
+  run, local history. It may still use its own. **Settings → AI Agent → Ask
+  the agent to prefer Editora's tools** turns this off; other agents are not
+  asked. The **Mode** list
   is Claude Code's: **Ask** asks before each change and command, **Edit**
   changes files without asking but asks before commands, **Plan** only looks;
   approving a plan switches to Ask. **Auto** is Claude Code Desktop's Auto

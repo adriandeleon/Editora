@@ -875,6 +875,7 @@
                                 <rule>
                                     <element>PACKAGE</element>
                                     <includes>
+                                        <include>com.editora.base</include>
                                         <include>com.editora.diff</include>
                                         <include>com.editora.editops</include>
                                         <include>com.editora.editor.http</include>
@@ -1099,7 +1100,9 @@
                                 <rule>
                                     <element>PACKAGE</element>
                                     <!-- Start-up only (App, StartupPrep, MacOpenFiles) since Os, AppInfo and
-                                         PautaConformance moved to base (2026-12-10, 63.3%): lowered with the move. -->
+                                         PautaConformance moved to base (2026-12-10, 63.3%): lowered with the move.
+                                         base keeps them at 0.94 (97.5% on master aa56fea44) though it is under
+                                         300 lines, so the move does not leave them ungated. -->
                                     <includes>
                                         <include>com.editora</include>
                                     </includes>

@@ -53,7 +53,12 @@ final class WindowMcpSupport {
      */
     void applyMcpSupport() {
         boolean on = mcpEnabled();
-        if (on && MainController.mcpServer == null) {
+        if (on && MainController.mcpServer != null && MainController.mcpOwner == null) {
+            // The ADE started it with no IDE window open (ensureForAde): this window takes it over, with the same
+            // port, token and endpoint file, so the ADE's agents stay connected; calls that name no file come here.
+            MainController.mcpServer.rebind(router(mc));
+            MainController.mcpOwner = mc;
+        } else if (on && MainController.mcpServer == null) {
             // The loopback socket is bound and the server started off the FX thread (PERF-01, Pauta 6.2.0); the
             // status bar says it runs once it does.
             McpServer s = new McpServer(router(mc), mc.config.getConfigDir());
@@ -105,6 +110,75 @@ final class WindowMcpSupport {
      */
     static McpWindowRouter router(MainController home) {
         return new McpWindowRouter(new McpWindowRouter.LiveWindows(home));
+    }
+
+    /** What the server talks to while no IDE window owns it: the live windows and agent sessions' folders. */
+    static McpWindowRouter appRouter(WindowManager wm) {
+        return new McpWindowRouter(new McpWindowRouter.AppWindows(wm, wm.sharedConfigDir()));
+    }
+
+    // --- the server for the ADE, with no IDE window (docs/ade-sessions.md, "Editora's tools") ---------------------
+
+    /**
+     * Makes sure the app's MCP server runs for an ADE chat's agent, which reaches it through {@code editora mcp}:
+     * started here, with no owner window, when the MCP setting is on and no IDE window runs it (a launch that opened
+     * only the ADE). An IDE window that opens later takes it over ({@link #applyMcpSupport}). Returns whether it runs
+     * or is starting. FX thread.
+     */
+    static boolean ensureForAde(WindowManager wm, Settings settings) {
+        if (!settings.isMcpSupport()) {
+            return false;
+        }
+        if (MainController.mcpServer != null) {
+            return true;
+        }
+        Path configDir = wm.sharedConfigDir();
+        McpServer s = new McpServer(appRouter(wm), configDir);
+        MainController.mcpServer = s;
+        MainController.mcpOwner = null;
+        Thread.ofVirtual().name("mcp-start").start(() -> {
+            Exception failed = null;
+            try {
+                s.start();
+            } catch (Exception e) {
+                failed = e;
+            }
+            Exception why = failed;
+            Platform.runLater(() -> startedForAde(s, why));
+        });
+        return true;
+    }
+
+    /**
+     * {@link #ensureForAde}'s server {@code s} started, or failed to ({@code why}): a failed one is forgotten, so the
+     * next chat tries again; one stopped while it started is stopped now. FX thread.
+     */
+    static void startedForAde(McpServer s, @Nullable Exception why) {
+        if (why != null) {
+            MainController.LOG.log(Level.WARNING, "MCP server failed to start for the ADE", why);
+            if (MainController.mcpServer == s) {
+                MainController.mcpServer = null;
+            }
+        } else if (MainController.mcpServer != s) {
+            Thread.ofVirtual().name("mcp-stop").start(s::stop); // stopped while it started
+        }
+        MainController owner = MainController.mcpOwner; // a window that took it over meanwhile shows it
+        if (owner != null) {
+            owner.statusBar.setMcpRunning(MainController.mcpServer != null && MainController.mcpServer.isRunning());
+        }
+    }
+
+    /**
+     * Stops the server no IDE window owns (one {@link #ensureForAde} started, or the ADE kept): when the MCP setting
+     * was turned off, or ({@code always}) as the app ends. A window's server is its own to stop. FX thread.
+     */
+    static void stopUnowned(Settings settings, boolean always) {
+        McpServer s = MainController.mcpServer;
+        if (s == null || MainController.mcpOwner != null || (!always && settings.isMcpSupport())) {
+            return;
+        }
+        MainController.mcpServer = null;
+        Thread.ofVirtual().name("mcp-stop").start(s::stop); // off the FX thread (a file left is reaped)
     }
 
     /** This window's Claude Code IDE trial server, while its setting and MCP are on. */
@@ -315,6 +389,10 @@ final class WindowMcpSupport {
                     router(survivor)); // move ownership; keep the server running for the surviving window
             MainController.mcpOwner = survivor;
             survivor.statusBar.setMcpRunning(MainController.mcpServer.isRunning());
+        } else if (mc.windowManager != null && mc.windowManager.adeIsOpen()) {
+            // The last IDE window, with the ADE open: its chats' agents keep their tools (docs/ade-sessions.md).
+            MainController.mcpServer.rebind(appRouter(mc.windowManager));
+            MainController.mcpOwner = null;
         } else {
             McpServer last = MainController.mcpServer; // last window — really stop + remove the endpoint file,
             Thread.ofVirtual().name("mcp-stop").start(last::stop); // off the FX thread (a file left is reaped)

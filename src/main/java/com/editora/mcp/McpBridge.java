@@ -493,6 +493,15 @@ public interface McpBridge {
         return true;
     }
 
+    /**
+     * This bridge for a client that works in {@code root} (an absolute folder): the calls that name no file answer
+     * about that folder, not about the server's own window. A relay started with {@code --root} asks for it (an agent
+     * session's {@code editora mcp}: docs/ade-sessions.md, "Editora's tools"). Default: this bridge, unchanged.
+     */
+    default McpBridge scopedTo(java.nio.file.Path root) {
+        return this;
+    }
+
     /** All open buffers, with which one is active. */
     List<OpenFile> listOpenFiles();
 

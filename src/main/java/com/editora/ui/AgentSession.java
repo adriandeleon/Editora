@@ -945,7 +945,8 @@ final class AgentSession implements AcpClient.Host {
     /**
      * The Claude Code CLI agent for a new chat: the {@code claude} program from the command setting ({@code command},
      * its first word, found by {@link com.editora.claudecli.ClaudeCli#locate} at each start, off the FX thread), the
-     * model the CLI picks, and {@link #beforeClaudeWrite} before each file it changes. FX thread.
+     * model the CLI picks, and {@link #beforeClaudeWrite} before each file it changes. While the
+     * {@code agentPreferEditoraTools} setting is on, a chat offered Editora's tools is asked to prefer them. FX thread.
      */
     private com.editora.agent.AcpTransport claudeCliTransport(List<String> command) {
         List<String> extra = command.size() > 1 ? List.copyOf(command.subList(1, command.size())) : List.of();
@@ -957,7 +958,8 @@ final class AgentSession implements AcpClient.Host {
                 this::afterClaudeWrite,
                 com.editora.claudecli.ClaudeCodeAgent::startScrubbed,
                 com.editora.base.Os.isWindows(),
-                claudeTranscripts());
+                claudeTranscripts(),
+                host.settings().isAgentPreferEditoraTools());
         return new com.editora.agent.InProcessAcpTransport(
                 "claude-cli", com.editora.claudecli.ClaudeCodeAgent.server(config));
     }

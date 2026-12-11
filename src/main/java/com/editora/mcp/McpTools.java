@@ -45,6 +45,21 @@ final class McpTools {
         }
     }
 
+    private McpTools(McpBridge bridge, ObjectMapper m, Map<String, JsonNode> argumentSchemas) {
+        this.bridge = bridge;
+        this.m = m;
+        this.argumentSchemas.putAll(argumentSchemas);
+    }
+
+    /**
+     * These tools for one request of a client that works in {@code root} ({@link McpBridge#scopedTo}): the catalog is
+     * shared, not built again.
+     */
+    McpTools scopedTo(Path root) {
+        McpBridge scoped = bridge.scopedTo(root);
+        return scoped == bridge ? this : new McpTools(scoped, m, argumentSchemas);
+    }
+
     // --- initialize + tools/list (the catalog: no bridge needed) --------------------------------
 
     ObjectNode initializeResult(@Nullable String requested) {

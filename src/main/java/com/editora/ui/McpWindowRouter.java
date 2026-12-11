@@ -74,6 +74,14 @@ final class McpWindowRouter implements McpBridge {
         /** Opens {@code file} in the {@code home} window although it is in no project of it; null, or why not. */
         @Nullable
         String openLoose(Path file, int line, int col);
+
+        /**
+         * The window {@link #openLoose} opens a file in: {@code home}, except for a client scoped to its folder, whose
+         * {@code home} is that folder's ({@link Scoped}) while the file opened in the server's own.
+         */
+        default McpBridge looseWindow() {
+            return home();
+        }
     }
 
     private final Windows windows;
@@ -187,7 +195,7 @@ final class McpWindowRouter implements McpBridge {
         }
         if (window == null) {
             String error = windows.openLoose(file, line, col);
-            return new OpenedOnDemand(error == null ? windows.home() : null, error);
+            return new OpenedOnDemand(error == null ? windows.looseWindow() : null, error);
         }
         String error = window.openFile(path, line, col); // the project holds it now: its own rule lets it in
         return new OpenedOnDemand(error == null ? window : null, error);
@@ -332,10 +340,90 @@ final class McpWindowRouter implements McpBridge {
         return forPath(path).documentSymbols(path);
     }
 
-    /** Whether the calls that name no file reach a window: false for an agent session's folder no window has. */
+    /**
+     * Whether the calls that name no file reach a window: false for an agent session's folder no window has, and when
+     * there is nowhere for them to go ({@link AppWindows} with no IDE window).
+     */
     @Override
     public boolean hasWindow() {
-        return windows.home().hasWindow();
+        try {
+            return windows.home().hasWindow();
+        } catch (IllegalStateException e) {
+            return false;
+        }
+    }
+
+    /**
+     * This router for a client that works in {@code root} (a relay's {@code --root}: an agent session's folder): the
+     * calls that name no file go to the route that holds {@code root} (the deepest, as {@link #pick} chooses), not to
+     * {@code home}. Calls that name a file route as before.
+     */
+    @Override
+    public McpBridge scopedTo(Path root) {
+        return new McpWindowRouter(new Scoped(windows, root));
+    }
+
+    /**
+     * {@link Windows} whose {@code home} is the route that holds a client's folder: the IDE window whose project holds
+     * it, else the windowless bridge of the agent session's folder ({@link LiveWindows#routes}). Never another folder's
+     * window in its place: that answer would be about another project. Resolved once, at the first call that needs
+     * it (one request's router).
+     */
+    static final class Scoped implements Windows {
+
+        private final Windows windows;
+        private final Path root;
+        private volatile @Nullable McpBridge home;
+
+        Scoped(Windows windows, Path root) {
+            this.windows = windows;
+            this.root = root;
+        }
+
+        @Override
+        public McpBridge home() {
+            McpBridge h = home;
+            if (h == null) {
+                Route r = pick(windows.routes(root), root);
+                if (r == null) {
+                    throw new IllegalStateException("No IDE window or agent session in Editora has " + root
+                            + " open. Name the file (an absolute path), or ask the user to open the folder.");
+                }
+                h = r.bridge();
+                home = h;
+            }
+            return h;
+        }
+
+        @Override
+        public McpBridge focused() {
+            return windows.focused(); // the selection is the user's, wherever they were last
+        }
+
+        @Override
+        public List<Route> routes(@Nullable Path file) {
+            return windows.routes(file);
+        }
+
+        @Override
+        public @Nullable Path configDirectory() {
+            return windows.configDirectory();
+        }
+
+        @Override
+        public @Nullable McpBridge openProject(Path repo) {
+            return windows.openProject(repo);
+        }
+
+        @Override
+        public @Nullable String openLoose(Path file, int line, int col) {
+            return windows.openLoose(file, line, col);
+        }
+
+        @Override
+        public McpBridge looseWindow() {
+            return windows.looseWindow(); // the server's own window, where openLoose opened it
+        }
     }
 
     // --- calls about every window -------------------------------------------------------------------
@@ -619,6 +707,94 @@ final class McpWindowRouter implements McpBridge {
         }
     }
 
+    /**
+     * Adds to {@code out} (the windows' routes) one route for each folder an agent session works in that no window has
+     * as its project (ADE M2 §2a): a call about a file there is answered from that folder's services, without opening a
+     * window. Not on the FX thread (a folder's key reads the disk).
+     */
+    static void addSessionFolders(List<Route> out, WindowManager wm) {
+        List<ProjectServices> sets = wm.projectServices().liveSets();
+        if (sets.isEmpty()) {
+            return;
+        }
+        Set<Path> windowFolders = new HashSet<>();
+        for (Route r : out) {
+            if (r.projectRoot() != null) {
+                windowFolders.add(ProjectServicesRegistry.key(r.projectRoot()));
+            }
+        }
+        for (ProjectServices set : sets) {
+            if (!windowFolders.contains(set.root())) {
+                out.add(new Route(wm.windowlessBridge(set), set.root(), false, false));
+            }
+        }
+    }
+
+    /** What a call that names no file is told when no IDE window is open and its client named no folder. */
+    static final String NO_HOME =
+            "No IDE window is open in Editora: name the file (an absolute path), or the repository with 'root'.";
+
+    /**
+     * {@link Windows} of the app's server while no IDE window owns it: started for an ADE chat with only the ADE open,
+     * or kept for the ADE once the last IDE window closed (docs/ade-sessions.md, "Editora's tools"). A call about a file
+     * goes to the IDE window that shows it or holds it, else to the folder an agent session works in (windowless). A
+     * call that names neither has an IDE window to go to only once one opens (it then takes the server over); until
+     * then it says so. Nothing is opened.
+     */
+    static final class AppWindows implements Windows {
+
+        private final WindowManager wm;
+        private final @Nullable Path configDirectory;
+
+        AppWindows(WindowManager wm, @Nullable Path configDirectory) {
+            this.wm = wm;
+            this.configDirectory = configDirectory;
+        }
+
+        @Override
+        public McpBridge home() {
+            MainController first = WindowMcpBridge.mcpOnFx(() -> {
+                List<MainController> live = wm.liveControllers();
+                return live.isEmpty() ? null : live.getFirst();
+            });
+            if (first == null) {
+                throw new IllegalStateException(NO_HOME);
+            }
+            return first;
+        }
+
+        @Override
+        public List<Route> routes(@Nullable Path file) {
+            List<Route> out = new ArrayList<>();
+            WindowMcpBridge.mcpOnFx(() -> {
+                boolean first = true;
+                for (MainController c : wm.liveControllers()) {
+                    out.add(new Route(c, c.windowProjectRoot(), file != null && c.mcpBridge.shows(file), first));
+                    first = false;
+                }
+                return null;
+            });
+            addSessionFolders(out, wm);
+            return out;
+        }
+
+        @Override
+        public @Nullable Path configDirectory() {
+            return configDirectory;
+        }
+
+        @Override
+        public @Nullable McpBridge openProject(Path repo) {
+            throw new IllegalStateException("No IDE window has " + repo + " open, and with only the ADE open Editora"
+                    + " opens none for a tool. Ask the user to open it.");
+        }
+
+        @Override
+        public @Nullable String openLoose(Path file, int line, int col) {
+            return WindowlessMcpBridge.NO_WINDOW;
+        }
+    }
+
     /** {@link Windows} over the app's live windows, {@code home} being the MCP server's owner. */
     static final class LiveWindows implements Windows {
 
@@ -666,23 +842,8 @@ final class McpWindowRouter implements McpBridge {
         public List<Route> routes(@Nullable Path file) {
             List<Route> out = new ArrayList<>(windowRoutes(file));
             WindowManager wm = home.windowManager;
-            if (wm == null) {
-                return out;
-            }
-            List<ProjectServices> sets = wm.projectServices().liveSets();
-            if (sets.isEmpty()) {
-                return out;
-            }
-            Set<Path> windowFolders = new HashSet<>();
-            for (Route r : out) {
-                if (r.projectRoot() != null) {
-                    windowFolders.add(ProjectServicesRegistry.key(r.projectRoot()));
-                }
-            }
-            for (ProjectServices set : sets) {
-                if (!windowFolders.contains(set.root())) {
-                    out.add(new Route(wm.windowlessBridge(set), set.root(), false, false));
-                }
+            if (wm != null) {
+                addSessionFolders(out, wm);
             }
             return out;
         }

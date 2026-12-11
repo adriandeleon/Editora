@@ -635,30 +635,63 @@ class AdeWorktreeSessionsFxTest {
     }
 
     /**
-     * Round-2 review K5: Open in IDE from a worktree chat added the worktree to the Projects list for good. The entry
-     * it made now goes when the ADE removes the worktree; one you had already stays.
+     * Round-2 review K5: Open in IDE from a worktree chat added the worktree to the Projects list for good (a side
+     * pane's "open in the IDE" and Show IDE still did after the first fix). A worktree now opens as a temporary
+     * project: never listed, and gone when its IDE window closes. A project you had for the folder is used and stays.
      */
     @Test
-    void openInIdeFromAWorktreeChatLeavesNoProjectEntryOnceTheWorktreeIsGone() throws Exception {
+    void openInIdeFromAWorktreeChatNeverListsTheWorktree() throws Exception {
         AdeSessions sessions = openAde();
         SessionRecord r = startInWorktree(sessions, "ide #echo", "k5");
         Path tree = Path.of(r.worktreeFolder());
         FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.SESSION_OPEN_IN_IDE));
         Await.until(() -> onFx(() -> fx.windowManager.ideWindowOn(tree)), "an IDE window on the worktree");
-        assertNotNull(FxTestSupport.callOnFx(() -> fx.shared.projects().find(tree)));
+        com.editora.config.Project temp =
+                FxTestSupport.callOnFx(() -> fx.shared.projects().find(tree));
+        assertNotNull(temp, "the window's project, found by its folder");
+        assertFalse(listed(tree), "the worktree is not in your Projects list");
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.SESSION_OPEN_IN_IDE));
+        FxTestSupport.runOnFx(() -> fx.windowManager.inIdeOn(tree, c -> {}));
+        assertFalse(listed(tree), "nor once it is opened again while its window is open");
+        assertFalse(
+                FxTestSupport.callOnFx(() -> fx.shared.projects().openProjectIds())
+                        .contains(temp.id()),
+                "nor in the windows a launch restores");
         // W13: a window on a folder inside the worktree counts as one on it.
         assertTrue(FxTestSupport.callOnFx(() -> fx.windowManager.ideWindowIn(tree.getParent())));
         assertFalse(FxTestSupport.callOnFx(() -> fx.windowManager.ideWindowOn(tree.getParent())));
         FxTestSupport.runOnFx(() -> fx.windowManager.closeWindowFor(tree));
         Await.until(() -> onFx(() -> !fx.windowManager.ideWindowOn(tree)), "the IDE window closed");
+        assertNull(FxTestSupport.callOnFx(() -> fx.shared.projects().find(tree)), "it went with its window");
 
-        Confirm.answerWith(q -> true);
-        FxTestSupport.runOnFx(() -> {
-            sessions.list().select(r.id());
-            fx.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
-        });
-        Await.until(() -> !Files.exists(tree), "the worktree removed");
-        Await.until(() -> onFx(() -> fx.shared.projects().find(tree) == null), "the entry made for it went with it");
+        // A side pane's "open in the IDE" and Show IDE take the same way.
+        FxTestSupport.runOnFx(() -> fx.windowManager.inIdeOn(tree, c -> {}));
+        Await.until(() -> onFx(() -> fx.windowManager.ideWindowOn(tree)), "the pane's IDE window on the worktree");
+        assertFalse(listed(tree));
+        FxTestSupport.runOnFx(() -> fx.windowManager.closeWindowFor(tree));
+        Await.until(() -> onFx(() -> !fx.windowManager.ideWindowOn(tree)), "the pane's IDE window closed");
+        FxTestSupport.runOnFx(() -> fx.windowManager.showIde(tree));
+        Await.until(() -> onFx(() -> fx.windowManager.ideWindowOn(tree)), "Show IDE's window on the worktree");
+        assertFalse(listed(tree));
+        FxTestSupport.runOnFx(() -> fx.windowManager.closeWindowFor(tree));
+        Await.until(() -> onFx(() -> !fx.windowManager.ideWindowOn(tree)), "Show IDE's window closed");
+
+        // A project you made for the worktree yourself is the one opened, and it stays.
+        com.editora.config.Project mine =
+                FxTestSupport.callOnFx(() -> fx.shared.projects().createOrGet("mine", tree));
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.SESSION_OPEN_IN_IDE));
+        Await.until(() -> onFx(() -> fx.windowManager.ideWindowOn(tree)), "an IDE window on your project");
+        FxTestSupport.runOnFx(() -> fx.windowManager.closeWindowFor(tree));
+        Await.until(() -> onFx(() -> !fx.windowManager.ideWindowOn(tree)), "your project's window closed");
+        assertEquals(mine, FxTestSupport.callOnFx(() -> fx.shared.projects().find(tree)));
+        assertTrue(listed(tree));
+    }
+
+    /** Whether the Projects list has an entry for {@code folder}. */
+    private boolean listed(Path folder) throws Exception {
+        String root = folder.toAbsolutePath().normalize().toString();
+        return FxTestSupport.callOnFx(() ->
+                fx.shared.projects().list().stream().anyMatch(p -> p.root().equals(root)));
     }
 
     /**
