@@ -5,6 +5,8 @@ import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 
+import javafx.scene.control.Button;
+
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
@@ -18,7 +20,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static com.editora.i18n.Messages.tr;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -75,9 +79,8 @@ class AdeStopWhileStartingFxTest {
         return out.toString();
     }
 
-    @Test
-    void stopWhileTheAgentStartsEndsTheTurnOnceItIsUpAndItsPromptNeverGoes() throws Exception {
-        Path project = Files.createDirectories(dir.resolve("project"));
+    /** Opens the ADE on {@code project} with an agent whose session/new waits for the gate file. */
+    private AdeSessions openHeld(Path project) throws Exception {
         fx = FxWindowFixture.create(dir.resolve("config"), shared -> {
             var s = shared.getSettings();
             s.setKeymap("cua");
@@ -97,27 +100,51 @@ class AdeStopWhileStartingFxTest {
                             && s.catalog() != null;
                 }),
                 "the ADE window built and its session list read");
-        AdeSessions sessions =
-                FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
+        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
+    }
+
+    /** Starts a chat in {@code project} with {@code prompt}; its turn shows as working while the agent starts. */
+    private String startHeld(AdeSessions sessions, Path project, String prompt) throws Exception {
         FxTestSupport.runOnFx(() -> {
-            sessions.askNewSession = folders -> Optional.of(
-                    new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, "first #echo"));
+            sessions.askNewSession = folders ->
+                    Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, prompt));
             fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
+        Await.until(
+                () -> onFx(() -> {
+                    String shown = sessions.shownId();
+                    return shown != null
+                            && sessions.chat(shown) != null
+                            && sessions.chat(shown).transcript().busy()
+                            && sessions.chat(shown).transcript().entries().stream()
+                                    .anyMatch(e -> e instanceof TranscriptEvent.UserPrompt p
+                                            && p.text().equals(prompt));
+                }),
+                "the turn shows as working while the agent starts");
         String id = FxTestSupport.callOnFx(sessions::shownId);
         assertNotNull(id);
-        Await.until(
-                () -> onFx(() -> sessions.chat(id) != null
-                        && sessions.chat(id).transcript().busy()),
-                "the turn shows as working while the agent starts");
+        return id;
+    }
+
+    @Test
+    void stopWhileTheAgentStartsEndsTheTurnOnceItIsUpAndItsPromptNeverGoes() throws Exception {
+        Path project = Files.createDirectories(dir.resolve("project"));
+        AdeSessions sessions = openHeld(project);
+        String id = startHeld(sessions, project, "first #echo");
         TranscriptModel t = FxTestSupport.callOnFx(() -> sessions.chat(id).transcript());
 
         // Stop before the agent has a session: held, and said.
         FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.STOP));
         assertTrue(FxTestSupport.callOnFx(t::busy), "still working until the session is up");
 
+        assertEquals(
+                tr("ade.session.stoppingOnceStarted"),
+                FxTestSupport.callOnFx(() -> fx.ade().echoText()),
+                "it says the Stop waits for the agent");
+
         Files.createFile(project.resolve(FakeAcpAgent.GATE)); // now its session comes up
         Await.until(() -> onFx(() -> !t.busy()), "the turn ends once the session is up");
+        assertEquals("", FxTestSupport.callOnFx(() -> fx.ade().echoText()), "and that line goes with the turn");
         String shown = FxTestSupport.callOnFx(() -> transcriptText(t));
         assertTrue(shown.contains(tr("agent.turnCancelled")), "ended as stopped: " + shown);
         assertFalse(shown.contains("PROMPT[[first"), "the held prompt never went: " + shown);
@@ -191,5 +218,53 @@ class AdeStopWhileStartingFxTest {
         Await.until(() -> onFx(() -> !t.busy()), "the turn the agent would otherwise keep running ends");
         String shown = FxTestSupport.callOnFx(() -> transcriptText(t));
         assertTrue(shown.contains(tr("agent.turnCancelled")), "ended as stopped: " + shown);
+    }
+    /**
+     * A Stop held until the agent is up said nothing more than a Stop that acts at once, and Stop stayed as it was, so
+     * it looked ignored. While it waits, the status line says so and Stop reads "Stopping…", disabled; both go when
+     * the turn ends. A chat shown again while its Stop waits shows Stop waiting; another chat shows Stop as usual.
+     */
+    @Test
+    void aStopThatWaitsForTheAgentSaysSoAndShowsUntilTheTurnEnds() throws Exception {
+        Path project = Files.createDirectories(dir.resolve("project"));
+        AdeSessions sessions = openHeld(project);
+        String id = startHeld(sessions, project, "first #echo");
+        TranscriptModel t = FxTestSupport.callOnFx(() -> sessions.chat(id).transcript());
+
+        FxTestSupport.runOnFx(() -> {
+            fx.ade().registry().run(AdeSessions.STOP);
+            assertEquals(tr("ade.session.stoppingOnceStarted"), fx.ade().echoText(), "it says Stop waits");
+            Button stop = sessions.composer().stopButton();
+            assertTrue(stop.isVisible() && stop.isDisabled(), "Stop shows it is pending");
+            assertEquals(tr("ade.composer.stopping"), stop.getText());
+            assertEquals(tr("ade.session.stoppingOnceStarted"), stop.getAccessibleText());
+        });
+
+        // Another chat, still starting and not stopped, shows Stop as usual; back on the first, Stop waits again.
+        String other = startHeld(sessions, project, "other #echo");
+        FxTestSupport.runOnFx(() -> {
+            Button stop = sessions.composer().stopButton();
+            assertFalse(stop.isDisabled(), "the other chat's Stop is not pending");
+            assertEquals(tr("ade.composer.stop"), stop.getText());
+            assertTrue(sessions.list().select(id));
+        });
+        Await.until(() -> onFx(() -> id.equals(sessions.shownId())), "the first chat shown again");
+        FxTestSupport.runOnFx(() -> {
+            Button stop = sessions.composer().stopButton();
+            assertTrue(stop.isDisabled(), "its Stop still waits");
+            assertEquals(tr("ade.composer.stopping"), stop.getText());
+        });
+
+        Files.createFile(project.resolve(FakeAcpAgent.GATE)); // now the sessions come up
+        Await.until(() -> onFx(() -> !t.busy()), "the turn ends once the session is up");
+        FxTestSupport.runOnFx(() -> {
+            assertNotEquals(tr("ade.session.stoppingOnceStarted"), fx.ade().echoText(), "the line went with the turn");
+            Button stop = sessions.composer().stopButton();
+            assertFalse(stop.isVisible(), "no turn, no Stop");
+            assertFalse(stop.isDisabled(), "and the next turn's Stop works");
+            assertEquals(tr("ade.composer.stop"), stop.getText());
+            assertEquals(tr("ade.composer.stop.tooltip"), stop.getAccessibleText());
+        });
+        Await.until(() -> onFx(() -> !sessions.chat(other).transcript().busy()), "the other chat answered");
     }
 }

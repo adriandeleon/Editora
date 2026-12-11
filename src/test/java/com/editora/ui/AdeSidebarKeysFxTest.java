@@ -82,6 +82,11 @@ class AdeSidebarKeysFxTest {
         }
 
         @Override
+        public void newSideSession(SessionRecord record) {
+            calls.add("side " + record.title());
+        }
+
+        @Override
         public void toggleUnread(SessionRecord record) {
             calls.add("unread " + record.title());
         }
@@ -238,12 +243,14 @@ class AdeSidebarKeysFxTest {
             assertEquals(
                     List.of(
                             AdeSessions.OPEN_SESSION,
+                            AdeSessions.NEW_SIDE_SESSION,
                             AdeSessions.RENAME_SESSION,
                             AdeSessions.TOGGLE_PIN,
                             AdeSessions.TOGGLE_UNREAD,
                             AdeSessions.ARCHIVE_SESSION),
                     commands);
-            assertEquals(List.of("new", "open a", "rename a", "pin a", "unread a", "archive a"), actions.calls);
+            assertEquals(
+                    List.of("new", "open a", "side a", "rename a", "pin a", "unread a", "archive a"), actions.calls);
 
             CheckBox archived = FxTestSupport.field(sidebar, "archived");
             sidebar.setRecords(List.of(chat("/src/alpha", "gone", 1).withArchived(true)));
@@ -258,7 +265,7 @@ class AdeSidebarKeysFxTest {
                     .findFirst()
                     .orElseThrow()
                     .fire();
-            assertEquals(List.of("delete gone", "unarchive gone"), actions.calls.subList(6, 8));
+            assertEquals(List.of("delete gone", "unarchive gone"), actions.calls.subList(7, 9));
         });
     }
 
