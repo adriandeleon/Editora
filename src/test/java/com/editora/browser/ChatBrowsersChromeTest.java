@@ -461,6 +461,26 @@ class ChatBrowsersChromeTest {
         tab.stopScreencast();
     }
 
+    /**
+     * Found by D7's port-against-pipe benchmark: closing the engine while frames came deadlocked. {@code close} held the
+     * engine's lock while it marked the tabs closed, which takes a tab's frame lock; the connection's thread held the
+     * frame lock while it acknowledged a frame, which took the engine's lock. A tab's frame work no longer waits for it.
+     */
+    @Test
+    void aTabsFrameWorkNeverWaitsForTheEnginesLock() throws Exception {
+        BrowserTab tab = browsers.tab("chat-a");
+        tab.navigate(base + "spin", LOAD);
+        List<BrowserTab.Frame> held = new CopyOnWriteArrayList<>();
+        tab.screencast(400, 300, held::add); // never acknowledged: the stop acknowledges them under the frame lock
+        Await.until(() -> !held.isEmpty(), "a frame", LOAD);
+        Thread stop = Thread.ofPlatform().start(tab::stopScreencast);
+        synchronized (browsers.engine()) { // as close() holds it
+            stop.join(10_000);
+            assertFalse(stop.isAlive(), "the stop acknowledged its frames without the engine's lock");
+        }
+        stop.join();
+    }
+
     /** What {@code read} gives, or "" while the browser cannot say. */
     private interface Read {
         String get() throws BrowserException;
