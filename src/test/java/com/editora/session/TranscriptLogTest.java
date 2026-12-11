@@ -78,13 +78,13 @@ class TranscriptLogTest {
                 back(new TranscriptEvent.Permission(1, new AcpJson.PermissionRequest("Run ls?", List.of(), null))));
         TranscriptEvent.TurnActions none = new TranscriptEvent.TurnActions(() -> {}, () -> {}, () -> {}, () -> {});
         assertEquals(new TranscriptLog.Note("summary", "2"), back(new TranscriptEvent.TurnSummary(1, 2, none)));
+        List<TranscriptEvent.FileChange> changed = List.of(
+                new TranscriptEvent.FileChange(Path.of("src", "A.java"), false, 1, 2),
+                new TranscriptEvent.FileChange(Path.of("b.txt"), true, 3, 0));
+        // The paths come back too, so a closed session's preview links them (C12).
         assertEquals(
-                new TranscriptLog.Note("files", "A.java, b.txt"),
-                back(new TranscriptEvent.TurnFiles(
-                        1,
-                        List.of(
-                                new TranscriptEvent.FileChange(Path.of("src", "A.java"), false, 1, 2),
-                                new TranscriptEvent.FileChange(Path.of("b.txt"), true, 3, 0)))));
+                new TranscriptLog.Note("files", "A.java, b.txt", 0, changed),
+                back(new TranscriptEvent.TurnFiles(1, changed)));
     }
 
     @Test
