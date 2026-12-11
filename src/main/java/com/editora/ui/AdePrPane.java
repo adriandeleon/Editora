@@ -57,6 +57,7 @@ final class AdePrPane implements AdePane {
     private final Consumer<String> openUrl;
     /** Where Ask the Agent puts the prompt it drafts (W24). */
     private Consumer<String> ask = AdeAskAgent.NOWHERE;
+
     private final @Nullable AdeAutofixSwitch autofix;
 
     private final VBox root;
