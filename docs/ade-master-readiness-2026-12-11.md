@@ -389,6 +389,11 @@ and all three were merged, so every PR against `feat/ade` now fails it (#2321, #
 session owns the fix: a standalone PR with real-Chrome or fake-CDP coverage for the pipe code, floor unchanged. The
 gap behind it is D7.
 
+It happened again with #2323. Its uncaught-exception guard was merged with Linux shards 1 and 4 and "Build & Test"
+red, ahead of the fixes for the leaks it reports. Until #2329 (open; it owns them) merges, `MapCardCostFxTest`,
+`HighlightPassTest`, `GitRemoteCloneFxTest` and other classes fail in `feat/ade`'s Linux shards on every PR. Each
+merge was reasonable on its own; protecting the branch (D7) would have held both.
+
 ## 14. Decisions for adl
 
 - **D1** Ship the ADE in the next release as Alpha (recommended), or hide it behind a setting first (section 2).
@@ -411,6 +416,7 @@ Open PRs against `feat/ade` when this was last updated:
 
 - #2321 B3: browser tools for the chat's agent.
 - #2327 browser coverage back over its floor (the browser session).
+- #2329 the leaks #2323's guard reports, fixed at their causes (until it merges, feat/ade's Linux shards fail).
 - None from this review. #2322 (N1) and #2325 (F1) merged; #2324 (C7b) closed as a duplicate of #2323.
 
 Merged during the review:
