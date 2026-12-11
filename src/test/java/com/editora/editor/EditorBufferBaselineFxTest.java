@@ -7,6 +7,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 
 import javafx.application.Platform;
@@ -239,53 +240,73 @@ class EditorBufferBaselineFxTest {
      * {@code FileRoundTripFxTest.savingAFilteredLogWritesTheWholeLog} failed that way. Here the off-thread work is
      * held, never run, so nothing but the acknowledgment itself can make the buffer clean.
      *
-     * <p>Only the hash is held. The runner is the whole JVM's: work another thread starts meanwhile (a window or a
-     * server an earlier test class left behind) comes here too, and counting it failed the test with "no hash was
-     * needed: 1" (or 2, or 3) on CI. That work runs as the app runs it.
+     * <p>Only this buffer's hashes are held. The runner is the whole JVM's: work another thread starts meanwhile (a
+     * window or a server an earlier test class left behind) comes here too, and counting it failed the test with
+     * "no hash was needed: 1" (or 2, or 3) on CI. So did a dirty hash asked for on the FX thread itself: a buffer an
+     * earlier class never disposed ({@code AbbrevGhostFxTest}'s, typed into just before) reached its 150 ms
+     * settled-edit milestone after the hold was set from the test thread and before this body ran, and sealing its
+     * baseline asked for a hash. The hold is now set on the FX thread, inside the body, and lifted before the body
+     * returns: no other FX work can run in between, and dirty hashes are only ever asked for on the FX thread.
+     * That stray buffer's milestone is queued here on purpose, just ahead of the body; it runs as the app runs it.
      */
     @Test
     void aSavedFilteredLogIsCleanAtOnceAndAFollowedLineKeepsItClean() throws Exception {
         List<String> held = new CopyOnWriteArrayList<>();
-        OffFx.runnerForTest((name, task) -> {
+        BiConsumer<String, Runnable> holdDirtyHashes = (name, task) -> {
             if (name.equals(EditorBuffer.DIRTY_HASH_SITE)) {
                 held.add(name + " from " + Thread.currentThread().getName());
             } else {
                 Thread.ofVirtual().name(name).start(task);
             }
-        });
+        };
+        EditorBuffer[] stray = new EditorBuffer[1];
         runOnFx(() -> {
-            EditorBuffer buffer = new EditorBuffer();
-            try {
-                String log = "2026-01-01 INFO started\n2026-01-01 ERROR failed\n2026-01-01 INFO stopped\n";
-                buffer.setInitialContent(log);
-                buffer.applyLogFilter(LogLevel.ERROR, LogQuery.NONE);
-                assertTrue(buffer.isLogFiltered());
-                String content = buffer.getContent();
-                assertEquals(log, content);
-
-                buffer.acknowledgeSavedContent(
-                        buffer.docVersion(), content.length(), TextFingerprint.of(content), buffer.getLineEnding());
-                assertFalse(buffer.isDirty(), "the saved log is the buffer's text: clean without a hash");
-                assertTrue(buffer.baselineHoldsText());
-
-                buffer.appendLogText("2026-01-01 DEBUG ignored\n");
-                assertFalse(buffer.isDirty(), "followed text comes from the file itself");
-                // What a window an earlier test left behind does meanwhile, from a thread of its own: not this
-                // buffer's.
-                CountDownLatch elsewhere = new CountDownLatch(1);
-                try {
-                    Thread.ofPlatform()
-                            .start(() -> OffFx.start("another window's work", elsewhere::countDown))
-                            .join();
-                    assertTrue(elsewhere.await(30, TimeUnit.SECONDS), "other work runs as the app runs it");
-                } catch (InterruptedException e) {
-                    throw new AssertionError(e);
-                }
-                assertTrue(held.isEmpty(), "no hash was needed: " + held);
-            } finally {
-                buffer.dispose();
-            }
+            stray[0] = new EditorBuffer();
+            stray[0].setInitialContent("left behind\n");
+            stray[0].getArea().appendText("typed"); // dirty, its baseline still the loaded text
         });
+        try {
+            Platform.runLater(() -> settle(stray[0])); // its settled-edit milestone, due just as this test starts
+            runOnFx(() -> {
+                OffFx.runnerForTest(holdDirtyHashes);
+                EditorBuffer buffer = new EditorBuffer();
+                try {
+                    String log = "2026-01-01 INFO started\n2026-01-01 ERROR failed\n2026-01-01 INFO stopped\n";
+                    buffer.setInitialContent(log);
+                    buffer.applyLogFilter(LogLevel.ERROR, LogQuery.NONE);
+                    assertTrue(buffer.isLogFiltered());
+                    String content = buffer.getContent();
+                    assertEquals(log, content);
+
+                    buffer.acknowledgeSavedContent(
+                            buffer.docVersion(), content.length(), TextFingerprint.of(content), buffer.getLineEnding());
+                    assertFalse(buffer.isDirty(), "the saved log is the buffer's text: clean without a hash");
+                    assertTrue(buffer.baselineHoldsText());
+
+                    buffer.appendLogText("2026-01-01 DEBUG ignored\n");
+                    assertFalse(buffer.isDirty(), "followed text comes from the file itself");
+                    // What a window an earlier test left behind does meanwhile, from a thread of its own: not
+                    // this buffer's.
+                    CountDownLatch elsewhere = new CountDownLatch(1);
+                    try {
+                        Thread.ofPlatform()
+                                .start(() -> OffFx.start("another window's work", elsewhere::countDown))
+                                .join();
+                        assertTrue(elsewhere.await(30, TimeUnit.SECONDS), "other work runs as the app runs it");
+                    } catch (InterruptedException e) {
+                        throw new AssertionError(e);
+                    }
+                    assertTrue(held.isEmpty(), "no hash was needed: " + held);
+                } finally {
+                    OffFx.runnerForTest((name, task) -> task.run());
+                    buffer.dispose();
+                }
+            });
+            runOnFx(() -> assertFalse(
+                    stray[0].baselineHoldsText(), "the stray buffer's hash ran as the app runs it, not held"));
+        } finally {
+            runOnFx(() -> stray[0].dispose());
+        }
     }
 
     private static void settle(EditorBuffer buffer) {
