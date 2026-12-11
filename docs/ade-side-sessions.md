@@ -1,6 +1,6 @@
 # ADE: side sessions and subagents (plan, 2026-12-10)
 
-Status: plan, nothing built. The [Decisions](#decisions) are open for adl, each with a recommendation.
+Status: plan, nothing built. adl took all eleven recommended decisions on 2026-12-11 (see [Decisions](#decisions)).
 
 This is row 26 of the feature matrix in [ade-full-review-2026-12-10.md](ade-full-review-2026-12-10.md) ("Subagents,
 side sessions": ✗ in the ADE, ✅ in Claude Code Desktop, Codex and VS Code), the last large gap that
@@ -482,7 +482,7 @@ A1 and A2 do not depend on S1–S4, and can come first: they make what the Claud
 
 ## Decisions
 
-| # | Question | Recommendation |
+| # | Question | Decision (adl, 2026-12-11: the recommendation) |
 | --- | --- | --- |
 | D1 | How does the transcript show an agent's subagents? | As ACP child sessions, nested in a card under the call that started them, folded by default, the latest step on its folded line, the steps when opened. The IDE panel shows the folded card with Show steps in the ADE. |
 | D2 | Does an agent ask before it starts a side session? | Yes: a permission card in the parent's transcript, with Start, and allow for this chat for later starts. Never Always. |
