@@ -1,6 +1,10 @@
 package com.editora.claudecli;
 
+import java.io.ByteArrayOutputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -8,8 +12,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 import com.editora.agent.AcpClient;
 import com.editora.agent.AcpJson;
@@ -79,9 +86,13 @@ class ClaudeCodeAgentTest {
         /** The model/mode selectors as the agent last reported them. */
         volatile AcpJson.@Nullable SessionInfo config;
 
+        /** The mode of each selectors report, answers and updates alike, in the order the client applied them. */
+        final List<String> modes = new CopyOnWriteArrayList<>();
+
         @Override
         public void onSessionConfig(String sessionId, AcpJson.SessionInfo info) {
             config = info;
+            modes.add(String.valueOf(info.currentModeId()));
             Await.changed();
         }
 
@@ -103,12 +114,26 @@ class ClaudeCodeAgentTest {
     /** An agent whose {@code claude} replays {@code fixture}; the auth check says {@code loggedIn}. */
     private AcpClient start(String fixture, boolean found, boolean loggedIn, ClaudeCodeAgent.BeforeWrite before)
             throws Exception {
+        return start(fixture, found, loggedIn, before, UnaryOperator.identity());
+    }
+
+    /** As above, with each chat's {@code claude} process (not the auth check's) passed through {@code chat}. */
+    private AcpClient start(
+            String fixture,
+            boolean found,
+            boolean loggedIn,
+            ClaudeCodeAgent.BeforeWrite before,
+            UnaryOperator<Process> chat)
+            throws Exception {
         ClaudeCodeAgent.Starter starter = (argv, folder) -> {
-            List<String> cmd = argv.contains("auth")
-                    ? FakeClaudeCli.command(fixture, "auth", String.valueOf(loggedIn))
-                    : FakeClaudeCli.command(
-                            fixture, argv.subList(1, argv.size()).toArray(String[]::new));
-            return new ProcessBuilder(cmd).directory(folder.toFile()).start();
+            if (argv.contains("auth")) {
+                return new ProcessBuilder(FakeClaudeCli.command(fixture, "auth", String.valueOf(loggedIn)))
+                        .directory(folder.toFile())
+                        .start();
+            }
+            List<String> cmd =
+                    FakeClaudeCli.command(fixture, argv.subList(1, argv.size()).toArray(String[]::new));
+            return chat.apply(new ProcessBuilder(cmd).directory(folder.toFile()).start());
         };
         ClaudeCodeAgent.Config config = new ClaudeCodeAgent.Config(
                 () -> found ? Path.of("claude") : null,
@@ -243,6 +268,204 @@ class ClaudeCodeAgentTest {
             Await.until(() -> "ask".equals(modeOf(host)), "the selector goes back to Ask");
         } finally {
             client.dispose();
+        }
+    }
+
+    /**
+     * The flake of 2026-12-11: under load the selector stayed on Auto after the CLI refused it. The switch is
+     * answered with the selectors (Auto), and the refusal sends an update (back to Ask); the refusal, read on the CLI's
+     * output thread, wrote its update before the answer was written, and the answer then put the selector back on
+     * Auto. Here the CLI's refusal is always read before the switch is answered ({@link RefusalReadFirst}), and the
+     * answer must still come first, the update after it.
+     */
+    @Test
+    void aRefusalReadBeforeTheSwitchIsAnsweredStillComesAfterTheAnswer() throws Exception {
+        List<RefusalReadFirst> clis = new CopyOnWriteArrayList<>();
+        AcpClient client = start("auto-refused.jsonl", true, true, file -> null, p -> {
+            RefusalReadFirst cli = new RefusalReadFirst(p);
+            clis.add(cli);
+            return cli;
+        });
+        try {
+            String sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            assertEquals("end_turn", client.prompt(sid, "Hi").get(60, TimeUnit.SECONDS));
+            int before = host.modes.size();
+
+            client.setMode(sid, "auto").get(30, TimeUnit.SECONDS);
+            assertEquals(1, clis.size());
+            assertTrue(clis.get(0).refusalRead, "the refusal was read before the switch was answered");
+            Await.until(() -> host.modes.size() >= before + 2, "the answer and the refusal's update");
+            assertEquals(
+                    List.of("auto", "ask"),
+                    host.modes.subList(before, before + 2),
+                    "the answer says Auto, then the refusal's update puts the selector back on Ask");
+            assertEquals("ask", modeOf(host));
+        } finally {
+            client.dispose();
+        }
+    }
+
+    /**
+     * A chat's {@code claude} whose input holds the agent's {@code set_permission_mode} request, once written, until
+     * the agent has read the CLI's answer to it (its output reader comes back for more after a whole line), so the
+     * answer is handled before the agent goes on from sending the request.
+     */
+    private static final class RefusalReadFirst extends Process {
+        private final Process p;
+        private final CountDownLatch answerRead = new CountDownLatch(1);
+        private volatile boolean waiting;
+        private volatile boolean lineRead;
+        /** Whether the answer was read while the request was held (false: the hold timed out). */
+        volatile boolean refusalRead;
+
+        private final OutputStream in;
+        private final InputStream out;
+
+        RefusalReadFirst(Process p) {
+            this.p = p;
+            this.in = new OutputStream() {
+                private final ByteArrayOutputStream line = new ByteArrayOutputStream();
+
+                @Override
+                public void write(int b) {
+                    line.write(b);
+                }
+
+                @Override
+                public void write(byte[] b, int off, int len) {
+                    line.write(b, off, len);
+                }
+
+                @Override
+                public void flush() throws IOException {
+                    boolean hold = line.toString(StandardCharsets.UTF_8).contains("\"set_permission_mode\"");
+                    lineRead = false;
+                    waiting = hold;
+                    p.getOutputStream().write(line.toByteArray());
+                    line.reset();
+                    p.getOutputStream().flush();
+                    if (hold) {
+                        try {
+                            refusalRead = answerRead.await(30, TimeUnit.SECONDS);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                }
+
+                @Override
+                public void close() throws IOException {
+                    flush();
+                    p.getOutputStream().close();
+                }
+            };
+            this.out = new FilterInputStream(p.getInputStream()) {
+                @Override
+                public int read() throws IOException {
+                    comingBack();
+                    int b = super.read();
+                    if (waiting && b == '\n') {
+                        lineRead = true;
+                    }
+                    return b;
+                }
+
+                @Override
+                public int read(byte[] b, int off, int len) throws IOException {
+                    comingBack();
+                    int n = super.read(b, off, len);
+                    for (int i = 0; waiting && i < n; i++) {
+                        if (b[off + i] == '\n') {
+                            lineRead = true;
+                        }
+                    }
+                    return n;
+                }
+            };
+        }
+
+        /** The reader asks for more after reading the answer's line: that line has been handled. */
+        private void comingBack() {
+            if (waiting && lineRead) {
+                waiting = false;
+                answerRead.countDown();
+            }
+        }
+
+        @Override
+        public OutputStream getOutputStream() {
+            return in;
+        }
+
+        @Override
+        public InputStream getInputStream() {
+            return out;
+        }
+
+        @Override
+        public InputStream getErrorStream() {
+            return p.getErrorStream();
+        }
+
+        @Override
+        public int waitFor() throws InterruptedException {
+            return p.waitFor();
+        }
+
+        @Override
+        public boolean waitFor(long timeout, TimeUnit unit) throws InterruptedException {
+            return p.waitFor(timeout, unit);
+        }
+
+        @Override
+        public int exitValue() {
+            return p.exitValue();
+        }
+
+        @Override
+        public void destroy() {
+            p.destroy();
+        }
+
+        @Override
+        public Process destroyForcibly() {
+            p.destroyForcibly();
+            return this;
+        }
+
+        @Override
+        public boolean isAlive() {
+            return p.isAlive();
+        }
+
+        @Override
+        public long pid() {
+            return p.pid();
+        }
+
+        @Override
+        public ProcessHandle toHandle() {
+            return p.toHandle();
+        }
+
+        @Override
+        public ProcessHandle.Info info() {
+            return p.info();
+        }
+
+        @Override
+        public Stream<ProcessHandle> children() {
+            return p.children();
+        }
+
+        @Override
+        public Stream<ProcessHandle> descendants() {
+            return p.descendants();
+        }
+
+        @Override
+        public CompletableFuture<Process> onExit() {
+            return p.onExit().thenApply(ended -> this);
         }
     }
 

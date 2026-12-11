@@ -259,6 +259,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **ADE: a Claude Code chat resumed after its agent was stopped shows once.** A Claude Code CLI chat reopened after
   an idle stop showed its earlier turns twice, and Rewind then counted its prompts wrong. The Claude Code processes
   now show as agents in **View: Activity** ([docs/ade-sessions.md](docs/ade-sessions.md#idle-release)).
+- **ADE: a mode Claude Code refuses no longer sticks in the picker.** When the Claude Code CLI refused a switch (Auto
+  on a plan or model without it) while the machine was busy, the picker could stay on Auto though the CLI kept its
+  mode: the refusal's update reached the panel before the answer to the switch, which then put Auto back. The update
+  now always follows the answer.
 - **ADE: Linux re-check fixes.** A chat squashed or cherry-picked into its base from the session header no longer
   goes back under **Ready to merge** on the next refresh or launch; only work after it makes it ready again. After
   such a squash the Diff pane's Branch scope empties at once, as the header does, with no Refresh. The New session
