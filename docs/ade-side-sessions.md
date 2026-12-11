@@ -615,10 +615,17 @@ Side sessions started by the user (2026-12-11). Where this differs from the plan
   - a folded parent with a waiting child shows ! and the child is lifted into Needs you;
   - archive All, Only and Unarchive All;
   - delete with the box off (the child is kept top-level) and ticked (both deleted, the agent ended);
-  - an archived parent refuses with the reason.
+  - an archived parent refuses with the reason;
+  - the row menu opens the real dialog (parent named, uncommitted files counted), the note's buttons show the side
+    session, beside and its changes, and a note for a parent not live is written to its log.
+- `AdeSideSessionsHostTest` (a real catalog, the window recorded): the log path and unread mark, no note from a top
+  chat or to an archived parent, the notes heard after a relaunch from `notesSeenAt`, and New Side Session with no chat
+  or no catalog.
 - `AdeSessionFamilyTreeTest` (the pure tree, including the 500-chat guard with 100 families),
   `AdeSessionFamilyFxTest` (chevron, badge, accessible text, keys, row menu) and `AdeSideSessionsTest` (offer,
   refusal, block, quote, card, log round trip, header summary, archive question, diff size).
+- **Coverage:** 96.3 % of the lines S2 adds or changes in `src/main/java` (936 of 972), from the ADE and agent tests
+  alone.
 - **Sidebar cost, A/B** (`place` and `tree` for 500 chats in 50 projects and no side sessions; medians of 4,001 runs
   after 3,000 warm-up; six runs of each build, interleaved, on the shared Linux machine at load 4–9; the base is this
   branch's merge base with #2286):

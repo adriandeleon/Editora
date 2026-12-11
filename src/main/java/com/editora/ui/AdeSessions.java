@@ -1709,7 +1709,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     }
 
     /** What a side session's note card's buttons do: show it, show it beside, or open the Diff pane on it. */
-    private AdeSideNoteCard.Actions sideNoteActions() {
+    AdeSideNoteCard.Actions sideNoteActions() {
         return new AdeSideNoteCard.Actions() {
             @Override
             public void open(String childId) {
@@ -1763,7 +1763,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     }
 
     /** What side sessions ask of the window (docs/ade-side-sessions.md). */
-    private AdeSideSessions.Host sideSessionsHost() {
+    AdeSideSessions.Host sideSessionsHost() {
         return new AdeSideSessions.Host() {
             @Override
             public Optional<SessionRecord> record(String id) {

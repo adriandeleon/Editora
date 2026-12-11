@@ -356,4 +356,105 @@ class AdeSideSessionsFxTest {
         assertTrue(
                 onFx(() -> fx.ade().messages().stream().anyMatch(e -> e.text().equals(said))), said);
     }
+
+    /**
+     * The window's own paths: New Side Session from a row's menu opens the real dialog, which names the parent and
+     * counts the uncommitted files its worktree keeps; the note's buttons show the side session, beside, and its
+     * changes; a note for a parent not live here goes into its log.
+     */
+    @Test
+    void theRowMenuOpensTheRealDialogAndTheNotesButtonsShowTheSideSession() throws Exception {
+        AdeSessions sessions = openAde();
+        String parent = startChat(sessions, "parent #echo");
+        awaitStatus(sessions, parent, SessionRecord.Status.DONE);
+        String child = startSide(sessions, "child #echo", new AtomicReference<>());
+        awaitStatus(sessions, child, SessionRecord.Status.DONE);
+
+        java.util.function.Function<Path, Integer> realCount = AdeNewSessionDialog.uncommitted;
+        AdeNewSessionDialog.uncommitted = tree -> 3;
+        AtomicReference<javafx.scene.control.DialogPane> pane = new AtomicReference<>();
+        try {
+            Dialogs.answerWith(asked -> {
+                pane.set(asked.dialog().getDialogPane());
+                return asked.answers().stream()
+                        .filter(a -> a.role() == ButtonBar.ButtonData.CANCEL_CLOSE)
+                        .findFirst()
+                        .orElseThrow();
+            });
+            FxTestSupport.runOnFx(() -> {
+                sessions.askSideSession = null; // the real dialog
+                // A parent in a worktree: its uncommitted files are counted.
+                SessionRecord inTree = sessions.catalog()
+                        .find(parent)
+                        .orElseThrow()
+                        .withWorktree(dir.resolve("tree").toString(), "agent/parent", "main");
+                sessions.sideSessions.newSideSession(inTree);
+            });
+            assertNotNull(pane.get(), "New Side Session opened");
+            javafx.scene.control.Label of =
+                    (javafx.scene.control.Label) pane.get().lookup(".ade-new-side-of");
+            assertEquals(tr("ade.newSideSession.of", "parent #echo"), of.getText());
+            Await.until(
+                    () -> onFx(() -> pane.get().getContent().lookupAll(".ade-placeholder").stream()
+                            .anyMatch(n -> n.isVisible()
+                                    && n instanceof javafx.scene.control.Label l
+                                    && l.getText().equals(tr("ade.newSideSession.uncommitted", 3)))),
+                    "the parent's uncommitted files counted");
+            assertEquals(
+                    1,
+                    FxTestSupport.callOnFx(
+                            () -> sessions.catalog().children(parent).size()),
+                    "cancelled");
+
+            // From the row's menu too (with the seam, so it starts nothing here).
+            AtomicReference<AdeSideSessions.Offer> offered = new AtomicReference<>();
+            FxTestSupport.runOnFx(() -> {
+                sessions.askSideSession = offer -> {
+                    offered.set(offer);
+                    return Optional.empty();
+                };
+                sessions.list().select(parent);
+                sessions.list().menu().getOnShowing().handle(null);
+                sessions.list().menu().getItems().stream()
+                        .filter(i -> tr("ade.session.newSideSession").equals(i.getText()))
+                        .findFirst()
+                        .orElseThrow()
+                        .fire();
+            });
+            assertEquals(parent, offered.get().parent().id());
+        } finally {
+            AdeNewSessionDialog.uncommitted = realCount;
+        }
+
+        // The note's buttons: Open, Open Beside (the split opens), Review Changes; a chat gone says so.
+        FxTestSupport.runOnFx(() -> {
+            AdeSideNoteCard.Actions actions = sessions.sideNoteActions();
+            sessions.list().select(parent);
+            actions.open(child);
+            assertEquals(child, sessions.shownId());
+            sessions.list().select(parent);
+            actions.openBeside(child);
+            assertTrue(((AdeSplitView) sessions.center()).isOpen(), "the split opened for it");
+            actions.review(child);
+            assertFalse(sessions.openSide("no-such-chat", false));
+        });
+        String gone = tr("ade.sideNote.gone");
+        assertTrue(
+                onFx(() -> fx.ade().messages().stream().anyMatch(e -> e.text().equals(gone))), gone);
+
+        // A parent not live here: the note goes to its log, read again when it is shown.
+        TranscriptEvent.SideNote late =
+                new TranscriptEvent.SideNote(child, "child #echo", SessionRecord.Status.DONE, "late", null, -1, -1, 9);
+        FxTestSupport.runOnFx(() -> sessions.sideSessionsHost().appendToLog(parent, late));
+        Path log = FxTestSupport.callOnFx(() -> sessions.catalog().transcriptFile(parent));
+        Await.until(
+                () -> {
+                    try {
+                        return Files.exists(log) && Files.readString(log).contains("\"sideNote\"");
+                    } catch (java.io.IOException e) {
+                        return false;
+                    }
+                },
+                "the note in the parent's log");
+    }
 }
