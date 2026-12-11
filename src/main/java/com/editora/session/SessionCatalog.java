@@ -190,6 +190,12 @@ public final class SessionCatalog {
 
     private boolean legacyImported;
 
+    /**
+     * When the index was last written before this catalog read it (epoch milliseconds; 0 with no index): an old
+     * history entry stamped after it was made or used by a build without the catalog, after a downgrade.
+     */
+    private long indexWrittenAt;
+
     /** True when the index on disk could be neither read nor kept: then it is never written over. */
     private boolean readOnly;
 
@@ -475,9 +481,11 @@ public final class SessionCatalog {
     }
 
     /**
-     * Brings in the chats of the old {@code agent-sessions.json}, once: after an import that found the file, later
-     * calls do nothing. A chat already in the catalog (by id or agent session id) is not added again. A missing or
-     * unreadable old file imports nothing and is tried again next time. The old file is never changed.
+     * Brings in the chats of the old {@code agent-sessions.json}: all of them the first time the file is found, and
+     * after that the ones an older build made or used since this build last wrote the index (a downgrade and back,
+     * which "data survives releases" covers). A chat already in the catalog (by id or agent session id) is not added
+     * again, so a chat deleted here does not come back unless an older build used it later. A missing or unreadable
+     * old file imports nothing and is tried again next time. The old file is never changed.
      *
      * @return how many chats were added
      */
@@ -485,10 +493,11 @@ public final class SessionCatalog {
         List<SessionRecord> snapshot;
         int added = 0;
         synchronized (this) {
-            if (legacyImported) {
+            boolean again = legacyImported;
+            Path legacy = configDir.resolve(LEGACY_FILE_NAME);
+            if (again && !touchedSince(legacy, indexWrittenAt)) {
                 return 0;
             }
-            Path legacy = configDir.resolve(LEGACY_FILE_NAME);
             switch (LegacySessionImport.read(legacy)) {
                 case LegacySessionImport.Result.Missing missing -> {
                     return 0;
@@ -499,6 +508,9 @@ public final class SessionCatalog {
                 }
                 case LegacySessionImport.Result.Found found -> {
                     for (SessionRecord r : found.records()) {
+                        if (again && r.updatedAt() <= indexWrittenAt) {
+                            continue; // seen at the first import, or written here as the mirror
+                        }
                         String acpId = r.acpSessionId();
                         boolean known = records.containsKey(r.id())
                                 || (acpId != null
@@ -510,11 +522,23 @@ public final class SessionCatalog {
                     }
                 }
             }
+            if (again && added == 0) {
+                return 0; // nothing new: the index is not even rewritten
+            }
             legacyImported = true;
             snapshot = saveAndSnapshot();
         }
         notifyListeners(snapshot);
         return added;
+    }
+
+    /** Whether {@code file} was written after {@code millis}. A file that cannot be read is taken as touched. */
+    private static boolean touchedSince(Path file, long millis) {
+        try {
+            return Files.getLastModifiedTime(file).toMillis() > millis;
+        } catch (IOException e) {
+            return Files.exists(file);
+        }
     }
 
     /** True once the old history has been imported (and the index says so). */
@@ -718,6 +742,7 @@ public final class SessionCatalog {
         }
         JsonNode root;
         try {
+            indexWrittenAt = Files.getLastModifiedTime(index).toMillis();
             root = mapper.readTree(new String(Files.readAllBytes(index), StandardCharsets.UTF_8));
         } catch (JacksonException e) {
             setAside("not JSON: " + e.getOriginalMessage());

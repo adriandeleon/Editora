@@ -1355,6 +1355,13 @@ final class AdeChatLifecycle {
         panes.chatsChanged();
         // One write: the side sessions kept are top chats in it (SessionCatalog#deleteAll).
         SessionCatalogs.of(shared).run(c -> c.deleteAll(ids));
+        // And from the mirror an older build reads after a downgrade (docs/ade-sessions.md).
+        for (SessionRecord r : going) {
+            String acpId = r.acpSessionId();
+            if (acpId != null) {
+                shared.agentSessions(h -> h.remove(acpId));
+            }
+        }
         // The chat is gone: only its worktree is left to decide. Its snapshot stays in the repository, named in the
         // echo area, for work you want back by hand.
         for (SessionRecord r : going) {

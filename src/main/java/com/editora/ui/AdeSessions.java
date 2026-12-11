@@ -1984,6 +1984,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             if (!clean.isEmpty()) {
                 if (records.isOpen()) {
                     SessionCatalogs.of(shared).run(c -> c.rename(record.id(), clean));
+                    String acpId = record.acpSessionId();
+                    if (acpId != null) { // the mirror an older build reads after a downgrade (docs/ade-sessions.md)
+                        shared.agentSessions(h -> h.rename(acpId, clean));
+                    }
                 }
             }
         });
