@@ -187,6 +187,108 @@ class AdeWaysBackFlowFxTest {
     }
 
     @Test
+    void aTurnThatStartsWhileTheQuestionIsOpenRefusesAndMovesNothing(@TempDir Path d) throws Exception {
+        // ADE full review 2026-12-10, W1: the busy check is made again after the question.
+        var s = AdeWaysBackGitFailureTest.setup(d, true);
+        String main = git(s.repo(), "rev-parse", "main");
+        String head = git(s.tree(), "rev-parse", "HEAD");
+        AdeWaysBackFlow flow = flow(AdeWorktrees.SYSTEM, Optional.of(SessionRecord.WayBack.MERGE));
+        AtomicReference<AdeWaysBack.Done> landed = new AtomicReference<>();
+        List<String> ended = new CopyOnWriteArrayList<>();
+        FxTestSupport.runOnFx(() -> flow.wayBack(
+                record(s),
+                AdeWaysBack.Kind.MERGE,
+                s.tree(),
+                SessionRecord.WayBack.MERGE,
+                () -> tr("ade.back.turnRunning"),
+                went -> landed.set(went.done()),
+                () -> ended.add("ended")));
+        Await.until(() -> onFx(() -> !flow.busy()), "the way back ended");
+        assertNull(landed.get());
+        assertEquals("error:" + tr("ade.back.turnRunning"), last());
+        assertEquals(List.of("ended"), ended, "finished runs once");
+        assertEquals(main, git(s.repo(), "rev-parse", "main"), "the base did not move");
+        assertEquals(head, git(s.tree(), "rev-parse", "HEAD"), "nothing was committed");
+    }
+
+    @Test
+    void filesWrittenWhileTheQuestionIsOpenRefuseTheLanding(@TempDir Path d) throws Exception {
+        // W1, scenario B: what lands is what the question showed, or nothing.
+        var s = AdeWaysBackGitFailureTest.setup(d, true);
+        String main = git(s.repo(), "rev-parse", "main");
+        String head = git(s.tree(), "rev-parse", "HEAD");
+        AdeWaysBackFlow flow = flow(AdeWorktrees.SYSTEM, null);
+        flow.answer = words -> {
+            try {
+                Files.writeString(s.tree().resolve("half.txt"), "a turn wrote this\n");
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
+            return Optional.of(SessionRecord.WayBack.MERGE);
+        };
+        assertNull(wayBack(flow, s, AdeWaysBack.Kind.MERGE));
+        assertEquals("error:" + tr("ade.back.changedSinceAsked", "agent/task"), last());
+        assertEquals(main, git(s.repo(), "rev-parse", "main"), "the base did not move");
+        assertEquals(head, git(s.tree(), "rev-parse", "HEAD"), "nothing was committed");
+    }
+
+    @Test
+    void anUncommittedFileEditedWhileAskedRefusesThePush(@TempDir Path d) throws Exception {
+        // W1, scenario A: the same paths with other text are a change too.
+        var s = AdeWaysBackGitFailureTest.setup(d, true);
+        Path remote = Files.createDirectories(d.resolve("remote.git"));
+        git(remote, "init", "-q", "--bare");
+        git(s.repo(), "remote", "add", "origin", remote.toString());
+        String head = git(s.tree(), "rev-parse", "HEAD");
+        AdeWaysBackFlow flow = flow(AdeWorktrees.SYSTEM, null);
+        flow.answer = words -> {
+            try {
+                Files.writeString(s.tree().resolve("a.txt"), "one\nTWO, and more\nthree\n");
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
+            return Optional.of(SessionRecord.WayBack.MERGE);
+        };
+        assertNull(wayBack(flow, s, AdeWaysBack.Kind.PUSH));
+        assertEquals("error:" + tr("ade.back.changedSinceAsked", "agent/task"), last());
+        assertEquals(List.of(), pushes, "nothing was pushed");
+        assertEquals(head, git(s.tree(), "rev-parse", "HEAD"), "nothing was committed");
+    }
+
+    @Test
+    void aPushNamesTheFilesItCommitsFirst() {
+        // W11: named one per line (at most LISTED_FILES), not only counted.
+        List<String> files = new ArrayList<>();
+        for (int i = 0; i < AdeWaysBackFlow.LISTED_FILES + 3; i++) {
+            files.add("f" + i + ".txt");
+        }
+        files.set(7, "credentials.json");
+        AdeWaysBack.Plan push = new AdeWaysBack.Plan(
+                AdeWaysBack.Kind.PUSH,
+                Path.of("/r"),
+                "agent/t",
+                "main",
+                "b",
+                "m",
+                List.of(),
+                List.of(),
+                files,
+                null,
+                List.of(),
+                "origin",
+                "",
+                0,
+                null);
+        List<String> lines =
+                AdeWaysBackFlow.words(push, SessionRecord.WayBack.MERGE, "T").lines();
+        assertTrue(lines.contains("  • credentials.json"), lines.toString());
+        assertTrue(lines.contains("  " + tr("ade.back.ask.moreCommits", 3)), lines.toString());
+        assertEquals(
+                AdeWaysBackFlow.LISTED_FILES,
+                lines.stream().filter(l -> l.startsWith("  • ")).count());
+    }
+
+    @Test
     void aPushWhoseCommitFailsPushesNothing(@TempDir Path d) throws Exception {
         var s = AdeWaysBackGitFailureTest.setup(d, true);
         Path remote = Files.createDirectories(d.resolve("remote.git"));

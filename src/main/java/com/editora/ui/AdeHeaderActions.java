@@ -58,6 +58,8 @@ final class AdeHeaderActions {
     private final Host host;
     /** The chat a hand off is moving, by record id: it takes no prompt until it has moved. */
     private @Nullable String handingOff;
+    /** The chat a way back runs for, by record id: it takes no prompt until the way back ends (W1). */
+    private @Nullable String goingBack;
 
     AdeHeaderActions(
             Map<String, AdeChat> chats,
@@ -78,11 +80,20 @@ final class AdeHeaderActions {
         this.waysBack = waysBack;
         this.worktrees = worktrees;
         this.host = host;
+        // Open in IDE made a project entry for a worktree: it goes when the worktree does (K5).
+        worktrees.onRemoved = windows::adeWorktreeGone;
     }
 
-    /** Whether a hand off is moving chat {@code id}: it takes no prompt until it has moved. */
-    boolean handingOff(String id) {
-        return id.equals(handingOff);
+    /**
+     * Why chat {@code id} takes no prompt now: a hand off is moving it, or a way back runs for it (a turn started then
+     * would write files the way back is committing, landing or pushing; W1). Null when it takes one. FX thread.
+     */
+    @Nullable
+    String holdsPrompts(String id) {
+        if (id.equals(handingOff)) {
+            return tr("ade.handoff.underWay");
+        }
+        return id.equals(goingBack) ? tr("ade.back.wayBackUnderWay") : null;
     }
 
     /** The chat shown, or null with the echo area saying none is open. */
@@ -114,12 +125,14 @@ final class AdeHeaderActions {
         if (chat == null) {
             return;
         }
-        Path folder = host.record(chat.id).map(r -> chat.context(r).folder()).orElse(null);
-        if (folder == null) {
+        SessionRecord r = host.record(chat.id).orElse(null);
+        Path folder = r == null ? null : chat.context(r).folder();
+        if (r == null || folder == null) {
             host.echo().say(tr("ade.header.noFolder"));
             return;
         }
-        windows.inIdeOn(folder, c -> {});
+        // A worktree's project entry is the ADE's, not yours for good: it goes when the worktree does (K5).
+        windows.inIdeOn(folder, AdeSessionHeader.inWorktree(r), c -> {});
     }
 
     /**
@@ -161,7 +174,8 @@ final class AdeHeaderActions {
             if (!inTree || r.branch() == null) {
                 return tr("ade.back.noWorktree");
             }
-            if (!command.equals(AdeSessions.PUSH) && chat.transcript().busy()) {
+            // Push too: it commits the worktree's uncommitted files first, which a running turn is still writing (W1).
+            if (chat.transcript().busy()) {
                 return tr("ade.back.turnRunning");
             }
             return waysBack.busy() ? tr("ade.back.underWay") : null;
@@ -208,12 +222,20 @@ final class AdeHeaderActions {
         SessionRecord r = host.record(chat.id).orElseThrow();
         String tree = java.util.Objects.requireNonNull(r.worktreeFolder());
         Path folder = chat.context(r).folder();
+        goingBack = chat.id;
         waysBack.wayBack(
                 r,
                 kind,
                 folder == null ? Path.of(tree) : folder,
                 AdeWaysBackFlow.remembered(host.records(), r.projectFolder()),
-                went -> wentBack(r, went));
+                // Asked again once the question is answered: a turn may have started while it was open (W1).
+                () -> chat.transcript().busy() ? tr("ade.back.turnRunning") : null,
+                went -> wentBack(r, went),
+                () -> {
+                    if (chat.id.equals(goingBack)) {
+                        goingBack = null;
+                    }
+                });
     }
 
     /**
@@ -309,7 +331,14 @@ final class AdeHeaderActions {
                                     tr("ade.handoff.removeWorktree"),
                                     () -> worktrees.offerRemoval(
                                             r,
-                                            changed -> {},
+                                            changed -> {
+                                                // The chat works in its project now: its record names no snapshot,
+                                                // so the echo area does (W5).
+                                                String ref = changed.worktreeSnapshot();
+                                                if (ref != null) {
+                                                    host.echo().say(tr("ade.worktree.snapshotKept", ref));
+                                                }
+                                            },
                                             kept -> host.echo().say(kept)));
                 },
                 over);

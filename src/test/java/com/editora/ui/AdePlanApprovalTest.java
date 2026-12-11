@@ -78,13 +78,13 @@ class AdePlanApprovalTest {
                 mode("acceptEdits", "Accept Edits"),
                 mode("plan", "Plan Mode"),
                 mode("bypassPermissions", "Bypass Permissions"));
-        AdePlanApproval.InPlanMode waits = AdePlanApproval.afterTurn(claude, "plan");
+        AcpJson.ModeInfo waits = AdePlanApproval.planMode(claude, "plan");
         assertNotNull(waits);
-        assertEquals("plan", waits.planMode().id());
-        assertEquals("default", waits.implement().id(), "the mode that keeps asking, never bypass");
-        assertNull(AdePlanApproval.afterTurn(claude, "default"), "not in plan mode: nothing waits");
-        assertNull(AdePlanApproval.afterTurn(claude, null));
-        assertNull(AdePlanApproval.afterTurn(List.of(), "plan"), "a mode the agent does not list");
+        assertEquals("plan", waits.id());
+        assertEquals("default", AdePlanApproval.implementMode(claude).id(), "the mode that keeps asking, never bypass");
+        assertNull(AdePlanApproval.planMode(claude, "default"), "not in plan mode: nothing waits");
+        assertNull(AdePlanApproval.planMode(claude, null));
+        assertNull(AdePlanApproval.planMode(List.of(), "plan"), "a mode the agent does not list");
 
         // The Editora Agent: Edit, Ask, Plan.
         assertEquals(

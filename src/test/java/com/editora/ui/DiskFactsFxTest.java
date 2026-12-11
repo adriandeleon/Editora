@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
@@ -117,16 +118,31 @@ class DiskFactsFxTest {
     @Test
     void aFailedLookTeachesNothingAndIsAskedAgain() throws Exception {
         AtomicInteger looks = new AtomicInteger();
+        CountDownLatch fail = new CountDownLatch(1);
         DiskFacts<Path, Boolean> facts = FxTestSupport.callOnFx(() -> new DiskFacts<Path, Boolean>("test.fails", p -> {
             looks.incrementAndGet();
+            try {
+                fail.await(); // the first look fails only when the test lets it: the race below, made certain
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
             throw new IllegalStateException("unreadable");
         }));
         FxTestSupport.callOnFx(() -> facts.get(dir));
         waitFor(() -> looks.get() == 1);
-        FxTestSupport.drainFx();
-        assertFalse(FxTestSupport.callOnFx(() -> facts.knows(dir)));
+        // `looks` counts when the look starts, before it fails: an ask while it is still under way starts nothing.
         FxTestSupport.callOnFx(() -> facts.get(dir));
-        waitFor(() -> looks.get() == 2);
+        FxTestSupport.drainFx();
+        assertEquals(1, looks.get(), "one look at a time per key");
+        fail.countDown();
+        // Its failure reaches the FX thread (and frees the key) a moment later: ask until a second look starts.
+        Await.until(
+                () -> {
+                    FxTestSupport.runOnFxUnchecked(() -> facts.get(dir));
+                    return looks.get() >= 2;
+                },
+                "the failed look asked again");
+        assertFalse(FxTestSupport.callOnFx(() -> facts.knows(dir)), "a failed look teaches nothing");
     }
 
     @Test

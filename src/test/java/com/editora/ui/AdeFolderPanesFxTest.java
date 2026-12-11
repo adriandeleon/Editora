@@ -398,6 +398,39 @@ class AdeFolderPanesFxTest {
                 "Shift+Escape always leaves a terminal");
     }
 
+    /**
+     * ADE full review 2026-12-10, U8: the ADE's own commands pass from its Terminal pane by default, even on a chord a
+     * shell would use; the IDE's terminal is unchanged, and Shift+Esc still leaves.
+     */
+    @Test
+    void theAdeTerminalPassesTheWindowsOwnCommandsByDefault() {
+        List<String> ide = TerminalPanel.Config.defaults().ideCommands();
+        List<String> ade = AdeTerminalPane.PASS_THROUGH;
+        for (String command : List.of(
+                AdeSessions.TOGGLE_SPLIT,
+                AdeSessions.IMPLEMENT_PLAN,
+                AdeSessions.REWIND,
+                AdeSessions.ALLOW,
+                AdeSessions.ALLOW_ALWAYS,
+                AdeSessions.REJECT,
+                "tool.adePlan")) {
+            assertTrue(
+                    com.editora.terminal.TerminalKeys.reachesEditora("C-M-k", command, ide, ade, false),
+                    command + " passes on a C-M chord");
+            assertFalse(
+                    com.editora.terminal.TerminalKeys.reachesEditora("C-M-k", command, ide, false),
+                    command + " stays with the IDE terminal's shell");
+        }
+        assertFalse(
+                com.editora.terminal.TerminalKeys.reachesEditora("C-M-k", AdeSessions.NEW_SESSION, ide, ade, false),
+                "not in the decided set");
+        List<String> kept = new ArrayList<>(ide);
+        kept.add("-ade.*");
+        assertFalse(com.editora.terminal.TerminalKeys.reachesEditora("C-M-k", AdeSessions.REWIND, kept, ade, false));
+        assertTrue(
+                com.editora.terminal.TerminalKeys.reachesEditora("S-escape", AdePanes.TERMINAL_OUT, kept, ade, false));
+    }
+
     // --- Files -----------------------------------------------------------------------------------------------------
 
     private static @Nullable TreeItem<Path> child(TreeItem<Path> parent, String name) {

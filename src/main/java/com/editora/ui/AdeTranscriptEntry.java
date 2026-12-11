@@ -163,11 +163,54 @@ abstract sealed class AdeTranscriptEntry {
             if (rewound) {
                 showRewound(turnCard);
             }
+            java.util.function.IntConsumer rewind = transcript.onRewind();
+            if (rewind != null && turn > 0 && !rewound) {
+                addRewindButton(turnCard, () -> rewind.accept(turn));
+            }
             turnCard.setOnContextMenuRequested(e -> {
                 menu(transcript).show(turnCard, e.getScreenX(), e.getScreenY());
                 e.consume();
             });
             return turnCard;
+        }
+
+        /**
+         * The ↶ button in the card's corner (ADE review 2026-12-10, U10): shown while the pointer is over the card or
+         * the button has the keyboard, so Rewind is found where the prompt is. It floats: the card is no taller.
+         */
+        private static void addRewindButton(VBox card, Runnable rewind) {
+            Button button = new Button("↶");
+            button.getStyleClass().addAll("small", "flat", "ade-prompt-rewind");
+            String name = tr("ade.rewind.button");
+            button.setAccessibleText(name);
+            com.editora.editor.ControlNames.tip(button, name);
+            button.setManaged(false);
+            button.setOnAction(e -> rewind.run());
+            // Still a Tab stop while it does not show, so the keyboard finds it and it shows as it gets there.
+            button.opacityProperty()
+                    .bind(javafx.beans.binding.Bindings.when(
+                                    card.hoverProperty().or(button.focusedProperty()))
+                            .then(1.0)
+                            .otherwise(0.0));
+            Runnable place = () -> {
+                button.autosize();
+                button.relocate(Math.max(0, card.getWidth() - button.getWidth() - UiZoom.px(4)), UiZoom.px(2));
+            };
+            card.widthProperty().addListener((o, was, now) -> place.run());
+            button.widthProperty().addListener((o, was, now) -> place.run());
+            card.getChildren().add(button);
+        }
+
+        /** The ↶ button of {@code card}, or null when it has none (tests). */
+        static @Nullable Button rewindButton(Node card) {
+            if (card instanceof VBox box) {
+                for (Node n : box.getChildren()) {
+                    if (n instanceof Button b && b.getStyleClass().contains("ade-prompt-rewind")) {
+                        return b;
+                    }
+                }
+            }
+            return null;
         }
 
         @Override
@@ -196,6 +239,7 @@ abstract sealed class AdeTranscriptEntry {
                 return;
             }
             card.getStyleClass().add("ade-rewound");
+            card.getChildren().removeIf(n -> n.getStyleClass().contains("ade-prompt-rewind")); // nothing to rewind
             Label chip = new Label(tr("ade.rewind.chip"));
             chip.getStyleClass().add("ade-rewound-chip");
             card.getChildren().add(0, chip);
@@ -521,11 +565,19 @@ abstract sealed class AdeTranscriptEntry {
         }
     }
 
-    /** A permission request: answered here or in any other view, the first answer wins. */
+    /**
+     * A permission request: answered here or in any other view, the first answer wins. A request to leave plan mode
+     * ({@link AdePlanApproval#isPlanRequest}) shows as the plan card instead ({@link AdePlanCard}).
+     */
     static final class Permission extends AdeTranscriptEntry {
         final long id;
         final AcpJson.PermissionRequest request;
+        /** Whether it asks to approve a plan. */
+        final boolean plan;
+
         boolean settled;
+        /** How the plan was answered, once said ({@link TranscriptEvent.PlanAnswered}); null until then. */
+        TranscriptEvent.@Nullable PlanOutcome planOutcome;
 
         /**
          * When this view learned of the request (its permission clock): a command that answers it before a card is
@@ -539,6 +591,27 @@ abstract sealed class AdeTranscriptEntry {
         Permission(long id, AcpJson.PermissionRequest request) {
             this.id = id;
             this.request = request;
+            this.plan = AdePlanApproval.isPlanRequest(request);
+        }
+
+        /** How the plan was answered, as far as is known: said, or read from the option chosen. */
+        TranscriptEvent.@Nullable PlanOutcome planOutcome() {
+            if (planOutcome != null || optionId == null) {
+                return planOutcome;
+            }
+            for (AcpJson.PermissionOption o : request.options()) {
+                if (o.optionId().equals(optionId)) {
+                    return AdePlanApproval.outcomeOf(o);
+                }
+            }
+            return null;
+        }
+
+        /** A plan's card copies the plan (MENU-05); a permission card holds buttons of its own. */
+        @Override
+        @Nullable
+        String copyText() {
+            return plan ? AdePlanApproval.planText(request) : null;
         }
 
         void settle(@Nullable String option) {
@@ -564,16 +637,67 @@ abstract sealed class AdeTranscriptEntry {
 
         @Override
         Node build(AdeTranscript transcript) {
+            if (plan) {
+                return transcript.turnCards().planCard(id, AdePlanApproval.planText(request), settled, planOutcome());
+            }
             AgentPermissionCard card = new AgentPermissionCard(
                     request,
                     transcript.permissionClock(),
                     transcript.onOpenLocation(),
                     answer -> transcript.answered(this, answer));
             card.getStyleClass().add("ade-permission");
+            card.forAde(
+                    transcript.chord(AdeSessions.ALLOW),
+                    transcript.chord(AdeSessions.REJECT),
+                    transcript::rejectedWithReason);
             if (settled) {
                 card.settledElsewhere(optionId);
             }
             return card;
+        }
+    }
+
+    /**
+     * A turn that ended in plan mode, its plan waiting for the user ({@link TranscriptEvent.PlanWait}): shown as the
+     * plan card, which holds the plan's actions while it waits and says how it was answered after.
+     */
+    static final class PlanWait extends AdeTranscriptEntry {
+        final long id;
+        /** The plan as the agent wrote it: its reply, which is above the card. */
+        final String text;
+
+        boolean answered;
+        TranscriptEvent.@Nullable PlanOutcome outcome;
+
+        PlanWait(long id, String text) {
+            this.id = id;
+            this.text = text;
+        }
+
+        void answer(TranscriptEvent.PlanOutcome how) {
+            answered = true;
+            outcome = how;
+        }
+
+        @Override
+        int chars() {
+            return 0; // the text is the reply's, counted there
+        }
+
+        @Override
+        boolean live() {
+            return !answered;
+        }
+
+        @Override
+        @Nullable
+        String copyText() {
+            return text.isEmpty() ? null : text;
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            return transcript.turnCards().planCard(id, "", answered, outcome);
         }
     }
 

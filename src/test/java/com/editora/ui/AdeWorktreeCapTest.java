@@ -76,4 +76,31 @@ class AdeWorktreeCapTest {
         assertNotNull(none);
         assertTrue(none.remove().isEmpty(), "all pinned or running: nothing is offered");
     }
+
+    /**
+     * ADE full review 2026-12-10, W4: the cap's question says which of the sessions it offers hold work (all kept in
+     * their snapshots), as the archive's removal question does.
+     */
+    @Test
+    void theQuestionSaysWhichWorktreesHoldWork() {
+        SessionRecord clean = tree("clean", 1, SessionRecord.Status.DONE);
+        SessionRecord busy = tree("busy", 2, SessionRecord.Status.DONE);
+        SessionRecord odd = tree("odd", 3, SessionRecord.Status.DONE);
+        AdeWorktreeCap.Over over = new AdeWorktreeCap.Over(18, List.of(clean, busy, odd));
+        String message = AdeWorktreeFlow.capQuestion(
+                        over,
+                        java.util.Map.of(
+                                clean.id(), new AdeWorktrees.State(true, false, 0, 0),
+                                busy.id(), new AdeWorktrees.State(true, false, 2, 1),
+                                odd.id(), AdeWorktrees.State.UNKNOWN))
+                .message();
+        String held = com.editora.i18n.Messages.tr("ade.worktree.cap.holdsUncommitted", 2) + ", "
+                + com.editora.i18n.Messages.tr("ade.worktree.cap.holdsUnpushed", 1);
+        assertTrue(message.contains("busy (agent/busy) — " + held), message);
+        assertTrue(message.contains("clean (agent/clean)\n"), "a clean one says nothing more: " + message);
+        assertTrue(
+                message.contains("odd (agent/odd) — " + com.editora.i18n.Messages.tr("ade.worktree.cap.holdsUnknown")),
+                message);
+        assertEquals(AdeWorktreeFlow.capQuestion(over).message().length() < message.length(), true);
+    }
 }

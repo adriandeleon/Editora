@@ -89,6 +89,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   never pinned or running ones and never without asking. Before a worktree is removed, its state goes into a
   snapshot, uncommitted and new files included (`refs/editora/snapshots/<session>`), and opening the session again
   makes the worktree again from it ([docs/ade-worktrees.md](docs/ade-worktrees.md)).
+  The ways back (merge, squash, cherry-pick, Push) never run while the agent's turn runs and land only what their
+  question showed; Push names the files it commits first. A worktree's removal names its ignored files and is checked
+  again after the question, the cap's question says which worktrees hold work, a second snapshot of a session never
+  overwrites the first, a worktree restored on a detached HEAD offers to check its branch out, removal works in a bare
+  repository, and an untrusted project's worktrees ask for trust once, for the project. A new chat no longer adopts an
+  old merged pull request of a reused branch name, and a Rewind that could not put back every file leaves its turns
+  rewindable ([docs/ade-worktrees.md](docs/ade-worktrees.md)).
   The **PR** pane shows the chat's pull request, read through `gh` or `glab` as the IDE's GitHub and GitLab windows
   read it: its state, its checks and the review comments, unresolved first (Enter opens a comment's line in the IDE,
   **Open in IDE** the pull request's review). Before there is one, it shows the branch against its base, whether it
@@ -192,6 +199,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   two sides and the side pane do not fit, the side pane makes room and says so.
 - **ADE: the session header's +N −M follows a put-back.** After a hunk's Undo in the Diff pane or a rewind, the counts
   are read again at once instead of at the next focus change. The sidebar's ages ("3 minutes ago") now tick.
+- **ADE: one plan card, and the cards' keys.** A plan to approve is now one card in the transcript: the plan
+  itself, then **Implement**, **Approve only**, **Reject** and **Open plan** (an agent's own answers under **More**).
+  It stays after you answer and says how; the Plan pane keeps the approved plan while the agent carries it out. A
+  plan that waits keeps its agent from being stopped as idle and still offers its buttons when you come back to the
+  chat, and a rejected plan no longer comes back. The ADE's Terminal pane lets the window's own keys through (side
+  panes, sessions, Toggle Split View, the plan and permission answers); a `-` entry in Settings → Terminal keeps one
+  for the shell. The permission card's Reject is no longer the loudest button, a command shows once, **Reject with a
+  reason…** tells the agent what to do instead, and an answered card folds to one line. A prompt card has a ↶ button
+  for Rewind, whose question names files from the chat's folder. Alt+↑ / Alt+↓ move between the transcript's cards,
+  and the Menu key opens the one reached ([docs/ade-transcript.md](docs/ade-transcript.md#the-plan-card)).
+
 - **ADE projects sidebar.** A project on a remote host no longer breaks **New session** (on Windows it threw; elsewhere
   it was offered as a missing folder): the ADE leaves remote projects out. A failed chat leaves **Needs you** once you
   have opened it. The IDE's **N in ADE** counts as the ADE's heading does. The sidebar no longer resolves folders on

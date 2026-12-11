@@ -1483,6 +1483,10 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         if (disposed) {
             return; // a restore that ended after the window closed (ADE full review 2026-12-10, L4)
         }
+        if (worktrees.working(record.id())) {
+            echo.say(tr("ade.worktree.busy")); // its worktree is being removed or made again (W7)
+            return;
+        }
         if (current(record) == null && worktreeRemoved(record) && !openedWithoutWorktree.contains(record.id())) {
             Consumer<SessionRecord> restored = back -> {
                 update(
@@ -1653,7 +1657,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
             @Override
             public boolean ideWindowOn(Path folder) {
-                return windows.ideWindowOn(folder);
+                return windows.ideWindowIn(folder); // a window on a module inside the worktree too (W13)
             }
         };
     }
@@ -1961,10 +1965,12 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
      */
     private void sendTo(AdeChat chat, AgentPanel.Outgoing prompt) {
         String text = prompt.text();
-        if (headerActions.handingOff(chat.id)) {
+        String held = headerActions.holdsPrompts(chat.id);
+        if (held != null) {
             // Every prompt comes here, a recap reply and a plan card action too: none reaches the agent a hand off
-            // is about to end (merge rehearsal 2026-12-09); the text waits in the composer.
-            echo.say(tr("ade.handoff.underWay"));
+            // is about to end (merge rehearsal 2026-12-09), nor one whose worktree a way back is committing (W1);
+            // the text waits in the composer.
+            echo.say(held);
             giveBack(chat, prompt);
             return;
         }
@@ -2379,10 +2385,15 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         }
         if (archived) {
             letGo(record);
+        } else {
+            worktrees.archiveUndone(record.id()); // a removal still to ask is dropped (round 2 W2)
         }
         shared.sessionCatalog(c -> c.archive(record.id(), archived));
         if (archived) {
-            Runnable undo = () -> shared.sessionCatalog(c -> c.archive(record.id(), false));
+            Runnable undo = () -> {
+                worktrees.archiveUndone(record.id());
+                shared.sessionCatalog(c -> c.archive(record.id(), false));
+            };
             echo.sayWithAction(tr("ade.session.archived", titleOf(record)), tr("ade.undo"), undo);
             worktrees.offerRemoval(
                     record,
@@ -2688,7 +2699,8 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         }
         list.setAsking(Set.of(id));
         try {
-            return owner.trust(folder);
+            // A worktree of an untrusted project asks about the project, once (U6).
+            return worktrees.trust(record(id).orElse(null), folder, owner::trust);
         } finally {
             list.setAsking(Set.of());
         }

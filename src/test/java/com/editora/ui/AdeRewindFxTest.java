@@ -57,6 +57,14 @@ class AdeRewindFxTest {
         /** The files as they were when the question was asked: nothing may change before the answer. */
         @Nullable
         Map<Path, String> filesWhenAsked;
+        /** The chat's folder, or null. */
+        @Nullable
+        Path root;
+
+        @Override
+        public @Nullable Path root() {
+            return root;
+        }
 
         boolean answer = true;
 
@@ -179,6 +187,29 @@ class AdeRewindFxTest {
         assertEquals("Fix A", c.refilled, "the prompt goes back to the composer");
         assertEquals(tr("ade.rewind.agent.put", tr("ade.rewind.agent.turn", 1), 1, A.toString()), c.note);
         assertTrue(c.book.mark(1).rewound());
+    }
+
+    /**
+     * ADE full review 2026-12-10, U10: the question names files from the chat's folder, and says plainly that the agent
+     * still remembers the turns put back.
+     */
+    @Test
+    void theQuestionNamesFilesFromTheChatsFolderAndSaysTheAgentStillRemembers() throws Exception {
+        Chat c = chat();
+        c.root = Path.of("/p");
+        c.turn("Fix A", Map.of(A, "a1"));
+        FxTestSupport.runOnFx(() -> AdeRewind.rewind(c, 1));
+        Confirm.Question q = c.asked.get(0);
+        assertTrue(q.message().contains("  A.java — "), q.message());
+        assertFalse(q.message().contains(A.toString()), "never the whole path inside the folder");
+        assertTrue(q.message().endsWith(tr("ade.rewind.context")));
+
+        assertEquals("A.java", AdeRewind.shown(A, Path.of("/p")));
+        assertEquals(A.toString(), AdeRewind.shown(A, null));
+        assertEquals(A.toString(), AdeRewind.shown(A, Path.of("/q")), "outside the folder: whole");
+        assertEquals(Path.of("/p").toString(), AdeRewind.shown(Path.of("/p"), Path.of("/p")));
+        Path relative = Path.of("x", "A.java");
+        assertEquals(relative.toString(), AdeRewind.shown(relative, Path.of("/p")), "relative: as it is");
     }
 
     @Test
@@ -350,7 +381,21 @@ class AdeRewindFxTest {
         assertEquals("typed while asked", c.files.get(A), "put back only while it holds what was shown");
         assertEquals("b0", c.files.get(B));
         assertTrue(c.said.get(c.said.size() - 1).contains("A.java changed since"), c.said.toString());
-        assertTrue(c.book.mark(1).rewound(), "a partial rewind is still a rewind: B went back");
+        // ADE full review 2026-12-10, W9: only what landed counts. The turn is not marked rewound, so the file that
+        // did not go back can be tried again; the agent is told what did.
+        assertEquals(tr("ade.rewind.partial", 1, 1, "A.java changed since"), c.said.get(c.said.size() - 1));
+        assertFalse(c.book.mark(1).rewound(), "a partial rewind leaves the turn rewindable");
+        assertEquals(List.of(), c.rewinds(), "not marked rewound in the transcript either");
+        assertNull(c.refilled, "the prompt stays until the rewind is whole");
+        assertEquals(tr("ade.rewind.agent.put", tr("ade.rewind.agent.turn", 1), 1, B.toString()), c.note);
+
+        c.whileAsking = null;
+        FxTestSupport.runOnFx(() -> AdeRewind.rewind(c, 1));
+        assertEquals(2, c.asked.size(), "asked again");
+        assertEquals("a0", c.files.get(A), "the retry puts back the file that failed");
+        assertEquals("b0", c.files.get(B), "and leaves the one already back");
+        assertTrue(c.book.mark(1).rewound(), "now the turn is rewound");
+        assertEquals(1, c.rewinds().size());
     }
 
     @Test

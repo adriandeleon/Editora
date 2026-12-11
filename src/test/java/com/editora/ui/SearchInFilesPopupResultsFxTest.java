@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
+import javafx.animation.PauseTransition;
 import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -122,6 +123,11 @@ class SearchInFilesPopupResultsFxTest {
         FxTestSupport.runOnFx(() -> {
             if (overlay.isShowing()) {
                 overlay.hide();
+            }
+            if (popup != null) {
+                // The last test's typing may have left its search debounce running: firing in this test, it searched
+                // the old popup's folder field through the shared ops and wrote that into this test's calls.
+                FxTestSupport.<PauseTransition>field(popup, "debounce").stop();
             }
             popup = new SearchInFilesPopup(overlay, ops);
         });

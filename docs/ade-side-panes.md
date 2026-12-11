@@ -145,11 +145,16 @@ panel's plan box.
 - **A plan is its turn's**, as in the transcript. A new prompt empties the pane until the agent sends that turn's plan.
 - **Empty states.** "No plan in this turn" when the chat has no plan, and "No session is open" when no chat is shown.
 - At most `AgentPanel.MAX_PLAN_ENTRIES` (100) rows, as the panel shows.
-- **The plan waiting for approval.** While the agent asks for its plan to be approved in a permission request (Claude
-  Code's `ExitPlanMode`, see Plan actions in [ade-transcript.md](ade-transcript.md)), the plan it sent shows over the
+- **The plan waiting for approval.** While a plan waits (a permission request such as Claude Code's `ExitPlanMode`,
+  or a plan mode's `PlanWait`; see Plan actions in [ade-transcript.md](ade-transcript.md)), its text shows over the
   tasks, whole, in a read-only text area: "The plan the agent asks you to approve". Such an agent sends its plan as
-  text, often with no task list, so this is what the task list's **Open plan** shows. It goes when the request is answered
-  anywhere, when it ends unanswered, or when the next prompt starts a turn.
+  text, often with no task list, so this is what the plan card's **Open plan** shows. Rejected, left or ended
+  unanswered, it goes. Approved (`PlanAnswered` with `IMPLEMENT` or `APPROVE`), it stays under "Approved plan, turn
+  N" while the next turns carry it out, until another plan waits or the chat is cleared (B5, decision 2).
+- **Selection.** A plan update replaces the rows, and the task selected stays selected, found by its text, so a comment
+  being written goes to the task it was about (T9).
+- **Drafts.** A comment being written is kept per chat (weakly, by its `TranscriptModel`) when the pane follows another
+  chat, and comes back with it (round 2, K3).
 - **Comments go to the agent.** Under the tasks, a field takes a comment on the plan; **Send to agent** (or
   Ctrl+Enter, Cmd+Enter on macOS) sends it to the shown chat's agent as a prompt: "A comment on your plan: …", or,
   with a task selected, "A comment on the task "Fix the bug" of your plan: …". While a turn runs the comment is held
@@ -389,6 +394,12 @@ A terminal in the shown chat's folder. It is the IDE's own Terminal tool window 
   terminal settings are the IDE's, read when the terminal is made.
 - **The keyboard.** A focused terminal keeps every key but the commands it lets through (`TerminalKeys`). The ADE adds
   `window.other` and `window.otherReverse` to that list, so the region cycle (Alt+PgDn / Alt+PgUp) leaves a terminal.
+  It also passes the window's own commands on any chord, shell chords included (U8, `AdeTerminalPane.PASS_THROUGH`,
+  `TerminalPanel.setPassThrough`): `tool.ade*` (the side panes), `ade.*` (sessions, Toggle Split View, the cards) and
+  the three permission answers. A `-` entry in Settings → Terminal → Commands that reach Editora keeps a command id,
+  a prefix ending in `*`, or a chord with the shell (`-ade.*`, `-C-M-x`); it never keeps the terminal's own commands,
+  the way out. No new setting: a second list would have needed a config schema bump. The IDE's Terminal keeps its
+  rule, since none of these are its commands.
   Shift+Escape (`terminal.focusEditor`) always leaves it. In the ADE it moves the focus to the transcript, which is also
   the way out in the Emacs keymap, where `C-x` is the shell's.
 - **Open in IDE** shows the Terminal tool window of the IDE window on the folder. That is the IDE's own terminal, not
@@ -552,7 +563,7 @@ The rule: **a pane that is not visible does no work per event.**
 | `AdeHunksTest` | Hunks from two texts and from Git's patch, with context; Keep and Undo of one hunk; a new file; a file changed since; CRLF |
 | `AdeFolderPanesFxTest` | Each folder pane's content, following the chat shown, opening in the IDE, and leaving nothing behind: one terminal per folder, kept while its chat lives and ended after; the terminal takes the focus and lets the region cycle out; the Files tree, marks, viewer, Enter at the caret line, a new file listed without a watcher and without moving the selected row; Enter and double-click on folders and files; Run / Test live from a played `go test -json` run; Problems live, filtered to the touched files, Enter at the line; the touched files read from tool calls and turn summaries; the commands act on the pane that shows; a pane shown and focused in one event (before a pulse makes its skins) still takes the focus |
 | `AdePrTest` | The draft from the chat; the Fix checks prompt and its fence; the number read from a created address; the poll schedule and when it stops; failing checks; each problem's words; the branch read with git (ahead, behind, upstream, unpushed, the remote's default base, detached, an unsafe name never passed) |
-| `AdePrFxTest` | The pane with no pull request (branch, pushed or not, Open PR) and with one (title, state, checks, comments; Enter opens the comment's line; Open in IDE); a hidden pane does not listen; the poll runs only while the chat is shown and the window focused, and a due poll waits for the focus; no forge asked for a chat with nothing to ask; a merge said once; an agent-opened pull request adopted; the banner and its Fix checks; Open PR asks first, pushes, creates and writes the record; Cancel does nothing; each failure path (no remote, no forge, forge off, no client, no sign-in, nothing to offer, no branch, push failed, create failed, already has one); the app's host on a real repository with no client run; the rendered rows (each check's shape, resolved and outdated comments), the selection kept over a redraw, Copy on a check, and the note for each obstacle (no folder, no remote, a git error, a failed lookup); the real Open PR dialog (the draft, the push line, no title means no button) |
+| `AdePrFxTest` | The pane with no pull request (branch, pushed or not, Open PR) and with one (title, state, checks, comments; Enter opens the comment's line; Open in IDE); a hidden pane does not listen; the poll runs only while the chat is shown and the window focused, and a due poll waits for the focus; no forge asked for a chat with nothing to ask; a merge said once; an agent-opened pull request adopted, an old merged or closed one of a reused branch name not (W2); the banner and its Fix checks; Open PR asks first, pushes, creates and writes the record; Cancel does nothing; each failure path (no remote, no forge, forge off, no client, no sign-in, nothing to offer, no branch, push failed, create failed, already has one); the app's host on a real repository with no client run; the rendered rows (each check's shape, resolved and outdated comments), the selection kept over a redraw, Copy on a check, and the note for each obstacle (no folder, no remote, a git error, a failed lookup); the real Open PR dialog (the draft, the push line, no title means no button) |
 | `AdePrServicesFxTest` | The app's host against a `gh` stand-in script: ready, signed out, no client; the branch's pull request with its checks and threads; another number read by number; no pull request; a failed lookup; the failing run's log; create |
 | `AdePrSessionsFxTest` | In the real window: the banner over the transcript; Fix checks drafts the prompt with the log in the composer and sends nothing; Open PR from the command writes the number and forge on the catalog record; a merged pull request archives its chat and leaves its worktree, never asking to remove it; a chat brought back is not archived again; a merge seen during a turn archives the chat when the turn ends |
 | `AdeSidePanesFxTest` | In the real window: the Files pane follows the chat's folder, the region cycle reaches it, and Enter opens the file in the IDE window on the folder; the app's pane host starts a real shell in the chat's folder and opens each Open in IDE target (Terminal, Test Results, Problems, Project) in the IDE window on it; a program running in the Terminal pane is asked about before the window closes, Quit, or its chat's archive or delete ends it |
@@ -586,7 +597,10 @@ pane is on screen, because the banner needs it too:
 
 A chat with no pull request number and no worktree branch never asks the forge: its pane shows the branch only. A chat
 with a worktree branch whose pull request the agent opened itself (it ran `gh pr create`) has it **adopted**: the
-number and forge go on its record.
+number and forge go on its record. Only an open or draft pull request is adopted: `gh pr view` answers a branch's
+pull request in any state, so a merged or closed one is an older chat's of a reused branch name, and adopting it would
+archive the new chat (full review W2). Naming a worktree counts a remote `agent/<name>` as taken too, so a new chat
+gets a fresh name.
 
 ### What the pane shows
 

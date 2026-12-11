@@ -351,6 +351,89 @@ class AdeWorktreesTest {
         assertEquals(-1, AdeWorktrees.unmerged(AdeWorktrees.SYSTEM, repo, "agent/x", "main", "--all"), "an option");
     }
 
+    /**
+     * ADE full review 2026-12-10, W2: an old chat's branch, deleted here after its pull request merged, is still on
+     * the remote; a new chat with the same first words takes the next name, not the one with that pull request.
+     */
+    @Test
+    void aBranchNameARemoteHasIsTaken(@TempDir Path dir) throws Exception {
+        Path repo = repo(dir);
+        Path remote = Files.createDirectories(dir.resolve("remote.git"));
+        git(remote, "init", "-q", "--bare");
+        git(repo, "remote", "add", "origin", remote.toString());
+        git(repo, "push", "-q", "origin", "main:agent/fix-the-parser");
+        git(repo, "fetch", "-q", "origin");
+        assertTrue(AdeWorktrees.takenBranches(AdeWorktrees.SYSTEM, repo).contains("agent/fix-the-parser"));
+        assertFalse(AdeWorktrees.takenBranches(AdeWorktrees.SYSTEM, repo).contains("HEAD"));
+        AdeWorktrees.Made made = AdeWorktrees.create(AdeWorktrees.SYSTEM, repo, "Fix the parser", null, null)
+                .made();
+        assertNotNull(made);
+        assertEquals("agent/fix-the-parser-2", made.branch());
+        // A name you give that a remote has is refused, as a local one is.
+        AdeWorktrees.Outcome named = AdeWorktrees.create(AdeWorktrees.SYSTEM, repo, "x", "fix-the-parser", null);
+        assertEquals(AdeWorktrees.Problem.BRANCH_EXISTS, named.problem());
+    }
+
+    /**
+     * W14: two New sessions with the same words at once. The second's name is taken between its look and its {@code
+     * worktree add}: it takes the next name instead of failing as "branch exists".
+     */
+    @Test
+    void aNameTakenBetweenTheLookAndTheAddTakesTheNextOne(@TempDir Path dir) throws Exception {
+        Path repo = repo(dir);
+        boolean[] raced = {false};
+        AdeWorktrees.Git racing = (at, slow, env, args) -> {
+            if (!raced[0] && List.of(args).contains("worktree") && List.of(args).contains("add")) {
+                raced[0] = true; // the other session's create lands first
+                AdeWorktrees.SYSTEM.run(repo, true, "branch", "agent/race", "main");
+            }
+            return AdeWorktrees.SYSTEM.run(at, slow, env, args);
+        };
+        AdeWorktrees.Outcome out = AdeWorktrees.create(racing, repo, "Race", null, null);
+        assertNotNull(out.made(), out.detail());
+        assertEquals("agent/race-2", out.made().branch());
+    }
+
+    /** W8: a bare repository with its worktrees beside it: removal runs in the repository, not in its parent. */
+    @Test
+    void aWorktreeOfABareRepositoryIsRemoved(@TempDir Path dir) throws Exception {
+        Path repo = repo(dir);
+        Path bare = dir.resolve("bare.git");
+        git(dir, "clone", "-q", "--bare", repo.toString(), bare.toString());
+        Path tree = dir.resolve("bare-agent-x");
+        git(bare, "worktree", "add", "-q", "-b", "agent/x", tree.toString(), "main");
+        AdeWorktrees.State state = AdeWorktrees.state(AdeWorktrees.SYSTEM, tree, "agent/x", "main");
+        AdeWorktrees.Removed removed = AdeWorktrees.remove(AdeWorktrees.SYSTEM, tree, "agent/x", false, state);
+        assertTrue(removed.ok(), removed.detail());
+        assertFalse(Files.exists(tree));
+        assertTrue(removed.branchDeleted());
+    }
+
+    /** W6: the ignored files a removal deletes (no snapshot keeps them) are listed, a wholly ignored folder once. */
+    @Test
+    void ignoredFilesAreListedNotCountedAsWork(@TempDir Path dir) throws Exception {
+        Path repo = repo(dir);
+        Files.writeString(repo.resolve(".gitignore"), ".env\nbuild/\n");
+        git(repo, "add", ".gitignore");
+        git(repo, "commit", "-q", "-m", "ignore");
+        AdeWorktrees.Made made = AdeWorktrees.create(AdeWorktrees.SYSTEM, repo, "env", null, null)
+                .made();
+        assertNotNull(made);
+        Files.writeString(made.folder().resolve(".env"), "TOKEN=x\n");
+        Files.createDirectories(made.folder().resolve("build/classes"));
+        Files.writeString(made.folder().resolve("build/classes/A.class"), "x");
+        AdeWorktrees.State state = AdeWorktrees.state(AdeWorktrees.SYSTEM, made.folder(), made.branch(), "main");
+        assertTrue(state.clean(), "ignored files are not uncommitted work: " + state);
+        assertEquals(
+                List.of(".env", "build/"), state.ignored().stream().sorted().toList());
+        String question = AdeWorktreeFlow.removalQuestion(made.folder().toString(), made.branch(), state)
+                .message();
+        assertTrue(
+                question.contains(tr("ade.worktree.remove.ignored", 2, ".env, build/"))
+                        || question.contains(tr("ade.worktree.remove.ignored", 2, "build/, .env")),
+                question);
+    }
+
     /** A repository at {@code dir/repo} on {@code main} with one commit of {@code a.txt}. */
     private static Path repo(Path dir) throws Exception {
         Path repo = Files.createDirectories(dir.resolve("repo"));

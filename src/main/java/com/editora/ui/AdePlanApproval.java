@@ -5,6 +5,7 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 import com.editora.agent.AcpJson;
+import com.editora.session.TranscriptEvent;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -32,10 +33,40 @@ final class AdePlanApproval {
     record Asked(long id, AcpJson.PermissionRequest request) implements Waiting {}
 
     /**
-     * The turn ended in plan mode {@code planMode}; {@code implement} is the mode Implement and Approve only switch to,
-     * null when the agent offers none that is safe to pick.
+     * The turn ended in plan mode {@code planMode}, as the chat's model keeps it ({@link TranscriptEvent.PlanWait}
+     * {@code id}); {@code implement} is the mode Implement and Approve only switch to, null when the agent offers none
+     * that is safe to pick; {@code text} is the plan the agent wrote ("" for none).
      */
-    record InPlanMode(AcpJson.ModeInfo planMode, AcpJson.@Nullable ModeInfo implement) implements Waiting {}
+    record InPlanMode(long id, AcpJson.ModeInfo planMode, AcpJson.@Nullable ModeInfo implement, String text)
+            implements Waiting {
+        /** The plan that waits as {@code event} says. */
+        static InPlanMode of(TranscriptEvent.PlanWait event) {
+            return new InPlanMode(event.id(), event.planMode(), event.implement(), event.text());
+        }
+    }
+
+    /** The id the chat's model knows the waiting plan by: its request's, or its plan wait's. */
+    static long idOf(Waiting waiting) {
+        return switch (waiting) {
+            case Asked a -> a.id();
+            case InPlanMode p -> p.id();
+        };
+    }
+
+    /** The plan's text, as its card and the Plan pane show it: the request's, or the agent's last reply. */
+    static String textOf(Waiting waiting) {
+        return switch (waiting) {
+            case Asked a -> planText(a.request());
+            case InPlanMode p -> p.text();
+        };
+    }
+
+    /** What answering a plan request with {@code option} does to the plan: its allows approve it, the rest reject. */
+    static TranscriptEvent.PlanOutcome outcomeOf(AcpJson.PermissionOption option) {
+        return option.kind().startsWith("allow")
+                ? TranscriptEvent.PlanOutcome.IMPLEMENT
+                : TranscriptEvent.PlanOutcome.REJECT;
+    }
 
     /** "plan", "planning", "Plan mode" — a word of its own, so "explain" is no plan mode. */
     private static final Pattern PLAN_WORD = Pattern.compile("(^|[^a-z])plan(ning)?([^a-z]|$)");
@@ -112,11 +143,5 @@ final class AdePlanApproval {
             }
         }
         return null;
-    }
-
-    /** What waits when a turn ends with the agent in {@code currentId} of {@code modes}; null when no plan waits. */
-    static @Nullable InPlanMode afterTurn(List<AcpJson.ModeInfo> modes, @Nullable String currentId) {
-        AcpJson.ModeInfo plan = planMode(modes, currentId);
-        return plan == null ? null : new InPlanMode(plan, implementMode(modes));
     }
 }

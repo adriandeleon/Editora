@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -29,6 +30,15 @@ import static com.editora.i18n.Messages.tr;
  * does. FX thread.
  */
 final class AdeTerminalPane extends AdeFolderPane {
+
+    /**
+     * The ADE's own commands, which pass from the shell to the window on any chord (decision 6, ADE review
+     * 2026-12-10, U8): the side panes ({@code tool.ade*}), every {@code ade.*} command (sessions, Toggle Split View,
+     * the cards), and the three permission answers. Shift+Esc still leaves the pane. A {@code -} entry in Settings →
+     * Terminal → Commands that reach Editora keeps one with the shell ({@code -ade.goToSession*}).
+     */
+    static final List<String> PASS_THROUGH = List.of(
+            "tool.ade*", "ade.*", "agent.permission.allow", "agent.permission.allowAlways", "agent.permission.reject");
 
     /** Each folder's terminal, by its normalized absolute path. */
     private final Map<Path, TerminalPanel> terminals = new LinkedHashMap<>();
@@ -110,6 +120,7 @@ final class AdeTerminalPane extends AdeFolderPane {
         panel.getStyleClass().add("ade-terminal");
         panel.setAccessibleText(tr("ade.terminalPane.name", dir.toString()));
         panel.apply(host.terminalConfig());
+        panel.setPassThrough(PASS_THROUGH);
         panel.usePalette(host.terminalPalette());
         panel.setTargetLabel(TerminalCoordinator::targetLabel);
         panel.setShellPaths(TerminalCoordinator::shellPathsFor);

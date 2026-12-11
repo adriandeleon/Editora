@@ -33,10 +33,11 @@ import static com.editora.i18n.Messages.tr;
  * as a colour, and its priority as a word when the agent sent one. A plan is its turn's, as in the transcript: a new
  * prompt empties the pane until the agent sends the next one.
  *
- * <p>While the agent asks for its plan to be approved ({@link AdePlanApproval#isPlanRequest}), the plan it sent shows
- * over the tasks, whole: an agent like Claude Code sends it as text, with no task list. Under the tasks, a comment
- * written on the plan goes to the agent as a prompt, about the selected task when one is selected; while a turn runs
- * it goes as the turn ends.
+ * <p>It mirrors the transcript's plan card ({@link AdePlanCard}): while a plan waits for approval (a plan request, or a
+ * turn that ended in plan mode) the plan shows over the tasks, whole, since an agent like Claude Code sends it as text
+ * with no task list; once approved it stays, as "Approved plan, turn 4", until the next plan (ADE review 2026-12-10,
+ * U2). Under the tasks, a comment written on the plan goes to the agent as a prompt, about the selected task when one
+ * is selected; while a turn runs it goes as the turn ends. A comment not sent stays with its chat (round 2, K3).
  */
 final class AdePlanPane implements AdePane, TranscriptView {
 
@@ -55,7 +56,17 @@ final class AdePlanPane implements AdePane, TranscriptView {
 
     private final Consumer<String> comments;
     private final VBox waitingBox;
+    private final Label waitingHead = new Label(tr("ade.planPane.waiting"));
     private final TextArea waitingText = new TextArea();
+    /** The plan shown over the tasks was approved (in turn {@link #approvedTurn}), not waiting. */
+    private boolean approved;
+
+    private int approvedTurn;
+    /** Prompts seen in the chat followed: the turn an approved plan was approved in. */
+    private int turn;
+    /** Each chat's comment not sent yet, by its model: it is that chat's, never the next one's (K3). */
+    private final java.util.Map<TranscriptModel, String> drafts = new java.util.WeakHashMap<>();
+
     private final TextArea comment = new TextArea();
     private final Button send = new Button(tr("ade.planPane.comment.send"));
     private final Label commentStatus = new Label();
@@ -94,7 +105,6 @@ final class AdePlanPane implements AdePane, TranscriptView {
         RowMenus.onCopyKey(list, this::copySelected);
         VBox.setVgrow(list, Priority.ALWAYS);
 
-        Label waitingHead = new Label(tr("ade.planPane.waiting"));
         waitingHead.getStyleClass().add("ade-plan-pane-waiting-head");
         waitingHead.setWrapText(true);
         waitingText.setEditable(false);
@@ -155,13 +165,23 @@ final class AdePlanPane implements AdePane, TranscriptView {
         }
         if (old != null) {
             old.detach(this);
+            String draft = comment.getText();
+            if (draft != null && !draft.isBlank()) {
+                drafts.put(old, draft);
+            } else {
+                drafts.remove(old);
+            }
         }
         model = next;
         replayed = List.of();
         waitingId = -1;
         waitingText.clear();
+        approved = false;
+        turn = 0;
         busy = false;
         commentStatus.setText("");
+        String draft = next == null ? null : drafts.remove(next);
+        comment.setText(draft == null ? "" : draft);
         if (next != null) {
             replaying = true;
             try {
@@ -185,9 +205,12 @@ final class AdePlanPane implements AdePane, TranscriptView {
     public void apply(TranscriptEvent event) {
         List<AcpJson.PlanEntry> next;
         switch (event) {
-            case TranscriptEvent.UserPrompt _ -> {
+            case TranscriptEvent.UserPrompt p -> {
                 next = List.of(); // a plan is its turn's
-                waiting(-1, "");
+                turn = p.turn();
+                if (!approved) {
+                    waiting(-1, ""); // an approved plan stays while it is carried out
+                }
             }
             case TranscriptEvent.Plan p -> next = p.entries();
             case TranscriptEvent.Permission p -> {
@@ -196,13 +219,30 @@ final class AdePlanPane implements AdePane, TranscriptView {
                 }
                 return;
             }
+            case TranscriptEvent.PlanWait w -> {
+                waiting(w.id(), w.text());
+                return;
+            }
+            case TranscriptEvent.PlanAnswered a -> {
+                if (a.id() == waitingId && !approved) {
+                    answered(a.outcome());
+                }
+                return;
+            }
             case TranscriptEvent.PermissionSettled s -> {
-                if (s.id() == waitingId) {
-                    waiting(-1, "");
+                if (s.id() == waitingId && !approved) {
+                    waiting(-1, ""); // a plan answered without a PlanAnswered: rejected or let go
+                }
+                return;
+            }
+            case TranscriptEvent.Failure _ -> {
+                if (!approved) {
+                    waiting(-1, ""); // a failed turn has no plan to approve
                 }
                 return;
             }
             case TranscriptEvent.Cleared _ -> {
+                approved = false;
                 waiting(-1, "");
                 next = List.of();
             }
@@ -223,7 +263,18 @@ final class AdePlanPane implements AdePane, TranscriptView {
 
     private void show(List<AcpJson.PlanEntry> entries) {
         plan = entries;
+        // An update replaces every row: the task selected stays selected, found by its text, so a comment being
+        // written goes to the task it was written about (T9).
+        AcpJson.PlanEntry selected = list.getSelectionModel().getSelectedItem();
         list.getItems().setAll(ListCap.head(entries, AgentPanel.MAX_PLAN_ENTRIES));
+        if (selected != null) {
+            for (int i = 0; i < list.getItems().size(); i++) {
+                if (list.getItems().get(i).content().equals(selected.content())) {
+                    list.getSelectionModel().select(i);
+                    break;
+                }
+            }
+        }
         int done = done(entries);
         int total = entries.size();
         progressText.setText(tr("ade.planPane.progress", done, total));
@@ -234,17 +285,33 @@ final class AdePlanPane implements AdePane, TranscriptView {
         placeholder.setText(tr(model == null ? "ade.pane.noSession" : "ade.planPane.empty"));
     }
 
-    /** The plan request {@code id} waits with {@code text} (-1: none waits). Shown at once unless replaying. */
+    /** The plan {@code id} waits with {@code text} (-1: none waits). Shown at once unless replaying. */
     private void waiting(long id, String text) {
         waitingId = id;
+        approved = false;
         waitingText.setText(text);
+        waitingHead.setText(tr("ade.planPane.waiting"));
         if (!replaying) {
             showWaiting();
         }
     }
 
+    /** The plan that waited was answered with {@code outcome}: an approved one stays, the rest go. */
+    private void answered(TranscriptEvent.PlanOutcome outcome) {
+        if (outcome == TranscriptEvent.PlanOutcome.IMPLEMENT || outcome == TranscriptEvent.PlanOutcome.APPROVE) {
+            approved = true;
+            approvedTurn = turn;
+            waitingHead.setText(tr("ade.planPane.approved", approvedTurn));
+            if (!replaying) {
+                showWaiting();
+            }
+        } else {
+            waiting(-1, "");
+        }
+    }
+
     private void showWaiting() {
-        boolean on = waitingId >= 0;
+        boolean on = (waitingId >= 0 || approved) && !waitingText.getText().isBlank();
         waitingBox.setVisible(on);
         waitingBox.setManaged(on);
     }
@@ -366,9 +433,14 @@ final class AdePlanPane implements AdePane, TranscriptView {
         return list;
     }
 
-    /** The waiting plan's text, or "" while none waits (tests). */
+    /** The waiting (or approved) plan's text, or "" while none shows (tests). */
     String waitingPlan() {
         return waitingBox.isVisible() ? waitingText.getText() : "";
+    }
+
+    /** The line over the plan shown: waiting, or approved in which turn (tests). */
+    String waitingHeadText() {
+        return waitingHead.getText();
     }
 
     TextArea commentArea() {

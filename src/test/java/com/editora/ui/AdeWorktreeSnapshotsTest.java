@@ -52,6 +52,15 @@ class AdeWorktreeSnapshotsTest {
                 .withWorktree(made.folder().toString(), made.branch(), made.base());
     }
 
+    /** A second session worktree of the repository {@link #session} made. */
+    private SessionRecord session2(String name) throws Exception {
+        AdeWorktrees.Made made =
+                AdeWorktrees.create(AdeWorktrees.SYSTEM, repo, name, name, null).made();
+        assertNotNull(made);
+        return SessionRecord.create("claude", repo.toString(), name, 1L)
+                .withWorktree(made.folder().toString(), made.branch(), made.base());
+    }
+
     /** Work in every state git knows: changed, deleted, staged, new (in a new folder too), ignored. */
     private static void work(Path tree) throws Exception {
         Files.writeString(tree.resolve("a.txt"), "a changed\n");
@@ -160,6 +169,48 @@ class AdeWorktreeSnapshotsTest {
         assertEquals("c\n", Files.readString(tree.resolve("c.txt")));
         assertEquals("a changed\n", Files.readString(tree.resolve("a.txt")), "and the uncommitted change on it");
         assertEquals(tip, git(repo, "rev-parse", "agent/loose").strip(), "the branch untouched");
+        assertTrue(back.detached(), "said: it came back detached (W10)");
+    }
+
+    /** ADE full review 2026-12-10, W10: the branch moved on while the worktree was away: back detached, and said. */
+    @Test
+    void aBranchThatMovedOnMeanwhileComesBackDetachedAndSaysSo() throws Exception {
+        SessionRecord record = session("moved");
+        Path tree = Path.of(record.worktreeFolder());
+        Files.writeString(tree.resolve("a.txt"), "a changed\n");
+        AdeWorktreeFlow.Gone gone = remove(AdeWorktrees.SYSTEM, record);
+        assertNull(gone.error(), gone.said());
+        git(repo, "branch", "-f", "agent/moved", "main"); // still there
+        git(repo, "commit", "-q", "--allow-empty", "-m", "main moves on");
+        git(repo, "branch", "-f", "agent/moved", "main"); // the branch moves on elsewhere
+        AdeWorktreeSnapshots.Restored back = AdeWorktreeSnapshots.restore(AdeWorktrees.SYSTEM, gone.record());
+        assertNull(back.problem(), back.detail());
+        assertTrue(back.detached());
+        assertEquals("", git(tree, "branch", "--show-current").strip(), "detached");
+
+        SessionRecord plain = session2("plain");
+        AdeWorktreeFlow.Gone gonePlain = remove(AdeWorktrees.SYSTEM, plain);
+        AdeWorktreeSnapshots.Restored backPlain = AdeWorktreeSnapshots.restore(AdeWorktrees.SYSTEM, gonePlain.record());
+        assertFalse(backPlain.detached(), "on its branch: nothing to say");
+    }
+
+    /**
+     * W5: a second snapshot of one session (its worktree removed again before the first was restored, as after a
+     * hand off back) gets a name of its own; the first, maybe the only copy of its work, is not overwritten.
+     */
+    @Test
+    void aSecondSnapshotOfOneSessionDoesNotOverwriteTheFirst() throws Exception {
+        SessionRecord record = session("twice");
+        Path tree = Path.of(record.worktreeFolder());
+        Files.writeString(tree.resolve("a.txt"), "first\n");
+        String first = AdeWorktreeSnapshots.save(AdeWorktrees.SYSTEM, tree, record);
+        String firstCommit = git(repo, "rev-parse", first).strip();
+        Files.writeString(tree.resolve("a.txt"), "second\n");
+        String second = AdeWorktreeSnapshots.save(AdeWorktrees.SYSTEM, tree, record);
+        assertEquals(AdeWorktreeSnapshots.ref(record.id()), first);
+        assertEquals(AdeWorktreeSnapshots.ref(record.id()) + "-2", second);
+        assertEquals(firstCommit, git(repo, "rev-parse", first).strip(), "the first kept as it was");
+        assertEquals("second\n", git(repo, "show", second + ":a.txt"));
     }
 
     @Test

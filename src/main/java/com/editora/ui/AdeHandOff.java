@@ -68,7 +68,7 @@ final class AdeHandOff {
         if (moving == null) {
             return ToWorktree.refused(tr("ade.back.gitFailed", "status"));
         }
-        Set<String> branches = AdeWorktrees.localBranches(git, top);
+        Set<String> branches = AdeWorktrees.takenBranches(git, top); // a remote's agent/<name> too (W2)
         AgentWorktrees.Place place =
                 AgentWorktrees.place(top, title, p -> branches.contains(p.branch()) || Files.exists(p.folder()));
         return new ToWorktree(place, base, moving, null);

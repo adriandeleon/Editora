@@ -563,6 +563,36 @@ class AdeSessionHeaderFxTest {
     }
 
     /**
+     * ADE full review 2026-12-10, W1: a prompt sent while a way back runs for the chat waits in the composer (the turn
+     * it starts would write files the way back commits), and the way back says why it holds it.
+     */
+    @Test
+    void aPromptSentDuringAWayBackWaitsInTheComposer() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord r = start(sessions, "held", true, "");
+        Path tree = Path.of(r.worktreeFolder());
+        commitIn(tree, "b.txt", "b\n", "add b");
+        List<Long> sentDuring = new ArrayList<>();
+        List<String> said = new ArrayList<>();
+        FxTestSupport.runOnFx(() -> sessions.waysBack.answer = words -> {
+            AdeChat chat = sessions.chat(r.id());
+            sessions.sendAfterTurn(chat, "too soon");
+            said.add(fx.windowManager.ade().echoText());
+            sentDuring.add(chat.transcript().entries().stream()
+                    .filter(e -> e instanceof TranscriptEvent.UserPrompt p
+                            && p.text().equals("too soon"))
+                    .count());
+            return Optional.empty(); // Cancel: the hold ends with the way back
+        });
+        run(AdeSessions.MERGE);
+        Await.until(() -> onFx(() -> !sessions.waysBack.busy() && !said.isEmpty()), "the way back ended");
+        assertEquals(List.of(0L), sentDuring, "no prompt reached the agent");
+        assertEquals(List.of(tr("ade.back.wayBackUnderWay")), said);
+        assertEquals(
+                "too soon", FxTestSupport.callOnFx(() -> sessions.composer().text()), "it waits in the composer");
+    }
+
+    /**
      * #2204 × #2207 (merge rehearsal 2026-12-09, item 8): a hand off that landed while its chat sat on the split
      * view's other side left that side showing the ended chat's transcript; it shows the chat that moved.
      */
@@ -698,6 +728,9 @@ class AdeSessionHeaderFxTest {
         FxTestSupport.runOnFx(() -> sessions.chat(tree.id()).transcript().add(new TranscriptEvent.Busy(true)));
         run(AdeSessions.CHERRY_PICK);
         assertEquals(tr("ade.back.turnRunning"), echo(), "never while its turn runs");
+        // Push too: it would commit the files the turn is still writing (ADE full review 2026-12-10, W1).
+        run(AdeSessions.PUSH);
+        assertEquals(tr("ade.back.turnRunning"), echo(), "no push while its turn runs");
         run(AdeSessions.HAND_OFF_TO_PROJECT);
         assertEquals(tr("status.agent.moveBusy"), echo());
         FxTestSupport.runOnFx(() -> sessions.chat(tree.id()).transcript().add(new TranscriptEvent.Busy(false)));
@@ -731,6 +764,7 @@ class AdeSessionHeaderFxTest {
                         tr("ade.back.ask.commits", 1),
                         "  • one",
                         tr("ade.back.ask.uncommitted", 1, "Fix it"),
+                        "  • u.txt", // named, not only counted (W11)
                         tr("ade.back.ask.pushNew", "agent/x", "origin")),
                 words.lines());
 

@@ -252,8 +252,11 @@ class AdeSessionsFxTest {
             second.open(recordOf(second, id));
         });
         Await.until(
+                // Live is not resumed: the resume ends (busy off) after the session is adopted, and send refuses a
+                // prompt while it runs. Waiting only for isLive() raced it (as AdeModePickerFxTest's resume did).
                 () -> onFx(() -> second.chat(id).session != null
-                        && second.chat(id).session.isLive()),
+                        && second.chat(id).session.isLive()
+                        && !second.chat(id).transcript().busy()),
                 "the chat's agent session resumed");
         FxTestSupport.runOnFx(() -> second.send("again #echo"));
         Await.until(

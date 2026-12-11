@@ -2139,12 +2139,25 @@ public class WindowManager {
      * when no window could be built. FX thread.
      */
     void inIdeOn(@Nullable Path folder, Consumer<MainController> then) {
+        inIdeOn(folder, false, then);
+    }
+
+    /**
+     * {@link #inIdeOn(Path, Consumer)}; {@code worktree}: {@code folder} is an ADE session's worktree, so a project
+     * entry made for it here goes again when the ADE removes that worktree ({@link #adeWorktreeGone}), as Open in New
+     * Window's entries for a Git worktree do. One you had already is never touched (ADE review round 2, K5). FX thread.
+     */
+    void inIdeOn(@Nullable Path folder, boolean worktree, Consumer<MainController> then) {
         if (folder != null && shared.getSettings().isProjectSupport()) {
             Path root = folder.toAbsolutePath().normalize();
             String name = root.getFileName() == null
                     ? root.toString()
                     : root.getFileName().toString();
+            boolean known = projects().find(root) != null;
             Project p = projects().createOrGet(name, root);
+            if (worktree && !known) {
+                adeWorktreeProjects.add(p.id());
+            }
             shared.saveProjectsQueued();
             openOrFocus(p, holder -> {
                 if (holder != null) {
@@ -2164,6 +2177,41 @@ public class WindowManager {
                 then.accept(holder.controller());
             }
         });
+    }
+
+    /** The ids of the project entries {@link #inIdeOn(Path, boolean, Consumer)} made for ADE worktrees. FX thread. */
+    private final Set<String> adeWorktreeProjects = new HashSet<>();
+
+    /**
+     * The ADE removed the worktree at {@code folder}: the project entry opening it in an IDE window made goes with it,
+     * unless a window is open on it now (K5; not {@code isOpen}, the restore set, which a closed window leaves for a
+     * moment). An entry you made, or one from an earlier run, stays. FX thread.
+     */
+    void adeWorktreeGone(Path folder) {
+        ProjectManager pm = projects();
+        Project p = pm.find(folder.toAbsolutePath().normalize());
+        if (p == null || !adeWorktreeProjects.contains(p.id()) || findHolder(p.id()) != null) {
+            return;
+        }
+        adeWorktreeProjects.remove(p.id());
+        shared.cancelPendingWrite(pm.stateFile(p));
+        pm.delete(p.id());
+        shared.saveProjectsQueued();
+    }
+
+    /**
+     * Whether an IDE window is open on {@code folder} or on a folder inside it (a module of a worktree): what an
+     * ADE worktree's removal must ask about (W13). FX thread.
+     */
+    boolean ideWindowIn(Path folder) {
+        Path key = folder.toAbsolutePath().normalize();
+        for (Holder holder : windows) {
+            Path root = holder.controller().windowProjectRoot();
+            if (root != null && PathKeys.isAtOrUnder(root.toAbsolutePath().normalize(), key)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether an IDE window is open on {@code folder} as its project. FX thread. */

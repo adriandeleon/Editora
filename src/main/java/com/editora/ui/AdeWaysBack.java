@@ -48,8 +48,10 @@ final class AdeWaysBack {
      * What a way back would do, worked out before it is asked: the worktree's top, the branch and the base and their
      * commits, the branch's commits the base lacks (oldest first), the files they and the worktree's uncommitted files
      * change, the uncommitted files (committed first, as the chat's title), where the base is checked out and what is
-     * uncommitted there, and for a push the remote, the upstream and how many commits no remote has. {@code refusal}
-     * says why it cannot run (null: it can); nothing was changed then.
+     * uncommitted there, and for a push the remote, the upstream and how many commits no remote has. {@code state} is
+     * the tree of the worktree's uncommitted files as they were when worked out ("" with none): landing refuses when it
+     * differs, so what lands is what the question showed (W1). {@code refusal} says why it cannot run (null: it can);
+     * nothing was changed then.
      */
     record Plan(
             Kind kind,
@@ -66,6 +68,7 @@ final class AdeWaysBack {
             String remote,
             String upstream,
             int unpushed,
+            String state,
             @Nullable String refusal) {
 
         Plan {
@@ -73,6 +76,42 @@ final class AdeWaysBack {
             files = List.copyOf(files);
             uncommitted = List.copyOf(uncommitted);
             baseDirty = List.copyOf(baseDirty);
+        }
+
+        /** A plan with no uncommitted state recorded (tests, and plans with nothing uncommitted). */
+        Plan(
+                Kind kind,
+                Path top,
+                String branch,
+                String base,
+                String branchHead,
+                String baseHead,
+                List<Commit> commits,
+                List<String> files,
+                List<String> uncommitted,
+                @Nullable Path baseCheckout,
+                List<String> baseDirty,
+                String remote,
+                String upstream,
+                int unpushed,
+                @Nullable String refusal) {
+            this(
+                    kind,
+                    top,
+                    branch,
+                    base,
+                    branchHead,
+                    baseHead,
+                    commits,
+                    files,
+                    uncommitted,
+                    baseCheckout,
+                    baseDirty,
+                    remote,
+                    upstream,
+                    unpushed,
+                    "",
+                    refusal);
         }
 
         boolean refused() {
@@ -95,6 +134,7 @@ final class AdeWaysBack {
                     remote,
                     upstream,
                     unpushed,
+                    state,
                     why);
         }
 
@@ -155,8 +195,20 @@ final class AdeWaysBack {
         if (uncommitted == null) {
             return Plan.refused(kind, top, branch, base, tr("ade.back.gitFailed", "status"));
         }
+        // The uncommitted files as they are now, one more commit in the object store: what landing commits, and what
+        // it compares against before it does (W1).
+        String tip = branchHead;
+        String state = "";
+        if (!uncommitted.isEmpty()) {
+            try {
+                tip = stateCommit(git, top, branchHead, "uncommitted");
+            } catch (IOException e) {
+                return Plan.refused(kind, top, branch, base, tr("ade.back.gitFailed", e.getMessage()));
+            }
+            state = treeOf(git, top, tip);
+        }
         if (kind == Kind.PUSH) {
-            return pushPlan(git, top, branch, base, branchHead, uncommitted);
+            return pushPlan(git, top, branch, base, branchHead, uncommitted, state);
         }
         boolean baseIsBranch = !base.isBlank()
                 && GitSafety.isSafeRevision(base)
@@ -200,6 +252,7 @@ final class AdeWaysBack {
                 "",
                 "",
                 0,
+                state,
                 null);
         if (commits.isEmpty() && uncommitted.isEmpty()) {
             return plan.refuse(tr("ade.back.nothing", branch, base));
@@ -213,14 +266,6 @@ final class AdeWaysBack {
         }
         // The result, made in the object store now with the uncommitted files as one more commit: what landing would
         // make, so a conflict is a refusal before anything moves.
-        String tip = branchHead;
-        if (!uncommitted.isEmpty()) {
-            try {
-                tip = stateCommit(git, top, branchHead, "uncommitted");
-            } catch (IOException e) {
-                return plan.refuse(tr("ade.back.gitFailed", e.getMessage()));
-            }
-        }
         Built built = build(
                 git, top, kind, SessionRecord.WayBack.MERGE, branch, base, baseHead, tip, "preview", SCRATCH_IDENTITY);
         if (built.refusal() != null) {
@@ -234,7 +279,13 @@ final class AdeWaysBack {
     }
 
     private static Plan pushPlan(
-            AdeWorktrees.Git git, Path top, String branch, String base, String branchHead, List<String> uncommitted) {
+            AdeWorktrees.Git git,
+            Path top,
+            String branch,
+            String base,
+            String branchHead,
+            List<String> uncommitted,
+            String state) {
         String remote = remoteOf(git, top, branch);
         ProcessRunner.Result up =
                 git.run(top, false, "rev-parse", "--abbrev-ref", "--symbolic-full-name", branch + "@{upstream}");
@@ -264,6 +315,7 @@ final class AdeWaysBack {
                 remote,
                 upstream,
                 Math.max(0, unpushed),
+                state,
                 null);
         if (remote.isEmpty()) {
             return plan.refuse(tr("ade.back.noRemote", branch));
@@ -289,6 +341,10 @@ final class AdeWaysBack {
         Plan plan = plan(git, planned.kind(), planned.top(), planned.branch(), planned.base());
         if (plan.refused()) {
             return Done.failed(java.util.Objects.requireNonNull(plan.refusal()), false);
+        }
+        String changed = changedSince(planned, plan);
+        if (changed != null) {
+            return Done.failed(changed, false);
         }
         boolean committed = false;
         String tip = plan.branchHead();
@@ -335,6 +391,29 @@ final class AdeWaysBack {
             }
         }
         return new Done(true, result, tip, built.landed(), committed, "");
+    }
+
+    /**
+     * Why the worktree is no longer what {@code asked} showed, now that it reads as {@code now}: its branch moved, or
+     * its uncommitted files changed (others, or other text); null when it is the same. A turn that wrote while the
+     * question was open must not be committed and landed unseen (W1). Pure.
+     */
+    static @Nullable String changedSince(Plan asked, Plan now) {
+        if (!asked.branchHead().equals(now.branchHead()) || !asked.state().equals(now.state())) {
+            return tr("ade.back.changedSinceAsked", asked.branch());
+        }
+        return null;
+    }
+
+    /**
+     * {@link #changedSince(Plan, Plan)} for a push: reads the worktree's branch and uncommitted files again. Blocking.
+     */
+    static @Nullable String changedSince(AdeWorktrees.Git git, Plan asked) {
+        Plan now = plan(git, asked.kind(), asked.top(), asked.branch(), asked.base());
+        if (now.refused() && now.branchHead().isEmpty()) {
+            return now.refusal();
+        }
+        return changedSince(asked, now);
     }
 
     /**

@@ -292,8 +292,16 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
     }
 
     /** Which keys a focused terminal lets through to Editora (see {@link KeyDispatcher#SHELL_KEYS}). */
-    private final BiPredicate<String, String> reachesEditora =
-            (token, command) -> TerminalKeys.reachesEditora(token, command, config.ideCommands(), MAC);
+    private final BiPredicate<String, String> reachesEditora = (token, command) ->
+            TerminalKeys.reachesEditora(token, command, config.ideCommands(), this.passThrough, MAC);
+
+    /** Commands this window gives back on any chord, shell chords too (the ADE's own; none in the IDE). */
+    private List<String> passThrough = List.of();
+
+    /** Gives back {@code commands} (exact ids, or prefixes ending in {@code *}) from the shell on any chord. */
+    void setPassThrough(List<String> commands) {
+        this.passThrough = List.copyOf(commands);
+    }
 
     /**
      * A tab's content: the terminal's ground, its key rule, and the filter for the terminal's own chords. Copy and
