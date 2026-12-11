@@ -164,6 +164,12 @@ final class AgentSession implements AcpClient.Host {
      * while the turn showed as working (ADE Linux re-check 2026-12-11, observation 9). One atomic state, so a Stop and
      * the prompt's sending cannot both win.
      */
+    /** Held while a turn's prompt goes from waiting to written, and while Stop acts: one sees the other's whole. */
+    private final Object dispatchLock = new Object();
+
+    /** Runs between a prompt's dispatch and its write, under {@link #dispatchLock} (tests: a Stop in between). */
+    static volatile java.util.function.Consumer<AgentSession> beforePromptWrite = s -> {};
+
     /**
      * Stop came while the session was resuming (review of #2288): what was to be sent once it is back is not
      * ({@link #takeStopWhileResuming}). FX thread.
@@ -601,10 +607,15 @@ final class AgentSession implements AcpClient.Host {
 
     /** Sends the turn's prompt with {@code prompt}, unless Stop came first: then the turn ends {@code cancelled}. */
     private CompletableFuture<String> prompted(java.util.function.Supplier<CompletableFuture<String>> prompt) {
-        if (!dispatch.compareAndSet(DISPATCH_WAITING, DISPATCH_SENT)) {
-            return CompletableFuture.completedFuture("cancelled");
+        // The prompt is written under the lock Stop takes: a Stop that sees it sent sends session/cancel after it,
+        // never before (a cancel the agent read first left the turn running: review of #2288).
+        synchronized (dispatchLock) {
+            if (!dispatch.compareAndSet(DISPATCH_WAITING, DISPATCH_SENT)) {
+                return CompletableFuture.completedFuture("cancelled");
+            }
+            beforePromptWrite.accept(this);
+            return prompt.get();
         }
-        return prompt.get();
     }
 
     /**
@@ -614,20 +625,22 @@ final class AgentSession implements AcpClient.Host {
      * #takeStopWhileResuming}).
      */
     boolean cancel() {
-        if (dispatch.compareAndSet(DISPATCH_WAITING, DISPATCH_CANCELLED) || dispatch.get() == DISPATCH_CANCELLED) {
+        synchronized (dispatchLock) {
+            if (dispatch.compareAndSet(DISPATCH_WAITING, DISPATCH_CANCELLED) || dispatch.get() == DISPATCH_CANCELLED) {
+                return true;
+            }
+            if (resuming != null) {
+                stoppedWhileResuming = true; // the prompt meant to follow the resume does not go
+                return true;
+            }
+            AcpClient c = client;
+            String sid = sessionId;
+            if (c == null || sid == null) {
+                return false;
+            }
+            c.cancel(sid);
             return true;
         }
-        if (resuming != null) {
-            stoppedWhileResuming = true; // the prompt meant to follow the resume does not go
-            return true;
-        }
-        AcpClient c = client;
-        String sid = sessionId;
-        if (c == null || sid == null) {
-            return false;
-        }
-        c.cancel(sid);
-        return true;
     }
 
     /** Whether Stop came during the last resume; asking clears it. FX thread. */
