@@ -60,6 +60,12 @@ final class AdePaneServices implements AdePaneHost {
     }
 
     @Override
+    public com.editora.browser.ChatBrowsers browsers() {
+        return com.editora.browser.ChatBrowsers.app(
+                shared.getConfigDir(), () -> shared.getSettings().getAdeBrowserProgram());
+    }
+
+    @Override
     public ProjectServicesRegistry.@Nullable Lease lease(Path folder) {
         return windows.projectServices().acquire(folder, "ade-pane:" + folder);
     }

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.OptionalLong;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import com.editora.testkit.Await;
 import org.jspecify.annotations.Nullable;
@@ -35,13 +36,18 @@ public final class FakeBrowserEngine implements BrowserEngine {
     }
 
     volatile int failNextOpens;
-    volatile @Nullable BrowserException failStart;
+    public volatile @Nullable BrowserException failStart;
 
     /** The app's {@link ChatBrowsers} on a fake engine, in place of the real one until {@link #uninstall()}. */
     public static FakeBrowserEngine install() {
         FakeBrowserEngine engine = new FakeBrowserEngine();
         ChatBrowsers.setAppForTest(new ChatBrowsers(engine, Duration.ofMinutes(10)));
         return engine;
+    }
+
+    /** How many exit listeners {@code browsers} has: what a closed pane left behind. */
+    public static int exitListeners(ChatBrowsers browsers) {
+        return browsers.exitListenerCount();
     }
 
     /** No app browser again. */
@@ -120,7 +126,7 @@ public final class FakeBrowserEngine implements BrowserEngine {
     }
 
     /** The browser crashed. */
-    void crash() {
+    public void crash() {
         running = false;
         reportExit(runs);
     }
@@ -131,13 +137,53 @@ public final class FakeBrowserEngine implements BrowserEngine {
         exitListeners.forEach(l -> l.exited(run, why));
     }
 
-    /** A tab that records its close. */
+    /** A tab that records what it was asked: pages, input, screencasts; a test sends it frames and navigations. */
     public static final class Tab implements BrowserTab {
         final String id;
         volatile boolean closed;
 
+        /** Every call, in order, as text: {@code navigate http://…}, {@code mouse PRESSED 10,20 LEFT}, … */
+        public final List<String> calls = new CopyOnWriteArrayList<>();
+
+        /** The frames shown, by their ack numbers. */
+        public final List<Integer> acks = new CopyOnWriteArrayList<>();
+
+        private volatile @Nullable Consumer<Frame> frames;
+        private final List<Consumer<String>> navigated = new CopyOnWriteArrayList<>();
+        public volatile String url = "about:blank";
+        public volatile String selected = "";
+
+        /** What {@link #navigate} throws next, once. */
+        public volatile @Nullable BrowserException failNavigate;
+
         Tab(String id) {
             this.id = id;
+        }
+
+        private void record(String call) {
+            calls.add(call);
+            Await.changed();
+        }
+
+        /** Whether a screencast runs. */
+        public boolean casting() {
+            return frames != null;
+        }
+
+        /** Sends {@code frame} as the browser would; false when no screencast runs. */
+        public boolean send(Frame frame) {
+            Consumer<Frame> to = frames;
+            if (to == null) {
+                return false;
+            }
+            to.accept(frame);
+            return true;
+        }
+
+        /** The page moved to {@code to}, as a click in it would. */
+        public void moveTo(String to) {
+            url = to;
+            navigated.forEach(l -> l.accept(to));
         }
 
         @Override
@@ -146,7 +192,15 @@ public final class FakeBrowserEngine implements BrowserEngine {
         }
 
         @Override
-        public void navigate(String url, Duration timeout) {}
+        public void navigate(String to, Duration timeout) throws BrowserException {
+            record("navigate " + to);
+            BrowserException fail = failNavigate;
+            if (fail != null) {
+                failNavigate = null;
+                throw fail;
+            }
+            moveTo(to);
+        }
 
         @Override
         public String title() {
@@ -155,7 +209,7 @@ public final class FakeBrowserEngine implements BrowserEngine {
 
         @Override
         public String url() {
-            return "about:blank";
+            return url;
         }
 
         @Override
@@ -166,7 +220,82 @@ public final class FakeBrowserEngine implements BrowserEngine {
         @Override
         public void close() {
             closed = true;
+            frames = null;
             Await.changed();
+        }
+
+        @Override
+        public boolean go(int delta) {
+            record("go " + delta);
+            return true;
+        }
+
+        @Override
+        public void reload() {
+            record("reload");
+        }
+
+        @Override
+        public void viewport(int width, int height, boolean mobile) {
+            record("viewport " + width + "x" + height + (mobile ? " mobile" : ""));
+        }
+
+        @Override
+        public void screencast(int maxWidth, int maxHeight, Consumer<Frame> to) {
+            frames = to;
+            record("screencast " + maxWidth + "x" + maxHeight);
+        }
+
+        @Override
+        public void stopScreencast() {
+            if (frames != null) {
+                frames = null;
+                record("stopScreencast");
+            }
+        }
+
+        @Override
+        public void frameShown(int ack) {
+            acks.add(ack);
+            Await.changed();
+        }
+
+        @Override
+        public void mouse(MouseEvent e) {
+            record("mouse " + e.action() + " " + Math.round(e.x()) + "," + Math.round(e.y()) + " " + e.button() + " "
+                    + e.clicks() + " " + e.modifiers());
+        }
+
+        @Override
+        public void wheel(double x, double y, double dx, double dy, int modifiers) {
+            record("wheel " + Math.round(x) + "," + Math.round(y) + " " + Math.round(dx) + "," + Math.round(dy));
+        }
+
+        @Override
+        public void key(KeyEvent e) {
+            record("key " + (e.down() ? "down " : "up ") + e.key() + " " + e.code() + " " + e.keyCode() + " ["
+                    + e.text() + "] " + e.modifiers());
+        }
+
+        @Override
+        public void insertText(String text) {
+            record("insert " + text);
+        }
+
+        @Override
+        public void compose(String text, int selectionStart, int selectionEnd) {
+            record("compose " + text + " " + selectionStart + "-" + selectionEnd);
+        }
+
+        @Override
+        public String selection() {
+            return selected;
+        }
+
+        @Override
+        public Runnable onNavigated(Consumer<String> listener) {
+            navigated.add(listener);
+            return () -> navigated.remove(listener);
         }
     }
 }
