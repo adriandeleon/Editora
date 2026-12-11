@@ -1443,6 +1443,9 @@ final class AdeSessionList extends VBox {
                 ControlNames.tip(chevron, fold);
                 chevron.setAccessibleText(fold);
                 name.setText(g.name());
+                // A folder's heading is its path: cut at the front, so its own name, the part that tells it from the
+                // others, stays (Windows smoke 2026-12-11). Other headings are a name, cut at the end.
+                name.setTextOverrun(g.kind() == Kind.FOLDER ? OverrunStyle.LEADING_ELLIPSIS : OverrunStyle.ELLIPSIS);
                 if (g.kind() == Kind.FOLDER) {
                     ControlNames.tip(name, g.folder());
                 }
