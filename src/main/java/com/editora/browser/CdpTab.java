@@ -79,6 +79,12 @@ final class CdpTab implements BrowserTab {
     /** The {@link #watch}es open now: a navigation the guard stops ends their wait. */
     private final List<CompletableFuture<Void>> settling = new CopyOnWriteArrayList<>();
 
+    /** The console and network, once something asked ({@link #log}); null before, when no such event is asked for. */
+    private volatile @Nullable PageLog log;
+
+    /** What stops the log's listener; null before the first {@link #log}. */
+    private final AtomicReference<@Nullable Runnable> logListener = new AtomicReference<>();
+
     CdpTab(CdpEngine engine, String targetId) {
         this.engine = engine;
         this.targetId = targetId;
@@ -251,6 +257,11 @@ final class CdpTab implements BrowserTab {
             intercept(id); // a session attached again keeps the guard
         }
         session = id;
+        PageLog kept = log;
+        if (kept != null) { // a session attached again keeps the log; what the browser replays is not taken twice
+            kept.reattached();
+            recordLog(id);
+        }
         return id;
     }
 
@@ -406,6 +417,10 @@ final class CdpTab implements BrowserTab {
         Runnable guarding = guardListener.getAndSet(null);
         if (guarding != null) {
             guarding.run();
+        }
+        Runnable logging = logListener.getAndSet(null);
+        if (logging != null) {
+            logging.run();
         }
     }
 
@@ -800,6 +815,64 @@ final class CdpTab implements BrowserTab {
                 stop.run();
             }
         };
+    }
+
+    // --- B4: console and network ------------------------------------------------------------------------------------
+
+    @Override
+    public synchronized PageLog log() throws BrowserException {
+        PageLog kept = log;
+        if (kept != null) {
+            return kept;
+        }
+        String s = session();
+        PageLog made = new PageLog();
+        log = made; // before the domains go on: the messages the browser replays as they do are this log's
+        listenForLog();
+        try {
+            recordLog(s);
+        } catch (BrowserException e) {
+            log = null;
+            throw e;
+        }
+        return made;
+    }
+
+    @Override
+    public @Nullable PageLog loggedSoFar() {
+        return log;
+    }
+
+    /**
+     * Turns on session {@code s}'s console and network events. {@code Runtime.enable} has the browser replay the
+     * console messages of the page it shows. The network keeps no response bodies for Editora ({@code
+     * maxTotalBufferSize} 0: the tools report none), and sends no request bodies.
+     */
+    private void recordLog(String s) throws BrowserException {
+        engine.call(s, "Runtime.enable", null);
+        engine.call(s, "Log.enable", null);
+        ObjectNode network = engine.params();
+        network.put("maxTotalBufferSize", 0);
+        network.put("maxResourceBufferSize", 0);
+        network.put("maxPostDataSize", 0);
+        engine.call(s, "Network.enable", network);
+    }
+
+    /** Starts the log's one listener, if it has none yet. */
+    private void listenForLog() throws BrowserException {
+        if (logListener.get() != null) {
+            return;
+        }
+        logListener.set(engine.listen(e -> {
+            if (!CdpLogEvents.wanted(e.method())) {
+                return;
+            }
+            PageLog l = log;
+            String s = session;
+            if (l != null && s != null && s.equals(e.sessionId())) {
+                CdpLogEvents.apply(l, targetId, e.method(), e.params());
+            }
+        }));
     }
 
     /** Asks session {@code s} to pause every document request, for the guard to let through or stop. */

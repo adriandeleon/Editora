@@ -5,6 +5,7 @@ import java.util.Set;
 
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.value.ObservableBooleanValue;
+import javafx.beans.value.ObservableIntegerValue;
 import javafx.scene.layout.Region;
 
 import com.editora.session.SessionRecord;
@@ -101,6 +102,20 @@ interface AdePane {
     default ObservableBooleanValue busy() {
         return NEVER_BUSY;
     }
+
+    /**
+     * A number its stripe button shows while it is above zero (the Preview pane's errors and failed requests), or
+     * null for none, the default. It holds while the pane is off screen ({@link #offScreenChat}).
+     */
+    default @Nullable ObservableIntegerValue count() {
+        return null;
+    }
+
+    /**
+     * The chat shown changed while this pane, already built, is off screen. A pane whose {@link #count} is about the
+     * chat shown follows it for that alone; the default does nothing (a pane off screen follows nothing).
+     */
+    default void offScreenChat(@Nullable Context chat) {}
 
     /** {@link #busy} of a pane that never has anything under way. */
     ObservableBooleanValue NEVER_BUSY = new ReadOnlyBooleanWrapper(false).getReadOnlyProperty();

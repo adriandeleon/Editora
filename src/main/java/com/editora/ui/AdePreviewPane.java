@@ -25,6 +25,7 @@ import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableBooleanValue;
+import javafx.beans.value.ObservableIntegerValue;
 import javafx.beans.value.ObservableValue;
 import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
@@ -60,6 +61,7 @@ import com.editora.base.Os;
 import com.editora.browser.BrowserException;
 import com.editora.browser.BrowserTab;
 import com.editora.browser.ChatBrowsers;
+import com.editora.browser.PageLog;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
@@ -80,7 +82,12 @@ import static com.editora.i18n.Messages.tr;
  * come only while the pane is on screen and its window is not minimised ({@link #follow} with {@code null}, the
  * window's iconified state); the tab runs on, without frames, while hidden. The page takes the keyboard, as a terminal
  * does: the ADE's own commands ({@code tool.ade*}, {@code ade.*}, the palette, region cycling, the permission answers)
- * still reach the window, and Shift+Esc leaves the page for the address. FX thread unless a method says otherwise.
+ * still reach the window, and Shift+Esc leaves the page for the address.
+ *
+ * <p>Under the page, the console strip ({@link AdePreviewConsole}, B4) lists the page's errors and failed requests and
+ * counts them on the stripe button. Showing a tab is what asks for its console and network ({@link BrowserTab#log}): a
+ * tab the pane never showed records none. Off screen, the pane still follows the chat shown ({@link #offScreenChat}),
+ * so the count is that chat's, but it turns nothing on. FX thread unless a method says otherwise.
  */
 final class AdePreviewPane implements AdePane {
 
@@ -90,6 +97,7 @@ final class AdePreviewPane implements AdePane {
     static final String FORWARD = "ade.preview.forward";
     static final String RELOAD = "ade.preview.reload";
     static final String ADDRESS = "ade.preview.address";
+    static final String CONSOLE = "ade.preview.console";
 
     /** How long an address the user opened may take to load before the pane says so. */
     static final Duration LOAD = Duration.ofSeconds(30);
@@ -149,6 +157,9 @@ final class AdePreviewPane implements AdePane {
 
     private final AdePreviewFrames frames;
 
+    /** The console strip under the page (B4). */
+    private final AdePreviewConsole console;
+
     private final VBox root;
     private final Button back = new Button();
     private final Button forward = new Button();
@@ -193,6 +204,9 @@ final class AdePreviewPane implements AdePane {
 
     /** Bumped on each chat change: a reply for an earlier chat is dropped (PERF-03). */
     private long chatGeneration;
+
+    /** The chat generation whose running apps were looked for; -1 for none. */
+    private long offered = -1;
 
     /** Whether the pane is on screen, following a chat (not {@link #follow} with null). */
     private boolean shown;
@@ -242,6 +256,7 @@ final class AdePreviewPane implements AdePane {
         this.browsers = browsers;
         this.fx = fx;
         this.frames = new AdePreviewFrames(decoder, fx, this::showFrame);
+        this.console = new AdePreviewConsole(fx);
 
         iconButton(back, Icons.chevronLeft(), BACK, () -> go(-1));
         iconButton(forward, Icons.chevronRight(), FORWARD, () -> go(1));
@@ -334,7 +349,7 @@ final class AdePreviewPane implements AdePane {
         driving.setVisible(false);
         driving.setManaged(false);
 
-        root = UiZoom.spacing(UiZoom.padding(new VBox(row, status, driving, stage), 4, 8, 8, 8), 6);
+        root = UiZoom.spacing(UiZoom.padding(new VBox(row, status, driving, stage, console.view()), 4, 8, 8, 8), 6);
         root.getStyleClass().add("ade-preview-pane");
         showEmpty(Empty.NO_CHAT);
         refreshButtons();
@@ -377,6 +392,9 @@ final class AdePreviewPane implements AdePane {
             return;
         }
         if (id.equals(chatId)) {
+            if (emptyState == Empty.NO_PAGE && offered != chatGeneration) {
+                offerRunningApps(chatGeneration); // followed off screen: not looked for yet
+            }
             castIfShown(); // back on screen
             return;
         }
@@ -392,6 +410,36 @@ final class AdePreviewPane implements AdePane {
         hearDriving(b);
         refreshDriving();
         adoptTab(b, id, generation);
+    }
+
+    /**
+     * The chat shown changed while the pane is off screen: it follows that chat for the stripe's count, without frames,
+     * and turns on nothing (a log the chat's tab records already is counted). Shown again, it shows that chat.
+     */
+    @Override
+    public void offScreenChat(@Nullable Context chat) {
+        String id = chat == null || chat.record() == null ? null : chat.record().id();
+        if (disposed || shown || java.util.Objects.equals(id, chatId)) {
+            return;
+        }
+        leaveChat();
+        folder = chat == null ? null : chat.folder();
+        showEmpty(id == null ? Empty.NO_CHAT : Empty.NO_PAGE);
+        if (id == null) {
+            return;
+        }
+        chatId = id;
+        long generation = ++chatGeneration;
+        offered = -1; // the running apps are looked for once it shows
+        ChatBrowsers b = browsers.get();
+        if (b == null) {
+            return;
+        }
+        hearDriving(b);
+        refreshDriving();
+        if (tab == null) {
+            adoptTab(b, id, generation);
+        }
     }
 
     /** Shows chat {@code id}'s tab if it has one: one the pane opened before, or the agent's. */
@@ -441,6 +489,7 @@ final class AdePreviewPane implements AdePane {
         if (b != null && id != null && tab == null) {
             adoptTab(b, id, chatGeneration);
         }
+        watchLog(); // the agent's browser_console may have turned the log on
     }
 
     /** Stop: the agent's calls on the tab are cancelled, and the page is the user's again. */
@@ -470,6 +519,7 @@ final class AdePreviewPane implements AdePane {
         chatGeneration++;
         chatId = null;
         tab = null;
+        console.follow(null);
         agentDriving = false;
         driving.setVisible(false);
         driving.setManaged(false);
@@ -564,6 +614,7 @@ final class AdePreviewPane implements AdePane {
         run(loads, () -> {
             try {
                 BrowserTab t = b.tab(id);
+                t.log(); // before the page loads, so the strip has its first requests too (B4)
                 fx.accept(() -> {
                     if (generation == chatGeneration) {
                         adopt(t);
@@ -683,6 +734,7 @@ final class AdePreviewPane implements AdePane {
     private void exited() {
         stopCast();
         tab = null;
+        console.follow(null);
         image.setImage(null);
         showEmpty(Empty.EXITED);
         refreshButtons();
@@ -705,6 +757,7 @@ final class AdePreviewPane implements AdePane {
 
     /** Asks for frames when the pane shows a tab on screen, in a window that is not minimised; stops them if not. */
     private void castIfShown() {
+        watchLog();
         if (shown && tab != null && windowOpen()) {
             if (!casting) {
                 cast();
@@ -712,6 +765,36 @@ final class AdePreviewPane implements AdePane {
         } else {
             stopCast();
         }
+    }
+
+    /**
+     * The strip follows the tab's console and network. Shown on screen, the pane asks for them ({@link BrowserTab#log}:
+     * the user is looking at the page); off screen it only reads a log something else asked for.
+     */
+    private void watchLog() {
+        BrowserTab t = tab;
+        if (t == null) {
+            console.follow(null);
+            return;
+        }
+        PageLog kept = t.loggedSoFar();
+        if (kept != null || !shown) {
+            console.follow(kept);
+            return;
+        }
+        long generation = chatGeneration;
+        run(calls, () -> {
+            try {
+                PageLog l = t.log();
+                fx.accept(() -> {
+                    if (generation == chatGeneration && tab == t) {
+                        console.follow(l);
+                    }
+                });
+            } catch (BrowserException e) {
+                LOG.log(Level.FINE, "The preview's console could not start", e); // the page's own call says why
+            }
+        });
     }
 
     private boolean windowOpen() {
@@ -1136,6 +1219,7 @@ final class AdePreviewPane implements AdePane {
 
     /** Lists the chat's running apps under the no-page state, each a button that opens it here. */
     private void offerRunningApps(long generation) {
+        offered = generation;
         Path f = folder;
         if (f == null) {
             return;
@@ -1199,6 +1283,12 @@ final class AdePreviewPane implements AdePane {
         return busy.getReadOnlyProperty();
     }
 
+    /** The page's errors and failed requests, as the strip counts them: the stripe button's number (B4). */
+    @Override
+    public ObservableIntegerValue count() {
+        return console.count();
+    }
+
     @Override
     public void dispose() {
         leaveChat();
@@ -1213,6 +1303,7 @@ final class AdePreviewPane implements AdePane {
         if (deaf != null) {
             deaf.run();
         }
+        console.dispose();
         windowChanged(null);
         calls.shutdown();
         decoder.shutdown();
@@ -1226,6 +1317,8 @@ final class AdePreviewPane implements AdePane {
         registry.register(Command.of(BACK, () -> on(shown, p -> p.go(-1))));
         registry.register(Command.of(FORWARD, () -> on(shown, p -> p.go(1))));
         registry.register(Command.of(RELOAD, () -> on(shown, AdePreviewPane::reloadPage)));
+        registry.register(Command.of(CONSOLE, () -> on(shown, p -> p.console.toggle())));
+        registry.register(Command.of(AdePreviewConsole.COPY, () -> on(shown, p -> p.console.copySelected())));
         registry.register(Command.of(
                 ADDRESS,
                 () -> on(shown, p -> {
@@ -1318,5 +1411,9 @@ final class AdePreviewPane implements AdePane {
 
     Button reloadButton() {
         return reload;
+    }
+
+    AdePreviewConsole console() {
+        return console;
     }
 }

@@ -71,6 +71,15 @@ class AdePreviewPaneChromeFxTest {
               d.style.background = n % 2 ? '#c33' : '#3c3'; requestAnimationFrame(tick); })();
             </script></body></html>""";
 
+    /** A page that asks for a missing address, then throws, then says "done" in its title. */
+    private static final String THROWS = """
+            <!doctype html><html><head><title>loading</title></head><body><p>Broken app</p><script>
+            fetch('/api/missing').finally(() => {
+              setTimeout(() => { throw new Error('boom'); }, 0);
+              setTimeout(() => { document.title = 'done'; }, 0);
+            });
+            </script></body></html>""";
+
     @TempDir
     Path dir;
 
@@ -90,9 +99,14 @@ class AdePreviewPaneChromeFxTest {
         assumeFalse(Browsers.chromiumPrograms().isEmpty(), "no Chrome, Edge, Chromium, Brave or Vivaldi installed");
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+        server.createContext("/api/", exchange -> {
+            exchange.sendResponseHeaders(404, -1);
+            exchange.close();
+        });
         server.createContext("/", exchange -> {
-            byte[] page =
-                    (exchange.getRequestURI().getPath().equals("/spin") ? SPIN : APP).getBytes(StandardCharsets.UTF_8);
+            String path = exchange.getRequestURI().getPath();
+            byte[] page = (path.equals("/spin") ? SPIN : path.equals("/throws") ? THROWS : APP)
+                    .getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
             exchange.sendResponseHeaders(200, page.length);
             exchange.getResponseBody().write(page);
@@ -261,5 +275,49 @@ class AdePreviewPaneChromeFxTest {
                 () -> pane.address().getText().endsWith("/spin"), "the address followed the page while hidden");
         assertTrue(pane.frames().drawn() > 1);
         assertFalse(tab.closed());
+    }
+
+    /**
+     * B4's "Done when": a page's thrown error shows in both the Preview pane's strip and the agent's {@code
+     * browser_console}, and its failed request in the strip and {@code browser_network}, for the same chat's tab.
+     */
+    @Test
+    void aPagesThrownErrorShowsInTheStripAndInTheAgentsTools() throws Exception {
+        SessionRecord record = SessionRecord.create("claude", folder.toString(), "Chat", 1_000L);
+        AdePane.Context chat = new AdePane.Context(new TranscriptModel(), folder, null, record);
+        FxTestSupport.runOnFx(() -> {
+            pane.followChat(chat);
+            pane.open("localhost:" + port + "/throws");
+        });
+        FxTestSupport.awaitFxCondition(
+                () -> pane.frames().drawn() > 0, "the page's first frame", java.time.Duration.ofSeconds(60));
+        BrowserTab tab = FxTestSupport.callOnFx(pane::tab);
+        assertNotNull(tab);
+        Await.until(() -> title(tab).equals("done"), "the page's script ran");
+
+        FxTestSupport.awaitFxCondition(() -> pane.count().get() == 2, "the error and the failed request counted");
+        FxTestSupport.runOnFx(() -> pane.console().toggleButton().fire());
+        List<AdePreviewConsole.Line> rows =
+                FxTestSupport.callOnFx(() -> pane.console().rows());
+        assertTrue(rows.stream().anyMatch(r -> r.text().startsWith("Uncaught Error: boom  throws:")), "" + rows);
+        assertTrue(rows.stream()
+                .anyMatch(r -> r.text().startsWith("GET 404 ") && r.text().endsWith("/api/missing")));
+
+        com.fasterxml.jackson.databind.ObjectMapper m = new com.fasterxml.jackson.databind.ObjectMapper();
+        com.editora.browser.BrowserTools tools =
+                new com.editora.browser.BrowserTools(() -> java.util.Objects.requireNonNull(ChatBrowsers.ifMade()), m);
+        String console = tools.call(record.id(), folder, "browser_console", m.readTree("{}"))
+                .path("content")
+                .path(0)
+                .path("text")
+                .asText();
+        assertTrue(console.contains("Uncaught Error: boom  at http://localhost:" + port + "/throws"), console);
+        assertFalse(console.contains("Recording started"), "the pane had asked already: " + console);
+        String network = tools.call(record.id(), folder, "browser_network", m.readTree("{\"failed\":true}"))
+                .path("content")
+                .path(0)
+                .path("text")
+                .asText();
+        assertTrue(network.contains("GET 404 Not Found http://localhost:" + port + "/api/missing  Fetch"), network);
     }
 }
