@@ -214,6 +214,39 @@ class AdeIdleReleaseFxTest {
     }
 
     /**
+     * A chat whose turn ended with a background subagent still at work keeps its agent: released, the subagent would
+     * die with it (docs/ade-side-sessions.md, A1).
+     */
+    @Test
+    void aChatWhoseSubagentStillRunsKeepsItsAgent() throws Exception {
+        AdeSessions sessions = openAde(6);
+        String bg = startDone(sessions, "Scan it #bgsubagent");
+        Await.until(() -> onFx(() -> sessions.chat(bg).transcript().activeRuns() == 1), "its subagent still runs");
+        String other = startDone(sessions, "other #echo");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(other, sessions.shownId());
+            now.addAndGet(DELAY * 100);
+            sessions.releaseIdle();
+            assertTrue(live(sessions, bg), "a chat with a subagent at work keeps its agent");
+        });
+    }
+
+    /** Review of #2288: a subagent whose agent exits ends with it, or its chat would be kept from release for good. */
+    @Test
+    void aSubagentEndsWhenItsAgentExits() throws Exception {
+        AdeSessions sessions = openAde(6);
+        String bg = startDone(sessions, "Scan it #bgsubagent");
+        Await.until(() -> onFx(() -> sessions.chat(bg).transcript().activeRuns() == 1), "its subagent still runs");
+        FxTestSupport.runOnFx(() -> sessions.send("go away #die"));
+        Await.until(() -> onFx(() -> !sessions.chat(bg).session.isLive()), "the agent exited");
+        Await.until(() -> onFx(() -> sessions.chat(bg).transcript().activeRuns() == 0), "its subagent ended with it");
+        FxTestSupport.runOnFx(() -> {
+            var run = sessions.chat(bg).transcript().runs().get(0);
+            assertEquals("cancelled", run.stopReason());
+        });
+    }
+
+    /**
      * ADE full review 2026-12-10, L3: a chat whose turn ended in plan mode, its plan waiting, kept its agent no more
      * than an idle one: hidden, it was released, and Implement then had no agent to switch the mode of. A plan that
      * waits keeps the agent, and the chat shown again still offers Implement, which works.
@@ -361,6 +394,34 @@ class AdeIdleReleaseFxTest {
                 replies(sessions.chat(first).transcript()).contains("PROMPT[[again #echo]]"), "still all there"));
         awaitWrites(sessions);
         assertEquals(SessionRecord.Status.DONE, recordOf(sessions, first).status(), "a resume is no turn");
+    }
+
+    @Test
+    void stopWhileAReleasedChatResumesKeepsThePromptThatWaitedBack() throws Exception {
+        AdeSessions sessions = openAde(6, "slowresume");
+        String first = startDone(sessions, "first #echo");
+        startDone(sessions, "second #echo");
+        FxTestSupport.runOnFx(() -> {
+            now.addAndGet(DELAY);
+            sessions.releaseIdle();
+            assertFalse(live(sessions, first));
+            assertTrue(sessions.list().select(first));
+            sessions.send("again #echo"); // the agent resumes first, held until the gate opens
+        });
+        Await.until(() -> onFx(() -> sessions.chat(first).transcript().busy()), "the resume shows as working");
+        FxTestSupport.runOnFx(() -> {
+            fx.ade().registry().run(AdeSessions.STOP);
+            assertEquals(tr("ade.session.stopping"), fx.ade().echoText(), "Stop says it heard");
+        });
+        Files.createFile(project.resolve(FakeAcpAgent.GATE)); // the resume goes on
+        Await.until(() -> onFx(() -> sessions.chat(first).session.isLive()), "the agent is back");
+        Await.until(() -> onFx(() -> !sessions.chat(first).transcript().busy()), "and idle");
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(
+                    replies(sessions.chat(first).transcript()).contains("PROMPT[[again #echo]]"),
+                    "the prompt that waited did not go after Stop");
+            assertEquals("again #echo", sessions.composer().text(), "it is back in the composer");
+        });
     }
 
     @Test

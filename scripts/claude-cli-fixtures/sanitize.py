@@ -1,9 +1,10 @@
 # Turns a raw recording into a test fixture: paths become ${CWD}/${HOME}, account and machine details are dropped.
 import json, sys, re
 src, dst, cwd = sys.argv[1], sys.argv[2], sys.argv[3]
+home = sys.argv[4] if len(sys.argv) > 4 else None  # a scratch HOME the recording ran with
 KEEP_CMDS = {"compact", "context", "init", "model", "usage"}
 INIT_KEYS = ["type","subtype","cwd","session_id","tools","mcp_servers","model","permissionMode","apiKeySource","claude_code_version","output_style","uuid"]
-RESULT_KEYS = ["type","subtype","is_error","api_error_status","duration_ms","duration_api_ms","num_turns","result","stop_reason","terminal_reason","session_id","total_cost_usd","usage","permission_denials","uuid"]
+RESULT_KEYS = ["type","subtype","is_error","api_error_status","duration_ms","duration_api_ms","num_turns","result","stop_reason","terminal_reason","session_id","total_cost_usd","usage","permission_denials","origin","uuid"]
 DROP_SYSTEM = {"task_summary","post_turn_summary"}
 DROP_TYPES = {"rate_limit_event","active_goal"}
 out = []
@@ -39,6 +40,10 @@ for raw in open(src):
             d["message"]["usage"] = {k: u[k] for k in ("input_tokens","cache_creation_input_tokens","cache_read_input_tokens","output_tokens") if k in u}
     s = json.dumps({"dir": rec["dir"], "line": d}, separators=(",", ":"))
     s = s.replace(cwd, "${CWD}").replace("/root/", "${HOME}/")
+    if home:
+        s = s.replace(home, "${HOME}")
+    # a background task's output file sits in the CLI's temp folder, named after the machine's paths
+    s = re.sub(r'/tmp/claude-\d+/[^"\\]*?/tasks/', '${TMP}/tasks/', s)
     s = re.sub(r'-tmp-claude-0-s-\d+-scratchpad-proj-[a-z-]+', '-project', s)
     out.append(s)
 # The CLI answers initialize before it reads the prompt; the recorder wrote both at once. Put the answer (and what

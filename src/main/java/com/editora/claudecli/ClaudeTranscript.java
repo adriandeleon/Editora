@@ -26,6 +26,10 @@ import org.jspecify.annotations.Nullable;
  * the conversation, but it offers no way to read it back. One owner-only file of {@code session/update}s per chat in
  * the configuration directory's {@link #FOLDER}, appended as the chat goes; a message's streamed pieces are written as
  * one update. The newest {@link #MAX_CHATS} are kept, each up to {@link #MAX_BYTES}.
+ *
+ * <p>A subagent's updates (its child session's, docs/ade-side-sessions.md part A) are kept in its chat's file, each
+ * marked with the child's id ({@link #SESSION_FIELD}), and its announcements ({@code subagent_update}) as the chat's:
+ * a reopened chat shows its subagents again, with their steps.
  */
 public final class ClaudeTranscript {
 
@@ -44,7 +48,17 @@ public final class ClaudeTranscript {
             "agent_thought_chunk",
             "tool_call",
             "tool_call_update",
-            "plan");
+            "plan",
+            "subagent_update");
+
+    /** The field that marks a kept update as a subagent's: its child session's id. Not part of ACP's update. */
+    public static final String SESSION_FIELD = "_editoraSession";
+
+    /** The child session a kept update is for, or null for the chat's own; takes the mark off {@code kept}. */
+    public static @Nullable String sessionOf(ObjectNode kept) {
+        JsonNode v = kept.remove(SESSION_FIELD);
+        return v == null || !v.isTextual() || v.asText().isBlank() ? null : v.asText();
+    }
 
     private static final Set<String> CHUNKS =
             Set.of("user_message_chunk", "agent_message_chunk", "agent_thought_chunk");
@@ -111,6 +125,9 @@ public final class ClaudeTranscript {
     public final class Recorder {
         private final String id;
         private @Nullable String pendingKind;
+        /** The session of the text in {@link #pending}: null for the chat's own. */
+        private @Nullable String pendingSession;
+
         private final StringBuilder pending = new StringBuilder();
         private boolean failed;
         private boolean pruned;
@@ -122,21 +139,36 @@ public final class ClaudeTranscript {
 
         /** Records {@code update} if it is part of the transcript; streamed text waits for the rest of its message. */
         public synchronized void record(ObjectNode update) {
+            record(update, null);
+        }
+
+        /** As {@link #record(ObjectNode)}, for session {@code session}: a subagent's child session, or null. */
+        public synchronized void record(ObjectNode update, @Nullable String session) {
             String kind = update.path("sessionUpdate").asText();
             if (!KEPT.contains(kind) || failed) {
                 return;
             }
             if (CHUNKS.contains(kind)
                     && update.path("content").path("type").asText().equals("text")) {
-                if (!kind.equals(pendingKind)) {
+                if (!kind.equals(pendingKind) || !java.util.Objects.equals(session, pendingSession)) {
                     flush();
                     pendingKind = kind;
+                    pendingSession = session;
                 }
                 pending.append(update.path("content").path("text").asText());
                 return;
             }
             flush();
-            append(update);
+            append(marked(update, session));
+        }
+
+        private ObjectNode marked(ObjectNode update, @Nullable String session) {
+            if (session == null) {
+                return update;
+            }
+            ObjectNode copy = update.deepCopy();
+            copy.put(SESSION_FIELD, session);
+            return copy;
         }
 
         /** Writes the message in progress: a turn ended, or something else comes next. */
@@ -149,7 +181,9 @@ public final class ClaudeTranscript {
             ObjectNode u = m.createObjectNode().put("sessionUpdate", kind);
             u.putObject("content").put("type", "text").put("text", pending.toString());
             pending.setLength(0);
-            append(u);
+            String session = pendingSession;
+            pendingSession = null;
+            append(marked(u, session));
         }
 
         private void append(ObjectNode update) {
