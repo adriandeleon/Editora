@@ -100,6 +100,7 @@ final class AdePreviewPane implements AdePane {
     static final String CONSOLE = "ade.preview.console";
     /** Opens the page shown in the user's own browser (ADE UI/UX review 2026-12-11, W28). */
     static final String OPEN_EXTERNAL = "ade.preview.openInBrowser";
+
     static final String POP_OUT = "ade.preview.popOut";
 
     /** How long an address the user opened may take to load before the pane says so. */
