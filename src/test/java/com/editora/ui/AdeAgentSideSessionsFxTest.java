@@ -160,7 +160,7 @@ class AdeAgentSideSessionsFxTest {
     }
 
     private static SessionRecord record(AdeSessions sessions, String id) throws Exception {
-        return FxTestSupport.callOnFx(() -> sessions.catalog().find(id).orElseThrow());
+        return ListedChats.recordOf(sessions, id);
     }
 
     private static void awaitStatus(AdeSessions sessions, String id, SessionRecord.Status want) throws Exception {

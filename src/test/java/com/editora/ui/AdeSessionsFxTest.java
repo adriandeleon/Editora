@@ -135,9 +135,7 @@ class AdeSessionsFxTest {
 
     /** The chat's record as the catalog has it; the catalog is thread-safe, so any thread. */
     private static SessionRecord recordOf(AdeSessions sessions, String id) {
-        SessionCatalog catalog = sessions.catalog();
-        assertNotNull(catalog);
-        return catalog.find(id).orElseThrow();
+        return ListedChats.recordOf(sessions, id);
     }
 
     private static void awaitStatus(AdeSessions sessions, String id, SessionRecord.Status status)
