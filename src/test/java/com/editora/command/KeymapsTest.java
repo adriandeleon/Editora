@@ -665,4 +665,48 @@ class KeymapsTest {
             assertFalse(map.containsValue("agent.selectModel"), resource + ": the model picker has no chord");
         }
     }
+
+    /**
+     * ADE UI/UX review 2026-12-11, C19: the plan card's Implement and Reject had no chord. Implement is Ctrl+Alt+Shift+I
+     * and Reject Ctrl+Alt+Shift+X, the permission's Reject with Shift (⌘⌥⇧I and ⌘⌥⇧X), in all nine keymaps. Each chord
+     * is bound once, to that command alone, and no sequence starts with it.
+     */
+    @Test
+    void thePlanCommandsHaveChordsNothingElseUses() {
+        List<String> resources = allKeymapResources();
+        assertEquals(9, resources.size(), resources.toString());
+        for (String resource : resources) {
+            Map<String, String> map = load(resource);
+            boolean mac = resource.endsWith(".mac.json");
+            Map<String, String> chords = Map.of(
+                    mac ? "M-Cmd-S-i" : "C-M-S-i", "ade.plan.implement",
+                    mac ? "M-Cmd-S-x" : "C-M-S-x", "ade.plan.reject");
+            chords.forEach((chord, id) -> {
+                assertEquals(id, map.get(chord), resource + " " + chord);
+                assertEquals(
+                        1, map.values().stream().filter(id::equals).count(), resource + ": " + id + " has one chord");
+                assertTrue(
+                        map.keySet().stream().noneMatch(other -> other.startsWith(chord + " ")),
+                        resource + ": no sequence starts with " + chord);
+            });
+        }
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W6: the ADE runs Find in Transcript on the keymap's Find and Search Sessions on its
+     * Find in Files, wherever the focus is (AdeController's key aliases), which needs each on one key, not a sequence.
+     */
+    @Test
+    void findAndFindInFilesAreOneKeyInEveryKeymap() {
+        for (String resource : allKeymapResources()) {
+            Map<String, String> map = load(resource);
+            for (String id : List.of("find.show", "search.inFiles")) {
+                assertTrue(
+                        map.entrySet().stream()
+                                .anyMatch(e ->
+                                        e.getValue().equals(id) && !e.getKey().contains(" ")),
+                        resource + " binds " + id + " to one key");
+            }
+        }
+    }
 }
