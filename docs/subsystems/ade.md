@@ -21,6 +21,7 @@ build notes for each part are in the milestone docs it links to.
 | [ade-m2-project-services.md](../ade-m2-project-services.md) | Per-folder project services: design, decisions, what was built |
 | [ade-lsp-memory-2026-12.md](../ade-lsp-memory-2026-12.md) | What language servers cost per worktree, and the caps built from it (`LspSlots`) |
 | [ade-browser.md](../ade-browser.md) | A Preview pane and browser tools for the agent (CDP, later WebDriver BiDi for Firefox): the plan, and the engine and process as built (B1) |
+| [ade-side-sessions.md](../ade-side-sessions.md) | Plan: an agent's subagents as folded cards (ACP child sessions), and side sessions started from a chat, nested under it, reporting back |
 | [ai.md](ai.md) | The transcript model, `AgentSession` and the session catalog, from the IDE's side |
 | [ade-review-2026-12.md](../ade-review-2026-12.md), [ade-smoke-2026-12.md](../ade-smoke-2026-12.md), [ade-pauta-audit-2026-12.md](../ade-pauta-audit-2026-12.md) | The correctness review, the first platform smoke test, the Pauta audit |
 
@@ -39,14 +40,33 @@ IDE windows (MainController, one per project)       ADE window (AdeController, o
 
 | Package | What lives there |
 | --- | --- |
-| `com.editora.ade` | `AdeController`: the window itself, and its `Host`, `Content` and `Panes` interfaces. Nothing else. |
-| `com.editora.ui` | `AdeWindows` (the window manager's side), `AdeSessions` (and the classes it is split into, listed in [ade-sessions.md](../ade-sessions.md)), `AdeSessionList`, `AdeComposer`, `AdeNewSessionDialog`, `AdeChatPlace`, `AdeHistoryRecorder`, `AdeTranscript`, `AdePanes`, `AdePane`, `AdePlanPane`, `AdeTasksPane`, `AdeChrome`; on the shared side `AgentSession`, `WindowlessMcpBridge`, `WindowlessWriters`, `HeadlessLspSetup` |
-| `com.editora.session` | `TranscriptModel`, `TranscriptView`, `TranscriptEvent`, `SessionCatalog`, `SessionRecord`, `LegacySessionImport` (pure, no JavaFX) |
+| `com.editora.ade` | `AdeController`, the window itself, and `AdeOpener`, the `ui.AdeWindowOpener` service that opens one. Nothing else. It depends on `ui`; `ui` never names it. |
+| `com.editora.ui` | `AdeWindow` (the window as `ui` holds it, with the `Host`, `Content`, `Panes` and `Echo` interfaces between the window and what fills it), `AdeWindowOpener` (the service `ade` provides), `AdeWindows` (the window manager's side), `AdeSessions` (and the classes it is split into, listed in [ade-sessions.md](../ade-sessions.md)), `AdeSessionList`, `AdeComposer`, `AdeNewSessionDialog`, `AdeChatPlace`, `AdeHistoryRecorder`, `AdeTranscript`, `AdePanes`, `AdePane`, `AdePlanPane`, `AdeTasksPane`, `AdeChrome`; on the shared side `AgentSession`, `WindowlessMcpBridge`, `WindowlessWriters`, `HeadlessLspSetup` |
+| `com.editora.session` | `TranscriptModel`, `TranscriptView`, `TranscriptEvent`, `SessionCatalog`, `SessionRecord`, `LegacySessionImport`, `CatalogChats`; `SessionCatalogs`, the per-process catalog kept with `SharedConfig` (no JavaFX controls; the Chats rows are a `javafx.base` `ObservableList`) |
 | `com.editora.project` | `ProjectServicesRegistry`, `ProjectServices`, `ProjectDiagnostics`, `TestRunTracker`, `ProjectFileWriter`, `ServedText` (no `ui` imports) |
-| `com.editora.config` | `AdeWindowState` (`ade-state.json`), `CatalogChats`, `Settings.startWithOf` |
+| `com.editora.config` | `AdeWindowState` (`ade-state.json`), `Settings.startWithOf`; `SharedConfig.kept` and `awaitAtQuit`, where the session catalog is kept and waited for (config does not name `session`) |
 | `com.editora.browser` | The ADE's browser ([ade-browser.md](../ade-browser.md#as-built-b1)): `BrowserEngine`, the CDP engine over the JDK's WebSocket, the Chromium process, and `ChatBrowsers`, one tab per chat. No `ui` imports; the window calls in, through static hooks that make nothing before a first use |
 
 The session pieces live in `com.editora.ui` because `AgentSession` and `AgentCoordinator` are package-private there.
+
+### No package cycles
+
+`ArchitectureTest` fails when a dependency closes a cycle between top-level packages. The ADE adds none:
+
+- **`ade` → `ui` only.** `AdeController` uses `ui`'s chrome (`AdeChrome`, `CommandPalette`, `MessageLog`,
+  `OverlayHost`, `Themes`), so `ui` must not name `ade`. `ui` holds the window as a `ui.AdeWindow`, which
+  `AdeController` implements; the `ui.Ade*` classes use `AdeWindow.Content`, `.Panes`, `.Echo`, `.Place` and
+  `AdeWindow.paneCommand`. `AdeWindows` gets a window from the `ui.AdeWindowOpener` service, which `ade.AdeOpener`
+  provides: `module-info.java` registers it (`uses`/`provides`) for the module path and the jlinked app, and
+  `META-INF/services/com.editora.ui.AdeWindowOpener` for the class path (the fat jar, the tests).
+  `AdeWindowOpenerTest` checks that the two agree. `AdeWindows` looks the service up when the first ADE window is
+  asked for, so an IDE-only launch loads nothing more than before.
+- **`session` → `config`, not back.** The catalog's code depends on `agent` (transcript events carry `AcpJson`
+  records) and `io` (`AtomicFileWrite`), which reach `config`. So `SharedConfig` does not own the catalog:
+  `session.SessionCatalogs.of(shared)` keeps one per `SharedConfig` through `SharedConfig.kept`, and registers its
+  wait for queued writes with `SharedConfig.awaitAtQuit`. `SharedConfig.shutdown` runs that wait where it always
+  waited for the catalog: after the HTTP Client's saves, before the history's last ones and the writer's
+  (`SessionCatalogsTest`).
 
 ## Launch and Start with
 
@@ -64,27 +84,28 @@ The session pieces live in `com.editora.ui` because `AgentSession` and `AgentCoo
 
 Details and the full argument table: [ade-launch.md](../ade-launch.md).
 
-## The window: `AdeController`, `Content`, `AdeWindows`
+## The window: `AdeController`, `AdeWindow`, `AdeWindows`
 
 **`AdeController`** is one ADE window. It builds the header (menu, title, Alpha pill, Show IDE), the three-column
 split, the stripe, and the status bar with its echo area. It has its own `CommandRegistry` and key dispatcher over
 the app's one keymap, so the IDE's chords mean the same here. It also keeps the window's size, place and column
-widths (`fit`, `place`, `dividers`), and runs the `tool.ade*` pane commands. It knows nothing about agents. What it
-shows comes through two interfaces:
+widths (`fit`, `place`, `dividers`), and runs the `tool.ade*` pane commands. It knows nothing about agents. It
+implements `ui.AdeWindow`, which is all `ui` knows of it. What it shows comes through two interfaces nested there:
 
-- **`AdeController.Content`**: the sidebar, the centre column, the title and `place()` of the chat shown (its folder
+- **`AdeWindow.Content`**: the sidebar, the centre column, the title and `place()` of the chat shown (its folder
   and project: the title bar, the header and Show IDE window follow them, not the launch project), the commands
   (`register`), the Session menu rows, the panes, `mayClose()` and `dispose()`. `AdeSessions` implements it.
-- **`AdeController.Panes`**: the pane column, the stripe and which pane is on screen. `AdePanes` implements it.
+- **`AdeWindow.Panes`**: the pane column, the stripe and which pane is on screen. `AdePanes` implements it.
 
-What the window asks of the app (show the IDE, UI zoom, quit, "I closed") goes through `AdeController.Host`.
+What the window asks of the app (show the IDE, UI zoom, quit, "I closed") goes through `AdeWindow.Host`.
 
-**`AdeWindows`** is `WindowManager`'s side of the ADE. It is the only class an IDE launch loads that names
-`com.editora.ade` types in a way that makes the verifier load them (see [Invariants](#invariants-and-the-tests-that-guard-them)).
-`WindowManager` creates it the first time an ADE window is asked for (`WindowManager.openAde`). It holds the one ADE
-window per app. Its `Host` builds the `AdeSessions` (`content()`) and forwards `closed` to `WindowManager.adeClosed`.
-`AdeWindows.showLiveChat` brings the ADE forward on a chat it runs. `WindowManager.ade()` returns the open window or
-`null`.
+**`AdeWindows`** is `WindowManager`'s side of the ADE. It is the only class an IDE launch could load that names
+`AdeWindow` types in a way that makes the verifier load them (see [Invariants](#invariants-and-the-tests-that-guard-them)).
+`WindowManager` creates it the first time an ADE window is asked for (`WindowManager.openAde`). It opens the window
+through the `AdeWindowOpener` service (found with `ServiceLoader` on first use) and holds the one ADE window per
+app. Its `Host` builds the `AdeSessions` (`content()`) and forwards `closed` to `WindowManager.adeClosed`.
+`AdeWindows.showLiveChat` brings the ADE forward on a chat it runs. `WindowManager.ade()` returns the open window, as
+an `AdeWindow`, or `null` (tests cast it to `AdeController` through `FxWindowFixture.ade()`).
 
 The window's chrome (menus in the title bar or the system menu bar, the echo area, the Message Log, the Command
 Palette, UI zoom) is the IDE's, through `AdeChrome`. Its Pauta audit: [ade-pauta-audit-2026-12.md](../ade-pauta-audit-2026-12.md).
@@ -130,7 +151,7 @@ second agent starts.
 panel's Chats list both read it (decision 7):
 
 - `AdeSessions` observes the catalog (`AdeSessionRecords`), so a change from any window shows in every ADE window.
-- `SharedConfig.catalogChats` gives every IDE window one list, mapped to `AgentSessionHistory.Entry` rows by
+- `SessionCatalogs.chats` gives every IDE window one list, mapped to `AgentSessionHistory.Entry` rows by
   `CatalogChats`.
 - The IDE adds and touches its chats with `AgentOpsHost.rememberSession`, and renames and deletes them with
   `renameInCatalog` and `forgetInCatalog`.
@@ -157,6 +178,8 @@ The ADE's use of it: [ade-sessions.md](../ade-sessions.md#the-catalog-is-the-lis
   `ProjectFileWriter` (built by `WindowlessWriters`): a stale-read check, a Local History copy, then an atomic write.
 - The tools that need a window (`Tool.NEEDS_WINDOW`: debugging, Spring, `propose_edit`, `show_file`, …) are not
   offered with no window. `SystemPrompt` has a windowless variant.
+- Every other agent gets Editora's MCP server (`editora mcp --root <folder>`), and the server keeps running with only
+  the ADE open, owned by no window: [ade-sessions.md, Editora's tools](../ade-sessions.md#editoras-tools).
 
 Design, decisions and the step-by-step build: [ade-m2-project-services.md](../ade-m2-project-services.md). Still open
 there: the startup A/B on an app image, one Local History recorder instead of two, and the Tests window as a view over
@@ -202,7 +225,7 @@ with M6. Current state: [ade-side-panes.md](../ade-side-panes.md).
   `ade-agent-lifecycle` for the ADE. What an agent sends is applied on the FX thread at most once a frame (the
   session's `PacedDrain`).
 - **The catalog's ordered write chain.** Every catalog change, the IDE's and the ADE's, is a task given to
-  `SharedConfig.sessionCatalog(Consumer<SessionCatalog>)`.
+  `SessionCatalogs.of(shared).run(Consumer<SessionCatalog>)`.
   - Tasks run one at a time, in order, off the FX thread. A find-then-add never races another, and a status change
     never lands before the add it refers to.
   - A failed task is logged, and the next one runs.
@@ -230,7 +253,9 @@ with M6. Current state: [ade-side-panes.md](../ade-side-panes.md).
 
 | Invariant | Guarded by |
 | --- | --- |
-| An IDE-only launch loads no `com.editora.ade` class, no `AdeWindows` and no `com.editora.browser` class, and does not read or write `ade-state.json`. Only `AdeWindows` names ADE types in a way the HotSpot verifier must load: a method that hands an `AdeController.Host` to `AdeController.open` loads both types when it is verified, even if it never runs. | `AdeClassesNotLoadedTest` (child JVM, `-Xlog:class+load`) |
+| An IDE-only launch loads no `com.editora.ade` class, no `ui.AdeWindow`, `AdeWindowOpener` or `AdeWindows`, no `SessionCatalogs` and no `com.editora.browser` class, and does not read or write `ade-state.json`. Only `AdeWindows` names ADE types in a way the HotSpot verifier must load: a method that hands an `AdeWindows.Host` to `AdeWindowOpener.open` loads both types when it is verified, even if it never runs. | `AdeClassesNotLoadedTest` (child JVM, `-Xlog:class+load`) |
+| No ADE package closes a package cycle: `ade` → `ui` and `session` → `config` only. | `ArchitectureTest` (guard) |
+| The `AdeWindowOpener` provider is registered in `module-info.java` and in `META-INF/services`, and the two agree. | `AdeWindowOpenerTest` |
 | `com.editora.project` does not depend on `com.editora.ui`. | `PackageDependencyTest` (guard) |
 | Which windows a launch opens, for every argument and Start with value. | `AppAdeArgsTest`, `StartWithSettingTest` |
 | `--ade` is forwarded only to a running build that opens the ADE. | `SingleInstanceTest` |
@@ -247,6 +272,7 @@ with M6. Current state: [ade-side-panes.md](../ade-side-panes.md).
 | At most the cap of heavy language servers run, and of cold indexes, across all managers; a shared server holds one slot; a waiter starts when a slot frees. | `LspSlotsTest`, `LspSlotsFxTest` |
 | An agent completes a turn on a folder no window has: read, edit, diagnostics, tests. The window-only tools are not offered. | `WindowlessAgentTurnFxTest`, `WindowlessToolsTest`, `WindowlessMcpBridgeFxTest`, `McpWindowlessRoutingFxTest`, `ProjectFileWriterTest`, `TestRunTrackerTest` |
 | The browser starts on first use only; a chat's tab closes when the chat is archived, deleted or released; the window's close, 10 idle minutes and the quit end the process tree; a crash is reported and the next use restarts it. | `AdeBrowserHooksFxTest`, `ChatBrowsersTest`, `ChatBrowsersChromeTest` (real headless Chromium, skipped without one) |
+| An ADE chat's agent is offered Editora's MCP server, with its folder, at `session/new` and resume (none when off, none for the Editora Agent); with only the ADE open the server runs, its calls reach the folder's windowless bridge, and idle release ends the relay. | `AdeEditoraToolsFxTest`, `McpWindowRouterTest`, `McpStdioTest`, `McpConnectCommandTest` |
 | Only the pane on screen follows the chat; the pane choice is kept. | `AdePanesFxTest`, `AdeSidePanesFxTest` |
 | The folder panes follow the chat's folder, open in the IDE window on it, and a hidden one holds no listener, watcher or lease. | `AdeFolderPanesFxTest`, `AdeSidePanesFxTest` |
 | Every keymap chord names a command an IDE window registers. So the ADE-only commands (`ade.*`, `tool.ade*`) have no default chords yet. | `CommandSweepFxTest` |
@@ -267,7 +293,8 @@ the review's B6; composer parity, the prompt queue and the context meter (B7–B
 
 1. [ADR 0023](../decisions/0023-ade-window-profile.md) for why, then [ade-plan.md](../ade-plan.md) for the shape and
    the milestones.
-2. `ui/AdeWindows` and `ade/AdeController`: how the window opens and what it asks for (`Host`, `Content`, `Panes`).
+2. `ui/AdeWindow`, `ui/AdeWindows` and `ade/AdeController`: how the window opens and what it asks for (`Host`,
+   `Content`, `Panes`).
 3. `ui/AdeSessions`: the window's content and what each side shows; `ui/AdeChatLifecycle`: opening, resuming,
    sending and letting go of chats; `ui/AdeSessionRecords`: the catalog. Their parts (`AdeChat`, `AdeSides`,
    `AdeChatOwner`, `AdeAttention`, `AdeChatActions`, `AdeSessionPr`, `AdeHeaderActions`, …) are listed in

@@ -354,7 +354,7 @@ public final class McpServer {
                 return;
             }
             String client = McpNotifier.client(ex.getRequestHeaders().getFirst(SESSION_HEADER));
-            ObjectNode response = dispatch(id, method, params, modern != null, client);
+            ObjectNode response = dispatch(id, method, params, modern != null, client, toolsFor(ex));
             if (modern == null && method.equals("initialize") && response.has("result")) {
                 // A session id, which a client sends back on its requests and its GET stream: its subscriptions go
                 // to its own streams only (finding 14). Nothing is refused without one.
@@ -441,8 +441,37 @@ public final class McpServer {
         return McpProtocol.unsupportedVersion(mapper, rid, versionHeader);
     }
 
-    private ObjectNode dispatch(JsonNode id, String method, @Nullable JsonNode params, boolean modern, String client) {
+    /**
+     * The header a relay started with {@code --root} sends on each request: the absolute folder its client works in,
+     * as {@link McpProtocol#decode} reads a header ({@code =?base64?…?=} when it is not plain ASCII). The calls that
+     * name no file then answer about that folder ({@link McpBridge#scopedTo}); it opens nothing and lets in nothing
+     * the token did not already.
+     */
+    public static final String ROOT_HEADER = "Editora-Root";
+
+    /** The tools for this request: scoped to its {@link #ROOT_HEADER} folder when it names an absolute one. */
+    private McpTools toolsFor(HttpExchange ex) {
         McpTools t = tools;
+        String header = ex.getRequestHeaders().getFirst(ROOT_HEADER);
+        Path root = header == null ? null : rootOf(McpProtocol.decode(header));
+        return root == null ? t : t.scopedTo(root);
+    }
+
+    /** {@code value} as an absolute, normalized folder, or null when it is not one. Pure. */
+    static @Nullable Path rootOf(String value) {
+        if (value.isBlank()) {
+            return null;
+        }
+        try {
+            Path p = Path.of(value.strip());
+            return p.isAbsolute() ? p.normalize() : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private ObjectNode dispatch(
+            JsonNode id, String method, @Nullable JsonNode params, boolean modern, String client, McpTools t) {
         try {
             if (method.equals("tools/call")) {
                 ObjectNode asTask = taskCall(id, params, modern, t);

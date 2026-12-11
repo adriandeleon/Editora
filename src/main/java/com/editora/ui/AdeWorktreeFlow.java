@@ -13,7 +13,6 @@ import java.util.function.Supplier;
 
 import javafx.stage.Window;
 
-import com.editora.ade.AdeController;
 import com.editora.config.SharedConfig;
 import com.editora.perf.OffFx;
 import com.editora.session.SessionRecord;
@@ -35,7 +34,7 @@ final class AdeWorktreeFlow {
     static final String SITE = "AdeWorktreeFlow.git";
 
     private final SharedConfig shared;
-    private final Supplier<AdeController.Echo> echo;
+    private final Supplier<AdeWindow.Echo> echo;
     private final Supplier<@Nullable Window> window;
     private final Consumer<Path> trusted;
 
@@ -78,9 +77,6 @@ final class AdeWorktreeFlow {
     /** The window's {@link Uses}, set by {@link AdeSessions}. */
     Uses uses = Uses.NONE;
 
-    /** Hears the folder of each worktree removed (the window drops a project entry made for it, K5). FX thread. */
-    Consumer<Path> onRemoved = folder -> {};
-
     /** The sessions whose worktree is being removed or made again now, by record id: a second go waits (W7). */
     private final Set<String> working = new HashSet<>();
 
@@ -93,7 +89,7 @@ final class AdeWorktreeFlow {
      */
     AdeWorktreeFlow(
             SharedConfig shared,
-            Supplier<AdeController.Echo> echo,
+            Supplier<AdeWindow.Echo> echo,
             Supplier<@Nullable Window> window,
             Consumer<Path> trusted) {
         this.shared = shared;
@@ -249,7 +245,6 @@ final class AdeWorktreeFlow {
                 }
                 echo.get().say(r.said());
                 changed.accept(r.record());
-                onRemoved.accept(folder);
             });
         });
     }
@@ -354,10 +349,6 @@ final class AdeWorktreeFlow {
                             } else {
                                 count++;
                                 changed.accept(g.record());
-                                String f = victims.get(i).worktreeFolder();
-                                if (f != null && !f.isBlank()) {
-                                    onRemoved.accept(Path.of(f));
-                                }
                             }
                         }
                         if (answer.failure() != null) {

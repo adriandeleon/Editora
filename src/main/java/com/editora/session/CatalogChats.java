@@ -1,13 +1,13 @@
-package com.editora.config;
+package com.editora.session;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import com.editora.session.SessionRecord;
+import com.editora.config.AgentSessionHistory;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The AI Agent panel's Chats list as rows of the {@link com.editora.session.SessionCatalog} (docs/ade-sessions.md,
+ * The AI Agent panel's Chats list as rows of the {@link SessionCatalog} (docs/ade-sessions.md,
  * decision 6: the IDE's Chats list shows the catalog the ADE sidebar shows). The IDE's views and its resume take an
  * {@link AgentSessionHistory.Entry}; this turns a catalog record into one. Pure.
  */

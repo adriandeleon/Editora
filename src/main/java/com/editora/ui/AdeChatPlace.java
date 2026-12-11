@@ -30,7 +30,8 @@ import static com.editora.i18n.Messages.tr;
  * ({@link AdeHistoryRecorder}) before it changes. The chat keeps its own change sets ({@link AgentSession#changes}):
  * a turn summary's Keep All, Undo and Save All work here ({@link AdeTurnActions}), and Review shows the Diff pane.
  * What only a window has — tabs, the project tree, the editor's state — is absent; the
- * Editora Agent's tools reach the folder through its windowless bridge (ADE M2, {@link Owner#folderBridge}).
+ * Editora Agent's tools reach the folder through its windowless bridge (ADE M2, {@link Owner#folderBridge}), and every
+ * other agent gets Editora's MCP server, as the IDE's AI Agent panel gives it ({@link Ops#editoraTools}).
  *
  * <p>Its {@link Owner} is the ADE window's {@link AdeChatOwner}, which passes what the chat reports on to the session
  * list: that shows the chat and keeps the catalog. FX thread unless said.
@@ -96,6 +97,15 @@ final class AdeChatPlace implements AgentSession.Place {
          */
         default @Nullable FolderBridge folderBridge(Path folder, String holder) {
             return null;
+        }
+
+        /**
+         * Makes sure the app's MCP server runs for a chat's agent, started for the ADE when no IDE window runs it;
+         * false when the MCP setting is off, so the agent gets no Editora tools (docs/ade-sessions.md, "Editora's
+         * tools").
+         */
+        default boolean editoraMcp() {
+            return false;
         }
 
         /**
@@ -425,6 +435,28 @@ final class AdeChatPlace implements AgentSession.Place {
         @Override
         public @Nullable McpBridge editorBridge() {
             return folderBridge(); // the folder's services, with no window (ADE M2)
+        }
+
+        /**
+         * Editora's MCP server for the chat's agent, on the IDE's terms ({@link AgentOpsHost#editoraTools}): while the
+         * {@code agentEditoraTools} setting and the MCP server are on, started here if no IDE window runs it. Its
+         * {@code --root} is the chat's folder, so the calls that name no file answer about it; the chat holds the
+         * folder's services while its agent runs, so the server finds the folder with no window. None for the Editora
+         * Agent, whose tools are in-process (it ignores the server), and none for a private folder's chat beyond the
+         * server itself. FX thread, as the session starts.
+         */
+        @Override
+        public List<AcpJson.McpServer> editoraTools() {
+            AgentSession s = session;
+            Path configDir = owner.configDir();
+            if (configDir == null
+                    || !owner.settings().isAgentEditoraTools()
+                    || (s != null && s.agent().inProcess())
+                    || !owner.editoraMcp()) {
+                return List.of();
+            }
+            folderBridge(); // the lease: the server's calls about the folder are answered from its services
+            return List.of(AgentOpsHost.editoraServer(configDir, folder));
         }
 
         @Override

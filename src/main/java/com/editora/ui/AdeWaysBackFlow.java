@@ -16,7 +16,6 @@ import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
-import com.editora.ade.AdeController;
 import com.editora.editor.UiZoom;
 import com.editora.perf.OffFx;
 import com.editora.process.ProcessRunner;
@@ -45,7 +44,7 @@ final class AdeWaysBackFlow {
 
     /** What the window does for the flow. */
     interface Host {
-        AdeController.Echo echo();
+        AdeWindow.Echo echo();
 
         @Nullable
         Window window();

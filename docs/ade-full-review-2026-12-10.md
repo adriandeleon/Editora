@@ -651,16 +651,20 @@ panes.
 
 ### Still open from earlier reviews
 
-| Ref | Where now | What |
-|---|---|---|
-| round 2 S2 | `SessionCatalog.java:363-367` | Load resets WORKING but not NEEDS_YOU: after a crash a chat keeps "!" for a request that died. |
-| round 2 K4 | `AdeSessions.java:674-710`, `AdeController.java:1054-1080`, `AdePanes.java:423-429` | No try/finally on the close paths: one throwing step leaves agents and terminals alive and, in `closedByUser`, never tells the window manager (an ADE-only app does not quit). |
-| round 2 K5 | `WindowManager.java:2109-2116` | Open in IDE from a worktree chat adds the worktree to the Projects list for good. |
-| round 2 W2 (part) | `AdeWorktreeFlow.java:149, 158` | Archive, then Undo before opening: the removal question still comes and can remove an active chat's worktree (kept in a snapshot). |
-| round 2 K2 | `AdeFolderPane.java:124-135` | A refresh for the new folder can coalesce into one queued for the old, then be dropped. |
-| round 2 K3 | `AdePlanPane.java:151-177` | The unsent plan comment carries over to the next chat. |
-| round 2 L4 | `AdeProblemsPane.java:120-137`, `ProjectDiagnostics.java:87-103` | `toRealPath` per touched file on the FX thread, every pulse while diagnostics arrive. |
-| round 2 D4 | `AdeTurnActions.java:84-86` | The ADE's turn Undo writes closed files but says "nothing is saved". |
+All eight are fixed. Seven were fixed by the fix-pass PRs before this table was checked again; K5 was only half fixed
+(an entry stayed when the app quit first, and a side pane's or Show IDE's open still listed the worktree) and is
+finished in #2280.
+
+| Ref | Where now | What | Status |
+|---|---|---|---|
+| round 2 S2 | `SessionCatalog.java:363-367` | Load resets WORKING but not NEEDS_YOU: after a crash a chat keeps "!" for a request that died. | Fixed in #2259 (`SessionCatalog.load` resets both; `SessionCatalogTest`) |
+| round 2 K4 | `AdeSessions.java:674-710`, `AdeController.java:1054-1080`, `AdePanes.java:423-429` | No try/finally on the close paths: one throwing step leaves agents and terminals alive and, in `closedByUser`, never tells the window manager (an ADE-only app does not quit). | Fixed in #2259 (`CloseSteps` in `AdeSessions.dispose`, `AdeChatLifecycle.stopChats`, `AdeSessionRecords.stop`, `AdePanes`; try/finally in `AdeController`; `AdeLifecycleFxTest`) |
+| round 2 K5 | `WindowManager.java:2109-2116` | Open in IDE from a worktree chat adds the worktree to the Projects list for good. | Fixed in #2280: a worktree opens as a temporary, unlisted project (`ProjectManager.createTemporary`, `WindowManager.projectForIde`), gone with its window; #2260 had dropped the entry only when the ADE removed the worktree in the same run |
+| round 2 W2 (part) | `AdeWorktreeFlow.java:149, 158` | Archive, then Undo before opening: the removal question still comes and can remove an active chat's worktree (kept in a snapshot). | Fixed in #2260 (`AdeWorktreeFlow.archiveUndone`; `AdeWorktreeSessionsFxTest`) |
+| round 2 K2 | `AdeFolderPane.java:124-135` | A refresh for the new folder can coalesce into one queued for the old, then be dropped. | Fixed in #2264 (`refreshSoon` reads the folder followed when it runs; `AdeFolderPanesFxTest`) |
+| round 2 K3 | `AdePlanPane.java:151-177` | The unsent plan comment carries over to the next chat. | Fixed in #2263 (each chat's draft kept by its model) |
+| round 2 L4 | `AdeProblemsPane.java:120-137`, `ProjectDiagnostics.java:87-103` | `toRealPath` per touched file on the FX thread, every pulse while diagnostics arrive. | Fixed in #2264 (keys worked out once per folder, `ProjectDiagnostics.keyOf`/`ofKey`) |
+| round 2 D4 | `AdeTurnActions.java:84-86` | The ADE's turn Undo writes closed files but says "nothing is saved". | Fixed in #2264 (`ade.turn.revertConfirm` in all 11 catalogs; `AgentChangeSetsPerChatFxTest`) |
 
 ### Checked and sound
 

@@ -12,6 +12,7 @@ import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
 import com.editora.session.SessionCatalog;
+import com.editora.session.SessionCatalogs;
 import com.editora.session.SessionRecord;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
@@ -53,7 +54,7 @@ class AdeWorktreeSessionsFxTest {
         Confirm.answerWith(null);
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.saveForQuit();
                     ade.stage().close();
@@ -84,14 +85,14 @@ class AdeWorktreeSessionsFxTest {
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(
                 () -> onFx(() -> {
-                    AdeController ade = fx.windowManager.ade();
+                    AdeController ade = fx.ade();
                     return ade != null
                             && ade.isBuilt()
                             && ade.content() instanceof AdeSessions s
                             && s.catalog() != null;
                 }),
                 "the ADE window built and its session list read");
-        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.windowManager.ade().content());
+        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
     }
 
     private static boolean onFx(Callable<Boolean> check) {
@@ -107,7 +108,7 @@ class AdeWorktreeSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders -> Optional.of(
                     new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, prompt, true, name));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         Await.until(() -> onFx(() -> sessions.shownId() != null), "the chat started");
         String id = FxTestSupport.callOnFx(sessions::shownId);
@@ -199,7 +200,7 @@ class AdeWorktreeSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders -> Optional.of(new AdeNewSessionDialog.Request(
                     project, AcpAgentRegistry.AgentDef.CLAUDE, "Typed base #echo", true, "typed", "main"));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         Await.until(() -> onFx(() -> !r.id().equals(sessions.shownId())), "the second chat started");
         SessionRecord typed = recordOf(sessions, FxTestSupport.callOnFx(sessions::shownId));
@@ -230,18 +231,16 @@ class AdeWorktreeSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders -> Optional.of(new AdeNewSessionDialog.Request(
                     project, AcpAgentRegistry.AgentDef.CLAUDE, "hello #echo", true, "taken"));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         Await.until(
-                () -> onFx(() -> tr("ade.worktree.startWithout")
-                        .equals(fx.windowManager.ade().echoActionText())),
+                () -> onFx(() -> tr("ade.worktree.startWithout").equals(fx.ade().echoActionText())),
                 "the echo area offers to start without a worktree");
         FxTestSupport.runOnFx(() -> {
             assertEquals(
-                    tr("ade.worktree.branchExists", "agent/taken"),
-                    fx.windowManager.ade().echoText());
+                    tr("ade.worktree.branchExists", "agent/taken"), fx.ade().echoText());
             assertNull(sessions.shownId(), "nothing started");
-            fx.windowManager.ade().fireEchoAction();
+            fx.ade().fireEchoAction();
         });
         Await.until(() -> onFx(() -> sessions.shownId() != null), "started without one");
         SessionRecord r = recordOf(sessions, FxTestSupport.callOnFx(sessions::shownId));
@@ -262,21 +261,21 @@ class AdeWorktreeSessionsFxTest {
         });
         FxTestSupport.runOnFx(() -> {
             sessions.list().select(r.id());
-            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+            fx.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
         });
         Await.until(() -> onFx(() -> !asked.isEmpty()), "archiving asks about the worktree");
         Confirm.Question q = asked.get(0);
         assertEquals(tr("ade.worktree.remove.delete"), q.action(), "the red button names the loss");
         assertEquals(tr("ade.worktree.remove.uncommitted", tree.toString(), "agent/dirty", 1), q.message());
         Await.until(
-                () -> onFx(() -> tr("ade.worktree.kept", "agent/dirty")
-                        .equals(fx.windowManager.ade().echoText())),
+                () -> onFx(() ->
+                        tr("ade.worktree.kept", "agent/dirty").equals(fx.ade().echoText())),
                 "no: the worktree is kept");
         assertEquals("edited by the agent\n", Files.readString(tree.resolve("a.txt")), "nothing lost");
         assertEquals(tree.toString(), recordOf(sessions, r.id()).worktreeFolder());
         FxTestSupport.runOnFx(() -> {
-            assertEquals(tr("ade.undo"), fx.windowManager.ade().echoActionText(), "the archive's Undo still offered");
-            fx.windowManager.ade().fireEchoAction();
+            assertEquals(tr("ade.undo"), fx.ade().echoActionText(), "the archive's Undo still offered");
+            fx.ade().fireEchoAction();
         });
         Await.until(() -> onFx(() -> !recordOf(sessions, r.id()).archived()), "Undo brings the chat back");
     }
@@ -293,7 +292,7 @@ class AdeWorktreeSessionsFxTest {
         });
         FxTestSupport.runOnFx(() -> {
             sessions.list().select(r.id());
-            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+            fx.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
         });
         Await.until(() -> !Files.exists(tree), "the worktree removed");
         assertEquals(tr("ade.worktree.remove.action"), asked.get(0).action(), "a plain question for a clean one");
@@ -316,11 +315,11 @@ class AdeWorktreeSessionsFxTest {
         Confirm.answerWith(q -> true);
         FxTestSupport.runOnFx(() -> {
             sessions.list().select(r.id());
-            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+            fx.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
         });
         Await.until(
                 () -> onFx(() -> tr("ade.worktree.removeFailed", "agent/hooked", "no snapshot")
-                        .equals(fx.windowManager.ade().echoText())),
+                        .equals(fx.ade().echoText())),
                 "the echo area says why it was not removed");
         assertEquals(List.of(r.id() + " true true"), ran, "the hook ran once, with the worktree still there");
         assertTrue(Files.isDirectory(tree), "kept");
@@ -341,7 +340,7 @@ class AdeWorktreeSessionsFxTest {
         });
         FxTestSupport.runOnFx(() -> {
             sessions.list().select(r.id());
-            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+            fx.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
         });
         Await.until(() -> !Files.exists(tree), "the worktree removed");
         assertEquals(
@@ -380,7 +379,7 @@ class AdeWorktreeSessionsFxTest {
         Confirm.answerWith(q -> true);
         FxTestSupport.runOnFx(() -> {
             sessions.list().select(r.id());
-            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+            fx.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
         });
         Await.until(() -> onFx(() -> recordOf(sessions, r.id()).worktreeSnapshot() != null), "the snapshot recorded");
         git(project, "branch", "-f", "agent/moved", "main");
@@ -391,22 +390,21 @@ class AdeWorktreeSessionsFxTest {
         FxTestSupport.runOnFx(() -> sessions.open(archived));
         Await.until(
                 () -> onFx(() -> tr("ade.worktree.checkOut", "agent/moved")
-                        .equals(fx.windowManager.ade().echoActionText())),
+                        .equals(fx.ade().echoActionText())),
                 "the echo offers to check the branch out");
         FxTestSupport.runOnFx(() -> {
             assertEquals(
-                    tr("ade.worktree.restoredDetached", "agent/moved"),
-                    fx.windowManager.ade().echoText());
+                    tr("ade.worktree.restoredDetached", "agent/moved"), fx.ade().echoText());
             assertEquals(tree.toString(), recordOf(sessions, r.id()).worktreeFolder(), "made again all the same");
         });
         assertEquals("", git(tree, "branch", "--show-current").strip(), "detached where it was");
         assertEquals("edited by the agent\n", Files.readString(tree.resolve("a.txt")));
 
         git(tree, "checkout", "-q", "--", "a.txt"); // a switch carrying no change of its own
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().fireEchoAction());
+        FxTestSupport.runOnFx(() -> fx.ade().fireEchoAction());
         Await.until(
                 () -> onFx(() -> tr("ade.worktree.checkedOut", "agent/moved")
-                        .equals(fx.windowManager.ade().echoText())),
+                        .equals(fx.ade().echoText())),
                 "checked out");
         assertEquals("agent/moved", git(tree, "branch", "--show-current").strip());
     }
@@ -417,18 +415,15 @@ class AdeWorktreeSessionsFxTest {
         SessionRecord lost = SessionRecord.create("claude", project.toString(), "lost", 1L)
                 .withWorktree(null, "agent/lost", "main")
                 .withWorktreeSnapshot(AdeWorktreeSnapshots.ref("lost"));
-        fx.shared.sessionCatalog(c -> c.add(lost)).get();
+        SessionCatalogs.of(fx.shared).run(c -> c.add(lost)).get();
         FxTestSupport.runOnFx(() -> sessions.open(lost));
         Await.until(
-                () -> onFx(() -> tr("ade.worktree.openWithout")
-                        .equals(fx.windowManager.ade().echoActionText())),
+                () -> onFx(() -> tr("ade.worktree.openWithout").equals(fx.ade().echoActionText())),
                 "the echo area offers the project folder");
         FxTestSupport.runOnFx(() -> {
-            assertEquals(
-                    tr("ade.worktree.restore.noSnapshot"),
-                    fx.windowManager.ade().echoText());
+            assertEquals(tr("ade.worktree.restore.noSnapshot"), fx.ade().echoText());
             assertNull(sessions.chat(lost.id()), "nothing opened yet");
-            fx.windowManager.ade().fireEchoAction();
+            fx.ade().fireEchoAction();
             AdeChat chat = sessions.chat(lost.id());
             assertNotNull(chat, "opened");
             assertEquals(project, chat.place.folder(), "in the project folder");
@@ -446,7 +441,7 @@ class AdeWorktreeSessionsFxTest {
         git(project, "branch", "agent/w3");
         SessionRecord removed =
                 SessionRecord.create("claude", project.toString(), "w3", 1L).withWorktree(null, "agent/w3", "main");
-        fx.shared.sessionCatalog(c -> c.add(removed)).get();
+        SessionCatalogs.of(fx.shared).run(c -> c.add(removed)).get();
         List<Confirm.Question> asked = new ArrayList<>();
         Confirm.answerWith(q -> {
             asked.add(q);
@@ -456,9 +451,8 @@ class AdeWorktreeSessionsFxTest {
         FxTestSupport.runOnFx(() -> sessions.open(removed));
         FxTestSupport.runOnFx(() -> {
             assertEquals(List.of(AdeWorktreeFlow.remakeQuestion("agent/w3")), asked);
-            assertEquals(
-                    tr("ade.worktree.remake.declined"), fx.windowManager.ade().echoText());
-            assertEquals(tr("ade.worktree.openWithout"), fx.windowManager.ade().echoActionText());
+            assertEquals(tr("ade.worktree.remake.declined"), fx.ade().echoText());
+            assertEquals(tr("ade.worktree.openWithout"), fx.ade().echoActionText());
             assertNull(sessions.chat(removed.id()), "No: not opened anywhere");
         });
 
@@ -476,15 +470,15 @@ class AdeWorktreeSessionsFxTest {
         // Its branch gone too: nothing to make it from; the project folder only by choice.
         SessionRecord lost = SessionRecord.create("claude", project.toString(), "gone", 1L)
                 .withWorktree(null, "agent/nowhere", "main");
-        fx.shared.sessionCatalog(c -> c.add(lost)).get();
+        SessionCatalogs.of(fx.shared).run(c -> c.add(lost)).get();
         FxTestSupport.runOnFx(() -> sessions.open(lost));
         Await.until(
                 () -> onFx(() -> tr("ade.worktree.remake.branchGone", "agent/nowhere")
-                        .equals(fx.windowManager.ade().echoText())),
+                        .equals(fx.ade().echoText())),
                 "the echo says the branch is gone");
         FxTestSupport.runOnFx(() -> {
             assertNull(sessions.chat(lost.id()));
-            fx.windowManager.ade().fireEchoAction();
+            fx.ade().fireEchoAction();
             assertEquals(project, sessions.chat(lost.id()).place.folder(), "chosen: in the project folder");
         });
     }
@@ -506,11 +500,11 @@ class AdeWorktreeSessionsFxTest {
         });
         FxTestSupport.runOnFx(() -> {
             sessions.list().select(r.id());
-            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+            fx.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
         });
         Await.until(
-                () -> onFx(() -> tr("ade.worktree.back", "agent/w2")
-                        .equals(fx.windowManager.ade().echoText())),
+                () -> onFx(() ->
+                        tr("ade.worktree.back", "agent/w2").equals(fx.ade().echoText())),
                 "the echo says the worktree is kept for the chat that came back");
         assertEquals(1, asked.size());
         assertTrue(Files.isDirectory(tree), "not removed under its agent");
@@ -534,17 +528,17 @@ class AdeWorktreeSessionsFxTest {
         Confirm.answerWith(q -> {
             asked.add(q);
             // Undo, in the echo area, while the question is up: not opened, only back in the list.
-            assertEquals(tr("ade.undo"), fx.windowManager.ade().echoActionText());
-            fx.windowManager.ade().fireEchoAction();
+            assertEquals(tr("ade.undo"), fx.ade().echoActionText());
+            fx.ade().fireEchoAction();
             return true;
         });
         FxTestSupport.runOnFx(() -> {
             sessions.list().select(r.id());
-            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+            fx.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
         });
         Await.until(
-                () -> onFx(() -> tr("ade.worktree.back", "agent/undone")
-                        .equals(fx.windowManager.ade().echoText())),
+                () -> onFx(() ->
+                        tr("ade.worktree.back", "agent/undone").equals(fx.ade().echoText())),
                 "the echo says the worktree is kept");
         assertEquals(1, asked.size());
         assertTrue(Files.isDirectory(tree), "not removed");
@@ -570,14 +564,14 @@ class AdeWorktreeSessionsFxTest {
         Confirm.answerWith(q -> true);
         FxTestSupport.runOnFx(() -> {
             sessions.list().select(r.id());
-            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+            fx.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
         });
         assertTrue(removing.await(30, java.util.concurrent.TimeUnit.SECONDS), "the removal started");
         SessionRecord during = recordOf(sessions, r.id());
         FxTestSupport.runOnFx(() -> {
             assertTrue(sessions.worktrees.working(r.id()));
             sessions.open(during);
-            assertEquals(tr("ade.worktree.busy"), fx.windowManager.ade().echoText());
+            assertEquals(tr("ade.worktree.busy"), fx.ade().echoText());
             assertNull(sessions.chat(r.id()), "not opened in a folder that is going");
         });
         release.countDown();
@@ -591,7 +585,7 @@ class AdeWorktreeSessionsFxTest {
             sessions.open(archived);
             assertTrue(sessions.worktrees.working(r.id()), "made again now");
             sessions.open(archived);
-            assertEquals(tr("ade.worktree.busy"), fx.windowManager.ade().echoText());
+            assertEquals(tr("ade.worktree.busy"), fx.ade().echoText());
         });
         Await.until(() -> onFx(() -> recordOf(sessions, r.id()).worktreeFolder() != null), "made again once");
         assertEquals("agent/busy", git(tree, "branch", "--show-current").strip());
@@ -636,30 +630,63 @@ class AdeWorktreeSessionsFxTest {
     }
 
     /**
-     * Round-2 review K5: Open in IDE from a worktree chat added the worktree to the Projects list for good. The entry
-     * it made now goes when the ADE removes the worktree; one you had already stays.
+     * Round-2 review K5: Open in IDE from a worktree chat added the worktree to the Projects list for good (a side
+     * pane's "open in the IDE" and Show IDE still did after the first fix). A worktree now opens as a temporary
+     * project: never listed, and gone when its IDE window closes. A project you had for the folder is used and stays.
      */
     @Test
-    void openInIdeFromAWorktreeChatLeavesNoProjectEntryOnceTheWorktreeIsGone() throws Exception {
+    void openInIdeFromAWorktreeChatNeverListsTheWorktree() throws Exception {
         AdeSessions sessions = openAde();
         SessionRecord r = startInWorktree(sessions, "ide #echo", "k5");
         Path tree = Path.of(r.worktreeFolder());
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().registry().run(AdeSessions.SESSION_OPEN_IN_IDE));
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.SESSION_OPEN_IN_IDE));
         Await.until(() -> onFx(() -> fx.windowManager.ideWindowOn(tree)), "an IDE window on the worktree");
-        assertNotNull(FxTestSupport.callOnFx(() -> fx.shared.projects().find(tree)));
+        com.editora.config.Project temp =
+                FxTestSupport.callOnFx(() -> fx.shared.projects().find(tree));
+        assertNotNull(temp, "the window's project, found by its folder");
+        assertFalse(listed(tree), "the worktree is not in your Projects list");
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.SESSION_OPEN_IN_IDE));
+        FxTestSupport.runOnFx(() -> fx.windowManager.inIdeOn(tree, c -> {}));
+        assertFalse(listed(tree), "nor once it is opened again while its window is open");
+        assertFalse(
+                FxTestSupport.callOnFx(() -> fx.shared.projects().openProjectIds())
+                        .contains(temp.id()),
+                "nor in the windows a launch restores");
         // W13: a window on a folder inside the worktree counts as one on it.
         assertTrue(FxTestSupport.callOnFx(() -> fx.windowManager.ideWindowIn(tree.getParent())));
         assertFalse(FxTestSupport.callOnFx(() -> fx.windowManager.ideWindowOn(tree.getParent())));
         FxTestSupport.runOnFx(() -> fx.windowManager.closeWindowFor(tree));
         Await.until(() -> onFx(() -> !fx.windowManager.ideWindowOn(tree)), "the IDE window closed");
+        assertNull(FxTestSupport.callOnFx(() -> fx.shared.projects().find(tree)), "it went with its window");
 
-        Confirm.answerWith(q -> true);
-        FxTestSupport.runOnFx(() -> {
-            sessions.list().select(r.id());
-            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
-        });
-        Await.until(() -> !Files.exists(tree), "the worktree removed");
-        Await.until(() -> onFx(() -> fx.shared.projects().find(tree) == null), "the entry made for it went with it");
+        // A side pane's "open in the IDE" and Show IDE take the same way.
+        FxTestSupport.runOnFx(() -> fx.windowManager.inIdeOn(tree, c -> {}));
+        Await.until(() -> onFx(() -> fx.windowManager.ideWindowOn(tree)), "the pane's IDE window on the worktree");
+        assertFalse(listed(tree));
+        FxTestSupport.runOnFx(() -> fx.windowManager.closeWindowFor(tree));
+        Await.until(() -> onFx(() -> !fx.windowManager.ideWindowOn(tree)), "the pane's IDE window closed");
+        FxTestSupport.runOnFx(() -> fx.windowManager.showIde(tree));
+        Await.until(() -> onFx(() -> fx.windowManager.ideWindowOn(tree)), "Show IDE's window on the worktree");
+        assertFalse(listed(tree));
+        FxTestSupport.runOnFx(() -> fx.windowManager.closeWindowFor(tree));
+        Await.until(() -> onFx(() -> !fx.windowManager.ideWindowOn(tree)), "Show IDE's window closed");
+
+        // A project you made for the worktree yourself is the one opened, and it stays.
+        com.editora.config.Project mine =
+                FxTestSupport.callOnFx(() -> fx.shared.projects().createOrGet("mine", tree));
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.SESSION_OPEN_IN_IDE));
+        Await.until(() -> onFx(() -> fx.windowManager.ideWindowOn(tree)), "an IDE window on your project");
+        FxTestSupport.runOnFx(() -> fx.windowManager.closeWindowFor(tree));
+        Await.until(() -> onFx(() -> !fx.windowManager.ideWindowOn(tree)), "your project's window closed");
+        assertEquals(mine, FxTestSupport.callOnFx(() -> fx.shared.projects().find(tree)));
+        assertTrue(listed(tree));
+    }
+
+    /** Whether the Projects list has an entry for {@code folder}. */
+    private boolean listed(Path folder) throws Exception {
+        String root = folder.toAbsolutePath().normalize().toString();
+        return FxTestSupport.callOnFx(() ->
+                fx.shared.projects().list().stream().anyMatch(p -> p.root().equals(root)));
     }
 
     /**
@@ -683,7 +710,7 @@ class AdeWorktreeSessionsFxTest {
         });
         FxTestSupport.runOnFx(() -> {
             sessions.list().select(r.id());
-            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+            fx.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
         });
         Await.until(() -> onFx(() -> !asked.isEmpty()), "archiving asks about the worktree");
         Confirm.Question q = asked.get(0);
@@ -717,7 +744,7 @@ class AdeWorktreeSessionsFxTest {
             fifteen.add(holding("later" + i, 100 + i, SessionRecord.Status.IDLE));
         }
         for (SessionRecord r : fifteen) {
-            fx.shared.sessionCatalog(c -> c.add(r)).get();
+            SessionCatalogs.of(fx.shared).run(c -> c.add(r)).get();
         }
         Await.until(() -> onFx(() -> sessions.records().size() == 15), "the window heard them");
         List<Confirm.Question> asked = new ArrayList<>();
@@ -748,7 +775,7 @@ class AdeWorktreeSessionsFxTest {
             fifteen.add(holding("s" + i, 10 + i, SessionRecord.Status.DONE));
         }
         for (SessionRecord r : fifteen) {
-            fx.shared.sessionCatalog(c -> c.add(r)).get();
+            SessionCatalogs.of(fx.shared).run(c -> c.add(r)).get();
         }
         Await.until(() -> onFx(() -> sessions.records().size() == 15), "the window heard them");
         List<Confirm.Question> asked = new ArrayList<>();
@@ -862,20 +889,20 @@ class AdeWorktreeSessionsFxTest {
 
         // With the agent off, nothing is sent: the prompt waits in the composer, and nothing is marked sent.
         fx.shared.getSettings().setAgentSupport(false);
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().registry().run(AdeDiffPane.SEND_COMMENTS));
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeDiffPane.SEND_COMMENTS));
         Await.until(() -> onFx(() -> sessions.composer().text().contains("b needs a test")), "held in the composer");
         FxTestSupport.runOnFx(() -> {
-            assertEquals(tr("ade.diff.sendInComposer"), fx.windowManager.ade().echoText());
+            assertEquals(tr("ade.diff.sendInComposer"), fx.ade().echoText());
             assertEquals(1, pane.waitingComments(), "not marked sent");
             sessions.composer().setText("my draft");
-            fx.windowManager.ade().registry().run(AdeDiffPane.SEND_COMMENTS);
+            fx.ade().registry().run(AdeDiffPane.SEND_COMMENTS);
         });
         Await.until(() -> onFx(() -> "my draft".equals(sessions.composer().text())), "a draft is kept, not replaced");
 
         fx.shared.getSettings().setAgentSupport(true);
         FxTestSupport.runOnFx(() -> {
             sessions.composer().setText("");
-            fx.windowManager.ade().registry().run(AdeDiffPane.SEND_COMMENTS);
+            fx.ade().registry().run(AdeDiffPane.SEND_COMMENTS);
         });
         Await.until(
                 () -> onFx(() -> chat.transcript().entries().stream()
@@ -898,7 +925,7 @@ class AdeWorktreeSessionsFxTest {
                 "a.txt listed against the base");
         FxTestSupport.runOnFx(() -> {
             pane.list().getSelectionModel().select(0);
-            fx.windowManager.ade().registry().run(AdeDiffPane.MARK_REVIEWED);
+            fx.ade().registry().run(AdeDiffPane.MARK_REVIEWED);
         });
         Await.until(
                 () -> onFx(() -> recordOf(sessions, r.id()).reviewedFiles().containsKey("a.txt")),

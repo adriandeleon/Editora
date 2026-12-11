@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The program of the ADE's browser (docs/ade-browser.md): kept in settings.json across a restart; a file from before
- * it (v213) reads as blank, the first Chromium-family browser found, every other choice kept.
+ * it (v214) reads as blank, the first Chromium-family browser found, every other choice kept.
  */
 class AdeBrowserProgramSettingTest {
 
@@ -41,10 +41,10 @@ class AdeBrowserProgramSettingTest {
 
     @Test
     void aSettingsFileFromBeforeItFindsTheBrowserAndKeepsEverythingElse() throws Exception {
-        // A v213 file: no adeBrowserProgram. The v213→214 step is additive.
+        // A v214 file: no adeBrowserProgram. The v214→215 step is additive.
         Files.writeString(
                 dir.resolve("settings.json"),
-                "{\"schemaVersion\": 213, \"keymap\": \"emacs\", \"adeStartModes\": {\"claude-cli\": \"auto\"}}");
+                "{\"schemaVersion\": 214, \"keymap\": \"emacs\", \"adeStartModes\": {\"claude-cli\": \"auto\"}}");
         ConfigManager manager = new ConfigManager(dir);
         try {
             Settings read = manager.load();
@@ -54,7 +54,7 @@ class AdeBrowserProgramSettingTest {
             assertEquals(
                     Settings.SCHEMA_VERSION,
                     new ObjectMapper().valueToTree(read).get("schemaVersion").asInt());
-            assertEquals(214, Settings.SCHEMA_VERSION);
+            assertEquals(215, Settings.SCHEMA_VERSION);
         } finally {
             manager.shared().shutdown();
         }

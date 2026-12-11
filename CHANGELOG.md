@@ -156,6 +156,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prompt from the composer under it resumes it with what it showed. **Ctrl+F** (your keymap's find key) in a
   transcript opens the find bar over it, and **Session → Search Sessions…** finds words in every chat's log and opens the
   place ([docs/ade-sessions.md](docs/ade-sessions.md#transcript-log)).
+- **ADE: Editora's tools in every chat; Claude Code asked to prefer them.** An ADE chat's agent (Claude Code, Gemini,
+  Codex and the other external agents) is now offered Editora's MCP tools as an IDE window's agent is: diagnostics,
+  definitions and references, test results, Local History, your open buffers. It used to get none. They work with no
+  IDE window open: the MCP server keeps running for the ADE when the last IDE window closes, or starts for it, and a
+  call that names no file is about the chat's own folder (`editora mcp --root`). A new setting, **Settings → AI Agent →
+  Ask the agent to prefer Editora's tools** (on), adds a few lines to the Claude Code CLI's system prompt asking it to
+  use them where they do better than its own grep and compiler runs; other agents have no way to be asked
+  ([docs/ade-sessions.md](docs/ade-sessions.md#editoras-tools)).
+- **ADE: syntax colours in the transcript and the Diff pane.** The lines a Write, Edit or patch card shows are coloured
+  by the file's language, removed lines too, over their green and grey grounds and still marked `+` and `-`. A
+  reply's fenced code block is coloured by its tag (an untagged one only when it plainly is JSON, XML or HTML), also
+  while it streams in, and a tool's output is coloured when it is JSON, XML or HTML. The Diff pane's hunks are
+  coloured too, and the IDE's agent panel, which shares the cards, gets the same colours. The colours are the editor
+  theme's and follow it; the ADE window now loads the theme's syntax sheet,
+  so its Markdown code blocks, which carried token classes and no colour, are coloured as well. Tokenizing runs off the
+  FX thread and is kept by content; a block past 150 lines (8,000 characters) while streaming, or a snippet past 800
+  lines, stays plain ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).
+- **ADE: the Run pane lists the apps that run.** The Run / Test side pane is now **Run**, and its new **Running**
+  section, at the top, lists the apps that run from the chat's folder: a server the agent started from its shell, the
+  IDE window's runs, and anything else listening on a port there. Each row gives a short name (*Spring Boot ·
+  DemoApplication*, *node server.js*), the ports, and whether the agent, the IDE or something outside the ADE started
+  it, with **Open** (the port in the browser), **Log** (the Run window, or the file the agent's command wrote) and
+  **Stop**, which asks first for a process Editora did not start and never touches another user's. It scans only while
+  the pane shows, at most every 3 s. On Windows a program is found only when its command line names the folder
+  ([docs/ade-side-panes.md](docs/ade-side-panes.md#running)).
 
 ### Changed
 
@@ -191,6 +216,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opens, resumes, starts, sends to, moves, archives, deletes and lets go of the window's chats, and holds the window's
   one `disposed` guard; `AdeSessionRecords` is the session catalog as the window hears it
   ([docs/ade-sessions.md](docs/ade-sessions.md)).
+- **Refactor: the ADE adds no package cycles**, with no behaviour change. `ui` no longer names `com.editora.ade`: it
+  holds the ADE window as `ui.AdeWindow` and opens it through the `ui.AdeWindowOpener` service that `ade` provides.
+  `SharedConfig` no longer owns the session catalog: `session.SessionCatalogs` keeps it per config and is waited for
+  at the quit where it always was. The five edges the `feat/ade` merge allow-listed are gone from `ArchitectureTest`'s
+  list ([docs/subsystems/ade.md](docs/subsystems/ade.md#no-package-cycles)).
 - **ADE: a long reply streams smoothly.** While a reply streams, the ADE transcript renders only its new tail, as the
   IDE's agent panel does, instead of the whole reply every time: on a 43,000-character reply each update takes about
   18 ms instead of about 107 ms. A tool call's output now counts toward the transcript's memory bound, and only its
@@ -198,6 +228,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ADE: a worktree opened in the IDE stays out of your Projects list.** Open in IDE, a side pane's open in the IDE and
+  Show IDE window opened a session's worktree as a project that stayed in the Projects list after the ADE removed the
+  worktree. A worktree now opens as a temporary project: not listed, not restored at the next launch, and forgotten
+  with its IDE window. A project you had for the folder is used and kept (ADE review round 2, K5).
 - **ADE: the first run works with AI off.** AI and the AI Agent are off in a fresh config, and the ADE used to make a
   session that could not run and point at a Settings window it does not have. Its empty state and the New session
   dialog now show **Turn on AI**, which turns both on as their Settings switches do, with a line on what the agent
@@ -225,9 +259,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it was offered as a missing folder): the ADE leaves remote projects out. A failed chat leaves **Needs you** once you
   have opened it. The IDE's **N in ADE** counts as the ADE's heading does. The sidebar no longer resolves folders on
   the UI thread, keeps the folds you made last when it trims them, and sees an IDE window open or close at once.
+- **ADE: a chat just started is no longer stopped by an older sessions listing.** When a sessions update written
+  before a new chat was saved reached the ADE after the chat had started, the ADE took the chat as deleted elsewhere
+  and stopped its agent, so its first reply never came. A chat started in the ADE now stays until the sessions list
+  has it.
 - **ADE: a Claude Code chat resumed after its agent was stopped shows once.** A Claude Code CLI chat reopened after
   an idle stop showed its earlier turns twice, and Rewind then counted its prompts wrong. The Claude Code processes
   now show as agents in **View: Activity** ([docs/ade-sessions.md](docs/ade-sessions.md#idle-release)).
+- **ADE: a mode Claude Code refuses no longer sticks in the picker.** When the Claude Code CLI refused a switch (Auto
+  on a plan or model without it) while the machine was busy, the picker could stay on Auto though the CLI kept its
+  mode: the refusal's update reached the panel before the answer to the switch, which then put Auto back. The update
+  now always follows the answer.
 - **ADE: Linux re-check fixes.** A chat squashed or cherry-picked into its base from the session header no longer
   goes back under **Ready to merge** on the next refresh or launch; only work after it makes it ready again. After
   such a squash the Diff pane's Branch scope empties at once, as the header does, with no Refresh. The New session

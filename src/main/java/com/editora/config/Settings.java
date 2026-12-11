@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 214;
+    public static final int SCHEMA_VERSION = 215;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -898,6 +898,11 @@ public class Settings {
     private boolean agentIncludeContext = true;
     /** The AI Agent panel's agent gets Editora's own MCP tools (while the MCP server is on). On. */
     private boolean agentEditoraTools = true;
+    /**
+     * With Editora's tools offered, the Claude Code CLI agent is asked (a few lines appended to its system prompt) to
+     * prefer them where they fit: diagnostics, language-server navigation, test results, Local History. On.
+     */
+    private boolean agentPreferEditoraTools = true;
     /**
      * A desktop notification when the AI Agent of a window you are not using asks you something or finishes its
      * turn (a chat in a worktree's window, say). On.
@@ -2185,6 +2190,14 @@ public class Settings {
 
     public void setAgentEditoraTools(boolean agentEditoraTools) {
         this.agentEditoraTools = agentEditoraTools;
+    }
+
+    public boolean isAgentPreferEditoraTools() {
+        return agentPreferEditoraTools;
+    }
+
+    public void setAgentPreferEditoraTools(boolean agentPreferEditoraTools) {
+        this.agentPreferEditoraTools = agentPreferEditoraTools;
     }
 
     public void setAgentIncludeContext(boolean agentIncludeContext) {

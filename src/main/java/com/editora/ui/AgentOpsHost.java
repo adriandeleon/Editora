@@ -12,6 +12,7 @@ import com.editora.config.HistoryRevision;
 import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.session.SessionCatalogs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -28,9 +29,21 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
         if (!mc.config.getSettings().isAgentEditoraTools() || !mc.mcpSupport.mcpEnabled()) {
             return java.util.List.of();
         }
-        java.util.List<String> cmd = com.editora.mcp.McpConnectCommand.relayCommand(mc.config.getConfigDir());
-        return java.util.List.of(new com.editora.agent.AcpJson.McpServer(
-                "editora", cmd.get(0), java.util.List.copyOf(cmd.subList(1, cmd.size()))));
+        // --root: the calls that name no file answer about this window's project, not the server's own window's.
+        return java.util.List.of(editoraServer(mc.config.getConfigDir(), mc.windowProjectRoot()));
+    }
+
+    /**
+     * Editora's MCP server as an agent starts it: {@code editora mcp} for this Editora's config folder, with
+     * {@code --root} when the agent works in a folder ({@link com.editora.mcp.McpConnectCommand#relayCommand}). The AI
+     * Agent panel's and the ADE's chats offer the same one.
+     */
+    static com.editora.agent.AcpJson.McpServer editoraServer(Path configDir, @Nullable Path root) {
+        java.util.List<String> cmd = com.editora.mcp.McpConnectCommand.relayCommand(configDir, root);
+        return new com.editora.agent.AcpJson.McpServer(
+                com.editora.claudecli.ClaudeCodeAgent.EDITORA_SERVER,
+                cmd.get(0),
+                java.util.List.copyOf(cmd.subList(1, cmd.size())));
     }
 
     @Override
@@ -325,7 +338,7 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     public void countInAde(Path root, java.util.function.IntConsumer then) {
         com.editora.config.SharedConfig shared = mc.config.shared();
         List<com.editora.config.Project> projects = shared.projects().list();
-        shared.sessionCatalog(catalog -> {
+        SessionCatalogs.of(shared).run(catalog -> {
             int n = AdeProjects.countIn(new AdeProjects.Matcher(projects), root, catalog.list());
             javafx.application.Platform.runLater(() -> then.accept(n));
         });
@@ -466,7 +479,7 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
             com.editora.config.SharedConfig shared, String sessionId, String cwd, String label, String agentId) {
         long now = System.currentTimeMillis();
         String folder = AgentCoordinator.isPrivateFolder(Path.of(cwd)) ? "" : cwd;
-        shared.sessionCatalog(catalog -> {
+        SessionCatalogs.of(shared).run(catalog -> {
             var known = catalog.findByAcpSessionId(sessionId);
             if (known.isPresent()) {
                 catalog.update(known.get().id(), r -> {
@@ -485,7 +498,7 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
         if (folder.isEmpty()) {
             return false; // a private folder: resumed in a new one, the chat stays where it was
         }
-        String was = com.editora.config.CatalogChats.folderOf(record);
+        String was = com.editora.session.CatalogChats.folderOf(record);
         try {
             return was.isEmpty()
                     || !Path.of(was)
@@ -499,28 +512,30 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
 
     /** Gives the catalog's record of agent session {@code sessionId} the title {@code label}. Off the FX thread. */
     static void renameInCatalog(com.editora.config.SharedConfig shared, String sessionId, String label) {
-        shared.sessionCatalog(
-                catalog -> catalog.findByAcpSessionId(sessionId).ifPresent(r -> catalog.rename(r.id(), label)));
+        SessionCatalogs.of(shared)
+                .run(catalog -> catalog.findByAcpSessionId(sessionId).ifPresent(r -> catalog.rename(r.id(), label)));
     }
 
     /** Deletes the catalog's record of agent session {@code sessionId} (Delete… in the Chats list). Off FX. */
     static void forgetInCatalog(com.editora.config.SharedConfig shared, String sessionId) {
-        shared.sessionCatalog(catalog -> catalog.findByAcpSessionId(sessionId).ifPresent(r -> catalog.delete(r.id())));
+        SessionCatalogs.of(shared)
+                .run(catalog -> catalog.findByAcpSessionId(sessionId).ifPresent(r -> catalog.delete(r.id())));
     }
 
     @Override
     public ObservableList<AgentSessionHistory.Entry> sessionHistory() {
-        ObservableList<AgentSessionHistory.Entry> chats = mc.config.shared().catalogChatsIfListed();
+        ObservableList<AgentSessionHistory.Entry> chats =
+                SessionCatalogs.of(mc.config.shared()).chatsIfListed();
         if (chats != null) {
             return chats;
         }
         // Not listed yet: empty for now, never a read here. The listing starts; withSessionHistory waits for it.
-        mc.config.shared().catalogChats(listed -> {});
+        SessionCatalogs.of(mc.config.shared()).chats(listed -> {});
         return FXCollections.observableArrayList();
     }
 
     @Override
     public void withSessionHistory(Consumer<ObservableList<AgentSessionHistory.Entry>> then) {
-        mc.config.shared().catalogChats(then);
+        SessionCatalogs.of(mc.config.shared()).chats(then);
     }
 }

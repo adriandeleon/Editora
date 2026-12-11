@@ -1,7 +1,9 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
@@ -13,9 +15,9 @@ import java.util.logging.Logger;
 
 import javafx.application.Platform;
 
-import com.editora.ade.AdeController;
 import com.editora.config.SharedConfig;
 import com.editora.session.SessionCatalog;
+import com.editora.session.SessionCatalogs;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
 
@@ -31,12 +33,12 @@ final class AdeSessionRecords {
     private static final Logger LOG = Logger.getLogger(AdeSessionRecords.class.getName());
 
     private final SharedConfig shared;
-    /** Opens the catalog, or gives the one open: {@link SharedConfig#sessionCatalog()}. */
+    /** Opens the catalog, or gives the one open: {@link SessionCatalogs#open()}. */
     private final Supplier<CompletableFuture<SessionCatalog>> opener;
 
-    private final Supplier<AdeController.Echo> echo;
+    private final Supplier<AdeWindow.Echo> echo;
     private final BooleanSupplier disposed;
-    /** Told, with the records as the catalog last listed them, each time it lists its chats anew. */
+    /** Told, with the records as they were, each time the catalog lists its chats anew. */
     private final Consumer<List<SessionRecord>> listed;
 
     private @Nullable SessionCatalog catalog;
@@ -45,11 +47,11 @@ final class AdeSessionRecords {
     private List<SessionRecord> records = List.of();
 
     /**
-     * The records as the catalog itself last listed them, without those put here since. A listing is posted from the
-     * write thread, so one taken before a new chat's add can arrive after {@link #put}: compared with what was put,
-     * the new chat would read as deleted elsewhere and be let go as it starts.
+     * Chats made in this window whose record the catalog has not listed yet, by id: kept in {@link #all} until a
+     * listing has them. A listing written before a chat's add can be heard after the chat started; without them it
+     * would read as deleted elsewhere, and the chat be let go mid-turn (the AdeIdleReleaseFxTest flake, 2026-12-10).
      */
-    private List<SessionRecord> lastListed = List.of();
+    private final Map<String, SessionRecord> unlisted = new LinkedHashMap<>();
 
     /** Whether the catalog's open failed: New session tries it again rather than wait for good (L8). FX thread. */
     private boolean catalogFailed;
@@ -61,14 +63,14 @@ final class AdeSessionRecords {
     private @Nullable Runnable unwatchSaveFailures;
 
     /**
-     * {@code listed} hears the records as the catalog listed them before each listing, never one only put here
-     * ({@link #all} has the new ones); nothing is heard once {@code disposed} says the window has gone. {@code opener}
-     * opens the catalog: {@code shared::sessionCatalog}, or a test's (an open that fails).
+     * {@code listed} hears the records as they were before each listing ({@link #all} has the new ones); nothing is
+     * heard once {@code disposed} says the window has gone. {@code opener} opens the catalog: {@code
+     * SessionCatalogs.of(shared)::open}, or a test's (an open that fails).
      */
     AdeSessionRecords(
             SharedConfig shared,
             Supplier<CompletableFuture<SessionCatalog>> opener,
-            Supplier<AdeController.Echo> echo,
+            Supplier<AdeWindow.Echo> echo,
             BooleanSupplier disposed,
             Consumer<List<SessionRecord>> listed) {
         this.shared = shared;
@@ -126,10 +128,22 @@ final class AdeSessionRecords {
         if (disposed.getAsBoolean()) {
             return;
         }
-        List<SessionRecord> before = lastListed;
-        lastListed = List.copyOf(all);
-        records = lastListed;
+        List<SessionRecord> before = records;
+        records = withUnlisted(all);
         listed.accept(before);
+    }
+
+    /** {@code all}, as the catalog listed it, with the chats made here that it does not list yet. */
+    private List<SessionRecord> withUnlisted(List<SessionRecord> all) {
+        for (SessionRecord r : all) {
+            unlisted.remove(r.id());
+        }
+        if (unlisted.isEmpty()) {
+            return List.copyOf(all);
+        }
+        List<SessionRecord> out = new ArrayList<>(all);
+        out.addAll(unlisted.values());
+        return List.copyOf(out);
     }
 
     /** Stops hearing the catalog: its listings and its failed writes. Each is a step of the window's close. */
@@ -171,6 +185,18 @@ final class AdeSessionRecords {
      */
     void put(SessionRecord added) {
         records = withRecord(records, added);
+        unlisted.computeIfPresent(added.id(), (id, r) -> added); // a listing from before the change keeps it
+    }
+
+    /** Puts a chat just made here among the records, and keeps it there until the catalog lists it. */
+    void added(SessionRecord record) {
+        put(record);
+        unlisted.put(record.id(), record);
+    }
+
+    /** Chat {@code id} was deleted here: a listing from before its add does not bring it back. */
+    void forget(String id) {
+        unlisted.remove(id);
     }
 
     private static List<SessionRecord> withRecord(List<SessionRecord> all, SessionRecord added) {
@@ -186,6 +212,6 @@ final class AdeSessionRecords {
         if (open == null) {
             return;
         }
-        shared.sessionCatalog(c -> c.update(id, change));
+        SessionCatalogs.of(shared).run(c -> c.update(id, change));
     }
 }

@@ -400,7 +400,7 @@ final class SettingsAiPages {
                 agentIncludeContextCheck,
                 null,
                 "ai agent acp context cursor line selection file attach prompt");
-        w.switchRow(
+        CheckBox editoraTools = w.switchRow(
                 mainCard,
                 Category.AGENT,
                 "agentEditoraTools",
@@ -408,6 +408,16 @@ final class SettingsAiPages {
                 Settings::isAgentEditoraTools,
                 Settings::setAgentEditoraTools,
                 "ai agent acp mcp tools editora buffers diagnostics review comments edits");
+        // Asked of the Claude Code CLI agent only: other ACP agents have no way to be given a system prompt.
+        CheckBox prefer = w.switchRow(
+                mainCard,
+                Category.AGENT,
+                "agentPreferEditoraTools",
+                true,
+                Settings::isAgentPreferEditoraTools,
+                Settings::setAgentPreferEditoraTools,
+                "ai agent claude code cli mcp tools editora prefer system prompt diagnostics lsp grep bash");
+        prefer.disableProperty().bind(editoraTools.selectedProperty().not());
         w.switchRow(
                 mainCard,
                 Category.AGENT,

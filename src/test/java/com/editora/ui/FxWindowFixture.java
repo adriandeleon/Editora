@@ -46,6 +46,15 @@ final class FxWindowFixture implements AutoCloseable {
     final Path configDir;
     final SharedConfig shared;
     final WindowManager windowManager;
+
+    /**
+     * The open ADE window as its class: {@link WindowManager#ade()} hands {@code ui} an {@link AdeWindow}, since no
+     * {@code ui} class names {@code com.editora.ade}; tests may.
+     */
+    com.editora.ade.@org.jspecify.annotations.Nullable AdeController ade() {
+        return (com.editora.ade.AdeController) windowManager.ade();
+    }
+
     final MainController controller;
     /** This window's own folder for Export Configuration's zip, deleted on {@link #dispose()}. */
     final Path exportDir;
@@ -423,6 +432,12 @@ final class FxWindowFixture implements AutoCloseable {
                     } catch (RuntimeException e) {
                         cleanupFailure = combineRuntime(cleanupFailure, e);
                     }
+                }
+                try {
+                    // An MCP server no window owns (the ADE's) is app-wide state: it must not reach the next test.
+                    WindowMcpSupport.stopUnowned(shared.getSettings(), true);
+                } catch (RuntimeException e) {
+                    cleanupFailure = combineRuntime(cleanupFailure, e);
                 }
                 try {
                     windowManager.projectServices().closeAll(); // folder services a test leased past its windows

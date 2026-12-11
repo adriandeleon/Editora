@@ -271,7 +271,7 @@ counts the browser in the ADE's memory budget.
 **Tests.** `CdpConnectionTest` (recorded messages), `ChromiumProcessTest` (the choices, and fake browsers that exit,
 are blocked by policy, never write the port file, or write one), `ChatBrowsersTest` (a fake engine: one tab per chat,
 the idle end on a manual clock, a crash, a retry), `BrowsersTest` (the Chromium-family set and its order),
-`AdeBrowserProgramSettingTest` (schema 214), `AdeBrowserHooksFxTest` (archive, delete, idle release and the window's
+`AdeBrowserProgramSettingTest` (schema 215), `AdeBrowserHooksFxTest` (archive, delete, idle release and the window's
 close reach the browser; opening the ADE makes none), and `ChatBrowsersChromeTest` against a real headless browser:
 a local page's title, two chats' separate tabs, a closed chat's tab gone, a page that fails or does not finish
 loading, no process of the tree left after the end (checked by PID), the idle end, and a new browser after a kill. That

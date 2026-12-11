@@ -110,6 +110,13 @@ public class ProjectManager {
     /** Told after the project list changes ({@link #addListener}). */
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
+    /**
+     * Projects made for one window and never written: an ADE session's worktree opened in an IDE window
+     * ({@link #createTemporary}). Not in {@link #list()}, the open-window set or the active project; gone with
+     * {@link #delete}, which the window's close calls (ADE review round 2, K5).
+     */
+    private final List<Project> temporary = new ArrayList<>();
+
     public ProjectManager(Path configDir) {
         this.configDir = configDir;
         this.sync = new StoreSync(configDir, json);
@@ -368,6 +375,33 @@ public class ProjectManager {
         return false;
     }
 
+    /**
+     * The project with id {@code projectId}, listed or {@linkplain #createTemporary temporary}; {@code null} when
+     * there is none.
+     */
+    public @Nullable Project byId(String projectId) {
+        for (Project p : index.getProjects()) {
+            if (p.id().equals(projectId)) {
+                return p;
+            }
+        }
+        return temporaryById(projectId);
+    }
+
+    /** Whether {@code projectId} names a {@linkplain #createTemporary temporary} project. */
+    public boolean isTemporary(String projectId) {
+        return temporaryById(projectId) != null;
+    }
+
+    private @Nullable Project temporaryById(@Nullable String projectId) {
+        for (Project p : temporary) {
+            if (p.id().equals(projectId)) {
+                return p;
+            }
+        }
+        return null;
+    }
+
     /** The active project, or {@code null} when none is open (the default global session). */
     public @Nullable Project active() {
         String id = index.getActiveProjectId();
@@ -380,7 +414,11 @@ public class ProjectManager {
                 .orElse(null);
     }
 
+    /** Makes {@code projectId} the active project; a {@linkplain #createTemporary temporary} one never is. */
     public void setActive(String projectId) {
+        if (isTemporary(projectId)) {
+            return; // never written, so never the project a launch starts in
+        }
         index.setActiveProjectId(projectId == null ? "" : projectId);
     }
 
@@ -392,6 +430,9 @@ public class ProjectManager {
     /** Records that a window for {@code projectKey} ({@code ""} = global) is open. Callers persist via {@link #save()}. */
     public void markOpen(String projectKey) {
         String key = projectKey == null ? "" : projectKey;
+        if (isTemporary(key)) {
+            return; // a temporary project's window does not come back next launch
+        }
         if (!index.getOpenProjectIds().contains(key)) {
             index.getOpenProjectIds().add(key);
         }
@@ -411,7 +452,7 @@ public class ProjectManager {
         List<String> list = new ArrayList<>();
         for (String k : keys) {
             String key = k == null ? "" : k;
-            if (!list.contains(key)) {
+            if (!list.contains(key) && !isTemporary(key)) {
                 list.add(key);
             }
         }
@@ -432,6 +473,10 @@ public class ProjectManager {
         if (projectId == null || projectId.isEmpty()) {
             return false;
         }
+        if (temporary.removeIf(p -> p.id().equals(projectId))) {
+            deleteStateFile(projectId); // never listed: the list and the index on disk are as they were
+            return true;
+        }
         boolean removed = index.getProjects().removeIf(p -> p.id().equals(projectId));
         if (removed) {
             holdingFailedIndex = false; // the user is rebuilding the list; what could not be read is in its .bak
@@ -440,6 +485,15 @@ public class ProjectManager {
             index.setActiveProjectId("");
         }
         index.getOpenProjectIds().remove(projectId); // a deleted project can't have an open window
+        deleteStateFile(projectId);
+        if (removed) {
+            changed();
+        }
+        return removed;
+    }
+
+    /** Deletes project {@code projectId}'s session-state file, after any write of it still queued. */
+    private void deleteStateFile(String projectId) {
         Path stateFile = configDir.resolve(PROJECTS_DIR).resolve(projectId + ".json");
         ConfigWriter queue = writer;
         if (queue == null) {
@@ -450,10 +504,6 @@ public class ProjectManager {
             queue.cancel(stateFile);
             queue.run(() -> deleteQuietly(stateFile));
         }
-        if (removed) {
-            changed();
-        }
-        return removed;
     }
 
     private static void deleteQuietly(Path file) {
@@ -465,10 +515,18 @@ public class ProjectManager {
         }
     }
 
-    /** The project whose root is {@code root} (matched by absolute, normalized path), or {@code null}. */
+    /**
+     * The project whose root is {@code root} (matched by absolute, normalized path), listed or
+     * {@linkplain #createTemporary temporary}, or {@code null}.
+     */
     public @Nullable Project find(Path root) {
         String absRoot = storedRoot(root);
         for (Project p : index.getProjects()) {
+            if (p.root().equals(absRoot)) {
+                return p;
+            }
+        }
+        for (Project p : temporary) {
             if (p.root().equals(absRoot)) {
                 return p;
             }
@@ -490,6 +548,12 @@ public class ProjectManager {
      */
     public Project createOrGet(String name, Path root) {
         Project existing = find(root);
+        if (existing != null && temporary.remove(existing)) {
+            index.getProjects().add(existing); // opened as a project of yours: listed from now on, under its id
+            holdingFailedIndex = false;
+            changed();
+            return existing;
+        }
         if (existing != null) {
             return existing;
         }
@@ -498,6 +562,24 @@ public class ProjectManager {
         index.getProjects().add(project);
         holdingFailedIndex = false; // the user is rebuilding the list; what could not be read is in its .bak
         changed();
+        return project;
+    }
+
+    /**
+     * The project for {@code root} when there is one, listed or not; else a new one named {@code name} that only this
+     * run knows: never in {@link #list()}, never written to the index, never the active project or in the open-window
+     * set. An ADE session's worktree opened in an IDE window is one, so a folder the ADE removes later is not in your
+     * Projects list for good (ADE review round 2, K5). {@link #delete} drops it, and {@link #createOrGet} of its root
+     * makes it a listed project.
+     */
+    public Project createTemporary(String name, Path root) {
+        Project existing = find(root);
+        if (existing != null) {
+            return existing;
+        }
+        String absRoot = storedRoot(root);
+        Project project = new Project(uniqueId(idFor(name, absRoot)), name, absRoot);
+        temporary.add(project);
         return project;
     }
 
@@ -515,7 +597,7 @@ public class ProjectManager {
     }
 
     private boolean idInUse(String id) {
-        return index.getProjects().stream().anyMatch(p -> p.id().equals(id));
+        return index.getProjects().stream().anyMatch(p -> p.id().equals(id)) || temporaryById(id) != null;
     }
 
     /** Per-project session-state file: {@code <configDir>/projects/<id>.json}. */

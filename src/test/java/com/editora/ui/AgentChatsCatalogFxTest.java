@@ -9,6 +9,7 @@ import java.util.concurrent.TimeUnit;
 import com.editora.agent.FakeAcpAgent;
 import com.editora.config.AgentSessionHistory;
 import com.editora.session.SessionCatalog;
+import com.editora.session.SessionCatalogs;
 import com.editora.session.SessionRecord;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
@@ -46,7 +47,7 @@ class AgentChatsCatalogFxTest {
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
                 fx.controller.agentCoordinator.shutdown();
-                com.editora.ade.AdeController ade = fx.windowManager.ade();
+                com.editora.ade.AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.saveForQuit();
                     ade.stage().close();
@@ -74,12 +75,12 @@ class AgentChatsCatalogFxTest {
     }
 
     private SessionCatalog catalog() {
-        return fx.shared.sessionCatalog().join();
+        return SessionCatalogs.of(fx.shared).open().join();
     }
 
     /** Runs {@code change} on the catalog the way the ADE does (its ordered chain), and waits for it. */
     private void inCatalog(java.util.function.Consumer<SessionCatalog> change) throws Exception {
-        fx.shared.sessionCatalog(change).get(30, TimeUnit.SECONDS);
+        SessionCatalogs.of(fx.shared).run(change).get(30, TimeUnit.SECONDS);
     }
 
     private static SessionRecord chat(String acp, String folder, String title, long updatedMillis) {
@@ -220,13 +221,13 @@ class AgentChatsCatalogFxTest {
             chats.inAdeLink().fire();
         });
         Await.until(
-                () -> onFx(() -> fx.windowManager.ade() != null
-                        && fx.windowManager.ade().isBuilt()
-                        && fx.windowManager.ade().content() instanceof AdeSessions s
+                () -> onFx(() -> fx.ade() != null
+                        && fx.ade().isBuilt()
+                        && fx.ade().content() instanceof AdeSessions s
                         && s.list().selected() != null),
                 "the ADE opened, a chat selected");
         FxTestSupport.runOnFx(() -> {
-            AdeSessions sessions = (AdeSessions) fx.windowManager.ade().content();
+            AdeSessions sessions = (AdeSessions) fx.ade().content();
             assertEquals(newer.id(), sessions.list().selected().id(), "the project's newest chat");
             assertEquals(newer.id(), sessions.shownId(), "shown, as a click shows it");
         });
@@ -249,6 +250,10 @@ class AgentChatsCatalogFxTest {
                 () -> onFx(() -> chats.inAdeLink().isVisible()
                         && chats.inAdeLink().getText().equals(tr("agent.chats.inAde", 2))),
                 "the link counts the ran and the not-run chat");
+        // The link counts from the catalog itself; the Chats column's rows land only after the git worktree listing
+        // the history change starts (AgentCoordinator.refreshWorktrees), so the link can be there first. The three
+        // adds' rows reached the FX thread before that listing's answer, so the first rows shown are the last ones.
+        Await.until(() -> !shown(chats).isEmpty(), "the Chats column lists its rows");
         assertEquals(List.of("acp-a=Ran"), shown(chats), "the Chats column lists only the one that ran");
     }
 }

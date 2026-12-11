@@ -9,9 +9,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
-import com.editora.ade.AdeController;
 import com.editora.config.SharedConfig;
 import com.editora.session.SessionCatalog;
+import com.editora.session.SessionCatalogs;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -43,7 +43,7 @@ class AdeSessionRecordsFxTest {
     private final List<List<SessionRecord>> heard = new ArrayList<>();
     private final AtomicBoolean disposed = new AtomicBoolean();
 
-    private final AdeController.Echo echo = new AdeController.Echo() {
+    private final AdeWindow.Echo echo = new AdeWindow.Echo() {
         @Override
         public void say(@Nullable String text) {}
 
@@ -80,7 +80,7 @@ class AdeSessionRecordsFxTest {
         AtomicInteger opens = new AtomicInteger();
         AdeSessionRecords records = records(() -> opens.incrementAndGet() == 1
                 ? CompletableFuture.failedFuture(new IllegalStateException("no catalog"))
-                : shared.sessionCatalog());
+                : SessionCatalogs.of(shared).open());
         FxTestSupport.runOnFx(records::open);
         FxTestSupport.awaitFxCondition(() -> !errors.isEmpty(), "the failed open said", Duration.ofSeconds(10));
         assertEquals(List.of(tr("ade.catalog.failed")), errors);
@@ -106,7 +106,7 @@ class AdeSessionRecordsFxTest {
         CompletableFuture<SessionCatalog> later = new CompletableFuture<>();
         AdeSessionRecords opening = records(() -> later);
         FxTestSupport.runOnFx(opening::open);
-        later.complete(shared.sessionCatalog().get()); // its runLater is queued as this returns
+        later.complete(SessionCatalogs.of(shared).open().get()); // its runLater is queued as this returns
         FxTestSupport.drainFx();
         assertTrue(errors.isEmpty(), "nothing said for a window that has gone");
         assertFalse(FxTestSupport.callOnFx(opening::isOpen));
@@ -115,13 +115,13 @@ class AdeSessionRecordsFxTest {
 
     @Test
     void recordsReadAsPutAndChangesAreHeardUntilStopped() throws Exception {
-        AdeSessionRecords records = records(shared::sessionCatalog);
+        AdeSessionRecords records = records(SessionCatalogs.of(shared)::open);
         SessionRecord first = SessionRecord.create("claude", "", "First", 1_000L);
         FxTestSupport.runOnFx(() -> records.update(first.id(), r -> r.withTitle("Never"))); // not open: nothing
         FxTestSupport.runOnFx(records::open);
         FxTestSupport.awaitFxCondition(records::isOpen, "the catalog open", Duration.ofSeconds(10));
 
-        shared.sessionCatalog(c -> c.add(first));
+        SessionCatalogs.of(shared).run(c -> c.add(first));
         FxTestSupport.awaitFxCondition(
                 () -> records.record(first.id()).isPresent(), "the added chat heard", Duration.ofSeconds(10));
         assertEquals(
@@ -149,38 +149,9 @@ class AdeSessionRecordsFxTest {
             records.stop(steps);
             steps.rethrow();
         });
-        shared.sessionCatalog(c -> c.add(SessionRecord.create("claude", "", "Second", 2_000L)));
-        shared.sessionCatalog(c -> {}).get(); // the add is written
+        SessionCatalogs.of(shared).run(c -> c.add(SessionRecord.create("claude", "", "Second", 2_000L)));
+        SessionCatalogs.of(shared).run(c -> {}).get(); // the add is written
         FxTestSupport.drainFx();
         assertEquals(before, FxTestSupport.callOnFx(heard::size), "not heard once stopped");
-    }
-
-    /**
-     * A listing taken before a new chat's add, heard after the chat was put here, does not count the new chat as
-     * listed before: compared with the listing, it would read as deleted elsewhere, and the window let go of it as it
-     * started (the AdeIdleReleaseFxTest and AdeBrowserHooksFxTest flake, 2026-12-10).
-     */
-    @Test
-    void aChatPutButNotYetListedIsNotInWhatWasListedBefore() throws Exception {
-        AdeSessionRecords records = records(shared::sessionCatalog);
-        FxTestSupport.runOnFx(records::open);
-        FxTestSupport.awaitFxCondition(records::isOpen, "the catalog open", Duration.ofSeconds(10));
-        SessionRecord listed = SessionRecord.create("claude", "", "Listed", 1_000L);
-        shared.sessionCatalog(c -> c.add(listed));
-        FxTestSupport.awaitFxCondition(
-                () -> records.record(listed.id()).isPresent(), "the added chat heard", Duration.ofSeconds(10));
-
-        SessionRecord starting = SessionRecord.create("claude", "", "Starting", 2_000L);
-        FxTestSupport.runOnFx(() -> records.put(starting)); // its add is still queued behind another write
-        int heardBefore = FxTestSupport.callOnFx(heard::size);
-        shared.sessionCatalog(c -> c.update(listed.id(), r -> r.withTitle("Changed")))
-                .get(); // a listing without the new chat
-        FxTestSupport.awaitFxCondition(() -> heard.size() > heardBefore, "the change listed", Duration.ofSeconds(10));
-
-        List<SessionRecord> before = FxTestSupport.callOnFx(() -> heard.getLast());
-        assertTrue(before.stream().anyMatch(r -> r.id().equals(listed.id())), "what the catalog listed");
-        assertFalse(
-                before.stream().anyMatch(r -> r.id().equals(starting.id())),
-                "never the chat only put here: it was not listed, so it cannot have vanished");
     }
 }

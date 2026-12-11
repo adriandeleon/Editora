@@ -78,3 +78,14 @@
 .editor-area .fold-gutter .note-marker { -fx-fill: #0e8577; }
 .editor-area .fold-gutter .bulb-marker { -fx-fill: #6e7781; }
 .editor-area .fold-gutter .bulb-marker.fix { -fx-fill: #d32f2f; }
+
+/* An agent's code in the ADE transcript and Diff pane (CodeSnippets) sits on the change's grounds: the added green
+   (-color-success-subtle, #dff0e5) and the removed grey (#f5f7fa). The Primer tokens that fall under 4.5:1 there take
+   a darker step of their own hue (StyleContrastTest.tokenColoursReadOnTheChangesGroundsInEveryFlagshipPair). */
+.agent-code .text.comment       { -fx-fill: #59636e; }
+.agent-code .text.quote         { -fx-fill: #59636e; }
+.agent-code .text.strikethrough { -fx-fill: #59636e; }
+.agent-code .text.escape        { -fx-fill: #177233; }
+.agent-code .text.function      { -fx-fill: #7a45d6; }
+.agent-code .text.heading       { -fx-fill: #0b7366; }
+.agent-code .text.link          { -fx-fill: #0b7366; }

@@ -53,7 +53,7 @@ class AdeBrowserHooksFxTest {
         try {
             if (fx != null) {
                 FxTestSupport.runOnFx(() -> {
-                    AdeController ade = fx.windowManager.ade();
+                    AdeController ade = fx.ade();
                     if (ade != null) {
                         ade.saveForQuit();
                         ade.stage().close();
@@ -79,13 +79,13 @@ class AdeBrowserHooksFxTest {
         });
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(
-                () -> onFx(() -> fx.windowManager.ade() != null
-                        && fx.windowManager.ade().isBuilt()
-                        && fx.windowManager.ade().content() instanceof AdeSessions s
+                () -> onFx(() -> fx.ade() != null
+                        && fx.ade().isBuilt()
+                        && fx.ade().content() instanceof AdeSessions s
                         && s.catalog() != null),
                 "the ADE window built and its session list read");
-        AdeSessions sessions = FxTestSupport.callOnFx(
-                () -> (AdeSessions) fx.windowManager.ade().content());
+        AdeSessions sessions =
+                FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
         FxTestSupport.runOnFx(() -> sessions.idleForTest(now::get, DELAY, 6));
         return sessions;
     }
@@ -102,7 +102,7 @@ class AdeBrowserHooksFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders ->
                     Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, prompt));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         String id = FxTestSupport.callOnFx(sessions::shownId);
         assertNotNull(id);
@@ -121,7 +121,7 @@ class AdeBrowserHooksFxTest {
         assertNull(ChatBrowsers.ifMade(), "no other test left one");
         AdeSessions sessions = openAde();
         startDone(sessions, "hello #echo");
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().close());
+        FxTestSupport.runOnFx(() -> fx.ade().close());
         assertNull(ChatBrowsers.ifMade(), "a chat and the window's close made none");
     }
 
@@ -155,7 +155,7 @@ class AdeBrowserHooksFxTest {
         assertFalse(keptTab.closed(), "the shown chat keeps its tab");
         assertEquals(0, engine.closes.get(), "the browser runs on for the others");
 
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().close());
+        FxTestSupport.runOnFx(() -> fx.ade().close());
         Await.until(() -> engine.closes.get() == 1, "the window's close ends the browser");
         Await.until(keptTab::closed, "and every tab with it");
     }

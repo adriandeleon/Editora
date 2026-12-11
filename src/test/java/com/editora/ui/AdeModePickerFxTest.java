@@ -61,7 +61,7 @@ class AdeModePickerFxTest {
     void tearDown() throws Exception {
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.saveForQuit();
                     ade.stage().close();
@@ -88,13 +88,13 @@ class AdeModePickerFxTest {
     private AdeSessions showAde() throws Exception {
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(
-                () -> onFx(() -> fx.windowManager.ade() != null
-                        && fx.windowManager.ade().isBuilt()
-                        && fx.windowManager.ade().content() instanceof AdeSessions s
+                () -> onFx(() -> fx.ade() != null
+                        && fx.ade().isBuilt()
+                        && fx.ade().content() instanceof AdeSessions s
                         && s.catalog() != null),
                 "the ADE window built and its session list read");
-        AdeSessions sessions = FxTestSupport.callOnFx(
-                () -> (AdeSessions) fx.windowManager.ade().content());
+        AdeSessions sessions =
+                FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
         FxTestSupport.runOnFx(() -> sessions.idleForTest(now::get, DELAY, 6));
         return sessions;
     }
@@ -110,7 +110,7 @@ class AdeModePickerFxTest {
     private String start(AdeSessions sessions, AdeNewSessionDialog.Request request) throws Exception {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders -> Optional.of(request);
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         String id = FxTestSupport.callOnFx(sessions::shownId);
         assertNotNull(id);
@@ -179,7 +179,7 @@ class AdeModePickerFxTest {
     }
 
     private boolean echoed(String text) {
-        return fx.windowManager.ade().messages().stream().anyMatch(m -> m.text().equals(text));
+        return fx.ade().messages().stream().anyMatch(m -> m.text().equals(text));
     }
 
     @Test
@@ -232,7 +232,7 @@ class AdeModePickerFxTest {
             assertTrue(sessions.list().select(second));
             assertEquals("Ask", modeOf(sessions.composer()).name());
 
-            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            fx.ade().registry().run(AdeSessions.TOGGLE_SPLIT);
             assertTrue(sessions.list().select(first)); // the second side
             AdeComposer left = sessions.composerShowing(second);
             AdeComposer right = sessions.composerShowing(first);
@@ -247,7 +247,7 @@ class AdeModePickerFxTest {
         Await.until(() -> "code".equals(recordOf(sessions, second).mode()), "the other side's chat switched");
         FxTestSupport.runOnFx(() -> {
             assertEquals("Code", modeOf(sessions.composerShowing(second)).name());
-            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            fx.ade().registry().run(AdeSessions.TOGGLE_SPLIT);
         });
     }
 
@@ -267,10 +267,10 @@ class AdeModePickerFxTest {
             assertTrue(
                     composer.modeChip().getProperties().values().stream().anyMatch(v -> v instanceof Tooltip),
                     "the reason is a tooltip on the chip's holder, which a disabled control cannot show");
-            fx.windowManager.ade().registry().run(AdeSessions.SELECT_MODE);
-            assertEquals(tr("ade.choice.noModes", agent), fx.windowManager.ade().echoText(), "the command says why");
-            fx.windowManager.ade().registry().run(AdeSessions.CYCLE_MODE);
-            assertEquals(tr("ade.choice.noModes", agent), fx.windowManager.ade().echoText());
+            fx.ade().registry().run(AdeSessions.SELECT_MODE);
+            assertEquals(tr("ade.choice.noModes", agent), fx.ade().echoText(), "the command says why");
+            fx.ade().registry().run(AdeSessions.CYCLE_MODE);
+            assertEquals(tr("ade.choice.noModes", agent), fx.ade().echoText());
         });
 
         // A chat that has not started, for an agent nothing is known of yet.
@@ -308,8 +308,7 @@ class AdeModePickerFxTest {
                     com.editora.editor.ControlNames.tipText(sessions.composer().modeChip().button)
                             .contains(tr("ade.choice.later")));
             pickRow(sessions.composer().modeChip(), "Code");
-            assertEquals(
-                    tr("ade.choice.mode.later", "Code"), fx.windowManager.ade().echoText());
+            assertEquals(tr("ade.choice.mode.later", "Code"), fx.ade().echoText());
             assertEquals("Code", modeOf(sessions.composer()).name());
             sessions.send("three");
         });
@@ -326,7 +325,7 @@ class AdeModePickerFxTest {
         String id = startDone(sessions, "one");
         FxTestSupport.runOnFx(() -> {
             assertEquals("Plan", modeOf(sessions.composer()).name());
-            fx.windowManager.ade().registry().run(AdeSessions.CYCLE_MODE); // plan is last: it wraps to the first
+            fx.ade().registry().run(AdeSessions.CYCLE_MODE); // plan is last: it wraps to the first
         });
         Await.until(() -> onFx(() -> "Ask".equals(modeOf(sessions.composer()).name())), "Next Mode wrapped to Ask");
         FxTestSupport.runOnFx(() -> {
@@ -338,7 +337,7 @@ class AdeModePickerFxTest {
                         .findFirst()
                         .orElseThrow();
             };
-            fx.windowManager.ade().registry().run(AdeSessions.SELECT_MODE);
+            fx.ade().registry().run(AdeSessions.SELECT_MODE);
         });
         Await.until(() -> onFx(() -> "Code".equals(modeOf(sessions.composer()).name())), "Choose Mode picked Code");
         FxTestSupport.runOnFx(() -> {
@@ -349,7 +348,7 @@ class AdeModePickerFxTest {
                         .findFirst()
                         .orElseThrow();
             };
-            fx.windowManager.ade().registry().run(AdeSessions.SELECT_MODEL);
+            fx.ade().registry().run(AdeSessions.SELECT_MODEL);
         });
         Await.until(() -> "m2".equals(recordOf(sessions, id).model()), "Choose Model picked Model Two");
         FxTestSupport.runOnFx(() -> sessions.send("two"));
@@ -421,8 +420,8 @@ class AdeModePickerFxTest {
         String id = startDone(sessions, "one");
         FxTestSupport.runOnFx(() -> pickRow(sessions.composer().modeChip(), "Code"));
         Await.until(() -> "code".equals(recordOf(sessions, id).mode()), "the pick is in the record");
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().close());
-        Await.until(() -> onFx(() -> fx.windowManager.ade() == null), "the window closed");
+        FxTestSupport.runOnFx(() -> fx.ade().close());
+        Await.until(() -> onFx(() -> fx.ade() == null), "the window closed");
 
         AdeSessions again = showAde();
         SessionRecord kept = recordOf(again, id);

@@ -160,7 +160,9 @@ per chat and translates between ACP and the CLI's stream-json.
   then the augmented PATH; then `~/.local/bin`, `~/.claude/local`, `~/.npm-global/bin`, `~/.bun/bin`,
   `~/.volta/bin`, Homebrew and `/usr/local/bin`, or `%APPDATA%\npm` and `%LOCALAPPDATA%\Programs\claude` on
   Windows, `.exe`/`.cmd` only); `command` builds the argv (`--permission-prompt-tool stdio`, `--permission-mode`,
-  `--session-id` or `--resume`, `--model`, `--mcp-config <owner-only temp file>`, `AskUserQuestion` disallowed;
+  `--session-id` or `--resume`, `--model`, `--mcp-config <owner-only temp file>`, `AskUserQuestion` disallowed,
+  `--append-system-prompt-file <owner-only temp file>` holding `EDITORA_TOOLS_PROMPT` while the `editora` server is
+  offered and `agentPreferEditoraTools` is on (a preference for Editora's tools, checked by `McpToolPromptTest`);
   a `.cmd` through `cmd /c`); `scrub` removes `ANTHROPIC_*`, the Bedrock/Vertex/Foundry switches and the nesting
   markers (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SSE_PORT`) after `ProcessRunner.applyUserEnv`.
 - `ClaudeStream` (pure) parses the CLI's lines (`system/init`, streamed text and thinking deltas, whole assistant
@@ -360,14 +362,14 @@ skipped, so a second run adds nothing. After a successful import `legacyImported
 runs do nothing. A missing or malformed old file imports nothing, writes nothing, and is tried again next time. The
 old file is never changed, for a downgrade. Tests: `SessionCatalogTest`, `SessionCatalogMigrationTest`.
 
-`SharedConfig.sessionCatalog()` opens the catalog once, off the FX thread, and caches it. The IDE adds its chats as
+`SessionCatalogs.open()` opens the catalog once, off the FX thread, and caches it. The IDE adds its chats as
 they start: `AgentOpsHost.rememberSession` runs one find-or-add task on the catalog's ordered chain
-(`SharedConfig.sessionCatalog(Consumer)`): it finds the record with that agent session id and touches it (and, when
+(`SessionCatalogs.run(Consumer)`): it finds the record with that agent session id and touches it (and, when
 it was remembered in another folder, sets that as its worktree folder), or adds one (a private folder is stored as
 `""`). Rename… and Delete… in the Chats column rename and delete the record the same way. Every catalog write, the
 IDE's and the ADE's, goes through that chain, and `shutdown()` waits up to two seconds for the tasks still queued.
 
-The Chats column lists the catalog too (decision 7 in [ade-plan.md](../ade-plan.md)): `SharedConfig.catalogChats`
+The Chats column lists the catalog too (decision 7 in [ade-plan.md](../ade-plan.md)): `SessionCatalogs.chats`
 keeps one list for every window, the catalog's chats that are not archived and have an agent session, as
 `AgentSessionHistory.Entry` rows (`CatalogChats.entryOf`: `updatedAt` in seconds; the worktree's folder, else the
 project's). It is taken and observed by a task on the chain, and kept on the FX thread. `agent-sessions.json` is
@@ -380,7 +382,7 @@ catalog; see [ade-sessions.md](../ade-sessions.md#the-ides-chats-list-is-the-sam
 `AgentCoordinator.chatsFor(history, projectRoot)` newest first, filtered by the words of its search field
 (`filter`, pure), the open session marked (`:current`). A chat with no folder (`""`, a private one) is no project's
 (`AgentCoordinator.folderOf`). `wireChats` gives it its rows from `Ops.withSessionHistory` (in the IDE,
-`SharedConfig.catalogChats`: the session catalog above; refreshed on every change of that list, on
+`SessionCatalogs.chats`: the session catalog above; refreshed on every change of that list, on
 `refreshPanelHeader` and on a project change) and its actions: open → `resumeSession`, Rename… → `host.promptText` →
 `Ops.renameSession` (the catalog, and the `agent-sessions.json` mirror), Delete… → an `OverlayInput` confirmation →
 `Ops.forgetSession` (the same two) and, for the in-process Editora Agent, `EditoraAgent.deleteChat` off the FX
@@ -484,6 +486,19 @@ refreshes the complete state from responses/notifications, and retains legacy se
 requests for older agents. `AgentCoordinator` applies selector updates on the FX thread and
 ignores updates for a different session. See the
 [ACP selector specification](https://agentclientprotocol.com/protocol/v1/session-config-options).
+
+## Editora's tools for external agents
+
+An external agent (and the Claude Code CLI) gets Editora's MCP server through `session/new` and
+`session/resume`'s `mcpServers`: `Ops.editoraTools()` answers one `editora` server, the relay
+`editora mcp --config-dir <dir> --root <folder>` (`AgentOpsHost.editoraServer`), while
+`agentEditoraTools` and MCP are on. The IDE panel names its window's folder, an ADE chat its own
+(`AdeChatPlace`). The relay sends the folder in the `Editora-Root` header, and `McpServer` answers the
+calls that name no file through `McpBridge.scopedTo(folder)` (`McpWindowRouter.Scoped`: the window
+or session that holds the folder). The Editora Agent is offered none: its tools are in-process. The
+Claude Code CLI is also asked to prefer them (see Claude Code CLI above); ACP has no way to ask
+other agents. The ADE side, and the server with only the ADE open:
+[ade-sessions.md, Editora's tools](../ade-sessions.md#editoras-tools).
 
 ## Agent and MCP writes
 

@@ -1462,7 +1462,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                         FinalParse parse = answer.value();
                         if (parse == null || !parse.tailOnly() || blocks == null) {
                             wrapper.getChildren()
-                                    .setAll(rendered(md, parse == null ? null : parse.doc(), surface, 0, false));
+                                    .setAll(rendered(md, parse == null ? null : parse.doc(), surface, 0, false, false));
                             wholeRenders++;
                             return;
                         }
@@ -1493,7 +1493,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         finalParses++;
         OffFx.then(PARSE_SITE, () -> parsed(md, math), answer -> {
             finalParses--;
-            wrapper.getChildren().setAll(rendered(md, answer.value(), surface, 0, false));
+            wrapper.getChildren().setAll(rendered(md, answer.value(), surface, 0, false, false));
             wholeRenders++;
         });
     }
@@ -1537,7 +1537,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             if (currentAgentWrapper != wrapper) {
                 return; // finalized meanwhile: its own whole render lands instead
             }
-            Node rendered = rendered(md, doc, diagramSurface, 0, true);
+            Node rendered = rendered(md, doc, diagramSurface, 0, true, false);
             wrapper.getChildren().setAll(rendered);
             wholeRenders++;
             streamBlocks = blocksOf(rendered);
@@ -1571,10 +1571,16 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     /**
      * Builds the nodes of a parsed message; falls back to a plain wrapped label (the parse or render threw).
      * {@code md} starts on line {@code firstLine} of the message whose diagrams are keyed by {@code surface};
-     * while {@code streaming}, a code fence not closed yet is plain code.
+     * while {@code streaming}, a code fence not closed yet is plain code; with {@code keepShown}, one already shown comes
+     * back as a stand-in ({@link MarkdownRenderer#shown}).
      */
     private Node rendered(
-            String md, org.commonmark.node.@Nullable Node doc, String surface, int firstLine, boolean streaming) {
+            String md,
+            org.commonmark.node.@Nullable Node doc,
+            String surface,
+            int firstLine,
+            boolean streaming,
+            boolean keepShown) {
         Node rendered;
         try {
             if (doc == null) {
@@ -1586,7 +1592,8 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                     onOpenLink,
                     MarkdownRenderer.ImagePolicy.DATA_ONLY,
                     line -> surface + (firstLine + line),
-                    streaming);
+                    streaming,
+                    keepShown);
         } catch (RuntimeException ex) {
             Label fallback = new Label(md);
             fallback.setWrapText(true);
@@ -1636,12 +1643,15 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             renderThrottle.request();
             return;
         }
-        blocks.subList(settledBlocks, blocks.size()).clear(); // the previous tail
-        blocks.addAll(settled);
+        List<Node> fresh = new ArrayList<>(settled);
+        fresh.addAll(tail);
+        int keepFrom = Math.min(settledBlocks, blocks.size());
+        // The previous tail goes, but a code block still arriving keeps its node where it is shown: moved, it would
+        // cost its whole subtree's CSS again at every render (docs/ade-transcript.md).
+        MarkdownRenderer.replaceBlocks(blocks, keepFrom, fresh);
         settledLength = end;
         settledLines = parse.endLine();
-        settledBlocks = blocks.size();
-        blocks.addAll(tail);
+        settledBlocks = keepFrom + settled.size();
         tailRenders++;
         tailChars += md.length() - from;
     }
@@ -1654,11 +1664,14 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     /** As {@link #renderBlocks(String, org.commonmark.node.Node, int)} for the message keyed by {@code surface}. */
     private @Nullable List<Node> renderBlocks(
             String md, org.commonmark.node.@Nullable Node doc, String surface, int firstLine, boolean streaming) {
-        Pane rendered = blocksOf(rendered(md, doc, surface, firstLine, streaming));
+        Pane rendered = blocksOf(rendered(md, doc, surface, firstLine, streaming, true));
         if (rendered == null) {
             return null;
         }
-        List<Node> blocks = new ArrayList<>(rendered.getChildren());
+        List<Node> blocks = new ArrayList<>(rendered.getChildren().size());
+        for (Node block : rendered.getChildren()) {
+            blocks.add(MarkdownRenderer.shown(block)); // a code block still arriving stays where it is shown
+        }
         rendered.getChildren().clear();
         return blocks;
     }
@@ -1715,14 +1728,17 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                 continue;
             }
             String language = wrap.getProperties().get(MarkdownRenderer.LANGUAGE_KEY) instanceof String l ? l : "";
+            // Read at the click: a block still arriving keeps its node, and its code grows (streamingCodeBlock)
+            java.util.function.Supplier<String> now =
+                    () -> wrap.getProperties().get(MarkdownRenderer.CODE_KEY) instanceof String c ? c : code;
             for (Node child : pane.getChildren()) {
                 if (child.getStyleClass().contains("md-code-corner") && child instanceof HBox corner) {
                     Button insert = codeAction(
-                            tr("agent.code.insert"), tr("agent.code.insertTip"), () -> onInsertCode.accept(code));
+                            tr("agent.code.insert"), tr("agent.code.insertTip"), () -> onInsertCode.accept(now.get()));
                     Button toTab = codeAction(
                             tr("agent.code.newTab"),
                             tr("agent.code.newTabTip"),
-                            () -> onCodeToTab.accept(code, language));
+                            () -> onCodeToTab.accept(now.get(), language));
                     shownOnHoverOrFocus(insert, pane);
                     shownOnHoverOrFocus(toTab, pane);
                     corner.getChildren().addAll(0, List.of(insert, toTab));

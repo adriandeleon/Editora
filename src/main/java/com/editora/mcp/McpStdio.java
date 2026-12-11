@@ -272,10 +272,21 @@ public final class McpStdio {
     /** How the relay waits between those reads; a seam for tests, which do not sleep. */
     volatile LongConsumer refusedPause = millis -> LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(millis));
 
+    /**
+     * The folder this relay's client works in ({@code --root}), sent as {@link McpServer#ROOT_HEADER} on each request,
+     * so the calls that name no file answer about it; null sends none (the server's own window answers).
+     */
+    private final @Nullable String root;
+
     McpStdio(Path configDir, Transport transport, PrintStream err) {
+        this(configDir, transport, err, null);
+    }
+
+    McpStdio(Path configDir, Transport transport, PrintStream err, @Nullable String root) {
         this.configDir = configDir;
         this.transport = transport;
         this.err = err;
+        this.root = root;
     }
 
     /** Runs the command for {@code args} (the arguments after {@code mcp}) and returns the exit status. */
@@ -292,7 +303,7 @@ public final class McpStdio {
             System.err.println(usage());
             return OK;
         }
-        new McpStdio(configDir(o, System.getenv()), httpTransport(), System.err).run(System.in, System.out);
+        new McpStdio(configDir(o, System.getenv()), httpTransport(), System.err, o.root()).run(System.in, System.out);
         return OK;
     }
 
@@ -317,11 +328,20 @@ public final class McpStdio {
         return v != null && (v.trim().equals("1") || v.trim().equalsIgnoreCase("true"));
     }
 
-    /** The parsed command line. */
-    record Options(@Nullable String configDir, boolean dev, boolean help) {}
+    /** The parsed command line; {@code root} is {@code --root}'s absolute folder, or null. */
+    record Options(
+            @Nullable String configDir,
+            boolean dev,
+            boolean help,
+            @Nullable String root) {
+        Options(@Nullable String configDir, boolean dev, boolean help) {
+            this(configDir, dev, help, null);
+        }
+    }
 
     static Options parse(List<String> args) {
         String configDir = null;
+        String root = null;
         boolean dev = false;
         boolean help = false;
         for (int i = 0; i < args.size(); i++) {
@@ -337,11 +357,36 @@ public final class McpStdio {
                     throw new IllegalArgumentException("--config-dir needs a folder");
                 }
                 configDir = nonBlank(args.get(++i));
+            } else if (a.startsWith("--root=")) {
+                root = absolute(a.substring("--root=".length()));
+            } else if ("--root".equals(a)) {
+                if (i + 1 >= args.size()) {
+                    throw new IllegalArgumentException("--root needs a folder");
+                }
+                root = absolute(args.get(++i));
             } else {
                 throw new IllegalArgumentException("unknown argument: " + a);
             }
         }
-        return new Options(configDir, dev, help);
+        return new Options(configDir, dev, help, root);
+    }
+
+    /** {@code --root}'s folder, which must be absolute: the editor resolves no path against its own directory. */
+    private static String absolute(String v) {
+        if (v.isBlank()) {
+            throw new IllegalArgumentException("--root needs a folder");
+        }
+        String dir = v.strip();
+        boolean absolute;
+        try {
+            absolute = Path.of(dir).isAbsolute();
+        } catch (RuntimeException e) {
+            absolute = false;
+        }
+        if (!absolute) {
+            throw new IllegalArgumentException("--root needs an absolute folder: " + dir);
+        }
+        return dir;
     }
 
     private static String nonBlank(String v) {
@@ -353,7 +398,7 @@ public final class McpStdio {
 
     static String usage() {
         return """
-                Usage: editora mcp [--config-dir DIR] [--dev]
+                Usage: editora mcp [--config-dir DIR] [--dev] [--root DIR]
 
                 Serves Editora's MCP tools over standard input and output, relaying to the running
                 editor. Turn the server on in Editora (Settings > MCP Server), then add it to an agent
@@ -363,6 +408,8 @@ public final class McpStdio {
 
                   --config-dir DIR  the config folder of the Editora to reach (as given to Editora)
                   --dev             the development instance's config folder
+                  --root DIR        the folder the agent works in (absolute): the tools that
+                                    name no file answer about it
                   -h, --help        show this help
 
                 Without them, EDITORA_DEV=1 does what --dev does, and EDITORA_CONFIG_DIR names the
@@ -665,6 +712,10 @@ public final class McpStdio {
                 h.put("MCP-Protocol-Version", legacyVersion);
             }
             h.put("Mcp-Session-Id", sessionId);
+        }
+        String folder = root;
+        if (folder != null) {
+            h.put(McpServer.ROOT_HEADER, headerValue(folder));
         }
         return h;
     }

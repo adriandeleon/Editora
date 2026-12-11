@@ -1,0 +1,519 @@
+package com.editora.ui;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.RejectedExecutionException;
+
+import javafx.animation.Animation;
+import javafx.animation.PauseTransition;
+import javafx.application.Platform;
+import javafx.geometry.Pos;
+import javafx.scene.AccessibleRole;
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
+import javafx.scene.input.KeyCode;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+import javafx.stage.Stage;
+import javafx.stage.Window;
+import javafx.util.Duration;
+
+import com.editora.agent.AcpJson;
+import com.editora.editor.UiZoom;
+import com.editora.session.TranscriptEvent;
+import com.editora.session.TranscriptModel;
+import com.editora.session.TranscriptView;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * The Run pane's Running section (docs/ade-side-panes.md): the apps that run from the chat's folder, above the last
+ * test run. One row each, with its name, its ports and where it came from, and Open, Show Log and Stop.
+ *
+ * <p>It scans only while the pane shows a folder and its window is on screen: off the FX thread ({@link
+ * AdePaneHost#scans}), one scan at a time, the next {@link #EVERY} after the last one ended. {@link #stop} (the pane
+ * hid, or moved to another chat) ends the loop and drops a scan still under way. While it runs it follows the chat's
+ * transcript for the shell commands the agent ran ({@link Commands}), which say what the agent started and where its
+ * output went. FX thread.
+ */
+final class AdeRunningSection {
+
+    /** The least time between the end of one scan and the start of the next. */
+    static final Duration EVERY = Duration.seconds(3);
+
+    /** How soon a scan follows a Stop, so the row goes once the app has. */
+    static final Duration AFTER_STOP = Duration.millis(600);
+
+    /** The commands of the section's rows; titles are {@code command.<id>}. */
+    static final String OPEN = "ade.run.openApp";
+
+    static final String SHOW_LOG = "ade.run.showAppLog";
+    static final String STOP = "ade.run.stopApp";
+
+    private final AdePaneHost host;
+    final VBox view;
+    private final Label heading = new Label();
+    private final VBox rows = new VBox();
+    private final Label empty = new Label();
+    private final Map<Long, Row> shown = new LinkedHashMap<>();
+    private final PauseTransition next = new PauseTransition(EVERY);
+    private final Commands commands = new Commands();
+
+    private @Nullable Path folder;
+    private @Nullable TranscriptModel model;
+    private boolean active;
+    private boolean inFlight;
+    /** Bumped by every start and stop: a scan of an older one is dropped when it ends. */
+    private long generation;
+
+    private int scans;
+    private @Nullable List<AdeRunningApps.App> apps;
+
+    AdeRunningSection(AdePaneHost host) {
+        this.host = host;
+        heading.setText(tr("ade.running.heading"));
+        heading.getStyleClass().add("ade-running-heading");
+        empty.getStyleClass().add("ade-placeholder");
+        empty.setWrapText(true);
+        empty.setFocusTraversable(true); // reachable, so a screen reader reads that nothing runs
+        empty.setAccessibleRole(AccessibleRole.TEXT);
+        rows.getStyleClass().add("ade-running-rows");
+        rows.setAccessibleRole(AccessibleRole.PARENT);
+        rows.setAccessibleText(tr("ade.running.list"));
+        view = UiZoom.spacing(new VBox(heading, rows, empty), 4);
+        view.getStyleClass().add("ade-running");
+        next.setOnFinished(e -> tick());
+        // A pane shown for the first time joins its window after enter(): scan once it is there.
+        view.sceneProperty().addListener((o, was, scene) -> {
+            if (scene != null && active && !inFlight && apps == null) {
+                tick();
+            }
+        });
+        drawEmpty();
+    }
+
+    /** Scans {@code where} for running apps from now on, and follows {@code chat}'s shell commands. */
+    void start(@Nullable TranscriptModel chat, Path where) {
+        stop();
+        folder = where;
+        model = chat;
+        commands.clear();
+        if (chat != null) {
+            chat.attach(commands); // replays the transcript: the commands are rebuilt in one go
+        }
+        active = true;
+        tick();
+    }
+
+    /** Stops scanning, lets go of the transcript, and forgets what was shown. */
+    void stop() {
+        active = false;
+        generation++;
+        next.stop();
+        TranscriptModel m = model;
+        model = null;
+        if (m != null) {
+            m.detach(commands);
+        }
+        commands.clear();
+        folder = null;
+        apps = null;
+        shown.clear();
+        rows.getChildren().clear();
+        drawEmpty();
+    }
+
+    /**
+     * One step of the loop: scans now unless a scan is under way or the window is not on screen, then waits for the
+     * next step. The scan reads the IDE's runs and the chat's commands here, the rest off the FX thread.
+     */
+    void tick() {
+        next.stop();
+        Path f = folder;
+        if (!active || f == null) {
+            return;
+        }
+        if (inFlight) {
+            return; // the scan under way schedules the next step when it ends
+        }
+        if (!onScreen()) {
+            next.setDuration(EVERY);
+            next.playFromStart();
+            return;
+        }
+        inFlight = true;
+        scans++;
+        long gen = generation;
+        AdeRunningApps.Ask ask = new AdeRunningApps.Ask(f, host.ideRuns(f), commands.list());
+        try {
+            host.scans().execute(() -> {
+                List<AdeRunningApps.App> found;
+                try {
+                    found = AdeRunningApps.probe(host, ask);
+                } catch (RuntimeException e) {
+                    found = List.of();
+                }
+                List<AdeRunningApps.App> result = found;
+                Platform.runLater(() -> ended(gen, result));
+            });
+        } catch (RejectedExecutionException e) {
+            inFlight = false; // the window is closing
+        }
+    }
+
+    private void ended(long gen, List<AdeRunningApps.App> found) {
+        inFlight = false;
+        if (gen != generation || !active) {
+            if (active) {
+                tick(); // started again while this one ran: scan the new folder now
+            }
+            return;
+        }
+        draw(found);
+        next.setDuration(EVERY);
+        next.playFromStart();
+    }
+
+    /** Whether the window the section is in shows (not hidden, not minimized). */
+    private boolean onScreen() {
+        Scene scene = view.getScene();
+        Window w = scene == null ? null : scene.getWindow();
+        return w != null && w.isShowing() && !(w instanceof Stage s && s.isIconified());
+    }
+
+    private void draw(List<AdeRunningApps.App> found) {
+        apps = found;
+        Map<Long, AdeRunningApps.App> byPid = new LinkedHashMap<>();
+        for (AdeRunningApps.App a : found) {
+            byPid.put(a.pid(), a);
+        }
+        shown.keySet().removeIf(pid -> !byPid.containsKey(pid));
+        List<Node> order = new ArrayList<>();
+        for (AdeRunningApps.App a : found) {
+            Row row = shown.get(a.pid());
+            if (row == null) {
+                row = new Row();
+                shown.put(a.pid(), row);
+            }
+            row.set(a);
+            order.add(row.box);
+        }
+        if (!rows.getChildren().equals(order)) {
+            rows.getChildren().setAll(order); // a row kept keeps its focus
+        }
+        drawEmpty();
+    }
+
+    private void drawEmpty() {
+        List<AdeRunningApps.App> a = apps;
+        String text = a == null ? tr("ade.running.looking") : a.isEmpty() ? tr("ade.running.none") : "";
+        empty.setText(text);
+        AdeFolderPane.shown(empty, !text.isEmpty());
+        AdeFolderPane.shown(rows, a != null && !a.isEmpty());
+    }
+
+    // --- actions -----------------------------------------------------------------------------------------------------
+
+    /** The app the keyboard is in, else the first one; null when none runs. */
+    AdeRunningApps.@Nullable App target() {
+        Scene scene = view.getScene();
+        Node owner = scene == null ? null : scene.getFocusOwner();
+        for (Row row : shown.values()) {
+            for (Node n = owner; n != null; n = n.getParent()) {
+                if (n == row.box) {
+                    return row.app;
+                }
+            }
+        }
+        List<AdeRunningApps.App> a = apps;
+        return a == null || a.isEmpty() ? null : a.getFirst();
+    }
+
+    /** Opens {@code app}'s first port in the browser; false when it listens on none. */
+    boolean open(AdeRunningApps.@Nullable App app) {
+        if (app == null || app.ports().isEmpty()) {
+            return false;
+        }
+        host.openUrl(url(app.ports().getFirst()));
+        return true;
+    }
+
+    static String url(int port) {
+        return "http://localhost:" + port;
+    }
+
+    /** Shows {@code app}'s output: an IDE run's Run tool window, or the file an agent's command wrote it to. */
+    boolean showLog(AdeRunningApps.@Nullable App app) {
+        if (app == null) {
+            return false;
+        }
+        AdeRunningApps.IdeRun ide = app.ide();
+        if (ide != null) {
+            ide.showLog().run();
+            return true;
+        }
+        Path log = app.log();
+        Path f = folder;
+        if (log == null || f == null) {
+            return false;
+        }
+        host.openInIde(f, log, 0);
+        return true;
+    }
+
+    /**
+     * Stops {@code app}: an IDE run with its window's own Stop; any other process only after the user said yes, then
+     * gracefully and, after a grace period, forcibly, with what it started. False when nothing was stopped.
+     */
+    boolean stopApp(AdeRunningApps.@Nullable App app) {
+        if (app == null) {
+            return false;
+        }
+        AdeRunningApps.IdeRun ide = app.ide();
+        if (ide != null) {
+            ide.stop().run();
+        } else {
+            String question = app.ports().isEmpty()
+                    ? tr("ade.running.stopQuestionNoPort", app.program(), app.pid())
+                    : tr("ade.running.stopQuestion", app.program(), app.pid(), AdeRunningApps.ports(app.ports()));
+            if (!host.confirmStop(tr("ade.running.stopTitle"), question)) {
+                return false;
+            }
+            host.stopProcess(app.pid());
+        }
+        if (active && !inFlight) {
+            next.setDuration(AFTER_STOP);
+            next.playFromStart();
+        }
+        return true;
+    }
+
+    /** The words of {@code source}, as the row says them. */
+    static String sourceWords(AdeRunningApps.Source source) {
+        return switch (source) {
+            case AGENT -> tr("ade.running.byAgent");
+            case IDE -> tr("ade.running.byIde");
+            case OUTSIDE -> tr("ade.running.outside");
+        };
+    }
+
+    /** The row's second line: ports, where it came from, process id. */
+    static String detail(AdeRunningApps.App app) {
+        String ports = app.ports().isEmpty() ? tr("ade.running.noPort") : AdeRunningApps.ports(app.ports());
+        return tr("ade.running.detail", ports, sourceWords(app.source()), app.pid());
+    }
+
+    /** Moves the keyboard to the first row; false when there is none. */
+    boolean focus() {
+        Row first = shown.isEmpty() ? null : shown.values().iterator().next();
+        if (first == null) {
+            return false;
+        }
+        first.name.requestFocus();
+        return true;
+    }
+
+    /** What a row shows before its first app. */
+    private static final AdeRunningApps.App NOTHING =
+            new AdeRunningApps.App(0, "", "", List.of(), AdeRunningApps.Source.OUTSIDE, null, null);
+
+    /** One app's row: its name and detail, then Open, Show Log and Stop, each named after its command. */
+    private final class Row {
+        final HBox box;
+        final Label glyph = new Label("●");
+        final Label name = new Label();
+        final Label detail = new Label();
+        final Button open = new Button(tr("ade.running.open"));
+        final Button log = new Button(tr("ade.running.log"));
+        final Button stop = new Button(tr("ade.running.stop"));
+        AdeRunningApps.App app = NOTHING;
+
+        Row() {
+            glyph.getStyleClass().add("ade-running-glyph");
+            glyph.setMinWidth(Region.USE_PREF_SIZE);
+            name.getStyleClass().add("ade-running-name");
+            name.setFocusTraversable(true); // the row's stop for the keyboard: Enter opens, the Menu key lists all
+            name.setAccessibleRole(AccessibleRole.TEXT);
+            name.setMinWidth(0);
+            name.setOnKeyPressed(e -> {
+                if (e.getCode() == KeyCode.ENTER) {
+                    if (!open(app)) {
+                        showLog(app);
+                    }
+                    e.consume();
+                }
+            });
+            detail.getStyleClass().add("ade-placeholder");
+            detail.setMinWidth(0);
+            VBox text = new VBox(name, detail);
+            text.setMinWidth(0);
+            text.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(text, Priority.ALWAYS);
+            for (Button b : List.of(open, log, stop)) {
+                b.getStyleClass().addAll("flat", "small");
+                b.setMinWidth(Region.USE_PREF_SIZE);
+            }
+            open.setOnAction(e -> open(app));
+            log.setOnAction(e -> showLog(app));
+            stop.setOnAction(e -> stopApp(app));
+            CommandTips.name(open, OPEN, () -> tr("ade.running.openTip", app.name(), url(firstPort())));
+            CommandTips.name(log, SHOW_LOG, () -> tr("ade.running.logTip", app.name()));
+            CommandTips.name(stop, STOP, () -> tr("ade.running.stopTip", app.name()));
+            box = UiZoom.spacing(new HBox(glyph, text, open, log, stop), 6);
+            box.setAlignment(Pos.CENTER_LEFT);
+            box.getStyleClass().add("ade-running-row");
+            box.setOnContextMenuRequested(e -> {
+                menu().show(box, e.getScreenX(), e.getScreenY());
+                e.consume();
+            });
+        }
+
+        private int firstPort() {
+            return app.ports().isEmpty() ? 0 : app.ports().getFirst();
+        }
+
+        void set(AdeRunningApps.App next) {
+            boolean changed = !next.equals(app);
+            app = next;
+            if (!changed) {
+                return;
+            }
+            box.getStyleClass().removeIf(s -> s.startsWith("ade-running-by-"));
+            box.getStyleClass().add("ade-running-by-" + next.source().name().toLowerCase(java.util.Locale.ROOT));
+            name.setText(next.name());
+            detail.setText(detail(next));
+            name.setAccessibleText(tr("ade.running.row", next.name(), detail(next)));
+            AdeFolderPane.shown(open, !next.ports().isEmpty());
+            AdeFolderPane.shown(log, next.ide() != null || next.log() != null);
+            for (Button b : List.of(open, log, stop)) {
+                CommandTips.refresh(b);
+            }
+        }
+
+        /** The row's right-click menu (MENU-05): its commands, each with its chord. */
+        ContextMenu menu() {
+            List<MenuItem> items = new ArrayList<>();
+            if (open.isVisible()) {
+                items.add(RowMenus.row(OPEN, Icons.open(), () -> open(app)));
+            }
+            if (log.isVisible()) {
+                items.add(RowMenus.row(SHOW_LOG, null, () -> showLog(app)));
+            }
+            items.add(RowMenus.row(STOP, Icons.stopSquare(), () -> stopApp(app)));
+            return new ContextMenu(items.toArray(MenuItem[]::new));
+        }
+    }
+
+    /**
+     * The shell commands the chat's agent ran, oldest first, at most {@link #MAX_COMMANDS}: read from its tool calls,
+     * rebuilt in one go when attached. A tool call heard again (its update) replaces its command.
+     */
+    static final class Commands implements TranscriptView {
+        static final int MAX_COMMANDS = 200;
+
+        private final LinkedHashMap<String, String> byCall = new LinkedHashMap<>() {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+                return size() > MAX_COMMANDS;
+            }
+        };
+
+        @Override
+        public void apply(TranscriptEvent event) {
+            switch (event) {
+                case TranscriptEvent.ToolCall call -> {
+                    AcpJson.ToolCall c = call.call();
+                    String command = c.command();
+                    if (command != null && !command.isBlank()) {
+                        byCall.put(c.id(), command);
+                    }
+                }
+                case TranscriptEvent.Cleared _ -> byCall.clear();
+                default -> {}
+            }
+        }
+
+        List<String> list() {
+            return List.copyOf(byCall.values());
+        }
+
+        void clear() {
+            byCall.clear();
+        }
+    }
+
+    // --- for tests ---------------------------------------------------------------------------------------------------
+
+    /** How many scans started. */
+    int scans() {
+        return scans;
+    }
+
+    /** Whether the loop waits for its next step. */
+    boolean waiting() {
+        return next.getStatus() == Animation.Status.RUNNING;
+    }
+
+    /** Whether the section scans: it shows a folder. */
+    boolean active() {
+        return active;
+    }
+
+    /** Whether a scan is under way. */
+    boolean inFlight() {
+        return inFlight;
+    }
+
+    /** The apps drawn; null before the first scan ended. */
+    @Nullable
+    List<AdeRunningApps.App> apps() {
+        return apps;
+    }
+
+    String emptyText() {
+        return empty.getText();
+    }
+
+    /** The commands of the chat followed. */
+    List<String> commands() {
+        return commands.list();
+    }
+
+    /** The row of {@code pid}'s Open, Show Log and Stop buttons, null when it has no row. */
+    @Nullable
+    List<Button> buttons(long pid) {
+        Row row = shown.get(pid);
+        return row == null ? null : List.of(row.open, row.log, row.stop);
+    }
+
+    /** The spoken text of {@code pid}'s row. */
+    @Nullable
+    String rowText(long pid) {
+        Row row = shown.get(pid);
+        return row == null ? null : row.name.getAccessibleText();
+    }
+
+    /** The right-click menu of {@code pid}'s row. */
+    @Nullable
+    ContextMenu menu(long pid) {
+        Row row = shown.get(pid);
+        return row == null ? null : row.menu();
+    }
+
+    /** The node the keyboard reaches first in {@code pid}'s row. */
+    @Nullable
+    Label rowName(long pid) {
+        Row row = shown.get(pid);
+        return row == null ? null : row.name;
+    }
+}

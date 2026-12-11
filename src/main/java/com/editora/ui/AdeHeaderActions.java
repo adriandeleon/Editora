@@ -6,7 +6,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
 
-import com.editora.ade.AdeController;
 import com.editora.command.CommandRegistry;
 import com.editora.config.SharedConfig;
 import com.editora.session.SessionRecord;
@@ -24,7 +23,7 @@ final class AdeHeaderActions {
 
     /** What the header's commands ask of the window. */
     interface Host {
-        AdeController.Echo echo();
+        AdeWindow.Echo echo();
 
         /** The window's commands, for Review's Diff pane; null before they are registered. */
         @Nullable
@@ -80,8 +79,6 @@ final class AdeHeaderActions {
         this.waysBack = waysBack;
         this.worktrees = worktrees;
         this.host = host;
-        // Open in IDE made a project entry for a worktree: it goes when the worktree does (K5).
-        worktrees.onRemoved = windows::adeWorktreeGone;
     }
 
     /**
@@ -114,7 +111,7 @@ final class AdeHeaderActions {
         }
         CommandRegistry commands = host.registry();
         if (!"diff".equals(panes.shown()) && commands != null) {
-            commands.run(AdeController.paneCommand("diff"));
+            commands.run(AdeWindow.paneCommand("diff"));
         }
         panes.focus();
     }
@@ -131,8 +128,8 @@ final class AdeHeaderActions {
             host.echo().say(tr("ade.header.noFolder"));
             return;
         }
-        // A worktree's project entry is the ADE's, not yours for good: it goes when the worktree does (K5).
-        windows.inIdeOn(folder, AdeSessionHeader.inWorktree(r), c -> {});
+        // A worktree opens as a temporary project, never listed (WindowManager.projectForIde, K5).
+        windows.inIdeOn(folder, c -> {});
     }
 
     /**

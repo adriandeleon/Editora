@@ -76,6 +76,10 @@ ADE's project when [Projects](/docs/workspace) are on, else the IDE window you
 used last, else a new one. **Window → Show IDE Window on the Project** opens
 the chat's project instead of its worktree.
 
+A worktree opens in the IDE as a temporary project: it is not added to your
+Projects list, and it is forgotten when its IDE window closes. A project you
+already had for that folder is the one used, and it stays.
+
 ### How the two windows relate
 
 - **One list of chats.** The ADE's sidebar and the IDE panel's
@@ -538,6 +542,13 @@ In the transcript, Page Up and Page Down scroll, and `Ctrl+Home` and
 transcript following new text; going back to the end, or sending a prompt,
 starts it again.
 
+Code in the transcript is in your editor theme's syntax colours: the lines a
+Write or Edit card shows (in the file's language, removed lines too, each still
+marked `+` or `-`), a code block in a reply (by its language tag; one without a
+tag only when it is plainly JSON, XML or HTML), and a tool's output when it is
+JSON, XML or HTML. Anything else stays plain, and so does a very long block
+until it is complete.
+
 While a turn runs, the agent's current task list is pinned over the transcript
 (*Tasks · 2 of 4*), and it folds to one line when the turn ends.
 
@@ -613,7 +624,7 @@ does this by ending its reply with a comment the transcript does not show:
 
 A **reply** button sends its text as your next prompt. A **command** button
 only shows one of the side panes: Diff (`tool.adeDiff`), PR (`tool.adePr`),
-Run / Test (`tool.adeRunTest`), Plan, Tasks, Terminal, Files or Problems. The
+Run (`tool.adeRunTest`), Plan, Tasks, Terminal, Files or Problems. The
 box shows any other command as plain text and never runs it. To get these
 buttons, ask your agent for them in the project's `AGENTS.md` or `CLAUDE.md`.
 
@@ -691,7 +702,7 @@ picks what to compare:
 - **a turn**: what that turn wrote. A turn summary's **Review** opens this.
 
 Each file shows its `+N −M` counts and which turns wrote it; each hunk shows
-its lines.
+its lines, in the file's syntax colours.
 
 ![The Diff pane beside a finished chat: agent/shelf-trim against master, 2 files, 3 hunks, 1 kept; the kept hunk at line 23 of Shelf.java is folded to its heading, and the hunks at line 64 of Shelf.java and line 43 of ShelfTest.java show their removed and added lines](/screenshots/docs/ade-diff-pane.png "A worktree chat's branch against its base, with one hunk kept.")
 
@@ -750,9 +761,34 @@ Enter or a double-click opens a file in the IDE (at the viewer's caret line
 when the viewer shows that file).
 **Files: Refresh** reads the tree and viewer again. `.git` is left out.
 
-### Run / Test
+### Run
 
-The last test run in the folder, live: ◐ Running, ✔ Passed or ✖ Failed with
+**Running**, at the top, lists the apps that run from the chat's folder: a
+server the agent started from its own shell (`./mvnw spring-boot:run &`), a
+program an IDE window runs there, and anything else listening on a port with
+its working folder in the chat's folder. Each row has a short name (*Spring
+Boot · DemoApplication*, *node server.js*), its ports, and where it came from:
+*started by the agent*, *from the IDE* or *outside the ADE*. The list updates
+every few seconds while the pane shows, and stops when you hide it.
+
+- **Open** opens `http://localhost:<port>` in your browser.
+- **Log** shows the app's output: an IDE run's Run window, or the file the
+  agent's command sent it to (`> app.log`, `| tee app.log`). With neither,
+  there is no Log button.
+- **Stop** ends the app. An IDE run stops as its own Stop button would. Any
+  other process is stopped only after you say yes; it gets a few seconds to
+  shut down cleanly, then it is ended. Editora never stops another user's
+  process.
+
+Tab moves through a row's buttons, Enter on a row opens it, and Shift+F10 or
+the Menu key opens its menu. The commands are **Run: Open App in Browser**,
+**Run: Show App Log** and **Run: Stop App**.
+
+On Windows, Editora cannot read another program's working folder, so it lists
+a program only when its command line names the folder (`java -jar
+C:\work\app\target\app.jar`); one started with a relative path is missed.
+
+Under it, the last test run in the folder, live: ◐ Running, ✔ Passed or ✖ Failed with
 the counts, then one row per test, failures first, and the selected test's
 failure under the list. These are the runs the agent starts with no IDE window
 on the folder. When an IDE window has the folder open, the agent's runs go to
@@ -814,7 +850,7 @@ Sublime Text keymaps match CUA except where noted.
 | Every key, in a list | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Next chat waiting on you | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | First to ninth chat in the list | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Diff, Plan, Tasks, Terminal, Files, Run / Test, Problems, PR pane | `tool.adeDiff` … `tool.adePr` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
+| Diff, Plan, Tasks, Terminal, Files, Run, Problems, PR pane | `tool.adeDiff` … `tool.adePr` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
 | Allow once | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Allow for this session | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Reject | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |
@@ -861,7 +897,13 @@ The ADE is for running and reviewing agents. For these, use an IDE window
   edit proposals or showing a file. Open the folder in an IDE window to give
   the agent those.
 - **Program runs and test results for a folder an IDE window has open.** The
-  Run / Test and Problems panes show only what runs without a window.
+  Run pane's test results and the Problems pane show only what runs without
+  a window; the Run pane's Running section lists the window's own runs too.
+
+Editora's own tools need no IDE window: while the [MCP server](/docs/mcp) is
+on, a chat's agent gets them (diagnostics, definitions and references, test
+results, local history), and a search or question that names no file is about
+the chat's folder.
 
 ## Not there yet
 

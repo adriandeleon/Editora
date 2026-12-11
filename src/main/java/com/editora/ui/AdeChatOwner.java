@@ -15,7 +15,6 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.TextInputDialog;
 import javafx.stage.Window;
 
-import com.editora.ade.AdeController;
 import com.editora.config.HistoryRevision;
 import com.editora.config.PathKeys;
 import com.editora.config.Project;
@@ -63,7 +62,7 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
     private final Supplier<@Nullable Path> project;
 
     private final Supplier<@Nullable Window> window;
-    private final Supplier<AdeController.Echo> echo;
+    private final Supplier<AdeWindow.Echo> echo;
     private final Events events;
 
     private final AdeHistoryRecorder history;
@@ -78,7 +77,7 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
             SharedConfig shared,
             Supplier<@Nullable Path> project,
             Supplier<@Nullable Window> window,
-            Supplier<AdeController.Echo> echo,
+            Supplier<AdeWindow.Echo> echo,
             Events events) {
         this.windows = windows;
         this.shared = shared;
@@ -110,6 +109,11 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
             home.close();
             lease.close();
         });
+    }
+
+    @Override
+    public boolean editoraMcp() {
+        return WindowMcpSupport.ensureForAde(windows, shared.getSettings());
     }
 
     @Override
@@ -310,7 +314,7 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
     AdeWaysBackFlow.Host waysBackHost() {
         return new AdeWaysBackFlow.Host() {
             @Override
-            public AdeController.Echo echo() {
+            public AdeWindow.Echo echo() {
                 return echo.get();
             }
 
