@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 213;
+    public static final int SCHEMA_VERSION = 214;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -679,6 +679,11 @@ public class Settings {
     private Map<String, Map<String, String>> adeKnownModes = new LinkedHashMap<>();
     /** The models each agent offered when its session last opened in the ADE, as {@link #adeKnownModes}. */
     private Map<String, Map<String, String>> adeKnownModels = new LinkedHashMap<>();
+    /**
+     * The program of the ADE's browser (docs/ade-browser.md): a Chrome, Edge, Chromium, Brave or Vivaldi to start
+     * headless. Blank: the first of those found.
+     */
+    private String adeBrowserProgram = "";
     /** Language servers may read encrypted files' decrypted text (off: their text stays in Editora). */
     private boolean encryptionLanguageServers = false;
     /** Fingerprints of the people most recently encrypted for, newest first: the recipient picker lists them early. */
@@ -4373,6 +4378,15 @@ public class Settings {
 
     public void setAdeKnownModels(@Nullable Map<String, Map<String, String>> models) {
         this.adeKnownModels = models == null ? new LinkedHashMap<>() : new LinkedHashMap<>(models);
+    }
+
+    /** The program of the ADE's browser; blank: the first Chromium-family browser found. */
+    public String getAdeBrowserProgram() {
+        return adeBrowserProgram == null ? "" : adeBrowserProgram;
+    }
+
+    public void setAdeBrowserProgram(@Nullable String program) {
+        this.adeBrowserProgram = program == null ? "" : program.strip();
     }
 
     /** Which window a launch opens when its command line does not say: one of {@link #START_WITH_CHOICES}. */

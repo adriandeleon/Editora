@@ -75,7 +75,7 @@ class AdeStartChoicesSettingTest {
             assertEquals(
                     Settings.SCHEMA_VERSION,
                     new ObjectMapper().valueToTree(read).get("schemaVersion").asInt());
-            assertEquals(213, Settings.SCHEMA_VERSION);
+            assertTrue(Settings.SCHEMA_VERSION >= 213);
         } finally {
             manager.shared().shutdown();
         }

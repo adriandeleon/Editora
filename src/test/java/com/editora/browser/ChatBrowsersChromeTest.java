@@ -1,0 +1,270 @@
+package com.editora.browser;
+
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
+
+import com.editora.testkit.Await;
+import com.editora.web.Browsers;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+
+/**
+ * The ADE's browser against a real headless Chromium (Chrome, Edge, Chromium, Brave or Vivaldi, whichever is found
+ * first), on a profile in a temporary folder, with pages from a local {@link HttpServer}: a page's title, two chats'
+ * separate tabs, a chat's tab closed with it, no process left after the end, the idle end, and a new browser after a
+ * kill. Skipped, with the reason, where no such browser is installed (CI's Linux runners have Chrome).
+ */
+class ChatBrowsersChromeTest {
+
+    private static final Duration LOAD = Duration.ofSeconds(30);
+
+    @TempDir
+    Path dir;
+
+    private HttpServer server;
+    private String base;
+    private ChatBrowsers browsers;
+    private final CountDownLatch slowImage = new CountDownLatch(1);
+
+    @BeforeEach
+    void setUp() throws IOException {
+        assumeFalse(Browsers.chromiumPrograms().isEmpty(), "no Chrome, Edge, Chromium, Brave or Vivaldi installed");
+        server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.setExecutor(Executors.newVirtualThreadPerTaskExecutor()); // a slow image holds only its own request
+        server.createContext("/slow.png", exchange -> {
+            try {
+                slowImage.await(); // released by tearDown
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            exchange.sendResponseHeaders(404, -1);
+            exchange.close();
+        });
+        server.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            String name = path.length() > 1 ? path.substring(1) : "home";
+            String img = name.equals("slowpage") ? "<img src='/slow.png'>" : "";
+            byte[] page = ("<!doctype html><html><head><title>Page " + name + "</title></head><body><h1>" + name
+                            + "</h1>" + img + "</body></html>")
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+            exchange.sendResponseHeaders(200, page.length);
+            exchange.getResponseBody().write(page);
+            exchange.close();
+        });
+        server.start();
+        base = "http://127.0.0.1:" + server.getAddress().getPort() + "/";
+        browsers = new ChatBrowsers(engine(), ChatBrowsers.IDLE);
+    }
+
+    @AfterEach
+    void tearDown() throws InterruptedException {
+        if (browsers != null) {
+            List<ProcessHandle> tree = tree();
+            browsers.shutdown();
+            awaitGone(tree);
+        }
+        slowImage.countDown();
+        if (server != null) {
+            server.stop(0);
+        }
+    }
+
+    private CdpEngine engine() {
+        return new CdpEngine(
+                () -> ChromiumProcess.program("", Browsers::chromiumPrograms, Files::isExecutable),
+                dir.resolve("profile"),
+                CdpEngine.CALL_TIMEOUT);
+    }
+
+    @Test
+    void aChatsTabOpensALocalPageAndReadsItsTitle() throws Exception {
+        long started = System.nanoTime();
+        BrowserTab tab = browsers.tab("chat-a");
+        tab.navigate(base + "first", LOAD);
+        long firstPageMs = (System.nanoTime() - started) / 1_000_000;
+        System.out.println("ADE browser: start to the first page " + firstPageMs + " ms");
+        assertEquals("Page first", tab.title());
+        assertEquals(base + "first", tab.url());
+        assertTrue(Files.isDirectory(dir.resolve("profile")), "the profile is the one asked for");
+
+        tab.navigate(base + "second", LOAD);
+        assertEquals("Page second", tab.title(), "the second navigation waits for its own load");
+        tab.navigate(base + "second#part", LOAD);
+        assertEquals(base + "second#part", tab.url(), "a fragment loads nothing and still returns");
+    }
+
+    @Test
+    void aPageThatCannotLoadSaysWhy() throws Exception {
+        BrowserTab tab = browsers.tab("chat-a");
+        int closedPort;
+        try (java.net.ServerSocket s = new java.net.ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            closedPort = s.getLocalPort();
+        }
+        BrowserException e =
+                assertThrows(BrowserException.class, () -> tab.navigate("http://127.0.0.1:" + closedPort + "/", LOAD));
+        assertEquals(BrowserException.Reason.PAGE_FAILED, e.reason());
+        assertTrue(e.detail().contains("ERR_CONNECTION_REFUSED"), e.detail());
+    }
+
+    @Test
+    void twoChatsHaveSeparateTabsAndAnEndedChatsTabCloses() throws Exception {
+        BrowserTab a = browsers.tab("chat-a");
+        BrowserTab b = browsers.tab("chat-b");
+        assertNotEquals(a.id(), b.id());
+        a.navigate(base + "alpha", LOAD);
+        b.navigate(base + "beta", LOAD);
+        assertEquals("Page alpha", a.title());
+        assertEquals("Page beta", b.title(), "one chat's page does not move the other's");
+
+        browsers.close("chat-a");
+        Await.until(() -> !listed(a.id()), "chat-a's target closed");
+        assertTrue(listed(b.id()), "chat-b's tab stays");
+        assertTrue(a.closed());
+        assertEquals("Page beta", b.title());
+    }
+
+    @Test
+    void theEndLeavesNoProcessOfTheBrowsersTree() throws Exception {
+        browsers.tab("chat-a").navigate(base + "x", LOAD);
+        browsers.tab("chat-b").navigate(base + "y", LOAD);
+        long pid = browsers.engine().pid().orElseThrow();
+        List<ProcessHandle> tree = tree();
+        assertTrue(tree.size() > 1, "the browser and its helpers: " + tree.size());
+
+        browsers.shutdown();
+        awaitGone(tree);
+        assertFalse(ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false), "the browser itself");
+        assertFalse(browsers.running());
+    }
+
+    @Test
+    void anIdleBrowserEndsAndTheNextUseStartsItAgain() throws Exception {
+        browsers.shutdown();
+        AtomicLong now = new AtomicLong();
+        browsers = new ChatBrowsers(engine(), ChatBrowsers.IDLE, now::get);
+        browsers.tab("chat-a").navigate(base + "x", LOAD);
+        List<ProcessHandle> tree = tree();
+        now.addAndGet(ChatBrowsers.IDLE.toNanos()); // ten minutes with no use
+        browsers.idleCheck();
+        assertFalse(browsers.running());
+        awaitGone(tree);
+
+        BrowserTab again = browsers.tab("chat-a");
+        again.navigate(base + "back", LOAD);
+        assertEquals("Page back", again.title());
+    }
+
+    @Test
+    void aKilledBrowserIsReportedAndTheNextUseStartsANewOne() throws Exception {
+        List<BrowserException> heard = new CopyOnWriteArrayList<>();
+        browsers.engine().onExit(e -> {
+            throw new IllegalStateException("a failing listener does not stop the others");
+        });
+        browsers.onExit(e -> {
+            heard.add(e);
+            Await.changed();
+        });
+        BrowserTab before = browsers.tab("chat-a");
+        before.navigate(base + "x", LOAD);
+        long pid = browsers.engine().pid().orElseThrow();
+        List<ProcessHandle> tree = tree();
+
+        ProcessHandle.of(pid).orElseThrow().destroyForcibly();
+        Await.until(() -> !heard.isEmpty(), "the exit is noticed");
+        assertEquals(BrowserException.Reason.EXITED, heard.get(0).reason());
+        assertTrue(before.closed(), "its tabs went with it");
+        awaitGone(tree); // the helpers it left are ended too
+
+        BrowserTab after = browsers.tab("chat-a");
+        assertNotEquals(pid, browsers.engine().pid().orElseThrow(), "a new browser");
+        after.navigate(base + "again", LOAD);
+        assertEquals("Page again", after.title());
+    }
+
+    @Test
+    void aPageThatDoesNotFinishLoadingTimesOutWithItsTitleShown() throws Exception {
+        BrowserTab tab = browsers.tab("chat-a");
+        BrowserException e =
+                assertThrows(BrowserException.class, () -> tab.navigate(base + "slowpage", Duration.ofMillis(800)));
+        assertEquals(BrowserException.Reason.TIMEOUT, e.reason());
+        assertTrue(e.detail().contains("did not finish loading"), e.detail());
+        assertEquals("Page slowpage", tab.title(), "the page is there; an image is still coming");
+    }
+
+    @Test
+    void aClosedTabRefusesAndClosesOnce() throws Exception {
+        BrowserTab tab = browsers.tab("chat-a");
+        browsers.engine().start(); // running already: nothing happens
+        tab.close();
+        tab.close();
+        assertTrue(tab.closed());
+        assertEquals(
+                BrowserException.Reason.EXITED,
+                assertThrows(BrowserException.class, () -> tab.navigate(base, LOAD))
+                        .reason());
+        assertEquals(
+                BrowserException.Reason.EXITED,
+                assertThrows(BrowserException.class, tab::title).reason());
+
+        BrowserTab other = browsers.tab("chat-b");
+        browsers.shutdown();
+        other.close(); // the browser went first: closed either way, nothing thrown
+        assertEquals(
+                BrowserException.Reason.EXITED,
+                assertThrows(BrowserException.class, () -> browsers.engine().openTab())
+                        .reason(),
+                "nothing to open a tab in");
+    }
+
+    @Test
+    void theBrowserListsItsTabs() throws Exception {
+        BrowserTab a = browsers.tab("chat-a");
+        List<String> ids = browsers.engine().tabs().stream().map(BrowserTab::id).toList();
+        assertTrue(ids.contains(a.id()), ids.toString());
+    }
+
+    private boolean listed(String targetId) {
+        try {
+            return browsers.engine().tabs().stream().anyMatch(t -> t.id().equals(targetId));
+        } catch (BrowserException e) {
+            return false;
+        }
+    }
+
+    /** The running browser and every process under it. */
+    private List<ProcessHandle> tree() {
+        return browsers.engine().pid().stream()
+                .boxed()
+                .flatMap(pid -> ProcessHandle.of(pid).stream())
+                .flatMap(root -> java.util.stream.Stream.concat(java.util.stream.Stream.of(root), root.descendants()))
+                .toList();
+    }
+
+    private static void awaitGone(List<ProcessHandle> tree) throws InterruptedException {
+        Await.until(
+                () -> tree.stream().noneMatch(ProcessHandle::isAlive),
+                "no process of the browser's tree left (" + tree.size() + " at the start)",
+                Duration.ofSeconds(30));
+    }
+}

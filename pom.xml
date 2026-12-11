@@ -988,6 +988,7 @@
                                 <rule>
                                     <element>PACKAGE</element>
                                     <includes>
+                                        <include>com.editora.browser</include>
                                         <include>com.editora.plugin</include>
                                     </includes>
                                     <limits>

@@ -396,6 +396,7 @@ Every package of 300 lines or more has its own line floor (Pauta QUAL-03), measu
 | `maven` | 0.89 | 92.5% |
 | `snippet` | 0.89 | 92.4% |
 | `ui` | 0.89 | 90.0% |
+| `browser` | 0.88 | 91.0% |
 | `plugin` | 0.88 | 91.9% |
 | `dap` | 0.87 | 90.2% |
 | `history` | 0.87 | 90.5% |
@@ -425,6 +426,9 @@ Every package of 300 lines or more has its own line floor (Pauta QUAL-03), measu
 - `editor.*` holds every editor sub-package, so a new one starts with 0.91; a sub-package measured
   higher is listed again with its own floor, and the higher of the two applies.
 - Packages under 300 lines have no floor of their own (they still count towards the build's totals).
+- `browser` (the ADE's browser, 2026-12-10) was measured locally when it was added, with Chrome 158 for
+  `ChatBrowsersChromeTest`; most of its lines run only against a real Chromium, which CI's Linux runners have.
+  Take its number from the next CI run.
 - Branch coverage is the counter with room left. What remains is mostly the null/absent halves of
   compound conditions, stale-reply guards, and failure arms with no boundary to inject the failure at.
   Lines that cannot run in a test at all are native file choosers and drag-and-drop, real printing,

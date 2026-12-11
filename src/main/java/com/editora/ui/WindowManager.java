@@ -2415,8 +2415,12 @@ public class WindowManager {
         }
     }
 
-    /** The ADE window was closed. With no IDE window open (or coming), that was the last window: quit. */
+    /**
+     * The ADE window was closed: the ADE's browser ends with it (docs/ade-browser.md). With no IDE window open (or
+     * coming), that was the last window: quit.
+     */
     void adeClosed() {
+        com.editora.browser.ChatBrowsers.endAll();
         if (quitsWhenWindowCloses(windows.size(), adeOpen(), restorePending())) {
             pluginManager.closeAll();
             lastWindowClosed.run();
