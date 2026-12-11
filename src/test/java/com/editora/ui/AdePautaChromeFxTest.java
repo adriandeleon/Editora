@@ -127,14 +127,14 @@ class AdePautaChromeFxTest {
     }
 
     @Test
-    void theComposersSendAndTheShowArchivedBoxAreCommands() throws Exception {
+    void theComposersSendAndTheArchivedSwitchAreCommands() throws Exception {
         AdeController ade = openAde();
         FxTestSupport.runOnFx(() -> {
             assertTrue(ade.registry().get("agent.send").isPresent(), "Send is a command (KBD-01)");
             AdeSessionList list = FxTestSupport.field((AdeSessions) ade.content(), "list");
             assertFalse(list.showsArchived());
             ade.registry().run("ade.showArchived");
-            assertTrue(list.showsArchived(), "the command ticks the Show archived box (KBD-01)");
+            assertTrue(list.showsArchived(), "the command switches the sidebar to Archived (KBD-01)");
             ade.registry().run("ade.showArchived");
             assertFalse(list.showsArchived());
         });

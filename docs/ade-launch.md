@@ -99,7 +99,7 @@ The ADE keeps its own state, apart from the IDE's `session.json`. The file is `<
 | `width` × `height` | 1280 × 800 | 640…20000 × 400…20000 |
 | `maximized` | `false` | |
 | `sidebarWidth`, `sidebarVisible` | 260, `true` | 160…520 |
-| `paneWidth`, `paneVisible` | 480, `true` | 280…900 |
+| `paneWidth`, `paneVisible` | 480, `false` (a first launch; the first session shown opens the pane, UI/UX review 2026-12-11, V5) | 280…900 |
 | `statusBarVisible` | `true` | |
 | `pane` | `diff` | one of `diff plan tasks terminal files runTest problems pr` |
 | `split`, `splitDivider` | `false`, 0.5 | 0.15…0.85 ([ade-sessions.md](ade-sessions.md), "Split view") |

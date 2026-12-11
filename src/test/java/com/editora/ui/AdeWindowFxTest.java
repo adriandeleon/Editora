@@ -68,6 +68,17 @@ class AdeWindowFxTest {
         FxTestSupport.runOnFx(() -> fx.windowManager.lastWindowClosed = quits::incrementAndGet);
     }
 
+    /**
+     * Saves an {@code ade-state.json} with the side pane open, as a window used before leaves it: a first launch starts
+     * with it closed until a session shows (ADE UI/UX review 2026-12-11, V5), and these tests measure its column.
+     */
+    private void paneLeftOpen() throws Exception {
+        AdeWindowState state = new AdeWindowState();
+        state.paneVisible = true;
+        fx.shared.saveAdeState(state);
+        assertTrue(fx.shared.flushWrites());
+    }
+
     private AdeController awaitAde() throws Exception {
         Await.until(
                 () -> onFx(() -> fx.ade() != null && fx.ade().isBuilt()),
@@ -229,6 +240,7 @@ class AdeWindowFxTest {
     @Test
     void theColumnsKeepTheirSavedWidthsAcrossReopens() throws Exception {
         start();
+        paneLeftOpen();
         for (int round = 0; round < 3; round++) {
             FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));
             AdeController ade = awaitAde();
@@ -245,6 +257,7 @@ class AdeWindowFxTest {
     @Test
     void theSideColumnsKeepTheirWidthsWhenTheSplitIsFirstLaidOutNarrower() throws Exception {
         start();
+        paneLeftOpen();
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));
         AdeController ade = awaitAde();
         awaitColumns(ade, 260, 480, "the saved widths at the start");
@@ -263,6 +276,7 @@ class AdeWindowFxTest {
     @Test
     void theSideColumnsKeepTheirWidthsWhenTheWindowWasNarrowerThanTheirMinimums() throws Exception {
         start();
+        paneLeftOpen();
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));
         AdeController ade = awaitAde();
         awaitColumns(ade, 260, 480, "the saved widths at the start");
@@ -278,6 +292,7 @@ class AdeWindowFxTest {
     @Test
     void aHiddenSidebarGivesItsRoomToTheTranscript() throws Exception {
         start();
+        paneLeftOpen();
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));
         AdeController ade = awaitAde();
         FxTestSupport.awaitFxCondition(() -> columnWidths(ade)[0] > 0, "the columns laid out");
@@ -315,6 +330,7 @@ class AdeWindowFxTest {
     @Test
     void aHiddenSidePaneGivesItsRoomToTheTranscript() throws Exception {
         start();
+        paneLeftOpen();
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));
         AdeController ade = awaitAde();
         FxTestSupport.awaitFxCondition(() -> columnWidths(ade)[0] > 0, "the columns laid out");

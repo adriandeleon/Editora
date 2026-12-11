@@ -130,8 +130,9 @@ class AdeSidePanesFxTest {
         AdeSessions sessions = openAde();
         FxTestSupport.runOnFx(() -> {
             AdeController ade = ade();
-            assertEquals("diff", ade.paneShown(), "the default pane");
-            assertEquals("diff", sessions.sidePanes().shown());
+            // A first launch: closed until a session shows (UI/UX review 2026-12-11, V5).
+            assertNull(ade.paneShown(), "closed on a first launch");
+            assertNull(sessions.sidePanes().shown());
             for (String pane : AdeWindowState.PANES) {
                 assertTrue(ade.registry().get(AdeWindow.paneCommand(pane)).isPresent(), pane);
             }

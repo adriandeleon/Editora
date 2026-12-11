@@ -262,8 +262,9 @@ class AdeSessionListFxTest {
                                 AdeSessionList.detail(unread, System.currentTimeMillis())));
                 String other = cellText(list, "old news");
                 assertTrue(
-                        other.startsWith("old news, " + tr("ade.status.idle") + ", " + tr("ade.session.pinned")),
-                        "a read row is not called unread; pinned is said: " + other);
+                        other.startsWith("old news, " + tr("ade.status.idle") + ", ")
+                                && other.contains(" · " + tr("ade.session.pinned")),
+                        "a read row is not called unread; pinned is said, after the age (W12): " + other);
             } finally {
                 stage.hide();
             }

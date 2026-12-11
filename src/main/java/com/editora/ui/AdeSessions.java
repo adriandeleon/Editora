@@ -280,6 +280,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 new AdeFirstRun(shared::getSettings, windows::turnOnAiFromAde, () -> windows.turnOnMcpFromAde(window));
         this.switches = new AdeSwitches(windows, () -> window, () -> overlay, text -> echo.say(text));
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
+        list.defaultAgent = () -> shared.getSettings().getAgentClient(); // a row names only another agent (W12)
+        list.setDigitChord(keymap.chordFor(GO_TO_SESSION + 1)); // Ctrl held shows the rows' digits (W13)
         this.readyToMerge = new AdeReadyToMerge(list::setReadyToMerge);
         AdeComposer composer = new AdeComposer(this::send, this::stop);
         this.paneServices = new AdePaneServices(windows, shared, this::liveFolders, () -> window);
@@ -477,7 +479,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         readyToMerge.update(records.all());
         sideSessions.listed(); // a side session's turn end now shows: its parent may be woken (D7)
         String pending = selectWhenListed;
-        if (pending != null && list.select(pending)) {
+        if (pending != null && list.selectNew(pending)) { // a filter that hides it is cleared (V4)
             selectWhenListed = null;
         }
         String shown = sides.focused.shownId;
@@ -501,6 +503,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 }
             });
         }
+        splitTitles(); // a side's session renamed: its strip follows (W8)
         restoreSplitWhenListed();
         Path onProject = openOnProjectWhenListed;
         if (onProject != null) {
@@ -1329,6 +1332,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             echo.say(tr("ade.plan.notSent"));
         }
         chatLineFollows();
+        splitTitles();
+        paneOnFirstSession();
         idle.changed();
     }
 
@@ -1370,6 +1375,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         sides.focused.center.setBottom(sides.focused.composer);
         showInTitle(record);
         chatLineFollows();
+        splitTitles();
+        paneOnFirstSession();
         idle.changed();
     }
 
@@ -1402,6 +1409,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         sides.focused.center.setBottom(null);
         showInTitle(null);
         chatLineFollows();
+        splitTitles();
         idle.changed();
     }
 
@@ -1410,6 +1418,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         firstRun.refresh(); // AI turned on or off here or in an IDE window: the empty state's card follows
         if (!disposed()) {
             list.setNewSessionChord(keymap.displayChord(NEW_SESSION)); // a keymap switch (P15)
+            list.setDigitChord(keymap.chordFor(GO_TO_SESSION + 1));
         }
         if (!disposed() && sides.focused.shownId == null) {
             showEmpty(); // the New session chord, and the keymap question once it is answered
@@ -2421,9 +2430,21 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         }
     }
 
-    /** {@code ade.toggleSplit}: a second side opens beside the chat, focused and empty; or the other side closes. */
+    /**
+     * {@code ade.toggleSplit}: a second side opens beside the chat, focused and empty; or the other side closes. The
+     * side that stays is the focused one, unless it is empty and the other shows a session: open then close at once
+     * (a peek, or the chord pressed by mistake) left "No session open", and the session worked in went from view (ADE
+     * UI/UX review 2026-12-11, V2).
+     */
     void toggleSplit() {
         if (sides.middle.isOpen()) {
+            if (sides.focused.shownId == null && sides.parked.shownId != null) {
+                boolean keys = keysIn(sides.middle.sideOf(sides.focused.center));
+                focusSide(sides.parked.center); // the side with a session stays, and the sidebar selects it
+                if (keys) { // the keyboard was in the side that closes: it goes to the one that stays
+                    sides.focused.composer.focusInput();
+                }
+            }
             onParked(this::keepDraft); // the closing side's draft stays with its chat
             sides.clearParked();
             sides.middle.close(sides.focused.center);
@@ -2434,9 +2455,65 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         sides.middle.open();
         focusSide(sides.parked.center);
         showEmpty();
+        splitTitles();
         list.focusList();
         echo.say(tr("ade.split.opened"));
         splitHint = true;
+    }
+
+    /** Whether the keyboard focus is in {@code region} now. */
+    private static boolean keysIn(Region region) {
+        javafx.scene.Scene scene = region.getScene();
+        for (javafx.scene.Node n = scene == null ? null : scene.getFocusOwner(); n != null; n = n.getParent()) {
+            if (n == region) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The split view's strips name the session each side shows (ADE UI/UX review 2026-12-11, W8): run whenever a side
+     * shows another session or a title may have changed. Nothing is drawn when no title changed.
+     */
+    private void splitTitles() {
+        sides.middle.setTitles(titleOn(sides.middle.left()), titleOn(sides.middle.right()));
+    }
+
+    /** The title of the session side {@code pane} shows, or null for none. */
+    private @Nullable String titleOn(BorderPane pane) {
+        String id = (pane == sides.focused.center ? sides.focused : sides.parked).shownId;
+        return id == null ? null : record(id).map(AdeSessions::titleOf).orElse(null);
+    }
+
+    /**
+     * Whether a window with no {@code ade-state.json} yet opens the side pane on the first session it shows: it starts
+     * with the pane closed, as there is nothing in it to see (ADE UI/UX review 2026-12-11, V5).
+     */
+    private boolean paneOnFirstSession;
+
+    /** The pane {@link #paneOnFirstSession} opens: the one the state names (the Diff pane on a first launch). */
+    private String firstPane = com.editora.config.AdeWindowState.PANES.getFirst();
+
+    /**
+     * The first session shown in a window that started with no saved state opens the side pane, once, unless the user
+     * opened one already; the keyboard stays where it was (V5).
+     */
+    private void paneOnFirstSession() {
+        CommandRegistry commands = registry;
+        if (!paneOnFirstSession || commands == null || sides.inParked()) {
+            return;
+        }
+        paneOnFirstSession = false;
+        if (panes.shown() != null) {
+            return;
+        }
+        javafx.scene.Scene scene = list.getScene();
+        javafx.scene.Node keys = scene == null ? null : scene.getFocusOwner();
+        commands.run(AdeWindow.paneCommand(firstPane));
+        if (keys != null && keys.getScene() == scene) {
+            keys.requestFocus(); // the pane's command focuses it: the keyboard goes back to where it was
+        }
     }
 
     /** Whether the echo area still says {@code ade.split.opened}: cleared once a chat is picked for that side. */
@@ -2527,6 +2604,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     @Override
     public void restoreState(com.editora.config.AdeWindowState state) {
+        // Never placed: no ade-state.json was read, so the window starts as a first launch does (V5).
+        paneOnFirstSession = state.x == null && !state.paneVisible;
+        firstPane = state.pane;
         list.setFolds(state.collapsedGroups, state.allProjectsOpen);
         sides.middle.setDivider(state.splitDivider);
         if (state.split || !state.splitChats.get(0).isEmpty()) {

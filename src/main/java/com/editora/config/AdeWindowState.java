@@ -72,7 +72,11 @@ public class AdeWindowState {
     public double sidebarWidth = DEFAULT_SIDEBAR_WIDTH;
     public boolean sidebarVisible = true;
     public double paneWidth = DEFAULT_PANE_WIDTH;
-    public boolean paneVisible = true;
+    /**
+     * Whether the side pane column shows. Closed on a first launch, as nothing is in it until a session shows; the
+     * first session shown opens it (ADE UI/UX review 2026-12-11, V5). A saved file keeps the user's choice.
+     */
+    public boolean paneVisible;
     /** Whether the status bar, and its echo area, shows (WIN-01: on by default, the user may hide it). */
     public boolean statusBarVisible = true;
     /** The side pane last shown: one of {@link #PANES}. */
