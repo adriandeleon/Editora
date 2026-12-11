@@ -383,6 +383,12 @@ and was never proposed.
 
 D6 (below) is why N1 and R1 reached `feat/ade`: no `feat/ade` PR runs the Node.js lane or the macOS shards.
 
+**`feat/ade` merged with its required check red.** Since #2317 (`--remote-debugging-pipe`), `com.editora.browser` is
+under its JaCoCo floor: 0.76 of lines covered, against 0.88. "Build & Test (JDK 25)" failed on #2317, #2318 and #2320,
+and all three were merged, so every PR against `feat/ade` now fails it (#2321, #2322, #2324 among them). The browser
+session owns the fix: a standalone PR with real-Chrome or fake-CDP coverage for the pipe code, floor unchanged. The
+gap behind it is D7.
+
 ## 14. Decisions for adl
 
 - **D1** Ship the ADE in the next release as Alpha (recommended), or hide it behind a setting first (section 2).
@@ -393,6 +399,11 @@ D6 (below) is why N1 and R1 reached `feat/ade`: no `feat/ade` PR runs the Node.j
 - **D5** Measure startup on a quiet machine or the Mac before the master merge (section 12: unmeasurable here today).
 - **D6** Let `full-tests.yml`'s `pull_request` trigger cover `feat/ade` too, so a `full-ci` label works there. This
   review found 7 failure groups that no `feat/ade` PR had ever run into.
+- **D7** Protect `feat/ade` the way `master` is. The repository's only ruleset, "Protect master branch", targets the
+  default branch alone: no deletion, no force-push, and the required checks "Build & Test (JDK 25)", "Format (JDK 25)"
+  and "Risk review". `feat/ade` has no ruleset and no branch protection, so a red "Build & Test" can be merged, and
+  three PRs were (section 13). Proposed: add `refs/heads/feat/ade` to that ruleset's targets, or give it a copy. Not
+  changed here: a repository setting for adl.
 
 ## In flight on feat/ade (not duplicated here)
 
