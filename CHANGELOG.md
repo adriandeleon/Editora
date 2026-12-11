@@ -119,6 +119,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     errors and failed requests first, headers only when it asks, with `Authorization`, `Cookie` and `Set-Cookie`
     never kept. Nothing is recorded until the pane shows the tab or the agent first asks, and each tab keeps the last
     500 console lines and 300 requests however busy the page ([docs/ade-browser.md](docs/ade-browser.md#as-built-b4)).
+  - **Which sites the agent opens, and links to the Preview pane.** The agent opens this computer's pages, its
+    folder's files and the sites you opened unasked; any other host asks once per chat, on a card in the transcript
+    (**Allow once**, **Allow for this chat**, **Deny**), and a denied host never loads in that chat. Running's **Open**,
+    a transcript's `localhost` link and **Files: Open in Preview** (an HTML file, served from the folder and reloaded as
+    the agent writes it) show in the Preview pane; Shift+Open and the row menu keep the system browser. Enter or a
+    double-click on a console error opens its file at its line in the IDE, and **Pop Out** moves the page to a window
+    of its own ([docs/ade-browser.md](docs/ade-browser.md#as-built-b5)).
   - **Worktrees and the ways back.** A line over the transcript shows where the chat works: base → branch and
     **+N −M**. Its **Branch** menu merges into the base (a merge commit or a squash), cherry-picks or pushes, each asked
     first, and refused while the agent works, while the base has uncommitted changes, or when it would conflict.

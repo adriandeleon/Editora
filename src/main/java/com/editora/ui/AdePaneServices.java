@@ -287,12 +287,50 @@ final class AdePaneServices implements AdePaneHost {
         return scans;
     }
 
-    /** The window closed: the reader thread ends. */
+    /** The HTML preview's live-reload server, made on the first page served ({@link #serveHtml}). */
+    private com.editora.web.@Nullable LivePreviewServer html; // guarded by this
+
+    @Override
+    public @Nullable String serveHtml(Path folder, Path file) {
+        com.editora.web.LivePreviewServer server;
+        synchronized (this) {
+            server = html;
+            if (server == null) {
+                server = new com.editora.web.LivePreviewServer();
+                server.setGoneMessage(tr("htmlPreview.serverGone"));
+                html = server;
+            }
+            server.start();
+        }
+        try {
+            return server.serve(folder, file);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    @Override
+    public void htmlChanged(Path file) {
+        com.editora.web.LivePreviewServer server;
+        synchronized (this) {
+            server = html;
+        }
+        if (server != null) {
+            server.changed(file);
+        }
+    }
+
+    /** The window closed: the reader thread and the HTML preview's server end. */
     synchronized void dispose() {
         ExecutorService pool = io;
         io = null;
         if (pool != null) {
             pool.shutdownNow();
+        }
+        com.editora.web.LivePreviewServer server = html;
+        html = null;
+        if (server != null) {
+            server.stop();
         }
     }
 }

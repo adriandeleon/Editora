@@ -64,11 +64,18 @@ final class AdeRunningSection {
     /** The commands of the section's rows; titles are {@code command.<id>}. */
     static final String OPEN = "ade.run.openApp";
 
+    /** The system browser's Open: Shift+Open, the row menu and this command (docs/ade-browser.md, B5). */
+    static final String OPEN_IN_BROWSER = "ade.run.openAppInBrowser";
+
     static final String SHOW_LOG = "ade.run.showAppLog";
     static final String STOP = "ade.run.stopApp";
 
     private final AdePaneHost host;
     final VBox view;
+
+    /** What shows an address in the ADE's Preview pane; null: nothing does, so Open is the system browser's. */
+    private @Nullable Consumer<String> preview;
+
     private final Label heading = new Label();
     private final VBox rows = new VBox();
     /** The rows, scrolled: a folder with many listening processes must not push the pane past its window. */
@@ -281,30 +288,35 @@ final class AdeRunningSection {
         return a == null || a.isEmpty() ? null : a.getFirst();
     }
 
+    /** Sets what shows an address in the ADE's Preview pane: Open goes there (docs/ade-browser.md, B5). */
+    void setPreview(@Nullable Consumer<String> preview) {
+        this.preview = preview;
+    }
+
     /**
-     * Opens {@code app}'s first port: in the Preview pane, once the panes set it (W28), else in the system browser.
-     * False when it listens on none.
+     * Opens {@code app}'s first port in the ADE's Preview pane, or in the system browser where there is none; false
+     * when it listens on no port.
      */
     boolean open(AdeRunningApps.@Nullable App app) {
         if (app == null || app.ports().isEmpty()) {
             return false;
         }
-        Consumer<String> to = openApp;
-        String url = url(app.ports().getFirst());
-        if (to != null) {
-            to.accept(url);
+        Consumer<String> p = preview;
+        if (p == null) {
+            host.openUrl(url(app.ports().getFirst()));
         } else {
-            host.openUrl(url);
+            p.accept(url(app.ports().getFirst()));
         }
         return true;
     }
 
-    /** Where Open takes an app's address: the Preview pane (W28); null, the system browser. */
-    private @Nullable Consumer<String> openApp;
-
-    /** Sets where Open takes an app's address (the panes': the Preview pane, ADE UI/UX review 2026-12-11, W28). */
-    void setOpenApp(Consumer<String> open) {
-        this.openApp = open;
+    /** Opens {@code app}'s first port in the system browser; false when it listens on none. */
+    boolean openInBrowser(AdeRunningApps.@Nullable App app) {
+        if (app == null || app.ports().isEmpty()) {
+            return false;
+        }
+        host.openUrl(url(app.ports().getFirst()));
+        return true;
     }
 
     static String url(int port) {
@@ -437,7 +449,18 @@ final class AdeRunningSection {
                 b.getStyleClass().addAll("flat", "small");
                 b.setMinWidth(Region.USE_PREF_SIZE);
             }
-            open.setOnAction(e -> open(app));
+            // Open shows the app in the Preview pane; Shift+Open in the system browser, as the menu's row does.
+            boolean[] shift = {false};
+            open.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_RELEASED, e -> shift[0] = e.isShiftDown());
+            open.addEventFilter(javafx.scene.input.KeyEvent.KEY_RELEASED, e -> shift[0] = e.isShiftDown());
+            open.setOnAction(e -> {
+                if (shift[0]) {
+                    openInBrowser(app);
+                } else {
+                    open(app);
+                }
+                shift[0] = false;
+            });
             log.setOnAction(e -> showLog(app));
             stop.setOnAction(e -> stopApp(app));
             CommandTips.name(open, OPEN, () -> tr("ade.running.openTip", app.name(), url(firstPort())));
@@ -484,6 +507,7 @@ final class AdeRunningSection {
             List<MenuItem> items = new ArrayList<>();
             if (open.isVisible()) {
                 items.add(RowMenus.row(OPEN, Icons.open(), () -> open(app)));
+                items.add(RowMenus.row(OPEN_IN_BROWSER, null, () -> openInBrowser(app)));
             }
             if (log.isVisible()) {
                 items.add(RowMenus.row(SHOW_LOG, null, () -> showLog(app)));

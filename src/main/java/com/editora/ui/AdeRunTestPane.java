@@ -551,6 +551,8 @@ final class AdeRunTestPane extends AdeFolderPane {
      */
     static void register(CommandRegistry registry, Supplier<@Nullable AdeRunTestPane> shown) {
         registry.register(Command.of(AdeRunningSection.OPEN, () -> on(shown, s -> s.open(s.target()))));
+        registry.register(Command.of(
+                AdeRunningSection.OPEN_IN_BROWSER, () -> on(shown, s -> s.openInBrowser(s.target()))));
         registry.register(Command.of(AdeRunningSection.SHOW_LOG, () -> on(shown, s -> s.showLog(s.target()))));
         registry.register(Command.of(AdeRunningSection.STOP, () -> on(shown, s -> s.stopApp(s.target()))));
     }
@@ -560,6 +562,11 @@ final class AdeRunTestPane extends AdeFolderPane {
         if (pane != null) {
             action.accept(pane.apps);
         }
+    }
+
+    /** Sets what shows an address in the ADE's Preview pane, for the Running section's Open. */
+    void setPreview(@Nullable Consumer<String> preview) {
+        apps.setPreview(preview);
     }
 
     // --- for tests ---------------------------------------------------------------------------------------------------

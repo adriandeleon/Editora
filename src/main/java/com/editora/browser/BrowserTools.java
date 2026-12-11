@@ -1,9 +1,5 @@
 package com.editora.browser;
 
-import java.io.IOException;
-import java.net.URI;
-import java.net.URISyntaxException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -39,12 +35,13 @@ import org.jspecify.annotations.Nullable;
  * an ADE chat's agent, whose relay names the chat; this class has their schemas and runs them, and the server only
  * passes the calls on.
  *
- * <p><b>Sites.</b> Until the site rule and its permission cards (B5), the tab opens only this computer's own pages
- * (loopback: {@code localhost} and {@code *.localhost}, {@code 127.x.x.x}, {@code [::1]}), files inside the chat's
- * folder, and the sites the user opened in the tab from the Preview pane's address row. {@code browser_open} refuses
- * any other address before asking for it, and the tab's {@link BrowserTab#guard} stops the main frame from going to
- * one on its own (a redirect, a link the agent clicked, a form it sent), and closes any window the page opens. The
- * pages the tools read are checked again first, so a page the tab got to before the guard is never read.
+ * <p><b>Sites</b> follow the {@link SiteRule} (B5): this computer's own pages, files in the chat's folder and the
+ * sites the user opened or allowed open without asking; any other host is asked about once per chat, on a card in the
+ * chat's transcript ({@link SiteAsk}); a host the user denied, a file outside the folder and the browser's own pages
+ * never open. {@code browser_open} asks before the request is made, and the tab's {@link BrowserTab#guard} stops the
+ * main frame from going on its own (a redirect, a link the agent clicked, a form it sent) anywhere the rule does not
+ * already allow, and closes any window the page opens. The pages the tools read are checked again first, and asked
+ * about the same way, so a page the tab got to otherwise is never read unasked.
  *
  * <p><b>Page text is data.</b> Every result that carries something of the page (its text, title, address, a
  * screenshot) starts with {@link #DATA_LINE}; the page's text is only ever in a tool result, never in the server's
@@ -108,6 +105,46 @@ public final class BrowserTools {
         }
     }
 
+    /**
+     * Asks the user whether a chat's agent may open a host (docs/ade-browser.md, "Which sites the agent may open"): on
+     * a card in the chat's transcript, with Allow once, Allow for this chat and Deny.
+     */
+    @FunctionalInterface
+    public interface SiteAsk {
+        /** The user's answers. */
+        enum Answer {
+            /** This page: the host may be opened now, and read until the agent opens another page. */
+            ONCE,
+            /** The host, for the chat, until its tab closes. */
+            CHAT,
+            /** Not the host: its pages do not load in the chat's tab, and the agent is not to ask again. */
+            DENY
+        }
+
+        /**
+         * Asks whether the agent may open {@code url}, on {@code host}; null when nobody answered (the card was
+         * withdrawn or timed out, or there is no one to ask). Blocks; an interrupt (the user's Stop, the client's
+         * cancel) withdraws the card.
+         */
+        @Nullable
+        Answer ask(String host, String url) throws InterruptedException;
+
+        /** No one to ask: a chat that is no ADE chat's (tests, a chat whose window closed). */
+        SiteAsk NOBODY = (host, url) -> null;
+    }
+
+    /**
+     * Whether {@code url} is a page of this computer: {@code http} or {@code https} on a loopback host. A transcript's
+     * link to one opens in the ADE's Preview pane (docs/ade-browser.md, "Links to the rest of Editora").
+     */
+    public static boolean thisComputer(String url) {
+        String host = SiteRule.hostOf(url);
+        return host != null && SiteRule.loopback(host);
+    }
+
+    /** One lock per chat, so two calls in a chat ask about a host once, not twice. */
+    private final Map<String, Object> asking = new ConcurrentHashMap<>();
+
     /** Where each chat's agent left off in its tab's log. */
     private final Map<String, Cursor> cursors = new ConcurrentHashMap<>();
 
@@ -133,15 +170,16 @@ public final class BrowserTools {
                 "url",
                 str(
                         m,
-                        "The address: http://localhost:<port>/…, http://127.0.0.1:<port>/…, a port alone (5173), or"
-                                + " a file:// URL of a file in the chat's folder."));
+                        "The address: http://localhost:<port>/…, a port alone (5173), a file:// URL of a file in the"
+                                + " chat's folder, or another site's https:// address (the user is asked first)."));
         tools.add(tool(
                 m,
                 "browser_open",
                 "Open Page",
-                "Open a page in this chat's browser tab and wait for it to load. Only this computer's own pages"
-                        + " (localhost, 127.0.0.1, [::1]) and files in the chat's folder, for now. The user sees the"
-                        + " tab in the ADE's Preview pane.",
+                "Open a page in this chat's browser tab and wait for it to load. This computer's own pages"
+                        + " (localhost, 127.0.0.1, [::1]) and files in the chat's folder open at once; for any other"
+                        + " site the user is asked once in this chat, and may deny it. The user sees the tab in the"
+                        + " ADE's Preview pane.",
                 false,
                 open,
                 "url"));
@@ -290,7 +328,7 @@ public final class BrowserTools {
             a.put("destructiveHint", false); // the page is the user's app on this computer; nothing outside it
             a.put("idempotentHint", false);
         }
-        a.put("openWorldHint", false); // loopback and the chat's folder only, until B5
+        a.put("openWorldHint", false); // other sites only as the user allows, one host at a time
         return t;
     }
 
@@ -326,6 +364,14 @@ public final class BrowserTools {
      * thrown. Blocks: the caller's thread, which the user's Stop in the Preview pane interrupts.
      */
     public ObjectNode call(String chatId, @Nullable Path folder, String name, @Nullable JsonNode args) {
+        return call(chatId, folder, name, args, SiteAsk.NOBODY);
+    }
+
+    /**
+     * {@link #call(String, Path, String, JsonNode)}, asking the user with {@code ask} before a host the site rule does
+     * not settle opens.
+     */
+    public ObjectNode call(String chatId, @Nullable Path folder, String name, @Nullable JsonNode args, SiteAsk ask) {
         ChatBrowsers b;
         try {
             b = browsers.get();
@@ -339,7 +385,7 @@ public final class BrowserTools {
             caller.interrupt();
         });
         try {
-            return run(b, chatId, folder, name, args == null || args.isNull() ? m.createObjectNode() : args);
+            return run(b, chatId, folder, name, args == null || args.isNull() ? m.createObjectNode() : args, ask);
         } catch (Refused r) {
             return error(String.valueOf(r.getMessage()));
         } catch (BrowserException e) {
@@ -356,31 +402,120 @@ public final class BrowserTools {
 
     static final String STOPPED = "The user took over the page in the Preview pane and stopped this call.";
 
-    private ObjectNode run(ChatBrowsers b, String chatId, @Nullable Path folder, String name, JsonNode args)
+    private ObjectNode run(
+            ChatBrowsers b, String chatId, @Nullable Path folder, String name, JsonNode args, SiteAsk ask)
             throws BrowserException, Refused, InterruptedException {
-        Predicate<String> allowed = url -> refusal(url, folder, site -> b.userOpened(chatId, site)) == null;
+        // The guard asks nothing (it answers on the browser's event thread): what the rule allows now, or nothing.
+        Predicate<String> allowed = url ->
+                SiteRule.check(url, folder, known(b, chatId, folder, false)).kind() == SiteRule.Kind.ALLOW;
         return switch (name) {
-            case "browser_open" -> open(b, chatId, folder, args, allowed);
-            case "browser_read" -> read(page(b, chatId, folder, allowed), args);
-            case "browser_find" -> find(page(b, chatId, folder, allowed), args);
-            case "browser_click" -> click(page(b, chatId, folder, allowed), chatId, args);
-            case "browser_type" -> type(page(b, chatId, folder, allowed), chatId, args);
-            case "browser_key" -> key(page(b, chatId, folder, allowed), chatId, args);
-            case "browser_screenshot" -> screenshot(page(b, chatId, folder, allowed), args);
-            case "browser_console" -> console(page(b, chatId, folder, allowed), chatId, args);
-            case "browser_network" -> network(page(b, chatId, folder, allowed), chatId, args);
+            case "browser_open" -> open(b, chatId, folder, args, allowed, ask);
+            case "browser_read" -> read(page(b, chatId, folder, allowed, ask), args);
+            case "browser_find" -> find(page(b, chatId, folder, allowed, ask), args);
+            case "browser_click" -> click(page(b, chatId, folder, allowed, ask), chatId, args);
+            case "browser_type" -> type(page(b, chatId, folder, allowed, ask), chatId, args);
+            case "browser_key" -> key(page(b, chatId, folder, allowed, ask), chatId, args);
+            case "browser_screenshot" -> screenshot(page(b, chatId, folder, allowed, ask), args);
+            case "browser_console" -> console(page(b, chatId, folder, allowed, ask), chatId, args);
+            case "browser_network" -> network(page(b, chatId, folder, allowed, ask), chatId, args);
             default -> throw new Refused("Unknown browser tool: " + name);
         };
     }
 
-    /** The chat's tab, guarded, on a page the tools may read; refused when it is on another. */
-    private BrowserTab page(ChatBrowsers b, String chatId, @Nullable Path folder, Predicate<String> allowed)
-            throws BrowserException, Refused {
+    /**
+     * What chat {@code chatId}'s tab knows of sites; {@code scan}: whether a host none of the user's answers settles
+     * may be looked for among this computer's addresses and the ports apps in {@code folder} listen on (blocking).
+     */
+    static SiteRule.Known known(ChatBrowsers b, String chatId, @Nullable Path folder, boolean scan) {
+        return new SiteRule.Known() {
+            @Override
+            public boolean userOpened(String url) {
+                return b.userOpened(chatId, url);
+            }
+
+            @Override
+            public boolean allowed(String host) {
+                return b.siteAllowed(chatId, host);
+            }
+
+            @Override
+            public boolean denied(String host) {
+                return b.siteDenied(chatId, host);
+            }
+
+            @Override
+            public boolean runs(String host, int port) {
+                return scan && folder != null && SiteRule.ownAddress(host) && listens(folder, port);
+            }
+        };
+    }
+
+    /** Whether an app in {@code folder} listens on {@code port}: one of the ports the Running section lists. */
+    private static boolean listens(Path folder, int port) {
+        for (com.editora.process.ListeningProcess p :
+                com.editora.process.ListeningScan.forThisOs().scan(folder)) {
+            if (p.ports().contains(port)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether chat {@code chatId}'s agent may open {@code url}: the site rule's answer, asking the user with {@code
+     * ask} where it says to; refused with the reason, in words for the agent, where it may not.
+     */
+    private void permit(ChatBrowsers b, String chatId, @Nullable Path folder, String url, SiteAsk ask)
+            throws Refused, InterruptedException {
+        SiteRule.Verdict v = SiteRule.check(url, folder, known(b, chatId, folder, true));
+        if (v.kind() == SiteRule.Kind.ALLOW) {
+            return;
+        }
+        if (v.kind() == SiteRule.Kind.REFUSE) {
+            throw new Refused(v.why());
+        }
+        String host = java.util.Objects.requireNonNull(v.host());
+        synchronized (asking.computeIfAbsent(chatId, k -> new Object())) {
+            // Another call in this chat may have asked about the host while this one waited.
+            v = SiteRule.check(url, folder, known(b, chatId, folder, false));
+            if (v.kind() == SiteRule.Kind.ALLOW) {
+                return;
+            }
+            if (v.kind() == SiteRule.Kind.REFUSE) {
+                throw new Refused(v.why());
+            }
+            SiteAsk.Answer answer = ask.ask(host, url);
+            if (answer == null) {
+                throw new Refused(
+                        ask == SiteAsk.NOBODY
+                                ? host
+                                        + " is not on this computer, and there is no one to ask whether you may open it: the"
+                                        + " user can open it in the Preview pane's address row."
+                                : "The user did not answer whether you may open " + host + ". Ask in your reply if you"
+                                        + " need it.");
+            }
+            switch (answer) {
+                case ONCE -> b.allowSite(chatId, host, false);
+                case CHAT -> b.allowSite(chatId, host, true);
+                case DENY -> {
+                    b.denySite(chatId, host);
+                    throw new Refused("The user denied " + host + " for this chat: its pages do not load in this"
+                            + " chat's tab. Do not ask again; tell the user if you need it.");
+                }
+            }
+        }
+    }
+
+    /** The chat's tab, guarded, on a page the tools may read; asked about or refused when it is on another. */
+    private BrowserTab page(
+            ChatBrowsers b, String chatId, @Nullable Path folder, Predicate<String> allowed, SiteAsk ask)
+            throws BrowserException, Refused, InterruptedException {
         BrowserTab tab = tab(b, chatId, allowed);
         String url = tab.url();
-        String why = refusal(url, folder, site -> b.userOpened(chatId, site));
-        if (why != null) {
-            throw new Refused(DATA_LINE + "\nThe tab is on a page the browser tools may not read: " + why);
+        try {
+            permit(b, chatId, folder, url, ask);
+        } catch (Refused r) {
+            throw new Refused(DATA_LINE + "\nThe tab is on a page the browser tools may not read: " + r.getMessage());
         }
         return tab;
     }
@@ -393,17 +528,15 @@ public final class BrowserTools {
     }
 
     private ObjectNode open(
-            ChatBrowsers b, String chatId, @Nullable Path folder, JsonNode args, Predicate<String> allowed)
-            throws BrowserException, Refused {
+            ChatBrowsers b, String chatId, @Nullable Path folder, JsonNode args, Predicate<String> allowed, SiteAsk ask)
+            throws BrowserException, Refused, InterruptedException {
         String typed = text(args, "url");
         if (typed == null || typed.isBlank()) {
             throw new Refused("browser_open needs a url.");
         }
         String url = normalize(typed);
-        String why = refusal(url, folder, site -> b.userOpened(chatId, site));
-        if (why != null) {
-            throw new Refused(why);
-        }
+        b.endOnce(chatId); // an Allow once was for the page opened then, not this one
+        permit(b, chatId, folder, url, ask);
         BrowserTab tab = tab(b, chatId, allowed);
         drain(chatId);
         try {
@@ -1022,78 +1155,6 @@ public final class BrowserTools {
         return t;
     }
 
-    /**
-     * Why the browser tools may not open {@code url} in a chat working in {@code folder}, or null when they may: a
-     * loopback page, {@code about:blank}, a file inside the folder (its real path, so a link out of it does not
-     * count), or a site the user opened in the tab ({@code byUser}). Until B5, nothing else.
-     */
-    static @Nullable String refusal(String url, @Nullable Path folder, Predicate<String> byUser) {
-        URI u;
-        try {
-            u = new URI(url.strip());
-        } catch (URISyntaxException e) {
-            return "Not an address: " + url + ".";
-        }
-        String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
-        switch (scheme) {
-            case "http", "https" -> {
-                String host = u.getHost();
-                if (host != null && loopback(host)) {
-                    return null;
-                }
-                if (byUser.test(url)) {
-                    return null;
-                }
-                return url + " is not on this computer. " + RULE;
-            }
-            case "file" -> {
-                if (folder == null) {
-                    return url + " is a file, and this chat has no folder of its own. " + RULE;
-                }
-                try {
-                    Path file = Path.of(u).toAbsolutePath().normalize();
-                    Path real = Files.exists(file) ? file.toRealPath() : file;
-                    Path root = Files.exists(folder)
-                            ? folder.toRealPath()
-                            : folder.toAbsolutePath().normalize();
-                    if (real.startsWith(root)) {
-                        return null;
-                    }
-                } catch (IOException | IllegalArgumentException | SecurityException e) {
-                    // not a file path this computer has: refused below
-                }
-                return url + " is not inside this chat's folder (" + folder + "). " + RULE;
-            }
-            case "about" -> {
-                return url.strip().equalsIgnoreCase("about:blank") ? null : url + " is a browser page. " + RULE;
-            }
-            default -> {
-                return url + " is not a web page or a file. " + RULE;
-            }
-        }
-    }
-
-    /** What every refusal ends with. */
-    static final String RULE = "For now the browser tools open only this computer's own pages (localhost,"
-            + " 127.0.0.1, [::1]), files in this chat's folder, and sites the user opened in the Preview pane. Other"
-            + " sites wait for Editora's site rule, which asks the user (browser milestone B5).";
-
-    /** Whether {@code host} is this computer: {@code localhost} or a name under it, {@code 127.x.x.x}, {@code ::1}. */
-    static boolean loopback(String host) {
-        String h = host.toLowerCase(Locale.ROOT);
-        if (h.startsWith("[") && h.endsWith("]")) {
-            h = h.substring(1, h.length() - 1);
-        }
-        if (h.endsWith(".")) {
-            h = h.substring(0, h.length() - 1);
-        }
-        return h.equals("localhost")
-                || h.endsWith(".localhost")
-                || h.equals("::1")
-                || h.equals("0:0:0:0:0:0:0:1")
-                || h.matches("127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}");
-    }
-
     // --- results
     // ------------------------------------------------------------------------------------------------------
 
@@ -1109,7 +1170,9 @@ public final class BrowserTools {
                 urls.add(u);
             }
         }
-        return "The page tried to open " + String.join(", ", urls) + ", which was not opened. " + RULE;
+        return "The page tried to open " + String.join(", ", urls) + ", which was not opened: the tab goes only to"
+                + " this computer's own pages, files in this chat's folder, and the sites the user opened or allowed."
+                + " browser_open asks the user about another site.";
     }
 
     /** {@code e} in words for the agent. */
