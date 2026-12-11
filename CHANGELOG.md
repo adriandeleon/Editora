@@ -236,6 +236,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opens, resumes, starts, sends to, moves, archives, deletes and lets go of the window's chats, and holds the window's
   one `disposed` guard; `AdeSessionRecords` is the session catalog as the window hears it
   ([docs/ade-sessions.md](docs/ade-sessions.md)).
+- **ADE session catalog: schema 2, ready for side sessions.** A chat in `sessions/index.json` can name the chat that
+  started it, who started it (you or the parent's agent) and, on a parent, which of its children's reports its agent
+  has heard. The catalog refuses a link that would make a cycle, go a third level deep or hang under an archived
+  chat; deleting a chat keeps its side sessions as top-level chats. Every chat in an older index stays, top-level.
+  Going back to an older build keeps every chat (the links wait in `index.json.v2.bak`), and coming forward again
+  gives them back. Nothing shows yet: the sidebar's families come next
+  ([docs/ade-side-sessions.md](docs/ade-side-sessions.md#as-built-s1)).
 - **Refactor: the ADE adds no package cycles**, with no behaviour change. `ui` no longer names `com.editora.ade`: it
   holds the ADE window as `ui.AdeWindow` and opens it through the `ui.AdeWindowOpener` service that `ade` provides.
   `SharedConfig` no longer owns the session catalog: `session.SessionCatalogs` keeps it per config and is waited for
