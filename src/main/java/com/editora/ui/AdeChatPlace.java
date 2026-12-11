@@ -18,6 +18,7 @@ import com.editora.editor.EditorBuffer;
 import com.editora.editorconfig.EditorConfig;
 import com.editora.io.DocumentWriteSequencer;
 import com.editora.mcp.McpBridge;
+import com.editora.mcp.McpChats;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
@@ -111,6 +112,14 @@ final class AdeChatPlace implements AgentSession.Place {
         }
 
         /**
+         * What chat {@code chatId}'s agent may do with side sessions through Editora's MCP tools (docs/ade-side-sessions.md,
+         * S3); null: none.
+         */
+        default McpChats.@Nullable Sessions sessionTools(String chatId) {
+            return null;
+        }
+
+        /**
          * Makes sure the app's MCP server runs for a chat's agent, started for the ADE when no IDE window runs it;
          * false when the MCP setting is off, so the agent gets no Editora tools (docs/ade-sessions.md, "Editora's
          * tools").
@@ -150,6 +159,9 @@ final class AdeChatPlace implements AgentSession.Place {
     private final Owner owner;
     private final @Nullable Path folder;
 
+    /** The chat's record id, whose side-session tools its agent's MCP relay is given; null in some tests. */
+    private final @Nullable String chatId;
+
     /** The folder's bridge while the chat's agent runs; made when the agent starts. Set on the FX thread. */
     private volatile @Nullable FolderBridge bridge;
 
@@ -159,10 +171,28 @@ final class AdeChatPlace implements AgentSession.Place {
 
     /** A place for a chat in {@code folder} (null: a private folder made for it as its agent starts). */
     AdeChatPlace(Owner owner, @Nullable Path folder) {
+        this(owner, folder, null);
+    }
+
+    /** A place for chat {@code chatId} in {@code folder}: its agent gets the chat's side-session tools too. */
+    AdeChatPlace(Owner owner, @Nullable Path folder, @Nullable String chatId) {
         this.owner = owner;
         this.folder = folder;
+        this.chatId = chatId;
         this.host = new Host(); // after owner: Host reads it as it is made
         this.ops = new Ops();
+    }
+
+    /**
+     * The token the chat's agent's relay holds ({@link McpChats}): its side-session tools answer while it is
+     * registered; null while the agent runs none. FX thread.
+     */
+    private @Nullable String chatToken;
+
+    /** The chat's token, held while its agent runs (tests); null for none. */
+    @Nullable
+    String chatTokenForTest() {
+        return chatToken;
     }
 
     /** The chat this place is for; set once, as the session is made. */
@@ -262,6 +292,8 @@ final class AdeChatPlace implements AgentSession.Place {
 
     @Override
     public void ended(AgentSession s) {
+        McpChats.unregister(chatToken); // the agent's relay ends with it: its calls are no one's
+        chatToken = null;
         FolderBridge held = bridge;
         bridge = null;
         if (held != null) {
@@ -472,7 +504,16 @@ final class AdeChatPlace implements AgentSession.Place {
                 return List.of();
             }
             folderBridge(); // the lease: the server's calls about the folder are answered from its services
-            return List.of(AgentOpsHost.editoraServer(configDir, folder));
+            AcpJson.McpServer server = AgentOpsHost.editoraServer(configDir, folder);
+            McpChats.Sessions sessions = chatId == null ? null : owner.sessionTools(chatId);
+            if (sessions != null) {
+                // Its side-session tools (docs/ade-side-sessions.md, S3), through a token in the relay's environment.
+                McpChats.unregister(chatToken); // a new agent session: the old relay's token ends
+                String token = McpChats.register(sessions);
+                chatToken = token;
+                server = server.withEnv(McpChats.TOKEN_ENV, token);
+            }
+            return List.of(server);
         }
 
         @Override

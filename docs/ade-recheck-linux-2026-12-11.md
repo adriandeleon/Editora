@@ -22,7 +22,8 @@ The method is the one of the M6 re-check of 2026-12-10.
 - 5 Low findings are fixed in this PR (F1–F3, F5, F6), each with a regression test.
 - Windows smoke L4 (#2284) is fixed here too, because it is the same dialog as F6.
 - Observations 1, 2 and 5 are fixed in the second pass, after the first report.
-- F4 and observation 3 were questions for adl. F4 is decided (yes) and fixed in `fix/ade-terminal-chat-chords`.
+- F4 and observation 3 were questions for adl. Both are decided (yes): F4 is fixed in `fix/ade-terminal-chat-chords`,
+  observation 3 in #2305.
 
 ## Checks
 
@@ -166,6 +167,9 @@ eleven catalogs. It shows while the agent has offered neither models nor modes.
    default. With only the ADE open there is no way to turn it on: the ADE has no Settings, and its palette has
    neither the MCP toggle nor **Prefer Editora's tools**. The ADE palette has no theme commands either.
    **Question for adl:** should the ADE offer these switches (in its palette, or on the first-run card)?
+   - **Decided and built:** adl said yes. `feat/ade-switches` puts `view.toggleMcp`, `agent.togglePreferEditoraTools`
+     and the `theme.*` commands in the ADE's palette, and a line offering Editora's tools on the first-run card
+     (`AdeSwitchesFxTest`).
 4. **No heading for a non-project folder.** `--ade --project X`, where X is not an IDE project, shows no heading in
    the sidebar until a chat exists in X.
 5. **A refused mode reads as a failure (fixed).** It showed as "Agent failed: …".

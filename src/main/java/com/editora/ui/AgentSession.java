@@ -1779,6 +1779,46 @@ final class AgentSession implements AcpClient.Host {
     }
 
     /**
+     * The rule "Start, and allow for this chat" keeps on a side session's start card (docs/ade-side-sessions.md, D2): a
+     * session rule, never kept Always. No agent request can produce it, as {@link com.editora.agent.PermissionScopes#ruleFor} keys a
+     * request's rule by its kind and title.
+     */
+    static final String START_RULE = "ask:start_session";
+
+    /** The start card's "Start, and allow for this chat" option id ({@link #askToStart}). */
+    static final String START_ALLOW_OPTION = "editora.sideSession.startAllow";
+
+    /** Whether this chat's agent may start side sessions unasked: the user answered a start card so. FX thread. */
+    boolean startsAllowed() {
+        return grants.keeps(START_RULE);
+    }
+
+    /**
+     * Asks the user, on {@code card} in this chat's transcript, whether its agent may start a side session
+     * (docs/ade-side-sessions.md, "Starting a side session"); {@code answered} gets the option chosen, or null when
+     * the card ended unanswered. {@link #START_ALLOW_OPTION} is kept for the session. Returns the card's id, to
+     * withdraw it. The chat waits on you meanwhile, as for any permission request. FX thread.
+     */
+    long askToStart(AcpJson.PermissionRequest card, Consumer<@Nullable String> answered) {
+        place.show(this, true); // the chat waits on you: said where it is not shown
+        long id = transcript.askPermission(card, chosen -> {
+            if (START_ALLOW_OPTION.equals(chosen)) {
+                grants.keep(START_RULE);
+            }
+            answered.accept(chosen);
+            if (transcript.busy()) {
+                place.activity(this, tr("statusbar.agent.working"), false);
+            }
+            if (transcript.pendingPermissions() == 0) {
+                host.setStatus(null);
+            }
+        });
+        host.setStatus(place.permissionWaiting());
+        place.activity(this, tr("statusbar.agent.waiting"), true);
+        return id;
+    }
+
+    /**
      * {@code asked} as its card shows it: a request from a subagent's child session names the subagent ("Alpha check:
      * Run touch alpha.txt"), so the user knows which one asks (docs/ade-side-sessions.md, part A). The rule an answer
      * keeps is the request's own, whoever asks.

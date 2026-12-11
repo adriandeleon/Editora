@@ -39,7 +39,11 @@ The ADE runs the agent you set up for the AI Agent panel:
    **Enable AI** and **Enable AI Agent** in **Settings → AI** do (see
    [Turning it on](/docs/ai#turning-it-on)). The agent is a program on your
    computer: it sends your prompts, and the files it reads, to its provider
-   (Anthropic, for Claude Code). **Start** stays off until AI is on.
+   (Anthropic, for Claude Code). **Start** stays off until AI is on. The
+   empty window's card also offers **Also let the agents use Editora's tools
+   (the MCP server)**, unticked. Tick it and **Turn on AI** asks the same
+   security question as the IDE's MCP switch, then turns the server on with AI;
+   **Cancel** there leaves AI on and the tools off.
 2. Install an ACP agent and check its command under **Settings → AI Agent**.
    The ADE's empty window lists the agents it found on this computer.
 
@@ -266,7 +270,8 @@ line with its title and an **Open** button. **Open** (or Enter) resumes it,
 which starts the agent's process again; so does sending it a prompt from the
 composer under it, and the prompt is sent once the agent is back. The resumed
 chat starts with what its log showed. An agent that sends the old conversation
-back as it resumes shows that instead.
+back as it resumes shows that instead. The model and mode chips under it show
+what the chat will start with; a pick there applies as it resumes.
 
 Each chat started in the ADE writes what its transcript shows to a log in your
 Editora folder, `sessions/<id>.jsonl`, readable by you alone. API keys,
@@ -377,6 +382,23 @@ there, and the side session starts from the parent's last commit. A chat
 that is archived, or that is itself a side session of a side session,
 starts none, and the status bar says why.
 
+**Started by the agent.** A chat's agent can start side sessions too, with
+Editora's `start_session` tool. It asks you first: a card in its transcript,
+**Start a side session “…”**, says where the side session will work and
+shows the brief the agent wrote for it. **Start** starts it; **Start, and
+allow for this chat** starts it and lets this chat's agent start more without
+asking until the chat's agent stops; **Not now** tells the agent no. A side
+session an agent starts runs the parent's agent and model, in the parent's
+mode or a less permissive one it asked for, never a more permissive one. It
+is not opened for you: it appears under its parent in the sidebar. An agent
+cannot start one when the chat already has four side sessions working or
+waiting on you, from a side session of a side session, or past the project's
+worktree limit; the transcript says why. The agent can also send its side
+sessions messages (marked as from the parent's agent, not from you), and list
+them. A side session's agent can send its parent a message, which arrives as
+a note. Only you answer a side session's permission cards, stop, archive,
+delete or merge it.
+
 **In the sidebar**, side sessions are listed one step in under their
 parent. The parent shows **⑂** and how many it has. Click its arrow, or
 press Left and Right, to fold and unfold them. **Hide Side Sessions** and
@@ -396,7 +418,15 @@ not looking at is marked unread.
 **What the parent's agent hears.** The notes go to the parent's agent with
 your next prompt to the parent, in front of it, marked as reports from side
 sessions and not your words. A line in the transcript says how many went.
-Each note goes once. Nothing is sent until you write to the parent.
+Each note goes once.
+
+**The parent is woken.** When a side session's turn ends while its parent is
+idle and none of the parent's other side sessions is still working, the ADE
+starts a turn on the parent with the notes alone. The transcript says
+"Started by 1 side session report, with no prompt from you". At most five
+such turns run in a row; after that the notes wait for your next prompt to
+the parent, and any prompt from you starts the count again. A parent whose
+agent is not running in the ADE window waits for you too.
 
 **Headers.** A parent's [header](#the-session-header) has a **Side
 sessions** menu that says how many work, wait, are done or failed, and opens
@@ -975,7 +1005,14 @@ The ADE is for running and reviewing agents. For these, use an IDE window
 
 - **Editing files yourself.** The Files pane and the Diff pane only read and
   keep or undo; every **Open in IDE** goes to an IDE window.
-- **Settings**, including keymaps and the always-allowed requests.
+- **Settings**, including keymaps and the always-allowed requests. A few of
+  them are in the ADE's Command Palette too, under the IDE's names, so they work
+  with no IDE window open: **View: Toggle MCP Server** (Editora's tools for the
+  chats' agents; turning it on asks the security question first), **Agent: Ask
+  the Agent to Prefer Editora's Tools**, and **Theme: Set App Theme…**, **Theme:
+  Set Editor Theme…** and **Theme: Reload User Themes**. A new chat follows a
+  switch at once. A running chat gets the tools, or the preference, when its
+  agent starts again; turning the tools off takes them from running chats too.
 - **The agent's window-only tools.** A chat with no IDE window on its folder
   can read, search, edit, use Git, the language servers, Local History, review
   comments and run tests, but is not offered debugging, the Spring Boot tools,

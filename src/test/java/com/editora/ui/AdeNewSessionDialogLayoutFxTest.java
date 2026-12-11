@@ -140,7 +140,7 @@ class AdeNewSessionDialogLayoutFxTest {
                         AcpAgentRegistry.AgentDef.CLAUDE,
                         folder -> AdeWorktreeChoice.Remembered.DEFAULT,
                         agent -> AdeNewSessionDialog.Offer.NONE,
-                        new AdeFirstRun(() -> settings, () -> {}));
+                        new AdeFirstRun(() -> settings, () -> {}, () -> false));
             } finally {
                 closed.countDown();
             }
