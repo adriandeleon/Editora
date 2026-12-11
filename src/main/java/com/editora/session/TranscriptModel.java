@@ -224,8 +224,8 @@ public final class TranscriptModel {
             throw new IllegalArgumentException(
                     "use the model's own method for " + event.getClass().getSimpleName());
         }
-        TranscriptEvent shown = event;
-        if (event instanceof TranscriptEvent.UserPrompt prompt) {
+        TranscriptEvent shown = stamped(event);
+        if (shown instanceof TranscriptEvent.UserPrompt prompt) {
             // A plan is its turn's: views drop the last one as a prompt starts the next turn, and so does the replay.
             state.remove(TranscriptEvent.Plan.class);
             turn++;
@@ -244,6 +244,18 @@ public final class TranscriptModel {
             keepPlan(plan.entries());
         }
         broadcast(shown);
+    }
+
+    /**
+     * {@code event} with its time filled in from the clock when it says {@link TranscriptEvent#NOW}: a prompt, a
+     * reply's chunk (the hover row of a message, docs/agent-message-hover.md). Anything else as it is.
+     */
+    private TranscriptEvent stamped(TranscriptEvent event) {
+        return switch (event) {
+            case TranscriptEvent.UserPrompt p when p.at() == TranscriptEvent.NOW -> p.stamped(clock.millis());
+            case TranscriptEvent.AgentText t when t.at() == TranscriptEvent.NOW -> t.stamped(clock.millis());
+            default -> event;
+        };
     }
 
     /**
@@ -806,7 +818,10 @@ public final class TranscriptModel {
             String joined =
                     (last instanceof TranscriptEvent.Thought t ? t.text() : ((TranscriptEvent.AgentText) last).text())
                             + kept;
-            r.texts.add(thought ? new TranscriptEvent.Thought(joined) : new TranscriptEvent.AgentText(joined));
+            r.texts.add(
+                    last instanceof TranscriptEvent.AgentText first
+                            ? new TranscriptEvent.AgentText(joined, first.at())
+                            : new TranscriptEvent.Thought(joined));
         } else {
             r.texts.add(thought ? new TranscriptEvent.Thought(kept) : new TranscriptEvent.AgentText(kept));
             runEntries++;
@@ -966,9 +981,9 @@ public final class TranscriptModel {
         tail = null;
         TranscriptEvent last = entries.pollLast();
         entries.addLast(
-                last instanceof TranscriptEvent.Thought
-                        ? new TranscriptEvent.Thought(joined.toString())
-                        : new TranscriptEvent.AgentText(joined.toString()));
+                last instanceof TranscriptEvent.AgentText first
+                        ? new TranscriptEvent.AgentText(joined.toString(), first.at()) // when the reply began
+                        : new TranscriptEvent.Thought(joined.toString()));
     }
 
     /** The text of a reply or thought chunk; null for any other event. */

@@ -125,12 +125,20 @@ abstract sealed class AdeTranscriptEntry {
         final String text;
         final @Nullable String context;
         final int turn;
+        /** When it was sent, epoch milliseconds; not known when not above 0. */
+        final long at;
+
         boolean rewound;
 
         Prompt(String text, @Nullable String context, int turn) {
+            this(text, context, turn, TranscriptEvent.UNKNOWN_TIME);
+        }
+
+        Prompt(String text, @Nullable String context, int turn, long at) {
             this.text = capped(text);
             this.context = context;
             this.turn = turn;
+            this.at = at;
         }
 
         @Override
@@ -144,8 +152,8 @@ abstract sealed class AdeTranscriptEntry {
                 return;
             }
             rewound = true;
-            if (node instanceof VBox card) {
-                showRewound(card);
+            if (node instanceof VBox entry) {
+                showRewound(entry);
             }
         }
 
@@ -163,57 +171,55 @@ abstract sealed class AdeTranscriptEntry {
                 ctx.setWrapText(true);
                 turnCard.getChildren().add(ctx);
             }
-            if (rewound) {
-                showRewound(turnCard);
+            // Its hover row (docs/agent-message-hover.md): when it was sent, Copy, Edit and Rewind to here.
+            List<Button> actions = new ArrayList<>();
+            actions.add(ChatMessageBar.action(Icons.copy(), tr("agent.copyMessage"), () -> RowMenus.copy(text)));
+            Consumer<String> edit = transcript.onEditPrompt();
+            if (edit != null) {
+                actions.add(ChatMessageBar.action(Icons.edit(), tr("agent.message.edit"), () -> edit.accept(text)));
             }
             java.util.function.IntConsumer rewind = transcript.onRewind();
             if (rewind != null && turn > 0 && !rewound) {
-                addRewindButton(turnCard, () -> rewind.accept(turn));
+                actions.add(rewindButton(() -> rewind.accept(turn)));
             }
-            turnCard.setOnContextMenuRequested(e -> {
-                menu(transcript).show(turnCard, e.getScreenX(), e.getScreenY());
+            // The row is under the card, not in it, as Claude Code Desktop's is: the card is no taller for it.
+            VBox entry = new VBox(turnCard);
+            entry.getStyleClass().add("ade-prompt-entry");
+            entry.getChildren().add(ChatMessageBar.create(entry, at, true, actions));
+            if (rewound) {
+                showRewound(entry);
+            }
+            entry.setOnContextMenuRequested(e -> {
+                menu(transcript).show(entry, e.getScreenX(), e.getScreenY());
                 e.consume();
             });
-            return turnCard;
+            return entry;
+        }
+
+        /** The prompt card in {@code entry} (the card and its hover row), or null when it is not a prompt's. */
+        static @Nullable VBox card(@Nullable Node entry) {
+            if (entry instanceof VBox box
+                    && !box.getChildren().isEmpty()
+                    && box.getChildren().getFirst() instanceof VBox card
+                    && card.getStyleClass().contains("ade-prompt")) {
+                return card;
+            }
+            return null;
         }
 
         /**
-         * The ↶ button in the card's corner (ADE review 2026-12-10, U10): shown while the pointer is over the card or
-         * the button has the keyboard, so Rewind is found where the prompt is. It floats: the card is no taller.
+         * The ↶ button on the hover row under the card (ADE review 2026-12-10, U10): shown while the pointer is over
+         * the prompt or the keyboard is in it, so Rewind is found where the prompt is.
          */
-        private static void addRewindButton(VBox card, Runnable rewind) {
-            Button button = new Button("↶");
-            button.getStyleClass().addAll("small", "flat", "ade-prompt-rewind");
-            String name = tr("ade.rewind.button");
-            button.setAccessibleText(name);
-            com.editora.editor.ControlNames.tip(button, name);
-            button.setManaged(false);
-            button.setOnAction(e -> rewind.run());
-            // Still a Tab stop while it does not show, so the keyboard finds it and it shows as it gets there.
-            button.opacityProperty()
-                    .bind(javafx.beans.binding.Bindings.when(
-                                    card.hoverProperty().or(button.focusedProperty()))
-                            .then(1.0)
-                            .otherwise(0.0));
-            Runnable place = () -> {
-                button.autosize();
-                button.relocate(Math.max(0, card.getWidth() - button.getWidth() - UiZoom.px(4)), UiZoom.px(2));
-            };
-            card.widthProperty().addListener((o, was, now) -> place.run());
-            button.widthProperty().addListener((o, was, now) -> place.run());
-            card.getChildren().add(button);
+        private static Button rewindButton(Runnable rewind) {
+            Button button = ChatMessageBar.action(Icons.undo(), tr("ade.rewind.button"), rewind);
+            button.getStyleClass().add("ade-prompt-rewind");
+            return button;
         }
 
         /** The ↶ button of {@code card}, or null when it has none (tests). */
         static @Nullable Button rewindButton(Node card) {
-            if (card instanceof VBox box) {
-                for (Node n : box.getChildren()) {
-                    if (n instanceof Button b && b.getStyleClass().contains("ade-prompt-rewind")) {
-                        return b;
-                    }
-                }
-            }
-            return null;
+            return card.lookup(".ade-prompt-rewind") instanceof Button b ? b : null;
         }
 
         @Override
@@ -237,12 +243,15 @@ abstract sealed class AdeTranscriptEntry {
             return new ContextMenu(item, copyRow());
         }
 
-        private static void showRewound(VBox card) {
-            if (card.getStyleClass().contains("ade-rewound")) {
+        private static void showRewound(VBox entry) {
+            VBox card = card(entry);
+            if (card == null || card.getStyleClass().contains("ade-rewound")) {
                 return;
             }
             card.getStyleClass().add("ade-rewound");
-            card.getChildren().removeIf(n -> n.getStyleClass().contains("ade-prompt-rewind")); // nothing to rewind
+            if (rewindButton(entry) instanceof Button b && b.getParent() instanceof HBox bar) {
+                bar.getChildren().remove(b); // nothing to rewind
+            }
             Label chip = new Label(tr("ade.rewind.chip"));
             chip.getStyleClass().add("ade-rewound-chip");
             card.getChildren().add(0, chip);
@@ -278,8 +287,30 @@ abstract sealed class AdeTranscriptEntry {
         /** Nodes in {@link #streamBlocks} that show the settled part. */
         int settledBlocks;
 
+        /** When it began, epoch milliseconds; not known when not above 0. */
+        final long at;
+
         Reply(String surface) {
+            this(surface, TranscriptEvent.UNKNOWN_TIME);
+        }
+
+        Reply(String surface, long at) {
             this.surface = surface;
+            this.at = at;
+        }
+
+        /**
+         * The box its Markdown is rendered in, inside {@code node} (its card, which also holds the hover row); null
+         * when {@code node} is not a reply's.
+         */
+        static @Nullable VBox content(@Nullable Node node) {
+            if (node instanceof VBox card
+                    && !card.getChildren().isEmpty()
+                    && card.getChildren().getFirst() instanceof VBox wrapper
+                    && wrapper.getStyleClass().contains("ade-reply")) {
+                return wrapper;
+            }
+            return null;
         }
 
         void append(String chunk) {
@@ -339,7 +370,17 @@ abstract sealed class AdeTranscriptEntry {
             settledChars = 0;
             settledLines = 0;
             settledBlocks = 0;
-            return wrapper;
+            // The card: the reply and its hover row, when it began and Copy (docs/agent-message-hover.md).
+            VBox card = new VBox(wrapper);
+            card.getStyleClass().add("ade-reply-card");
+            card.getChildren()
+                    .add(ChatMessageBar.create(
+                            card,
+                            at,
+                            false,
+                            List.of(ChatMessageBar.action(
+                                    Icons.copy(), tr("agent.copyMessage"), () -> RowMenus.copy(markdown())))));
+            return card;
         }
     }
 

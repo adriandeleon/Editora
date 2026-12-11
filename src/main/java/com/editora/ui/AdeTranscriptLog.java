@@ -55,17 +55,21 @@ final class AdeTranscriptLog implements TranscriptView {
 
         final @Nullable StringBuilder text; // a reply's or thought's chunks
         final boolean thought;
+        /** When a reply began (its first chunk's time). */
+        final long at;
 
         Pending(TranscriptEvent event) {
             this.event = event;
             this.text = null;
             this.thought = false;
+            this.at = TranscriptEvent.UNKNOWN_TIME;
         }
 
-        Pending(String chunk, boolean thought) {
+        Pending(String chunk, boolean thought, long at) {
             this.event = null;
             this.text = new StringBuilder(chunk);
             this.thought = thought;
+            this.at = at;
         }
 
         TranscriptEvent resolved() {
@@ -73,7 +77,7 @@ final class AdeTranscriptLog implements TranscriptView {
             if (t != null) {
                 return thought
                         ? new TranscriptEvent.Thought(t.toString())
-                        : new TranscriptEvent.AgentText(t.toString());
+                        : new TranscriptEvent.AgentText(t.toString(), at);
             }
             return java.util.Objects.requireNonNull(event);
         }
@@ -148,14 +152,14 @@ final class AdeTranscriptLog implements TranscriptView {
                 if (last != null && last.text != null && !last.thought) {
                     last.text.append(t.text());
                 } else if (!t.text().isEmpty()) {
-                    into.add(new Pending(t.text(), false));
+                    into.add(new Pending(t.text(), false, t.at()));
                 }
             }
             case TranscriptEvent.Thought t -> {
                 if (last != null && last.text != null && last.thought) {
                     last.text.append(t.text());
                 } else if (!t.text().isEmpty()) {
-                    into.add(new Pending(t.text(), true));
+                    into.add(new Pending(t.text(), true, TranscriptEvent.UNKNOWN_TIME));
                 }
             }
             case TranscriptEvent.ToolCall c -> {

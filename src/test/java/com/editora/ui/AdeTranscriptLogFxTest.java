@@ -1,6 +1,8 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -57,6 +59,9 @@ class AdeTranscriptLogFxTest {
         });
     }
 
+    /** The fixed time the tests' models stamp prompts and replies with. */
+    private static final long T0 = 1_797_000_000_000L;
+
     private static List<Object> parsed(List<String> lines) {
         return lines.stream().map(TranscriptLog::parse).toList();
     }
@@ -64,7 +69,7 @@ class AdeTranscriptLogFxTest {
     @Test
     void aTurnIsWrittenAsItsEntriesWhenItEnds() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            TranscriptModel model = new TranscriptModel();
+            TranscriptModel model = new TranscriptModel(InstantSource.fixed(Instant.ofEpochMilli(T0)));
             model.add(new TranscriptEvent.Line("before the writer"));
             AdeTranscriptLog log = writer(model);
             model.add(new TranscriptEvent.Busy(true));
@@ -85,12 +90,12 @@ class AdeTranscriptLogFxTest {
             assertEquals(List.of(), replays.getFirst());
             assertEquals(
                     List.of(
-                            new TranscriptEvent.UserPrompt("go [hidden]", null, true),
+                            TranscriptEvent.UserPrompt.sentAt("go [hidden]", null, true, T0),
                             new TranscriptEvent.Thought("think"),
-                            new TranscriptEvent.AgentText("Hello"),
+                            new TranscriptEvent.AgentText("Hello", T0),
                             new TranscriptEvent.ToolCall(new AcpJson.ToolCall(
                                     "t1", "Run", "execute", "completed", List.of(), "a.txt", "ls")),
-                            new TranscriptEvent.AgentText("Bye")),
+                            new TranscriptEvent.AgentText("Bye", T0)),
                     parsed(lives.getFirst()));
             assertSame(model, log.model());
             log.flush();
@@ -123,7 +128,7 @@ class AdeTranscriptLogFxTest {
     @Test
     void aReplayAfterAClearIsHandedOverAsTheReplay() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            TranscriptModel model = new TranscriptModel();
+            TranscriptModel model = new TranscriptModel(InstantSource.fixed(Instant.ofEpochMilli(T0)));
             writer(model);
             model.add(new TranscriptEvent.Line("kept"));
             model.clear(); // a resume that replays
@@ -139,11 +144,11 @@ class AdeTranscriptLogFxTest {
             assertEquals(3, lives.size());
             assertEquals(
                     List.of(
-                            new TranscriptEvent.UserPrompt("old", null, true),
-                            new TranscriptEvent.AgentText("old reply")),
+                            TranscriptEvent.UserPrompt.sentAt("old", null, true, T0),
+                            new TranscriptEvent.AgentText("old reply", T0)),
                     parsed(replays.get(1)));
             assertEquals(List.of(), lives.get(1));
-            assertEquals(List.of(new TranscriptEvent.UserPrompt("new", null, true)), parsed(lives.get(2)));
+            assertEquals(List.of(TranscriptEvent.UserPrompt.sentAt("new", null, true, T0)), parsed(lives.get(2)));
         });
     }
 

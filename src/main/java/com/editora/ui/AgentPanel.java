@@ -1247,16 +1247,28 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
      *  message on the first chunk after a line/finalize; later chunks accumulate into the same message and
      *  schedule a debounced Markdown re-render. */
     public void appendChunk(String text) {
+        appendChunk(text, System.currentTimeMillis());
+    }
+
+    /**
+     * {@link #appendChunk(String)} for a reply begun at {@code at} (epoch milliseconds, or
+     * {@link com.editora.session.TranscriptEvent#UNKNOWN_TIME}): the time its hover row shows when this chunk starts
+     * a message.
+     */
+    public void appendChunk(String text, long at) {
         if (currentAgentWrapper == null) {
             endThought();
             VBox wrapper = new VBox();
             currentAgentWrapper = wrapper;
             diagramSurface = "agent-" + MESSAGES.incrementAndGet() + ":";
             StringBuilder markdown = currentAgentMarkdown;
-            Node entry = messageEntry(wrapper, () -> {
-                Object kept = wrapper.getProperties().get(MESSAGE_MARKDOWN);
-                return kept instanceof String md ? md : markdown.toString();
-            });
+            Node entry = messageEntry(
+                    wrapper,
+                    () -> {
+                        Object kept = wrapper.getProperties().get(MESSAGE_MARKDOWN);
+                        return kept instanceof String md ? md : markdown.toString();
+                    },
+                    at);
             currentAgentEntry = entry;
             account(entry, 0); // accounted at its final size when it is finalized
             transcriptBox.getChildren().add(entry);
@@ -1801,20 +1813,18 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     private static final Object MESSAGE_MARKDOWN = new Object();
 
     /**
-     * The transcript entry of an agent reply: the reply, with a Copy button over its top right corner that shows
-     * while the pointer is over it, and Copy in its context menu.
+     * The transcript entry of an agent reply: the reply, with its hover row under it (when it began, Copy, Open in a
+     * New Tab; docs/agent-message-hover.md), and Copy in its context menu.
      */
-    private Node messageEntry(VBox wrapper, java.util.function.Supplier<String> markdown) {
+    private Node messageEntry(VBox wrapper, java.util.function.Supplier<String> markdown, long at) {
         wrapper.getStyleClass().add("agent-message");
-        Button copy = new Button();
-        copy.setGraphic(Icons.copy());
-        copy.getStyleClass().addAll("flat", "agent-copy-button");
-        Icons.name(copy, tr("agent.copyMessage"));
-        copy.setOnAction(e -> copyText(markdown.get()));
-        StackPane entry = new StackPane(wrapper, copy);
+        VBox entry = new VBox(wrapper);
         entry.getStyleClass().add("agent-message-entry");
-        StackPane.setAlignment(copy, Pos.TOP_RIGHT);
-        shownOnHoverOrFocus(copy, entry);
+        Button copy = ChatMessageBar.action(Icons.copy(), tr("agent.copyMessage"), () -> copyText(markdown.get()));
+        copy.getStyleClass().add("agent-copy-button");
+        Button toTab = ChatMessageBar.action(
+                Icons.newFile(), tr("agent.message.newTab"), () -> onCodeToTab.accept(markdown.get(), "md"));
+        entry.getChildren().add(ChatMessageBar.create(entry, at, false, List.of(copy, toTab)));
         copyMenu(entry, markdown);
         return entry;
     }
@@ -1869,7 +1879,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     String lastAnswer() {
         List<Node> entries = transcriptBox.getChildren();
         for (int i = entries.size() - 1; i >= 0; i--) {
-            if (entries.get(i) instanceof StackPane entry
+            if (entries.get(i) instanceof VBox entry
                     && entry.getStyleClass().contains("agent-message-entry")
                     && entry.getChildren().get(0) instanceof VBox wrapper) {
                 if (wrapper == currentAgentWrapper) {
@@ -1896,6 +1906,14 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
      * with it ({@code context}, null for none). The transcript follows its end again.
      */
     public void appendUserPrompt(String text, @Nullable String context) {
+        appendUserPrompt(text, context, System.currentTimeMillis());
+    }
+
+    /**
+     * {@link #appendUserPrompt(String, String)} for a prompt sent at {@code at} (epoch milliseconds, or
+     * {@link com.editora.session.TranscriptEvent#UNKNOWN_TIME}): the time its hover row shows.
+     */
+    public void appendUserPrompt(String text, @Nullable String context, long at) {
         finalizeCurrentMessage();
         endThought();
         for (AgentToolCard card : toolCards.values()) {
@@ -1925,11 +1943,36 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             turn.getChildren().add(ctx);
             chars += context.length();
         }
-        copyMenu(turn, () -> text);
-        account(turn, chars);
-        transcriptBox.getChildren().add(turn);
+        // Its hover row under the card, not in it (docs/agent-message-hover.md): when it was sent, Copy, and Edit,
+        // which puts it in the prompt to change and send again.
+        VBox entry = new VBox(turn);
+        entry.getStyleClass().add("agent-user-entry");
+        entry.getChildren()
+                .add(ChatMessageBar.create(
+                        entry,
+                        at,
+                        true,
+                        List.of(
+                                ChatMessageBar.action(Icons.copy(), tr("agent.copyMessage"), () -> copyText(text)),
+                                ChatMessageBar.action(
+                                        Icons.edit(), tr("agent.message.edit"), () -> editPrompt(text)))));
+        copyMenu(entry, () -> text);
+        account(entry, chars);
+        transcriptBox.getChildren().add(entry);
         trimIfNeeded();
         scrollToEnd();
+    }
+
+    /**
+     * Edit on a prompt's hover row: puts {@code text} in the prompt, after what is written there (never in its place),
+     * caret at the end, for the user to change and send again.
+     */
+    void editPrompt(String text) {
+        String now = input.getText() == null ? "" : input.getText().strip();
+        String next = now.isEmpty() ? text : now + "\n\n" + text;
+        input.setText(next);
+        input.positionCaret(next.length());
+        input.requestFocus();
     }
 
     /** Appends a chunk of what the agent is thinking, to the thought it is in or a new one. */
