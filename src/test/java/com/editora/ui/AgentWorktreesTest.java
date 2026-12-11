@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,8 +25,63 @@ class AgentWorktreesTest {
         assertEquals("fix-the-parser-s-npe", AgentWorktrees.name("Fix the parser's NPE!"));
         assertEquals("add-a-cache-for-lookups", AgentWorktrees.name("Add a cache for lookups in the index, please"));
         assertEquals("migrer-l-ecran", AgentWorktrees.name("Migrer l’écran"), "accents dropped");
-        assertEquals("chat", AgentWorktrees.name("¿¡ !?"));
-        assertTrue(AgentWorktrees.name("x".repeat(100)).length() <= AgentWorktrees.NAME_CHARS + 60);
+        assertEquals("chat", AgentWorktrees.name("   "));
+        assertEquals("x".repeat(AgentWorktrees.AUTO_CHARS), AgentWorktrees.name("x".repeat(100)), "one long word: cut");
+    }
+
+    @Test
+    void aNameIsCutAtALengthAndEndsOnNoStopWordOrMarker() {
+        // Regression (ADE UI/UX review 2026-12-11, V11): a word count cut mid-phrase and kept the prompt's markers.
+        assertEquals("trim-the-spaces", AgentWorktrees.name("Trim the spaces in the"));
+        assertEquals(
+                "trim-the-spaces-in-the-lines",
+                AgentWorktrees.name("Trim the spaces in the lines of the file, then test it"),
+                "a length, not five words; the trailing \"of\" goes");
+        assertEquals("plan-the-cart-work", AgentWorktrees.name("Plan the cart work #planask"));
+        assertEquals("fix-the-parser", AgentWorktrees.name("Fix the parser #echo"));
+        assertEquals("chat", AgentWorktrees.name("#planask"), "only markers: as a blank prompt");
+        assertEquals("corrige-el-error", AgentWorktrees.name("Corrige el error de la"));
+        for (String task : List.of(
+                "Trim the spaces in the lines of the file, then test it",
+                "Add a cache for lookups in the index, please",
+                "a b c d e f g h i j k l m n o p q r s t u v w x y z")) {
+            String name = AgentWorktrees.name(task);
+            assertTrue(name.length() <= AgentWorktrees.AUTO_CHARS, name);
+            assertFalse(name.endsWith("-"), name);
+        }
+        assertEquals("a", AgentWorktrees.name("a the of"), "all stop words: the first stays");
+    }
+
+    @Test
+    void aNonLatinTaskIsNamedByTheDateAndAShortIdNotChat() {
+        // Regression (ADE UI/UX review 2026-12-11, W11): Russian, Chinese and Hindi prompts all named agent/chat.
+        LocalDate day = LocalDate.of(2026, 12, 11);
+        String ru = AgentWorktrees.name("Исправь ошибку в парсере", day);
+        String zh = AgentWorktrees.name("修复解析器中的错误", day);
+        String hi = AgentWorktrees.name("पार्सर की त्रुटि ठीक करें", day);
+        for (String name : List.of(ru, zh, hi)) {
+            assertTrue(name.matches("2026-12-11-[0-9a-f]{4}"), name);
+        }
+        assertEquals(3, Set.of(ru, zh, hi).size(), "three prompts, three names");
+        assertEquals(ru, AgentWorktrees.name("Исправь ошибку в парсере", day), "the same prompt, the same name");
+        assertEquals(
+                "npe", AgentWorktrees.name("Исправь NPE в парсере", day), "ASCII words are kept when there are some");
+        assertEquals(ru, AgentWorktrees.typed(ru, day), "a date name read back is the same name");
+    }
+
+    @Test
+    void aTypedNameKeepsItsWordsAndANameReadBackIsUnchanged() {
+        LocalDate day = LocalDate.of(2026, 12, 11);
+        assertEquals("my-fix-for-the", AgentWorktrees.typed(" My fix for the ", day), "the user's words stay");
+        assertTrue(AgentWorktrees.typed("ветка", day).startsWith("2026-12-11-"));
+        assertEquals("chat", AgentWorktrees.typed("", day));
+        for (String old : List.of("trim-the-spaces-in-the", "plan-the-cart-work-planask", "fix-the-parser-s-npe")) {
+            assertEquals(old, AgentWorktrees.typed(old, day), "an existing branch's folder is found again");
+        }
+        assertEquals(
+                Path.of("/work/shop-agent-trim-the-spaces-in-the").toAbsolutePath(),
+                AgentWorktrees.placeNamed(root, "trim-the-spaces-in-the", p -> false)
+                        .folder());
     }
 
     @Test
