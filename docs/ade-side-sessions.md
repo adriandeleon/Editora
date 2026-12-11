@@ -2,8 +2,8 @@
 
 Status: built on 2026-12-11: A1 (see [As built (A1)](#as-built-a1)), A2, the subagent card (see
 [As built (A2)](#as-built-a2)), S1, the catalog (see [As built (S1)](#as-built-s1)), S2, side sessions started by the
-user (see [As built (S2)](#as-built-s2)), and S3, side sessions started by agents (see [As built (S3)](#as-built-s3));
-S4 is still a plan. adl took all eleven recommended decisions on 2026-12-11 (see [Decisions](#decisions)).
+user (see [As built (S2)](#as-built-s2)), S3, side sessions started by agents (see [As built (S3)](#as-built-s3)), and
+S4, the Editora Agent's session tools (see [As built (S4)](#as-built-s4)). Every milestone is built. adl took all eleven recommended decisions on 2026-12-11 (see [Decisions](#decisions)).
 
 This is row 26 of the feature matrix in [ade-full-review-2026-12-10.md](ade-full-review-2026-12-10.md) ("Subagents,
 side sessions": ✗ in the ADE, ✅ in Claude Code Desktop, Codex and VS Code), the last large gap that
@@ -903,6 +903,79 @@ Side sessions started by agents (2026-12-11). Where this differs from the plan a
   | Token lookup per request | none | 2–4 ns with no token, 6–8 ns with one |
 
   Per catalog listing, `AdeSideSessions.listed` walks the parents with unheard notes, none in the common case.
+
+## As built (S4)
+
+The Editora Agent's session tools (2026-12-11). Where this differs from the plan above, this section is right.
+
+- **The three tools, no more (D10).** `harness.SessionTools` adds `start_session`, `send_to_session` and
+  `list_sessions` to the agent's `ToolRegistry`, with the MCP tools' names, arguments and required fields; no subagent
+  tool of the agent's own. `list_sessions` is a `read` tool, the other two `other`, so Plan mode keeps all three (a
+  Plan chat's side sessions start in Plan, by the clamp), and none needs an IDE window.
+- **The same path.** Each tool calls `McpSessionTools.answer`, the code that answers the MCP tools: the same argument
+  checks ("start_session requires a 'prompt'…"), the same JSON answers, and the same `McpChats.Sessions`, which is the
+  chat's `AdeSessionTools.forChat`. So the card, the checks before and after it, the mode clamp (the Editora Agent's
+  Plan < Ask < Edit was already in `MODE_ORDER`), the four live children, the depth, the worktree cap, the framing of
+  messages and `list_sessions`'s note are S3's code, not a copy. A refusal is the tool's failure with the service's
+  words, which the model reads and the row shows as failed.
+- **No token in-process.** The plan had the agent find its chat the way the relay does. The token exists only to
+  name a chat across a process boundary; the Editora Agent runs inside Editora, so it is handed the chat's service
+  instead: `AgentCoordinator.Ops.sideSessions()` (null by default) is overridden by `AdeChatPlace`'s ops as
+  `owner.sessionTools(chatId)`, and `AgentSession.editoraAgentTransport` puts it in `AgentConfig.sideSessions`
+  (`withSideSessions`). The agent offers the tools only when that is set. Nothing is registered in `McpChats`, so no
+  other process can call them for the chat, and the chat needs neither the MCP server nor the `agentEditoraTools`
+  setting. The service checks its caller on every call (window open, chat live here, not archived), and the agent
+  ends with the chat's place, as the token did.
+- **Where they are offered.** ADE chats only. The IDE's AI Agent panel keeps `sideSessions()` null (D11), and so does
+  a place with no chat id; the tools are not in such a chat's request at all.
+- **Waiting and Stop.** A call runs on a virtual thread of its own; the turn's thread waits for it and looks at the
+  user's Stop every 100 ms (`SessionTools.STOP_POLL_MILLIS`), as `run_command` does. A Stop before the user's Start
+  interrupts the call, which withdraws its card and starts nothing (`AdeSessionTools.start`'s interrupt, as an MCP
+  client's cancel); the commit is a compare-and-set, so a Stop racing Start either cancels the start or is too late
+  for it, never both. The card's own 30-minute limit still applies.
+- **The note back.** Nothing new: when a side session's turn ends, `AdeSideSessions.mayWake` wakes an idle Editora
+  Agent parent exactly as it wakes a Claude Code CLI one, and the notes block arrives as that turn's prompt, which the
+  agent keeps in its history like any prompt.
+- **Left as it was.** Fork stays refused (D3: the Editora Agent has no `session/fork`), and `worktree: false` runs the
+  side session in the project folder itself.
+
+### Tests and cost (S4)
+
+- `AdeEditoraAgentSideSessionsFxTest` (the milestone's test: a real ADE window whose chats run the in-process Editora
+  Agent against a `FakeModelServer` that answers each chat by what it was sent):
+  - the model of an ADE chat is offered the three tools; its `start_session` puts up S3's card (title, options, no
+    side session before the answer, no relay token held); Start starts the child, an Editora Agent chat started by
+    the agent under the parent; the child runs its brief and ends; the idle parent is woken once, and its model's
+    request carries the report, framed as data, with the child's last message and the wake line;
+  - a Plan chat asking for an Edit child is refused with the clamp's words, never asked, and the user sees why; with
+    four live children the fifth is refused with its reason;
+  - the user's Stop while the card waits withdraws it, and nothing starts.
+  With `withSideSessions` taken out of `AgentSession`, all three fail.
+- `EditoraAgentSessionToolsTest` (the agent's loop over ACP, a fake `McpChats.Sessions`): a chat with no sessions is
+  offered none of the tools; `start_session`'s arguments reach the service as the MCP tool reads them (title
+  stripped, `fresh` by default), the commit is taken once, the answer is the MCP tool's JSON and the row's title
+  names the session; a refusal and a blank brief are failures in the MCP tool's words, the blank brief never reaching
+  the service; `send_to_session` and `list_sessions` go to the service; Stop while a start waits interrupts it and a
+  later commit is refused; the names and parameters are the MCP tools'.
+- `FakeModelServer.route` answers each request by its body, for several chats on one server.
+- **Coverage:** 69 of the 70 lines S4 adds or changes in `src/main/java` (98.6 %) from these two classes with
+  `McpChatsTest`, `AdeAgentSideSessionsFxTest` and `EditoraAgentTest`; the 70th, `AgentCoordinator.Ops.sideSessions`'s
+  default (the AI Agent panel's null), is covered by `AgentCoordinatorSessionFxTest`.
+- **Cost.** S4 touches no typing, rendering or startup path, and no class of it loads on an IDE-only start
+  (`AdeClassesNotLoadedTest`); `SessionTools` and `McpSessionTools` load only when an ADE chat's Editora Agent starts.
+  A chat with no side sessions (the AI Agent panel, and every chat before S4) runs the same code as before plus one
+  null check, so the "before" column is that path on this branch. Measured in-process (medians of 2,001 runs, three
+  rounds, the shared Linux machine under load):
+
+  | | Before | S4 (an ADE chat's Editora Agent) |
+  | --- | --- | --- |
+  | Agent made (its registry built) | 45.6–50.6 µs | 44.6–48.3 µs (noise: three more entries) |
+  | Tool definitions per model request, built | 11.9–15.1 µs | 13.3–16.6 µs (53 tools instead of 50) |
+  | Tool definitions per model request, sent | 19,193 bytes | 21,097 bytes (+9.9 %, about 480 tokens) |
+
+  The bytes are the real cost: every request of an ADE chat's Editora Agent carries the three definitions, which a
+  provider's prompt cache serves after the first request, as it does the rest of the tools. The descriptions were
+  shortened from the MCP tools' (+2,519 bytes, 13 %) to keep it under 10 %.
 
 ## Risks
 

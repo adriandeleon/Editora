@@ -8430,6 +8430,8 @@
     -fx-padding: 2 4 2 8;
 }
 .ade-queue-text { -fx-text-fill: -color-fg-default; -fx-font-size: 0.9em; }
+/* "Queue paused" over the rows while Stop or a failed turn holds them (UI/UX review 2026-12-11, C14). */
+.ade-queue-paused { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
 .ade-queue-button,
 .ade-composer-attach { -fx-text-fill: -color-fg-muted; -fx-padding: 1 6 1 6; }
 /* The context meter (U5): a thin bar and its share; amber from 80 %, red near full. */

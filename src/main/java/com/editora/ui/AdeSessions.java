@@ -1582,8 +1582,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         }
     }
 
-    /** Stops the turn of the chat shown. */
+    /** Stops the turn of the chat shown; its queue, if it has one, pauses (decision 1 of the UI/UX review, C14). */
     void stop() {
+        chatActions.pause(sides.focused.shownId);
         lifecycle.stop();
     }
 

@@ -22,6 +22,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -201,7 +202,7 @@ class AdeComposerSessionsFxTest {
     void aPromptSentWhileATurnRunsWaitsAndGoesAsTheTurnEnds() throws Exception {
         start("ok");
         AdeSessions sessions = openAde();
-        String id = startChat(sessions, "work #hang");
+        String id = startChat(sessions, "work #gated");
         TranscriptModel transcript =
                 FxTestSupport.callOnFx(() -> sessions.chat(id).transcript());
         Await.until(
@@ -211,14 +212,101 @@ class AdeComposerSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             assertEquals(1, sessions.chatActions.queued(id).size(), "queued, not sent");
             assertEquals(1, sessions.composer().queueRows().size(), "a row over the field");
-            assertEquals(List.of("work #hang"), prompts(transcript));
+            assertEquals(List.of("work #gated"), prompts(transcript));
         });
         assertEquals(tr("ade.queue.queued"), echo());
-        FxTestSupport.runOnFx(sessions::stop);
+        Files.createFile(project.resolve(FakeAcpAgent.GATE)); // the turn ends on its own
         Await.until(() -> onFx(() -> replies(transcript).contains("PROMPT[[next #echo]]")), "sent as the turn ended");
         FxTestSupport.runOnFx(() -> {
             assertTrue(sessions.chatActions.queued(id).isEmpty());
             assertTrue(sessions.composer().queueRows().isEmpty());
+        });
+    }
+
+    /**
+     * UI/UX review 2026-12-11, C14 (decision 1). Before: Stop with prompts queued ended the turn and sent the next
+     * prompt at once. Stop pauses the queue: the rows stay under "Queue paused" and nothing goes; Send now on a row
+     * sends it and the queue goes on after it.
+     */
+    @Test
+    void stopPausesTheQueueAndSendNowGoesOn() throws Exception {
+        start("ok");
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "work #hang");
+        TranscriptModel transcript =
+                FxTestSupport.callOnFx(() -> sessions.chat(id).transcript());
+        Await.until(
+                () -> onFx(() -> transcript.busy() && replies(transcript).contains("working")),
+                "the turn runs"); // its cancel needs the agent's session
+        submit(sessions, "a #echo");
+        submit(sessions, "b #echo");
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.STOP)); // as Esc and the Stop button do
+        Await.until(() -> onFx(() -> !transcript.busy()), "the turn stopped");
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(List.of("work #hang"), prompts(transcript), "nothing went");
+            assertEquals(2, sessions.chatActions.queued(id).size(), "both still queued");
+            assertTrue(sessions.chatActions.paused(id));
+            assertEquals(2, sessions.composer().queueRows().size(), "the rows stay");
+            assertEquals(tr("ade.queue.paused"), sessions.composer().queuePausedText());
+        });
+        FxTestSupport.runOnFx(() -> {
+            AdeChat chat = sessions.chat(id);
+            sessions.chatActions.sendNow(chat, sessions.chatActions.queued(id).get(1));
+        });
+        Await.until(
+                () -> onFx(() ->
+                        prompts(transcript).equals(List.of("work #hang", "b #echo", "a #echo")) && !transcript.busy()),
+                "b now, then the queue went on with a");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(sessions.chatActions.queued(id).isEmpty());
+            assertFalse(sessions.chatActions.paused(id));
+            assertEquals("", sessions.composer().queuePausedText());
+        });
+    }
+
+    /** C14: a prompt sent from the composer while the queue is paused goes, and the queue goes on after it. */
+    @Test
+    void aPromptSentFromTheComposerResumesAPausedQueue() throws Exception {
+        start("ok");
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "work #hang");
+        TranscriptModel transcript =
+                FxTestSupport.callOnFx(() -> sessions.chat(id).transcript());
+        Await.until(() -> onFx(() -> transcript.busy() && replies(transcript).contains("working")), "the turn runs");
+        submit(sessions, "a #echo");
+        FxTestSupport.runOnFx(sessions::stop);
+        Await.until(() -> onFx(() -> !transcript.busy()), "the turn stopped");
+        FxTestSupport.drainFx();
+        assertTrue(FxTestSupport.callOnFx(() -> sessions.chatActions.paused(id)));
+        submit(sessions, "c #echo");
+        Await.until(
+                () -> onFx(() ->
+                        prompts(transcript).equals(List.of("work #hang", "c #echo", "a #echo")) && !transcript.busy()),
+                "c, then the queue went on with a");
+        assertTrue(FxTestSupport.callOnFx(() -> sessions.chatActions.queued(id).isEmpty()));
+    }
+
+    /** C14: a turn that failed pauses its queue rather than sending what was queued after it. */
+    @Test
+    void aFailedTurnPausesTheQueue() throws Exception {
+        start("ok");
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "work #gatedfail");
+        TranscriptModel transcript =
+                FxTestSupport.callOnFx(() -> sessions.chat(id).transcript());
+        Await.until(() -> onFx(() -> transcript.busy() && replies(transcript).contains("working")), "the turn runs");
+        submit(sessions, "a #echo");
+        Files.createFile(project.resolve(FakeAcpAgent.GATE)); // now the turn fails
+        Await.until(() -> onFx(() -> sessions.chatActions.paused(id)), "the queue paused");
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(
+                    transcript.entries().stream().anyMatch(e -> e instanceof TranscriptEvent.Failure),
+                    "the turn failed");
+            assertEquals(List.of("work #gatedfail"), prompts(transcript), "nothing went after it");
+            assertEquals(1, sessions.chatActions.queued(id).size());
+            assertEquals(tr("ade.queue.paused"), sessions.composer().queuePausedText());
         });
     }
 
@@ -383,6 +471,71 @@ class AdeComposerSessionsFxTest {
                             .containsAll(List.of("/compact", "/review")),
                     "the agent's own commands");
         });
+    }
+
+    /**
+     * UI/UX review 2026-12-11, C15. Before: the ADE's / list had only the agent's commands, and none at all before the
+     * agent offered them, saying nothing. Editora's own rows come first and run the window's commands; until the agent
+     * offers its commands, a last row says so; once it has, they follow Editora's, a name already taken left out.
+     */
+    @Test
+    void theSlashListOffersEditorasRowsFirstThenTheAgents() throws Exception {
+        start("ok");
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "hello #echo");
+        awaitDone(sessions, id);
+        FxTestSupport.runOnFx(() -> {
+            sessions.composer().setText("/");
+            List<String> titles = sessions.composer().suggestions().items().stream()
+                    .map(AgentSuggestions.Suggestion::title)
+                    .toList();
+            assertEquals(
+                    List.of("/new", "/side", "/model", "/mode", "/review", "/undo", "/rewind", "/copy"),
+                    titles.subList(0, AdeChatActions.OWN_SLASH.size()),
+                    "Editora's rows first");
+            assertEquals(tr("ade.slash.noAgentCommands"), titles.getLast(), "the agent has offered none yet");
+        });
+        java.util.concurrent.atomic.AtomicBoolean asked = new java.util.concurrent.atomic.AtomicBoolean();
+        FxTestSupport.runOnFx(() -> {
+            sessions.askNewSession = folders -> {
+                asked.set(true);
+                return Optional.empty();
+            };
+            sessions.composer().setText("/ne");
+            sessions.composer().suggestions().choose();
+        });
+        assertTrue(asked.get(), "/new runs the window's New Session");
+        assertEquals("", FxTestSupport.callOnFx(() -> sessions.composer().text()), "and leaves the field empty");
+        submit(sessions, "offer #commands");
+        TranscriptModel transcript =
+                FxTestSupport.callOnFx(() -> sessions.chat(id).transcript());
+        Await.until(() -> onFx(() -> replies(transcript).contains("offered") && !transcript.busy()), "offered");
+        FxTestSupport.runOnFx(() -> {
+            sessions.composer().setText("/");
+            List<String> titles = sessions.composer().suggestions().items().stream()
+                    .map(AgentSuggestions.Suggestion::title)
+                    .toList();
+            assertEquals("/compact", titles.getLast(), "the agent's own after Editora's");
+            assertEquals(1, titles.stream().filter("/review"::equals).count(), "/review once: Editora's");
+            assertFalse(titles.contains(tr("ade.slash.noAgentCommands")));
+        });
+    }
+
+    /** C15: before an agent is up (a closed session, one starting), the / list says its commands come once it is. */
+    @Test
+    void theSlashNoteSaysTheAgentsCommandsComeOnceItHasStarted() throws Exception {
+        start("ok");
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "hello #echo");
+        awaitDone(sessions, id);
+        AgentSession session = FxTestSupport.callOnFx(() -> sessions.chat(id).agentSession());
+        assertEquals(
+                tr("ade.slash.noAgentCommands"),
+                FxTestSupport.callOnFx(() -> AdeChatActions.slashNote(session)),
+                "up, and none offered yet");
+        FxTestSupport.runOnFx(session::dispose);
+        Await.until(() -> onFx(() -> !session.isLive()), "its agent ended");
+        assertEquals(tr("ade.slash.agentNotStarted"), FxTestSupport.callOnFx(() -> AdeChatActions.slashNote(session)));
     }
 
     /** Before: no effort or reasoning level (U13). A level the agent offers is a chip, and a pick switches it. */

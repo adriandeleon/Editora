@@ -69,7 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     The agent can start one too, with Editora's `start_session` tool, after a card asks you (**Start**, **Start, and
     allow for this chat**, **Not now**): in the parent's mode or a less permissive one, at most four working or waiting
     and one level deep, and it can message them with `send_to_session` and list them with `list_sessions`. These tools
-    are offered only to the chats the ADE runs ([docs/ade-side-sessions.md](docs/ade-side-sessions.md)).
+    are offered only to the chats the ADE runs; the Editora Agent has them built in, with the same card and limits
+    ([docs/ade-side-sessions.md](docs/ade-side-sessions.md)).
   - **The transcript.** Prompts, replies, tool calls with their code coloured by language, permission cards (Allow
     once, for this session or always in this project; Reject, or Reject with a reason) and one plan card (Implement,
     Approve only, Reject, Open plan). The agent's task list is pinned over the transcript while it works, and a recap
@@ -85,16 +86,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     ended subagent's open card ends with its **Report**, and Copy copies it. A closed session's preview shows its
     plans as answered plan cards and its files as links. Past 20,000 entries the first line says earlier turns are
     not shown (UI/UX review 2026-12-11, F4).
-  - **The composer.** `@` mentions of the folder's files, symbols and Git changes, attachments, the agent's `/`
-    commands, prompt history and a draft per session. While a turn runs, Send queues the prompt (**Send now**, **Edit**,
-    **Remove**). Chips beside Send pick the model, the permission mode (**Choose Mode**, `Ctrl+Alt+.`; **Next Mode**,
+  - **The composer.** `@` mentions of the folder's files, symbols and Git changes (a "Finding files in …" row while a
+    folder is first read), attachments (**Attach files…**), `/` with Editora's own rows (`/new`, `/side`, `/model`,
+    `/mode`, `/review`, `/undo`, `/rewind`, `/copy`) before the agent's commands, prompt history and a draft per
+    session. The field grows with the prompt, up to about 40 % of the column. While a turn runs, Send queues the prompt
+    (**Send now**, **Edit**, **Remove**, which keep their width whatever the prompt's length). **Stop** or Esc pauses
+    the queue ("Queue paused") instead of sending the next prompt, and so does a failed turn; **Send now** on a row,
+    or a new prompt, goes on. Chips beside Send pick the model, the permission mode (**Choose Mode**, `Ctrl+Alt+.`; **Next Mode**,
     `Ctrl+Alt+Shift+M`; Auto and bypass modes in amber) and the reasoning effort, and a meter shows the context window
     in use and the session's cost. **Stop** while the agent is still starting ends the turn once it is up, and says
     so until then ([docs/ade-sessions.md](docs/ade-sessions.md#mode-and-model)).
   - **Plan usage limits.** As in Claude Code Desktop, the foot of the sidebar shows how much of your Claude plan's
     current session and week is used and when each resets; click it for a row per window, the extra usage and when
-    the figures were read. Past a warning threshold it turns amber, at the limit red, and the composer says so over
-    the field. The figures come from Claude Code's own answers (its `rate_limit_event`), so Editora sends no request
+    the figures were read. Past a warning threshold it turns amber, at the limit red, and the composer of a Claude Code
+    session says so over the field ("Claude plan: 5-hour limit reached"). The figures come from Claude Code's own answers (its `rate_limit_event`), so Editora sends no request
     for them, and they show once a Claude Code chat or AI action has answered ([docs/ade-plan-usage.md](docs/ade-plan-usage.md)).
   - **Side panes.** One at a time, from a stripe or **Window → Side Panes**, each following the chat shown: **Diff**
     (the Branch, Uncommitted, Since review or Last turn; **Mark as reviewed**; **Send all review comments**), **Plan**,
