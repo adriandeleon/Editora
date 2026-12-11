@@ -296,6 +296,32 @@ class AdePlanCardFxTest {
         assertEquals(tr("ade.planCard.left"), AdePlanCard.outcomeText(TranscriptEvent.PlanOutcome.LEFT));
     }
 
+    /** C26: a plan shown whole folds again, and a fold that cuts a code fence closes it. */
+    @Test
+    void aLongPlanShownWholeFoldsAgainAndItsCutClosesTheFenceItCuts() throws Exception {
+        StringBuilder text = new StringBuilder("Change the parser:\n\n```java\n");
+        for (int i = 1; i <= AdePlanCard.FOLD_LINES + 5; i++) {
+            text.append("int x").append(i).append(" = ").append(i).append(";\n");
+        }
+        text.append("```\n");
+        FxTestSupport.runOnFx(() -> {
+            AdePlanCard card = new AdePlanCard(text.toString(), "Plan ready", null);
+            AdeFoldedText folded = java.util.Objects.requireNonNull(card.folded());
+            assertFalse(card.wholeShown());
+            String shown = folded.shownText();
+            assertTrue(shown.contains("int x10"), "no block ends in the second half: cut at line 20");
+            assertEquals(2, shown.split("```", -1).length - 1, "and the fence it cut is closed: " + shown);
+            card.showWhole();
+            assertTrue(card.wholeShown());
+            assertEquals(tr("ade.fold.plan.fold"), folded.toggle().getText());
+            folded.toggle().fire();
+            assertFalse(card.wholeShown(), "Fold the plan folds it again");
+            assertEquals(
+                    tr("ade.planCard.showWhole", AdeFoldedText.lines(text.toString().strip())),
+                    folded.toggle().getText());
+        });
+    }
+
     /** The composer left plan mode: the card says so, and its buttons go. */
     @Test
     void leavingPlanModeAnswersThePlanAsLeft() throws Exception {

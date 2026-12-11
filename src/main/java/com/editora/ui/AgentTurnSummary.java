@@ -9,6 +9,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
@@ -156,17 +157,60 @@ final class AgentTurnSummary extends VBox {
         return w + below.getHgap() * Math.max(0, buttons.size() - 1);
     }
 
-    /** Shows each file with its counts, once they are worked out (off the FX thread). */
+    /** Shows each file with its counts, once they are worked out (off the FX thread); the first {@link #LINKS}. */
     void setFiles(List<FileChange> changes) {
         int added = 0;
         int removed = 0;
-        files.getChildren().clear();
         for (FileChange c : changes) {
             added += c.added();
             removed += c.removed();
-            files.getChildren().add(fileRow(c, onOpen));
         }
+        fillFiles(files, changes, onOpen);
         countBadges.getChildren().setAll(AgentDiffView.counts(added, removed));
+    }
+
+    /**
+     * File links a turn's line or card shows before "+N more" (ADE UI/UX review 2026-12-11, C5): a turn that touched
+     * 200 files put 200 links inline.
+     */
+    static final int LINKS = 8;
+
+    /**
+     * Puts in {@code into} a row per file of {@code changes}, the first {@link #LINKS}, then "+N more", which shows the
+     * rest in its place.
+     */
+    static void fillFiles(Pane into, List<FileChange> changes, Consumer<AcpJson.Location> onOpen) {
+        List<javafx.scene.Node> rows = into.getChildren();
+        rows.clear();
+        List<FileChange> head = ListCap.head(changes, LINKS);
+        for (FileChange c : head) {
+            rows.add(fileRow(c, onOpen));
+        }
+        int more = changes.size() - head.size();
+        if (more > 0) {
+            PressableLabel rest = new PressableLabel(() -> {});
+            rest.setText(tr("agent.summary.moreFiles", more));
+            rest.setAccessibleText(rest.getText());
+            rest.getStyleClass().addAll("agent-tool-location", "agent-summary-more");
+            rest.setAction(() -> {
+                int at = rows.indexOf(rest);
+                if (at < 0) {
+                    return;
+                }
+                List<javafx.scene.Node> tail = new java.util.ArrayList<>(more);
+                for (FileChange c : changes.subList(head.size(), changes.size())) {
+                    tail.add(fileRow(c, onOpen));
+                }
+                rows.remove(at);
+                rows.addAll(at, tail);
+                if (!tail.isEmpty()
+                        && tail.getFirst() instanceof HBox row
+                        && !row.getChildren().isEmpty()) {
+                    row.getChildren().getFirst().requestFocus(); // the keyboard was on "+N more", now gone
+                }
+            });
+            rows.add(rest);
+        }
     }
 
     /** One changed file: a link that opens it, "new" when the turn made it, and its lines added and removed. */

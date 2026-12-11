@@ -278,6 +278,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 shared, SessionCatalogs.of(shared)::open, () -> echo, this::disposed, this::listed);
         this.firstRun =
                 new AdeFirstRun(shared::getSettings, windows::turnOnAiFromAde, () -> windows.turnOnMcpFromAde(window));
+        this.firstRun.setOpenUrl(windows::openUrlFromAde); // the install hint's guide link (ADE UI/UX review, C30)
         this.switches = new AdeSwitches(windows, () -> window, () -> overlay, text -> echo.say(text));
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
         this.readyToMerge = new AdeReadyToMerge(list::setReadyToMerge);
@@ -1276,10 +1277,17 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             Path file = Path.of(loc.path());
             windows.openInIde(file, loc.line() == null ? 0 : loc.line());
         });
+        // A file link shows its change in the Diff pane; Shift+click opens it in the IDE (ADE UI/UX review, C4).
+        transcript.setOnShowChange(loc -> showChange(chat, loc));
         transcript.setOnOpenLink(windows::openUrlFromAde);
         transcript.setPlanHost(chatActions.planHost(chat));
         transcript.setSideNoteActions(sideNoteActions());
         transcript.setOnRewind(turn -> chatActions.rewind(chat, turn));
+        transcript.setRewindable(
+                turn -> { // ↶ only for turns the rewind book knows (ADE UI/UX review, C7)
+                    AgentRewindBook.Mark m = chat.agentSession().rewinds().mark(turn);
+                    return m != null && !m.rewound();
+                });
         AdeComposer composer = sides.focused.composer; // the side this transcript shows in
         transcript.setOnEditPrompt(
                 text -> { // Edit on a prompt's hover row (docs/agent-message-hover.md)
@@ -1287,7 +1295,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                     composer.focusInput();
                 });
         transcript.setOnStopSubagent(run -> chat.agentSession().cancelSubagent(run)); // Stop on a subagent's card
-        transcript.turnCards().setAsker(new AdeRecapAsker(chatActions.recapHost(chat)));
+        transcript.turnCards().setAsker(new AdeRecapAsker(chatActions.recapHost(chat), text -> {
+            composer.draft(text); // a recap reply that is not its label is read before Enter sends it (C22)
+            composer.focusInput();
+        }));
         transcript.setOnAvailabilityChanged(() -> {
             if (sides.focused.view == transcript) {
                 availabilityChanged.run();
@@ -1764,6 +1775,33 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 });
             }
         };
+    }
+
+    /**
+     * A file link in {@code chat}'s transcript (ADE UI/UX review 2026-12-11, C4): the Diff pane on the file, when the
+     * chat is the one the panes follow and its agent changed the file since it was last reviewed. False otherwise: the
+     * link then opens the file in the IDE.
+     */
+    boolean showChange(AdeChat chat, com.editora.agent.AcpJson.Location location) {
+        if (!chat.id.equals(sides.focused.shownId)) {
+            return false;
+        }
+        AgentChangeSets changes = chat.agentSession().changes();
+        if (changes == null) {
+            return false;
+        }
+        Path file;
+        try {
+            file = Path.of(location.path()).toAbsolutePath().normalize();
+        } catch (RuntimeException e) {
+            return false;
+        }
+        java.util.Set<Path> changed = changes.sinceReview().keySet();
+        if (!changed.contains(file) && !changed.contains(Path.of(location.path()))) {
+            return false;
+        }
+        panes.reviewFile(changed.contains(file) ? file : Path.of(location.path()));
+        return true;
     }
 
     /** What a side session's note card's buttons do: show it, show it beside, or open the Diff pane on it. */

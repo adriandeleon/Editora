@@ -6582,6 +6582,30 @@
 .ade-transcript .ade-busy-text { -fx-text-fill: -color-fg-muted; }
 .ade-transcript .ade-busy-spinner > .spinner { -fx-background-color: transparent; }
 .ade-transcript .ade-busy-spinner > .spinner > .segment { -fx-background-color: -state-accent; }
+/* While a permission or a plan waits (C9): the working row says "Waiting on you" in the amber of a card that waits. */
+.ade-transcript .ade-busy:waiting .ade-busy-text { -fx-text-fill: -state-amber-emphasis; }
+/* "↓ Latest" over the transcript's bottom right while the user reads further up and more arrived (C2); amber,
+   "↓ Waiting on you", while a permission or a plan waits. */
+.ade-transcript .ade-latest {
+    -fx-background-radius: 12;
+    -fx-border-radius: 12;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.18), 6, 0, 0, 1);
+}
+.ade-transcript .ade-latest:waiting {
+    -fx-background-color: -state-amber-bg;
+    -fx-border-color: -state-amber-emphasis;
+    -fx-text-fill: -color-fg-default;
+}
+/* The first line while the oldest entries are no longer shown (C11). */
+.ade-transcript .ade-earlier { -fx-padding: 4 16 8 18; -fx-font-style: italic; }
+/* A needs-you note whose side session went on (C29): no longer amber. */
+.ade-transcript .ade-side-note.ade-side-note-answered .ade-side-note-status { -fx-text-fill: -color-fg-muted; }
+/* A long prompt, plan, subagent message or report, folded (C1, C13, C26): its show or fold link under it. */
+.ade-transcript .ade-fold-link { -fx-padding: 2 0 0 0; }
+/* An ended subagent's report, the last row of its open card (C3), and its messages rendered as Markdown (C13). */
+.ade-transcript .ade-subagent-report { -fx-padding: 4 8 6 26; }
+.ade-transcript .ade-subagent-report-head { -fx-font-weight: bold; }
+.ade-transcript .ade-subagent-markdown { -fx-padding: 0 8 0 0; }
 
 /* AI Agent: "Jump to latest", over the transcript's bottom edge while the user reads further up. */
 .agent-panel .agent-jump-button {
@@ -8363,6 +8387,9 @@
 .ade-empty .ade-empty-title { -fx-font-size: 1.3em; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-empty .ade-placeholder { -fx-text-alignment: center; }
 /* AI is off: the first run's Turn on AI card (ADE review 2026-12-10, U1). */
+/* The empty column scrolls on a short window (C30), centred while it fits. */
+.ade-empty-scroll, .ade-empty-scroll > .viewport { -fx-background-color: transparent; }
+.ade-empty .ade-agents-install { -fx-text-fill: -color-fg-muted; -fx-text-alignment: center; }
 .ade-ai-card {
     -fx-background-color: -color-bg-subtle;
     -fx-border-color: -color-border-default;
