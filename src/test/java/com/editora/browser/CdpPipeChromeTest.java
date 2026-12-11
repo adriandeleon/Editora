@@ -191,8 +191,8 @@ class CdpPipeChromeTest {
             if (!Files.isReadable(file)) {
                 continue;
             }
-            for (String line :
-                    Files.readAllLines(file).subList(1, Files.readAllLines(file).size())) {
+            List<String> rows = Files.readAllLines(file); // once: the table changes between two reads
+            for (String line : rows.subList(Math.min(1, rows.size()), rows.size())) { // after the header
                 String[] cols = line.strip().split("\\s+");
                 if (cols.length > 9 && "0A".equals(cols[3])) { // TCP_LISTEN
                     listeningInodes.add(cols[9]);
