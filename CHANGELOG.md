@@ -201,6 +201,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   being released as idle, and a reopened Claude Code chat has its subagents again. The card that shows a subagent's
   steps comes next; until then the transcript looks as before
   ([docs/ade-side-sessions.md](docs/ade-side-sessions.md#as-built-a1)).
+- **ADE: side sessions.** **Session: New Side Session…** starts a chat from the chat you are in, filled from it
+  (project, agent, model, mode, and a worktree cut from its branch). The sidebar lists side sessions under their parent,
+  folded or open, with the family's most urgent state on a folded parent and a waiting side session always in Needs
+  you. When a side session's turn ends, its parent's transcript gets a note (state, start of its last message, branch,
+  lines changed; Open, Open Beside, Review Changes), and the parent's agent gets the notes with your next prompt,
+  marked as reports, once. The parent's header lists its side sessions; a side session's links back. Archive and delete
+  ask about the family. Measured: a parent and four Claude Code CLI side sessions hold about 690 MB
+  ([docs/ade-side-sessions.md](docs/ade-side-sessions.md#as-built-s2)).
 
 ### Changed
 
@@ -241,8 +249,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   has heard. The catalog refuses a link that would make a cycle, go a third level deep or hang under an archived
   chat; deleting a chat keeps its side sessions as top-level chats. Every chat in an older index stays, top-level.
   Going back to an older build keeps every chat (the links wait in `index.json.v2.bak`), and coming forward again
-  gives them back. Nothing shows yet: the sidebar's families come next
-  ([docs/ade-side-sessions.md](docs/ade-side-sessions.md#as-built-s1)).
+  gives them back ([docs/ade-side-sessions.md](docs/ade-side-sessions.md#as-built-s1)).
 - **Refactor: the ADE adds no package cycles**, with no behaviour change. `ui` no longer names `com.editora.ade`: it
   holds the ADE window as `ui.AdeWindow` and opens it through the `ui.AdeWindowOpener` service that `ade` provides.
   `SharedConfig` no longer owns the session catalog: `session.SessionCatalogs` keeps it per config and is waited for
@@ -255,6 +262,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **JavaScript debugging leaves no js-debug server behind.** When Editora or a test run was killed, its js-debug
+  servers kept running and listening on a port, for days. js-debug now ends when Editora's end of its input closes,
+  however Editora ended.
+- **ADE: the Run pane's Running list stays in the window.** With many listening processes the list grew past the
+  window, over its title bar, and pushed the test run out of sight. The list now scrolls within 40 % of the pane. It
+  also leaves out agent programs (each Claude Code session listens on a port), another Editora's language servers and
+  debug adapters, and what runs in another Git worktree below the folder.
 - **ADE: a worktree opened in the IDE stays out of your Projects list.** Open in IDE, a side pane's open in the IDE and
   Show IDE window opened a session's worktree as a project that stayed in the Projects list after the ADE removed the
   worktree. A worktree now opens as a temporary project: not listed, not restored at the next launch, and forgotten
@@ -298,6 +312,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   another chat instead of staying as if about it. **Stop** while a chat's agent is still starting stops the turn, in
   the ADE and in the IDE's agent panel: the prompt is not sent once the session is up (it did nothing, and the prompt
   then ran).
+- **ADE: a Stop that waits for the agent to start says so.** Stop while a chat's agent is still starting or resuming
+  ends the turn once the agent is up. Until then the status bar says "Stopping once the agent has started…" and
+  **Stop** reads "Stopping…", disabled, so it no longer looks ignored; both go when the turn ends.
 
 - **ADE projects sidebar.** A project on a remote host no longer breaks **New session** (on Windows it threw; elsewhere
   it was offered as a missing folder): the ADE leaves remote projects out. A failed chat leaves **Needs you** once you
@@ -349,6 +366,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "Quit Editora?" says how many agents it stops and which terminals. A session list that cannot be saved says so
   once; one that could not be read is read again on **New session**; and the New session dialog no longer stalls on a
   slow folder ([docs/ade-full-review-2026-12-10.md](docs/ade-full-review-2026-12-10.md)).
+- **Find in Files no longer pulls the cursor back.** After Ctrl+Shift+F put the cursor in the query field, it checked
+  once more a moment later, and if the cursor had moved on by then (a click in the file, or a file opening at its
+  line) it took it back into the query; a second Ctrl+Shift+F could then close the window instead of focusing it.
+- **Add actuator's answer stays on the Running app tab.** For a Spring Boot app run without the actuator, the line to
+  add to the build (or "actuator added to pom.xml") disappeared a few seconds later, when the look for the app gave up
+  and said again that it has no actuator.
+- **Go to Symbol in Workspace asks the language server once.** Opened with a selection, it sent the same
+  `workspace/symbol` request twice, the second 150 ms later even when the picker had already closed; text typed just
+  before closing it was also still searched.
 - **A click on a terminal gives it the keyboard.** The terminal's tab bar took the focus back from every press inside
   it, so after a click the cursor stayed hollow and what you typed went nowhere. Only the keyboard (the Terminal toggle,
   or cycling the regions) focused it.

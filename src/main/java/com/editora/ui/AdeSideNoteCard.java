@@ -1,0 +1,166 @@
+package com.editora.ui;
+
+import java.util.function.LongSupplier;
+
+import javafx.geometry.Pos;
+import javafx.scene.AccessibleRole;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.OverrunStyle;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+
+import com.editora.editor.ControlNames;
+import com.editora.editor.UiZoom;
+import com.editora.session.SessionRecord;
+import com.editora.session.TranscriptEvent;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * The note card a side session leaves in its parent's transcript (docs/ade-side-sessions.md, "The note back to the
+ * parent"): whose turn ended and how, the start of its last message, its branch and how much it changed, and Open,
+ * Open beside and Review changes. A side session waiting on you gets one with Open alone: only you answer it (D8).
+ * Kept apart from {@link AdeTranscript}, which only places it. FX thread.
+ */
+final class AdeSideNoteCard {
+
+    /** How much of the side session's last message the card shows; its agent's note quotes more. */
+    static final int QUOTE_SHOWN = 400;
+
+    /** What the card's buttons do, by the side session's catalog id. */
+    interface Actions {
+        /** Shows the side session. */
+        void open(String childId);
+
+        /** Shows the side session in the split view's other side. */
+        void openBeside(String childId);
+
+        /** Opens the Diff pane on the side session's worktree. */
+        void review(String childId);
+    }
+
+    private AdeSideNoteCard() {}
+
+    /** The glyph of a side session's status: its shape says it as well as its colour (ACC-05). */
+    static String glyph(SessionRecord.Status status) {
+        return switch (status) {
+            case DONE -> "✓";
+            case FAILED -> "×";
+            case NEEDS_YOU -> "!";
+            case WORKING -> "◌";
+            case IDLE -> "■";
+        };
+    }
+
+    /** {@code note} as one line: the AI Agent panel's, the card's Copy and its accessible text. Pure. */
+    static String line(TranscriptEvent.SideNote note) {
+        return note.needsYou()
+                ? tr("ade.sideNote.needsYou", note.title())
+                : tr(
+                        "ade.sideNote.ended",
+                        note.title(),
+                        tr("ade.status." + note.status().name().toLowerCase(java.util.Locale.ROOT)));
+    }
+
+    /** The part of {@code quote} the card shows: its first {@link #QUOTE_SHOWN} characters, "…" when cut. Pure. */
+    static String shownQuote(String quote) {
+        String q = quote.strip();
+        return q.length() <= QUOTE_SHOWN ? q : q.substring(0, QUOTE_SHOWN).stripTrailing() + "…";
+    }
+
+    /** The card's third line: the branch and how much it changed; "" when neither is known. Pure. */
+    static String detail(TranscriptEvent.SideNote note) {
+        StringBuilder out = new StringBuilder();
+        String branch = note.branch();
+        if (branch != null && !branch.isBlank()) {
+            out.append("⎇ ").append(branch);
+        }
+        if (note.added() >= 0 && note.removed() >= 0) {
+            if (!out.isEmpty()) {
+                out.append(" · ");
+            }
+            out.append('+').append(note.added()).append(" −").append(note.removed());
+        }
+        return out.toString();
+    }
+
+    /**
+     * The card for {@code note}; {@code actions} null (a transcript with no window behind it) draws no buttons.
+     * {@code now} gives the time its "3 m" is counted to.
+     */
+    static VBox build(TranscriptEvent.SideNote note, @Nullable Actions actions, LongSupplier now) {
+        Label glyph = new Label("⑂");
+        glyph.getStyleClass().add("ade-box-glyph");
+        Label title = new Label(tr("ade.sideNote.title", note.title()));
+        title.getStyleClass().add("ade-box-title");
+        title.setTextOverrun(OverrunStyle.ELLIPSIS);
+        title.setMinWidth(0);
+        HBox.setHgrow(title, Priority.ALWAYS);
+        title.setMaxWidth(Double.MAX_VALUE);
+        String when = note.at() <= 0
+                ? ""
+                : " · " + AgentCoordinator.relativeTimeLabel(note.at() / 1000, now.getAsLong() / 1000);
+        Label status = new Label(glyph(note.status()) + " "
+                + tr("ade.status." + note.status().name().toLowerCase(java.util.Locale.ROOT)) + when);
+        status.getStyleClass().add("ade-side-note-status");
+        status.setMinWidth(Region.USE_PREF_SIZE);
+        HBox head = UiZoom.spacing(new HBox(glyph, title, status), 6);
+        head.setAlignment(Pos.CENTER_LEFT);
+        VBox card = UiZoom.spacing(new VBox(head), 4);
+        card.getStyleClass()
+                .addAll("ade-side-note", note.needsYou() ? "ade-side-note-needs-you" : "ade-side-note-ended");
+        if (note.status() == SessionRecord.Status.FAILED) {
+            card.getStyleClass().add("ade-side-note-failed");
+        }
+        String quote = shownQuote(note.quote());
+        if (!quote.isEmpty()) {
+            Label q = new Label("“" + quote + "”");
+            q.setWrapText(true);
+            q.getStyleClass().add("ade-side-note-quote");
+            card.getChildren().add(q);
+        }
+        String detail = detail(note);
+        if (!detail.isEmpty()) {
+            Label d = new Label(detail);
+            d.getStyleClass().add("ade-side-note-detail");
+            card.getChildren().add(d);
+        }
+        if (actions != null) {
+            HBox buttons = UiZoom.spacing(new HBox(), 6);
+            buttons.getStyleClass().add("ade-side-note-actions");
+            buttons.getChildren().add(button("ade.sideNote.open", note, () -> actions.open(note.childId())));
+            if (!note.needsYou()) {
+                buttons.getChildren()
+                        .add(button("ade.sideNote.openBeside", note, () -> actions.openBeside(note.childId())));
+                if (note.branch() != null) {
+                    buttons.getChildren()
+                            .add(button("ade.sideNote.review", note, () -> actions.review(note.childId())));
+                }
+            }
+            card.getChildren().add(buttons);
+        }
+        // Read as one: whose turn ended and how, then the buttons, each naming the side session (ACC-02).
+        card.setAccessibleRole(AccessibleRole.TEXT);
+        card.setAccessibleText(line(note) + (detail.isEmpty() ? "" : ", " + detail));
+        return card;
+    }
+
+    private static Button button(String key, TranscriptEvent.SideNote note, Runnable run) {
+        Button b = new Button(tr(key));
+        b.getStyleClass().add("small");
+        b.setAccessibleText(tr(key + ".named", note.title()));
+        ControlNames.tip(b, tr(key + ".named", note.title()));
+        b.setOnAction(e -> run.run());
+        return b;
+    }
+
+    /** {@link #build} as a node, for the transcript's entry. */
+    static Node node(TranscriptEvent.SideNote note, @Nullable Actions actions) {
+        return build(note, actions, System::currentTimeMillis);
+    }
+}

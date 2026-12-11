@@ -1,5 +1,8 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -53,17 +56,34 @@ class SettingsResetFlowTest {
         String other = "vscode".equals(defaultKeymap) ? "cua" : "vscode";
         live.setKeymap(other);
         Store store = UserKeys.store(live, other);
-        // A chord no bundled keymap binds (C-M-9 is the ADE's Preview pane since browser B2), for a macro none binds.
-        store.shared().put("macro.run.Tidy", List.of("C-M-S-9"));
+        assertFalse(
+                bundledKeymapBinds(defaultKeymap, FREE_CHORD), "the test needs a chord the default keymap leaves free");
+        store.shared().put("macro.run.Tidy", List.of(FREE_CHORD)); // no bundled keymap binds a macro
         UserKeys.put(live, other, store);
 
         SettingsResetFlow.reset(live);
 
         assertEquals(defaultKeymap, live.getKeymap());
         assertEquals(
-                Map.of("macro.run.Tidy", List.of("C-M-S-9")),
+                Map.of("macro.run.Tidy", List.of(FREE_CHORD)),
                 UserKeys.store(live, defaultKeymap).shared(),
                 "the macro keeps its key");
         assertTrue(UserKeys.store(live, other).isEmpty(), "moved, not copied");
+    }
+
+    /**
+     * A chord no bundled keymap binds: a reset drops a carried key that the default keymap already uses. ({@code C-M-9}
+     * was free until the ADE's Preview pane took it.)
+     */
+    private static final String FREE_CHORD = "C-M-S-F11";
+
+    private static boolean bundledKeymapBinds(String keymap, String chord) {
+        try (InputStream in =
+                SettingsResetFlowTest.class.getResourceAsStream("/com/editora/keymaps/" + keymap + ".json")) {
+            assertTrue(in != null, "no bundled keymap " + keymap);
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8).contains("\"" + chord + "\"");
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
     }
 }

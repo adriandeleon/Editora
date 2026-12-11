@@ -245,8 +245,7 @@ final class AdePaneServices implements AdePaneHost {
 
     @Override
     public Set<Long> internalPids() {
-        Set<Long> out = new HashSet<>();
-        out.add(ProcessHandle.current().pid());
+        Set<Long> out = new HashSet<>(ProcessRegistry.editoraAndAncestors()); // what launched Editora is not an app
         for (ProcessRegistry.Tracked t : ProcessRegistry.tracked()) {
             ProcessKind kind = t.label().kind();
             boolean helper = kind == ProcessKind.LANGUAGE_SERVER
@@ -266,9 +265,16 @@ final class AdePaneServices implements AdePaneHost {
     }
 
     @Override
-    public void stopProcess(long pid) {
+    public java.time.@Nullable Instant startOf(long pid) {
+        return ProcessHandle.of(pid).flatMap(h -> h.info().startInstant()).orElse(null);
+    }
+
+    @Override
+    public void stopProcess(long pid, java.time.@Nullable Instant started) {
         scans().execute(() -> ProcessHandle.of(pid).ifPresent(h -> {
-            if (ListeningScan.ownedByMe(h)) { // never another user's process
+            // Never another user's process, nor a new one given the id since the scan (master readiness review, R1).
+            if (ListeningScan.ownedByMe(h)
+                    && ProcessRegistry.sameProcess(h.info().startInstant(), started)) {
                 ProcessRegistry.stopHandleTree(h, STOP_GRACE_MS);
             }
         }));
