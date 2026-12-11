@@ -1521,10 +1521,25 @@ final class AgentCoordinator implements AcpClient.Host {
     }
 
     /**
+     * Whether chat {@code entry} runs live in another window or the ADE, which is then shown and the delete refused:
+     * its agent would run on there with no record (ADE full review 2026-12-10, L1). Says so.
+     */
+    private boolean runsElsewhere(AgentSessionHistory.Entry entry) {
+        if (entry.sessionId().equals(session.sessionId()) || !ops.showLiveChatElsewhere(entry.sessionId())) {
+            return false;
+        }
+        host.setStatus(tr("status.agent.chatDeleteRunsElsewhere", displayLabel(entry)));
+        return true;
+    }
+
+    /**
      * Delete…: after the user confirms, the chat leaves the list and, for the Editora Agent, its saved copy goes
      * too. Deleting the open chat starts a new one. FX thread.
      */
     private void deleteChat(AgentSessionHistory.Entry entry) {
+        if (runsElsewhere(entry)) {
+            return;
+        }
         javafx.scene.control.Label question =
                 new javafx.scene.control.Label(tr("agent.chats.deleteConfirm", displayLabel(entry)));
         question.setWrapText(true);
@@ -1536,6 +1551,9 @@ final class AgentCoordinator implements AcpClient.Host {
                 tr("agent.chats.deleteOk"),
                 null,
                 () -> {
+                    if (runsElsewhere(entry)) {
+                        return; // it was opened elsewhere while the question showed
+                    }
                     if (entry.sessionId().equals(session.sessionId())) {
                         disposeClient();
                         transcript.clear();

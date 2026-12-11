@@ -222,7 +222,10 @@ UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-20
 - **Auto-advance** (`adeAutoAdvance`, on by default): when the shown chat's permission is answered (here or from an
   IDE window) and it has no other request pending, the next chat waiting on you is shown, and the echo area says
   which. A question an agent asks reaches the ADE as a permission request, so it moves on the same way. The keyboard
-  goes to the composer: a permission card never takes the focus, and its chords answer it from there.
+  goes to the composer: a permission card never takes the focus, and its chords answer it from there. Only an
+  answer given while the chat is shown moves on: showing a chat replays its kept history into the view that follows
+  its turns, and those replayed events (answered requests, the last turn's end) act on nothing (`followBusy`'s
+  `replaying` guard; ADE full review 2026-12-10, T1 and T2).
 - **Ctrl+1…9** (`ade.goToSession1` … `9`): the Nth chat as the list shows it now, headings not counted.
 - **Notifications**: for the chats the ADE runs, a desktop notification when one starts waiting on you (once per
   wait), ends its turn, or fails. Each kind has its own setting (`adeNotifyNeedsYou`, `adeNotifyDone`,
@@ -568,16 +571,30 @@ own model (round 2, A1).
 
 ## Closing and archiving
 
-- Archive ends the chat's agent and hides the chat. The echo area offers **Undo**.
+- Archive ends the chat's agent and hides the chat. The echo area offers **Undo**. Archiving a chat whose turn runs
+  asks first (**Archive and stop**, `mayStopTurnOf`; ADE full review 2026-12-10, L6).
 - A chat an IDE window's AI Agent panel runs is neither archived nor deleted from the ADE: the ADE does not own
   that agent. The echo area says to start a new chat in that window first.
 - When an IDE window closes, the ADE lets go of the chats it showed from that window at once, and the Terminal pane
   ends the shell of a folder only those chats worked in (round 2, K6).
 - Delete (`ade.deleteSession`) asks first and removes the record. The agent's own session files stay.
-- Closing the ADE with turns running asks first. Quit ends every chat's agent without asking, as the IDE does.
+- Delete… in an IDE window's Chats list refuses a chat the ADE (or another window) runs and shows it there
+  (`AgentCoordinator.runsElsewhere`). A chat whose record goes from the catalog while the ADE holds it (deleted
+  elsewhere) is let go: its agent stops (`letGoVanished`; ADE full review 2026-12-10, L1).
+- Closing the ADE with turns running asks first. Quit asks one question, "Quit Editora?", which says how many agents
+  are working (IDE windows' and the ADE's, `WindowManager.workingAgents`) and which terminals run a program; with an
+  IDE window open it is the IDE's own quit question, and with only the ADE open it is asked only when something runs
+  (`AdeWindows.mayQuit`; ADE full review 2026-12-10, L7).
+- Closing runs every step even when one throws (`CloseSteps` in `AdeSessions.dispose` and `AdePanes.dispose`,
+  try/finally in `AdeController`): the agents and terminals stop and the window manager hears the window closed
+  (round 2, K4). A worktree made or restored after the window closed starts no chat (L4); the worktree is left and
+  named in the log.
+- The catalog's load turns a chat stored as Working or Needs you into Idle: no agent runs before it is read (round 2,
+  S2). A failed write is said once in the echo area (`SessionCatalog.watchSaveFailures`), and a failed open is tried
+  again by the next New session (L8).
 - Programs running in the Terminal pane are asked about, as the IDE asks about its own terminals, when Settings asks
   before ending a busy terminal (`terminal.confirmClose`): closing the window (`mayClose`); Quit, whose question lists
-  them with the IDE windows' (`WindowManager.busyTerminals`), and the ADE-only Quit (`AdeWindows.mayQuit`); and
+  them with the IDE windows' (`WindowManager.busyTerminals`), as does the ADE-only Quit (`AdeWindows.mayQuit`); and
   archiving or deleting the last chat in a folder, whose terminal goes with it (`mayEndTerminalsOf`). Terminals of a
   folder another chat works in, or that the pane shows for another chat, stay and are not asked about (ADE review
   2026-12 round 2, K1). Archive on merge asks too; a No keeps the chat for the window's life.

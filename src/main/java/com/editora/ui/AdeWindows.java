@@ -116,14 +116,37 @@ final class AdeWindows {
                 : java.util.List.of();
     }
 
+    /** How many of the open window's chats have a turn running, which a quit stops (ADE full review, L7). */
+    int working() {
+        AdeController open = window;
+        return open != null && !open.isClosed() && open.content() instanceof AdeSessions sessions
+                ? sessions.working()
+                : 0;
+    }
+
     /**
-     * Whether a quit with no IDE window may go ahead: the open window asks, as its close does, about turns running
-     * and busy terminals (K1). True when no ADE window is open.
+     * Whether a quit with no IDE window may go ahead: the quit's one question, naming the agents and terminals it stops
+     * (as the IDE's quit does since the ADE full review 2026-12-10, L7), asked only when something runs. True when no
+     * ADE window is open.
      */
     boolean mayQuit() {
         AdeController open = window;
-        AdeController.Content content = open == null || open.isClosed() ? null : open.content();
-        return content == null || content.mayClose();
+        if (open == null || open.isClosed()) {
+            return true;
+        }
+        int agents = windows.workingAgents();
+        java.util.List<String> busy = windows.busyTerminals();
+        if (agents == 0 && busy.isEmpty()) {
+            return true;
+        }
+        Confirm.Choice words = CloseCoordinator.quitQuestion(busy, agents);
+        return Confirm.ask(
+                open.stage(),
+                new Confirm.Question(
+                        words.title() == null ? "" : words.title(),
+                        words.header(),
+                        words.message() == null ? "" : words.message(),
+                        words.answer(0)));
     }
 
     /** At a quit: the open window's state is queued for the config writer, which the exit waits for. */

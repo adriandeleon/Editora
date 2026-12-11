@@ -75,6 +75,8 @@ public final class SessionCatalog {
     private final Consumer<IOException> saveFailures;
     private final ObjectMapper mapper = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
+    /** Told of each failed write, besides {@code saveFailures} (the log): {@link #watchSaveFailures}. */
+    private final List<Consumer<IOException>> failureWatchers = new CopyOnWriteArrayList<>();
 
     /** By id, in the order they were added. Guarded by {@code this}. */
     private final Map<String, SessionRecord> records = new LinkedHashMap<>();
@@ -100,7 +102,12 @@ public final class SessionCatalog {
         this.directory = configDir.resolve(DIRECTORY_NAME);
         this.index = directory.resolve(INDEX_FILE_NAME);
         this.files = files;
-        this.saveFailures = saveFailures;
+        this.saveFailures = e -> {
+            saveFailures.accept(e);
+            for (Consumer<IOException> w : failureWatchers) {
+                w.accept(e);
+            }
+        };
         load();
     }
 
@@ -109,6 +116,16 @@ public final class SessionCatalog {
         SessionCatalog catalog = new SessionCatalog(configDir);
         catalog.importLegacy();
         return catalog;
+    }
+
+    /**
+     * Tells {@code watcher} of each write of the index (or a transcript's delete) that fails, on the thread that
+     * wrote, until the returned action is run: the ADE says so once instead of only the log (ADE full review
+     * 2026-12-10, L8).
+     */
+    public Runnable watchSaveFailures(Consumer<IOException> watcher) {
+        failureWatchers.add(watcher);
+        return () -> failureWatchers.remove(watcher);
     }
 
     /** {@code <configDir>/sessions}. */
@@ -362,9 +379,10 @@ public final class SessionCatalog {
             LOG.warning(() -> "Skipped " + parsed.skipped() + " unreadable entries in " + index);
         }
         for (SessionRecord r : parsed.records()) {
-            // No agent runs before the catalog is read: a chat stored as working was cut off.
-            records.put(
-                    r.id(), r.status() == SessionRecord.Status.WORKING ? r.withStatus(SessionRecord.Status.IDLE) : r);
+            // No agent runs before the catalog is read: a chat stored as working was cut off, and one stored as
+            // needing you asked something that died with its agent (ADE review round 2, S2).
+            boolean cutOff = r.status() == SessionRecord.Status.WORKING || r.status() == SessionRecord.Status.NEEDS_YOU;
+            records.put(r.id(), cutOff ? r.withStatus(SessionRecord.Status.IDLE) : r);
         }
         legacyImported = parsed.legacyImported();
         snapshot();
