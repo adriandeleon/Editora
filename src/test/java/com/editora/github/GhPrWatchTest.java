@@ -42,6 +42,10 @@ class GhPrWatchTest {
         PrWatchAnswer.Pr pr = pr("gh-open-failing-bot-review.json");
         assertEquals(Forge.GITHUB, pr.forge());
         assertEquals(15293, pr.number());
+        assertEquals("Record automated bug-fix terminal outcomes", pr.title());
+        assertEquals("tidy-dev", pr.author());
+        assertEquals(213, pr.additions());
+        assertEquals(0, pr.deletions());
         assertEquals(PrWatchAnswer.State.OPEN, pr.state());
         assertTrue(pr.open());
         assertFalse(pr.draft());
@@ -77,6 +81,8 @@ class GhPrWatchTest {
 
         PrWatchAnswer.Comment inline = comment(pr, "t4841519454");
         assertEquals(PrWatchAnswer.Kind.THREAD, inline.kind());
+        assertTrue(inline.threadId().startsWith("PRRT_"), "the thread's node id: " + inline.threadId());
+        assertEquals("", bot.threadId(), "a review is in no thread");
         assertTrue(inline.outdated(), "GitHub no longer places it on the diff");
         assertEquals(7, inline.line(), "an outdated thread keeps its original line");
         assertEquals(".github/workflows/record-bug-fixer-outcomes.yml", inline.path());

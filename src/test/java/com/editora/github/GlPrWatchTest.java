@@ -46,6 +46,8 @@ class GlPrWatchTest {
         assertNotNull(pr);
         assertEquals(Forge.GITLAB, pr.forge());
         assertEquals(4718, pr.number());
+        assertTrue(pr.title().startsWith("fix(dependency-firewall)"), pr.title());
+        assertEquals("ryaanwells", pr.author());
         assertTrue(pr.open());
         assertEquals(PrWatchAnswer.Mergeable.CONFLICTING, pr.mergeable());
         assertEquals("4b448bb9ecaf2a0a46aa9e71c47cc05f0d2d0050", pr.head());
@@ -66,6 +68,8 @@ class GlPrWatchTest {
         assertEquals(PrWatchAnswer.Kind.THREAD, inline.kind());
         assertEquals("cmd/a.go", inline.path());
         assertEquals(42, inline.line());
+        assertEquals("n301", inline.threadId());
+        assertEquals("", comment(pr, "n298").threadId(), "a conversation note is in no thread");
         assertEquals(PrWatchAnswer.Access.WRITE, inline.access(), "a Maintainer writes");
         assertEquals("2026-12-11T09:05:00Z", inline.at());
         assertTrue(inline.url().endsWith("/merge_requests/4718#note_301"), inline.url());

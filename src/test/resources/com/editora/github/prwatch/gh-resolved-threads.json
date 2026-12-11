@@ -7,6 +7,12 @@
    "pullRequest": {
     "number": 15248,
     "url": "https://github.com/cli/cli/pull/15248",
+    "title": "Add per-host account resolution and error-aware HTTP token resolver",
+    "author": {
+     "login": "BagToad"
+    },
+    "additions": 2121,
+    "deletions": 121,
     "state": "OPEN",
     "isDraft": false,
     "headRefName": "bagtoad/ma-01-authresolve",

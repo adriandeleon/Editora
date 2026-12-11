@@ -980,7 +980,9 @@ A read-only tree of the folder over a read-only viewer of the selected file.
 Files the agent changed in this chat are marked ✎, and folders holding one •.
 After **Rewind to here**, a file only the rewound turns changed loses its mark.
 Enter or a double-click opens a file in the IDE (at the viewer's caret line
-when the viewer shows that file).
+when the viewer shows that file). On an HTML file, the row menu's **Open in
+Preview** shows the page in the Preview pane, served from the folder on this
+computer, and it reloads each time the agent changes a file of the folder.
 **Files: Refresh** reads the tree and viewer again. `.git` is left out.
 
 ### Run
@@ -993,7 +995,9 @@ Boot · DemoApplication*, *node server.js*), its ports, and where it came from:
 *started by the agent*, *from the IDE* or *outside the ADE*. The list updates
 every few seconds while the pane shows, and stops when you hide it.
 
-- **Open** opens `http://localhost:<port>` in your browser.
+- **Open** shows `http://localhost:<port>` in the [Preview](#preview) pane.
+  Shift+Open, or **Open App in System Browser** in the row's menu, opens it in
+  your own browser instead.
 - **Log** shows the app's output: an IDE run's Run window, or the file the
   agent's command sent it to (`> app.log`, `| tee app.log`). With neither,
   there is no Log button.
@@ -1003,8 +1007,8 @@ every few seconds while the pane shows, and stops when you hide it.
   process.
 
 Tab moves through a row's buttons, Enter on a row opens it, and Shift+F10 or
-the Menu key opens its menu. The commands are **Run: Open App in Browser**,
-**Run: Show App Log** and **Run: Stop App**.
+the Menu key opens its menu. The commands are **Run: Open App in Preview**,
+**Run: Open App in System Browser**, **Run: Show App Log** and **Run: Stop App**.
 
 On Windows, Editora cannot read another program's working folder, so it lists
 a program only when its command line names the folder
@@ -1054,6 +1058,38 @@ the longer nothing changes.
 When the pull request is merged, the chat is archived, with Undo in the message
 line. Its worktree stays until you remove it.
 
+#### Auto-fix
+
+The **Auto-fix** switch in the PR pane's head, beside Refresh, watches the
+chat's open pull request while the ADE window is open, whether the chat is shown
+or not and whether the window has the focus or not. It is off for every pull
+request until you turn it on. **Session: Turn Auto-fix On or Off** in the command
+palette, and in the Session menu under Pull Request, does the same for the
+shown chat.
+
+While it is on, a line under the checks says when Auto-fix last read the pull
+request and what it found there: a failed check, a merge conflict with the base,
+or a new review comment from someone who can write to the repository. Comments
+that were there when you turned it on are not counted. It reads the pull request
+every 30 seconds at first, then less and less often while nothing changes, and
+again at once when a turn ends in a chat on screen. All the watched pull requests
+together stay under 300 requests an hour. When GitHub's rate limit is reached,
+the line says until when Auto-fix waits.
+
+Auto-fix only reads: it never pushes, merges, closes, rebases or turns on
+auto-merge. While it is on, the PR pane, the banner and the sidebar show what
+its reads found, so the pull request is not read twice.
+
+It turns itself off, and the line says why, when the pull request is merged,
+closed or deleted, when the chat is archived, or when the chat's mode is changed
+to one that never asks (bypass permissions, YOLO, full access). The switch can't
+be turned on, and the line says why, when there is no open pull request, when
+`gh` or `glab` is missing or not signed in, in Plan mode, in a mode that never
+asks, or when another chat already runs Auto-fix for the same pull request.
+
+The switch is kept with the chat: when the ADE opens again, Auto-fix resumes
+where it was. An IDE window on its own watches nothing.
+
 ### Preview
 
 The chat's own browser tab, live. Editora drives your installed Chrome, Edge,
@@ -1065,14 +1101,28 @@ offered as buttons. Then click, scroll and type in the page as in a browser.
 Back, Forward and Reload are beside the address, and the size list lays the page
 out at the pane's size (Fit) or a phone's, a tablet's or a desktop's.
 Shift+Esc leaves the page for the address. Nothing starts until you open an
-address, and a hidden pane draws no frames.
+address, and a hidden pane draws no frames. A `localhost` link in a chat opens
+here too; other links open in your own browser.
+
+**Pop Out** (the last button of the address row) moves the page to a window of
+its own, which you can make as large as you like and which keeps showing the
+page while the pane is hidden. The pane says where the page went; **Bring Back**,
+or closing that window, puts it back.
 
 The chat's agent can use the same tab through Editora's browser tools: open a
 page of the app it runs, read it, click, type, press keys, take a screenshot,
 and read the page's console and network. While it does, the pane says **The
-agent is using this page**; **Stop** takes the page back. For now the agent
-opens only this computer's own pages (`localhost`), files in the chat's folder,
-and sites you opened in the pane. It never types into a password field.
+agent is using this page**; **Stop** takes the page back. It never types into
+a password field.
+
+The agent opens without asking this computer's own pages (`localhost`), the
+apps running from the chat's folder, files in the chat's folder, and sites you
+opened in the pane. For any other site it asks first, once per site and chat,
+on a card in the transcript: **Allow once** lets it open that one page, **Allow
+for this chat** any page of the site until the chat ends, and **Deny** keeps the
+site from loading in this chat at all; the agent is told not to ask again.
+Typing a denied site in the address row yourself allows it again. Browser pages
+(`chrome://`), files outside the folder and other kinds of address never open.
 
 Under the page, the **Console** strip lists the page's errors and failed
 requests: exceptions the page did not catch, `console.error` lines, and requests
@@ -1082,7 +1132,10 @@ Preview stripe button, even while the pane is hidden. **Clear** empties the list
 until the page's next problem; a new page starts it again. **Preview: Show or
 Hide Console** in the command palette folds and unfolds it. To copy lines,
 select them and press `Ctrl+C` (`⌘C` on macOS), or right-click and choose
-**Copy Console Lines**. The agent reads the
+**Copy Console Lines**. Enter or a double-click on an error opens its file at
+its line in the IDE, when the page's address is a file of the chat's folder
+(`http://localhost:5173/src/app.js:42` is `src/app.js`, line 42); bundled code
+opens at the bundle's line, as source maps are not read. The agent reads the
 same page's console and network, all of it and not only the errors, with what
 came since its last look.
 

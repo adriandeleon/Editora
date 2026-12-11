@@ -81,6 +81,27 @@ class ChromiumProcessTest {
         assertNull(ChromiumProcess.parsePortFile("9222\n/devtools/page/x"), "the browser's socket, not a page's");
     }
 
+    /**
+     * CdpPipeChromeTest failed once with "did not answer on its pipe in 20000 ms" after 0.16 s: the browser's answer
+     * came between a look that timed out and the check after it, which took any finished call for a failed one.
+     */
+    @Test
+    void anAnswerThatCameJustAfterALookIsNotTakenForNone() {
+        long deadline = 1_000;
+        java.util.concurrent.CompletableFuture<String> answered =
+                java.util.concurrent.CompletableFuture.completedFuture("Chrome/158");
+        assertFalse(ChromiumProcess.givesUp(answered, 10, deadline), "answered: the next look reads it");
+        assertFalse(ChromiumProcess.givesUp(new java.util.concurrent.CompletableFuture<>(), 10, deadline));
+        assertTrue(ChromiumProcess.givesUp(new java.util.concurrent.CompletableFuture<>(), 1_001, deadline), "time up");
+        assertTrue(
+                ChromiumProcess.givesUp(
+                        java.util.concurrent.CompletableFuture.failedFuture(
+                                new java.util.concurrent.TimeoutException()),
+                        10,
+                        deadline),
+                "the call itself gave up");
+    }
+
     @Test
     void thePolicyMessageIsRecognised() {
         assertTrue(ChromiumProcess.blockedByPolicy(

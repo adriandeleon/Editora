@@ -209,12 +209,14 @@ class BrowserToolsChromeTest {
     @Test
     void noAddressOffThisComputerIsOpenedGivenRedirectedClickedOrOpenedAsAWindow() throws Exception {
         String given = refused(call("browser_open", "{\"url\":\"https://example.com/\"}"));
-        assertTrue(given.contains("B5"), given);
+        assertTrue(given.contains("no one to ask"), given);
         assertFalse(browsers.hasTab("chat"), "refused before the browser was asked");
 
         String redirected = refused(call("browser_open", "{\"url\":\"" + base + "redirect\"}"));
         assertTrue(redirected.startsWith(BrowserTools.DATA_LINE), redirected);
-        assertTrue(redirected.contains("http://outside.example/landing") && redirected.contains("B5"), redirected);
+        assertTrue(
+                redirected.contains("http://outside.example/landing") && redirected.contains("browser_open asks"),
+                redirected);
         assertFalse(url().contains("outside.example"), url());
 
         ok(call("browser_open", "{\"url\":\"" + base + "app\"}"));

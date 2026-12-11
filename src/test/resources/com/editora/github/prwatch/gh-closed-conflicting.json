@@ -7,6 +7,12 @@
    "pullRequest": {
     "number": 2324,
     "url": "https://github.com/adriandeleon/Editora/pull/2324",
+    "title": "fix(test): four more tool-window rigs are built on the FX thread",
+    "author": {
+     "login": "adriandeleon"
+    },
+    "additions": 97,
+    "deletions": 69,
     "state": "CLOSED",
     "isDraft": false,
     "headRefName": "fix/ade-tool-window-rigs-fx",

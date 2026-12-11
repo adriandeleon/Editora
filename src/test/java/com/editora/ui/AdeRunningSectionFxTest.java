@@ -244,6 +244,9 @@ class AdeRunningSectionFxTest {
         FxTestSupport.awaitFxCondition(() -> !host.queued.isEmpty() || section.apps() != null, "the first scan");
         host.runQueued();
         FxTestSupport.awaitFxCondition(() -> section.apps() != null, "the first scan drawn");
+        // Open goes to the Preview pane (B5): here a list, so the Run pane stays on screen; AdePanesFxTest has the real
+        // one.
+        FxTestSupport.runOnFx(() -> section.setPreview(url -> host.urls.add("preview " + url)));
         return section;
     }
 
@@ -309,7 +312,7 @@ class AdeRunningSectionFxTest {
                     .startsWith(tr("ade.running.openTip", "node server.js", "http://localhost:8081")));
 
             agent.get(0).fire();
-            assertEquals(List.of("http://localhost:8081"), host.urls, "Open: the port in the browser");
+            assertEquals(List.of("preview http://localhost:8081"), host.urls, "Open: the port in the Preview pane");
             agent.get(1).fire();
             assertEquals(List.of(log + ":0"), host.opened, "Show Log: the file the agent's command wrote");
         });
@@ -464,7 +467,9 @@ class AdeRunningSectionFxTest {
         FxTestSupport.runOnFx(() -> {
             panes.register(registry);
             registry.run(AdeRunningSection.OPEN);
-            assertEquals(List.of("http://localhost:3000"), host.urls, "no row has the keyboard: the first");
+            assertEquals(List.of("preview http://localhost:3000"), host.urls, "no row has the keyboard: the first");
+            registry.run(AdeRunningSection.OPEN_IN_BROWSER);
+            assertEquals("http://localhost:3000", host.urls.getLast(), "the system browser's Open");
             panes.pane("runTest").focus();
         });
         FxTestSupport.awaitFxCondition(() -> owns(section, 1), "Focus: the first app's row");
@@ -472,7 +477,7 @@ class AdeRunningSectionFxTest {
         FxTestSupport.awaitFxCondition(() -> owns(section, 2), "the second row");
         FxTestSupport.runOnFx(() -> {
             registry.run(AdeRunningSection.OPEN);
-            assertEquals("http://localhost:4000", host.urls.getLast(), "the row the keyboard is in");
+            assertEquals("preview http://localhost:4000", host.urls.getLast(), "the row the keyboard is in");
             host.answer = false;
             registry.run(AdeRunningSection.STOP);
             assertEquals(List.of(tr("ade.running.stopQuestion", "node", 2L, ":4000")), host.questions);
@@ -482,12 +487,17 @@ class AdeRunningSectionFxTest {
             ContextMenu menu = Objects.requireNonNull(section.menu(2));
             List<String> tags =
                     menu.getItems().stream().map(MenuChords::commandOf).toList();
-            assertEquals(List.of(AdeRunningSection.OPEN, AdeRunningSection.STOP), tags, "each row tagged (MENU-05)");
+            assertEquals(
+                    List.of(AdeRunningSection.OPEN, AdeRunningSection.OPEN_IN_BROWSER, AdeRunningSection.STOP),
+                    tags,
+                    "each row tagged (MENU-05)");
             for (MenuItem item : menu.getItems()) {
                 assertFalse(item.getText().isBlank());
             }
             menu.getItems().getFirst().fire();
-            assertEquals("http://localhost:4000", host.urls.getLast());
+            assertEquals("preview http://localhost:4000", host.urls.getLast());
+            menu.getItems().get(1).fire();
+            assertEquals("http://localhost:4000", host.urls.getLast(), "the menu's system browser row");
         });
     }
 
@@ -608,7 +618,7 @@ class AdeRunningSectionFxTest {
             assertEquals("java Listen.java", app.name());
             assertEquals(AdeRunningApps.Source.AGENT, app.source(), "it descends from the agent");
             Objects.requireNonNull(section.buttons(child.pid())).getFirst().fire();
-            assertEquals(List.of("http://localhost:" + port), host.urls);
+            assertEquals(List.of("preview http://localhost:" + port), host.urls);
         });
     }
 }

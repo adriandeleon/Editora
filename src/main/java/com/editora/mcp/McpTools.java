@@ -680,7 +680,30 @@ final class McpTools {
         if (!browsers.schemas(m).containsKey(name)) {
             throw new UnknownTool(name);
         }
-        return browsers.tools(m).call(caller.id(), chatFolder, name, args);
+        McpChats.Sessions asker = caller.sessions();
+        return browsers.tools(m).call(caller.id(), chatFolder, name, args, siteAsk(asker));
+    }
+
+    /**
+     * The browser tools' way to ask the user about a site: the chat's {@link McpChats.Sessions#askSite}, its answer as
+     * the tools take it; nobody, for a chat with no side-session tools.
+     */
+    static com.editora.browser.BrowserTools.SiteAsk siteAsk(McpChats.@Nullable Sessions asker) {
+        if (asker == null) {
+            return com.editora.browser.BrowserTools.SiteAsk.NOBODY;
+        }
+        return (host, url) -> {
+            String answer = asker.askSite(host, url);
+            if (answer == null) {
+                return null;
+            }
+            return switch (answer) {
+                case McpChats.SITE_ONCE -> com.editora.browser.BrowserTools.SiteAsk.Answer.ONCE;
+                case McpChats.SITE_CHAT -> com.editora.browser.BrowserTools.SiteAsk.Answer.CHAT;
+                case McpChats.SITE_DENY -> com.editora.browser.BrowserTools.SiteAsk.Answer.DENY;
+                default -> null;
+            };
+        };
     }
 
     /** The calling chat's side-session tools, or null: no chat, or one with none. */

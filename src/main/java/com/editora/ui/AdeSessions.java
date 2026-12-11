@@ -107,6 +107,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     static final String FIX_CHECKS = "ade.pr.fixChecks";
     /** Reads the shown chat's branch and pull request again. */
     static final String REFRESH_PR = "ade.pr.refresh";
+    /** Auto-fix for the shown chat's pull request, on or off (docs/ade-autofix.md). No default chord. */
+    static final String AUTOFIX_TOGGLE = "ade.autofix.toggle";
 
     // The task list's and the wrap-up card's buttons, as commands (KBD-01; docs/ade-transcript.md, "Keyboard and
     // access"). No default chords. Each acts only while its card shows, and its menu row and palette line say why not.
@@ -477,6 +479,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         list.setRecords(records.all());
         readyToMerge.update(records.all());
         sideSessions.listed(); // a side session's turn end now shows: its parent may be woken (D7)
+        pr.listed(records.all()); // Auto-fix: a switch kept on resumes; archived or deleted chats stop
         String pending = selectWhenListed;
         if (pending != null && list.select(pending)) {
             selectWhenListed = null;
@@ -679,6 +682,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         registry.register(Command.of(OPEN_PR, pr::openShown));
         registry.register(Command.of(FIX_CHECKS, pr::fixChecks));
         registry.register(Command.of(REFRESH_PR, prWatch::refresh));
+        registry.register(Command.of(AUTOFIX_TOGGLE, pr::toggleAutofix));
         registry.register(Command.of(
                 SELECT_MODE, () -> onFocusedChat(c -> choices.choose(c, AdeAgentChoices.Kind.MODE))));
         registry.register(Command.of(
@@ -759,6 +763,18 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     @Override
     public void setOnAvailabilityChanged(Runnable changed) {
         this.availabilityChanged = changed;
+    }
+
+    /**
+     * A link clicked in a transcript (docs/ade-browser.md, "Links to the rest of Editora"): a page of this computer
+     * opens in the Preview pane, on the chat shown; any other address in the system browser, as before.
+     */
+    void openLink(String url) {
+        if (com.editora.browser.BrowserTools.thisComputer(url)) {
+            panes.preview(url);
+        } else {
+            windows.openUrlFromAde(url);
+        }
     }
 
     @Override
@@ -903,7 +919,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         cards.add(FIND_IN_TRANSCRIPT);
         return List.of(
                 new AdeChrome.MenuDef(BRANCH_MENU, branch),
-                new AdeChrome.MenuDef(PR_MENU, new ArrayList<>(List.of(OPEN_PR, FIX_CHECKS, REFRESH_PR))),
+                new AdeChrome.MenuDef(
+                        PR_MENU, new ArrayList<>(List.of(OPEN_PR, FIX_CHECKS, REFRESH_PR, AUTOFIX_TOGGLE))),
                 new AdeChrome.MenuDef(CARDS_MENU, cards),
                 new AdeChrome.MenuDef(AGENT_MENU, agentRows()));
     }
@@ -1279,7 +1296,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         });
         // A file link shows its change in the Diff pane; Shift+click opens it in the IDE (ADE UI/UX review, C4).
         transcript.setOnShowChange(loc -> showChange(chat, loc));
-        transcript.setOnOpenLink(windows::openUrlFromAde);
+        transcript.setOnOpenLink(this::openLink);
         transcript.setPlanHost(chatActions.planHost(chat));
         transcript.setSideNoteActions(sideNoteActions());
         transcript.setOnRewind(turn -> chatActions.rewind(chat, turn));
@@ -2092,6 +2109,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             @Override
             public void update(String id, UnaryOperator<SessionRecord> change) {
                 AdeSessions.this.update(id, change);
+            }
+
+            @Override
+            public List<SessionRecord> records() {
+                return records.all();
             }
 
             @Override
