@@ -1360,10 +1360,10 @@ class DapManagerSessionFxTest {
         Files.writeString(
                 python,
                 "#!/bin/bash\nif [ \"$1\" = \"-c\" ]; then exit 0; fi\n"
-                        + "echo start >> '" + log + "'\n"
-                        + "finish() { sleep 1; echo exit >> '" + log + "'; exit 0; }\n"
-                        + "trap finish TERM\n"
-                        + "exec 3<>/dev/tcp/127.0.0.1/" + adapter.port() + "\ncat <&3 &\ncat >&3\nfinish\n");
+                        + "echo start $$ >> '" + log + "'\n"
+                        + "finish() { sleep 1; echo exit $$ $1 >> '" + log + "'; exit 0; }\n"
+                        + "trap 'finish TERM' TERM\n"
+                        + "exec 3<>/dev/tcp/127.0.0.1/" + adapter.port() + "\ncat <&3 &\ncat >&3\nfinish EOF\n");
         Files.setPosixFilePermissions(python, PosixFilePermissions.fromString("rwxr-xr-x"));
         CountDownLatch detected = new CountDownLatch(1);
         onFx(() -> {
@@ -1376,15 +1376,27 @@ class DapManagerSessionFxTest {
         FakeDebugAdapter.Session first = adapter.awaitSession();
         assertTrue(first.configured.await(10, TimeUnit.SECONDS));
         awaitEvents("RUNNING", 1);
+        // What the next failure needs to name its cause (it fails on the macOS runner only, as [start, start]): was
+        // the old adapter still running when Restart came, and what the session had said by then.
+        List<String> before = Files.readAllLines(log);
+        String old = before.isEmpty() ? "" : before.getFirst().replace("start ", "");
+        boolean oldAlive = !old.isEmpty()
+                && ProcessHandle.of(Long.parseLong(old))
+                        .map(ProcessHandle::isAlive)
+                        .orElse(false);
+        List<String> eventsBefore = events();
 
         onFx(dap::restart);
 
         FakeDebugAdapter.Session second = adapter.awaitSession();
         assertTrue(second.configured.await(10, TimeUnit.SECONDS), "started again");
+        List<String> lines = Files.readAllLines(log);
         assertEquals(
                 List.of("start", "exit", "start"),
-                Files.readAllLines(log),
-                "the new adapter started only after the old one had exited");
+                lines.stream().map(l -> l.split(" ")[0]).toList(),
+                () -> "the new adapter started only after the old one had exited; log=" + lines + ", old adapter "
+                        + old + (oldAlive ? " running" : " gone") + " at Restart, events then=" + eventsBefore
+                        + ", events=" + events() + ", errors=" + errors);
     }
 
     @Test
