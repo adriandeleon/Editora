@@ -124,11 +124,17 @@ class AdeSessionRecordsFxTest {
         SessionCatalogs.of(shared).run(c -> c.add(first));
         FxTestSupport.awaitFxCondition(
                 () -> records.record(first.id()).isPresent(), "the added chat heard", Duration.ofSeconds(10));
-        assertEquals("First", FxTestSupport.callOnFx(() -> records.record(first.id()).orElseThrow().title()));
+        assertEquals(
+                "First",
+                FxTestSupport.callOnFx(
+                        () -> records.record(first.id()).orElseThrow().title()));
 
         SessionRecord renamed = first.withTitle("Put");
         FxTestSupport.runOnFx(() -> records.put(renamed));
-        assertEquals("Put", FxTestSupport.callOnFx(() -> records.record(first.id()).orElseThrow().title()));
+        assertEquals(
+                "Put",
+                FxTestSupport.callOnFx(
+                        () -> records.record(first.id()).orElseThrow().title()));
         assertEquals(1, FxTestSupport.callOnFx(() -> records.all().size()), "put in place of the one with its id");
 
         FxTestSupport.runOnFx(() -> records.update(first.id(), r -> r.withTitle("Updated")));
