@@ -1,6 +1,6 @@
 # ADE: Auto-fix for a chat's pull request (plan, 2026-12-11)
 
-Status: plan only, nothing built. adl takes the decisions ([Decisions](#decisions)) before any code.
+Status: plan only, nothing built. adl took all fifteen decisions as recommended on 2026-12-11 ([Decisions](#decisions)).
 
 [ade-plan.md](ade-plan.md) lists "PR status, CI watch, Auto-fix" among the ideas taken from Claude Code Desktop. The PR
 pane, the banner, Fix checks and the sidebar's pull request state are built (M6, #2200, #2286), but Auto-fix is still
@@ -474,23 +474,25 @@ origin is agreed.
 
 ## Decisions
 
-| # | Question | Recommendation |
+adl took every recommendation as written on 2026-12-11 ("Accept all 15").
+
+| # | Question | Decision |
 | --- | --- | --- |
-| D1 | Which events wake the chat? | All three: failed checks, merge conflicts and review comments. Conflicts and comments can each be turned off in Settings. |
-| D2 | Whose review comments count? | People with write access (GitHub owner, member, collaborator; GitLab Developer or above), never the signed-in user's own account (the agent posts as that account). Apps only when the setting says so (`writeAccessAndApps`). Resolved threads never count. |
-| D3 | When do failed checks fire: at the first failure, or when the whole run has finished? | At the first failure, after 2 minutes of settling, so checks that fail together come in one event; the event names the checks still pending. A slow job (Windows) does not hold back a fix for a fast one (formatting). |
-| D4 | Which permission mode does Auto-fix run in? | The chat's own, never raised. Ask and Edit work but stop on cards; Auto runs unattended. Not allowed in a bypass mode or in Plan: the switch is disabled with the reason, and entering a bypass mode turns Auto-fix off. |
-| D5 | How are "never force-push, rebase, merge, close" enforced? | Deny rules for the Claude Code CLI (the agent is resumed between turns to take them) and a refusal in the Editora Agent's command tool, for every turn while the switch is on; plus the check after each turn for every agent. On a breach: stop and notify, never undo by itself. |
-| D6 | The caps? | 3 Auto-fix turns per pull request per rolling hour (setting 1–10), then a pause; a stop after the same check fails on 3 heads Auto-fix pushed, or after 2 failed turns in a row. |
-| D7 | What if the chat is busy, released, archived, or its worktree is dirty? | Busy or waiting on you: wait for the turn and the user's queued prompts. Released: resume it. Archived or deleted: turn Auto-fix off. Dirty worktree or folder on another branch: hold, with Fix anyway (dirty only) and Turn off. |
-| D8 | Does the fix run in the chat itself or in a new side session? | The chat itself: it has the context, the worktree and the branch, as in Claude Code Desktop. |
-| D9 | Does the agent reply on the forge's review threads? | Not in the first version. The card's recap says what was done for each comment; replying, user-clicked from the card, is AF5. A reply posts under the user's account and can trigger comment-driven automation on the repository. |
-| D10 | Where is the switch kept, and when does Auto-fix run? | In the chat's record, as an optional `autofix` field with no schema bump (a downgrade drops it, which turns Auto-fix off). It runs only while an ADE window is open, and resumes when the ADE opens. An IDE-only session watches nothing. |
-| D11 | Is Auto-fix on by default for a new pull request? | Off. A setting turns it on for pull requests opened or adopted from the ADE, off by default. |
-| D12 | How are checks the agent cannot fix kept out? | A glob list in Settings plus Ignore for Auto-fix on a check row, kept with the chat. A check with no fetchable log still fires, with its link. |
-| D13 | Does a side session's Auto-fix turn wake its parent? | No. The note goes to the parent as usual, but waits for the user's next prompt there, and does not count toward or reset the parent's five woken turns. |
-| D14 | Auto-merge found armed, or the pull request merged or closed, after an Auto-fix turn? | Stop Auto-fix and notify. Offer Turn off auto-merge in the PR pane. Undo nothing by itself. |
-| D15 | The poll budget? | The cadence table above, never stopping while on and not waiting for the focus, under a ceiling of 300 forge requests an hour for all of Auto-fix; constants, not settings. |
+| D1 | Which events wake the chat? | All three: failed checks, merge conflicts and review comments. Conflicts and comments can each be turned off in Settings. **Taken by adl, 2026-12-11.** |
+| D2 | Whose review comments count? | People with write access (GitHub owner, member, collaborator; GitLab Developer or above), never the signed-in user's own account (the agent posts as that account). Apps only when the setting says so (`writeAccessAndApps`). Resolved threads never count. **Taken by adl, 2026-12-11.** |
+| D3 | When do failed checks fire: at the first failure, or when the whole run has finished? | At the first failure, after 2 minutes of settling, so checks that fail together come in one event; the event names the checks still pending. A slow job (Windows) does not hold back a fix for a fast one (formatting). **Taken by adl, 2026-12-11.** |
+| D4 | Which permission mode does Auto-fix run in? | The chat's own, never raised. Ask and Edit work but stop on cards; Auto runs unattended. Not allowed in a bypass mode or in Plan: the switch is disabled with the reason, and entering a bypass mode turns Auto-fix off. **Taken by adl, 2026-12-11.** |
+| D5 | How are "never force-push, rebase, merge, close" enforced? | Deny rules for the Claude Code CLI (the agent is resumed between turns to take them) and a refusal in the Editora Agent's command tool, for every turn while the switch is on; plus the check after each turn for every agent. On a breach: stop and notify, never undo by itself. **Taken by adl, 2026-12-11.** |
+| D6 | The caps? | 3 Auto-fix turns per pull request per rolling hour (setting 1–10), then a pause; a stop after the same check fails on 3 heads Auto-fix pushed, or after 2 failed turns in a row. **Taken by adl, 2026-12-11.** |
+| D7 | What if the chat is busy, released, archived, or its worktree is dirty? | Busy or waiting on you: wait for the turn and the user's queued prompts. Released: resume it. Archived or deleted: turn Auto-fix off. Dirty worktree or folder on another branch: hold, with Fix anyway (dirty only) and Turn off. **Taken by adl, 2026-12-11.** |
+| D8 | Does the fix run in the chat itself or in a new side session? | The chat itself: it has the context, the worktree and the branch, as in Claude Code Desktop. **Taken by adl, 2026-12-11.** |
+| D9 | Does the agent reply on the forge's review threads? | Not in the first version. The card's recap says what was done for each comment; replying, user-clicked from the card, is AF5. A reply posts under the user's account and can trigger comment-driven automation on the repository. **Taken by adl, 2026-12-11.** |
+| D10 | Where is the switch kept, and when does Auto-fix run? | In the chat's record, as an optional `autofix` field with no schema bump (a downgrade drops it, which turns Auto-fix off). It runs only while an ADE window is open, and resumes when the ADE opens. An IDE-only session watches nothing. **Taken by adl, 2026-12-11.** |
+| D11 | Is Auto-fix on by default for a new pull request? | Off. A setting turns it on for pull requests opened or adopted from the ADE, off by default. **Taken by adl, 2026-12-11.** |
+| D12 | How are checks the agent cannot fix kept out? | A glob list in Settings plus Ignore for Auto-fix on a check row, kept with the chat. A check with no fetchable log still fires, with its link. **Taken by adl, 2026-12-11.** |
+| D13 | Does a side session's Auto-fix turn wake its parent? | No. The note goes to the parent as usual, but waits for the user's next prompt there, and does not count toward or reset the parent's five woken turns. **Taken by adl, 2026-12-11.** |
+| D14 | Auto-merge found armed, or the pull request merged or closed, after an Auto-fix turn? | Stop Auto-fix and notify. Offer Turn off auto-merge in the PR pane. Undo nothing by itself. **Taken by adl, 2026-12-11.** |
+| D15 | The poll budget? | The cadence table above, never stopping while on and not waiting for the focus, under a ceiling of 300 forge requests an hour for all of Auto-fix; constants, not settings. **Taken by adl, 2026-12-11.** |
 
 ## Sources
 
