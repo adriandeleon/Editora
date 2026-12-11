@@ -83,6 +83,9 @@ final class AdePanes implements AdeWindow.Panes {
     /** Each stripe button's busy badge, shown while its pane has something under way (TABS-22). */
     private final Map<String, ProgressIndicator> badges = new LinkedHashMap<>();
 
+    /** The number badges of the stripe buttons whose pane counts something ({@link AdePane#count}), once built. */
+    private final Map<String, Label> counts = new LinkedHashMap<>();
+
     private @Nullable String shown;
     private AdePane.@Nullable Context chat;
     /** What the PR pane reads and does; null builds it as a placeholder (tests of other panes). */
@@ -181,6 +184,40 @@ final class AdePanes implements AdeWindow.Panes {
     }
 
     /**
+     * Pane {@code pane}'s number on its stripe button's upper-right corner while its {@link AdePane#count} is above
+     * zero, and in the button's name for a screen reader. Made when the pane is first built: a pane that counts nothing
+     * adds nothing to the stripe.
+     */
+    private void countBadge(String pane, AdePane built, ProgressIndicator busyBadge) {
+        javafx.beans.value.ObservableIntegerValue n = built.count();
+        if (n == null || !(busyBadge.getParent() instanceof StackPane box)) {
+            return;
+        }
+        Label count = new Label();
+        count.getStyleClass().add("tool-stripe-count");
+        count.setMouseTransparent(true);
+        count.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        UiZoom.follow(count, () -> {
+            count.setTranslateX(UiZoom.px(6));
+            count.setTranslateY(UiZoom.px(-6));
+        });
+        StackPane.setAlignment(count, Pos.TOP_RIGHT);
+        Runnable show = () -> {
+            int c = n.get();
+            count.setText(c > 99 ? "99+" : String.valueOf(c));
+            count.setVisible(c > 0);
+            Button button = buttons.get(pane);
+            if (button != null) {
+                name(pane, button);
+            }
+        };
+        n.addListener((o, was, now) -> show.run());
+        box.getChildren().add(count);
+        counts.put(pane, count);
+        show.run();
+    }
+
+    /**
      * A stripe button's right-click menu (TBAR-12): Hide while its pane shows, else Show, with the chord of the pane's
      * {@code tool.ade*} command. TBAR-12's Open in Split has no place here: the window shows one pane at a time.
      */
@@ -194,7 +231,13 @@ final class AdePanes implements AdeWindow.Panes {
 
     /** A stripe button's tooltip and accessible name: its pane's title and the chord of the command that toggles it. */
     private void name(String pane, Button button) {
-        Icons.name(button, CommandTips.withChord(paneTitle(pane), keymap.displayChord(AdeWindow.paneCommand(pane))));
+        String name = CommandTips.withChord(paneTitle(pane), keymap.displayChord(AdeWindow.paneCommand(pane)));
+        AdePane built = this.built.get(pane);
+        javafx.beans.value.ObservableIntegerValue n = built == null ? null : built.count();
+        if (n != null && n.get() > 0) {
+            name = tr("ade.pane.count", name, n.get());
+        }
+        Icons.name(button, name);
     }
 
     /**
@@ -238,6 +281,7 @@ final class AdePanes implements AdeWindow.Panes {
         ProgressIndicator badge = badges.get(pane);
         if (badge != null && !badge.visibleProperty().isBound()) {
             badge.visibleProperty().bind(now.busy());
+            countBadge(pane, now, badge);
         }
         heading.setText(paneTitle(pane));
         column.setAccessibleText(paneTitle(pane));
@@ -354,6 +398,11 @@ final class AdePanes implements AdeWindow.Panes {
         if (now != null) {
             now.followChat(key);
         }
+        for (AdePane off : built.values()) {
+            if (off != now) {
+                off.offScreenChat(key); // a pane that counts something counts the chat shown
+            }
+        }
         chatsChanged();
     }
 
@@ -460,6 +509,12 @@ final class AdePanes implements AdeWindow.Panes {
     @Nullable
     ProgressIndicator badge(String id) {
         return badges.get(id);
+    }
+
+    /** The number badge on pane {@code id}'s stripe button, once its pane counts something (tests). */
+    @Nullable
+    Label countBadge(String id) {
+        return counts.get(id);
     }
 
     /** The stripe button of pane {@code id} (tests). */

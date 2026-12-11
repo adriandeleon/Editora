@@ -44,7 +44,8 @@ final class CdpLogEvents {
                         PageLog.level(e.path("level").asText("")),
                         e.path("text").asText(""),
                         where(e.path("url").asText(""), e.path("lineNumber"), null),
-                        stack(e.path("stackTrace")));
+                        stack(e.path("stackTrace")),
+                        "network".equals(e.path("source").asText("")));
             }
             case "Network.requestWillBeSent" -> {
                 String id = p.path("requestId").asText("");

@@ -3563,6 +3563,25 @@
     -fx-font-size: 10px;
     -fx-font-weight: bold;
 }
+/* A number on a stripe button's corner (the ADE Preview pane's errors and failed requests): the same pill as the
+   unread-error badge, smaller, so it reads as "something to look at" without hiding the icon. */
+.tool-stripe-count {
+    -fx-background-color: -state-red-emphasis;
+    -fx-text-fill: -color-fg-emphasis;
+    -fx-background-radius: 6;
+    -fx-padding: 0 3 0 3;
+    -fx-font-size: 9px;
+    -fx-font-weight: bold;
+}
+/* The ADE Preview pane's console strip: errors and failed requests in the semantic red, so they track the theme. */
+.ade-preview-console-list .list-cell.ade-preview-console-error,
+.ade-preview-console-list .list-cell.ade-preview-console-request {
+    -fx-text-fill: -state-red;
+}
+.ade-preview-console-list .list-cell.ade-preview-console-error:selected,
+.ade-preview-console-list .list-cell.ade-preview-console-request:selected {
+    -fx-text-fill: -color-fg-emphasis;
+}
 .message-log-error {
     -fx-text-fill: -state-red;
 }

@@ -74,9 +74,12 @@ public final class PageLog {
 
     /**
      * A console message, or an exception the page did not catch: its number, when ({@code time}, ms since the epoch),
-     * its level and text, where it came from ({@code url:line:column}, or "") and the top of its stack.
+     * its level and text, where it came from ({@code url:line:column}, or "") and the top of its stack. {@code
+     * network}: the browser's own line about a request ("Failed to load resource: … 404"), which the strip leaves to
+     * the request's row.
      */
-    public record Message(long seq, long time, Level level, String text, String where, List<String> stack) {}
+    public record Message(
+            long seq, long time, Level level, String text, String where, List<String> stack, boolean network) {}
 
     /** A header as kept: its name, and its value or {@link #REDACTED}. */
     public record Header(String name, String value) {}
@@ -202,7 +205,12 @@ public final class PageLog {
 
     /** A console message or an uncaught exception, at {@code time} (ms since the epoch). */
     void message(long time, Level level, String text, String where, List<String> stack) {
-        boolean problem = level == Level.ERROR;
+        message(time, level, text, where, stack, false);
+    }
+
+    /** As {@link #message(long, Level, String, String, List)}; {@code network}: the browser's line about a request. */
+    void message(long time, Level level, String text, String where, List<String> stack, boolean network) {
+        boolean problem = level == Level.ERROR && !network;
         synchronized (this) {
             if (time <= replayFloor) {
                 return; // already kept, before the session was attached again
@@ -211,8 +219,8 @@ public final class PageLog {
             for (int i = 0; i < stack.size() && i < STACK_MAX; i++) {
                 top.add(cap(stack.get(i), URL_MAX));
             }
-            messages.addLast(
-                    new Message(++messageSeq, time, level, cap(text, TEXT_MAX), cap(where, URL_MAX), List.copyOf(top)));
+            messages.addLast(new Message(
+                    ++messageSeq, time, level, cap(text, TEXT_MAX), cap(where, URL_MAX), List.copyOf(top), network));
             while (messages.size() > CONSOLE_MAX) {
                 messages.removeFirst();
             }
@@ -341,11 +349,14 @@ public final class PageLog {
         return out;
     }
 
-    /** The current page's errors and failed requests, since its document or the last {@link #clear}. */
+    /**
+     * The current page's errors and failed requests, since its document or the last {@link #clear}. The browser's own
+     * console line about a failed request is left out: the request is there.
+     */
     public synchronized View view() {
         List<Message> errors = new ArrayList<>();
         for (Message m : messages) {
-            if (m.seq() >= pageMessages && m.level() == Level.ERROR) {
+            if (m.seq() >= pageMessages && m.level() == Level.ERROR && !m.network()) {
                 errors.add(m);
             }
         }

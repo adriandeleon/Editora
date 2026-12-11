@@ -687,4 +687,169 @@ class AdePreviewPaneFxTest {
         assertTrue(browsers.userOpened(id, "https://example.com/other"));
         assertFalse(browsers.userOpened("another-chat", "https://example.com/other"));
     }
+
+    // --- console and network (B4) ---------------------------------------------------------------------------------
+
+    @Test
+    void aShownTabRecordsItsConsoleAndTheStripListsTheCurrentPagesErrorsAndFailedRequests() throws Exception {
+        FakeBrowserEngine.Tab tab = openAndShow(chat(folder), "localhost:3000");
+        Await.until(() -> tab.calls.contains("log"), "showing the tab asks for its console and network");
+        FxTestSupport.awaitFxCondition(() -> pane.console().view().isVisible(), "the strip shows with a tab");
+        assertFalse(FxTestSupport.callOnFx(() -> pane.console().unfolded()), "folded by default");
+        assertEquals(0, FxTestSupport.callOnFx(() -> pane.count().get()));
+
+        tab.console("log", "hello");
+        tab.console("warning", "careful");
+        tab.request("GET", "http://localhost:3000/ok", 200);
+        tab.console("error", "Uncaught Error: boom");
+        tab.request("GET", "http://localhost:3000/api/items", 404);
+        tab.failedRequest("http://localhost:9/down", "net::ERR_CONNECTION_REFUSED");
+        FxTestSupport.awaitFxCondition(() -> pane.count().get() == 3, "an error and two failed requests counted");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(
+                    tr("ade.previewPane.console.summary", 1, 2), pane.console().summaryText());
+            assertTrue(pane.console().rows().isEmpty(), "folded, it lists nothing");
+        });
+
+        FxTestSupport.runOnFx(() -> pane.console().toggleButton().fire());
+        List<AdePreviewConsole.Line> rows =
+                FxTestSupport.callOnFx(() -> pane.console().rows());
+        assertEquals(3, rows.size(), "" + rows);
+        assertTrue(rows.get(0).text().startsWith("Uncaught Error: boom"), "by time: " + rows);
+        assertEquals("GET 404 http://localhost:3000/api/items", rows.get(1).text());
+        assertTrue(rows.get(2).text().contains("net::ERR_CONNECTION_REFUSED"));
+        assertEquals(
+                tr("ade.previewPane.console.request", rows.get(1).text()),
+                rows.get(1).spoken());
+        assertEquals(
+                tr("ade.previewPane.console.error", rows.get(0).text()),
+                rows.get(0).spoken());
+
+        // Clear empties the strip and the count; the agent's readings keep it all.
+        FxTestSupport.runOnFx(() -> pane.console().clearButton().fire());
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(0, pane.count().get());
+            assertTrue(pane.console().rows().isEmpty());
+            assertTrue(pane.console().clearButton().isDisabled(), "nothing to clear");
+        });
+        assertEquals(3, tab.pageLog.messages().size(), "the log keeps them for the agent");
+
+        // A new page starts the strip again: the old page's problems do not count.
+        tab.console("error", "old page's late error");
+        FxTestSupport.awaitFxCondition(() -> pane.count().get() == 1, "counted");
+        tab.newPage("http://localhost:3000/next");
+        FxTestSupport.awaitFxCondition(() -> pane.count().get() == 0, "a new page");
+        tab.request("GET", "http://localhost:3000/next/api", 500);
+        FxTestSupport.awaitFxCondition(() -> pane.count().get() == 1, "the new page's failed request");
+
+        // The command folds and unfolds it.
+        CommandRegistry registry = new CommandRegistry();
+        FxTestSupport.runOnFx(() -> {
+            AdePreviewPane.register(registry, () -> pane);
+            registry.run(AdePreviewPane.CONSOLE);
+            assertFalse(pane.console().unfolded());
+            registry.run(AdePreviewPane.CONSOLE);
+            assertTrue(pane.console().unfolded());
+        });
+    }
+
+    @Test
+    void aTabThePaneNeverShowedRecordsNothingAndAHiddenPaneTurnsNothingOn() throws Exception {
+        AdePane.Context chat = chat(folder);
+        String id = chat.record().id();
+        FxTestSupport.runOnFx(() -> pane.followChat(chat));
+        FxTestSupport.runOnFx(() -> pane.follow(null)); // hidden
+        ChatBrowsers browsers = ChatBrowsers.ifMade();
+        assertNotNull(browsers);
+
+        // The agent opens and uses the chat's tab while the pane is hidden: nothing asks for the console.
+        Runnable end = browsers.drive(id, () -> {});
+        BrowserTab tab = browsers.tab(id);
+        tab.navigate("http://localhost:5173/", java.time.Duration.ofSeconds(1));
+        end.run();
+        FakeBrowserEngine.Tab fake = engine.opened.getFirst();
+        FxTestSupport.awaitFxCondition(() -> pane.tab() == tab, "the pane adopts the agent's tab, hidden");
+        FxTestSupport.runOnFx(() -> {});
+        assertNull(fake.loggedSoFar(), "hidden, the pane turns on no console");
+        assertFalse(fake.calls.contains("log"));
+
+        // The agent's browser_console turns it on: the hidden pane counts it.
+        Runnable again = browsers.drive(id, () -> {});
+        fake.log();
+        again.run();
+        fake.console("error", "Uncaught TypeError: x");
+        FxTestSupport.awaitFxCondition(() -> pane.count().get() == 1, "counted while hidden");
+    }
+
+    @Test
+    void aPageThatThrowsWithoutEndAsksTheFxThreadForOneRefreshAtATime() throws Exception {
+        List<Runnable> queued = new CopyOnWriteArrayList<>();
+        AdePreviewConsole strip = FxTestSupport.callOnFx(() -> new AdePreviewConsole(queued::add));
+        com.editora.browser.PageLog log = new com.editora.browser.PageLog();
+        FxTestSupport.runOnFx(() -> strip.follow(log));
+        for (int i = 0; i < 10_000; i++) {
+            FakeBrowserEngine.error(log, "Uncaught Error: " + i);
+        }
+        assertEquals(1, queued.size(), "ten thousand errors, one refresh asked");
+        FxTestSupport.runOnFx(() -> queued.removeFirst().run());
+        assertEquals(
+                com.editora.browser.PageLog.CONSOLE_MAX,
+                FxTestSupport.callOnFx(() -> strip.count().get()));
+        FakeBrowserEngine.error(log, "one more");
+        assertEquals(1, queued.size(), "the next error asks again");
+
+        // A refresh queued for a log the strip no longer follows does nothing; the log forgets the strip.
+        FxTestSupport.runOnFx(() -> strip.follow(null));
+        FxTestSupport.runOnFx(() -> queued.removeFirst().run());
+        assertEquals(0, FxTestSupport.callOnFx(() -> strip.count().get()));
+        FakeBrowserEngine.error(log, "after");
+        assertTrue(queued.isEmpty(), "not heard any more");
+    }
+
+    @Test
+    void theStripeButtonCountsTheShownChatsProblemsWhileThePaneIsHidden() throws Exception {
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = new AdePanes(new com.editora.command.KeymapManager(), host());
+            p.stripe(id -> {});
+            return p;
+        });
+        try {
+            AdePane.Context first = chat(folder);
+            AdePane.Context second = chat(Files.createDirectories(dir.resolve("other")));
+            FxTestSupport.runOnFx(() -> {
+                panes.followChat(first);
+                assertNull(panes.countBadge("preview"), "no badge before the pane is built");
+                panes.show("preview");
+            });
+            AdePreviewPane preview = (AdePreviewPane) panes.pane("preview");
+            assertNotNull(preview);
+            FxTestSupport.runOnFx(() -> preview.open("localhost:3000"));
+            Await.until(
+                    () -> engine.opened.size() == 1
+                            && engine.opened.getFirst().calls.contains("log"),
+                    "on");
+            FakeBrowserEngine.Tab tab = engine.opened.getFirst();
+            javafx.scene.control.Label badge = FxTestSupport.callOnFx(() -> panes.countBadge("preview"));
+            assertNotNull(badge);
+            assertFalse(FxTestSupport.callOnFx(badge::isVisible), "nothing to count");
+
+            FxTestSupport.runOnFx(() -> panes.show(null)); // hidden
+            tab.console("error", "Uncaught Error: boom");
+            tab.request("GET", "http://localhost:3000/api", 404);
+            FxTestSupport.awaitFxCondition(
+                    () -> badge.isVisible() && badge.getText().equals("2"), "counted");
+            String name = FxTestSupport.callOnFx(() -> panes.button("preview").getAccessibleText());
+            assertTrue(name.contains("2"), "a screen reader hears the count: " + name);
+
+            // Another chat shown while the pane is hidden: its count, which is none.
+            FxTestSupport.runOnFx(() -> panes.followChat(second));
+            FxTestSupport.awaitFxCondition(() -> !badge.isVisible(), "the other chat has no problems");
+            assertEquals(1, engine.opened.size(), "following it off screen opened no tab");
+            FxTestSupport.runOnFx(() -> panes.followChat(first));
+            FxTestSupport.awaitFxCondition(
+                    () -> badge.isVisible() && badge.getText().equals("2"), "back");
+        } finally {
+            FxTestSupport.runOnFx(panes::dispose);
+        }
+    }
 }

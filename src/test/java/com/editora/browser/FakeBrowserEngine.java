@@ -59,6 +59,11 @@ public final class FakeBrowserEngine implements BrowserEngine {
         return browsers.drivingListenerCount();
     }
 
+    /** {@code log} heard an error {@code text}, as a page's uncaught exception (tests outside this package). */
+    public static void error(PageLog log, String text) {
+        log.message(System.currentTimeMillis(), PageLog.Level.ERROR, text, "", List.of());
+    }
+
     /** No app browser again. */
     public static void uninstall() {
         ChatBrowsers made = ChatBrowsers.ifMade();
