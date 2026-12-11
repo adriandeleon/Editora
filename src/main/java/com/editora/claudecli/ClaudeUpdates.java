@@ -66,6 +66,8 @@ public final class ClaudeUpdates {
         final String agentId;
         final String toolUseId;
         boolean ended;
+        /** Runs in the background: on past its parent's turn. */
+        boolean background;
 
         Child(String sessionId, String agentId, String toolUseId) {
             this.sessionId = sessionId;
@@ -260,7 +262,9 @@ public final class ClaudeUpdates {
         List<Routed> out = new ArrayList<>();
         String agent = agentOfCall.get(result.toolUseId());
         Child c = agent == null ? null : children.get(agent);
-        if (c != null && !r.launched()) {
+        if (c != null && r.launched()) {
+            c.background = true;
+        } else if (c != null) {
             end(c, result.error() ? "failed" : "completed", result.text(), out);
         }
         return out;
@@ -283,6 +287,16 @@ public final class ClaudeUpdates {
             }
         }
         return null;
+    }
+
+    /** Whether child session {@code childSession} runs in the background (on past its parent's turn), as known now. */
+    public boolean background(String childSession) {
+        for (Child c : children.values()) {
+            if (c.sessionId.equals(childSession)) {
+                return c.background;
+            }
+        }
+        return false;
     }
 
     /** A subagent's new state, announced on the chat: {@code requires_action} while one of its requests waits. */
@@ -328,6 +342,7 @@ public final class ClaudeUpdates {
             return known;
         }
         Child c = new Child(sessionId + "/" + agentId, agentId, toolUseId);
+        c.background = background;
         children.put(agentId, c);
         agentOfCall.put(toolUseId, agentId);
         String shown = !title.isBlank() ? title : String.valueOf(agentCalls.getOrDefault(toolUseId, ""));

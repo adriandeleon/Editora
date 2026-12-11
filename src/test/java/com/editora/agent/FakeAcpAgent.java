@@ -53,7 +53,9 @@ import org.jspecify.annotations.Nullable;
  * calls, and asks permission on {@code <session>/b}'s id to run its tests; once answered, both end and so does the
  * turn. A {@code session/cancel} on a child ends that child, cancelled, and not the turn. To a client that did not opt
  * in it answers {@code NO-SUBAGENTS}. {@code #bgsubagent} starts {@code <session>/g} ("Scan in the background") and
- * ends the turn with it still running.
+ * ends the turn with it still running. {@code #bgask} starts it too, and it asks permission on its own id; once
+ * {@link #GATE} exists the turn ends while the request waits, and once answered it says {@code BG-ANSWER:<optionId>}
+ * and ends.
  */
 public final class FakeAcpAgent {
 
@@ -76,6 +78,9 @@ public final class FakeAcpAgent {
 
     /** The request id of {@code #subagents}' permission request. */
     private static final long SUBAGENT_REQUEST = 706;
+
+    /** The request id of {@code #bgask}'s permission request, asked after its turn ended. */
+    private static final long BG_REQUEST = 707;
 
     /** The content blocks of the prompt being answered: its text, then what it attached. */
     private @Nullable JsonNode lastPrompt;
@@ -233,6 +238,14 @@ public final class FakeAcpAgent {
                     }
                     continue;
                 }
+                if (msg.path("id").asLong() == BG_REQUEST) { // #bgask's: no turn waits on it
+                    String g = session + "/g";
+                    String chosen =
+                            msg.path("result").path("outcome").path("optionId").asText("");
+                    chunk(g, "BG-ANSWER:" + chosen);
+                    subagent(session, g, null, null, "idle", "end_turn");
+                    continue;
+                }
                 // The editor's answer to a request this agent made during a turn: report it and end the turn.
                 if (msg.has("error")) {
                     chunk(
@@ -380,6 +393,29 @@ public final class FakeAcpAgent {
      * cancel, or for the editor's answer to a request made here).
      */
     private boolean prompt(String session, JsonNode id, String text) {
+        if (text.contains("#bgask") && subagentsOffered) {
+            // A background subagent that asks permission, then its turn ends while the request waits.
+            String g = session + "/g";
+            subagent(session, g, "Scan in the background", "Explore", "running", null);
+            chunk(session, "Started.");
+            ObjectNode p = M.createObjectNode().put("sessionId", g);
+            p.putObject("toolCall")
+                    .put("toolCallId", "scan-1")
+                    .put("title", "Run find .")
+                    .put("kind", "execute");
+            ArrayNode options = p.putArray("options");
+            options.addObject().put("optionId", "once").put("name", "Allow").put("kind", "allow_once");
+            options.addObject().put("optionId", "no").put("name", "Reject").put("kind", "reject_once");
+            subagent(session, g, null, null, "requires_action", null);
+            request(BG_REQUEST, "session/request_permission", p);
+            try {
+                awaitGate(); // the client shows the request before the turn ends
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            endTurn(id, "end_turn");
+            return true;
+        }
         if (text.contains("#bgsubagent") && subagentsOffered) {
             // A background subagent: announced, then the turn ends while it still runs.
             String g = session + "/g";

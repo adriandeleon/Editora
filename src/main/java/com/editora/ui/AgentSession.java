@@ -416,9 +416,10 @@ final class AgentSession implements AcpClient.Host {
         transcript.add(new TranscriptEvent.Busy(busy));
         if (!busy) {
             planWaitAfterTurn();
-            // Nothing waits for an answer once the turn is over. After Busy(false): an answer's callback reads the
-            // transcript busy to report "working", which a turn that ended is not (ADE review 2026-12, L11).
-            transcript.cancelPermissions();
+            // Nothing of the turn waits for an answer once it is over; a background subagent still running keeps its
+            // request. After Busy(false): an answer's callback reads the transcript busy to report "working", which a
+            // turn that ended is not (ADE review 2026-12, L11).
+            transcript.cancelTurnPermissions();
         }
         place.busyChanged(this);
     }

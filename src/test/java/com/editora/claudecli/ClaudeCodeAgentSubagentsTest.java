@@ -45,6 +45,9 @@ class ClaudeCodeAgentSubagentsTest {
         final List<AcpJson.PermissionRequest> requests = new CopyOnWriteArrayList<>();
         /** Told of each request before it is answered. */
         volatile Consumer<AcpJson.PermissionRequest> onAsk = r -> {};
+        /** The answer to each request: at once, unless a test waits. */
+        volatile java.util.function.Function<AcpJson.PermissionRequest, CompletableFuture<String>> answer =
+                r -> CompletableFuture.completedFuture("allow_once");
 
         @Override
         public void onUpdate(AcpJson.Update update) {
@@ -74,7 +77,7 @@ class ClaudeCodeAgentSubagentsTest {
         public CompletableFuture<String> requestPermission(AcpJson.PermissionRequest request) {
             requests.add(request);
             onAsk.accept(request);
-            return CompletableFuture.completedFuture("allow_once");
+            return answer.apply(request);
         }
 
         List<AcpJson.SubagentPatch> subagents() {
@@ -93,16 +96,17 @@ class ClaudeCodeAgentSubagentsTest {
     private @Nullable ClaudeTranscript transcripts;
 
     private AcpClient start(boolean offerSubagents) throws Exception {
+        return start(offerSubagents, FakeClaudeCli.fixturePath("subagents.jsonl"));
+    }
+
+    /** Starts a client on the fake CLI replaying {@code fixture}. */
+    private AcpClient start(boolean offerSubagents, Path fixture) throws Exception {
         ClaudeCodeAgent.Starter starter = (argv, folder) -> {
-            if (argv.contains("auth")) {
-                return new ProcessBuilder(FakeClaudeCli.command("subagents.jsonl", "auth", "true"))
-                        .directory(folder.toFile())
-                        .start();
-            }
-            return new ProcessBuilder(FakeClaudeCli.command(
-                            "subagents.jsonl", argv.subList(1, argv.size()).toArray(String[]::new)))
-                    .directory(folder.toFile())
-                    .start();
+            List<String> rest = argv.contains("auth") ? List.of("auth", "true") : argv.subList(1, argv.size());
+            List<String> command = new ArrayList<>(FakeClaudeCli.command("subagents.jsonl"));
+            command.set(command.size() - 1, fixture.toString());
+            command.addAll(rest);
+            return new ProcessBuilder(command).directory(folder.toFile()).start();
         };
         ClaudeCodeAgent.Config config = new ClaudeCodeAgent.Config(
                 () -> Path.of("claude"), List.of(), "", file -> null, file -> {}, starter, false, transcripts, false);
@@ -204,6 +208,73 @@ class ClaudeCodeAgentSubagentsTest {
                     .map(AcpJson.SubagentPatch::state)
                     .toList();
             assertEquals(List.of("running", "requires_action", "running", "idle"), states);
+        } finally {
+            client.dispose();
+        }
+    }
+
+    /**
+     * The recording with one more request: Gamma, in the background, asks to run {@code find} after its parent's turn
+     * has ended (its {@code result}), and the user takes longer than a second to answer.
+     */
+    private Path gammaAsksAfterItsTurn() throws IOException {
+        List<String> lines = Files.readAllLines(FakeClaudeCli.fixturePath("subagents.jsonl"), StandardCharsets.UTF_8);
+        int glob = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).contains("\"name\":\"Glob\"") && lines.get(i).contains("\"type\":\"assistant\"")) {
+                glob = i;
+            }
+        }
+        assertTrue(glob > 0, "Gamma's Glob call is in the recording");
+        String ask = "{\"dir\":\"out\",\"line\":{\"type\":\"control_request\",\"request_id\":\"bg-req-1\","
+                + "\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"Bash\",\"input\":{\"command\":"
+                + "\"find . -name '*.txt'\"},\"tool_use_id\":\"toolu_bg_find\",\"agent_id\":\"a6d3cb28c9adbd4e4\"}}}";
+        String answer = "{\"dir\":\"in\",\"line\":{\"type\":\"control_response\",\"response\":"
+                + "{\"subtype\":\"success\",\"request_id\":\"bg-req-1\"}}}";
+        List<String> out = new ArrayList<>(lines.subList(0, glob + 1));
+        out.add(ask);
+        out.add(answer);
+        out.addAll(lines.subList(glob + 1, lines.size()));
+        Path fixture = dir.resolve("gamma-asks.jsonl");
+        Files.write(fixture, out, StandardCharsets.UTF_8);
+        return fixture;
+    }
+
+    @Test
+    void aBackgroundSubagentsRequestWaitsForItsAnswerAfterItsTurnEnded() throws Exception {
+        AcpClient client = start(true, gammaAsksAfterItsTurn());
+        try {
+            // Answered only after 1.5 s: the agent checks every second whether the request still has an asker.
+            host.answer = r -> r.title().contains("find")
+                    ? CompletableFuture.supplyAsync(
+                            () -> "allow_once", CompletableFuture.delayedExecutor(1_500, TimeUnit.MILLISECONDS))
+                    : CompletableFuture.completedFuture("allow_once");
+            String sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            client.prompt(sid, "go").get(60, TimeUnit.SECONDS); // the turn ends; Gamma runs on
+            Await.until(
+                    () -> {
+                        try {
+                            return received().stream()
+                                    .anyMatch(n -> n.path("response")
+                                            .path("request_id")
+                                            .asText()
+                                            .equals("bg-req-1"));
+                        } catch (IOException e) {
+                            return false;
+                        }
+                    },
+                    "the CLI gets the answer to Gamma's request");
+            JsonNode answer = received().stream()
+                    .filter(n -> n.path("response").path("request_id").asText().equals("bg-req-1"))
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals(
+                    "allow",
+                    answer.path("response").path("response").path("behavior").asText(),
+                    "the user's answer, not a denial at the turn's end: " + answer);
+            String gamma = host.subagents().get(2).sessionId();
+            AcpJson.PermissionRequest asked = host.requests.getLast();
+            assertEquals(gamma, asked.sessionId(), "asked on Gamma's child session");
         } finally {
             client.dispose();
         }

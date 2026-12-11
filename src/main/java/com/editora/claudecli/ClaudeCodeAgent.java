@@ -1310,12 +1310,15 @@ public final class ClaudeCodeAgent {
         CompletableFuture<JsonNode> f = requestClient("session/request_permission", params);
         JsonNode result;
         try {
-            while (true) { // no time limit while the user decides; Stop ends the wait
+            // No time limit while the user decides. The chat's own request ends with its turn (Stop, or the turn's
+            // end); a subagent's, with that subagent (its Stop, its end or the process's): a background one asks
+            // after its turn has ended.
+            while (true) {
                 try {
                     result = f.get(1, TimeUnit.SECONDS);
                     break;
                 } catch (TimeoutException e) {
-                    if (c.cancelRequested || c.turn == null) {
+                    if (child == null ? c.cancelRequested || c.turn == null : !childAsks(c, child)) {
                         f.cancel(true);
                         return ClaudeStream.deny(m, "Stopped by the user.", true);
                     }
@@ -1347,6 +1350,16 @@ public final class ClaudeCodeAgent {
                 chosen.equals("allow_always")
                         ? ClaudeStream.sessionRules(m, request.path("permission_suggestions"))
                         : null);
+    }
+
+    /**
+     * Whether subagent {@code child}'s request still has an asker: it runs, and a Stop of its turn did not take it
+     * along (a background one runs on past its turn's end and its Stop; it ends with its own).
+     */
+    private static boolean childAsks(Chat c, String child) {
+        synchronized (c.updates) {
+            return c.updates.runningAgent(child) != null && (!c.cancelRequested || c.updates.background(child));
+        }
     }
 
     /**

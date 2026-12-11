@@ -275,6 +275,21 @@ public final class TranscriptModel {
         return pending.size();
     }
 
+    /**
+     * Ends, unanswered, every permission request a turn's end leaves without an asker: the chat's own, and those of a
+     * run no longer active. A background subagent still running after its turn keeps waiting for its answer; its own
+     * end settles it.
+     */
+    public void cancelTurnPermissions() {
+        for (Long id : List.copyOf(pending.keySet())) {
+            String from = pendingFrom.get(id);
+            Run r = from == null ? null : runs.get(from);
+            if (r == null || !r.now.active()) {
+                settlePermission(id, null);
+            }
+        }
+    }
+
     /** Ends every permission request still waiting, unanswered. */
     public void cancelPermissions() {
         for (Long id : List.copyOf(pending.keySet())) {
