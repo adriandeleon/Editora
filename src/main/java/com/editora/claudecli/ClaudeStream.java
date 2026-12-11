@@ -34,20 +34,37 @@ public final class ClaudeStream {
 
     /**
      * A piece of streamed text ({@code thinking} false) or thinking, of the API message {@code messageId}.
-     * {@code parentToolUseId} is set for a subagent's message.
+     * {@code parentToolUseId} is set for a subagent's message: the id of the {@code Agent} call that started it;
+     * {@code agentId} is the subagent's own id (the CLI's {@code agent_id}), null when the line has none.
      */
     public record Delta(
             String messageId,
             String text,
             boolean thinking,
-            @Nullable String parentToolUseId) implements Event {}
+            @Nullable String parentToolUseId,
+            @Nullable String agentId) implements Event {
 
-    /** A whole assistant message: its blocks, in order. {@code model} is {@code <synthetic>} for the CLI's own. */
+        public Delta(String messageId, String text, boolean thinking, @Nullable String parentToolUseId) {
+            this(messageId, text, thinking, parentToolUseId, null);
+        }
+    }
+
+    /**
+     * A whole assistant message: its blocks, in order. {@code model} is {@code <synthetic>} for the CLI's own. A
+     * subagent's has {@code parentToolUseId} and {@code agentId}, as a {@link Delta}'s.
+     */
     public record Assistant(
             String messageId,
             String model,
             List<Block> blocks,
-            @Nullable String parentToolUseId) implements Event {}
+            @Nullable String parentToolUseId,
+            @Nullable String agentId)
+            implements Event {
+
+        public Assistant(String messageId, String model, List<Block> blocks, @Nullable String parentToolUseId) {
+            this(messageId, model, blocks, parentToolUseId, null);
+        }
+    }
 
     /** A block of an assistant message. */
     public sealed interface Block {}
@@ -59,9 +76,21 @@ public final class ClaudeStream {
     /** A tool call: its id, tool name and input. */
     public record ToolUse(String id, String name, JsonNode input) implements Block {}
 
-    /** The results of tool calls, which the CLI reports as a user message. */
+    /**
+     * The results of tool calls, which the CLI reports as a user message; a subagent's has {@code parentToolUseId}
+     * and {@code agentId}. {@code launched} is set when the result is an {@code Agent} call's that only started its
+     * subagent in the background ({@code status: "async_launched"}): the subagent reports later.
+     */
     public record ToolResults(
-            List<ToolResult> results, @Nullable String parentToolUseId) implements Event {}
+            List<ToolResult> results,
+            @Nullable String parentToolUseId,
+            @Nullable String agentId,
+            boolean launched) implements Event {
+
+        public ToolResults(List<ToolResult> results, @Nullable String parentToolUseId) {
+            this(results, parentToolUseId, null, false);
+        }
+    }
 
     public record ToolResult(String toolUseId, String text, boolean error) {}
 
@@ -77,8 +106,30 @@ public final class ClaudeStream {
             String terminalReason,
             int apiErrorStatus,
             Usage usage,
-            List<String> errors)
+            List<String> errors,
+            String origin)
             implements Event {
+
+        /** A prompt's result: no {@code origin}. */
+        public Result(
+                String subtype,
+                boolean isError,
+                String text,
+                String sessionId,
+                String terminalReason,
+                int apiErrorStatus,
+                Usage usage,
+                List<String> errors) {
+            this(subtype, isError, text, sessionId, terminalReason, apiErrorStatus, usage, errors, "");
+        }
+
+        /**
+         * Whether it ends a turn the CLI started itself ({@code origin.kind}, such as {@code task-notification}: a
+         * background subagent ended and the CLI tells the model), not one of the prompts written to it.
+         */
+        public boolean ownTurn() {
+            return !origin.isEmpty();
+        }
 
         /** Whether the turn ended because it was interrupted (Stop). */
         public boolean interrupted() {
@@ -127,6 +178,21 @@ public final class ClaudeStream {
         }
     }
 
+    /**
+     * {@code system/task_started} of a subagent ({@code task_type} {@code local_agent}): the CLI started subagent
+     * {@code taskId} (its {@code agent_id}) for the {@code Agent} call {@code toolUseId}, described as
+     * {@code description}, of type {@code agentType}, in the {@code background} or not.
+     */
+    public record TaskStarted(String taskId, String toolUseId, String description, String agentType, boolean background)
+            implements Event {}
+
+    /**
+     * {@code system/task_notification} of a subagent: subagent {@code taskId} ended, {@code status}
+     * {@code completed}, {@code failed}, {@code killed} or {@code stopped}, with its report's start
+     * ({@code summary}).
+     */
+    public record TaskEnded(String taskId, String toolUseId, String status, String summary) implements Event {}
+
     /** The CLI asks the host something: {@code can_use_tool}, {@code hook_callback}, … */
     public record ControlRequest(String requestId, String subtype, JsonNode request) implements Event {}
 
@@ -158,12 +224,19 @@ public final class ClaudeStream {
         }
         String type = n.path("type").asText("");
         @Nullable String parent = text(n, "parent_tool_use_id");
+        @Nullable String agent = text(n, "agent_id");
         return switch (type) {
             case "system" -> system(n);
             case "stream_event" ->
-                streamEvent(n.path("event"), n.path("api_message_id").asText(""), parent);
-            case "assistant" -> assistant(n.path("message"), parent);
-            case "user" -> toolResults(n.path("message"), parent);
+                streamEvent(n.path("event"), n.path("api_message_id").asText(""), parent, agent);
+            case "assistant" -> assistant(n.path("message"), parent, agent);
+            case "user" ->
+                toolResults(
+                        n.path("message"),
+                        parent,
+                        agent,
+                        "async_launched"
+                                .equals(n.path("tool_use_result").path("status").asText("")));
             case "result" -> result(n);
             case "control_request" ->
                 new ControlRequest(
@@ -188,17 +261,37 @@ public final class ClaudeStream {
         if (subtype.equals("init")) {
             return new Init(n.path("session_id").asText(""), n.path("model").asText(""), mode);
         }
+        String task = n.path("task_id").asText("");
+        String toolUse = n.path("tool_use_id").asText("");
+        if (subtype.equals("task_started") && !task.isEmpty() && !toolUse.isEmpty()) {
+            String kind = n.path("task_type").asText("");
+            if (kind.isEmpty() || kind.equals("local_agent") || n.hasNonNull("subagent_type")) {
+                return new TaskStarted(
+                        task,
+                        toolUse,
+                        n.path("description").asText(""),
+                        n.path("subagent_type").asText(""),
+                        n.path("is_backgrounded").asBoolean(false));
+            }
+        }
+        if (subtype.equals("task_notification") && !task.isEmpty()) {
+            return new TaskEnded(
+                    task,
+                    toolUse,
+                    n.path("status").asText(""),
+                    n.path("summary").asText(""));
+        }
         return subtype.equals("status") && !mode.isEmpty() ? new ModeChanged(mode) : new Ignored("system/" + subtype);
     }
 
-    private static Event streamEvent(JsonNode e, String apiMessageId, @Nullable String parent) {
+    private static Event streamEvent(JsonNode e, String apiMessageId, @Nullable String parent, @Nullable String agent) {
         String kind = e.path("type").asText("");
         if (kind.equals("content_block_delta")) {
             JsonNode d = e.path("delta");
             return switch (d.path("type").asText("")) {
-                case "text_delta" -> new Delta(apiMessageId, d.path("text").asText(""), false, parent);
+                case "text_delta" -> new Delta(apiMessageId, d.path("text").asText(""), false, parent, agent);
                 case "thinking_delta" ->
-                    new Delta(apiMessageId, d.path("thinking").asText(""), true, parent);
+                    new Delta(apiMessageId, d.path("thinking").asText(""), true, parent, agent);
                 default -> new Ignored("stream_event/" + kind);
             };
         }
@@ -209,7 +302,7 @@ public final class ClaudeStream {
         return new Ignored("stream_event/" + kind);
     }
 
-    private static Event assistant(JsonNode msg, @Nullable String parent) {
+    private static Event assistant(JsonNode msg, @Nullable String parent, @Nullable String agent) {
         List<Block> blocks = new ArrayList<>();
         for (JsonNode b : msg.path("content")) {
             switch (b.path("type").asText("")) {
@@ -221,10 +314,11 @@ public final class ClaudeStream {
                 default -> {} // redacted thinking, server tools: nothing to show
             }
         }
-        return new Assistant(msg.path("id").asText(""), msg.path("model").asText(""), List.copyOf(blocks), parent);
+        return new Assistant(
+                msg.path("id").asText(""), msg.path("model").asText(""), List.copyOf(blocks), parent, agent);
     }
 
-    private static Event toolResults(JsonNode msg, @Nullable String parent) {
+    private static Event toolResults(JsonNode msg, @Nullable String parent, @Nullable String agent, boolean launched) {
         JsonNode content = msg.path("content");
         if (!content.isArray()) {
             return new Ignored("user"); // a replayed prompt
@@ -238,7 +332,7 @@ public final class ClaudeStream {
                         b.path("is_error").asBoolean(false)));
             }
         }
-        return results.isEmpty() ? new Ignored("user") : new ToolResults(List.copyOf(results), parent);
+        return results.isEmpty() ? new Ignored("user") : new ToolResults(List.copyOf(results), parent, agent, launched);
     }
 
     /** A tool result's text: a string, or the text blocks of a block list joined (images are left out). */
@@ -271,7 +365,8 @@ public final class ClaudeStream {
                 n.path("terminal_reason").asText(""),
                 n.path("api_error_status").asInt(0),
                 usage(n.path("usage")),
-                List.copyOf(errors));
+                List.copyOf(errors),
+                n.path("origin").path("kind").asText(""));
     }
 
     private static Usage usage(JsonNode u) {
@@ -343,10 +438,22 @@ public final class ClaudeStream {
 
     /** {@code initialize}, registering {@link #BEFORE_WRITE_HOOK} before every {@link #WRITE_TOOLS} call. */
     public static ObjectNode initialize(ObjectMapper m) {
+        return initialize(m, false);
+    }
+
+    /**
+     * {@code initialize}, and with {@code subagentText} {@code forwardSubagentText}: a subagent's text and thinking
+     * are sent too, not only its tool calls (what {@code --forward-subagent-text} does). A field, not the flag: a CLI
+     * too old to know it leaves an unknown field out, where it refuses an unknown flag and does not start.
+     */
+    public static ObjectNode initialize(ObjectMapper m, boolean subagentText) {
         ObjectNode r = m.createObjectNode().put("subtype", "initialize");
         ObjectNode hook = r.putObject("hooks").putArray("PreToolUse").addObject();
         hook.put("matcher", String.join("|", WRITE_TOOLS));
         hook.putArray("hookCallbackIds").add(BEFORE_WRITE_HOOK);
+        if (subagentText) {
+            r.put("forwardSubagentText", true);
+        }
         return r;
     }
 

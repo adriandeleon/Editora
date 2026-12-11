@@ -1,6 +1,7 @@
 # ADE: side sessions and subagents (plan, 2026-12-10)
 
-Status: plan; S1 (the catalog) is built, see [As built (S1)](#as-built-s1). adl took all eleven recommended decisions
+Status: A1 built (2026-12-11, see [As built (A1)](#as-built-a1)) and S1, the catalog, built (2026-12-11, see
+[As built (S1)](#as-built-s1)); A2 and the rest of part B are still a plan. adl took all eleven recommended decisions
 on 2026-12-11 (see [Decisions](#decisions)).
 
 This is row 26 of the feature matrix in [ade-full-review-2026-12-10.md](ade-full-review-2026-12-10.md) ("Subagents,
@@ -458,6 +459,79 @@ every catalog.
 | S4 | The Editora Agent: the three tools in its `ToolRegistry`; its own subagent tool if D10 says so | A harness test starts a child through `SessionTools` and hears its note |
 
 A1 and A2 do not depend on S1–S4, and can come first: they make what the Claude Code CLI agent already does visible.
+
+### As built (A1)
+
+A1 (2026-12-11) gives the model and the plumbing; nothing new is drawn yet. Where it differs from the design above,
+this section is what the code does.
+
+**The protocol.** `AcpJson.initializeParams(mapper, true)` sends `clientCapabilities.subagents: {}`; `AgentSession`
+asks for it, for the ADE's chats and the IDE panel's alike; other callers (`AcpClient.initialize()`, such as the AI
+actions' agent client) keep the old handshake. The IDE panel ignores runs until A2, as the ADE does. `AcpJson` parses `subagent_update` into `UpdateKind.SUBAGENT` with a `SubagentPatch` (only the fields
+the agent sent; a state given as a bare string is read too; `capabilities.cancel` as an object means cancellable,
+`capabilities: null` or `{}` means not). A tool call's `session` content item becomes `Update.childSession`, and a
+permission request keeps its `sessionId` (`PermissionRequest.sessionId`).
+
+**The model.** Not the nullable `runId` on existing events the design had: two new events, so a view that does not
+know subagents ignores them and never draws a child's step as the chat's own.
+
+- `TranscriptEvent.Subagent(SubagentRun)`: a run announced or patched. `SubagentRun` (in `com.editora.session`) is
+  the run's state: id, linked tool call, title, description, state, stop reason, error, cancellable, start and end
+  time, counts (calls, running, failed), latest step, messages and kept text.
+- `TranscriptEvent.SubagentStep(run, step)`: one child step (`ToolCall`, `AgentText`, `Thought`) of that run.
+- `TranscriptModel.subagent(patch)` makes or patches a run; `linkSubagent(child, toolCallId)` ties it to the parent's
+  call, whichever of the two comes first; `subagentStep(run, step)` merges a child call to one state per call and
+  joins a child's text by kind, keeping `SUBAGENT_TEXT_CHARS` (8,000) of it. `runs()`, `run(id)`, `runCalls(id)`,
+  `runTexts(id)` and `activeRuns()` read them back, and `attach` replays them to a new view.
+- A run's steps count toward `MAX_ENTRIES` and `MAX_CHARS`. Over the bounds the oldest entry goes first, a run with
+  all its steps; a lone run left over the bounds loses its oldest steps.
+- A run that ends (`idle`) ends its unfinished child calls `failed` and settles its own pending permission requests
+  unanswered, which `AgentSession` sends to the agent as `cancelled`, as ACP asks of a client.
+- `AdeTranscript` and `AgentPanelView` ignore both events until A2 brings the card; the `Agent` call's row is
+  unchanged. `TranscriptLog` (the ADE's transcript log) does not log runs yet.
+
+**Routing** (`AgentSession`): an update or permission request whose `sessionId` is an announced run goes to that run
+(text chunks joined per run); a permission card from a run is titled `agent.subagent.permission` (*Subagent “Check
+the tests”: Run mvn test*). An unknown session id that no run claims is applied to the chat, as before A1: refusing
+it, as the design says, would change what today's agents show. `cancelSubagent(runId)` sends `session/cancel` for a
+running, cancellable run (A2's Stop calls it). `AdeIdleRelease` keeps the agent of a chat with an active run.
+
+**The Claude Code CLI wrapper.** Checked against CLI 2.1.332:
+
+- The subagents' text is asked for with `forwardSubagentText: true` in the stream-json `initialize` control request,
+  which has the same effect as `--forward-subagent-text`. The field rides on the handshake Editora sends anyway;
+  a flag an older CLI does not know could stop it from starting. Only a client that opted in gets it.
+- A subagent is announced at `system/task_started` (`task_id` is the `agent_id`; `tool_use_id`, `description`,
+  `subagent_type`, `is_backgrounded`; tasks whose `task_type` is not `local_agent`, such as background shells, are
+  not subagents). Its child id is `<chat id>/<agent_id>`. The announcement is a `subagent_update` with
+  `capabilities.cancel` and `_meta.editora.background`, then a `tool_call_update` with the `session` item on the
+  `Agent` call.
+- Its `assistant` and `user` lines (`parent_tool_use_id`, `agent_id`) become the child's text, tool calls and tool
+  results. Subagents stream no deltas, so each message arrives whole.
+- It ends at `system/task_notification` (`completed` → `idle`/`end_turn`; `failed` → `idle`/`error` with the
+  summary as the error; `stopped`/`killed` → `idle`/`cancelled`), or at the `Agent` call's result for a foreground
+  one. A background one answers the call at once (`tool_use_result.status: "async_launched"`) and ends later; the
+  CLI then starts a turn of its own (an `init`, then a `result` with `origin.kind: "task-notification"`), which the
+  wrapper shows as the chat's. When the process ends, every running child ends `cancelled`.
+- Permissions: `can_use_tool` carries the asking subagent's `agent_id`, so the request goes on the child's session;
+  the child is `requires_action` while it waits and `running` after.
+- Stop: `session/cancel` on a child sends the CLI's `stop_task` control request with its `task_id`.
+- `ClaudeTranscript` keeps `subagent_update`s and marks a child's lines with `_editoraSession`, so a resumed chat
+  replays its runs with their steps; a run still running when the chat was kept is shown `idle`/`cancelled`, its open
+  calls `failed`. A client that did not opt in is replayed none of it.
+- Without the opt-in, the wrapper leaves subagents out as before.
+
+**The fixture.** `subagents.jsonl` was recorded from the real CLI with no account: `record.py` runs it in a scratch
+`HOME` against `scripts/claude-cli-fixtures/fakeapi.py`, a local scripted Messages API (a fake key,
+`ANTHROPIC_BASE_URL` on 127.0.0.1, telemetry off). The stream is the CLI's own; only the model's replies are
+scripted: two foreground `Agent` calls (Alpha runs `touch`, which asks permission; Beta reads a file) and a
+background one (Gamma globs, ending after the turn).
+
+**Tests.** `TranscriptModelSubagentTest` (runs, links either way, merging, text cap, bounds, end, permissions,
+attach), `AcpJsonSubagentTest`, `AcpClientSubagentsTest` and `AdeSubagentRunsFxTest` (`FakeAcpAgent`'s
+`#subagents`: two runs, a permission from one, Stop), `AdeIdleReleaseFxTest` (`#bgsubagent`), `ClaudeSubagentsTest`
+(the fixture through `ClaudeUpdates`) and `ClaudeCodeAgentSubagentsTest` (through `AcpClient`: three runs, the
+background one ending after its turn, the permission's child id and states, `stop_task`, no opt-in, resume).
 
 ## As built (S1)
 

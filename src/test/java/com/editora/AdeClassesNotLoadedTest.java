@@ -17,8 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * An IDE-only launch does not load the ADE window's classes: the ADE costs nothing at startup until it is asked
- * for. The editor starts in a child JVM on the Headless Glass platform with {@code -Xlog:class+load}, shows its
+ * An IDE-only launch does not load the ADE window's classes, nor its browser's: the ADE costs nothing at startup until
+ * it is asked for. The editor starts in a child JVM on the Headless Glass platform with {@code -Xlog:class+load}, shows its
  * first window, and leaves through the AOT training hook ({@code -Deditora.aotTrainExit}); the log then names
  * every class that loaded.
  *
@@ -72,7 +72,8 @@ class AdeClassesNotLoadedTest {
         List<String> ade = loaded.stream()
                 .filter(line -> line.contains(" com.editora.ade.")
                         || line.contains(" com.editora.ui.AdeWindow") // AdeWindow, AdeWindowOpener, AdeWindows
-                        || line.contains(" com.editora.session.SessionCatalogs"))
+                        || line.contains(" com.editora.session.SessionCatalogs")
+                        || line.contains(" com.editora.browser.")) // the ADE's browser (docs/ade-browser.md)
                 .toList();
         assertTrue(ade.isEmpty(), () -> "ADE classes loaded on an IDE-only launch:\n" + String.join("\n", ade));
         // The Run pane's Running section scans the process table: nothing of it loads, so nothing of it scans.

@@ -111,8 +111,9 @@ final class AdeIdleRelease {
                         s.hasClient(),
                         !s.agent().inProcess(),
                         t.busy(),
-                        // A plan waiting for Implement needs this agent too (ADE review 2026-12-10, L3).
-                        t.pendingPermissions() > 0 || t.planWaits(),
+                        // A plan waiting for Implement needs this agent too (ADE review 2026-12-10, L3), and so does a
+                        // subagent still at work after its turn ended (a background one: docs/ade-side-sessions.md).
+                        t.pendingPermissions() > 0 || t.planWaits() || t.activeRuns() > 0,
                         sides.showing(c.id)));
             }
         }
@@ -134,6 +135,7 @@ final class AdeIdleRelease {
             if (s != null && s.hasClient()) {
                 released.add(id);
                 s.dispose(); // the record keeps its status: an idle chat is not a failed one
+                com.editora.browser.ChatBrowsers.chatEnded(id); // its browser tab closes too (docs/ade-browser.md)
                 s.transcript().add(new TranscriptEvent.Line(tr("ade.session.released")));
             }
         }

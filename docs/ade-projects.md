@@ -57,7 +57,9 @@ NO PROJECT
 
 - **Project headings.** Each heading shows the IDE project's name and the number of unarchived chats. On hover or
   focus it shows a **+** that starts a session in that project. Its context menu has New Session Here, Open in IDE
-  and Collapse / Expand. An Other folders heading also has Add as Project (decision 2).
+  and Collapse / Expand. An Other folders heading also has Add as Project (decision 2). Its name is the folder's
+  path with the home folder as `~`, and a long one is cut at the front (`…/w11/proj`), so the folder's own name
+  stays.
 - **Collapsing.** Headings collapse and expand with Left / Right on the heading or a click on the chevron. The state
   is kept per project in `ade-state.json`.
 - **Keyboard.** Up / Down still skip expanded headings, as today. A collapsed heading is focusable, because it is
@@ -131,7 +133,7 @@ adl took the recommendation on all four (2026-12-10). The options are kept for t
 | --- | --- | --- | --- |
 | 1 | Which IDE projects show? | (a) All of them. (b) Those with chats or an open IDE window, the rest under a collapsed **All projects (N)** | **(b)**. With dozens of projects, (a) buries the ones in use. All projects is one key away, and the filter searches it |
 | 2 | Where do chats in a folder that isn't an IDE project go? | (a) Add the folder to the IDE's projects automatically. (b) An **Other folders** group with Add as Project | **(b)**. The ADE shouldn't change the IDE's project list behind the user's back |
-| 3 | What happens to the By status sort? | (a) Drop it and keep a cross-project **Needs you** group on top. (b) Keep it as a second view | **(a)**. One way to read the sidebar; Needs you covers the attention case, and Ready to merge shows as the row glyph |
+| 3 | What happens to the By status sort? | (a) Drop it and keep a cross-project **Needs you** group on top. (b) Keep it as a second view | **(a)**. One way to read the sidebar; Needs you covers the attention case, and Ready to merge shows as a check badge on the row's pull request icon |
 | 4 | What happens to a project's chats when it's removed in the IDE? | (a) Archive them. (b) Keep them, shown under Other folders | **(b)**. Chats hold history, archiving them is one action away, and removing a project from a recent list is often casual |
 
 ## Steps

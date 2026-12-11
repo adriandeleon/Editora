@@ -35,6 +35,7 @@ class AdeWorktreeSnapshotsTest {
     private SessionRecord session(String name) throws Exception {
         repo = Files.createDirectories(dir.resolve("repo"));
         git(repo, "init", "-q", "-b", "main");
+        git(repo, "config", "core.autocrlf", "false"); // Git for Windows says true: checkouts write CRLF
         git(repo, "config", "user.email", "editora-test@example.invalid");
         git(repo, "config", "user.name", "Editora Test");
         git(repo, "config", "commit.gpgsign", "false");

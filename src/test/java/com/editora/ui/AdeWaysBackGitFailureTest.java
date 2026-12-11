@@ -61,6 +61,7 @@ class AdeWaysBackGitFailureTest {
     static Setup setup(Path dir, boolean baseCheckedOut) throws Exception {
         Path repo = Files.createDirectories(dir.resolve("repo"));
         git(repo, "init", "-q", "-b", "main");
+        git(repo, "config", "core.autocrlf", "false"); // Git for Windows says true: checkouts write CRLF
         git(repo, "config", "user.email", "editora-test@example.invalid");
         git(repo, "config", "user.name", "Editora Test");
         git(repo, "config", "commit.gpgsign", "false");
@@ -155,7 +156,11 @@ class AdeWaysBackGitFailureTest {
         String was = template.toString();
         String now = to.toString();
         for (Path link : List.of(to.resolve("tree/.git"), to.resolve("repo/.git/worktrees/tree/gitdir"))) {
-            Files.writeString(link, Files.readString(link).replace(was, now));
+            // Git for Windows writes these links with forward slashes (C:/…/template), which C:\…\template misses:
+            // the copy then stayed linked to the template's repository.
+            Files.writeString(
+                    link,
+                    Files.readString(link).replace(was, now).replace(was.replace('\\', '/'), now.replace('\\', '/')));
         }
         return new Setup(to.resolve("repo"), to.resolve("tree"));
     }

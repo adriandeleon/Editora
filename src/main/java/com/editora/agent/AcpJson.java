@@ -73,11 +73,23 @@ public final class AcpJson {
 
     /** {@code initialize}: our protocol version + the client capabilities we serve (fs read/write). */
     public static ObjectNode initializeParams(ObjectMapper m) {
+        return initializeParams(m, false);
+    }
+
+    /**
+     * {@code initialize}, and with {@code subagents} the opt-in to ACP's subagent (child) sessions
+     * ({@code clientCapabilities.subagents: {}}): the agent may then announce children with {@code subagent_update}
+     * and send their updates and permission requests under their own ids (docs/ade-side-sessions.md, part A).
+     */
+    public static ObjectNode initializeParams(ObjectMapper m, boolean subagents) {
         ObjectNode fs = m.createObjectNode();
         fs.put("readTextFile", true);
         fs.put("writeTextFile", true);
         ObjectNode caps = m.createObjectNode();
         caps.set("fs", fs);
+        if (subagents) {
+            caps.putObject("subagents");
+        }
         ObjectNode p = m.createObjectNode();
         p.put("protocolVersion", PROTOCOL_VERSION);
         p.set("clientCapabilities", caps);
@@ -262,6 +274,11 @@ public final class AcpJson {
         PLAN,
         /** The session's mode changed ({@code current_mode_update}) — {@code text} is the new mode id. */
         MODE_CHANGED,
+        /**
+         * A subagent (child session) was announced or changed ({@code subagent_update}) — {@code subagent} is the
+         * patch, {@code text} the child's id.
+         */
+        SUBAGENT,
         /** Anything unrecognized (forward-compatible: ignored by the UI). */
         OTHER
     }
@@ -290,11 +307,97 @@ public final class AcpJson {
             UpdateKind kind,
             String text,
             List<PlanEntry> planEntries,
-            @Nullable ToolCall toolCall) {
+            @Nullable ToolCall toolCall,
+            @Nullable SubagentPatch subagent,
+            @Nullable String childSession) {
 
         public Update(@Nullable String sessionId, UpdateKind kind, String text, List<PlanEntry> planEntries) {
             this(sessionId, kind, text, planEntries, null);
         }
+
+        public Update(
+                @Nullable String sessionId,
+                UpdateKind kind,
+                String text,
+                List<PlanEntry> planEntries,
+                @Nullable ToolCall toolCall) {
+            this(sessionId, kind, text, planEntries, toolCall, null, null);
+        }
+    }
+
+    /**
+     * A {@code subagent_update}: the child session {@code sessionId} announced, or patched. A null field is one the
+     * update left out (unchanged); {@code stateGiven} says whether it carried {@code state} at all (null: cleared,
+     * so the child's activity is unknown). {@code cancellable} is null when {@code capabilities} was left out.
+     *
+     * @param state {@code running}, {@code requires_action}, {@code idle}, {@code unknown}, or another the agent
+     *     names (kept as given)
+     * @param stopReason why an idle child stopped ({@code end_turn}, {@code cancelled}, {@code error}, …), or null
+     * @param error the message of an {@code error} stop, or null
+     */
+    public record SubagentPatch(
+            String sessionId,
+            @Nullable String title,
+            @Nullable String description,
+            boolean stateGiven,
+            @Nullable String state,
+            @Nullable String stopReason,
+            @Nullable String error,
+            @Nullable Boolean cancellable,
+            @Nullable String cwd) {}
+
+    /** Reads a {@code subagent_update} update object; null when it names no child. */
+    public static @Nullable SubagentPatch parseSubagent(@Nullable JsonNode update) {
+        String child = textOf(update, "sessionId");
+        if (update == null || child == null || child.isBlank()) {
+            return null;
+        }
+        boolean stateGiven = update.has("state");
+        JsonNode st = update.path("state");
+        String state = null;
+        String stop = null;
+        String error = null;
+        if (st.isObject()) {
+            state = textOf(st, "state");
+            stop = textOf(st, "stopReason");
+            JsonNode e = st.get("error");
+            if (e != null && e.isObject()) {
+                error = textOf(e, "message");
+            }
+        } else if (st.isTextual()) {
+            state = st.asText(); // lenient: a bare state
+        }
+        Boolean cancellable = null;
+        if (update.has("capabilities")) {
+            JsonNode cancel = update.path("capabilities").path("cancel");
+            cancellable = cancel.isObject() || (cancel.isBoolean() && cancel.asBoolean());
+        }
+        return new SubagentPatch(
+                child,
+                update.has("title") ? textOrEmpty(update, "title") : null,
+                update.has("description") ? textOrEmpty(update, "description") : null,
+                stateGiven,
+                state,
+                stop,
+                error,
+                cancellable,
+                textOf(update, "cwd"));
+    }
+
+    /** The child session a tool call's {@code session} content item points at, or null for none. */
+    static @Nullable String childSessionOf(@Nullable JsonNode update) {
+        JsonNode content = update == null ? null : update.get("content");
+        if (content != null && content.isArray()) {
+            for (JsonNode block : content) {
+                if ("session".equals(textOf(block, "type"))) {
+                    String id = textOf(block, "sessionId");
+                    if (id != null && !id.isBlank()) {
+                        return id;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -344,13 +447,30 @@ public final class AcpJson {
     public record PermissionRequest(
             String title,
             List<PermissionOption> options,
-            @Nullable ToolCall toolCall) {}
+            @Nullable ToolCall toolCall,
+            @Nullable String sessionId) {
 
-    /** Reads a {@code session/request_permission}'s params. */
+        public PermissionRequest(String title, List<PermissionOption> options, @Nullable ToolCall toolCall) {
+            this(title, options, toolCall, null);
+        }
+
+        /** This request with another {@code title}, shown on its card. */
+        public PermissionRequest titled(String shown) {
+            return new PermissionRequest(shown, options, toolCall, sessionId);
+        }
+    }
+
+    /**
+     * Reads a {@code session/request_permission}'s params; {@code sessionId} is the session that asks (a subagent's
+     * child session, for one of its tool calls).
+     */
     public static PermissionRequest parsePermissionRequest(JsonNode params) {
         JsonNode call = params == null ? null : params.get("toolCall");
         return new PermissionRequest(
-                permissionTitle(params), parsePermissionOptions(params), call == null ? null : toolCall(call));
+                permissionTitle(params),
+                parsePermissionOptions(params),
+                call == null ? null : toolCall(call),
+                textOf(params, "sessionId"));
     }
 
     /** A command the agent offers ({@code available_commands_update}): typed as {@code /name}. */
@@ -430,14 +550,29 @@ public final class AcpJson {
                 new Update(sessionId, UpdateKind.AGENT_THOUGHT, contentText(update), List.of());
             case "user_message_chunk" -> new Update(sessionId, UpdateKind.USER_MESSAGE, contentText(update), List.of());
             case "tool_call" ->
-                new Update(sessionId, UpdateKind.TOOL_CALL, toolCallLabel(update), List.of(), toolCall(update));
+                new Update(
+                        sessionId,
+                        UpdateKind.TOOL_CALL,
+                        toolCallLabel(update),
+                        List.of(),
+                        toolCall(update),
+                        null,
+                        childSessionOf(update));
             case "tool_call_update" ->
                 new Update(
                         sessionId,
                         UpdateKind.TOOL_CALL_UPDATE,
                         textOrEmpty(update, "status"),
                         List.of(),
-                        toolCall(update));
+                        toolCall(update),
+                        null,
+                        childSessionOf(update));
+            case "subagent_update" -> {
+                SubagentPatch patch = parseSubagent(update);
+                yield patch == null
+                        ? new Update(sessionId, UpdateKind.OTHER, "", List.of())
+                        : new Update(sessionId, UpdateKind.SUBAGENT, patch.sessionId(), List.of(), null, patch, null);
+            }
             case "plan" -> new Update(sessionId, UpdateKind.PLAN, planText(update), parsePlanEntries(update));
             case "current_mode_update" ->
                 new Update(sessionId, UpdateKind.MODE_CHANGED, textOrEmpty(update, "currentModeId"), List.of());
