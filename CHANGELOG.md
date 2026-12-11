@@ -30,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Find in Files no longer pulls the cursor back.** After Ctrl+Shift+F put the cursor in the query field, it checked
+  once more a moment later, and if the cursor had moved on by then (a click in the file, or a file opening at its
+  line) it took it back into the query; a second Ctrl+Shift+F could then close the window instead of focusing it.
 - **A click on a terminal gives it the keyboard.** The terminal's tab bar took the focus back from every press inside
   it, so after a click the cursor stayed hollow and what you typed went nowhere. Only the keyboard (the Terminal toggle,
   or cycling the regions) focused it.
