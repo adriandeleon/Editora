@@ -242,7 +242,7 @@ final class AdeNewSessionDialog {
      */
     static Node withAiCard(Node fields, AdeFirstRun ai) {
         javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(fields);
-        javafx.scene.layout.Region card = ai.card(() -> {
+        javafx.scene.layout.Region card = ai.card(false, toolsOn -> {
             box.getChildren().removeIf(n -> n != fields);
             javafx.scene.@Nullable Scene scene = box.getScene();
             if (scene != null && scene.getWindow() != null) {

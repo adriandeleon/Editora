@@ -613,6 +613,16 @@ none: its tools are in-process, so it would have them twice.
   process tree is killed, the Claude Code CLI's descendants destroyed, and `editora mcp` ends with its stdin). A relay
   is a JVM of its own: about 120 MB resident on Linux with the app's heap options (2026-12-10), as the IDE panel's
   relay already was. The ADE adds one per live chat, at most `LIVE_EXTERNAL_CAP` (6) per window.
+- With only the ADE open, its palette has the switches (`AdeSwitches`, adl's answer to observation 3 of the
+  2026-12-11 re-check), under the IDE's own ids: `view.toggleMcp` (MCP on asks the IDE's security notice,
+  `WindowMcpSupport.confirmEnableMcp(owner)`, over the ADE window), `agent.togglePreferEditoraTools`, and
+  `theme.setAppTheme`, `theme.setEditorTheme` and `theme.reloadUserThemes`. Each is saved and applied in every window
+  (`WindowManager.toggleMcpFromAde` and its neighbours). The tools and the preference are read as a chat's agent
+  starts (`session/new`, `session/resume`, the CLI's spawn), so the status line says a running chat follows when its
+  agent starts again; MCP turned off stops a server no window owns at once. The empty state's "AI is off" card has a
+  line offering the tools (`AdeFirstRun.card(offerTools, …)`, unticked, left out when MCP is on already); ticked,
+  Turn on AI asks the same notice (`WindowManager.turnOnMcpFromAde`). The New session dialog's copy of the card has
+  no such line: the notice would open over the ADE window, behind the modal dialog.
 - The Claude Code CLI is asked to prefer them (`agentPreferEditoraTools`, on): while the `editora` server is offered,
   `ClaudeCodeAgent` writes `ClaudeCli.EDITORA_TOOLS_PROMPT` to an owner-only temp file and passes it with
   `--append-system-prompt-file`. It is a preference, not a ban: diagnostics after an edit, language-server navigation

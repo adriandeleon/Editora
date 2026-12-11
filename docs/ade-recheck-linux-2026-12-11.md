@@ -162,6 +162,9 @@ eleven catalogs. It shows while the agent has offered neither models nor modes.
    default. With only the ADE open there is no way to turn it on: the ADE has no Settings, and its palette has
    neither the MCP toggle nor **Prefer Editora's tools**. The ADE palette has no theme commands either.
    **Question for adl:** should the ADE offer these switches (in its palette, or on the first-run card)?
+   - **Decided and built:** adl said yes. `feat/ade-switches` puts `view.toggleMcp`, `agent.togglePreferEditoraTools`
+     and the `theme.*` commands in the ADE's palette, and a line offering Editora's tools on the first-run card
+     (`AdeSwitchesFxTest`).
 4. **No heading for a non-project folder.** `--ade --project X`, where X is not an IDE project, shows no heading in
    the sidebar until a chat exists in X.
 5. **A refused mode reads as a failure (fixed).** It showed as "Agent failed: …".

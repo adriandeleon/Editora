@@ -281,6 +281,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reason…** tells the agent what to do instead, and an answered card folds to one line. A prompt card has a ↶ button
   for Rewind, whose question names files from the chat's folder. Alt+↑ / Alt+↓ move between the transcript's cards,
   and the Menu key opens the one reached ([docs/ade-transcript.md](docs/ade-transcript.md#the-plan-card)).
+- **ADE: Editora's tools and the themes with only the ADE open.** The ADE's Command Palette has **View: Toggle MCP
+  Server** (Editora's tools for the chats' agents, after the same security question as in the IDE), **Agent: Ask the
+  Agent to Prefer Editora's Tools**, and the three **Theme** commands, so a launch with no IDE window can reach them.
+  A new chat follows a switch at once, and the status line says a running chat follows when its agent starts again.
+  The "AI is off" card offers Editora's tools on a line of its own, unticked; ticked, **Turn on AI** asks the
+  security question and turns them on with AI.
 - **ADE: fixes from the 2026-12-11 re-check.** The composer's **Stop** stays whole while a turn runs (at the default
   size it read "…"). **Quit** from the ADE with an IDE window open asks from the ADE window, not from the IDE window
   behind it. **Stop** on an app the chat's agent started no longer asks as if it came from outside Editora. The Run pane's "No test run in this folder yet." is plain text,

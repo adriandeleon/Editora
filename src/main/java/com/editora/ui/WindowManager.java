@@ -2368,6 +2368,93 @@ public class WindowManager {
         broadcastSettingsApplied();
     }
 
+    /**
+     * The ADE's switch for Editora's tools in chats ({@code view.toggleMcp}, the IDE's MCP server switch; adl's answer
+     * to observation 3 of the 2026-12-11 re-check): turning it on asks the IDE's security notice first, over
+     * {@code owner}. Saved and applied in every window; with no IDE window, the next chat starts the server
+     * ({@link WindowMcpSupport#ensureForAde}), and turned off, the server stops. Returns the switch as it is now, or
+     * null when the notice was declined (nothing changed). FX thread.
+     */
+    @Nullable
+    Boolean toggleMcpFromAde(javafx.stage.@Nullable Window owner) {
+        Settings settings = shared.getSettings();
+        boolean on = !settings.isMcpSupport();
+        if (on && !WindowMcpSupport.confirmEnableMcp(owner)) {
+            return null;
+        }
+        settings.setMcpSupport(on);
+        shared.saveSettings();
+        for (Holder h : new ArrayList<>(windows)) {
+            h.controller.applyMcpSupport(); // the IDE's own switch re-applies its window; here, every window's
+            h.controller.settingsWindow().syncMcpCheck();
+        }
+        broadcastSettingsApplied(); // the ADE follows; turned off, a server no window owns stops
+        return on;
+    }
+
+    /**
+     * The ADE first-run card's "Editora's tools" line, ticked as AI goes on: the MCP server on, after the IDE's security
+     * notice, asked over {@code owner}. Returns whether it is on now (true at once when it was already). FX thread.
+     */
+    boolean turnOnMcpFromAde(javafx.stage.@Nullable Window owner) {
+        return shared.getSettings().isMcpSupport() || Boolean.TRUE.equals(toggleMcpFromAde(owner));
+    }
+
+    /**
+     * The ADE's switch for {@code agentPreferEditoraTools} ({@code agent.togglePreferEditoraTools}): saved and
+     * applied in every window. A Claude Code CLI chat reads it as its agent starts. Returns the switch as it is now.
+     * FX thread.
+     */
+    boolean togglePreferEditoraToolsFromAde() {
+        Settings settings = shared.getSettings();
+        boolean on = !settings.isAgentPreferEditoraTools();
+        settings.setAgentPreferEditoraTools(on);
+        shared.saveSettings();
+        broadcastSettingsApplied();
+        return on;
+    }
+
+    /**
+     * The ADE's {@code theme.setAppTheme}: as the IDE's picker does, the app theme {@code name} with the editor theme
+     * that goes with it, saved and applied in every window and the ADE. FX thread.
+     */
+    void setAppThemeFromAde(String name) {
+        Settings settings = shared.getSettings();
+        settings.setTheme(name);
+        Themes.applyAppTheme(name);
+        settings.setEditorTheme(EditorThemes.defaultFor(name)); // the app theme drives the editor theme
+        settings.setEditorThemeUserSet(false);
+        shared.saveSettings();
+        themesChanged();
+    }
+
+    /** The ADE's {@code theme.setEditorTheme}: the editor theme {@code name} only, as the IDE's picker sets it. */
+    void setEditorThemeFromAde(String name) {
+        Settings settings = shared.getSettings();
+        settings.setEditorTheme(name);
+        settings.setEditorThemeUserSet(true);
+        shared.saveSettings();
+        themesChanged();
+    }
+
+    /** The ADE's {@code theme.reloadUserThemes}: the user theme folders read again, then {@code done}. FX thread. */
+    void reloadUserThemesFromAde(Runnable done) {
+        UserThemes.reload(shared.getConfigDir(), () -> {
+            for (Holder h : new ArrayList<>(windows)) {
+                h.controller.settingsWindow().syncThemes();
+            }
+            done.run();
+        });
+    }
+
+    /** A theme was picked in the ADE: every window re-applies it, and their Settings windows show it. */
+    private void themesChanged() {
+        broadcastSettingsApplied();
+        for (Holder h : new ArrayList<>(windows)) {
+            h.controller.settingsWindow().syncThemes();
+        }
+    }
+
     /** Opens {@code url} for the ADE, as a window's links do. FX thread. */
     void openUrlFromAde(String url) {
         ExternalLinks.open(url, null, null, hostServices::showDocument, file -> openInIde(file, 0), status -> {});
