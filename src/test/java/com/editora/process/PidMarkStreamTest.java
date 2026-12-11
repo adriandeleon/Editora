@@ -1,4 +1,4 @@
-package com.editora.terminal;
+package com.editora.process;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;

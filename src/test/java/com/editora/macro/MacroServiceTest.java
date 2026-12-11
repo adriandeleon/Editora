@@ -18,7 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MacroServiceTest {
 
     private static MacroService service(Path dir) {
-        return new MacroService(new ConfigManager(dir));
+        ConfigManager config = new ConfigManager(dir);
+        return new MacroService(config::getMacroStore, config::saveMacros);
     }
 
     private static MacroService recorded(Path dir, String text) {
@@ -110,14 +111,15 @@ class MacroServiceTest {
     @Test
     void theLastMacroFallsBackToTheStoredOne(@TempDir Path dir) {
         ConfigManager config = new ConfigManager(dir);
-        MacroService first = new MacroService(config);
+        MacroService first = new MacroService(config::getMacroStore, config::saveMacros);
         assertFalse(first.hasLast());
         first.startRecording();
         first.onText("hello", false);
         first.stopRecording();
         first.saveLastAsPlaceholder();
 
-        MacroService second = new MacroService(config); // another window on the same store
+        MacroService second =
+                new MacroService(config::getMacroStore, config::saveMacros); // another window on the same store
         assertTrue(second.hasLast());
         assertEquals(List.of(MacroStep.text("hello")), second.last().steps());
     }
@@ -176,7 +178,7 @@ class MacroServiceTest {
     @Test
     void namingTheLastMacroDropsTheUnnamedSlotOnlyWhenItIsTheSameRecording(@TempDir Path dir) {
         ConfigManager config = new ConfigManager(dir);
-        MacroService a = new MacroService(config);
+        MacroService a = new MacroService(config::getMacroStore, config::saveMacros);
         a.startRecording();
         a.onText("from A", false);
         a.stopRecording();
@@ -185,7 +187,7 @@ class MacroServiceTest {
         assertEquals(1, a.saved().size(), "the slot held this recording: gone");
 
         a.saveLastAsPlaceholder();
-        MacroService b = new MacroService(config);
+        MacroService b = new MacroService(config::getMacroStore, config::saveMacros);
         b.startRecording();
         b.onText("from B", false);
         b.stopRecording();

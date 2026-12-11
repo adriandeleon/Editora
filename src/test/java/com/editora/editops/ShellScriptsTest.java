@@ -1,7 +1,8 @@
-package com.editora.text;
+package com.editora.editops;
 
+import com.editora.editops.ShellScripts.Problem;
 import com.editora.editorconfig.EditorConfigProperties;
-import com.editora.text.ShellScripts.Problem;
+import com.editora.text.ShellDialect;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

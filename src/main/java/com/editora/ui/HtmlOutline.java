@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-import com.editora.text.FoldRegions.Region;
+import com.editora.fold.FoldRegions.Region;
 import com.editora.text.HtmlElements;
 
 /**

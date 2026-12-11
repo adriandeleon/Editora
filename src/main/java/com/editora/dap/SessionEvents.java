@@ -13,7 +13,7 @@ import java.util.logging.Level;
 
 import javafx.application.Platform;
 
-import com.editora.config.PathKeys;
+import com.editora.io.PathKeys;
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRegistry;
 import org.jspecify.annotations.Nullable;

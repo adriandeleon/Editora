@@ -11,7 +11,6 @@ import com.editora.config.CollabKeyStore;
 import com.editora.config.ConnectionStore;
 import com.editora.config.HistoryStore;
 import com.editora.config.HttpResponseHistory;
-import com.editora.config.MacroStore;
 import com.editora.config.NoteStore;
 import com.editora.config.PluginStore;
 import com.editora.config.ProjectManager;
@@ -21,6 +20,7 @@ import com.editora.config.SearchHistory;
 import com.editora.config.Settings;
 import com.editora.config.TrustStore;
 import com.editora.config.WorkspaceState;
+import com.editora.macro.MacroStore;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.jspecify.annotations.Nullable;
 

@@ -13,10 +13,10 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 
-import com.editora.config.PathKeys;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.github.Forge;
+import com.editora.io.PathKeys;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 

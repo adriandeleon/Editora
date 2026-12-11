@@ -43,7 +43,6 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 
-import com.editora.config.HistoryRevision;
 import com.editora.config.Settings;
 import com.editora.diff.DiffEngine;
 import com.editora.diff.DiffModels.DiffModel;
@@ -52,6 +51,7 @@ import com.editora.editor.MenuChords;
 import com.editora.editor.UiZoom;
 import com.editora.git.RelativeTime;
 import com.editora.history.HistoryBlobStore;
+import com.editora.history.HistoryRevision;
 import com.editora.perf.OffFx;
 import org.fxmisc.richtext.GenericStyledArea;
 import org.jspecify.annotations.Nullable;

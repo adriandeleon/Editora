@@ -44,7 +44,6 @@ import javafx.util.Duration;
 
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
-import com.editora.config.PathKeys;
 import com.editora.diff.ConflictParser;
 import com.editora.editor.ControlNames;
 import com.editora.editor.EditorBuffer;
@@ -59,6 +58,7 @@ import com.editora.git.GitSafety;
 import com.editora.git.GitService;
 import com.editora.git.GitStatus;
 import com.editora.git.StashParser;
+import com.editora.io.PathKeys;
 import com.editora.perf.OffFx;
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;

@@ -15,11 +15,11 @@ import javafx.scene.control.DialogPane;
 import javafx.scene.control.TextArea;
 import javafx.stage.Window;
 
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 import com.editora.git.GitConflicts;
 import com.editora.git.GitOperation;
 import com.editora.history.HistoryBlobStore;
+import com.editora.io.PathKeys;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;

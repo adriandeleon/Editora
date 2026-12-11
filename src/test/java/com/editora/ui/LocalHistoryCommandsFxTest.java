@@ -19,9 +19,9 @@ import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 
-import com.editora.config.HistoryRevision;
 import com.editora.editor.ControlNames;
 import com.editora.editor.EditorBuffer;
+import com.editora.history.HistoryRevision;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;

@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.editora.text.FoldRegions.Region;
+import com.editora.fold.FoldRegions.Region;
 import org.jspecify.annotations.Nullable;
 
 /**

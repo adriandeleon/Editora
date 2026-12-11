@@ -5,8 +5,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
+import com.editora.history.HistoryRevision;
+import com.editora.io.PathKeys;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

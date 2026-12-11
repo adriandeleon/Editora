@@ -1,4 +1,4 @@
-package com.editora.config;
+package com.editora.base;
 
 import java.nio.file.Path;
 

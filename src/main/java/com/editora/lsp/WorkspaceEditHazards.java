@@ -6,7 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import com.editora.config.PathKeys;
+import com.editora.io.PathKeys;
 import org.jspecify.annotations.Nullable;
 
 /**

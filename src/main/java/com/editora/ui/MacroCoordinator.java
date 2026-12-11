@@ -129,7 +129,7 @@ final class MacroCoordinator implements MacroCapture {
         this.host = host;
         this.ops = ops;
         this.registry = registry;
-        this.service = new MacroService(config);
+        this.service = new MacroService(config::getMacroStore, config::saveMacros);
     }
 
     // ---------------------------------------------------------------- capture hooks

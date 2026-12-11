@@ -12,6 +12,8 @@ import java.util.stream.Stream;
 import com.editora.config.migration.ConfigLoadProblem;
 import com.editora.config.migration.ConfigLoadProblem.Kind;
 import com.editora.history.HistoryBlobStore;
+import com.editora.history.HistoryRevision;
+import com.editora.macro.MacroStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

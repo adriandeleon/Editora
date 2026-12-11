@@ -23,12 +23,12 @@ import javafx.util.Duration;
 
 import com.editora.collab.GuestEndpoint;
 import com.editora.collab.HostEndpoint;
+import com.editora.fold.FoldRegions;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.RemoteDocument;
 import com.editora.lsp.RemoteDocument.Feature;
 import com.editora.lsp.SymbolNode;
 import com.editora.perf.OffFx;
-import com.editora.text.FoldRegions;
 import com.editora.text.LspDiagnostic;
 import com.editora.text.LspTextEdit;
 import com.editora.text.OccurrenceSpan;

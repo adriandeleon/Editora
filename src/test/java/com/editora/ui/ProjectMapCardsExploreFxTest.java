@@ -32,12 +32,12 @@ import javafx.scene.layout.Region;
 import javafx.scene.text.Text;
 import javafx.stage.Stage;
 
-import com.editora.config.FileIdentity;
 import com.editora.config.NoteScope;
 import com.editora.config.PersonalNote;
 import com.editora.config.TextAnchor;
 import com.editora.editor.ControlNames;
 import com.editora.git.GitService;
+import com.editora.io.FileIdentity;
 import com.editora.lsp.SymbolNode;
 import com.editora.testkit.Await;
 import com.editora.text.SearchMatches;

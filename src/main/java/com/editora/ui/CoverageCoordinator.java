@@ -8,12 +8,12 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
-import com.editora.config.PathKeys;
 import com.editora.coverage.CoverageFiles;
 import com.editora.coverage.CoverageReport;
 import com.editora.coverage.FileCoverage;
 import com.editora.coverage.LineHit;
 import com.editora.editor.EditorBuffer;
+import com.editora.io.PathKeys;
 import com.editora.perf.OffFx;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;

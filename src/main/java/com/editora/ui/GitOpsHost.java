@@ -10,10 +10,10 @@ import java.util.function.Predicate;
 import javafx.application.Platform;
 
 import com.editora.command.KeymapManager;
-import com.editora.config.HistoryRevision;
 import com.editora.editor.EditorBuffer;
 import com.editora.git.GitFileStatus;
 import com.editora.git.GitOperation;
+import com.editora.history.HistoryRevision;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;

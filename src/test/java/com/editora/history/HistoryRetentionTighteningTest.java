@@ -4,7 +4,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
-import com.editora.config.HistoryRevision;
 import com.editora.history.HistoryRetention.Impact;
 import com.editora.history.HistoryRetention.RetentionPolicy;
 import org.junit.jupiter.api.Test;

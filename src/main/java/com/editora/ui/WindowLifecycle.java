@@ -5,8 +5,8 @@ import java.util.List;
 import javafx.application.Platform;
 import javafx.scene.control.Tab;
 
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
+import com.editora.io.PathKeys;
 
 /**
  * A window's lifecycle steps: what it re-checks when it regains focus, closing it (programmatically or once a save

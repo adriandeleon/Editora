@@ -12,10 +12,10 @@ import java.util.function.Consumer;
 import javafx.application.Platform;
 import javafx.scene.control.Tab;
 
-import com.editora.config.HistoryRevision;
 import com.editora.editor.EditorBuffer;
 import com.editora.editorconfig.EditorConfig;
 import com.editora.editorconfig.EditorConfigCharset;
+import com.editora.history.HistoryRevision;
 import com.editora.io.TextEncodings;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;

@@ -4,7 +4,7 @@ import java.nio.file.Path;
 
 import javafx.scene.control.Label;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.vfs.EmbeddedSftpFixture;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;

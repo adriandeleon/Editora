@@ -9,8 +9,8 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
+import com.editora.io.PathKeys;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;

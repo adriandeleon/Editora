@@ -16,9 +16,9 @@ import java.util.function.Consumer;
 import javafx.collections.FXCollections;
 import javafx.scene.control.ButtonBar;
 
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.io.PathKeys;
 import com.editora.search.SearchQuery;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;

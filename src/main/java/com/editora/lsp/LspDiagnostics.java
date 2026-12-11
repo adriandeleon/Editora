@@ -13,7 +13,7 @@ import java.util.function.Supplier;
 
 import javafx.application.Platform;
 
-import com.editora.config.PathKeys;
+import com.editora.io.PathKeys;
 import com.editora.text.LspDiagnostic;
 import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.DocumentDiagnosticReport;

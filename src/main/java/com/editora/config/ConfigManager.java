@@ -11,6 +11,8 @@ import javafx.application.Platform;
 
 import com.editora.config.migration.ConfigMigrations;
 import com.editora.config.migration.ConfigSchema;
+import com.editora.history.HistoryRevision;
+import com.editora.macro.MacroStore;
 import com.editora.vfs.RemoteConnection;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;

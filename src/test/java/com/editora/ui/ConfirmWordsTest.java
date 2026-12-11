@@ -4,7 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.IntStream;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.editorconfig.EditorConfigCharset;
 import com.editora.git.GitOperation;
 import com.editora.git.GitService;

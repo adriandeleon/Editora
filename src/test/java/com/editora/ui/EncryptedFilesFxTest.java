@@ -19,8 +19,6 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
 
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
 import com.editora.crypto.EncryptedFiles;
 import com.editora.crypto.Gpg;
 import com.editora.crypto.GpgKey;
@@ -28,7 +26,9 @@ import com.editora.crypto.GpgTestHome;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.crypto.EncryptionState;
 import com.editora.history.HistoryBlobStore;
+import com.editora.history.HistoryRevision;
 import com.editora.i18n.Messages;
+import com.editora.io.PathKeys;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;

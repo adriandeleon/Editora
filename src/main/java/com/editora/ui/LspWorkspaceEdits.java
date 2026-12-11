@@ -28,9 +28,9 @@ import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 
 import com.editora.config.ConfigManager;
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
+import com.editora.io.PathKeys;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.WorkspaceEditHazards;
 import com.editora.lsp.WorkspaceEditJournal;

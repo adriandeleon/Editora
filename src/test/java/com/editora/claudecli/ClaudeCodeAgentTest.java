@@ -116,8 +116,11 @@ class ClaudeCodeAgentTest {
                 starter,
                 false,
                 transcripts);
-        AcpClient client =
-                new AcpClient(new InProcessAcpTransport("claude-cli", ClaudeCodeAgent.server(config)), dir, host);
+        AcpClient client = new AcpClient(
+                new InProcessAcpTransport(
+                        "claude-cli", (in, out, cwd) -> new ClaudeCodeAgent(config).serve(in, out, cwd)),
+                dir,
+                host);
         assertTrue(client.start());
         client.initialize().get(30, TimeUnit.SECONDS);
         return client;

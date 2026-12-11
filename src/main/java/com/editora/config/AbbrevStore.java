@@ -3,6 +3,7 @@ package com.editora.config;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.editora.macro.MacroStore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 /**

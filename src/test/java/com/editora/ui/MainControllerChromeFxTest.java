@@ -17,12 +17,12 @@ import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 
 import com.editora.config.ConfigManager;
-import com.editora.config.PathKeys;
 import com.editora.config.Project;
 import com.editora.config.ProjectSettings;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.undo.UndoHistory;
+import com.editora.io.PathKeys;
 import com.editora.perf.OffFx;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;

@@ -36,6 +36,7 @@ import com.editora.config.ProjectSettingsFile;
 import com.editora.config.RulerColumns;
 import com.editora.config.Settings;
 import com.editora.editops.LineEndings;
+import com.editora.editops.ShellScripts;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.TagTyping;
 import com.editora.editor.TypewriterMode;
@@ -48,7 +49,6 @@ import com.editora.i18n.Messages;
 import com.editora.perf.OffFx;
 import com.editora.text.LanguageNames;
 import com.editora.text.LanguageRegistry;
-import com.editora.text.ShellScripts;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;

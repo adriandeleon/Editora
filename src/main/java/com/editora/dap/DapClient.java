@@ -39,8 +39,8 @@ import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import com.editora.config.PathKeys;
 import com.editora.i18n.Messages;
+import com.editora.io.PathKeys;
 import com.editora.lsp.AsyncPipeWriter;
 import com.editora.process.ProcessKind;
 import com.editora.process.ProcessLabel;

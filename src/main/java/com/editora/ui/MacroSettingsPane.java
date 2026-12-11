@@ -41,13 +41,13 @@ import com.editora.command.KeyDispatcher;
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
 import com.editora.config.ConfigManager;
-import com.editora.config.MacroStore;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.macro.Macro;
 import com.editora.macro.MacroKey;
 import com.editora.macro.MacroService;
 import com.editora.macro.MacroStep;
+import com.editora.macro.MacroStore;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;

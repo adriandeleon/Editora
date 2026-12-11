@@ -48,8 +48,6 @@ import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
 import com.editora.completion.CompletionEngine;
 import com.editora.config.ConfigManager;
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
 import com.editora.config.RecentFiles;
@@ -66,6 +64,8 @@ import com.editora.editor.undo.UndoHistory;
 import com.editora.editorconfig.EditorConfigProperties;
 import com.editora.git.GitFileStatus;
 import com.editora.github.Forge;
+import com.editora.history.HistoryRevision;
+import com.editora.io.PathKeys;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.RootResolver;
 import com.editora.mcp.McpBridge;
@@ -2366,7 +2366,7 @@ public class MainController implements McpBridge {
         return PathKeys.key(p);
     }
 
-    /** @see com.editora.config.PathKeys#canonical(Path) */
+    /** @see com.editora.io.PathKeys#canonical(Path) */
     static Path canonicalPath(Path p) {
         return PathKeys.canonical(p);
     }

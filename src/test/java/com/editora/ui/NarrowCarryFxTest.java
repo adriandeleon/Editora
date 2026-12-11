@@ -10,7 +10,7 @@ import javafx.scene.layout.StackPane;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.fold.NarrowLines;
 import com.editora.editor.highlight.TextMateHighlighter.Symbol;
-import com.editora.text.FoldRegions.Region;
+import com.editora.fold.FoldRegions.Region;
 import org.fxmisc.richtext.model.StyleSpans;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;

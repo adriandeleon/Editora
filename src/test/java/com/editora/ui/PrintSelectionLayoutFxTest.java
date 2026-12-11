@@ -11,6 +11,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 
+import com.editora.pdf.HighlightedExcerpt;
 import com.editora.print.CodePrintLayout;
 import com.editora.print.PrintService;
 import org.junit.jupiter.api.BeforeAll;
@@ -100,10 +101,10 @@ class PrintSelectionLayoutFxTest {
         String text = "class A {\n    /*\n     * int notCode = 1;\n     */\n    int code = 2;\n}\n";
         int start = text.indexOf("     * int notCode");
         int end = text.indexOf('\n', start);
-        var inComment = PrintService.excerptSpans(text, start, end, "A.java");
+        var inComment = HighlightedExcerpt.spans(text, start, end, "A.java");
         assertNotNull(inComment, "Java has a bundled grammar");
         assertEquals(end - start, inComment.length());
-        var alone = PrintService.excerptSpans(text.substring(start, end), 0, end - start, "A.java");
+        var alone = HighlightedExcerpt.spans(text.substring(start, end), 0, end - start, "A.java");
         String whole = String.valueOf(
                 inComment.getStyleSpan(inComment.getSpanCount() - 1).getStyle());
         assertTrue(whole.contains("comment"), "the line is inside a block comment: " + whole);
@@ -111,6 +112,6 @@ class PrintSelectionLayoutFxTest {
                 !String.valueOf(alone.getStyleSpan(alone.getSpanCount() - 1).getStyle())
                         .equals(whole),
                 "highlighted on its own the same line reads as code — the excerpt must not be highlighted alone");
-        assertEquals(null, PrintService.excerptSpans(text, start, end, null), "highlighting switched off");
+        assertEquals(null, HighlightedExcerpt.spans(text, start, end, null), "highlighting switched off");
     }
 }

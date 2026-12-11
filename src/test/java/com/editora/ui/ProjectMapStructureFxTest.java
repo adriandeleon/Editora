@@ -31,8 +31,8 @@ import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Text;
 
 import com.editora.editor.ControlNames;
+import com.editora.fold.FoldRegions;
 import com.editora.lsp.SymbolNode;
-import com.editora.text.FoldRegions;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;

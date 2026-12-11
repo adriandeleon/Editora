@@ -10,7 +10,7 @@ import java.util.concurrent.Callable;
 import java.util.function.Predicate;
 
 import com.editora.command.CommandRegistry;
-import com.editora.config.PathKeys;
+import com.editora.io.PathKeys;
 import com.editora.run.PythonInterpreters;
 import com.editora.text.LspDiagnostic;
 import org.junit.jupiter.api.Tag;

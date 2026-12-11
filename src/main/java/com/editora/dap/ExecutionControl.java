@@ -10,7 +10,7 @@ import java.util.concurrent.CompletionException;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
-import com.editora.config.PathKeys;
+import com.editora.io.PathKeys;
 
 /**
  * Moving the program on: Continue and Pause (the whole program or one thread), the Threads view's list, the

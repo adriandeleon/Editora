@@ -1445,7 +1445,7 @@ public class App extends Application {
     }
 
     /** {@link #fileTargets(java.util.List)} with the on-disk check injected, so the decision stays pure and
-     *  unit-testable (the {@code PathKeys.findKeyByIdentity} idiom). */
+     *  unit-testable (the {@code NoteKeys.findKeyByIdentity} idiom). */
     static List<MainController.OpenTarget> fileTargets(List<String> args, Predicate<Path> exists) {
         List<MainController.OpenTarget> out = new ArrayList<>();
         if (args == null) {

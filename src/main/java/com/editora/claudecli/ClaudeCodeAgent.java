@@ -28,7 +28,6 @@ import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import com.editora.agent.InProcessAcpTransport;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -39,8 +38,9 @@ import static com.editora.i18n.Messages.tr;
 
 /**
  * The Claude Code CLI served to the AI Agent panel as an ACP agent that runs in the editor ({@link
- * InProcessAcpTransport}). Each chat is one long-lived {@code claude -p} process speaking stream-json; the CLI runs
- * its own tool loop with its own tools, signs in by itself and bills the user's Claude plan. This class translates:
+ * com.editora.agent.InProcessAcpTransport}). Each chat is one long-lived {@code claude -p} process speaking
+ * stream-json; the CLI runs its own tool loop with its own tools, signs in by itself and bills the user's Claude
+ * plan. This class translates:
  *
  * <ul>
  *   <li>{@code session/new} and {@code session/resume} start the process ({@code --session-id} or {@code --resume}),
@@ -143,11 +143,6 @@ public final class ClaudeCodeAgent {
         return pb.start();
     }
 
-    /** The agent for an {@link InProcessAcpTransport}: a fresh agent per connection. */
-    public static InProcessAcpTransport.Server server(Config config) {
-        return (in, output, cwd) -> new ClaudeCodeAgent(config).serve(in, output, cwd);
-    }
-
     private final Config config;
     private final ObjectMapper m = new ObjectMapper();
     private final Map<String, Chat> chats = new ConcurrentHashMap<>();
@@ -158,7 +153,7 @@ public final class ClaudeCodeAgent {
     private volatile @Nullable Writer out;
     private Path connectionFolder = Path.of("").toAbsolutePath();
 
-    ClaudeCodeAgent(Config config) {
+    public ClaudeCodeAgent(Config config) {
         this.config = config;
     }
 
@@ -234,8 +229,11 @@ public final class ClaudeCodeAgent {
     /** One of the CLI's models, as {@code initialize} lists them. */
     record ModelChoice(String value, String name, String description) {}
 
-    /** Serves one connection until its input ends; then stops every chat's process. */
-    void serve(InputStream in, OutputStream output, Path cwd) throws IOException {
+    /**
+     * Serves one connection of an in-process ACP transport until its input ends; then stops every chat's process.
+     * Give each connection a new agent: {@code (in, out, cwd) -> new ClaudeCodeAgent(config).serve(in, out, cwd)}.
+     */
+    public void serve(InputStream in, OutputStream output, Path cwd) throws IOException {
         out = new OutputStreamWriter(output, StandardCharsets.UTF_8);
         connectionFolder = cwd.toAbsolutePath().normalize();
         try (BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {

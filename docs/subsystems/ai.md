@@ -151,9 +151,9 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
 ## Claude Code CLI
 
 The `claude-cli` row of `AcpAgentRegistry` (`AgentDef.claudeCli()`), decided in
-[ADR 0021](../decisions/0021-claude-code-cli-agent.md). `AgentCoordinator.claudeCliTransport` opens
-`claudecli.ClaudeCodeAgent.server(config)` over an `InProcessAcpTransport`; the agent starts one `claude -p` process
-per chat and translates between ACP and the CLI's stream-json.
+[ADR 0021](../decisions/0021-claude-code-cli-agent.md). `AgentCoordinator.claudeCliTransport` opens an
+`InProcessAcpTransport` that serves each connection with a new `claudecli.ClaudeCodeAgent(config)`; the agent starts
+one `claude -p` process per chat and translates between ACP and the CLI's stream-json.
 
 - `ClaudeCli` (pure): `locate` finds the program (the `claudeCliAgentCommand` setting's first word, a path or a name;
   then the augmented PATH; then `~/.local/bin`, `~/.claude/local`, `~/.npm-global/bin`, `~/.bun/bin`,

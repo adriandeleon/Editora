@@ -27,9 +27,9 @@ import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 import javafx.util.StringConverter;
 
-import com.editora.config.PathKeys;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
+import com.editora.io.PathKeys;
 import com.editora.perf.BlockingSites;
 import com.editora.todo.TodoColors;
 import com.editora.todo.TodoComment;

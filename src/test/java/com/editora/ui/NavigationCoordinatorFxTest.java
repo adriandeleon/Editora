@@ -10,7 +10,7 @@ import javafx.scene.control.ListCell;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TextField;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.undo.UndoHistory;
 import com.editora.search.RelatedFiles;
