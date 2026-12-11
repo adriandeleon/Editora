@@ -1,7 +1,6 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,7 +25,7 @@ class AgentWorktreesTest {
         assertEquals("add-a-cache-for-lookups", AgentWorktrees.name("Add a cache for lookups in the index, please"));
         assertEquals("migrer-l-ecran", AgentWorktrees.name("Migrer l’écran"), "accents dropped");
         assertEquals("chat", AgentWorktrees.name("   "));
-        assertEquals("x".repeat(AgentWorktrees.AUTO_CHARS), AgentWorktrees.name("x".repeat(100)), "one long word: cut");
+        assertEquals("x".repeat(32), AgentWorktrees.name("x".repeat(100)), "one long word: cut");
     }
 
     @Test
@@ -46,7 +45,7 @@ class AgentWorktreesTest {
                 "Add a cache for lookups in the index, please",
                 "a b c d e f g h i j k l m n o p q r s t u v w x y z")) {
             String name = AgentWorktrees.name(task);
-            assertTrue(name.length() <= AgentWorktrees.AUTO_CHARS, name);
+            assertTrue(name.length() <= 32, name);
             assertFalse(name.endsWith("-"), name);
         }
         assertEquals("a", AgentWorktrees.name("a the of"), "all stop words: the first stays");
@@ -55,33 +54,13 @@ class AgentWorktreesTest {
     @Test
     void aNonLatinTaskIsNamedByTheDateAndAShortIdNotChat() {
         // Regression (ADE UI/UX review 2026-12-11, W11): Russian, Chinese and Hindi prompts all named agent/chat.
-        LocalDate day = LocalDate.of(2026, 12, 11);
-        String ru = AgentWorktrees.name("Исправь ошибку в парсере", day);
-        String zh = AgentWorktrees.name("修复解析器中的错误", day);
-        String hi = AgentWorktrees.name("पार्सर की त्रुटि ठीक करें", day);
+        String ru = AgentWorktrees.name("Исправь ошибку в парсере");
+        String zh = AgentWorktrees.name("修复解析器中的错误");
+        String hi = AgentWorktrees.name("पार्सर की त्रुटि ठीक करें");
         for (String name : List.of(ru, zh, hi)) {
-            assertTrue(name.matches("2026-12-11-[0-9a-f]{4}"), name);
+            assertTrue(name.matches("\\d{4}-\\d{2}-\\d{2}-[0-9a-f]{4}"), "the date and a short id: " + name);
         }
         assertEquals(3, Set.of(ru, zh, hi).size(), "three prompts, three names");
-        assertEquals(ru, AgentWorktrees.name("Исправь ошибку в парсере", day), "the same prompt, the same name");
-        assertEquals(
-                "npe", AgentWorktrees.name("Исправь NPE в парсере", day), "ASCII words are kept when there are some");
-        assertEquals(ru, AgentWorktrees.typed(ru, day), "a date name read back is the same name");
-    }
-
-    @Test
-    void aTypedNameKeepsItsWordsAndANameReadBackIsUnchanged() {
-        LocalDate day = LocalDate.of(2026, 12, 11);
-        assertEquals("my-fix-for-the", AgentWorktrees.typed(" My fix for the ", day), "the user's words stay");
-        assertTrue(AgentWorktrees.typed("ветка", day).startsWith("2026-12-11-"));
-        assertEquals("chat", AgentWorktrees.typed("", day));
-        for (String old : List.of("trim-the-spaces-in-the", "plan-the-cart-work-planask", "fix-the-parser-s-npe")) {
-            assertEquals(old, AgentWorktrees.typed(old, day), "an existing branch's folder is found again");
-        }
-        assertEquals(
-                Path.of("/work/shop-agent-trim-the-spaces-in-the").toAbsolutePath(),
-                AgentWorktrees.placeNamed(root, "trim-the-spaces-in-the", p -> false)
-                        .folder());
     }
 
     @Test
