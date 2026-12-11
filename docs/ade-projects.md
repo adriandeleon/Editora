@@ -57,7 +57,9 @@ NO PROJECT
 
 - **Project headings.** Each heading shows the IDE project's name and the number of unarchived chats. On hover or
   focus it shows a **+** that starts a session in that project. Its context menu has New Session Here, Open in IDE
-  and Collapse / Expand. An Other folders heading also has Add as Project (decision 2).
+  and Collapse / Expand. An Other folders heading also has Add as Project (decision 2). Its name is the folder's
+  path with the home folder as `~`, and a long one is cut at the front (`…/w11/proj`), so the folder's own name
+  stays.
 - **Collapsing.** Headings collapse and expand with Left / Right on the heading or a click on the chevron. The state
   is kept per project in `ade-state.json`.
 - **Keyboard.** Up / Down still skip expanded headings, as today. A collapsed heading is focusable, because it is

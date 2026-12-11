@@ -35,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * and its {@code finished} run once.
  */
 @Tag("fx")
+@Tag("windows-fx")
 class AdeWaysBackFlowFxTest {
 
     @TempDir

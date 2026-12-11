@@ -46,6 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * refusals; and no git command on the FX thread.
  */
 @Tag("fx")
+@Tag("windows-fx")
 class AdeSessionHeaderFxTest {
 
     @TempDir
@@ -503,7 +504,14 @@ class AdeSessionHeaderFxTest {
         Files.writeString(project.resolve("mine.txt"), "mine\n");
         run(AdeSessions.HAND_OFF_TO_PROJECT);
         String dirty = tr("ade.handoff.projectDirty", project.toRealPath().toString(), 1, "mine.txt");
-        Await.until(() -> onFx(() -> dirty.equals(fx.ade().echoText())), "refused: the project is dirty");
+        // Windows smoke 2026-12-11: the status line cuts a message at 200 characters, and a Windows temp path made
+        // this one longer than that; the whole message is in the Message Log.
+        Await.until(
+                () -> onFx(() -> !fx.ade().messages().isEmpty()
+                        && dirty.equals(fx.ade().messages().getFirst().text())),
+                "refused: the project is dirty");
+        assertEquals(
+                StatusBar.echoLine(dirty), FxTestSupport.callOnFx(() -> fx.ade().echoText()), "on the status line");
         assertNotNull(recordOf(sessions, r.id()).worktreeFolder(), "still in the worktree");
 
         Files.delete(project.resolve("mine.txt"));

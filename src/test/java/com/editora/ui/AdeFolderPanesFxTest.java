@@ -61,6 +61,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * terminal while they are hidden or after the chat is gone.
  */
 @Tag("fx")
+@Tag("windows-fx")
 class AdeFolderPanesFxTest {
 
     @TempDir

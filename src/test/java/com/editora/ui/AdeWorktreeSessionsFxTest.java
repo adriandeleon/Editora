@@ -36,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * session is opened; a session over the cap asks before removing the oldest worktrees that are done with.
  */
 @Tag("fx")
+@Tag("windows-fx")
 class AdeWorktreeSessionsFxTest {
 
     @TempDir

@@ -32,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * agent's note. Runs {@link AdeRewind} against a chat of memory files, with the real change sets, book and model.
  */
 @Tag("fx")
+@Tag("windows-fx")
 @ExtendWith(OffFxInPlace.class)
 class AdeRewindFxTest {
 
