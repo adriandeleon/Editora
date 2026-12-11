@@ -868,8 +868,8 @@ the Menu key opens its menu. The commands are **Run: Open App in Browser**,
 **Run: Show App Log** and **Run: Stop App**.
 
 On Windows, Editora cannot read another program's working folder, so it lists
-a program only when its command line names the folder (`java -jar
-C:\work\app\target\app.jar`); one started with a relative path is missed.
+a program only when its command line names the folder
+(`java -jar C:\work\app\target\app.jar`); one started with a relative path is missed.
 
 Under it, the last test run in the folder, live: ◐ Running, ✔ Passed or ✖ Failed with
 the counts, then one row per test, failures first, and the selected test's
