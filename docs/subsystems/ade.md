@@ -21,6 +21,7 @@ build notes for each part are in the milestone docs it links to.
 | [ade-m2-project-services.md](../ade-m2-project-services.md) | Per-folder project services: design, decisions, what was built |
 | [ade-lsp-memory-2026-12.md](../ade-lsp-memory-2026-12.md) | What language servers cost per worktree, and the caps built from it (`LspSlots`) |
 | [ade-browser.md](../ade-browser.md) | A Preview pane and browser tools for the agent (CDP, later WebDriver BiDi for Firefox): the plan, and the engine and process as built (B1) |
+| [ade-autofix.md](../ade-autofix.md) | Plan: Auto-fix, watching a chat's pull request for failed checks, conflicts and review comments, and waking the chat to fix them |
 | [ade-side-sessions.md](../ade-side-sessions.md) | Plan: an agent's subagents as folded cards (ACP child sessions), and side sessions started from a chat, nested under it, reporting back. As built: A1 (subagents' model and plumbing), S1 (catalog), S2 (`AdeSideSessions`, `AdeSideNoteCard`, the sidebar's families), S3 (`AdeSessionTools`, `McpChats` and the chat token, the start card, waking the parent) |
 | [ai.md](ai.md) | The transcript model, `AgentSession` and the session catalog, from the IDE's side |
 | [ade-review-2026-12.md](../ade-review-2026-12.md), [ade-smoke-2026-12.md](../ade-smoke-2026-12.md), [ade-pauta-audit-2026-12.md](../ade-pauta-audit-2026-12.md) | The correctness review, the first platform smoke test, the Pauta audit |

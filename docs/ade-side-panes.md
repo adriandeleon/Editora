@@ -770,7 +770,8 @@ way is not archived again for the rest of the window's life.
 
 ## Not done here
 
-- The PR pane: merge, review submission, replies to comments and Auto-fix are the IDE's (Open in IDE). A merge is seen
+- The PR pane: merge, review submission and replies to comments are the IDE's (Open in IDE). Auto-fix is planned in
+  [ade-autofix.md](ade-autofix.md). A merge is seen
   only while the chat is shown. An Undo of the archive-on-merge is kept for the window's life only, not in the record.
 - With an IDE window open on the folder, the Run pane's test run and Problems show only the windowless runs and diagnostics, and say
   where the rest is. Showing the window's own results here is a follow-up.
