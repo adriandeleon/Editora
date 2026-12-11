@@ -24,9 +24,14 @@ import org.jspecify.annotations.Nullable;
  * <p>The plan is state (only the latest matters to a view), but the model also keeps each turn's last plan, oldest
  * first ({@link #plans()}), for the ADE's Tasks pane (docs/ade-side-panes.md).
  *
+ * <p>A subagent's work is a {@link SubagentRun} ({@link #subagent}): one entry where it was announced, which keeps its
+ * own tool calls (merged per call, as top-level calls are) and up to {@link #SUBAGENT_TEXT_CHARS} of its text. Its
+ * steps reach views as {@link TranscriptEvent.SubagentStep}s, never as the chat's own entries, and count toward the
+ * bounds below (docs/ade-side-sessions.md, part A).
+ *
  * <p>Confined to one thread (the FX thread in the app), like the views it feeds. Memory is bounded: past
- * {@link #MAX_CHARS} characters the oldest entries are no longer replayed to a view that attaches later, and past
- * {@link #MAX_PLANS} turns the oldest plan is dropped.
+ * {@link #MAX_CHARS} characters or {@link #MAX_ENTRIES} entries (a subagent's steps included) the oldest entries are
+ * no longer replayed to a view that attaches later, and past {@link #MAX_PLANS} turns the oldest plan is dropped.
  */
 public final class TranscriptModel {
 
@@ -57,8 +62,49 @@ public final class TranscriptModel {
     /** Characters of entries kept for replay; the AI Agent panel keeps as many on screen. */
     public static final int MAX_CHARS = 1_000_000;
 
-    /** Entries kept for replay at most, however short. */
+    /** Entries kept for replay at most, however short; a subagent's kept calls and messages count as entries. */
     public static final int MAX_ENTRIES = 20_000;
+
+    /**
+     * Characters of a subagent's own text kept; the rest is counted, not kept (its report is the result of the call
+     * that started it).
+     */
+    public static final int SUBAGENT_TEXT_CHARS = 8_000;
+
+    /** The subagent runs, by child session id, in the order they were announced. */
+    private final Map<String, Run> runs = new LinkedHashMap<>();
+
+    /** Tool calls that named a child session before the child was announced: child id to call id. */
+    private final Map<String, String> pendingLinks = new java.util.HashMap<>();
+
+    /** A subagent's steps kept now (its calls and messages), counted with the entries toward {@link #MAX_ENTRIES}. */
+    private int runEntries;
+
+    /** One subagent run: the event that holds its place in the entries, its state now, and its kept steps. */
+    private static final class Run {
+        final TranscriptEvent.Subagent first;
+        SubagentRun now;
+        /** Its tool calls, merged per call, oldest first. */
+        final Map<String, AcpJson.ToolCall> calls = new LinkedHashMap<>();
+        /** Its replies and thoughts, each chunks joined, oldest first, up to {@link #SUBAGENT_TEXT_CHARS}. */
+        final List<TranscriptEvent> texts = new ArrayList<>();
+
+        int keptTextChars;
+        /** Whether the last step was text, and which kind: the next chunk of that kind joins it. */
+        @Nullable
+        Class<?> lastText;
+        /** Characters of its kept steps, counted in the model's total. */
+        long chars;
+
+        Run(TranscriptEvent.Subagent first) {
+            this.first = first;
+            this.now = first.run();
+        }
+
+        int entries() {
+            return calls.size() + texts.size();
+        }
+    }
 
     private final Deque<TranscriptEvent> entries = new ArrayDeque<>();
     private long entryChars;
@@ -84,6 +130,8 @@ public final class TranscriptModel {
     private final List<TranscriptView> views = new ArrayList<>();
     /** Permission requests not answered yet, oldest first, with who waits for the answer. */
     private final Map<Long, Consumer<@Nullable String>> pending = new LinkedHashMap<>();
+    /** The session each waiting request came from, when the agent named one (a subagent's child session). */
+    private final Map<Long, String> pendingFrom = new java.util.HashMap<>();
 
     private long nextId = 1;
 
@@ -125,7 +173,11 @@ public final class TranscriptModel {
     public void attach(TranscriptView view) {
         settleTail();
         for (TranscriptEvent e : entries) {
-            view.apply(resolved(e));
+            TranscriptEvent shown = resolved(e);
+            view.apply(shown);
+            if (shown instanceof TranscriptEvent.Subagent sub) {
+                replaySteps(view, sub.run().id());
+            }
         }
         for (TranscriptEvent e : state.values()) {
             view.apply(e);
@@ -157,7 +209,9 @@ public final class TranscriptModel {
                 || event instanceof TranscriptEvent.PermissionSettled
                 || event instanceof TranscriptEvent.TurnSummary
                 || event instanceof TranscriptEvent.PlanWait
-                || event instanceof TranscriptEvent.PlanAnswered) {
+                || event instanceof TranscriptEvent.PlanAnswered
+                || event instanceof TranscriptEvent.Subagent
+                || event instanceof TranscriptEvent.SubagentStep) {
             throw new IllegalArgumentException(
                     "use the model's own method for " + event.getClass().getSimpleName());
         }
@@ -190,6 +244,9 @@ public final class TranscriptModel {
     public long askPermission(AcpJson.PermissionRequest request, Consumer<@Nullable String> onAnswer) {
         long id = nextId++;
         pending.put(id, onAnswer);
+        if (request.sessionId() != null) {
+            pendingFrom.put(id, request.sessionId());
+        }
         TranscriptEvent.Permission event = new TranscriptEvent.Permission(id, request);
         keep(event);
         broadcast(event);
@@ -202,6 +259,7 @@ public final class TranscriptModel {
      */
     public boolean settlePermission(long id, @Nullable String optionId) {
         Consumer<@Nullable String> waiting = pending.remove(id);
+        pendingFrom.remove(id);
         if (waiting == null) {
             return false;
         }
@@ -292,6 +350,9 @@ public final class TranscriptModel {
         cancelPermissions();
         entries.clear();
         calls.clear();
+        runs.clear();
+        pendingLinks.clear();
+        runEntries = 0;
         plans.clear();
         waitingPlan = -1;
         answeredPlanTurn = -1;
@@ -365,7 +426,7 @@ public final class TranscriptModel {
         return List.copyOf(out);
     }
 
-    /** What {@code kept} shows now: a tool call's merged state in place of its first event. */
+    /** What {@code kept} shows now: a tool call's merged state in place of its first event, a run's likewise. */
     private TranscriptEvent resolved(TranscriptEvent kept) {
         if (kept instanceof TranscriptEvent.ToolCall t) {
             Call c = calls.get(t.call().id());
@@ -373,7 +434,356 @@ public final class TranscriptModel {
                 return c.now;
             }
         }
+        if (kept instanceof TranscriptEvent.Subagent s) {
+            Run r = runs.get(s.run().id());
+            if (r != null && r.first == s) {
+                return new TranscriptEvent.Subagent(r.now);
+            }
+        }
         return kept;
+    }
+
+    // --- subagent runs ------------------------------------------------------------------------------
+
+    /**
+     * Announces subagent run {@code patch.sessionId()} or patches it ({@code subagent_update}): a new run is an entry
+     * where it is announced; each field the patch gives replaces the run's. A run that goes idle has its unfinished
+     * calls shown failed: nothing will finish them. Returns the run as it is now.
+     */
+    public SubagentRun subagent(AcpJson.SubagentPatch patch) {
+        settleTail();
+        Run r = runs.get(patch.sessionId());
+        if (r == null) {
+            String link = pendingLinks.remove(patch.sessionId());
+            Instant now = clock.instant();
+            String state = patch.stateGiven() && patch.state() != null ? patch.state() : SubagentRun.RUNNING;
+            SubagentRun run = new SubagentRun(
+                    patch.sessionId(),
+                    link,
+                    patch.title() == null ? "" : patch.title(),
+                    patch.description() == null ? "" : patch.description(),
+                    state,
+                    patch.stopReason(),
+                    patch.error(),
+                    Boolean.TRUE.equals(patch.cancellable()),
+                    now,
+                    SubagentRun.IDLE.equals(state) ? now : null,
+                    0,
+                    0,
+                    0,
+                    null,
+                    0,
+                    0);
+            TranscriptEvent.Subagent event = new TranscriptEvent.Subagent(run);
+            Run made = new Run(event);
+            runs.put(run.id(), made);
+            entries.addLast(event);
+            entryChars += event.chars();
+            bound();
+            broadcast(event);
+            return run;
+        }
+        SubagentRun was = r.now;
+        String state = was.state();
+        String stop = was.stopReason();
+        String error = was.error();
+        if (patch.stateGiven()) {
+            state = patch.state() == null ? SubagentRun.UNKNOWN : patch.state();
+            stop = patch.stopReason();
+            error = patch.error();
+        }
+        Instant ended = was.ended();
+        if (SubagentRun.IDLE.equals(state)) {
+            ended = ended != null && SubagentRun.IDLE.equals(was.state()) ? ended : clock.instant();
+            endCalls(r);
+            // A stopped subagent asks nothing more: what it asked ends unanswered (ACP: the cancelled outcome).
+            for (Map.Entry<Long, String> e : List.copyOf(pendingFrom.entrySet())) {
+                if (e.getValue().equals(was.id())) {
+                    settlePermission(e.getKey(), null);
+                }
+            }
+        } else {
+            ended = null;
+        }
+        SubagentRun next = new SubagentRun(
+                was.id(),
+                was.toolCallId(),
+                patch.title() == null ? was.title() : patch.title(),
+                patch.description() == null ? was.description() : patch.description(),
+                state,
+                stop,
+                error,
+                patch.cancellable() == null ? was.cancellable() : patch.cancellable(),
+                was.started(),
+                ended,
+                was.calls(),
+                r.now.running(),
+                r.now.failed(),
+                was.latestStep(),
+                was.messages(),
+                was.textChars());
+        return changed(r, next);
+    }
+
+    /**
+     * Ties run {@code childId} to the parent's tool call {@code toolCallId} (the call's {@code session} content item):
+     * the run's card is that call's. A link that comes before the run is kept for it.
+     */
+    public void linkSubagent(String childId, String toolCallId) {
+        Run r = runs.get(childId);
+        if (r == null) {
+            pendingLinks.put(childId, toolCallId);
+            return;
+        }
+        if (toolCallId.equals(r.now.toolCallId())) {
+            return;
+        }
+        SubagentRun was = r.now;
+        changed(
+                r,
+                new SubagentRun(
+                        was.id(),
+                        toolCallId,
+                        was.title(),
+                        was.description(),
+                        was.state(),
+                        was.stopReason(),
+                        was.error(),
+                        was.cancellable(),
+                        was.started(),
+                        was.ended(),
+                        was.calls(),
+                        was.running(),
+                        was.failed(),
+                        was.latestStep(),
+                        was.messages(),
+                        was.textChars()));
+    }
+
+    /**
+     * Adds {@code step} to run {@code runId}: one of its tool calls, new or updated ({@link TranscriptEvent.ToolCall}),
+     * or a chunk of its reply or thinking ({@link TranscriptEvent.AgentText}, {@link TranscriptEvent.Thought}). False
+     * when there is no such run (it was never announced, or the bound has dropped it), or the step is of another kind.
+     */
+    public boolean subagentStep(String runId, TranscriptEvent step) {
+        Run r = runs.get(runId);
+        if (r == null) {
+            return false;
+        }
+        SubagentRun was = r.now;
+        int calls = was.calls();
+        int running = was.running();
+        int failed = was.failed();
+        String latest = was.latestStep();
+        int messages = was.messages();
+        int textChars = was.textChars();
+        TranscriptEvent shown = step;
+        switch (step) {
+            case TranscriptEvent.ToolCall t -> {
+                r.lastText = null;
+                AcpJson.ToolCall before = r.calls.get(t.call().id());
+                AcpJson.ToolCall now = before == null ? t.call() : TranscriptEvent.ToolCall.merged(before, t.call());
+                r.calls.put(now.id(), now);
+                long delta = (long) TranscriptEvent.ToolCall.chars(now)
+                        - (before == null ? 0 : TranscriptEvent.ToolCall.chars(before));
+                r.chars += delta;
+                entryChars += delta;
+                if (before == null) {
+                    calls++;
+                    runEntries++;
+                    if (now.title() != null && !now.title().isBlank()) {
+                        latest = now.title();
+                    }
+                }
+                running += (unfinished(now) ? 1 : 0) - (before != null && unfinished(before) ? 1 : 0);
+                failed += (failed(now) ? 1 : 0) - (before != null && failed(before) ? 1 : 0);
+                shown = new TranscriptEvent.ToolCall(now);
+            }
+            case TranscriptEvent.AgentText t -> {
+                textChars += t.text().length();
+                if (r.lastText != TranscriptEvent.AgentText.class) {
+                    messages++;
+                }
+                keepText(r, t.text(), false);
+            }
+            case TranscriptEvent.Thought t -> {
+                textChars += t.text().length();
+                if (r.lastText != TranscriptEvent.Thought.class) {
+                    messages++;
+                }
+                keepText(r, t.text(), true);
+            }
+            default -> {
+                return false;
+            }
+        }
+        SubagentRun next = new SubagentRun(
+                was.id(),
+                was.toolCallId(),
+                was.title(),
+                was.description(),
+                was.state(),
+                was.stopReason(),
+                was.error(),
+                was.cancellable(),
+                was.started(),
+                was.ended(),
+                calls,
+                Math.max(0, running),
+                Math.max(0, failed),
+                latest,
+                messages,
+                textChars);
+        r.now = next;
+        bound();
+        if (runs.get(runId) == r) {
+            broadcast(new TranscriptEvent.SubagentStep(next, shown));
+        }
+        return true;
+    }
+
+    /** Whether {@code id} is a subagent run of this chat (a child session whose updates are the run's). */
+    public boolean hasRun(String id) {
+        return runs.containsKey(id);
+    }
+
+    /** Run {@code id} as it is now, or null for none. */
+    public @Nullable SubagentRun run(String id) {
+        Run r = runs.get(id);
+        return r == null ? null : r.now;
+    }
+
+    /** The runs kept, in the order they were announced. */
+    public List<SubagentRun> runs() {
+        List<SubagentRun> out = new ArrayList<>(runs.size());
+        for (Run r : runs.values()) {
+            out.add(r.now);
+        }
+        return List.copyOf(out);
+    }
+
+    /** Run {@code id}'s kept tool calls, each in its merged state, oldest first; empty for no such run. */
+    public List<AcpJson.ToolCall> runCalls(String id) {
+        Run r = runs.get(id);
+        return r == null ? List.of() : List.copyOf(r.calls.values());
+    }
+
+    /**
+     * Run {@code id}'s kept replies and thoughts ({@link TranscriptEvent.AgentText}, {@link TranscriptEvent.Thought}),
+     * each its chunks joined, oldest first.
+     */
+    public List<TranscriptEvent> runTexts(String id) {
+        Run r = runs.get(id);
+        return r == null ? List.of() : List.copyOf(r.texts);
+    }
+
+    /**
+     * How many runs are still at work or wait on the user. A run can outlive its turn (a background subagent): while
+     * one is active, the chat's agent must not be let go.
+     */
+    public int activeRuns() {
+        int n = 0;
+        for (Run r : runs.values()) {
+            if (r.now.active()) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private SubagentRun changed(Run r, SubagentRun next) {
+        int before = r.now.chars();
+        r.now = next;
+        entryChars += next.chars() - before;
+        bound();
+        TranscriptEvent.Subagent event = new TranscriptEvent.Subagent(next);
+        if (runs.get(next.id()) == r) {
+            broadcast(event);
+        }
+        return next;
+    }
+
+    /** A run that went idle finishes nothing more: its unfinished calls are shown failed, and their views told. */
+    private void endCalls(Run r) {
+        for (Map.Entry<String, AcpJson.ToolCall> e : r.calls.entrySet()) {
+            AcpJson.ToolCall c = e.getValue();
+            if (unfinished(c)) {
+                AcpJson.ToolCall ended = TranscriptEvent.ToolCall.merged(
+                        c, new AcpJson.ToolCall(c.id(), null, null, "failed", List.of(), "", null));
+                e.setValue(ended);
+                SubagentRun was = r.now;
+                r.now = new SubagentRun(
+                        was.id(),
+                        was.toolCallId(),
+                        was.title(),
+                        was.description(),
+                        was.state(),
+                        was.stopReason(),
+                        was.error(),
+                        was.cancellable(),
+                        was.started(),
+                        was.ended(),
+                        was.calls(),
+                        Math.max(0, was.running() - 1),
+                        was.failed() + 1,
+                        was.latestStep(),
+                        was.messages(),
+                        was.textChars());
+                broadcast(new TranscriptEvent.SubagentStep(r.now, new TranscriptEvent.ToolCall(ended)));
+            }
+        }
+    }
+
+    private static boolean unfinished(AcpJson.ToolCall c) {
+        return c.status() == null || c.status().equals("pending") || c.status().equals("in_progress");
+    }
+
+    private static boolean failed(AcpJson.ToolCall c) {
+        return "failed".equals(c.status());
+    }
+
+    /** Keeps a chunk of run {@code r}'s text, joined to the last when it is of the same kind, within the cap. */
+    private void keepText(Run r, String text, boolean thought) {
+        Class<?> kind = thought ? TranscriptEvent.Thought.class : TranscriptEvent.AgentText.class;
+        int room = SUBAGENT_TEXT_CHARS - r.keptTextChars;
+        String kept = room <= 0 ? "" : text.length() <= room ? text : text.substring(0, room);
+        boolean joins = r.lastText == kind && !r.texts.isEmpty();
+        r.lastText = kind;
+        if (kept.isEmpty()) {
+            return; // counted, not kept
+        }
+        r.keptTextChars += kept.length();
+        r.chars += kept.length();
+        entryChars += kept.length();
+        if (joins) {
+            TranscriptEvent last = r.texts.removeLast();
+            String joined =
+                    (last instanceof TranscriptEvent.Thought t ? t.text() : ((TranscriptEvent.AgentText) last).text())
+                            + kept;
+            r.texts.add(thought ? new TranscriptEvent.Thought(joined) : new TranscriptEvent.AgentText(joined));
+        } else {
+            r.texts.add(thought ? new TranscriptEvent.Thought(kept) : new TranscriptEvent.AgentText(kept));
+            runEntries++;
+        }
+    }
+
+    /** Gives {@code view} run {@code id}'s kept steps, after the run itself: its calls, then its text. */
+    private void replaySteps(TranscriptView view, String id) {
+        Run r = runs.get(id);
+        if (r == null) {
+            return;
+        }
+        for (AcpJson.ToolCall c : r.calls.values()) {
+            view.apply(new TranscriptEvent.SubagentStep(r.now, new TranscriptEvent.ToolCall(c)));
+        }
+        for (TranscriptEvent t : r.texts) {
+            view.apply(new TranscriptEvent.SubagentStep(r.now, t));
+        }
+    }
+
+    /** How many steps the runs keep, counted as entries (tests). */
+    int runEntries() {
+        return runEntries;
     }
 
     /** The current state, one event per kind (tests). */
@@ -424,20 +834,72 @@ public final class TranscriptModel {
         bound();
     }
 
-    /** Drops the oldest entries past {@link #MAX_ENTRIES} or {@link #MAX_CHARS}, the last one always kept. */
+    /**
+     * Drops the oldest entries past {@link #MAX_ENTRIES} or {@link #MAX_CHARS}, a subagent's kept steps counted with
+     * them, the last entry always kept; a run dropped takes its steps with it. When the last entry alone is past
+     * them (a run of very many steps), its oldest calls go, then its text.
+     */
     private void bound() {
-        while (entries.size() > 1 && (entries.size() > MAX_ENTRIES || entryChars > MAX_CHARS)) {
-            TranscriptEvent gone = entries.pollFirst();
-            if (gone instanceof TranscriptEvent.ToolCall t) {
-                Call c = calls.get(t.call().id());
-                if (c != null && c.first == t) {
-                    calls.remove(t.call().id());
-                    entryChars -= c.now.chars();
-                    continue;
-                }
+        while (over()) {
+            if (entries.size() > 1) {
+                dropOldest();
+            } else if (!trimRun()) {
+                return;
             }
-            entryChars -= gone.chars();
         }
+    }
+
+    private boolean over() {
+        return entries.size() + runEntries > MAX_ENTRIES || entryChars > MAX_CHARS;
+    }
+
+    private void dropOldest() {
+        TranscriptEvent gone = entries.pollFirst();
+        if (gone instanceof TranscriptEvent.ToolCall t) {
+            Call c = calls.get(t.call().id());
+            if (c != null && c.first == t) {
+                calls.remove(t.call().id());
+                entryChars -= c.now.chars();
+                return;
+            }
+        }
+        if (gone instanceof TranscriptEvent.Subagent s) {
+            Run r = runs.get(s.run().id());
+            if (r != null && r.first == s) {
+                runs.remove(s.run().id());
+                entryChars -= r.now.chars() + r.chars;
+                runEntries -= r.entries();
+                return;
+            }
+        }
+        entryChars -= gone.chars();
+    }
+
+    /** Drops the oldest kept step of the oldest run that has one; false when no run has any. */
+    private boolean trimRun() {
+        for (Run r : runs.values()) {
+            if (!r.calls.isEmpty()) {
+                var it = r.calls.entrySet().iterator();
+                AcpJson.ToolCall c = it.next().getValue();
+                it.remove();
+                long n = TranscriptEvent.ToolCall.chars(c);
+                r.chars -= n;
+                entryChars -= n;
+                runEntries--;
+                return true;
+            }
+            if (!r.texts.isEmpty()) {
+                TranscriptEvent t = r.texts.removeFirst();
+                r.chars -= t.chars();
+                entryChars -= t.chars();
+                runEntries--;
+                if (r.texts.isEmpty()) {
+                    r.lastText = null;
+                }
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Characters the kept entries hold, as the bound counts them (tests). */

@@ -58,6 +58,10 @@ import static com.editora.i18n.Messages.tr;
  *       {@link Config#beforeWrite} keeps a Local History copy of it, or refuses the change.
  *   <li>{@code session/cancel} sends {@code interrupt}; a CLI that does not stop in time is killed, and the next prompt
  *       starts it again with {@code --resume}.
+ *   <li>When the client opts in to ACP's subagent sessions ({@code clientCapabilities.subagents}), each of the CLI's
+ *       subagents (its {@code Agent} calls, background ones included) is a child session ({@link ClaudeUpdates}): its
+ *       text (asked for with {@code forwardSubagentText}) and tool calls are the child's updates, a permission it asks
+ *       for is asked on the child's id, and {@code session/cancel} on the child stops it ({@code stop_task}).
  * </ul>
  *
  * <p>Threading: {@link #serve} reads the panel's requests; process starts run on {@link #work}; each chat's CLI output
@@ -177,6 +181,8 @@ public final class ClaudeCodeAgent {
     private final Map<Long, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
     private volatile @Nullable Writer out;
     private Path connectionFolder = Path.of("").toAbsolutePath();
+    /** Whether the client opted in to subagent sessions at {@code initialize}. */
+    private volatile boolean subagents;
 
     ClaudeCodeAgent(Config config) {
         this.config = config;
@@ -201,7 +207,7 @@ public final class ClaudeCodeAgent {
         /** The text appended to the CLI's system prompt ({@link ClaudeCli#EDITORA_TOOLS_PROMPT}), or null. */
         final @Nullable Path promptFile;
 
-        final ClaudeUpdates updates = new ClaudeUpdates(m);
+        final ClaudeUpdates updates;
         volatile ClaudeCli.Mode mode = ClaudeCli.Mode.ASK;
         volatile String model;
         /** Whether the CLI has kept this chat (a turn ended), so a new process takes {@code --resume}. */
@@ -224,6 +230,7 @@ public final class ClaudeCodeAgent {
 
         Chat(String id, Path folder, @Nullable Path mcpConfig, @Nullable Path promptFile, String model, boolean kept) {
             this.id = id;
+            this.updates = new ClaudeUpdates(m, id, subagents);
             ClaudeTranscript t = config.transcripts();
             this.transcript = t == null ? null : t.recorder(id);
             this.folder = folder;
@@ -302,16 +309,23 @@ public final class ClaudeCodeAgent {
         JsonNode id = msg.get("id");
         if (id == null) {
             if (method.equals("session/cancel")) {
-                Chat c = chats.get(params.path("sessionId").asText());
+                String sid = params.path("sessionId").asText();
+                Chat c = chats.get(sid);
                 if (c != null) {
                     cancel(c);
+                } else {
+                    stopSubagent(sid);
                 }
             }
             return;
         }
         try {
             switch (method) {
-                case "initialize" -> respond(id, initializeResult());
+                case "initialize" -> {
+                    subagents =
+                            params.path("clientCapabilities").path("subagents").isObject();
+                    respond(id, initializeResult());
+                }
                 case "session/new" -> open(id, params, null);
                 case "session/resume", "session/load" ->
                     open(id, params, params.path("sessionId").asText(""));
@@ -458,7 +472,7 @@ public final class ClaudeCodeAgent {
         c.stdin = new OutputStreamWriter(p.getOutputStream(), StandardCharsets.UTF_8);
         daemon(() -> readOutput(c, p), "claude-cli-out-" + c.id).start();
         daemon(() -> readErrors(c, p), "claude-cli-err-" + c.id).start();
-        CompletableFuture<JsonNode> init = control(c, ClaudeStream.initialize(m));
+        CompletableFuture<JsonNode> init = control(c, ClaudeStream.initialize(m, subagents));
         JsonNode answer;
         try {
             answer = init.get(START_SECONDS, TimeUnit.SECONDS);
@@ -723,26 +737,53 @@ public final class ClaudeCodeAgent {
         if (t == null) {
             return;
         }
-        java.util.Set<String> open = new java.util.LinkedHashSet<>();
+        // Open calls by session ("" for the chat's own), and the subagents still running when the file ended.
+        Map<String, java.util.Set<String>> open = new java.util.LinkedHashMap<>();
+        java.util.Set<String> running = new java.util.LinkedHashSet<>();
         for (ObjectNode u : t.read(c.id)) {
+            String child = ClaudeTranscript.sessionOf(u);
+            String sid = child == null ? c.id : child;
             String kind = u.path("sessionUpdate").asText();
+            if (!subagents && (child != null || kind.equals("subagent_update"))) {
+                continue; // a client that shows no subagents is not sent theirs
+            }
             String call = u.path("toolCallId").asText("");
+            java.util.Set<String> calls = open.computeIfAbsent(sid, k -> new java.util.LinkedHashSet<>());
             if (kind.equals("tool_call")) {
-                open.add(call);
+                calls.add(call);
             } else if (kind.equals("tool_call_update")
                     && !u.path("status").asText().equals("in_progress")
                     && !u.path("status").asText().equals("pending")) {
-                open.remove(call);
+                calls.remove(call);
+            } else if (kind.equals("subagent_update") && u.path("state").isObject()) {
+                String state = u.path("state").path("state").asText();
+                String sub = u.path("sessionId").asText();
+                if (state.equals("idle")) {
+                    running.remove(sub);
+                } else {
+                    running.add(sub);
+                }
             }
-            show(c, u);
+            show(c, sid, u);
         }
-        for (String call : open) {
-            show(
-                    c,
-                    m.createObjectNode()
-                            .put("sessionUpdate", "tool_call_update")
-                            .put("toolCallId", call)
-                            .put("status", "failed"));
+        for (Map.Entry<String, java.util.Set<String>> e : open.entrySet()) {
+            for (String call : e.getValue()) {
+                show(
+                        c,
+                        e.getKey(),
+                        m.createObjectNode()
+                                .put("sessionUpdate", "tool_call_update")
+                                .put("toolCallId", call)
+                                .put("status", "failed"));
+            }
+        }
+        for (String sub : running) {
+            // The process that ran it is gone: a reopened chat's subagent will not report.
+            ObjectNode u =
+                    m.createObjectNode().put("sessionUpdate", "subagent_update").put("sessionId", sub);
+            u.putObject("state").put("state", "idle").put("stopReason", "cancelled");
+            u.putNull("capabilities");
+            show(c, c.id, u);
         }
     }
 
@@ -811,6 +852,23 @@ public final class ClaudeCodeAgent {
                     }
                 },
                 CompletableFuture.delayedExecutor(INTERRUPT_GRACE_MILLIS, TimeUnit.MILLISECONDS, waits));
+    }
+
+    /**
+     * {@code session/cancel} on a subagent's child session: the CLI is asked to stop it ({@code stop_task}). Its end
+     * comes as the CLI's {@code task_notification}. An unknown or ended child: nothing.
+     */
+    private void stopSubagent(String childSession) {
+        for (Chat c : chats.values()) {
+            String agent;
+            synchronized (c.updates) {
+                agent = c.updates.runningAgent(childSession);
+            }
+            if (agent != null) {
+                sendQuietly(c, m.createObjectNode().put("subtype", "stop_task").put("task_id", agent));
+                return;
+            }
+        }
     }
 
     private ObjectNode setModel(Chat c, String model) {
@@ -994,6 +1052,11 @@ public final class ClaudeCodeAgent {
         }
         c.process = null;
         c.stdin = null;
+        List<ClaudeUpdates.Routed> gone;
+        synchronized (c.updates) {
+            gone = c.updates.endAll(); // its subagents went with it, background ones too
+        }
+        gone.forEach(r -> send(c, r));
         if (c.turn == null) {
             return;
         }
@@ -1038,26 +1101,37 @@ public final class ClaudeCodeAgent {
                                     b -> b instanceof ClaudeStream.Text t && ClaudeStream.looksSignedOut(t.text())) -> {
                 // the CLI's own "Not logged in" message: the result says it with what to do
             }
-            case ClaudeStream.ToolResults r
-            when r.parentToolUseId() == null -> {
+            case ClaudeStream.ToolResults r -> {
+                List<ClaudeUpdates.Routed> first = new ArrayList<>();
+                String session;
+                synchronized (c.updates) {
+                    if (c.updates.leftOut(r)) {
+                        return; // a subagent's, and the client shows none
+                    }
+                    session = c.updates.sessionOf(r, first);
+                }
+                first.forEach(u -> send(c, u));
                 for (ClaudeStream.ToolResult result : r.results()) {
                     ObjectNode u;
                     Path edited;
+                    List<ClaudeUpdates.Routed> after;
                     synchronized (c.updates) {
                         String path = c.updates.editedPath(result.toolUseId());
                         edited = path == null ? null : local(c.folder, c.realFolder, path);
                         u = c.updates.toolResult(result, edited == null ? null : readText(edited));
+                        after = session == null ? c.updates.afterResult(r, result) : List.of();
                     }
-                    send(c, u);
+                    send(c, new ClaudeUpdates.Routed(session, u));
+                    after.forEach(a -> send(c, a));
                     if (edited != null && !result.error()) {
-                        afterWrite(edited);
+                        afterWrite(edited); // a subagent's edits too: they changed the user's files
                     }
                 }
             }
             default -> {
-                List<ObjectNode> updates;
+                List<ClaudeUpdates.Routed> updates;
                 synchronized (c.updates) {
-                    updates = c.updates.translate(e);
+                    updates = c.updates.route(e);
                 }
                 updates.forEach(u -> send(c, u));
             }
@@ -1174,7 +1248,12 @@ public final class ClaudeCodeAgent {
         JsonNode input = request.path("input");
         String toolUseId = request.path("tool_use_id").asText("ask-" + nextRequestId.get());
         ClaudeUpdates.ToolInfo info = ClaudeUpdates.describe(tool, input);
-        ObjectNode params = m.createObjectNode().put("sessionId", c.id);
+        // A subagent's request is asked on its child session, so the card names it; the CLI names the asker.
+        String child;
+        synchronized (c.updates) {
+            child = c.updates.childSession(textOrNull(request, "agent_id"));
+        }
+        ObjectNode params = m.createObjectNode().put("sessionId", child == null ? c.id : child);
         ObjectNode call = params.putObject("toolCall")
                 .put("toolCallId", toolUseId)
                 .put("title", tool.equals("ExitPlanMode") ? tr("agent.claudeCli.exitPlan") : info.title())
@@ -1225,6 +1304,9 @@ public final class ClaudeCodeAgent {
                 .put("optionId", "reject_once")
                 .put("name", tr("agent.option.reject"))
                 .put("kind", "reject_once");
+        if (child != null) {
+            waiting(c, child, true);
+        }
         CompletableFuture<JsonNode> f = requestClient("session/request_permission", params);
         JsonNode result;
         try {
@@ -1241,6 +1323,10 @@ public final class ClaudeCodeAgent {
             }
         } catch (ExecutionException | java.util.concurrent.CancellationException e) {
             return ClaudeStream.deny(m, "The permission request failed.", false);
+        } finally {
+            if (child != null) {
+                waiting(c, child, false);
+            }
         }
         JsonNode outcome = result.path("outcome");
         String chosen = "selected".equals(outcome.path("outcome").asText())
@@ -1261,6 +1347,26 @@ public final class ClaudeCodeAgent {
                 chosen.equals("allow_always")
                         ? ClaudeStream.sessionRules(m, request.path("permission_suggestions"))
                         : null);
+    }
+
+    /**
+     * Subagent {@code child} waits on the user ({@code requires_action}) while its permission request is asked, and
+     * runs again once it is answered; nothing, once it ended.
+     */
+    private void waiting(Chat c, String child, boolean asked) {
+        ClaudeUpdates.Routed u;
+        synchronized (c.updates) {
+            if (c.updates.runningAgent(child) == null) {
+                return;
+            }
+            u = c.updates.state(child, asked ? "requires_action" : "running");
+        }
+        send(c, u);
+    }
+
+    private static @Nullable String textOrNull(JsonNode n, String field) {
+        JsonNode v = n.get(field);
+        return v == null || !v.isTextual() || v.asText().isBlank() ? null : v.asText();
     }
 
     /** The user approved the plan: the chat leaves Plan mode for Ask, and the panel's selector follows. */
@@ -1358,16 +1464,26 @@ public final class ClaudeCodeAgent {
     }
 
     private void send(Chat c, ObjectNode update) {
+        send(c, new ClaudeUpdates.Routed(null, update));
+    }
+
+    /** Keeps and shows {@code routed}: the chat's own update, or one of a subagent's child session. */
+    private void send(Chat c, ClaudeUpdates.Routed routed) {
         if (c.transcript != null) {
-            c.transcript.record(update);
+            c.transcript.record(routed.update(), routed.sessionId());
         }
-        show(c, update);
+        show(c, routed.sessionId() == null ? c.id : routed.sessionId(), routed.update());
     }
 
     /** Sends {@code update} to the panel without keeping it (a replayed one is kept already). */
     private void show(Chat c, ObjectNode update) {
+        show(c, c.id, update);
+    }
+
+    /** Sends {@code update} of session {@code sessionId} (the chat's, or a subagent's) without keeping it. */
+    private void show(Chat c, String sessionId, ObjectNode update) {
         ObjectNode n = m.createObjectNode().put("jsonrpc", "2.0").put("method", "session/update");
-        ObjectNode params = n.putObject("params").put("sessionId", c.id);
+        ObjectNode params = n.putObject("params").put("sessionId", sessionId);
         params.set("update", update);
         write(n);
     }

@@ -214,6 +214,24 @@ class AdeIdleReleaseFxTest {
     }
 
     /**
+     * A chat whose turn ended with a background subagent still at work keeps its agent: released, the subagent would
+     * die with it (docs/ade-side-sessions.md, A1).
+     */
+    @Test
+    void aChatWhoseSubagentStillRunsKeepsItsAgent() throws Exception {
+        AdeSessions sessions = openAde(6);
+        String bg = startDone(sessions, "Scan it #bgsubagent");
+        Await.until(() -> onFx(() -> sessions.chat(bg).transcript().activeRuns() == 1), "its subagent still runs");
+        String other = startDone(sessions, "other #echo");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(other, sessions.shownId());
+            now.addAndGet(DELAY * 100);
+            sessions.releaseIdle();
+            assertTrue(live(sessions, bg), "a chat with a subagent at work keeps its agent");
+        });
+    }
+
+    /**
      * ADE full review 2026-12-10, L3: a chat whose turn ended in plan mode, its plan waiting, kept its agent no more
      * than an idle one: hidden, it was released, and Implement then had no agent to switch the mode of. A plan that
      * waits keeps the agent, and the chat shown again still offers Implement, which works.

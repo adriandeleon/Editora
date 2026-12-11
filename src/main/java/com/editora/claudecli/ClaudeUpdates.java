@@ -3,6 +3,7 @@ package com.editora.claudecli;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,6 +14,8 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.jspecify.annotations.Nullable;
 
+import static com.editora.i18n.Messages.tr;
+
 /**
  * Turns the CLI's {@link ClaudeStream} events into the ACP {@code session/update} payloads the AI Agent panel shows:
  * text and thinking as message and thought chunks, tool calls as tool cards (their file as a location, an edit as a
@@ -20,7 +23,15 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Text arrives twice: streamed ({@code --include-partial-messages}) and again in the whole assistant message. The
  * stream is shown; a whole message's text is shown only when nothing of that message was streamed (the CLI's own
- * messages, which are never streamed). A subagent's messages are left out: its tool call shows it.
+ * messages, which are never streamed).
+ *
+ * <p>Subagents. Without {@code subagents} (the client did not opt in to ACP's child sessions) a subagent's messages
+ * are left out: its {@code Agent} call shows it. With it, each subagent is an ACP child session
+ * ({@link #route}): its id is the chat's plus the CLI's {@code agent_id}, it is announced on the chat with
+ * {@code subagent_update} (titled with the {@code Agent} call's description, running) and named on that call's card
+ * by a {@code session} content item, its text and tool calls are updates of its own, and its end (the CLI's
+ * {@code task_notification}, or the {@code Agent} call's result) sets it idle. A background subagent ends after the
+ * turn that started it (docs/ade-side-sessions.md, part A).
  */
 public final class ClaudeUpdates {
 
@@ -34,8 +45,48 @@ public final class ClaudeUpdates {
     private final Set<String> streamed = new HashSet<>();
     private final Map<String, ToolInfo> tools = new HashMap<>();
 
+    /** The chat's session id: a child's is this plus {@code /} and the CLI's {@code agent_id}. */
+    private final String sessionId;
+
+    /** Whether subagents are child sessions ({@link #route}); else they are left out. */
+    private final boolean subagents;
+
+    /** The {@code Agent} (or {@code Task}) calls seen, by tool use id: their description. */
+    private final Map<String, String> agentCalls = new HashMap<>();
+
+    /** The subagents announced, by the CLI's {@code agent_id}. */
+    private final Map<String, Child> children = new LinkedHashMap<>();
+
+    /** The subagent each {@code Agent} call started, by its tool use id: that subagent's {@code agent_id}. */
+    private final Map<String, String> agentOfCall = new HashMap<>();
+
+    /** One subagent: its child session, the call that started it, and whether it ended. */
+    private static final class Child {
+        final String sessionId;
+        final String agentId;
+        final String toolUseId;
+        boolean ended;
+
+        Child(String sessionId, String agentId, String toolUseId) {
+            this.sessionId = sessionId;
+            this.agentId = agentId;
+            this.toolUseId = toolUseId;
+        }
+    }
+
+    /** An update and the session it is for: null for the chat's own, else a subagent's child session. */
+    public record Routed(@Nullable String sessionId, ObjectNode update) {}
+
+    /** Updates for a chat whose subagents are left out. */
     public ClaudeUpdates(ObjectMapper m) {
+        this(m, "", false);
+    }
+
+    /** Updates for chat {@code sessionId}; with {@code subagents}, its subagents are ACP child sessions. */
+    public ClaudeUpdates(ObjectMapper m, String sessionId, boolean subagents) {
         this.m = m;
+        this.sessionId = sessionId;
+        this.subagents = subagents;
     }
 
     /** What a tool card shows of a call. */
@@ -50,8 +101,44 @@ public final class ClaudeUpdates {
         before.put(toolUseId, text);
     }
 
-    /** The updates {@code event} makes, in order (none for most events). */
+    /** The chat's own updates {@code event} makes, in order (none for most events); see {@link #route}. */
     public List<ObjectNode> translate(ClaudeStream.Event event) {
+        if (!subagents) {
+            return own(event); // nothing to filter: without the opt-in every update is the chat's
+        }
+        List<ObjectNode> out = new ArrayList<>();
+        for (Routed r : route(event)) {
+            if (r.sessionId() == null) {
+                out.add(r.update());
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The updates {@code event} makes, in order, each with its session: the chat's, or one of its subagents' child
+     * sessions (when this chat's subagents are, else a subagent's events make none).
+     */
+    public List<Routed> route(ClaudeStream.Event event) {
+        if (subagents) {
+            List<Routed> routed = new ArrayList<>();
+            if (routeSubagent(event, routed)) {
+                return routed;
+            }
+        }
+        List<ObjectNode> own = own(event);
+        if (own.isEmpty()) {
+            return List.of();
+        }
+        List<Routed> routed = new ArrayList<>(own.size());
+        for (ObjectNode u : own) {
+            routed.add(new Routed(null, u));
+        }
+        return routed;
+    }
+
+    /** The chat's own updates of {@code event}: a subagent's events make none. */
+    private List<ObjectNode> own(ClaudeStream.Event event) {
         List<ObjectNode> out = new ArrayList<>();
         switch (event) {
             case ClaudeStream.Delta d
@@ -90,10 +177,206 @@ public final class ClaudeUpdates {
         return out;
     }
 
+    /**
+     * A subagent's event as updates of its child session (and, the first time, the announcement on the chat), into
+     * {@code out}; false when {@code event} is not a subagent's.
+     */
+    private boolean routeSubagent(ClaudeStream.Event event, List<Routed> out) {
+        switch (event) {
+            case ClaudeStream.TaskStarted t -> {
+                if (agentCalls.containsKey(t.toolUseId()) || !t.agentType().isEmpty()) {
+                    child(t.taskId(), t.toolUseId(), t.description(), t.agentType(), t.background(), out);
+                }
+                return true;
+            }
+            case ClaudeStream.TaskEnded t -> {
+                Child c = children.get(t.taskId());
+                if (c != null) {
+                    end(c, t.status(), t.summary(), out);
+                }
+                return true;
+            }
+            case ClaudeStream.Delta d
+            when d.parentToolUseId() != null -> {
+                Child c = childOf(d.parentToolUseId(), d.agentId(), out);
+                if (c != null && !d.text().isEmpty()) {
+                    streamed.add(d.messageId());
+                    out.add(new Routed(
+                            c.sessionId,
+                            chunk(d.thinking() ? "agent_thought_chunk" : "agent_message_chunk", d.text())));
+                }
+                return true;
+            }
+            case ClaudeStream.Assistant a
+            when a.parentToolUseId() != null -> {
+                Child c = childOf(a.parentToolUseId(), a.agentId(), out);
+                if (c == null) {
+                    return true;
+                }
+                boolean wasStreamed = streamed.remove(a.messageId());
+                for (ClaudeStream.Block b : a.blocks()) {
+                    switch (b) {
+                        case ClaudeStream.Text t
+                        when !wasStreamed && !t.text().isEmpty() ->
+                            out.add(new Routed(c.sessionId, chunk("agent_message_chunk", t.text())));
+                        case ClaudeStream.Thinking t
+                        when !wasStreamed && !t.text().isEmpty() ->
+                            out.add(new Routed(c.sessionId, chunk("agent_thought_chunk", t.text())));
+                        case ClaudeStream.ToolUse u -> out.add(new Routed(c.sessionId, toolCall(u)));
+                        default -> {}
+                    }
+                }
+                return true;
+            }
+            default -> {
+                return false; // tool results are routed by the agent, which reads the changed files (resultsOf)
+            }
+        }
+    }
+
+    /**
+     * The session the results of {@code r} are for: a subagent's child session, or null for the chat's own (and for
+     * a subagent's when this chat's subagents are left out; see {@link #leftOut}).
+     */
+    public @Nullable String sessionOf(ClaudeStream.ToolResults r, List<Routed> out) {
+        if (r.parentToolUseId() == null || !subagents) {
+            return null;
+        }
+        Child c = childOf(r.parentToolUseId(), r.agentId(), out);
+        return c == null ? null : c.sessionId;
+    }
+
+    /** Whether results {@code r} are a subagent's that this chat leaves out (its subagents are not child sessions). */
+    public boolean leftOut(ClaudeStream.ToolResults r) {
+        return r.parentToolUseId() != null && !subagents;
+    }
+
+    /**
+     * The updates that follow the chat's own tool result {@code result} (of {@code r}): an {@code Agent} call's
+     * result ends the subagent it started, unless it only launched it in the background. Call after the result's
+     * own update.
+     */
+    public List<Routed> afterResult(ClaudeStream.ToolResults r, ClaudeStream.ToolResult result) {
+        List<Routed> out = new ArrayList<>();
+        String agent = agentOfCall.get(result.toolUseId());
+        Child c = agent == null ? null : children.get(agent);
+        if (c != null && !r.launched()) {
+            end(c, result.error() ? "failed" : "completed", result.text(), out);
+        }
+        return out;
+    }
+
+    /**
+     * The child session of the subagent the CLI calls {@code agentId}, or null when there is none (it was never
+     * announced, or subagents are left out). A permission request names its asker by it.
+     */
+    public @Nullable String childSession(@Nullable String agentId) {
+        Child c = agentId == null || !subagents ? null : children.get(agentId);
+        return c == null ? null : c.sessionId;
+    }
+
+    /** The CLI's {@code agent_id} of child session {@code childSession}, while it runs; null otherwise. */
+    public @Nullable String runningAgent(String childSession) {
+        for (Child c : children.values()) {
+            if (c.sessionId.equals(childSession) && !c.ended) {
+                return c.agentId;
+            }
+        }
+        return null;
+    }
+
+    /** A subagent's new state, announced on the chat: {@code requires_action} while one of its requests waits. */
+    public Routed state(String childSession, String state) {
+        ObjectNode u = update("subagent_update").put("sessionId", childSession);
+        u.putObject("state").put("state", state);
+        return new Routed(null, u);
+    }
+
+    /**
+     * The subagents still running end with the CLI's process, {@code stopReason} {@code cancelled}: nothing will
+     * report them. A process started again starts none of them.
+     */
+    public List<Routed> endAll() {
+        List<Routed> out = new ArrayList<>();
+        for (Child c : children.values()) {
+            if (!c.ended) {
+                end(c, "killed", "", out);
+            }
+        }
+        return out;
+    }
+
+    /** The subagent started by the {@code Agent} call {@code toolUseId}: the one the CLI named, announced if new. */
+    private @Nullable Child childOf(String toolUseId, @Nullable String agentId, List<Routed> out) {
+        String agent = agentId != null ? agentId : agentOfCall.get(toolUseId);
+        if (agent == null) {
+            agent = toolUseId; // an older CLI names no agent_id: the call names its subagent
+        }
+        Child c = children.get(agent);
+        if (c != null) {
+            return c;
+        }
+        String title = agentCalls.get(toolUseId);
+        return child(agent, toolUseId, title == null ? "" : title, "", false, out);
+    }
+
+    /** Announces subagent {@code agentId} on the chat and names it on the call that started it; once. */
+    private Child child(
+            String agentId, String toolUseId, String title, String agentType, boolean background, List<Routed> out) {
+        Child known = children.get(agentId);
+        if (known != null) {
+            return known;
+        }
+        Child c = new Child(sessionId + "/" + agentId, agentId, toolUseId);
+        children.put(agentId, c);
+        agentOfCall.put(toolUseId, agentId);
+        String shown = !title.isBlank() ? title : String.valueOf(agentCalls.getOrDefault(toolUseId, ""));
+        ObjectNode u = update("subagent_update").put("sessionId", c.sessionId).put("title", shown);
+        u.put("description", agentType);
+        u.putObject("state").put("state", "running");
+        u.putObject("capabilities").putObject("cancel");
+        u.putObject("_meta").putObject("editora").put("background", background);
+        out.add(new Routed(null, u));
+        ObjectNode link = update("tool_call_update").put("toolCallId", toolUseId);
+        link.putArray("content").addObject().put("type", "session").put("sessionId", c.sessionId);
+        out.add(new Routed(null, link));
+        return c;
+    }
+
+    /**
+     * Ends subagent {@code c}, as the CLI reported it ({@code completed}, {@code failed}, {@code killed},
+     * {@code stopped}): idle, {@code end_turn}, {@code error} (with {@code summary} as its message) or
+     * {@code cancelled}. Once.
+     */
+    private void end(Child c, String status, String summary, List<Routed> out) {
+        if (c.ended) {
+            return;
+        }
+        c.ended = true;
+        ObjectNode u = update("subagent_update").put("sessionId", c.sessionId);
+        ObjectNode state = u.putObject("state").put("state", "idle");
+        switch (status) {
+            case "completed" -> state.put("stopReason", "end_turn");
+            case "failed" -> {
+                state.put("stopReason", "error");
+                state.putObject("error")
+                        .put("code", -32000)
+                        .put("message", summary.isBlank() ? tr("agent.claudeCli.subagentFailed") : preview(summary));
+            }
+            default -> state.put("stopReason", "cancelled");
+        }
+        u.putNull("capabilities"); // an idle subagent cannot be stopped
+        out.add(new Routed(null, u));
+    }
+
     /** The {@code tool_call} that opens a call's card. */
     ObjectNode toolCall(ClaudeStream.ToolUse u) {
         ToolInfo info = describe(u.name(), u.input());
         tools.put(u.id(), info);
+        if (u.name().equals("Agent") || u.name().equals("Task")) {
+            String description = firstText(u.input(), "description");
+            agentCalls.put(u.id(), description == null ? "" : description);
+        }
         ObjectNode n = update("tool_call")
                 .put("toolCallId", u.id())
                 .put("title", info.title())
@@ -124,6 +407,12 @@ public final class ClaudeUpdates {
         String old = before.remove(r.toolUseId());
         if (!r.error() && info != null && info.kind().equals("edit") && info.path() != null && after != null) {
             diff(content, info.path(), old, after);
+        }
+        String agent = agentOfCall.get(r.toolUseId());
+        Child c = agent == null ? null : children.get(agent);
+        if (c != null) {
+            // An update's content replaces the card's: the call still names the subagent it started.
+            content.addObject().put("type", "session").put("sessionId", c.sessionId);
         }
         return n;
     }

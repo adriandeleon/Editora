@@ -174,6 +174,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **Stop**, which asks first for a process Editora did not start and never touches another user's. It scans only while
   the pane shows, at most every 3 s. On Windows a program is found only when its command line names the folder
   ([docs/ade-side-panes.md](docs/ade-side-panes.md#running)).
+- **ADE: agents' subagents are followed (groundwork).** Editora now takes part in ACP's subagent sessions: an agent
+  that starts subagents (Claude Code's `Agent` calls, run side by side or in the background) tells the ADE about each
+  one, and the chat keeps each subagent's own steps and words apart from the agent's, within the transcript's usual
+  limits, so they no longer get lost or mixed in. A permission card a subagent asks for says which one asks
+  (*Subagent “Check the tests”: Run mvn test*), a subagent still at work after its turn keeps the chat's agent from
+  being released as idle, and a reopened Claude Code chat has its subagents again. The card that shows a subagent's
+  steps comes next; until then the transcript looks as before
+  ([docs/ade-side-sessions.md](docs/ade-side-sessions.md#as-built-a1)).
 
 ### Changed
 

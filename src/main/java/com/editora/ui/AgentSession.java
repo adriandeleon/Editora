@@ -749,7 +749,7 @@ final class AgentSession implements AcpClient.Host {
         Path project = ops.projectRoot(); // what the session is for: another project later ends it (finding 26)
         return spawnClient(cwd).thenCompose(spawned -> {
             AcpClient fresh = spawned.client();
-            return fresh.initialize()
+            return fresh.initialize(true) // subagents: a child's updates are routed to its run (applyUpdate)
                     .thenCompose(init -> open.apply(fresh, spawned.folder()))
                     .thenApply(info -> adoptSession(fresh, info, asked, spawned.folder(), project))
                     .thenCompose(sid -> applyStartChoices(fresh, sid))
@@ -1089,22 +1089,27 @@ final class AgentSession implements AcpClient.Host {
         inboxDrains++;
         // A run of reply chunks, or of thought chunks, is applied as one: a reasoning model's thinking streamed one
         // FX update (and one re-set of the open thought's whole text) per chunk (AGENTUI-12).
+        // A subagent's chunks are its run's (applyUpdate): a run of chunks is one session's, never the chat's and a
+        // subagent's together.
         StringBuilder text = null;
         AcpJson.UpdateKind textKind = null;
+        String textRun = null;
         for (Object event = inbox.poll(); event != null; event = inbox.poll()) {
             if (event instanceof AcpJson.Update update
                     && (update.kind() == AcpJson.UpdateKind.AGENT_MESSAGE
                             || update.kind() == AcpJson.UpdateKind.AGENT_THOUGHT)) {
-                if (text != null && textKind != update.kind()) {
-                    flushText(textKind, text);
+                String run = runOf(update);
+                if (text != null && (textKind != update.kind() || !Objects.equals(textRun, run))) {
+                    flushText(textKind, textRun, text);
                     text = null;
                 }
                 text = (text == null ? new StringBuilder() : text).append(update.text());
                 textKind = update.kind();
+                textRun = run;
                 continue;
             }
             if (text != null) {
-                flushText(textKind, text);
+                flushText(textKind, textRun, text);
                 text = null;
             }
             if (event instanceof Runnable action) {
@@ -1114,16 +1119,42 @@ final class AgentSession implements AcpClient.Host {
             }
         }
         if (text != null) {
-            flushText(textKind, text);
+            flushText(textKind, textRun, text);
         }
     }
 
-    private void flushText(AcpJson.@Nullable UpdateKind kind, StringBuilder text) {
-        if (kind == AcpJson.UpdateKind.AGENT_THOUGHT) {
-            transcript.add(new TranscriptEvent.Thought(text.toString()));
-        } else {
-            transcript.add(new TranscriptEvent.AgentText(text.toString()));
+    private void flushText(AcpJson.@Nullable UpdateKind kind, @Nullable String run, StringBuilder text) {
+        TranscriptEvent chunk = kind == AcpJson.UpdateKind.AGENT_THOUGHT
+                ? new TranscriptEvent.Thought(text.toString())
+                : new TranscriptEvent.AgentText(text.toString());
+        if (run == null || !transcript.subagentStep(run, chunk)) {
+            transcript.add(chunk);
         }
+    }
+
+    /**
+     * The subagent run {@code update} belongs to: its session id, when that is a child this chat's agent announced
+     * ({@code subagent_update}); null for the chat's own updates. An update naming an unknown session is the chat's,
+     * as before subagents.
+     */
+    private @Nullable String runOf(AcpJson.Update update) {
+        String id = update.sessionId();
+        return id != null && !id.equals(sessionId) && transcript.hasRun(id) ? id : null;
+    }
+
+    /**
+     * Stops subagent run {@code runId} ({@code session/cancel} on the child), when its agent lets the user stop it
+     * ({@code capabilities.cancel}). The agent reports the run idle, cancelled, once it stopped. False when it cannot
+     * be stopped (no such run, not running, not cancellable, no agent).
+     */
+    boolean cancelSubagent(String runId) {
+        com.editora.session.SubagentRun run = transcript.run(runId);
+        AcpClient c = client;
+        if (run == null || !run.active() || !run.cancellable() || c == null || !c.isAlive()) {
+            return false;
+        }
+        c.cancel(runId);
+        return true;
     }
 
     @Override
@@ -1172,8 +1203,21 @@ final class AgentSession implements AcpClient.Host {
         if (kept != null && replaying && replays(update)) {
             replaceKeptTranscript(kept); // the agent replays a resume it did not promise to: the replay is the chat
         }
+        String run = runOf(update);
+        if (run != null) {
+            applyChildUpdate(run, update);
+            return;
+        }
+        if (update.childSession() != null && update.toolCall() != null) {
+            transcript.linkSubagent(update.childSession(), update.toolCall().id());
+        }
         switch (update.kind()) {
             case AGENT_MESSAGE -> transcript.add(new TranscriptEvent.AgentText(update.text()));
+            case SUBAGENT -> {
+                if (update.subagent() != null) {
+                    transcript.subagent(update.subagent());
+                }
+            }
             case TOOL_CALL -> {
                 if (update.toolCall() != null) {
                     transcript.add(new TranscriptEvent.ToolCall(update.toolCall()));
@@ -1221,12 +1265,36 @@ final class AgentSession implements AcpClient.Host {
     }
 
     /**
+     * An update of subagent run {@code run}: its replies, thoughts and tool calls are the run's steps; a subagent of
+     * the subagent is announced as a run of its own. Anything else a child sends (its plan, its mode) is not shown.
+     */
+    private void applyChildUpdate(String run, AcpJson.Update update) {
+        switch (update.kind()) {
+            case AGENT_MESSAGE -> transcript.subagentStep(run, new TranscriptEvent.AgentText(update.text()));
+            case AGENT_THOUGHT -> transcript.subagentStep(run, new TranscriptEvent.Thought(update.text()));
+            case TOOL_CALL, TOOL_CALL_UPDATE -> {
+                if (update.toolCall() != null) {
+                    transcript.subagentStep(run, new TranscriptEvent.ToolCall(update.toolCall()));
+                }
+            }
+            case SUBAGENT -> {
+                if (update.subagent() != null) {
+                    transcript.subagent(update.subagent());
+                }
+            }
+            default -> {
+                // a child's plan, mode or replayed prompt: the run's card does not show them
+            }
+        }
+    }
+
+    /**
      * Whether {@code update}, arriving while a chat is resumed, is part of a replay of that chat: a prompt, a reply, a
-     * thought, a tool call or a plan. Selector and command updates come with a plain resume too.
+     * thought, a tool call, a subagent or a plan. Selector and command updates come with a plain resume too.
      */
     private static boolean replays(AcpJson.Update update) {
         return switch (update.kind()) {
-            case AGENT_MESSAGE, AGENT_THOUGHT, TOOL_CALL, TOOL_CALL_UPDATE, PLAN -> true;
+            case AGENT_MESSAGE, AGENT_THOUGHT, TOOL_CALL, TOOL_CALL_UPDATE, PLAN, SUBAGENT -> true;
             case USER_MESSAGE -> !update.text().isBlank();
             case MODE_CHANGED, OTHER -> false;
         };
@@ -1551,8 +1619,9 @@ final class AgentSession implements AcpClient.Host {
                 f.complete(kept);
                 return;
             }
+            AcpJson.PermissionRequest card = namedForRun(asked).shown();
             place.show(this, true); // asked where the chat shows, built if it was not yet, and seen
-            transcript.askPermission(asked.shown(), chosen -> {
+            transcript.askPermission(card, chosen -> {
                 String answer = grants.answered(asked, chosen, host.settings(), host::save);
                 f.complete(answer);
                 if (transcript.busy()) {
@@ -1566,6 +1635,27 @@ final class AgentSession implements AcpClient.Host {
             place.activity(this, tr("statusbar.agent.waiting"), true);
         });
         return f;
+    }
+
+    /**
+     * {@code asked} as its card shows it: a request from a subagent's child session names the subagent ("Alpha check:
+     * Run touch alpha.txt"), so the user knows which one asks (docs/ade-side-sessions.md, part A). The rule an answer
+     * keeps is the request's own, whoever asks.
+     */
+    private AgentPermissionGrants.Asked namedForRun(AgentPermissionGrants.Asked asked) {
+        String child = asked.original().sessionId();
+        com.editora.session.SubagentRun run = child == null || child.equals(sessionId) ? null : transcript.run(child);
+        if (run == null || run.title().isBlank()) {
+            return asked;
+        }
+        String what = asked.shown().title().isBlank()
+                ? tr("agent.subagent.permission.untitled")
+                : asked.shown().title();
+        return new AgentPermissionGrants.Asked(
+                asked.original(),
+                asked.shown().titled(tr("agent.subagent.permission", run.title(), what)),
+                asked.rule(),
+                asked.project());
     }
 
     /** FX thread: what a whole-document write to {@code open} is worked out against; null without a buffer. */

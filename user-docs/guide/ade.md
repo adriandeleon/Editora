@@ -275,7 +275,7 @@ long turn is not cut short.
 
 A chat's agent is a program running on your computer, and several of them use
 a lot of memory. So when nobody has used a chat for ten minutes — no turn
-running, no permission card or plan waiting, and it is not on screen — Editora stops
+running, no permission card, plan or subagent waiting, and it is not on screen — Editora stops
 its agent. The chat keeps its transcript and its place in the sidebar, and its
 state does not change: an idle chat is not a failed one. The transcript says
 that the agent was stopped.
@@ -632,7 +632,9 @@ buttons, ask your agent for them in the project's `AGENTS.md` or `CLAUDE.md`.
 
 When the agent wants to run a command, change a file or use a tool that needs
 permission, the chat shows **!** and the transcript shows the same permission
-card as the IDE panel. Pick how long the answer lasts:
+card as the IDE panel. When one of the agent's subagents asks (Claude Code's
+`Agent` tool, for example), the card starts with its name: *Subagent “Check
+the tests”: Run mvn test*. Pick how long the answer lasts:
 
 - **Allow once**: this request only.
 - **Allow for this session**: until this chat's agent session ends (its agent
