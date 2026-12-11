@@ -11,10 +11,10 @@ import java.util.function.UnaryOperator;
 
 import javafx.stage.Window;
 
-import com.editora.ade.AdeController;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
 import com.editora.config.SharedConfig;
+import com.editora.session.SessionCatalogs;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
 
@@ -29,7 +29,7 @@ final class AdeSessionPr {
 
     /** What the pull request asks of the window. */
     interface Host {
-        AdeController.Echo echo();
+        AdeWindow.Echo echo();
 
         /** The dialogs' owner, and whether the window has the focus; null before the window is built. */
         @Nullable
@@ -144,8 +144,8 @@ final class AdeSessionPr {
             return; // a program in its Terminal pane still runs (round 2, K1)
         }
         host.letGo(record);
-        shared.sessionCatalog(c -> c.archive(record.id(), true));
-        Runnable undo = () -> shared.sessionCatalog(c -> c.archive(record.id(), false));
+        SessionCatalogs.of(shared).run(c -> c.archive(record.id(), true));
+        Runnable undo = () -> SessionCatalogs.of(shared).run(c -> c.archive(record.id(), false));
         String mark = AdePr.mark(watch.now().forge(), record.prNumber());
         host.echo()
                 .sayWithAction(
@@ -199,7 +199,7 @@ final class AdeSessionPr {
     private void showPrPane() {
         CommandRegistry r = host.registry();
         if (r != null && !"pr".equals(panes.shown())) {
-            r.run(AdeController.paneCommand("pr"));
+            r.run(AdeWindow.paneCommand("pr"));
         }
     }
 }

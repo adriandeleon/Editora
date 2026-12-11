@@ -144,4 +144,12 @@ module com.editora {
     exports com.editora.ui;
     // The plugin API (Plugin, PluginContext, ActiveEditor, ToolWindowSide) — implemented by plugin jars.
     exports com.editora.plugin;
+
+    // The ADE window: ui opens it through this service, so ui never names com.editora.ade (a package cycle, and a
+    // class an IDE-only launch would load). Also listed in META-INF/services for a class-path launch;
+    // AdeWindowOpenerTest.
+    uses com.editora.ui.AdeWindowOpener;
+
+    provides com.editora.ui.AdeWindowOpener with
+            com.editora.ade.AdeOpener;
 }

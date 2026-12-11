@@ -55,7 +55,7 @@ class AdeRewindSessionsFxTest {
         Confirm.answerWith(null);
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.saveForQuit();
                     ade.stage().close();
@@ -77,12 +77,12 @@ class AdeRewindSessionsFxTest {
         });
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(
-                () -> onFx(() -> fx.windowManager.ade() != null
-                        && fx.windowManager.ade().isBuilt()
-                        && fx.windowManager.ade().content() instanceof AdeSessions s
+                () -> onFx(() -> fx.ade() != null
+                        && fx.ade().isBuilt()
+                        && fx.ade().content() instanceof AdeSessions s
                         && s.catalog() != null),
                 "the ADE window built");
-        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.windowManager.ade().content());
+        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
     }
 
     private static boolean onFx(Callable<Boolean> check) {
@@ -133,7 +133,7 @@ class AdeRewindSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders ->
                     Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, first));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         String id = FxTestSupport.callOnFx(sessions::shownId);
         Await.until(() -> holds(a, "written by the agent\n"), "turn 1 wrote a");
@@ -149,8 +149,8 @@ class AdeRewindSessionsFxTest {
             return false;
         });
         FxTestSupport.runOnFx(() -> {
-            OverlayHost overlay = fx.windowManager.ade().overlay();
-            fx.windowManager.ade().registry().run(AdeSessions.REWIND);
+            OverlayHost overlay = fx.ade().overlay();
+            fx.ade().registry().run(AdeSessions.REWIND);
             Node card = OverlayDriver.card(overlay);
             assertEquals(
                     List.of(
@@ -216,7 +216,7 @@ class AdeRewindSessionsFxTest {
                 offered.add(turns);
                 return null;
             };
-            fx.windowManager.ade().registry().run(AdeSessions.REWIND);
+            fx.ade().registry().run(AdeSessions.REWIND);
             assertEquals(List.of(List.of(3)), offered);
         });
     }
@@ -235,7 +235,7 @@ class AdeRewindSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders ->
                     Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, first));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         String chatA = FxTestSupport.callOnFx(sessions::shownId);
         Await.until(() -> holds(a, "written by the agent\n"), "turn 1 wrote a");
@@ -248,7 +248,7 @@ class AdeRewindSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders ->
                     Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, ""));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         Await.until(() -> onFx(() -> !chatA.equals(sessions.shownId())), "chat B shown");
         String chatB = FxTestSupport.callOnFx(sessions::shownId);
@@ -287,7 +287,7 @@ class AdeRewindSessionsFxTest {
             FxTestSupport.runOnFx(() -> {
                 sessions.askNewSession = folders ->
                         Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, ""));
-                fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+                fx.ade().registry().run(AdeSessions.NEW_SESSION);
                 ids[n] = sessions.shownId();
             });
         }
@@ -306,13 +306,13 @@ class AdeRewindSessionsFxTest {
             assertEquals("for A", sessions.composer().text(), "A's too");
 
             sessions.show(sessions.catalog().find(chatB).orElseThrow());
-            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // left: B; right: empty, focused
+            fx.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // left: B; right: empty, focused
             sessions.show(sessions.catalog().find(chatA).orElseThrow());
             assertEquals("for A", sessions.composer().text(), "A's draft on the side that shows it");
             sessions.composer().setText("for A, edited on the right");
             sessions.focusSide(sessions.split().left()); // B's side
             assertEquals("half a thought for B", sessions.composer().text());
-            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // closes A's side
+            fx.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // closes A's side
             sessions.show(sessions.catalog().find(chatA).orElseThrow());
             assertEquals("for A, edited on the right", sessions.composer().text(), "the closed side's draft stayed");
         });
@@ -327,7 +327,7 @@ class AdeRewindSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders ->
                     Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, first));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         String chatA = FxTestSupport.callOnFx(sessions::shownId);
         Await.until(() -> holds(a, "written by the agent\n"), "turn 1 wrote a");
@@ -335,13 +335,13 @@ class AdeRewindSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders ->
                     Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, ""));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         Await.until(() -> onFx(() -> !chatA.equals(sessions.shownId())), "chat B shown");
         String chatB = FxTestSupport.callOnFx(sessions::shownId);
         AdeComposer[] sideOfA = new AdeComposer[1];
         FxTestSupport.runOnFx(() -> {
-            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // left: B; right: empty, focused
+            fx.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // left: B; right: empty, focused
             sessions.show(sessions.catalog().find(chatA).orElseThrow());
             sideOfA[0] = sessions.composer();
             sessions.focusSide(sessions.split().left()); // B's side focused, A on the other
@@ -355,7 +355,7 @@ class AdeRewindSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             assertEquals("", sessions.composer().text(), "B's composer has none of it");
             sessions.focusSide(sessions.split().right()); // A's side
-            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // closes B's side
+            fx.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // closes B's side
             sessions.show(sessions.catalog().find(chatB).orElseThrow());
             assertEquals("", sessions.composer().text(), "A's rewound prompt does not go along to B");
             sessions.show(sessions.catalog().find(chatA).orElseThrow());
@@ -369,7 +369,7 @@ class AdeRewindSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders -> Optional.of(
                     new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, "wait #hang"));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         String id = FxTestSupport.callOnFx(sessions::shownId);
         Await.until(() -> onFx(() -> sessions.chat(id).transcript().busy()), "the turn runs");
@@ -377,7 +377,7 @@ class AdeRewindSessionsFxTest {
         Confirm.answerWith(q -> asked.add(q));
         FxTestSupport.runOnFx(() -> {
             sessions.rewind(sessions.chat(id), 1);
-            assertEquals(tr("ade.rewind.busy"), fx.windowManager.ade().echoText());
+            assertEquals(tr("ade.rewind.busy"), fx.ade().echoText());
         });
         assertTrue(asked.isEmpty(), "refused before asking");
     }

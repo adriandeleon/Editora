@@ -17,7 +17,6 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.stage.Window;
 
-import com.editora.ade.AdeController;
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
 import com.editora.github.Forge;
@@ -42,7 +41,7 @@ final class AdeOpenPr {
     record Ask(PrDraft.Draft draft, String branch, String base, String remote, Forge forge, boolean push) {}
 
     private final AdePrHost host;
-    private final Supplier<AdeController.Echo> echo;
+    private final Supplier<AdeWindow.Echo> echo;
     private final Supplier<@Nullable Window> owner;
     private final KeymapManager keymap;
     private final BiConsumer<String, UnaryOperator<SessionRecord>> write;
@@ -60,7 +59,7 @@ final class AdeOpenPr {
      */
     AdeOpenPr(
             AdePrHost host,
-            Supplier<AdeController.Echo> echo,
+            Supplier<AdeWindow.Echo> echo,
             Supplier<@Nullable Window> owner,
             KeymapManager keymap,
             BiConsumer<String, UnaryOperator<SessionRecord>> write,
@@ -80,7 +79,7 @@ final class AdeOpenPr {
 
     /** Opens a pull request for {@code record}, which works in {@code folder}. */
     void open(@Nullable SessionRecord record, @Nullable Path folder) {
-        AdeController.Echo out = echo.get();
+        AdeWindow.Echo out = echo.get();
         if (record == null || folder == null) {
             out.say(tr("ade.pr.open.noSession"));
             return;

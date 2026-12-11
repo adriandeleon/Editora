@@ -56,7 +56,7 @@ class AdeAttentionFxTest {
         }
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.saveForQuit();
                     ade.stage().close();
@@ -82,15 +82,15 @@ class AdeAttentionFxTest {
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(
                 () -> onFx(() -> {
-                    AdeController ade = fx.windowManager.ade();
+                    AdeController ade = fx.ade();
                     return ade != null
                             && ade.isBuilt()
                             && ade.content() instanceof AdeSessions s
                             && s.catalog() != null;
                 }),
                 "the ADE window built and its session list read");
-        AdeSessions sessions = FxTestSupport.callOnFx(
-                () -> (AdeSessions) fx.windowManager.ade().content());
+        AdeSessions sessions =
+                FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
         FxTestSupport.runOnFx(() -> sessions.attention.windowFocused = () -> true); // you look at the ADE window
         return sessions;
     }
@@ -107,7 +107,7 @@ class AdeAttentionFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders ->
                     Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, prompt));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         return FxTestSupport.callOnFx(sessions::shownId);
     }
@@ -159,7 +159,7 @@ class AdeAttentionFxTest {
                 () -> onFx(() -> {
                     TranscriptModel transcript = sessions.chat(id).transcript();
                     if (transcript.pendingPermissions() > 0 && id.equals(sessions.shownId())) {
-                        fx.windowManager.ade().registry().run(AdeSessions.ALLOW);
+                        fx.ade().registry().run(AdeSessions.ALLOW);
                     }
                     return transcript.pendingPermissions() == 0;
                 }),
@@ -167,8 +167,7 @@ class AdeAttentionFxTest {
     }
 
     private boolean said(String text) {
-        return onFx(() -> fx.windowManager.ade().messages().stream()
-                .anyMatch(e -> e.text().equals(text)));
+        return onFx(() -> fx.ade().messages().stream().anyMatch(e -> e.text().equals(text)));
     }
 
     @Test
@@ -208,9 +207,9 @@ class AdeAttentionFxTest {
         assertEquals(second, FxTestSupport.callOnFx(sessions::shownId));
 
         // The jump: from the second, the only other one waiting is the first.
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().registry().run(AdeSessions.NEXT_WAITING));
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.NEXT_WAITING));
         assertEquals(first, FxTestSupport.callOnFx(sessions::shownId));
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().registry().run(AdeSessions.NEXT_WAITING));
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.NEXT_WAITING));
         assertEquals(second, FxTestSupport.callOnFx(sessions::shownId), "round to the start");
 
         // Answered, the second asks nothing more: the first, still waiting, comes forward.
@@ -225,7 +224,7 @@ class AdeAttentionFxTest {
         awaitStatus(sessions, first, SessionRecord.Status.DONE);
         awaitStatus(sessions, second, SessionRecord.Status.DONE);
         assertEquals(first, FxTestSupport.callOnFx(sessions::shownId), "nothing to move on to");
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().registry().run(AdeSessions.NEXT_WAITING));
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.NEXT_WAITING));
         assertTrue(said(tr("ade.session.noneWaiting")));
     }
 
@@ -293,7 +292,7 @@ class AdeAttentionFxTest {
         FxTestSupport.runOnFx(() -> {
             List<SessionRecord> shown = sessions.list().shownChats();
             assertEquals(2, shown.size());
-            AdeController ade = fx.windowManager.ade();
+            AdeController ade = fx.ade();
             assertTrue(ade.registry().run(AdeSessions.GO_TO_SESSION + 2));
             assertEquals(shown.get(1).id(), sessions.shownId());
             assertTrue(ade.registry().run(AdeSessions.GO_TO_SESSION + 1));
@@ -345,7 +344,7 @@ class AdeAttentionFxTest {
         String other = startChat(sessions, "Other #echo");
         awaitStatus(sessions, other, SessionRecord.Status.DONE);
         FxTestSupport.runOnFx(() -> {
-            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // other on the left, the right focused
+            fx.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // other on the left, the right focused
             assertTrue(sessions.list().select(asking));
         });
         FxTestSupport.drainFx();

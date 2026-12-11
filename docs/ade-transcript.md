@@ -294,7 +294,7 @@ A button's accessible help says what it does: "Sends "…" as your next prompt" 
 ### Keyboard and access
 
 - The task list is a region of its own in the window's region cycle (`window.other`, Alt+PgDn / Alt+PgUp, `C-x o`):
-  sidebar → transcript → task list → side pane, while it shows (`AdeController.Content.taskCard`, ACC-06). The cycle
+  sidebar → transcript → task list → side pane, while it shows (`AdeWindow.Content.taskCard`, ACC-06). The cycle
   focuses its head. It sits inside the transcript column, so the column's own stop skips it.
 - The wrap-up card is in the transcript's flow: Tab reaches its head and buttons as it reaches a permission card's.
   With no files to fold, its head is text (`AccessibleRole.TEXT`), not a Tab stop that does nothing (T10).
@@ -313,7 +313,7 @@ A button's accessible help says what it does: "Sends "…" as your next prompt" 
   | `ade.recap.first`, `ade.recap.second` | The wrap-up card's first and second button, the agent's own included | palette only |
 
   Each acts only while its card shows. Otherwise its menu row and its palette line are grayed and say why
-  (`AdeController.Content.unavailable`, KBD-04), and running it says the same in the echo area. The transcript tells
+  (`AdeWindow.Content.unavailable`, KBD-04), and running it says the same in the echo area. The transcript tells
   the window when what they can act on changes (`AdeTranscript.setOnAvailabilityChanged`, a few times per turn), so
   the menu bar reads its rows again even where a menu opens without telling (the macOS system bar).
 

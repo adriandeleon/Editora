@@ -150,14 +150,17 @@ How it is built:
 
 An IDE-only launch loads no ADE class and reads no `ade-state.json`.
 
-- Every type in `com.editora.ade` is referenced only from `ui/AdeWindows`.
-- `WindowManager` creates `AdeWindows` the first time an ADE is asked for.
+- No `ui` class names `com.editora.ade`. `ui` holds the window as `ui.AdeWindow`, and `ui/AdeWindows` opens it
+  through the `ui.AdeWindowOpener` service, which `ade.AdeOpener` provides (registered in `module-info.java` and
+  `META-INF/services`). The service is looked up when the first ADE window is asked for.
+- `WindowManager` creates `AdeWindows` the first time an ADE is asked for, and only `AdeWindows` and the
+  `ui.Ade*` classes it makes name the `AdeWindow` types.
 
-This matters because of the HotSpot verifier. A method that hands an `AdeController.Host` to
-`AdeController.open` makes the verifier load both types while it checks the caller, even if the method never runs.
+This matters because of the HotSpot verifier. A method that hands an `AdeWindows.Host` to
+`AdeWindowOpener.open` makes the verifier load both types while it checks the caller, even if the method never runs.
 
 `AdeClassesNotLoadedTest` guards this. It starts the editor in a child JVM with `-Xlog:class+load` and fails if a
-`com.editora.ade` class, or `AdeWindows`, shows up.
+`com.editora.ade` class, `AdeWindow`, `AdeWindowOpener`, `AdeWindows` or `SessionCatalogs` shows up.
 
 ## Not yet
 

@@ -49,7 +49,7 @@ class AdeComposerSessionsFxTest {
         Dialogs.answerWith(null);
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.saveForQuit();
                     ade.stage().close();
@@ -77,14 +77,14 @@ class AdeComposerSessionsFxTest {
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(
                 () -> onFx(() -> {
-                    AdeController ade = fx.windowManager.ade();
+                    AdeController ade = fx.ade();
                     return ade != null
                             && ade.isBuilt()
                             && ade.content() instanceof AdeSessions s
                             && s.catalog() != null;
                 }),
                 "the ADE window built and its session list read");
-        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.windowManager.ade().content());
+        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
     }
 
     private static boolean onFx(Callable<Boolean> check) {
@@ -99,7 +99,7 @@ class AdeComposerSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders ->
                     Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, prompt));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         String id = FxTestSupport.callOnFx(sessions::shownId);
         assertNotNull(id);
@@ -134,7 +134,7 @@ class AdeComposerSessionsFxTest {
     }
 
     private String echo() throws Exception {
-        return FxTestSupport.callOnFx(() -> fx.windowManager.ade().echoText());
+        return FxTestSupport.callOnFx(() -> fx.ade().echoText());
     }
 
     /** Sends {@code text} from the composer, as Enter does. */
@@ -308,7 +308,7 @@ class AdeComposerSessionsFxTest {
                 .orElseThrow()); // archiving a working chat may ask first
         FxTestSupport.runOnFx(() -> {
             sessions.list().select(id);
-            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+            fx.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
         });
         Await.until(() -> onFx(() -> sessions.chatActions.queued(id).isEmpty()), "the queue left the archived chat");
         String title = FxTestSupport.callOnFx(
@@ -333,10 +333,7 @@ class AdeComposerSessionsFxTest {
                 "the turn runs"); // its cancel needs the agent's session
         submit(sessions, "after #echo");
         FxTestSupport.runOnFx(() -> sessions.chat(id).agentSession().dispose()); // its agent ends mid-turn
-        Await.until(
-                () -> onFx(() ->
-                        tr("ade.queue.held", 1).equals(fx.windowManager.ade().echoText())),
-                "held");
+        Await.until(() -> onFx(() -> tr("ade.queue.held", 1).equals(fx.ade().echoText())), "held");
         FxTestSupport.runOnFx(() -> {
             assertEquals(1, sessions.chatActions.queued(id).size(), "still queued");
             assertEquals(List.of("work #hang"), prompts(transcript), "not sent on its own");
