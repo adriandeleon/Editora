@@ -16,7 +16,7 @@ public interface BrowserEngine extends AutoCloseable {
 
     /**
      * Starts the browser if it is not running: after a crash or {@link #close()}, a new process. Returns once it
-     * answers. Throws with {@link BrowserException.Reason#NOT_FOUND}, {@code BLOCKED_BY_POLICY}, {@code NO_PORT_FILE}
+     * answers. Throws with {@link BrowserException.Reason#NOT_FOUND}, {@code BLOCKED_BY_POLICY}, {@code NO_ANSWER}
      * or {@code EXITED} when it cannot.
      */
     void start() throws BrowserException;
