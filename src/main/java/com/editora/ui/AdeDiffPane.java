@@ -1470,12 +1470,12 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             VBox box = new VBox(head);
             box.getStyleClass().add("agent-diff");
             if (!h.kept()) {
-                addLines(box, h.hunk());
+                addLines(box, h.file(), h.hunk());
             }
             return box;
         }
 
-        private void addLines(VBox box, AdeHunks.Hunk h) {
+        private void addLines(VBox box, Path file, AdeHunks.Hunk h) {
             List<String> old = h.oldLines();
             List<String> next = h.newLines();
             int head = 0;
@@ -1488,7 +1488,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                     && old.get(old.size() - 1 - tail).equals(next.get(next.size() - 1 - tail))) {
                 tail++;
             }
-            List<Label> lines = new ArrayList<>();
+            List<CodeSnippets.Row> lines = new ArrayList<>();
             for (int i = 0; i < head; i++) {
                 lines.add(line(' ', old.get(i)));
             }
@@ -1502,20 +1502,21 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 lines.add(line(' ', next.get(i)));
             }
             int shown = Math.min(lines.size(), MAX_HUNK_LINES);
-            box.getChildren().addAll(lines.subList(0, shown));
+            List<CodeSnippets.Row> rows = lines.subList(0, shown);
+            rows.forEach(r -> box.getChildren().add(r.node()));
             if (lines.size() > shown) {
                 Label more = new Label(tr("agent.diff.more", lines.size() - shown));
                 more.getStyleClass().add("agent-diff-more");
                 box.getChildren().add(more);
             }
+            // Coloured by the file's language as the tool cards' changes are, the cell's rows only (the list builds
+            // cells for the rows it shows), off the FX thread and kept by content for the next time it is built.
+            CodeSnippets.colour(file.toString(), List.copyOf(rows));
         }
 
-        private Label line(char kind, String text) {
+        private CodeSnippets.Row line(char kind, String text) {
             String body = text.endsWith("\n") ? text.substring(0, text.length() - 1) : text;
-            Label l = new Label(AgentDiffView.text(new com.editora.agent.DiffPreview.Line(kind, body, 0)));
-            l.getStyleClass().addAll("agent-diff-line", kind == '+' ? "added" : kind == '-' ? "removed" : "context");
-            l.setMaxWidth(Double.MAX_VALUE);
-            return l;
+            return new CodeSnippets.Row(kind, body, 0, AgentDiffView.codeLine(kind, body, false));
         }
     }
 
