@@ -2226,6 +2226,14 @@ public class WindowManager {
         return false;
     }
 
+    /** Brings the window of {@code controller} to the front, if it is still open. FX thread. */
+    void focusWindowOf(MainController controller) {
+        Holder holder = findHolderOf(controller);
+        if (holder != null) {
+            focus(holder.stage());
+        }
+    }
+
     private @Nullable Holder findHolderOf(MainController controller) {
         for (Holder h : windows) {
             if (h.controller() == controller) {

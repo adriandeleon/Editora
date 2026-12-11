@@ -149,6 +149,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prompt from the composer under it resumes it with what it showed. **Ctrl+F** (your keymap's find key) in a
   transcript opens the find bar over it, and **Session → Search Sessions…** finds words in every chat's log and opens the
   place ([docs/ade-sessions.md](docs/ade-sessions.md#transcript-log)).
+- **ADE: the Run pane lists the apps that run.** The Run / Test side pane is now **Run**, and its new **Running**
+  section, at the top, lists the apps that run from the chat's folder: a server the agent started from its shell, the
+  IDE window's runs, and anything else listening on a port there. Each row gives a short name (*Spring Boot ·
+  DemoApplication*, *node server.js*), the ports, and whether the agent, the IDE or something outside the ADE started
+  it, with **Open** (the port in the browser), **Log** (the Run window, or the file the agent's command wrote) and
+  **Stop**, which asks first for a process Editora did not start and never touches another user's. It scans only while
+  the pane shows, at most every 3 s. On Windows a program is found only when its command line names the folder
+  ([docs/ade-side-panes.md](docs/ade-side-panes.md#running)).
 
 ### Changed
 

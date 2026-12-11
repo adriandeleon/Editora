@@ -263,6 +263,7 @@ final class AdePanes implements AdeController.Panes {
     void register(CommandRegistry registry) {
         this.registry = registry;
         AdeDiffPane.register(registry, () -> shownPane() instanceof AdeDiffPane diff ? diff : null);
+        AdeRunTestPane.register(registry, () -> shownPane() instanceof AdeRunTestPane run ? run : null);
         registry.register(Command.of(COPY_TASK, () -> {
             if (shownPane() instanceof AdePlanPane plan) {
                 plan.copySelected();
