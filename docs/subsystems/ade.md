@@ -20,6 +20,7 @@ build notes for each part are in the milestone docs it links to.
 | [ade-worktrees.md](../ade-worktrees.md) | A worktree per session (making, failure paths, removal) and each chat's own change sets |
 | [ade-m2-project-services.md](../ade-m2-project-services.md) | Per-folder project services: design, decisions, what was built |
 | [ade-lsp-memory-2026-12.md](../ade-lsp-memory-2026-12.md) | What language servers cost per worktree, and the caps built from it (`LspSlots`) |
+| [ade-browser.md](../ade-browser.md) | Plan: a Preview pane and browser tools for the agent (CDP, later WebDriver BiDi for Firefox) |
 | [ai.md](ai.md) | The transcript model, `AgentSession` and the session catalog, from the IDE's side |
 | [ade-review-2026-12.md](../ade-review-2026-12.md), [ade-smoke-2026-12.md](../ade-smoke-2026-12.md), [ade-pauta-audit-2026-12.md](../ade-pauta-audit-2026-12.md) | The correctness review, the first platform smoke test, the Pauta audit |
 
@@ -128,7 +129,8 @@ There are two kinds of place:
 | `AgentCoordinator`'s own place | An IDE window | The window's buffers, panel, menu and status bar. `AgentCoordinator.session()` is the panel's chat and records into the window's change sets; `startSession()` starts more chats in the same window, with no panel, each with change sets of its own. |
 | `AdeChatPlace` | The ADE, with no IDE window | Settings, echo area, dialogs and the trust prompt from the ADE window. The chat's folder is its root. A file an IDE window shows goes to that window's buffer (`WindowManager.bufferAnywhere`); a closed file is read and written on disk, with a Local History copy first (`AdeHistoryRecorder`). |
 
-`AdeSessions` holds the ADE's chats. Its `AdeChatOwner` (`AdeChatPlace.Owner`, one per window, shared by every chat)
+`AdeSessions` holds the ADE's chats; `AdeChatLifecycle` opens, resumes, sends to, moves and lets go of them, behind
+the window's one `disposed` guard. Its `AdeChatOwner` (`AdeChatPlace.Owner`, one per window, shared by every chat)
 owns the window's lifecycle executor (`ade-agent-lifecycle`) and sends what a chat reports back to `AdeSessions`
 (`AdeChatOwner.Events`).
 
@@ -146,7 +148,7 @@ second agent starts.
 `SessionCatalog` (`<config dir>/sessions/index.json`) is the one list of chats. The ADE's sidebar and the IDE
 panel's Chats list both read it (decision 7):
 
-- `AdeSessions` observes the catalog, so a change from any window shows in every ADE window.
+- `AdeSessions` observes the catalog (`AdeSessionRecords`), so a change from any window shows in every ADE window.
 - `SessionCatalogs.chats` gives every IDE window one list, mapped to `AgentSessionHistory.Entry` rows by
   `CatalogChats`.
 - The IDE adds and touches its chats with `AgentOpsHost.rememberSession`, and renames and deletes them with
@@ -272,7 +274,6 @@ translations. What is left is in the fix plan of the [full review of 2026-12-10]
 (section 5):
 
 - **The transcript log** (B16): `sessions/<id>.jsonl`, a read-only view of a closed chat, find and search.
-- **The further `AdeSessions` split** (B17), after the other fix passes merge.
 - **M6's gate:** a clean Pauta audit, a green smoke test on Linux, macOS and Windows, and the dogfood check.
 
 The first run with AI off (`AdeFirstRun`: the Turn on AI card, Start waiting for AI, the agents found here) came with
@@ -284,9 +285,10 @@ the review's B6; composer parity, the prompt queue and the context meter (B7–B
    the milestones.
 2. `ui/AdeWindow`, `ui/AdeWindows` and `ade/AdeController`: how the window opens and what it asks for (`Host`,
    `Content`, `Panes`).
-3. `ui/AdeSessions`: the window's content, the catalog wiring, opening and resuming chats. Its parts (`AdeChat`,
-   `AdeSides`, `AdeChatOwner`, `AdeAttention`, `AdeChatActions`, `AdeSessionPr`, `AdeHeaderActions`, …) are listed
-   in [ade-sessions.md](../ade-sessions.md).
+3. `ui/AdeSessions`: the window's content and what each side shows; `ui/AdeChatLifecycle`: opening, resuming,
+   sending and letting go of chats; `ui/AdeSessionRecords`: the catalog. Their parts (`AdeChat`, `AdeSides`,
+   `AdeChatOwner`, `AdeAttention`, `AdeChatActions`, `AdeSessionPr`, `AdeHeaderActions`, …) are listed in
+   [ade-sessions.md](../ade-sessions.md).
 4. `ui/AgentSession` (the `Place` interface) and `ui/AdeChatPlace`: how a chat runs with no IDE window.
 5. `session/TranscriptModel` and `session/SessionCatalog`: the shared, pure state.
 6. `project/ProjectServicesRegistry` and `ui/WindowlessMcpBridge`: what an agent uses on a folder no window has.

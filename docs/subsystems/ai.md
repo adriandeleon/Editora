@@ -311,7 +311,8 @@ its turn summaries (ADE M5, [ade-worktrees.md](../ade-worktrees.md#change-sets-p
 - Every other session (every ADE chat, and `startSession()`) gets change sets of its own. Undoing a turn in one chat
   leaves another chat's files and turns alone.
 - `AgentSession.beginTurn()` / `endTurn()` record the turn; `endTurn()` adds the turn summary to the session's own
-  transcript. `AgentCoordinator.sendPrompt` calls them for the panel's session; `AdeSessions.send` for an ADE chat.
+  transcript. `AgentCoordinator.sendPrompt` calls them for the panel's session; `AdeChatLifecycle.sendTo` for an ADE
+  chat.
 - `AgentSession.putBack(file, expected, text)` puts text back as one undoable edit in an open buffer, or a
   conditional write with a Local History copy for a closed file. The ADE's turn Undo and Diff pane use it.
 
@@ -366,7 +367,7 @@ it was remembered in another folder, sets that as its worktree folder), or adds 
 `""`). Rename… and Delete… in the Chats column rename and delete the record the same way. Every catalog write, the
 IDE's and the ADE's, goes through that chain, and `shutdown()` waits up to two seconds for the tasks still queued.
 
-The Chats column lists the catalog too (decision 7 in [ade-plan.md](../ade-plan.md)): `SharedConfig.catalogChats`
+The Chats column lists the catalog too (decision 7 in [ade-plan.md](../ade-plan.md)): `SessionCatalogs.chats`
 keeps one list for every window, the catalog's chats that are not archived and have an agent session, as
 `AgentSessionHistory.Entry` rows (`CatalogChats.entryOf`: `updatedAt` in seconds; the worktree's folder, else the
 project's). It is taken and observed by a task on the chain, and kept on the FX thread. `agent-sessions.json` is
@@ -379,7 +380,7 @@ catalog; see [ade-sessions.md](../ade-sessions.md#the-ides-chats-list-is-the-sam
 `AgentCoordinator.chatsFor(history, projectRoot)` newest first, filtered by the words of its search field
 (`filter`, pure), the open session marked (`:current`). A chat with no folder (`""`, a private one) is no project's
 (`AgentCoordinator.folderOf`). `wireChats` gives it its rows from `Ops.withSessionHistory` (in the IDE,
-`SharedConfig.catalogChats`: the session catalog above; refreshed on every change of that list, on
+`SessionCatalogs.chats`: the session catalog above; refreshed on every change of that list, on
 `refreshPanelHeader` and on a project change) and its actions: open → `resumeSession`, Rename… → `host.promptText` →
 `Ops.renameSession` (the catalog, and the `agent-sessions.json` mirror), Delete… → an `OverlayInput` confirmation →
 `Ops.forgetSession` (the same two) and, for the in-process Editora Agent, `EditoraAgent.deleteChat` off the FX

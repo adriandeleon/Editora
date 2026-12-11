@@ -180,6 +180,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `AdeEmptyStates`, `AdeIdleRelease`, `AdeChatOwner` (what a chat asks of the window), `AdeAttention` (next
   waiting, Ctrl+1…9, notifications), `AdeChatActions` (Rewind, the recap, the plan actions), `AdeSessionPr` and
   `AdeHeaderActions` (the ways back and Hand off) ([docs/ade-sessions.md](docs/ade-sessions.md)).
+- **Refactor: `AdeSessions` is split further (3,180 → 2,293 lines)**, with no behaviour change. `AdeChatLifecycle`
+  opens, resumes, starts, sends to, moves, archives, deletes and lets go of the window's chats, and holds the window's
+  one `disposed` guard; `AdeSessionRecords` is the session catalog as the window hears it
+  ([docs/ade-sessions.md](docs/ade-sessions.md)).
 - **Refactor: the ADE adds no package cycles**, with no behaviour change. `ui` no longer names `com.editora.ade`: it
   holds the ADE window as `ui.AdeWindow` and opens it through the `ui.AdeWindowOpener` service that `ade` provides.
   `SharedConfig` no longer owns the session catalog: `session.SessionCatalogs` keeps it per config and is waited for
