@@ -139,7 +139,11 @@ final class AdeChatLifecycle {
     /** Sessions opened in their project folder after their worktree could not be made again (this window). */
     private final Set<String> openedWithoutWorktree = new HashSet<>();
 
-    /** Whether the window has gone: nothing is opened, started or shown after it has. */
+    /**
+     * Whether the window has gone: nothing is opened, started, sent, archived, deleted, let go or shown after it has
+     * (ADE full review 2026-12-10, L11). {@link #stop} and {@link #showLive} need no check: the close empties
+     * {@code chats}, and nothing puts a chat back once it has.
+     */
     boolean disposed() {
         return disposed;
     }
@@ -215,6 +219,9 @@ final class AdeChatLifecycle {
      */
     @Nullable
     AdeChat current(SessionRecord record) {
+        if (disposed) {
+            return null; // a closed window takes no IDE window's chat on, which would keep that window reachable (L11)
+        }
         AdeChat chat = chats.get(record.id());
         if (chat != null && chat.ide != null && !AdeChat.runsInIde(chat.ide, record.acpSessionId())) {
             chats.remove(record.id());
@@ -523,6 +530,9 @@ final class AdeChatLifecycle {
      * sent its first prompt if any.
      */
     void start(AdeNewSessionDialog.Request request) {
+        if (disposed) {
+            return; // a New session dialog answered after the window closed: nothing is started or remembered (L11)
+        }
         firstRun.refresh();
         if (!firstRun.isOn()) {
             aiOff(); // no chat that cannot run (U1): the dialog's Start waits for AI too
@@ -659,6 +669,9 @@ final class AdeChatLifecycle {
 
     /** Sends {@code prompt}, with what it attached, to the chat shown. FX thread. */
     void send(AgentPanel.Outgoing prompt) {
+        if (disposed) {
+            return; // a Retry after the window closed: its composer is not cleared, nothing is resumed (L11)
+        }
         String id = sides.focused.shownId;
         AdeChat chat = id == null ? null : chats.get(id);
         SessionRecord closed = chat == null && id != null ? records.record(id).orElse(null) : null;
@@ -704,6 +717,11 @@ final class AdeChatLifecycle {
      * shown or not. FX thread.
      */
     void sendTo(AdeChat chat, AgentPanel.Outgoing prompt) {
+        if (disposed) {
+            // A plan card's action, a recap reply or a queued prompt after the window closed: it reaches no agent, an
+            // IDE window's included, from a window that no longer shows its turn (ADE full review 2026-12-10, L11).
+            return;
+        }
         String text = prompt.text();
         String held = headerActions.holdsPrompts(chat.id);
         if (held != null) {
@@ -907,7 +925,7 @@ final class AdeChatLifecycle {
 
     /** Archives {@code record} (its agent stops), with Undo in the echo area; or brings it back. */
     void archive(SessionRecord record, boolean archived) {
-        if (!records.isOpen()) {
+        if (disposed || !records.isOpen()) { // the catalog stays open after the window closes (L11)
             return;
         }
         if (archived && refusedForIde(record)) {
@@ -983,6 +1001,9 @@ final class AdeChatLifecycle {
 
     /** The chat is archived: its agent stops, and it leaves the middle column. */
     void letGo(SessionRecord record) {
+        if (disposed) {
+            return; // a hand off or a way back that ended after the window closed: its sides show nothing new (L11)
+        }
         AdeChat chat = chats.remove(record.id());
         if (chat != null && chat.session != null) {
             chat.session.dispose();
@@ -993,7 +1014,7 @@ final class AdeChatLifecycle {
 
     /** Deletes a chat for good, after asking; a live one's agent ends first. */
     void delete(SessionRecord record) {
-        if (!records.isOpen() || refusedForIde(record)) {
+        if (disposed || !records.isOpen() || refusedForIde(record)) { // asks nothing of a closed window (L11)
             return;
         }
         if (!Confirm.ask(
