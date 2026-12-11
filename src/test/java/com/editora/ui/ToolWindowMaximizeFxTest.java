@@ -68,27 +68,34 @@ class ToolWindowMaximizeFxTest {
         return new ToolWindow(id, id, side, () -> new Label("i"), new Label(id), "tool." + id);
     }
 
+    /**
+     * Built on the FX thread, as the app builds it: attaching the editor area to a scene makes the manager ask the
+     * scene for a pulse, which JavaFX allows only there. On the test thread that threw into TestFX's uncaught-exception
+     * handler, which failed a later FX test in the same JVM (MarkdownStreamCodeFxTest on macOS).
+     */
     private static Rig rig() throws Exception {
-        Path dir = Files.createTempDirectory("editora-tw-max");
-        SharedConfig shared = new SharedConfig(dir, false);
-        shared.load();
-        ConfigManager config = new ConfigManager(shared);
-        BorderPane workspace = new BorderPane();
-        // An explicit min size, so the editor resists being squeezed exactly as the real one does: without
-        // zeroing it a "maximize" would stop at EDITOR_MIN, which is what these tests are here to catch.
-        // Stated rather than derived from content — a computed min silently clamps the positions the tests
-        // set up, which reads as a maximize bug when it is really the rig.
-        Region editor = new Region();
-        editor.setMinSize(EDITOR_MIN, EDITOR_MIN);
-        ToolWindowManager m = new ToolWindowManager(workspace, editor, config, new KeymapManager());
-        ToolWindow right = window("alpha", ToolWindow.Side.RIGHT);
-        ToolWindow bottom = window("beta", ToolWindow.Side.BOTTOM);
-        m.register(right);
-        m.register(bottom);
-        Scene scene = new Scene(workspace, 1200, 800);
-        scene.getRoot().applyCss();
-        scene.getRoot().layout();
-        return new Rig(m, right, bottom, config, scene);
+        return FxTestSupport.callOnFx(() -> {
+            Path dir = Files.createTempDirectory("editora-tw-max");
+            SharedConfig shared = new SharedConfig(dir, false);
+            shared.load();
+            ConfigManager config = new ConfigManager(shared);
+            BorderPane workspace = new BorderPane();
+            // An explicit min size, so the editor resists being squeezed exactly as the real one does: without
+            // zeroing it a "maximize" would stop at EDITOR_MIN, which is what these tests are here to catch.
+            // Stated rather than derived from content — a computed min silently clamps the positions the tests
+            // set up, which reads as a maximize bug when it is really the rig.
+            Region editor = new Region();
+            editor.setMinSize(EDITOR_MIN, EDITOR_MIN);
+            ToolWindowManager m = new ToolWindowManager(workspace, editor, config, new KeymapManager());
+            ToolWindow right = window("alpha", ToolWindow.Side.RIGHT);
+            ToolWindow bottom = window("beta", ToolWindow.Side.BOTTOM);
+            m.register(right);
+            m.register(bottom);
+            Scene scene = new Scene(workspace, 1200, 800);
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            return new Rig(m, right, bottom, config, scene);
+        });
     }
 
     /** Opens a window and parks its divider where the "user" left it, past the deferred set in {@code open}. */
