@@ -698,10 +698,12 @@ class McpStdioTest {
             plain.close();
             server.stop();
         }
-        assertEquals(new McpStdio.Options(null, false, false, "/w"), McpStdio.parse(List.of("--root", "/w")));
+        // An absolute folder on this system: on Windows "/w" has no drive, so is not one, and --root refuses it.
+        String w = dir.resolve("w").toAbsolutePath().toString();
+        assertEquals(new McpStdio.Options(null, false, false, w), McpStdio.parse(List.of("--root", w)));
         assertEquals(
-                new McpStdio.Options("/c", false, false, "/w"),
-                McpStdio.parse(List.of("--root=/w", "--config-dir", "/c")));
+                new McpStdio.Options("/c", false, false, w),
+                McpStdio.parse(List.of("--root=" + w, "--config-dir", "/c")));
         assertThrows(IllegalArgumentException.class, () -> McpStdio.parse(List.of("--root", "relative")));
         assertThrows(IllegalArgumentException.class, () -> McpStdio.parse(List.of("--root")));
         assertThrows(IllegalArgumentException.class, () -> McpStdio.parse(List.of("--root=")));
