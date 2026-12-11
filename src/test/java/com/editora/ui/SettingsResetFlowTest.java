@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.command.KeymapTestSupport;
 import com.editora.command.UserKeyBindings.Store;
 import com.editora.config.Settings;
 import org.junit.jupiter.api.Test;
@@ -53,14 +54,15 @@ class SettingsResetFlowTest {
         String other = "vscode".equals(defaultKeymap) ? "cua" : "vscode";
         live.setKeymap(other);
         Store store = UserKeys.store(live, other);
-        store.shared().put("macro.run.Tidy", List.of("C-M-9")); // no bundled keymap binds a macro
+        String chord = KeymapTestSupport.unboundChord(); // no bundled keymap binds it, so it keeps no other meaning
+        store.shared().put("macro.run.Tidy", List.of(chord));
         UserKeys.put(live, other, store);
 
         SettingsResetFlow.reset(live);
 
         assertEquals(defaultKeymap, live.getKeymap());
         assertEquals(
-                Map.of("macro.run.Tidy", List.of("C-M-9")),
+                Map.of("macro.run.Tidy", List.of(chord)),
                 UserKeys.store(live, defaultKeymap).shared(),
                 "the macro keeps its key");
         assertTrue(UserKeys.store(live, other).isEmpty(), "moved, not copied");

@@ -32,6 +32,7 @@ import javafx.stage.Window;
 import atlantafx.base.theme.Styles;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
+import com.editora.command.KeymapTestSupport;
 import com.editora.config.Abbreviation;
 import com.editora.config.Settings;
 import com.editora.editor.ControlNames;
@@ -601,6 +602,7 @@ class SettingsListEditorsFxTest {
             SettingsWindow w = FxTestSupport.callOnFx(() -> shown(fx));
             CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
             KeymapManager keymap = FxTestSupport.field(fx.controller, "keymap");
+            String chord = KeymapTestSupport.unboundChord(); // a chord with no other meaning in any keymap
             FxTestSupport.runOnFx(() -> {
                 Region pg = page(w, "EXTERNAL_TOOLS");
                 Button add = button(pg, tr("settings.externalTool.add"));
@@ -634,8 +636,9 @@ class SettingsListEditorsFxTest {
                 tfs.get(0).setText("Fmt");
                 tfs.get(0).fireEvent(new ActionEvent());
                 SettingsWindow.ShortcutActions actions = FxTestSupport.field(w, "shortcutActions");
-                actions.rebind("externalTool.run.fmt", "C-M-9");
-                assertEquals("externalTool.run.fmt", keymap.commandFor("C-M-9"));
+                assertNull(keymap.commandFor(chord), "the chord starts free");
+                actions.rebind("externalTool.run.fmt", chord);
+                assertEquals("externalTool.run.fmt", keymap.commandFor(chord));
 
                 tfs.get(0).setText("Format JSON");
                 tfs.get(0).fireEvent(new ActionEvent());
@@ -644,7 +647,7 @@ class SettingsListEditorsFxTest {
             FxTestSupport.runOnFx(() -> {
                 assertEquals(
                         "externalTool.run.format-json",
-                        keymap.commandFor("C-M-9"),
+                        keymap.commandFor(chord),
                         "the chord follows the tool to its new command id");
                 assertFalse(
                         hasBinding(fx.shared.getSettings(), "externalTool.run.fmt"),
@@ -658,7 +661,7 @@ class SettingsListEditorsFxTest {
             });
             FxTestSupport.drainFx();
             FxTestSupport.runOnFx(() -> {
-                assertNull(keymap.commandFor("C-M-9"), "removing the tool frees its chord");
+                assertNull(keymap.commandFor(chord), "removing the tool frees its chord");
                 assertFalse(hasBinding(fx.shared.getSettings(), "externalTool.run.format-json"));
                 FxTestSupport.<Stage>field(w, "stage").hide();
             });
