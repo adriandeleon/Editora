@@ -159,11 +159,6 @@ final class AgentSession implements AcpClient.Host {
     /** The prompt went to the agent: Stop is the agent's {@code session/cancel}. */
     private static final int DISPATCH_SENT = 3;
 
-    /**
-     * Where the turn's prompt is: Stop on a chat whose agent was still starting did nothing (no session id to cancel)
-     * while the turn showed as working (ADE Linux re-check 2026-12-11, observation 9). One atomic state, so a Stop and
-     * the prompt's sending cannot both win.
-     */
     /** Held while a turn's prompt goes from waiting to written, and while Stop acts: one sees the other's whole. */
     private final Object dispatchLock = new Object();
 
@@ -176,6 +171,11 @@ final class AgentSession implements AcpClient.Host {
      */
     private boolean stoppedWhileResuming;
 
+    /**
+     * Where the turn's prompt is: Stop on a chat whose agent was still starting did nothing (no session id to cancel)
+     * while the turn showed as working (ADE Linux re-check 2026-12-11, observation 9). One atomic state, so a Stop and
+     * the prompt's sending cannot both win.
+     */
     private final java.util.concurrent.atomic.AtomicInteger dispatch =
             new java.util.concurrent.atomic.AtomicInteger(DISPATCH_NONE);
 
