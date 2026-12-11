@@ -283,8 +283,9 @@ final class AdeRunTestPane extends AdeFolderPane {
         draws++;
         shown = run;
         running.set(run != null && run.running());
-        summary.getStyleClass().removeAll("ade-run-running", "ade-run-passed", "ade-run-failed");
+        summary.getStyleClass().removeAll("ade-run-running", "ade-run-passed", "ade-run-failed", "ade-run-none");
         if (run == null) {
+            summary.getStyleClass().add("ade-run-none"); // plain text, not a run's bold result line (re-check F5)
             summary.setText(folder == null ? emptyText() : tr("ade.runTestPane.none"));
             summary.setAccessibleText(summary.getText());
             task.setText("");

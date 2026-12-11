@@ -111,6 +111,21 @@ class ShotScriptTest {
         assertTrue(message("adewait BUSY ^Fix").startsWith("line 1: "), "a status the catalog has");
         assertTrue(message("adewait DONE").startsWith("line 1: 'adewait' takes at least 2"), "and a title");
         assertTrue(message("adepane nope").startsWith("line 1: "), "a pane the window has");
+        assertEquals(
+                5,
+                ShotScript.parse(
+                                List.of(
+                                        "adefakepr",
+                                        "adepr DRAFT 44 pending ^Fix",
+                                        "adeprnumber 45 ^Fix",
+                                        "adestatus WORKING unread ^Fix",
+                                        "adeready ^Fix"),
+                                null)
+                        .size());
+        assertTrue(message("adepr OPENED 4 pass ^Fix").startsWith("line 1: "), "a state the row draws");
+        assertTrue(message("adepr OPEN four pass ^Fix").startsWith("line 1: "), "a number");
+        assertTrue(message("adepr OPEN 4 green ^Fix").startsWith("line 1: "), "a check bucket");
+        assertTrue(message("adestatus DONE seen ^Fix").startsWith("line 1: "), "read or unread");
     }
 
     private static String message(String... lines) {

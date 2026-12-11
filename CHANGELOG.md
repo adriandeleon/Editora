@@ -154,8 +154,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   never hides. A heading's **+** starts a session there; folds are remembered. Chats in a folder that is no project
   list under **Other folders**, with **Add as project**; a project removed in the IDE keeps its chats there. **New
   session** picks a **Project** by name. **Window → Open ADE** opens on the window's project, and the IDE's chat list
-  says how many of its chats the ADE has. The By status grouping is gone; Ready to merge is a row's ↑
-  ([docs/ade-projects.md](docs/ade-projects.md)).
+  says how many of its chats the ADE has. The By status grouping is gone; Ready to merge is a check badge on the row's
+  pull request icon ([docs/ade-projects.md](docs/ade-projects.md)).
+- **ADE: pull request and state at the end of each sidebar row.** As in Claude Code Desktop, a chat's row ends in its
+  pull request's icon, shaped and coloured by state (open green, draft grey, merged purple, closed red; *PR #12 · open
+  · checks passing* on hover; a click shows the PR pane), and a dot: blue for unread, a grey ring while working, an
+  amber ! when it waits on you, a red × when it failed. Under the pointer **…** takes the dot's place and opens the
+  row's menu. The leading ◌ ! ✓ ↑ ⊗ glyphs are gone. The icon shows what the window last read for the chat it showed:
+  the sidebar asks no forge anything ([docs/ade-sessions.md](docs/ade-sessions.md)).
 - **ADE: transcript logs, past chats, Find and Search Sessions.** Each ADE chat writes what its transcript shows to
   `sessions/<id>.jsonl` in your Editora folder, readable by you alone, with API keys, secret-named environment
   variables and token formats hidden first. A chat not running is shown read-only from its log, and **Open** or a
@@ -187,6 +193,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **Stop**, which asks first for a process Editora did not start and never touches another user's. It scans only while
   the pane shows, at most every 3 s. On Windows a program is found only when its command line names the folder
   ([docs/ade-side-panes.md](docs/ade-side-panes.md#running)).
+- **ADE: agents' subagents are followed (groundwork).** Editora now takes part in ACP's subagent sessions: an agent
+  that starts subagents (Claude Code's `Agent` calls, run side by side or in the background) tells the ADE about each
+  one, and the chat keeps each subagent's own steps and words apart from the agent's, within the transcript's usual
+  limits, so they no longer get lost or mixed in. A permission card a subagent asks for says which one asks
+  (*Subagent “Check the tests”: Run mvn test*), a subagent still at work after its turn keeps the chat's agent from
+  being released as idle, and a reopened Claude Code chat has its subagents again. The card that shows a subagent's
+  steps comes next; until then the transcript looks as before
+  ([docs/ade-side-sessions.md](docs/ade-side-sessions.md#as-built-a1)).
 
 ### Changed
 
@@ -260,6 +274,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reason…** tells the agent what to do instead, and an answered card folds to one line. A prompt card has a ↶ button
   for Rewind, whose question names files from the chat's folder. Alt+↑ / Alt+↓ move between the transcript's cards,
   and the Menu key opens the one reached ([docs/ade-transcript.md](docs/ade-transcript.md#the-plan-card)).
+- **ADE: fixes from the 2026-12-11 re-check.** The composer's **Stop** stays whole while a turn runs (at the default
+  size it read "…"). **Quit** from the ADE with an IDE window open asks from the ADE window, not from the IDE window
+  behind it. **Stop** on an app the chat's agent started no longer asks as if it came from outside Editora. The Run pane's "No test run in this folder yet." is plain text,
+  not bold like a run's result. **New Session Here** and a project heading's **+** put the keyboard in First prompt
+  (it was on Start). Before an agent has run, the New session dialog says its models and modes show once it has
+  started a session, instead of offering only Agent default without a word. A mode the agent refuses reads "Claude
+  Code kept the mode “Ask”: …" instead of "Agent failed: …", and the New session dialog no longer offers it as the
+  last mode used. A chat's line in the status bar ("Stopping the turn…", an agent's error) goes when you switch to
+  another chat instead of staying as if about it.
 
 - **ADE projects sidebar.** A project on a remote host no longer breaks **New session** (on Windows it threw; elsewhere
   it was offered as a missing folder): the ADE leaves remote projects out. A failed chat leaves **Needs you** once you

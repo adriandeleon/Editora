@@ -27,7 +27,7 @@ final class GhCli implements ForgeCli {
 
     /** The fields asked of {@code gh pr view} ({@link PrViewParser}). */
     static final String PR_VIEW_FIELDS =
-            "number,title,body,author,baseRefName,headRefName,headRefOid,state,url,additions,deletions";
+            "number,title,body,author,baseRefName,headRefName,headRefOid,state,url,additions,deletions,isDraft";
 
     @Override
     public Forge forge() {

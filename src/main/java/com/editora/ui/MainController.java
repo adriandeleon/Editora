@@ -40,6 +40,7 @@ import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
+import javafx.stage.Window;
 
 import com.editora.build.BuildTool;
 import com.editora.command.CommandRegistry;
@@ -2832,6 +2833,11 @@ public class MainController implements McpBridge {
 
     boolean onQuit() {
         return lifecycle.onQuit();
+    }
+
+    /** The quit, its question asked from {@code askFrom}: the ADE window, when the quit came from there. */
+    boolean onQuit(@Nullable Window askFrom) {
+        return lifecycle.onQuit(askFrom);
     }
 
     // --- Kept for callers and tests that reach these by name; the code is in WindowGates ---

@@ -16,6 +16,9 @@ import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 
 import com.editora.agent.AcpAgentRegistry;
+import com.editora.editor.ControlNames;
+import com.editora.github.Forge;
+import com.editora.github.PrViewParser;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
@@ -101,15 +104,30 @@ class AdeSessionListFxTest {
         assertEquals("alpha", AdeSessionList.folderName("/src/alpha"));
     }
 
+    /**
+     * The row's dot (docs/ade-sessions.md, "The row's indicators"): waiting on you, failed, working and unread each
+     * have a dot of their own shape, its glyph or its fill (ACC-05), and a tooltip that names it. Waiting on you,
+     * failed and working win over unread; a read idle or done chat shows none.
+     */
     @Test
-    void eachBusyStateHasItsOwnGlyph() {
-        Set<String> seen = new HashSet<>();
-        for (SessionRecord.Status s : EnumSet.complementOf(EnumSet.of(SessionRecord.Status.IDLE))) {
-            String glyph = AdeSessionList.glyph(s);
-            assertFalse(glyph.isEmpty(), s + " shows a glyph");
-            assertTrue(seen.add(glyph), s + " has a glyph of its own, not colour alone");
+    void eachStateHasADotOfItsOwnShape() {
+        assertEquals(AdeRowMarks.Dot.NEEDS_YOU, AdeRowMarks.dotOf(SessionRecord.Status.NEEDS_YOU, true));
+        assertEquals(AdeRowMarks.Dot.FAILED, AdeRowMarks.dotOf(SessionRecord.Status.FAILED, true));
+        assertEquals(AdeRowMarks.Dot.WORKING, AdeRowMarks.dotOf(SessionRecord.Status.WORKING, true));
+        assertEquals(AdeRowMarks.Dot.UNREAD, AdeRowMarks.dotOf(SessionRecord.Status.DONE, true));
+        assertEquals(AdeRowMarks.Dot.UNREAD, AdeRowMarks.dotOf(SessionRecord.Status.IDLE, true));
+        assertEquals(AdeRowMarks.Dot.NONE, AdeRowMarks.dotOf(SessionRecord.Status.DONE, false));
+        assertEquals(AdeRowMarks.Dot.NONE, AdeRowMarks.dotOf(SessionRecord.Status.IDLE, false));
+        Set<String> classes = new HashSet<>();
+        Set<String> tips = new HashSet<>();
+        for (AdeRowMarks.Dot d : EnumSet.complementOf(EnumSet.of(AdeRowMarks.Dot.NONE))) {
+            assertTrue(classes.add(d.styleClass()), d + " is drawn its own way");
+            assertFalse(d.tooltip().isBlank(), d + " names itself");
+            assertTrue(tips.add(d.tooltip()), d + " says its own name");
         }
-        assertEquals("", AdeSessionList.glyph(SessionRecord.Status.IDLE));
+        assertEquals("!", AdeRowMarks.Dot.NEEDS_YOU.glyph());
+        assertEquals("×", AdeRowMarks.Dot.FAILED.glyph());
+        assertEquals("", AdeRowMarks.Dot.NONE.tooltip());
     }
 
     @Test
@@ -126,10 +144,10 @@ class AdeSessionListFxTest {
     /**
      * Decision 3 of docs/ade-projects.md: the By status grouping went. A chat waiting on you or failed leads in Needs
      * you, over the projects; a done chat whose worktree branch has commits its base does not ({@code ready}, worked out
-     * by {@link AdeReadyToMerge}) says so with its glyph and its spoken status, in its project.
+     * by {@link AdeReadyToMerge}) says so with a check badge and its spoken status, in its project.
      */
     @Test
-    void needsYouLeadsAndReadyToMergeIsTheRowsGlyph() throws Exception {
+    void needsYouLeadsAndReadyToMergeIsTheRowsBadge() throws Exception {
         SessionRecord waiting = chat("/src/alpha", "waiting", 5).withStatus(SessionRecord.Status.NEEDS_YOU);
         SessionRecord failed = chat("/src/beta", "failed", 1)
                 .withStatus(SessionRecord.Status.FAILED)
@@ -165,13 +183,18 @@ class AdeSessionListFxTest {
                         cellText(list, "merge me").contains(tr("ade.sessions.readyToMerge")),
                         "said, not only drawn: " + cellText(list, "merge me"));
                 assertTrue(cellText(list, "working").contains(tr("ade.status.working")));
-                Label glyph = (Label) cellOf(list, "merge me").lookup(".ade-session-status");
-                assertEquals(AdeSessionList.READY_TO_MERGE_GLYPH, glyph.getText());
-                assertTrue(glyph.getStyleClass().contains("ade-status-ready-to-merge"));
+                assertNull(list.lookup(".ade-session-status"), "no leading glyph: the trailing cluster says it");
+                AdeRowIndicators marks = list.marksOf(merge.id());
+                assertNotNull(marks);
+                assertTrue(marks.readyBadge(), "ready to merge: the check badge");
+                assertTrue(marks.pr.isVisible(), "with no pull request, a branch carries the badge");
+                assertEquals(AdeRowIndicators.BRANCH, marks.iconPath());
+                assertEquals(tr("ade.sessions.readyToMerge"), ControlNames.tipText(marks.pr));
                 list.setReadyToMerge(Set.of());
                 list.layout();
-                glyph = (Label) cellOf(list, "merge me").lookup(".ade-session-status"); // the rows are drawn again
-                assertEquals(AdeSessionList.glyph(SessionRecord.Status.DONE), glyph.getText(), "not ready: plain done");
+                assertFalse(marks.readyBadge(), "not ready: no badge");
+                assertFalse(marks.pr.isVisible(), "and no pull request: no icon");
+                assertTrue(cellText(list, "merge me").contains(tr("ade.status.done")), "plain done");
             } finally {
                 stage.hide();
             }
@@ -185,6 +208,12 @@ class AdeSessionListFxTest {
     /** Actions that only record what the list selected: {@code null} for "nothing". */
     private static class Heard implements AdeSessionList.Actions {
         final List<@Nullable String> selected = new ArrayList<>();
+        final List<String> prs = new ArrayList<>();
+
+        @Override
+        public void showPr(SessionRecord record) {
+            prs.add(record.title());
+        }
 
         @Override
         public void selected(@Nullable SessionRecord record) {
@@ -560,5 +589,399 @@ class AdeSessionListFxTest {
                 && region.getBorder().getStrokes().get(0).getTopStroke() instanceof Color c
                 && c.getOpacity() == 1
                 && region.getBorder().getStrokes().get(0).getWidths().getTop() >= 1;
+    }
+
+    // --- the row's trailing cluster (docs/ade-sessions.md, "The row's indicators")
+    // -------------------------------------
+
+    /** What the window's watch read for {@code r}: {@code status}, the read done. */
+    private static AdePrWatch.Snapshot read(SessionRecord r, AdePr.Status status) {
+        return new AdePrWatch.Snapshot(
+                r, java.nio.file.Path.of(r.projectFolder()), null, AdePr.Where.on(Forge.GITHUB), status, false);
+    }
+
+    private static AdePr.Status draft(int number) {
+        PrViewParser.PrDetail pr = new PrViewParser.PrDetail(
+                number, "Draft", "", "me", "main", "agent/fix", "OPEN", "", 0, 0, "abc", true);
+        return new AdePr.Status(pr, List.of(), List.of(), "");
+    }
+
+    private static String prTip(int number, String state, @Nullable String checks) {
+        String head = tr("ade.sessions.pr.tooltip", "#" + number, tr("ade.sessions.pr." + state));
+        return checks == null ? head : tr("ade.pr.banner.checks", head, tr("ade.sessions.pr.checks." + checks));
+    }
+
+    /**
+     * A row whose chat has an open, merged, closed or draft pull request shows that state's icon (a shape of its own),
+     * its style class and its tooltip, "PR #1 · open · checks passing", which its accessible text says too.
+     */
+    @Test
+    void aRowShowsItsPullRequestsStateAsItsIconStyleAndTooltip() throws Exception {
+        SessionRecord open = chat("/src/alpha", "open one", 1).withPullRequest(1, "github");
+        SessionRecord merged = chat("/src/alpha", "merged one", 2).withPullRequest(2, "github");
+        SessionRecord closed = chat("/src/alpha", "closed one", 3).withPullRequest(3, "github");
+        SessionRecord drafted = chat("/src/alpha", "draft one", 4).withPullRequest(4, "github");
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionList list = new AdeSessionList(new Heard(), null);
+            list.setRecords(List.of(open, merged, closed, drafted));
+            Stage stage = styledStage(list, 320);
+            try {
+                list.prSeen(read(open, FakePrHost.open(1, FakePrHost.check("build", "pass"))));
+                list.prSeen(read(merged, FakePrHost.withState(2, "MERGED")));
+                list.prSeen(read(closed, FakePrHost.withState(3, "CLOSED", FakePrHost.check("build", "fail"))));
+                list.prSeen(read(drafted, draft(4)));
+                list.applyCss();
+                list.layout();
+                Set<String> shapes = new HashSet<>();
+                record Want(SessionRecord r, AdeRowMarks.PrState state, String tip) {}
+                for (Want w : List.of(
+                        new Want(open, AdeRowMarks.PrState.OPEN, prTip(1, "open", "passing")),
+                        new Want(merged, AdeRowMarks.PrState.MERGED, prTip(2, "merged", null)),
+                        new Want(closed, AdeRowMarks.PrState.CLOSED, prTip(3, "closed", "failing")),
+                        new Want(drafted, AdeRowMarks.PrState.DRAFT, prTip(4, "draft", null)))) {
+                    AdeRowIndicators marks = list.marksOf(w.r().id());
+                    assertNotNull(marks, w.r().title());
+                    assertTrue(marks.pr.isVisible(), w.r().title() + " shows its pull request");
+                    assertEquals(AdeRowIndicators.path(w.state()), marks.iconPath(), w.r().title());
+                    assertTrue(shapes.add(marks.iconPath()), w.state() + " has a shape of its own");
+                    javafx.scene.Node icon = marks.lookup(".ade-pr-icon");
+                    assertTrue(
+                            icon.getStyleClass().contains(w.state().styleClass()),
+                            icon.getStyleClass().toString());
+                    assertEquals(w.tip(), ControlNames.tipText(marks.pr));
+                    assertEquals(w.tip(), marks.pr.getAccessibleText());
+                    assertTrue(cellText(list, w.r().title()).endsWith(", " + w.tip()), cellText(list, w.r().title()));
+                }
+                list.setReadyToMerge(Set.of(open.id()));
+                assertEquals(
+                        tr("ade.pr.banner.checks", prTip(1, "open", "passing"), tr("ade.sessions.readyToMerge")),
+                        ControlNames.tipText(list.marksOf(open.id()).pr),
+                        "ready to merge, with its pull request: both said");
+                assertTrue(list.marksOf(open.id()).readyBadge());
+            } finally {
+                stage.hide();
+            }
+        });
+        assertEquals(
+                AdeRowMarks.Checks.PENDING,
+                AdeRowMarks.Checks.of(new com.editora.github.ChecksParser.ChecksSummary(2, 0, 1, 0)));
+        assertEquals(
+                AdeRowMarks.Checks.NONE,
+                AdeRowMarks.Checks.of(new com.editora.github.ChecksParser.ChecksSummary(0, 0, 0, 3)));
+        assertEquals(
+                AdeRowMarks.PrState.DRAFT,
+                AdeRowMarks.stateOf(new PrViewParser.PrDetail(1, "", "", "", "", "", "DRAFT", "", 0, 0)));
+        assertEquals(Forge.GITLAB, AdeRowMarks.forge("gitlab"));
+        assertNull(AdeRowMarks.forge("nowhere"));
+        assertNull(AdeRowMarks.forge(null));
+    }
+
+    /**
+     * No pull request, no icon. A pull request the record names that no watch of this window has read shows dashed,
+     * "not read yet". A read under way, or one that failed, keeps what the row showed; a read that finds none takes it
+     * away.
+     */
+    @Test
+    void noPullRequestShowsNoIconAndOneNotReadYetShowsItSo() throws Exception {
+        SessionRecord none = chat("/src/alpha", "no pr", 1);
+        SessionRecord named = chat("/src/alpha", "named pr", 2).withPullRequest(9, "github");
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionList list = new AdeSessionList(new Heard(), null);
+            list.setRecords(List.of(none, named));
+            Stage stage = styledStage(list, 320);
+            try {
+                AdeRowIndicators plain = list.marksOf(none.id());
+                assertNotNull(plain);
+                assertFalse(plain.pr.isVisible(), "no pull request: no icon");
+                assertFalse(cellText(list, "no pr").contains("#"), cellText(list, "no pr"));
+                list.prSeen(read(none, AdePr.Status.NONE));
+                assertFalse(plain.pr.isVisible(), "the forge found none: still none");
+                assertNull(list.prOf(none));
+
+                AdeRowIndicators marks = list.marksOf(named.id());
+                assertNotNull(marks);
+                assertTrue(marks.pr.isVisible());
+                assertTrue(marks.lookup(".ade-pr-icon").getStyleClass().contains("ade-pr-unknown"));
+                assertEquals(prTip(9, "unknown", null), ControlNames.tipText(marks.pr));
+
+                list.prSeen(read(named, FakePrHost.open(9)));
+                assertEquals(AdeRowMarks.PrState.OPEN, marks.shownPr().state());
+                list.prSeen(new AdePrWatch.Snapshot(named, null, null, null, AdePr.Status.NONE, true));
+                assertEquals(AdeRowMarks.PrState.OPEN, marks.shownPr().state(), "a read under way keeps it");
+                list.prSeen(read(named, AdePr.Status.failed("gh: offline")));
+                assertEquals(AdeRowMarks.PrState.OPEN, marks.shownPr().state(), "a failed read keeps it");
+                list.prSeen(new AdePrWatch.Snapshot(null, null, null, null, AdePr.Status.NONE, false));
+                assertEquals(AdeRowMarks.PrState.OPEN, marks.shownPr().state(), "no chat followed: nothing changes");
+                list.setRecords(List.of(none));
+                list.setRecords(List.of(none, named));
+                assertEquals(
+                        AdeRowMarks.PrState.UNKNOWN,
+                        list.prOf(named).state(),
+                        "a chat that left the catalog takes its pull request with it");
+            } finally {
+                stage.hide();
+            }
+        });
+    }
+
+    /**
+     * Unread shows the filled dot and the bold title, and the row still says "unread"; working shows a ring, waiting
+     * on you "!" and failed "×", each with a tooltip, and the row's accessible text names the state.
+     */
+    @Test
+    void theDotSaysUnreadWorkingWaitingOrFailedAndTheRowSaysItToo() throws Exception {
+        SessionRecord unread = chat("/src/alpha", "unread one", 1)
+                .withStatus(SessionRecord.Status.DONE)
+                .withUnread(true);
+        SessionRecord working = chat("/src/alpha", "working one", 2).withStatus(SessionRecord.Status.WORKING);
+        SessionRecord waiting = chat("/src/alpha", "waiting one", 3).withStatus(SessionRecord.Status.NEEDS_YOU);
+        SessionRecord failed = chat("/src/alpha", "failed one", 4).withStatus(SessionRecord.Status.FAILED);
+        SessionRecord done = chat("/src/alpha", "done one", 5).withStatus(SessionRecord.Status.DONE);
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionList list = new AdeSessionList(new Heard(), null);
+            list.clock = () -> NOW;
+            list.setRecords(List.of(unread, working, waiting, failed, done));
+            Stage stage = styledStage(list, 320, 800);
+            try {
+                record Want(SessionRecord r, AdeRowMarks.Dot dot, String said) {}
+                for (Want w : List.of(
+                        new Want(unread, AdeRowMarks.Dot.UNREAD, tr("ade.status.done")),
+                        new Want(working, AdeRowMarks.Dot.WORKING, tr("ade.status.working")),
+                        new Want(waiting, AdeRowMarks.Dot.NEEDS_YOU, tr("ade.status.needs_you")),
+                        new Want(failed, AdeRowMarks.Dot.FAILED, tr("ade.status.failed")),
+                        new Want(done, AdeRowMarks.Dot.NONE, tr("ade.status.done")))) {
+                    AdeRowIndicators marks = list.marksOf(w.r().id());
+                    assertNotNull(marks, w.r().title());
+                    assertEquals(w.dot(), marks.shownDot(), w.r().title());
+                    assertTrue(marks.dot.getStyleClass().contains(w.dot().styleClass()), w.r().title());
+                    assertEquals(w.dot().glyph(), marks.dot.getText());
+                    assertEquals(
+                            w.dot() == AdeRowMarks.Dot.NONE ? null : w.dot().tooltip(),
+                            ControlNames.tipText(marks.dot),
+                            w.r().title());
+                    assertTrue(marks.dot.isVisible(), "the dot shows while the pointer is elsewhere");
+                    String said = cellText(list, w.r().title());
+                    assertTrue(said.startsWith(w.r().title() + ", "), said);
+                    assertTrue(said.contains(w.said()), said);
+                }
+                assertEquals(
+                        tr(
+                                "ade.session.accessibleUnread",
+                                "unread one",
+                                tr("ade.status.done"),
+                                AdeSessionList.detail(unread, NOW)),
+                        cellText(list, "unread one"),
+                        "unread is said");
+                Label title = (Label) cellOf(list, "unread one").lookup(".ade-session-title");
+                assertTrue(title.getStyleClass().contains("ade-session-unread"), "and drawn bold");
+            } finally {
+                stage.hide();
+            }
+        });
+    }
+
+    /** Under the pointer, "…" takes the dot's place; it selects the row and opens the row's menu at itself. */
+    @Test
+    void underThePointerMoreTakesTheDotsPlaceAndOpensTheRowsMenu() throws Exception {
+        SessionRecord first = chat("/src/alpha", "first", 1);
+        SessionRecord second = chat("/src/alpha", "second", 2).withUnread(true);
+        AdeSessionList[] made = new AdeSessionList[1];
+        Stage[] shown = new Stage[1];
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionList list = new AdeSessionList(new Heard(), null);
+            list.setRecords(List.of(first, second));
+            made[0] = list;
+            shown[0] = styledStage(list, 320);
+            AdeRowIndicators marks = list.marksOf(second.id());
+            assertNotNull(marks);
+            assertFalse(marks.more.isVisible(), "no pointer: no …");
+            assertTrue(marks.dot.isVisible());
+            assertEquals(tr("ade.sessions.more", "second"), marks.more.getAccessibleText());
+            assertFalse(marks.more.isFocusTraversable(), "the keys open the menu with the Menu key and Shift+F10");
+            ListCell<?> cell = cellOf(list, "second");
+            javafx.geometry.Bounds b = cell.localToScreen(cell.getBoundsInLocal());
+            new javafx.scene.robot.Robot().mouseMove(b.getCenterX(), b.getCenterY());
+        });
+        AdeSessionList list = made[0];
+        try {
+            com.editora.testkit.Await.until(
+                    () -> {
+                        try {
+                            return FxTestSupport.callOnFx(() -> {
+                                AdeRowIndicators m = list.marksOf(second.id());
+                                return m != null && m.more.isVisible();
+                            });
+                        } catch (Exception e) {
+                            return false;
+                        }
+                    },
+                    "the pointer over the row shows …");
+            FxTestSupport.runOnFx(() -> {
+                AdeRowIndicators marks = list.marksOf(second.id());
+                assertNotNull(marks);
+                assertFalse(marks.dot.isVisible(), "… takes the dot's place");
+                assertFalse(list.marksOf(first.id()).more.isVisible(), "only under the pointer");
+                marks.more.fire();
+                assertTrue(list.menu().isShowing(), "the row's menu opens");
+                assertEquals(second.id(), list.selected().id(), "for that row");
+                assertTrue(
+                        list.menu().getItems().stream()
+                                .anyMatch(i -> tr("ade.session.open").equals(i.getText())),
+                        "the same menu as a right-click");
+                list.menu().hide();
+            });
+        } finally {
+            FxTestSupport.runOnFx(() -> shown[0].hide());
+        }
+    }
+
+    /**
+     * A pull request's state, or a chat's readiness, changing draws that chat's row alone: the list redraws no row,
+     * and the same state again draws nothing.
+     */
+    @Test
+    void aPullRequestOrReadinessChangeDrawsOnlyItsOwnRow() throws Exception {
+        SessionRecord a = chat("/src/alpha", "a", 1).withPullRequest(5, "github");
+        SessionRecord b = chat("/src/alpha", "b", 2);
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionList list = new AdeSessionList(new Heard(), null);
+            list.setRecords(List.of(a, b));
+            Stage stage = styledStage(list, 320);
+            try {
+                int drawn = list.rowsDrawn();
+                int redrawn = list.rowsRedrawn();
+                AdeRowIndicators other = list.marksOf(b.id());
+                AdeRowMarks.Pr open =
+                        new AdeRowMarks.Pr(AdeRowMarks.PrState.OPEN, 5, Forge.GITHUB, AdeRowMarks.Checks.NONE);
+                list.setPr(a.id(), open);
+                assertEquals(drawn, list.rowsDrawn(), "the list drew no row");
+                assertEquals(redrawn + 1, list.rowsRedrawn(), "one row drawn again");
+                assertEquals(open, list.marksOf(a.id()).shownPr());
+                assertNull(other.shownPr(), "the other row is as it was");
+                list.setPr(a.id(), open);
+                assertEquals(redrawn + 1, list.rowsRedrawn(), "the same state draws nothing");
+                list.setPr(
+                        a.id(),
+                        new AdeRowMarks.Pr(AdeRowMarks.PrState.MERGED, 5, Forge.GITHUB, AdeRowMarks.Checks.NONE));
+                assertEquals(redrawn + 2, list.rowsRedrawn());
+                assertEquals(
+                        AdeRowMarks.PrState.MERGED,
+                        list.marksOf(a.id()).shownPr().state());
+                list.setReadyToMerge(Set.of(b.id()));
+                assertEquals(redrawn + 3, list.rowsRedrawn(), "readiness draws its row alone");
+                assertTrue(other.readyBadge());
+                list.setReadyToMerge(Set.of(b.id()));
+                assertEquals(redrawn + 3, list.rowsRedrawn());
+                list.setPr(b.id(), null);
+                assertEquals(redrawn + 3, list.rowsRedrawn(), "none, and none before: nothing drawn");
+                list.setPr(a.id(), null);
+                assertEquals(redrawn + 4, list.rowsRedrawn());
+                assertEquals(drawn, list.rowsDrawn(), "still no row drawn by the list");
+                assertEquals(
+                        AdeRowMarks.PrState.UNKNOWN,
+                        list.marksOf(a.id()).shownPr().state(),
+                        "the record's, not read");
+            } finally {
+                stage.hide();
+            }
+        });
+    }
+
+    /** A click on the pull request's icon selects its row and asks for the PR pane. */
+    @Test
+    void clickingThePullRequestIconSelectsTheRowAndAsksForThePrPane() throws Exception {
+        SessionRecord a = chat("/src/alpha", "a", 1).withPullRequest(3, "github");
+        SessionRecord b = chat("/src/alpha", "b", 2);
+        FxTestSupport.runOnFx(() -> {
+            Heard heard = new Heard();
+            AdeSessionList list = new AdeSessionList(heard, null);
+            list.setRecords(List.of(a, b));
+            Stage stage = styledStage(list, 320);
+            try {
+                list.select(b.id());
+                AdeRowIndicators marks = list.marksOf(a.id());
+                assertNotNull(marks);
+                assertFalse(marks.pr.isFocusTraversable(), "reached by its command, not by Tab");
+                marks.pr.fire();
+                assertEquals(List.of("a"), heard.prs);
+                assertEquals(a.id(), list.selected().id(), "its row is selected: the chat shows");
+            } finally {
+                stage.hide();
+            }
+        });
+    }
+
+    /**
+     * The cluster has one width, so the titles line up and a long one ends in "…" before it; the tallest cluster (a
+     * pull request and a waiting dot) leaves the row's height as the two lines of text make it. At the sidebar's
+     * default width (260 px).
+     */
+    @Test
+    void theClusterHasOneWidthTitlesEndBeforeItAndTheRowKeepsItsHeight() throws Exception {
+        SessionRecord plain = chat("/src/alpha", "plain", 1);
+        String longTitle = "A very long title that runs on well past the width of the sessions sidebar";
+        SessionRecord full =
+                chat("/src/alpha", longTitle, 2).withPullRequest(4, "github").withStatus(SessionRecord.Status.WORKING);
+        SessionRecord waiting = chat("/src/alpha", "waiting", 3).withStatus(SessionRecord.Status.NEEDS_YOU);
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionList list = new AdeSessionList(new Heard(), null);
+            list.setRecords(List.of(plain, full, waiting));
+            list.setReadyToMerge(Set.of());
+            Stage stage = styledStage(list, 260);
+            try {
+                AdeRowIndicators a = list.marksOf(plain.id());
+                AdeRowIndicators b = list.marksOf(full.id());
+                AdeRowIndicators c = list.marksOf(waiting.id());
+                assertNotNull(a);
+                assertNotNull(b);
+                assertNotNull(c);
+                assertEquals(a.getWidth(), b.getWidth(), 0.01, "one width");
+                assertEquals(a.getWidth(), c.getWidth(), 0.01, "one width");
+                assertEquals(
+                        a.localToScene(0, 0).getX(), b.localToScene(0, 0).getX(), 0.01, "the titles end at one place");
+                Label title = (Label) cellOf(list, longTitle).lookup(".ade-session-title");
+                double titleEnd = title.localToScene(title.getWidth(), 0).getX();
+                assertTrue(titleEnd <= b.localToScene(0, 0).getX() + 0.5, titleEnd + " past the cluster");
+                javafx.scene.text.Text drawn = (javafx.scene.text.Text) title.lookup(".text");
+                assertTrue(
+                        drawn.getText().endsWith(title.getEllipsisString()),
+                        "the title ends in an ellipsis before the cluster: " + drawn.getText());
+                for (String t : List.of("plain", longTitle, "waiting")) {
+                    ListCell<?> cell = cellOf(list, t);
+                    javafx.scene.layout.VBox text = (javafx.scene.layout.VBox) title.getParent();
+                    AdeRowIndicators marks = t.equals("plain") ? a : t.equals("waiting") ? c : b;
+                    assertTrue(marks.getHeight() <= text.getHeight(), t + ": the cluster is no taller than the text");
+                    assertEquals(cellOf(list, "plain").getHeight(), cell.getHeight(), 0.01, t + ": one row height");
+                }
+            } finally {
+                stage.hide();
+            }
+        });
+    }
+
+    /**
+     * A chat listed apart from its folder (Needs you) names it after its title; with the cluster at the row's end, the
+     * title gives way first and a short name stays whole, not "a…".
+     */
+    @Test
+    void aShortPlaceNameStaysWholeBesideALongTitle() throws Exception {
+        String longTitle = "A very long title that runs on well past the width of the sessions sidebar";
+        SessionRecord waiting = chat("/src/alpha", longTitle, 1).withStatus(SessionRecord.Status.NEEDS_YOU);
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionList list = new AdeSessionList(new Heard(), null);
+            list.setRecords(List.of(waiting));
+            Stage stage = styledStage(list, 260);
+            try {
+                Label place = (Label) cellOf(list, longTitle).lookup(".ade-session-place");
+                assertTrue(place.isVisible(), "the row names its folder");
+                javafx.scene.text.Text drawn = (javafx.scene.text.Text) place.lookup(".text");
+                assertEquals(place.getText(), drawn.getText(), "the folder's name is whole");
+                Label title = (Label) cellOf(list, longTitle).lookup(".ade-session-title");
+                javafx.scene.text.Text titleDrawn = (javafx.scene.text.Text) title.lookup(".text");
+                assertTrue(titleDrawn.getText().endsWith(title.getEllipsisString()), titleDrawn.getText());
+            } finally {
+                stage.hide();
+            }
+        });
     }
 }
