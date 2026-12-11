@@ -12,8 +12,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>B1 opens pages and reads their title and URL. B2 adds what the Preview pane needs: back, forward and reload, the
  * page's frames as a screencast, and the user's mouse, wheel, keys and IME text. B3 adds what the agent's tools need:
- * the page as elements, an element's place, focus and screenshots, and a guard on where the page may go. Coming with
- * B4 (docs/ade-browser.md): console and network events.
+ * the page as elements, an element's place, focus and screenshots, and a guard on where the page may go. B4 adds the
+ * page's console and network ({@link #log}), recorded only once something asks for them.
  */
 public interface BrowserTab {
 
@@ -143,6 +143,20 @@ public interface BrowserTab {
      * Watch#settle} then waits for it. Close it after.
      */
     Watch watch() throws BrowserException;
+
+    // --- B4: console and network ---------------------------------------------------------------------------------
+
+    /**
+     * The tab's console and network ({@link PageLog}), recorded from the first call on and until the tab closes: the
+     * browser's console and network events are turned on then, never before, so a page nobody asks about sends none.
+     * Console messages the page logged before are taken from the browser, which keeps those of the page it shows;
+     * requests made before are not known. The same log each time.
+     */
+    PageLog log() throws BrowserException;
+
+    /** The tab's log if something asked for it already ({@link #log}), else null; never turns it on. */
+    @Nullable
+    PageLog loggedSoFar();
 
     /** What {@link #watch} returns. */
     interface Watch extends AutoCloseable {

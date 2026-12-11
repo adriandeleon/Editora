@@ -29,7 +29,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>What is kept: prompts, replies, thoughts, tool calls (their state when written; a later state of the same call
  * is another line, and a reader merges them), tool lines, lines, failures, permission requests, turn summaries and
- * rewinds. Not kept: the state (title, agent, model, mode, usage, plan), which the catalog record or the next turn
+ * rewinds; a prompt and a reply keep when they were shown ({@code "at"}). Not kept: the state (title, agent, model, mode, usage, plan), which the catalog record or the next turn
  * carries. Every text goes through the writer's redaction first ({@code redact}), so a secret an agent printed is not
  * kept on disk.
  *
@@ -60,12 +60,14 @@ public final class TranscriptLog {
                 if (p.context() != null) {
                     n.put("context", redact.apply(p.context()));
                 }
+                putAt(n, p.at());
             }
             case TranscriptEvent.AgentText t -> {
                 if (t.text().isEmpty()) {
                     return null;
                 }
                 n.put("type", "reply").put("text", redact.apply(t.text()));
+                putAt(n, t.at());
             }
             case TranscriptEvent.Thought t -> {
                 if (t.text().isEmpty()) {
@@ -154,6 +156,19 @@ public final class TranscriptLog {
         }
     }
 
+    /** Writes when an entry was shown ({@code "at"}, epoch milliseconds) when it is known. */
+    private static void putAt(ObjectNode n, long at) {
+        if (at > 0) {
+            n.put("at", at);
+        }
+    }
+
+    /** When line {@code n}'s entry was shown, or {@link TranscriptEvent#UNKNOWN_TIME} (a log from before times). */
+    private static long at(JsonNode n) {
+        long at = n.path("at").asLong(TranscriptEvent.UNKNOWN_TIME);
+        return at > 0 ? at : TranscriptEvent.UNKNOWN_TIME;
+    }
+
     private static void putIf(ObjectNode n, String key, @Nullable String value, UnaryOperator<String> redact) {
         if (value != null && !value.isEmpty()) {
             n.put(key, redact.apply(value));
@@ -177,9 +192,9 @@ public final class TranscriptLog {
         String s = n.path("text").asText("");
         return switch (n.path("type").asText("")) {
             case "prompt" ->
-                new TranscriptEvent.UserPrompt(
-                        s, n.hasNonNull("context") ? n.get("context").asText() : null, true);
-            case "reply" -> new TranscriptEvent.AgentText(s);
+                TranscriptEvent.UserPrompt.sentAt(
+                        s, n.hasNonNull("context") ? n.get("context").asText() : null, true, at(n));
+            case "reply" -> new TranscriptEvent.AgentText(s, at(n));
             case "thought" -> new TranscriptEvent.Thought(s);
             case "tool" -> n.hasNonNull("id") ? new TranscriptEvent.ToolCall(readCall(n)) : null;
             case "toolLine" -> new TranscriptEvent.ToolLine(s);

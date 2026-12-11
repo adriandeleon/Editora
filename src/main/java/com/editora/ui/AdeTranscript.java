@@ -97,6 +97,9 @@ public final class AdeTranscript extends VBox implements TranscriptView {
 
     private AdeTurnCards.PlanHost planHost = AdeTurnCards.PlanHost.NONE;
     private @Nullable IntConsumer onRewind;
+    /** What Edit on a prompt's hover row does with its text; null: the prompts offer no Edit. */
+    private @Nullable Consumer<String> onEditPrompt;
+
     private final HBox busyRow;
     private final VBox emptyState;
 
@@ -272,6 +275,20 @@ public final class AdeTranscript extends VBox implements TranscriptView {
      */
     void setOnRewind(@Nullable IntConsumer onRewind) {
         this.onRewind = onRewind;
+    }
+
+    /**
+     * Sets what Edit on a prompt's hover row does: it is given the prompt's text, to put in the composer
+     * (docs/agent-message-hover.md). Until one is set, the prompts offer no Edit.
+     */
+    void setOnEditPrompt(@Nullable Consumer<String> onEditPrompt) {
+        this.onEditPrompt = onEditPrompt;
+    }
+
+    /** What Edit on a prompt does, or null for none. */
+    @Nullable
+    Consumer<String> onEditPrompt() {
+        return onEditPrompt;
     }
 
     /** What Rewind to here on a prompt does, or null for none. */
@@ -502,7 +519,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         switch (event) {
             case TranscriptEvent.UserPrompt p -> {
                 closeOpen();
-                add(new AdeTranscriptEntry.Prompt(p.text(), p.context(), p.turn()));
+                add(new AdeTranscriptEntry.Prompt(p.text(), p.context(), p.turn(), p.at()));
                 retryable = null;
                 cards.turnStarted(); // a plan, and a wrap-up, are their turn's
                 following = true;
@@ -510,7 +527,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             }
             case TranscriptEvent.AgentText t -> {
                 if (!t.text().isEmpty()) {
-                    appendReply(t.text());
+                    appendReply(t.text(), t.at());
                 }
             }
             case TranscriptEvent.Thought t -> {
@@ -621,11 +638,11 @@ public final class AdeTranscript extends VBox implements TranscriptView {
 
     // --- events -------------------------------------------------------------------------------------
 
-    private void appendReply(String chunk) {
+    private void appendReply(String chunk, long at) {
         AdeTranscriptEntry.Reply reply = openReply;
         if (reply == null) {
             closeOpen();
-            reply = new AdeTranscriptEntry.Reply("ade-" + SURFACES.incrementAndGet() + ":");
+            reply = new AdeTranscriptEntry.Reply("ade-" + SURFACES.incrementAndGet() + ":", at);
             openReply = reply;
             add(reply);
         }
@@ -885,7 +902,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             reply.open = false;
             renderThrottle.cancel();
             streamParse.cancel();
-            if (reply.node instanceof VBox wrapper) {
+            if (AdeTranscriptEntry.Reply.content(reply.node) instanceof VBox wrapper) {
                 renderReply(reply, wrapper);
             }
         }
@@ -1036,7 +1053,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 UiZoom.maxWidth(region, AgentPanel.COLUMN_WIDTH);
                 region.setMinWidth(0);
             }
-            if (entry instanceof AdeTranscriptEntry.Reply reply && node instanceof VBox wrapper) {
+            if (entry instanceof AdeTranscriptEntry.Reply reply
+                    && AdeTranscriptEntry.Reply.content(node) instanceof VBox wrapper) {
                 renderReply(reply, wrapper);
             }
         }
@@ -1102,7 +1120,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                                 end < md.length() ? parsed(md.substring(end), math) : null);
                     },
                     tail -> {
-                        if (reply.node == wrapper
+                        if (AdeTranscriptEntry.Reply.content(reply.node) == wrapper
                                 && reply.open
                                 && reply.streamBlocks == blocks
                                 && reply.settledChars == from) {
@@ -1123,7 +1141,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 answer -> {
                     finalParses--;
                     FinalParse parse = answer.value();
-                    if (reply.node != wrapper) {
+                    if (AdeTranscriptEntry.Reply.content(reply.node) != wrapper) {
                         return; // let go meanwhile: its node renders again when it is built
                     }
                     List<Node> tail = parse != null && parse.tailOnly() && blocks != null
@@ -1174,14 +1192,14 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     /** Renders the streaming reply now, as the throttle does every {@link AgentPanel#RENDER_INTERVAL_MILLIS}. */
     void renderStreaming() {
         AdeTranscriptEntry.Reply reply = openReply;
-        if (reply != null && reply.node instanceof VBox wrapper) {
+        if (reply != null && AdeTranscriptEntry.Reply.content(reply.node) instanceof VBox wrapper) {
             renderReply(reply, wrapper);
         }
     }
 
     /** Puts a whole render of {@code md} in {@code wrapper}; a streaming reply keeps its blocks for the tail renders. */
     private void land(AdeTranscriptEntry.Reply reply, VBox wrapper, String md, org.commonmark.node.@Nullable Node doc) {
-        if (reply.node != wrapper) {
+        if (AdeTranscriptEntry.Reply.content(reply.node) != wrapper) {
             return; // let go meanwhile: its node renders again when it is built
         }
         Node rendered = rendered(md, doc, reply.surface, 0, reply.open, false);

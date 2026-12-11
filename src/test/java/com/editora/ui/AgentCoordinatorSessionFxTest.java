@@ -1554,7 +1554,7 @@ class AgentCoordinatorSessionFxTest {
                             // A plain line, the user's prompt, or the start of a message the agent is streaming.
                             if (added instanceof Label label) {
                                 lines.add(label.getText());
-                            } else if (added.getStyleClass().contains("agent-user-turn")) {
+                            } else if (added.getStyleClass().contains("agent-user-entry")) {
                                 lines.add("❯ " + ((Label) added.lookup(".agent-user-text")).getText());
                             } else if (added.getStyleClass().contains("agent-error")) {
                                 lines.add("✗ " + ((Label) added.lookup(".agent-error-text")).getText());
@@ -1670,9 +1670,9 @@ class AgentCoordinatorSessionFxTest {
                     out.add("✗ " + ((Label) entry.lookup(".agent-error-text")).getText()); // a failed turn's card
                     continue;
                 }
-                if (entry.getStyleClass().contains("agent-user-turn")) {
+                if (entry.getStyleClass().contains("agent-user-entry")) {
                     // A prompt reads as "❯ text", and the context sent with it as the line after it.
-                    for (Node part : ((Parent) entry).getChildrenUnmodifiable()) {
+                    for (Node part : ((Parent) entry.lookup(".agent-user-turn")).getChildrenUnmodifiable()) {
                         if (part.getStyleClass().contains("agent-user-text")) {
                             out.add("❯ " + ((Labeled) part).getText());
                         } else if (part.getStyleClass().contains("agent-user-context")) {
@@ -1788,6 +1788,9 @@ class AgentCoordinatorSessionFxTest {
     }
 
     private static void collect(Node node, StringBuilder out) {
+        if (node.getStyleClass().contains(ChatMessageBar.STYLE)) {
+            return; // the message's hover row (its time, its buttons): not its text
+        }
         if (node instanceof Text text) {
             out.append(text.getText());
         } else if (node instanceof Labeled labeled) {

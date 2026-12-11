@@ -23,6 +23,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -108,7 +109,10 @@ class AdeTranscriptStreamFxTest {
                     null,
                     null,
                     MarkdownRenderer.ImagePolicy.DATA_ONLY);
-            assertEquals(textOf(whole), textOf(reply.node), "the kept blocks and the rest read as one whole render");
+            assertEquals(
+                    textOf(whole),
+                    textOf(java.util.Objects.requireNonNull(AdeTranscriptEntry.Reply.content(reply.node))),
+                    "the kept blocks and the rest read as one whole render");
         });
     }
 
@@ -137,7 +141,8 @@ class AdeTranscriptStreamFxTest {
         TranscriptModel model = new TranscriptModel();
         AdeTranscript view = shown(model);
         FxTestSupport.runOnFx(() -> {
-            VBox node = (VBox) reply.build(view);
+            VBox node = AdeTranscriptEntry.Reply.content(reply.build(view)); // inside the card with its hover row
+            assertNotNull(node);
             Label plain = assertInstanceOf(Label.class, node.getChildren().getFirst());
             assertTrue(
                     plain.getText().length() <= AdeTranscriptEntry.Reply.PREVIEW_CHARS + 1,

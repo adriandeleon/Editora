@@ -453,6 +453,11 @@ final class AdeSessionList extends VBox {
         UiZoom.padding(this, 8);
     }
 
+    /** Puts {@code footer} at the sidebar's foot, under Show archived: the plan usage limits ({@link AdePlanUsage}). */
+    void setFooter(javafx.scene.Node footer) {
+        getChildren().add(footer);
+    }
+
     /** Shows the archived chats too, or hides them again: the Show archived box, as {@code ade.showArchived}. */
     void toggleArchived() {
         archived.setSelected(!archived.isSelected());

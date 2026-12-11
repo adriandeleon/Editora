@@ -79,6 +79,9 @@ final class AdeComposer extends VBox {
     private final ProgressBar meter = new ProgressBar(0);
     private final Bar bar = new Bar();
     private final Label meterLabel = new Label();
+    /** The plan usage warning over the field ({@link AdePlanUsage#warning}); hidden when there is none. */
+    private final Label limitLine = new Label();
+
     private final AgentPromptAssist assist;
     private final Consumer<AgentPanel.Outgoing> send;
     private final Runnable stop;
@@ -187,7 +190,12 @@ final class AdeComposer extends VBox {
         bar.getChildren().addAll(agent, spacer, meterBox, attach, effort, model, mode, stopButton, action);
         bar.setAlignment(Pos.CENTER_LEFT);
         VBox.setVgrow(input, Priority.NEVER);
-        getChildren().addAll(queueRows, assist.suggestions().view(), chips, input, bar);
+        limitLine.getStyleClass().add("ade-composer-limit-warn");
+        limitLine.setWrapText(true);
+        limitLine.setMaxWidth(Double.MAX_VALUE);
+        limitLine.managedProperty().bind(limitLine.visibleProperty());
+        limitLine.setVisible(false);
+        getChildren().addAll(queueRows, assist.suggestions().view(), chips, limitLine, input, bar);
         UiZoom.spacing(this, 6);
         UiZoom.padding(this, 8, 12, 10, 12);
         setBusy(false);
@@ -606,6 +614,24 @@ final class AdeComposer extends VBox {
         contextUsed = 0;
         contextSize = 0;
         refreshMeter();
+    }
+
+    /**
+     * Says {@code text} over the field, marked ⚠ so it does not rest on colour (ACC-05): the Claude plan is near or at
+     * a limit ({@link AdePlanUsage}); {@code refused} makes it red. Null hides it.
+     */
+    void setLimitWarning(@Nullable String text, boolean refused) {
+        limitLine.getStyleClass().remove("ade-composer-limit-danger");
+        if (refused) {
+            limitLine.getStyleClass().add("ade-composer-limit-danger");
+        }
+        limitLine.setText(text == null ? "" : "⚠ " + text);
+        limitLine.setVisible(text != null);
+    }
+
+    /** The plan usage warning as shown, or "" (tests). */
+    String limitWarning() {
+        return limitLine.isVisible() ? limitLine.getText() : "";
     }
 
     /** The meter's text and tip as shown (tests): what the label says, then the tooltip. */

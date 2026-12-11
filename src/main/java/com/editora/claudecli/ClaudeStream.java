@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -16,8 +17,8 @@ import org.jspecify.annotations.Nullable;
  * stream-json --verbose}): {@link #parse} reads one line the CLI wrote into an {@link Event}; the builders write the
  * lines Editora sends it (a user message, a control request, the answer to one of the CLI's control requests).
  *
- * <p>Only what the agent uses is read; every other line (status, rate limits, summaries, hook events) is
- * {@link Ignored}. Pure: no I/O, so the tests drive it with lines recorded from a real {@code claude -p} run.
+ * <p>Only what the agent uses is read; every other line (status, summaries, hook events) is {@link Ignored}. Pure:
+ * no I/O, so the tests drive it with lines recorded from a real {@code claude -p} run.
  */
 public final class ClaudeStream {
 
@@ -199,6 +200,33 @@ public final class ClaudeStream {
     /** The CLI's answer to a control request of ours. */
     public record ControlResponse(String requestId, boolean ok, JsonNode response, String error) implements Event {}
 
+    /**
+     * {@code rate_limit_event}: the user's Claude plan limits, as the CLI read them from the API's answer headers. The
+     * CLI writes one at its first answer and again whenever a window's rounded share, reset time, status or warning
+     * threshold moves. {@code status} ({@code allowed}, {@code allowed_warning}, {@code rejected}) and {@code limiting}
+     * (the window that binds, such as {@code five_hour}; empty when not said) describe the window that limits now;
+     * {@code windows} are every window the account has ({@code unifiedWindows}, {@code complete}), or only the
+     * limiting one when the CLI sent no per-window list ({@code complete} false). {@code overageStatus} is the
+     * account's extra usage ({@code allowed}, {@code rejected}, or empty), {@code usingOverage} whether this answer was
+     * paid from it.
+     */
+    public record RateLimit(
+            String status,
+            String limiting,
+            List<LimitWindow> windows,
+            boolean complete,
+            String overageStatus,
+            boolean usingOverage)
+            implements Event {}
+
+    /**
+     * One window of the plan's limits: {@code id} ({@code five_hour}, {@code seven_day}, …), the share of it used
+     * ({@code utilization}, 0–1 and past 1 when usage runs on over the cap), when it resets (epoch seconds, 0 when not
+     * said), the server's {@code status} for it (empty when not said) and the highest warning threshold passed (a share,
+     * NaN when none).
+     */
+    public record LimitWindow(String id, double utilization, long resetsAt, String status, double surpassedThreshold) {}
+
     /** A line the agent has no use for. */
     public record Ignored(String type) implements Event {}
 
@@ -238,6 +266,7 @@ public final class ClaudeStream {
                         "async_launched"
                                 .equals(n.path("tool_use_result").path("status").asText("")));
             case "result" -> result(n);
+            case "rate_limit_event" -> rateLimit(n.path("rate_limit_info"));
             case "control_request" ->
                 new ControlRequest(
                         n.path("request_id").asText(""),
@@ -253,6 +282,55 @@ public final class ClaudeStream {
             }
             default -> new Ignored(type);
         };
+    }
+
+    /**
+     * A {@code rate_limit_event}'s {@code rate_limit_info}; one with no {@code status}, or with no window at all, is
+     * {@link Ignored}, as the CLI drops one it cannot read. Windows come in the order the CLI lists them.
+     */
+    private static Event rateLimit(JsonNode info) {
+        String status = info.path("status").asText("");
+        if (!info.isObject() || status.isEmpty()) {
+            return new Ignored("rate_limit_event");
+        }
+        String limiting = info.path("rateLimitType").asText("");
+        List<LimitWindow> windows = new ArrayList<>();
+        JsonNode unified = info.path("unifiedWindows");
+        boolean complete = unified.isObject();
+        if (complete) {
+            for (Map.Entry<String, JsonNode> w : unified.properties()) {
+                JsonNode v = w.getValue();
+                if (v.isObject() && v.path("utilization").isNumber()) {
+                    windows.add(new LimitWindow(
+                            w.getKey(),
+                            v.path("utilization").asDouble(),
+                            v.path("resetsAt").asLong(0),
+                            v.path("status").asText(""),
+                            v.path("surpassedThreshold").isNumber()
+                                    ? v.path("surpassedThreshold").asDouble()
+                                    : Double.NaN));
+                }
+            }
+        } else if (!limiting.isEmpty() && info.path("utilization").isNumber()) {
+            windows.add(new LimitWindow(
+                    limiting,
+                    info.path("utilization").asDouble(),
+                    info.path("resetsAt").asLong(0),
+                    status,
+                    info.path("surpassedThreshold").isNumber()
+                            ? info.path("surpassedThreshold").asDouble()
+                            : Double.NaN));
+        }
+        if (windows.isEmpty() && !complete) {
+            return new Ignored("rate_limit_event");
+        }
+        return new RateLimit(
+                status,
+                limiting,
+                List.copyOf(windows),
+                complete,
+                info.path("overageStatus").asText(""),
+                info.path("isUsingOverage").asBoolean(false));
     }
 
     private static Event system(JsonNode n) {
