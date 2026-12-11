@@ -447,10 +447,13 @@ class CodeSnippetsFxTest {
                     .findFirst()
                     .orElseThrow();
             javafx.scene.Parent block = first.getParent();
+            int[] moves = {0};
+            first.sceneProperty().addListener((o, was, now) -> moves[0]++);
             model.add(new TranscriptEvent.AgentText("long n = 3;\n"));
             view.renderStreaming();
             assertTrue(
                     first.getScene() != null && first.getParent() == block, "the next render keeps the coloured runs");
+            assertEquals(0, moves[0], "and leaves the block where it is shown: taken out, it had all its CSS again");
             assertTrue(codeTexts(view).stream().anyMatch(t -> t.getText().contains("long")), "and shows the new line");
             assertEquals(1, view.lookupAll(".md-code-block").size(), "one block, not a copy beside it");
             Object copied =

@@ -118,12 +118,15 @@ agent code alone (`.agent-code .text.comment`); the editor keeps its own.
   new lines, not the block. A pass waiting in the queue takes the latest text, so a block is tokenized at most once
   per render tick (`AgentPanel.RENDER_INTERVAL_MILLIS`) whatever the tokens' rate. The lines an earlier pass coloured
   show coloured at once at the next tick; the rest show plain until the pass lands.
-- **One node per open block.** The tail render (T3) builds the open block again at every tick, and a coloured block is
-  many `Text` runs: a new node cost every run its CSS again. So while a block grows, `MarkdownRenderer` hands back the
-  same node with only its changed runs replaced (`replaceChangedRuns`), and `AdeTranscript.landTail` leaves a node it
-  already shows in place (a moved node has its whole subtree's CSS applied again). Runs are built with as few nodes as
-  the colours allow: a line break or an indent joins the run before it (`streamNodes`). The corner's Copy button reads
-  the block's text when pressed.
+- **One node per open block, left where it is.** The tail render (T3) builds the open block again at every tick, and a
+  coloured block is many `Text` runs: a new node cost every run its CSS again. So while a block grows,
+  `MarkdownRenderer` hands back the same node with only its changed runs replaced (`replaceChangedRuns`). That node
+  must not move either: added to a new parent, a JavaFX node is first taken from its old one, so building the render's
+  own column took the block out of the transcript, and putting it back applied its whole subtree's CSS again. The tail
+  renders of the ADE transcript and the IDE's AI Agent panel render with `keepShown`: a top-level open block already
+  shown comes back as a stand-in (`MarkdownRenderer.shown`), and `MarkdownRenderer.replaceBlocks` swaps the tail
+  around it. Runs are built with as few nodes as the colours allow: a line break or an indent joins the run before it
+  (`streamNodes`). The corner's Copy button, and the panel's Insert and New Tab, read the block's text when pressed.
 - **Caps.** A block still arriving past 150 lines or 8,000 characters (`MarkdownRenderer.STREAM_HIGHLIGHT_*`) shows
   plain until it closes; a snippet or output past 800 lines or 32,000 characters (`SnippetHighlighter.MAX_*`) stays
   plain. A change shows its first `AgentToolCard.INLINE_DIFF_LINES` lines, and the rest are counted in "N more lines",
@@ -136,9 +139,11 @@ keeps its gutter; an unknown language stays plain and queues nothing; the Diff p
 output is coloured, a log and broken JSON are not; a fenced output keeps its fence plain; a long output is capped;
 cached by content; asked twice, tokenized once; a stream resumes where its last pass ended and fifty tokens make one
 pass; a fenced `json` block is coloured and an unknown language is plain; an untagged JSON block is sniffed; a block
-still arriving is coloured, keeps its runs from render to render, and past the cap it is plain; the window's sheets),
-`MarkdownStreamCodeFxTest` (a pass's runs, built with few nodes; a landing pass replaces only the changed runs; the
-word an untagged block is given), `CodeSniffTest`
+still arriving is coloured, keeps its runs from render to render and never leaves its scene, and past the cap it is
+plain; the window's sheets), `MarkdownStreamCodeFxTest` (a pass's runs, built with few nodes; a landing pass replaces
+only the changed runs; a shown open block comes back as a stand-in only when asked; `replaceBlocks` leaves a node in
+both lists where it is; the word an untagged block is given), `AgentPanelStreamFxTest` (the panel's open block keeps
+its node in place, and Insert inserts what it shows now), `CodeSniffTest`
 (what plainly is JSON, XML or HTML, and what is not; the cache's bound).
 
 ## The task list and the wrap-up card
