@@ -2,12 +2,6 @@
 # Checked by ArchitectureTest.noNewDependencyClosesAPackageCycle: a ratchet, not a design. A new edge that closes a
 # cycle fails the test; an edge a change removes should have its line deleted here so it stays removed.
 # "(root)" is the com.editora package itself (App, Launcher, ...). Sorted, one "from -> to" per line.
-#
-# From feat/ade (merge of master, 2026-12-10): ade <-> ui is the ADE window's controller (com.editora.ade, kept out
-# of ui so an IDE-only launch never loads it; AdeClassesNotLoadedTest) and the ui.Ade* helpers it drives. config ->
-# session is SharedConfig owning the per-process SessionCatalog; session -> agent and session -> io (AcpJson,
-# AtomicFileWrite) close that one. Both are candidates to break before feat/ade merges to master.
-ade -> ui
 agent -> ai
 agent -> diff
 agent -> io
@@ -26,7 +20,6 @@ config -> history
 config -> io
 config -> macro
 config -> plugin
-config -> session
 config -> sync
 config -> todo
 config -> vfs
@@ -77,8 +70,6 @@ run -> build
 run -> config
 run -> maven
 search -> vfs
-session -> agent
-session -> io
 snippet -> config
 sync -> config
 sync -> git
@@ -94,5 +85,4 @@ text -> typst
 todo -> config
 todo -> search
 typst -> markdown
-ui -> ade
 vfs -> terminal

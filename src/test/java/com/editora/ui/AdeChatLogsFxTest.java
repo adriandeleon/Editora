@@ -57,7 +57,7 @@ class AdeChatLogsFxTest {
     void tearDown() throws Exception {
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.saveForQuit();
                     ade.stage().close();
@@ -87,19 +87,19 @@ class AdeChatLogsFxTest {
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(
                 () -> onFx(() -> {
-                    AdeController ade = fx.windowManager.ade();
+                    AdeController ade = fx.ade();
                     return ade != null
                             && ade.isBuilt()
                             && ade.content() instanceof AdeSessions s
                             && s.catalog() != null;
                 }),
                 "the ADE window built and its session list read");
-        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.windowManager.ade().content());
+        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
     }
 
     private void closeAde() throws Exception {
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().close());
-        Await.until(() -> onFx(() -> fx.windowManager.ade() == null), "the ADE window closed");
+        FxTestSupport.runOnFx(() -> fx.ade().close());
+        Await.until(() -> onFx(() -> fx.ade() == null), "the ADE window closed");
     }
 
     private static boolean onFx(Callable<Boolean> check) {
@@ -114,7 +114,7 @@ class AdeChatLogsFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders ->
                     Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, prompt));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         String id = FxTestSupport.callOnFx(sessions::shownId);
         assertNotNull(id);
@@ -156,7 +156,7 @@ class AdeChatLogsFxTest {
 
     /** What the focused side shows in the middle: a chat's transcript, or a closed chat's read-only view. */
     private @Nullable Node center() {
-        Node root = fx.windowManager.ade().stage().getScene().getRoot();
+        Node root = fx.ade().stage().getScene().getRoot();
         Node past = root.lookup(".ade-past-chat");
         return past != null ? past : root.lookup(".ade-transcript");
     }
@@ -272,7 +272,7 @@ class AdeChatLogsFxTest {
                     .findBar()
                     .isShowing());
             past.transcript().findBar().close();
-            fx.windowManager.ade().registry().run(AdeSessions.FIND_IN_TRANSCRIPT);
+            fx.ade().registry().run(AdeSessions.FIND_IN_TRANSCRIPT);
             assertTrue(past.transcript().findBar().isShowing(), "Find in Transcript opens the bar on a closed chat");
         });
     }

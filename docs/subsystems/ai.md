@@ -359,9 +359,9 @@ skipped, so a second run adds nothing. After a successful import `legacyImported
 runs do nothing. A missing or malformed old file imports nothing, writes nothing, and is tried again next time. The
 old file is never changed, for a downgrade. Tests: `SessionCatalogTest`, `SessionCatalogMigrationTest`.
 
-`SharedConfig.sessionCatalog()` opens the catalog once, off the FX thread, and caches it. The IDE adds its chats as
+`SessionCatalogs.open()` opens the catalog once, off the FX thread, and caches it. The IDE adds its chats as
 they start: `AgentOpsHost.rememberSession` runs one find-or-add task on the catalog's ordered chain
-(`SharedConfig.sessionCatalog(Consumer)`): it finds the record with that agent session id and touches it (and, when
+(`SessionCatalogs.run(Consumer)`): it finds the record with that agent session id and touches it (and, when
 it was remembered in another folder, sets that as its worktree folder), or adds one (a private folder is stored as
 `""`). Rename… and Delete… in the Chats column rename and delete the record the same way. Every catalog write, the
 IDE's and the ADE's, goes through that chain, and `shutdown()` waits up to two seconds for the tasks still queued.

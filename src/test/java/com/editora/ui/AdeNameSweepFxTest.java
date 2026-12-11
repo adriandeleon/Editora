@@ -54,7 +54,7 @@ class AdeNameSweepFxTest {
     void tearDown() throws Exception {
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.saveForQuit();
                     ade.stage().close();
@@ -65,7 +65,7 @@ class AdeNameSweepFxTest {
     }
 
     private AdeController ade() {
-        return fx.windowManager.ade();
+        return fx.ade();
     }
 
     private static boolean onFx(Callable<Boolean> check) {
@@ -128,7 +128,7 @@ class AdeNameSweepFxTest {
             AdePanes panes = sessions.sidePanes();
             for (String pane : AdeWindowState.PANES) {
                 if (!pane.equals(panes.shown())) {
-                    ade().registry().run(AdeController.paneCommand(pane));
+                    ade().registry().run(AdeWindow.paneCommand(pane));
                 }
                 assertEquals(pane, panes.shown(), "the " + pane + " pane shows");
                 names.scene(scene, "the " + pane + " pane");

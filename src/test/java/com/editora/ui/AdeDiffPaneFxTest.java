@@ -15,7 +15,6 @@ import javafx.scene.control.Labeled;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
-import com.editora.ade.AdeController;
 import com.editora.agent.FakeAcpAgent;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
@@ -851,7 +850,7 @@ class AdeDiffPaneFxTest {
     }
 
     /** The window's side, as the pane sees it. FX thread. */
-    private static final class FakeHost implements AdeDiffPane.Host, AdeController.Echo {
+    private static final class FakeHost implements AdeDiffPane.Host, AdeWindow.Echo {
         @Nullable
         SessionRecord record;
 
@@ -923,7 +922,7 @@ class AdeDiffPaneFxTest {
         }
 
         @Override
-        public AdeController.Echo echo() {
+        public AdeWindow.Echo echo() {
             return this;
         }
 

@@ -62,7 +62,7 @@ class AdeSidePanesFxTest {
         Confirm.answerWith(null);
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.saveForQuit();
                     ade.stage().close();
@@ -85,14 +85,14 @@ class AdeSidePanesFxTest {
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(
                 () -> onFx(() -> {
-                    AdeController ade = fx.windowManager.ade();
+                    AdeController ade = fx.ade();
                     return ade != null
                             && ade.isBuilt()
                             && ade.content() instanceof AdeSessions s
                             && s.catalog() != null;
                 }),
                 "the ADE window built and its session list read");
-        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.windowManager.ade().content());
+        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
     }
 
     private static boolean onFx(Callable<Boolean> check) {
@@ -104,7 +104,7 @@ class AdeSidePanesFxTest {
     }
 
     private AdeController ade() {
-        return fx.windowManager.ade();
+        return fx.ade();
     }
 
     private @Nullable Node focusOwner() {
@@ -128,9 +128,9 @@ class AdeSidePanesFxTest {
             assertEquals("diff", ade.paneShown(), "the default pane");
             assertEquals("diff", sessions.sidePanes().shown());
             for (String pane : AdeWindowState.PANES) {
-                assertTrue(ade.registry().get(AdeController.paneCommand(pane)).isPresent(), pane);
+                assertTrue(ade.registry().get(AdeWindow.paneCommand(pane)).isPresent(), pane);
             }
-            assertEquals("tool.adeRunTest", AdeController.paneCommand("runTest"));
+            assertEquals("tool.adeRunTest", AdeWindow.paneCommand("runTest"));
 
             ade.registry().run("tool.adePlan");
             assertEquals("plan", ade.paneShown());

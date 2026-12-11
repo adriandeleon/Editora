@@ -22,7 +22,6 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
-import com.editora.ade.AdeController;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
@@ -46,7 +45,7 @@ import static com.editora.i18n.Messages.tr;
  * Run / Test, Problems and PR (built only once {@link #prParts} gave it its parts). A pane that needs more than the transcript and folder
  * (the Diff pane) gets the chat's whole {@link AdePane.Context}. FX thread.
  */
-final class AdePanes implements AdeController.Panes {
+final class AdePanes implements AdeWindow.Panes {
 
     private static final PseudoClass OPEN = PseudoClass.getPseudoClass("open");
 
@@ -186,7 +185,7 @@ final class AdePanes implements AdeController.Panes {
      * {@code tool.ade*} command. TBAR-12's Open in Split has no place here: the window shows one pane at a time.
      */
     private ContextMenu stripeMenu(String pane, Consumer<String> press) {
-        MenuItem toggle = MenuChords.tag(new MenuItem(), AdeController.paneCommand(pane));
+        MenuItem toggle = MenuChords.tag(new MenuItem(), AdeWindow.paneCommand(pane));
         toggle.setOnAction(e -> press.accept(pane));
         ContextMenu menu = new ContextMenu(toggle);
         menu.setOnShowing(e -> toggle.setText(tr(pane.equals(shown) ? "toolwindow.hide" : "ade.pane.menu.show")));
@@ -195,8 +194,7 @@ final class AdePanes implements AdeController.Panes {
 
     /** A stripe button's tooltip and accessible name: its pane's title and the chord of the command that toggles it. */
     private void name(String pane, Button button) {
-        Icons.name(
-                button, CommandTips.withChord(paneTitle(pane), keymap.displayChord(AdeController.paneCommand(pane))));
+        Icons.name(button, CommandTips.withChord(paneTitle(pane), keymap.displayChord(AdeWindow.paneCommand(pane))));
     }
 
     /**
@@ -414,7 +412,7 @@ final class AdePanes implements AdeController.Panes {
     void review(@Nullable Integer turn) {
         CommandRegistry commands = registry;
         if (!"diff".equals(shown) && commands != null) {
-            commands.run(AdeController.paneCommand("diff"));
+            commands.run(AdeWindow.paneCommand("diff"));
         }
         if (shownPane() instanceof AdeDiffPane diff) {
             diff.review(turn);
