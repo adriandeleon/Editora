@@ -306,6 +306,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   another chat instead of staying as if about it. **Stop** while a chat's agent is still starting stops the turn, in
   the ADE and in the IDE's agent panel: the prompt is not sent once the session is up (it did nothing, and the prompt
   then ran).
+- **ADE: a Stop that waits for the agent to start says so.** Stop while a chat's agent is still starting or resuming
+  ends the turn once the agent is up. Until then the status bar says "Stopping once the agent has started…" and
+  **Stop** reads "Stopping…", disabled, so it no longer looks ignored; both go when the turn ends.
 
 - **ADE projects sidebar.** A project on a remote host no longer breaks **New session** (on Windows it threw; elsewhere
   it was offered as a missing folder): the ADE leaves remote projects out. A failed chat leaves **Needs you** once you

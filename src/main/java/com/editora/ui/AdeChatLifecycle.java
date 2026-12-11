@@ -941,11 +941,31 @@ final class AdeChatLifecycle {
         if (chat.ide != null) {
             chat.ide.stopTurn();
         } else if (chat.session != null && chat.session.cancel()) {
+            // A Stop held until the agent is up says so, and Stop shows it waits, until the turn ends (stopEnded).
+            boolean held = chat.session.stopWaitsForStart();
+            String line = tr(held ? "ade.session.stoppingOnceStarted" : "ade.session.stopping");
             if (chat.place != null) {
-                owner.status(chat.place, tr("ade.session.stopping")); // the chat's line: it goes when the chat does
+                owner.status(chat.place, line); // the chat's line: it goes when the chat does
             } else {
-                echo.get().say(tr("ade.session.stopping"));
+                echo.get().say(line);
             }
+            AdeComposer side = held ? host.composerOf(chat.id) : null;
+            if (side != null) {
+                side.setStopping(true);
+            }
+        }
+    }
+
+    /**
+     * The turn of {@code chat} ended: the line of a Stop that waited for the agent to start goes, unless another line
+     * was said since. FX thread.
+     */
+    void stopEnded(AdeChat chat) {
+        String line = tr("ade.session.stoppingOnceStarted");
+        if (chat.place != null) {
+            owner.unsay(chat.place, line);
+        } else {
+            echo.get().unsay(line);
         }
     }
 
