@@ -950,7 +950,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         if (reply.node != wrapper) {
             return; // let go meanwhile: its node renders again when it is built
         }
-        Node rendered = rendered(md, doc, reply.surface, 0, reply.open);
+        Node rendered = rendered(md, doc, reply.surface, 0, reply.open, false);
         wrapper.getChildren().setAll(rendered);
         reply.renderedChars = md.length();
         reply.streamBlocks = reply.open ? blocksOf(rendered) : null;
@@ -989,16 +989,9 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         int keepFrom = Math.min(reply.settledBlocks, blocks.size());
         List<Node> fresh = new ArrayList<>(settled);
         fresh.addAll(tail);
-        // The previous tail goes, but a node the render handed back the same (a code block still arriving keeps its
-        // node) stays where it is: moved, it would cost its whole subtree's CSS again (docs/ade-transcript.md).
-        int same = 0;
-        while (keepFrom + same < blocks.size()
-                && same < fresh.size()
-                && blocks.get(keepFrom + same) == fresh.get(same)) {
-            same++;
-        }
-        blocks.subList(keepFrom + same, blocks.size()).clear();
-        blocks.addAll(fresh.subList(same, fresh.size()));
+        // The previous tail goes, but a code block still arriving keeps its node where it is shown: moved, it would
+        // cost its whole subtree's CSS again at every render (docs/ade-transcript.md).
+        MarkdownRenderer.replaceBlocks(blocks, keepFrom, fresh);
         reply.settledChars = end;
         reply.settledLines = parse.endLine();
         reply.settledBlocks = keepFrom + settled.size();
@@ -1027,11 +1020,14 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     /** The top-level block nodes of {@code md}, detached from their own container; null if not block-shaped. */
     private @Nullable List<Node> renderBlocks(
             String md, org.commonmark.node.@Nullable Node doc, String surface, int firstLine, boolean streaming) {
-        javafx.scene.layout.Pane rendered = blocksOf(rendered(md, doc, surface, firstLine, streaming));
+        javafx.scene.layout.Pane rendered = blocksOf(rendered(md, doc, surface, firstLine, streaming, true));
         if (rendered == null) {
             return null;
         }
-        List<Node> blocks = new ArrayList<>(rendered.getChildren());
+        List<Node> blocks = new ArrayList<>(rendered.getChildren().size());
+        for (Node block : rendered.getChildren()) {
+            blocks.add(MarkdownRenderer.shown(block)); // a code block still arriving stays where it is shown
+        }
         rendered.getChildren().clear();
         return blocks;
     }
@@ -1053,7 +1049,12 @@ public final class AdeTranscript extends VBox implements TranscriptView {
      * starts on line {@code firstLine} of the reply whose diagrams are keyed by {@code surface}.
      */
     private Node rendered(
-            String md, org.commonmark.node.@Nullable Node doc, String surface, int firstLine, boolean streaming) {
+            String md,
+            org.commonmark.node.@Nullable Node doc,
+            String surface,
+            int firstLine,
+            boolean streaming,
+            boolean keepShown) {
         Node rendered;
         try {
             if (doc == null) {
@@ -1065,7 +1066,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                     onOpenLink,
                     MarkdownRenderer.ImagePolicy.DATA_ONLY,
                     line -> surface + (firstLine + line),
-                    streaming);
+                    streaming,
+                    keepShown);
         } catch (RuntimeException ex) {
             Label fallback = new Label(md);
             fallback.setWrapText(true);

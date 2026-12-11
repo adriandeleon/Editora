@@ -395,6 +395,7 @@ public final class MarkdownRenderer {
                         null,
                         false,
                         null,
+                        false,
                         false));
     }
 
@@ -412,6 +413,24 @@ public final class MarkdownRenderer {
             ImagePolicy images,
             java.util.function.@Nullable IntFunction<String> diagramKeys,
             boolean streaming) {
+        return renderDocument(ast, baseDir, onLinkClick, images, diagramKeys, streaming, false);
+    }
+
+    /**
+     * As {@link #renderDocument(org.commonmark.node.Node, Path, java.util.function.Consumer, ImagePolicy,
+     * java.util.function.IntFunction, boolean)} for a caller that takes the top-level blocks out of the result and
+     * keeps the ones it already shows ({@link #replaceBlocks}): with {@code keepShown}, a top-level code block still
+     * arriving whose node a render before handed out and that is still in a parent comes back as a stand-in, not
+     * taken from where it is shown. The caller passes each block through {@link #shown}.
+     */
+    public static Node renderDocument(
+            org.commonmark.node.Node ast,
+            @Nullable Path baseDir,
+            java.util.function.@Nullable Consumer<String> onLinkClick,
+            ImagePolicy images,
+            java.util.function.@Nullable IntFunction<String> diagramKeys,
+            boolean streaming,
+            boolean keepShown) {
         return renderDocument(
                 ast,
                 new RenderContext(
@@ -425,7 +444,8 @@ public final class MarkdownRenderer {
                         null,
                         false,
                         diagramKeys,
-                        streaming));
+                        streaming,
+                        keepShown));
     }
 
     /**
@@ -442,7 +462,9 @@ public final class MarkdownRenderer {
             java.util.function.@Nullable Consumer<String> onLinkClick,
             ImagePolicy images) {
         return renderDocument(
-                ast, new RenderContext(baseDir, onLinkClick, images, false, null, null, null, null, true, null, false));
+                ast,
+                new RenderContext(
+                        baseDir, onLinkClick, images, false, null, null, null, null, true, null, false, false));
     }
 
     /** {@link #renderPopup(org.commonmark.node.Node, Path, java.util.function.Consumer, ImagePolicy)} for text
@@ -472,7 +494,18 @@ public final class MarkdownRenderer {
         return renderDocument(
                 ast,
                 new RenderContext(
-                        baseDir, null, ImagePolicy.DOCUMENT, true, assets, null, null, null, false, null, false));
+                        baseDir,
+                        null,
+                        ImagePolicy.DOCUMENT,
+                        true,
+                        assets,
+                        null,
+                        null,
+                        null,
+                        false,
+                        null,
+                        false,
+                        false));
     }
 
     private static Node renderDocument(org.commonmark.node.Node ast, RenderContext ctx) {
@@ -489,10 +522,51 @@ public final class MarkdownRenderer {
                     ctx.live(),
                     ctx.popup(),
                     ctx.diagramKeys(),
-                    ctx.streaming());
-            appendBlocks(ast, content, numbered);
+                    ctx.streaming(),
+                    ctx.keepShown());
+            appendBlocks(ast.getFirstChild(), null, content, numbered, ctx.keepShown());
         }
         return wrapColumn(content);
+    }
+
+    /**
+     * The node {@code block} stands for: a block a caller of {@link #renderDocument(org.commonmark.node.Node, Path,
+     * java.util.function.Consumer, ImagePolicy, java.util.function.IntFunction, boolean, boolean)} with {@code
+     * keepShown} already shows, else {@code block} itself.
+     */
+    public static Node shown(Node block) {
+        return block.hasProperties() && block.getProperties().get(STANDS_FOR) instanceof Node real ? real : block;
+    }
+
+    /**
+     * Replaces {@code blocks} from {@code from} on with {@code fresh} (top-level blocks, {@link #shown} applied),
+     * leaving a node that is in both where it is. Moved, even out of its parent and straight back, a node loses its
+     * scene and its whole subtree has its CSS applied again: for a code block still arriving, every run at every
+     * render (docs/ade-transcript.md).
+     */
+    public static void replaceBlocks(List<Node> blocks, int from, List<Node> fresh) {
+        java.util.Set<Node> again = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        again.addAll(fresh);
+        int same = 0;
+        while (from + same < blocks.size() && same < fresh.size() && blocks.get(from + same) == fresh.get(same)) {
+            same++;
+        }
+        blocks.subList(from + same, blocks.size()).removeIf(old -> !again.contains(old));
+        int at = from + same;
+        for (Node block : fresh.subList(same, fresh.size())) {
+            if (at < blocks.size() && blocks.get(at) == block) {
+                at++;
+                continue;
+            }
+            int was = blocks.indexOf(block);
+            if (was >= 0) { // out of order: it moves after all
+                blocks.remove(was);
+                if (was < at) {
+                    at--;
+                }
+            }
+            blocks.add(at++, block);
+        }
     }
 
     /** The empty reading column blocks are added to. */
@@ -548,6 +622,7 @@ public final class MarkdownRenderer {
                 live,
                 false,
                 diagramKeys,
+                false,
                 false);
     }
 
@@ -639,7 +714,8 @@ public final class MarkdownRenderer {
             @Nullable Live live,
             boolean popup,
             java.util.function.@Nullable IntFunction<String> diagramKeys,
-            boolean streaming) {
+            boolean streaming,
+            boolean keepShown) {
 
         /**
          * The diagram surface key of the Mermaid fence that starts on source line {@code line} of the parsed text,
@@ -708,15 +784,49 @@ public final class MarkdownRenderer {
     /** Renders the siblings from {@code first} up to (not including) {@code end} into {@code container}. */
     private static void appendBlocks(
             org.commonmark.node.Node first, org.commonmark.node.@Nullable Node end, Pane container, RenderContext ctx) {
+        appendBlocks(first, end, container, ctx, false);
+    }
+
+    /**
+     * As {@link #appendBlocks(org.commonmark.node.Node, org.commonmark.node.Node, Pane, RenderContext)}; with {@code
+     * keepShown} (the document's own column, for a caller that keeps its blocks in place) a block still arriving that
+     * is shown already goes in as a stand-in ({@link #shown}), so it is not taken from where it is shown.
+     */
+    private static void appendBlocks(
+            org.commonmark.node.Node first,
+            org.commonmark.node.@Nullable Node end,
+            Pane container,
+            RenderContext ctx,
+            boolean keepShown) {
         for (org.commonmark.node.Node n = first; n != null && n != end; ) {
             org.commonmark.node.Node last = groupEnd(n, ctx.print());
             Node fx = renderGroup(n, last, ctx);
             if (fx != null) {
-                container.getChildren().add(fx);
+                container.getChildren().add(keepShown && isShownStreamBlock(fx) ? standIn(fx) : fx);
             }
             n = last.getNext();
         }
     }
+
+    /** Whether {@code fx} is the node of a code block still arriving that a render before handed out, still shown. */
+    private static boolean isShownStreamBlock(Node fx) {
+        return fx.getParent() != null
+                && fx.hasProperties()
+                && fx.getProperties().containsKey(STREAM_BLOCK);
+    }
+
+    /** An empty node that {@link #shown} turns back into {@code real}. */
+    private static Node standIn(Node real) {
+        Region standIn = new Region();
+        standIn.getProperties().put(STANDS_FOR, real);
+        return standIn;
+    }
+
+    /** Node property of a stand-in: the node it stands for. */
+    private static final String STANDS_FOR = "editora.md.standsFor";
+
+    /** Node property of the outermost node of a code block still arriving ({@link #streamingCodeBlock}). */
+    private static final String STREAM_BLOCK = "editora.md.streamBlock";
 
     /**
      * The last sibling of the unit that starts at {@code n}: {@code n} itself, except for an HTML block that
@@ -1592,9 +1702,10 @@ public final class MarkdownRenderer {
      * {@link #STREAM_HIGHLIGHT_LINES} or {@link #STREAM_HIGHLIGHT_CHARS}. FX thread.
      *
      * <p>While the block grows, every render returns the same node, its runs brought up to date ({@link
-     * #replaceChangedRuns}): a caller that leaves a node it already shows in place (the ADE transcript's tail render)
-     * pays CSS and layout for the new lines only. A new node each render cost every run its CSS again: 26 % more FX
-     * time per streaming tick in a code-heavy reply.
+     * #replaceChangedRuns}): a caller that leaves a node it already shows in place (the tail renders of the ADE
+     * transcript and the AI Agent panel, through {@code keepShown} and {@link #replaceBlocks}) pays CSS and layout for
+     * the new lines only. A new node each render cost every run its CSS again: 26 % more FX time per streaming tick in
+     * a code-heavy reply.
      */
     private static Node streamingCodeBlock(String literal, String info, String key, RenderContext ctx) {
         String code = stripTrailingNewline(literal);
@@ -1624,6 +1735,7 @@ public final class MarkdownRenderer {
             outer = codeCorner(sideScrollingCode(flow, code), info, ctx);
             flow.getProperties().put(STREAM_INFO, info);
             flow.getProperties().put(STREAM_OUTER, outer);
+            outer.getProperties().put(STREAM_BLOCK, Boolean.TRUE);
             STREAM_FLOWS.put(key, new WeakReference<>(flow));
         }
         flow.getProperties().put(STREAM_CODE, code);
