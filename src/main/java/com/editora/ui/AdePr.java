@@ -15,6 +15,7 @@ import com.editora.github.Forge;
 import com.editora.github.PrDraft;
 import com.editora.github.PrThreads;
 import com.editora.github.PrViewParser;
+import com.editora.github.PrWatchAnswer;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
 
@@ -292,6 +293,69 @@ final class AdePr {
             return -1;
         }
         return ChecksPoll.delaySeconds(attempt) * 1000L;
+    }
+
+    /**
+     * What Auto-fix's watch read of a pull request, as the PR pane and the banner show a status: its detail, its checks
+     * in gh's buckets, and its review threads (a thread's comments, oldest first). The watch reads only the last few
+     * comments of a thread and no description. Pure.
+     */
+    static Status statusOf(PrWatchAnswer.Pr p) {
+        PrViewParser.PrDetail detail = new PrViewParser.PrDetail(
+                p.number(),
+                p.title(),
+                "",
+                p.author(),
+                p.baseBranch(),
+                p.headBranch(),
+                p.state().name(),
+                p.url(),
+                p.additions(),
+                p.deletions(),
+                p.head(),
+                p.draft());
+        List<ChecksParser.CheckRun> runs = new ArrayList<>();
+        for (PrWatchAnswer.Check c : p.checks()) {
+            runs.add(new ChecksParser.CheckRun(c.name(), c.workflow(), bucket(c.state()), c.link()));
+        }
+        java.util.Map<String, List<PrWatchAnswer.Comment>> byThread = new java.util.LinkedHashMap<>();
+        for (PrWatchAnswer.Comment c : p.comments()) {
+            if (c.kind() == PrWatchAnswer.Kind.THREAD && !c.threadId().isEmpty()) {
+                byThread.computeIfAbsent(c.threadId(), k -> new ArrayList<>()).add(c);
+            }
+        }
+        List<PrThreads.Thread> threads = new ArrayList<>();
+        for (java.util.Map.Entry<String, List<PrWatchAnswer.Comment>> e : byThread.entrySet()) {
+            List<PrWatchAnswer.Comment> cs = e.getValue();
+            PrWatchAnswer.Comment first = cs.get(0);
+            List<PrThreads.Comment> comments = new ArrayList<>();
+            for (PrWatchAnswer.Comment c : cs) {
+                comments.add(new PrThreads.Comment(c.author(), c.body(), c.at(), c.url()));
+            }
+            int line = first.outdated() ? 0 : first.line();
+            threads.add(new PrThreads.Thread(
+                    e.getKey(),
+                    first.path(),
+                    false,
+                    line,
+                    line,
+                    first.resolved(),
+                    first.outdated(),
+                    comments,
+                    first.line()));
+        }
+        return new Status(detail, runs, threads, "");
+    }
+
+    /** A watched check's state as gh's bucket ({@link ChecksParser.CheckRun#bucket}): neutral passes, as gh says. */
+    static String bucket(PrWatchAnswer.CheckState state) {
+        return switch (state) {
+            case PASS, NEUTRAL -> "pass";
+            case FAIL -> "fail";
+            case PENDING -> "pending";
+            case CANCELLED -> "cancel";
+            case SKIPPED -> "skipping";
+        };
     }
 
     /** What to say for {@code where}'s problem, or {@code ""} with none. */

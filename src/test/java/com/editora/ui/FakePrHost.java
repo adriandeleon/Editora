@@ -55,7 +55,8 @@ final class FakePrHost implements AdePrHost {
     volatile com.editora.github.PrWatchAnswer watchAnswer = com.editora.github.PrWatchAnswer.failed("no answer set");
 
     /** Answers queued for the next polls, first first. */
-    final java.util.Deque<com.editora.github.PrWatchAnswer> watchAnswers = new java.util.concurrent.ConcurrentLinkedDeque<>();
+    final java.util.Deque<com.editora.github.PrWatchAnswer> watchAnswers =
+            new java.util.concurrent.ConcurrentLinkedDeque<>();
 
     /** Holds each Auto-fix poll's answer until the test runs it. */
     boolean holdWatch;

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiConsumer;
 import java.util.function.LongSupplier;
 import java.util.function.UnaryOperator;
 
@@ -58,7 +59,7 @@ final class AdeAutofix {
             PrWatchAnswer.@Nullable Pr pr,
             List<AutofixEvents.Event> ready,
             long settlesAt,
-            AutofixPoll.HostWait wait,
+            AutofixPoll.HostWait hostWait,
             @Nullable Forge forge,
             String error) {}
 
@@ -102,8 +103,12 @@ final class AdeAutofix {
     private final LongSupplier clock;
     private final Map<String, Watch> watches = new LinkedHashMap<>();
     private final Map<String, AutofixPoll.HostWait> waits = new HashMap<>();
+    /** Chats turned off here whose record the catalog has not listed as off yet: not restored meanwhile. */
+    private final java.util.Set<String> offHere = new java.util.HashSet<>();
+
     private final AutofixPoll.Budget budget = new AutofixPoll.Budget();
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
+    private final List<BiConsumer<String, PrWatchAnswer.Pr>> readers = new CopyOnWriteArrayList<>();
     private @Nullable PauseTransition timer;
     private long timerAt;
     private boolean disposed;
@@ -119,6 +124,27 @@ final class AdeAutofix {
     Runnable listen(Runnable listener) {
         listeners.add(listener);
         return () -> listeners.remove(listener);
+    }
+
+    /**
+     * Tells {@code reader} every pull request a poll read, with its chat's id, before a merge or a close stops the
+     * watch: the shown chat's {@link AdePrWatch} shows it instead of asking the forge itself. The returned runnable
+     * stops it.
+     */
+    Runnable read(BiConsumer<String, PrWatchAnswer.Pr> reader) {
+        readers.add(reader);
+        return () -> readers.remove(reader);
+    }
+
+    /** The pull request chat {@code id}'s watch read last, or null before its first answer. */
+    PrWatchAnswer.@Nullable Pr last(String id) {
+        Watch w = watches.get(id);
+        return w == null ? null : w.last;
+    }
+
+    /** Asks for chat {@code id}'s pull request at once (Refresh): the cadence starts over. */
+    void pollNow(String id) {
+        turnEnded(id);
     }
 
     /** Whether chat {@code id} is watched. */
@@ -175,8 +201,10 @@ final class AdeAutofix {
      */
     void turnOn(SessionRecord r, Path folder, Forge forge, @Nullable String url, int number) {
         long now = clock.getAsLong();
-        AutofixRecord was = r.autofix() == null ? AutofixRecord.OFF : r.autofix();
-        host.update(r.id(), rec -> rec.withAutofix(was.turnedOn(now)));
+        offHere.remove(r.id());
+        host.update(
+                r.id(),
+                rec -> rec.withAutofix((rec.autofix() == null ? AutofixRecord.OFF : rec.autofix()).turnedOn(now)));
         watches.put(r.id(), new Watch(r.id(), folder, forge, url, number, true, now));
         reschedule();
         changed();
@@ -201,13 +229,18 @@ final class AdeAutofix {
      */
     void turnOff(String id, String reason, String... args) {
         watches.remove(id);
+        offHere.add(id);
         if (reason.isEmpty()) {
-            host.update(id, rec -> rec.autofix() == null
-                    ? rec
-                    : rec.withAutofix(rec.autofix().turnedOff(AutofixRecord.State.WATCHING, "", List.of())));
+            host.update(
+                    id,
+                    rec -> rec.autofix() == null
+                            ? rec
+                            : rec.withAutofix(rec.autofix().turnedOff(AutofixRecord.State.WATCHING, "", List.of())));
         } else {
-            host.update(id, rec -> rec.withAutofix((rec.autofix() == null ? AutofixRecord.OFF : rec.autofix())
-                    .turnedOff(AutofixRecord.State.STOPPED, reason, List.of(args))));
+            host.update(
+                    id,
+                    rec -> rec.withAutofix((rec.autofix() == null ? AutofixRecord.OFF : rec.autofix())
+                            .turnedOff(AutofixRecord.State.STOPPED, reason, List.of(args))));
         }
         reschedule();
         changed();
@@ -220,19 +253,55 @@ final class AdeAutofix {
         }
     }
 
-    /** Chat {@code r}'s record changed: an archived chat's switch goes off (D7); one turned off elsewhere stops. */
+    /**
+     * Chat {@code r}'s record changed: an archived chat's switch goes off (D7), and so does one switched into a mode
+     * that never asks (D4); one turned off elsewhere stops.
+     */
     void recordChanged(SessionRecord r) {
         if (!watches.containsKey(r.id())) {
             return;
         }
         if (r.archived()) {
             turnOff(r.id(), "ade.autofix.stopped.archived");
-        } else if (!r.autofixOn()) {
-            watches.remove(r.id());
-            reschedule();
-            changed();
+        } else if (AdeAutofixSwitch.bypass(r.mode())) {
+            turnOff(r.id(), "ade.autofix.stopped.bypass");
         }
     }
+
+    /**
+     * The catalog listed {@code all}: a watched chat that is gone is forgotten, one that changed is checked
+     * ({@link #recordChanged}), and one whose record says its switch is on but that is not watched here is restored
+     * where {@code target} can tell its pull request. The catalog hears a change after a moment, so a switch turned
+     * off here stays off until a listing says so too.
+     */
+    void listed(List<SessionRecord> all, java.util.function.Function<SessionRecord, @Nullable Target> target) {
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (SessionRecord r : all) {
+            ids.add(r.id());
+            if (!r.autofixOn()) {
+                offHere.remove(r.id());
+            }
+        }
+        offHere.retainAll(ids);
+        for (String id : List.copyOf(watches.keySet())) {
+            if (!ids.contains(id)) {
+                forget(id);
+            }
+        }
+        for (SessionRecord r : all) {
+            if (watches.containsKey(r.id())) {
+                recordChanged(r);
+            } else if (r.autofixOn() && !offHere.contains(r.id()) && !r.archived()) {
+                Target t = target.apply(r);
+                if (t != null) {
+                    restore(r, t.folder(), t.forge(), t.url(), t.number());
+                }
+            }
+        }
+    }
+
+    /** Where a chat's pull request is: the folder its forge client runs in, the forge, its address and number. */
+    record Target(Path folder, Forge forge, @Nullable String url, int number) {}
 
     /** Chat {@code id} was deleted: nothing of it is kept. */
     void forget(String id) {
@@ -309,6 +378,23 @@ final class AdeAutofix {
             waits.put(w.host, wait);
         }
         PrWatchAnswer.Pr pr = answer.pr();
+        if (answer.outcome() == PrWatchAnswer.Outcome.OK && pr != null) {
+            for (BiConsumer<String, PrWatchAnswer.Pr> r : readers) {
+                r.accept(w.chatId, pr); // a merge may archive the chat here, which turns the switch off
+            }
+            if (!pr.open()) {
+                // Merged or closed: the reason replaces "archived" when a reader archived the chat on the merge.
+                turnOff(
+                        w.chatId,
+                        pr.state() == PrWatchAnswer.State.MERGED
+                                ? "ade.autofix.stopped.merged"
+                                : "ade.autofix.stopped.closed");
+                return;
+            }
+            if (watches.get(w.chatId) != w) {
+                return;
+            }
+        }
         switch (answer.outcome()) {
             case GONE -> {
                 turnOff(w.chatId, "ade.autofix.stopped.gone");
@@ -316,14 +402,6 @@ final class AdeAutofix {
             }
             case OK -> {
                 if (pr == null) {
-                    return;
-                }
-                if (pr.state() == PrWatchAnswer.State.MERGED) {
-                    turnOff(w.chatId, "ade.autofix.stopped.merged");
-                    return;
-                }
-                if (!pr.open()) {
-                    turnOff(w.chatId, "ade.autofix.stopped.closed");
                     return;
                 }
                 w.error = "";
@@ -343,10 +421,12 @@ final class AdeAutofix {
         if (w.baseline) {
             w.baseline = false;
             AutofixEvents.Handled base = AutofixEvents.Handled.baseline(pr);
-            host.update(w.chatId, rec -> rec.autofix() == null
-                    ? rec
-                    : rec.withAutofix(rec.autofix()
-                            .withHandled("", List.of(), "", "", base.commentId(), base.commentAt())));
+            host.update(
+                    w.chatId,
+                    rec -> rec.autofix() == null
+                            ? rec
+                            : rec.withAutofix(rec.autofix()
+                                    .withHandled("", List.of(), "", "", base.commentId(), base.commentAt())));
         }
         boolean changed = w.last == null || !fingerprint(w.last).equals(fingerprint(pr));
         boolean unknown = pr.mergeable() == PrWatchAnswer.Mergeable.UNKNOWN;
@@ -425,7 +505,9 @@ final class AdeAutofix {
             }
             long due = w.dueAt;
             if (factor > 1 && w.checkedAt > 0 && due > now) {
-                due = w.checkedAt + AutofixPoll.stretched(Duration.ofMillis(due - w.checkedAt), factor).toMillis();
+                due = w.checkedAt
+                        + AutofixPoll.stretched(Duration.ofMillis(due - w.checkedAt), factor)
+                                .toMillis();
                 w.dueAt = due;
             }
             next = Math.min(next, due);

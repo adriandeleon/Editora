@@ -98,8 +98,12 @@ class StoreShapeGuardTest {
      * component of which is a field in the file. <b>When this fails</b>, bump {@link SessionCatalog#SCHEMA_VERSION},
      * read the older index in {@code SessionCatalog.load} as the new schema expects (schema 1 → 2 reads every chat as
      * top-level), and pin the line the failure prints.
+     *
+     * <p>The one exception is an optional field that an older build may drop without harm, decided as such: the
+     * {@code autofix} field (docs/ade-autofix.md, D10) was added at schema 2 and repinned without a bump, since an
+     * older build dropping it only turns Auto-fix off.
      */
-    private static final String SESSION_CATALOG_PINNED = "2:725291d1774ac7e8";
+    private static final String SESSION_CATALOG_PINNED = "2:40bc10d7c6ca5bac";
 
     @Test
     void theSessionCatalogChangesShapeOnlyWithItsSchemaVersion() throws Exception {

@@ -63,7 +63,11 @@ class PrWatchAnswerTest {
         PrWatchAnswer.Pr pr = new PrWatchAnswer.Pr(
                 Forge.GITHUB,
                 1,
-                "", "Fix the parser", "me", 3, 1,
+                "",
+                "Fix the parser",
+                "me",
+                3,
+                1,
                 PrWatchAnswer.State.MERGED,
                 false,
                 "a",

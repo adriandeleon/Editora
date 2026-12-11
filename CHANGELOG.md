@@ -113,6 +113,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     one `gh` call (GitLab: the merge request, its notes, and its jobs while the pipeline runs or has failed), and works
     out what would wake a chat: a failed check, a merge conflict, or a comment from someone who can write. Nothing
     watches yet and nothing is shown; the switch comes next ([docs/ade-autofix.md](docs/ade-autofix.md#as-built-af1)).
+  - **Auto-fix, the watch.** An **Auto-fix** switch in the PR pane (and **Session: Turn Auto-fix On or Off**) watches
+    a chat's open pull request while the ADE is open, shown or not, focused or not, and says in a line under the
+    checks what it found: a failed check, a merge conflict, or a new comment from a writer. One read feeds the pane,
+    the banner and the sidebar; all watches together stay under 300 requests an hour and wait out GitHub's rate
+    limit. It turns off by itself on a merge, a close, an archive or a bypass mode, keeps the reason, and resumes when
+    the ADE opens again. It still only reads: waking the chat comes next
+    ([docs/ade-autofix.md](docs/ade-autofix.md#as-built-af2)).
   - **The chrome is the IDE's:** the menu bar (in the title bar on Windows and Linux, the system menu bar on macOS),
     the Command Palette, the echo area and its Message Log, interface zoom, Ctrl+/ for every key the window has, and a
     right-click menu on every session row.

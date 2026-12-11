@@ -37,6 +37,10 @@ import static com.editora.i18n.Messages.tr;
  * behind, whether it is pushed) and Open PR; with one, its title, state, checks and review comments. Enter on a comment
  * opens its file at its line in the IDE; Open in IDE opens the pull request in the IDE's review view.
  *
+ * <p>With a pull request, an Auto-fix switch sits in the head beside Refresh, and a status line under the checks says
+ * what Auto-fix found, why it waits, or why it stopped (docs/ade-autofix.md, "The UI"). When the switch cannot be
+ * turned on, that line says why.
+ *
  * <p>It listens to the watch only while it is on screen. The watch follows the shown chat whether or not the pane
  * shows, for the banner over the transcript. FX thread.
  */
@@ -45,6 +49,7 @@ final class AdePrPane implements AdePane {
     private final AdePrWatch watch;
     private final AdePrHost host;
     private final Consumer<AdePrWatch.Snapshot> openPr;
+    private final @Nullable AdeAutofixSwitch autofix;
 
     private final VBox root;
     private final Label where = new Label();
@@ -55,19 +60,35 @@ final class AdePrPane implements AdePane {
     private final Label state = new Label();
     private final Label branchLine = new Label();
     private final Label note = new Label();
+    private final SettingSwitch fixSwitch = new SettingSwitch();
+    private final Label fixStatus = new Label();
+    /** Set while {@link #draw} sets the switch: that is not the user flipping it. */
+    private boolean drawing;
+
     private final Label checksHeading = new Label(tr("ade.pr.checks"));
     private final ListView<ChecksParser.CheckRun> checks = new ListView<>();
     private final Label commentsHeading = new Label(tr("ade.pr.comments"));
     private final ListView<PrThreads.Thread> comments = new ListView<>();
 
     private @Nullable Runnable unlisten;
+    private @Nullable Runnable unlistenFix;
     private AdePrWatch.Snapshot shown = AdePrWatch.Snapshot.NONE;
 
-    /** {@code openPr} runs Open PR for the chat a snapshot shows. */
+    /** {@code openPr} runs Open PR for the chat a snapshot shows; no Auto-fix switch. */
     AdePrPane(AdePrWatch watch, AdePrHost host, Consumer<AdePrWatch.Snapshot> openPr) {
+        this(watch, host, openPr, null);
+    }
+
+    /** {@code openPr} runs Open PR for the chat a snapshot shows; {@code autofix}: the window's Auto-fix switches. */
+    AdePrPane(
+            AdePrWatch watch,
+            AdePrHost host,
+            Consumer<AdePrWatch.Snapshot> openPr,
+            @Nullable AdeAutofixSwitch autofix) {
         this.watch = watch;
         this.host = host;
         this.openPr = openPr;
+        this.autofix = autofix;
         where.getStyleClass().add("ade-folder-pane-where");
         where.setMaxWidth(Double.MAX_VALUE);
         where.setMinWidth(0);
@@ -79,11 +100,21 @@ final class AdePrPane implements AdePane {
         refresh.setMinWidth(Region.USE_PREF_SIZE);
         openInIde.setMinWidth(Region.USE_PREF_SIZE);
         open.getStyleClass().add("accent");
-        HBox head = UiZoom.spacing(new HBox(where, refresh, openInIde), 8);
+        fixSwitch.setText(tr("ade.autofix.switch"));
+        fixSwitch.setAccessibleText(tr("ade.autofix.switch"));
+        fixSwitch.setMinWidth(Region.USE_PREF_SIZE);
+        fixSwitch.getStyleClass().add("ade-autofix-switch");
+        fixSwitch.selectedProperty().addListener((o, was, now) -> {
+            if (!drawing) {
+                flip();
+            }
+        });
+        fixStatus.getStyleClass().add("ade-autofix-status");
+        HBox head = UiZoom.spacing(new HBox(where, fixSwitch, refresh, openInIde), 8);
         head.setAlignment(Pos.CENTER_LEFT);
         head.getStyleClass().add("ade-folder-pane-head");
         title.getStyleClass().add("ade-pr-title");
-        for (Label l : List.of(title, state, branchLine, note)) {
+        for (Label l : List.of(title, state, fixStatus, branchLine, note)) {
             l.setWrapText(true);
             l.setFocusTraversable(true); // reachable, so a screen reader reads it
             l.setAccessibleRole(AccessibleRole.TEXT);
@@ -130,6 +161,7 @@ final class AdePrPane implements AdePane {
                                 note,
                                 title,
                                 state,
+                                fixStatus,
                                 branchLine,
                                 open,
                                 checksHeading,
@@ -165,9 +197,18 @@ final class AdePrPane implements AdePane {
         if (stop != null) {
             stop.run();
         }
+        Runnable stopFix = unlistenFix;
+        unlistenFix = null;
+        if (stopFix != null) {
+            stopFix.run();
+        }
         if (model == null) {
             draw(AdePrWatch.Snapshot.NONE);
             return;
+        }
+        AdeAutofixSwitch fix = autofix;
+        if (fix != null) {
+            unlistenFix = fix.listen(() -> draw(shown));
         }
         unlisten = watch.listen(this::draw);
     }
@@ -273,6 +314,61 @@ final class AdePrPane implements AdePane {
         }
         visible(commentsHeading, has);
         visible(comments, has);
+        drawAutofix(s, "");
+    }
+
+    /**
+     * The Auto-fix switch and its status line: shown with a pull request; disabled while it cannot be turned on, the
+     * line then saying why ({@code said}: why a flip was refused just now).
+     */
+    private void drawAutofix(AdePrWatch.Snapshot s, String said) {
+        AdeAutofixSwitch fix = autofix;
+        SessionRecord record = s.record();
+        boolean shownSwitch = fix != null && record != null && s.status().pr() != null;
+        visible(fixSwitch, shownSwitch);
+        if (fix == null || record == null || !shownSwitch) {
+            show(fixStatus, "");
+            return;
+        }
+        boolean on = fix.on(record.id());
+        String why = on ? "" : fix.whyNot(s);
+        drawing = true;
+        try {
+            fixSwitch.setSelected(on);
+        } finally {
+            drawing = false;
+        }
+        fixSwitch.setDisable(!why.isEmpty());
+        String tip = why.isEmpty() ? tr("ade.autofix.tip") : why;
+        ControlNames.tip(fixSwitch, tip);
+        fixSwitch.setAccessibleHelp(tip);
+        String line = fix.statusLine(record);
+        if (!said.isEmpty()) {
+            line = said;
+        } else if (line.isEmpty() && !why.isEmpty() && AdePr.open(s.status().pr())) {
+            line = why; // a disabled control shows no tooltip: the line says why it is off
+        }
+        show(fixStatus, line);
+    }
+
+    /** The user flipped the switch: Auto-fix on or off for the shown chat. */
+    private void flip() {
+        AdeAutofixSwitch fix = autofix;
+        if (fix == null) {
+            return;
+        }
+        String why = fix.toggle(shown);
+        drawAutofix(shown, why);
+    }
+
+    /** The switch (tests). */
+    SettingSwitch autofixSwitch() {
+        return fixSwitch;
+    }
+
+    /** The Auto-fix status line's text (tests). */
+    String autofixStatus() {
+        return fixStatus.isVisible() ? fixStatus.getText() : "";
     }
 
     private static List<PrThreads.Thread> unresolvedFirst(List<PrThreads.Thread> threads) {

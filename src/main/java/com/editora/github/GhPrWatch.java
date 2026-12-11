@@ -187,6 +187,7 @@ final class GhPrWatch {
         private PrWatchAnswer.Comment finish(String inReplyTo, String reviewState) {
             return new PrWatchAnswer.Comment(
                     id,
+                    threadId,
                     author,
                     access,
                     app,

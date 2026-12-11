@@ -41,12 +41,7 @@ interface AdePrHost {
      * com.editora.github.ForgeCli#prWatch}): read-only, silent, answered on the FX thread. {@code memo} is the watch's.
      */
     void watch(
-            Path folder,
-            Forge forge,
-            @Nullable String url,
-            int number,
-            PrWatchMemo memo,
-            Consumer<PrWatchAnswer> done);
+            Path folder, Forge forge, @Nullable String url, int number, PrWatchMemo memo, Consumer<PrWatchAnswer> done);
 
     /** Pushes {@code branch} from {@code folder}, setting its upstream when it has none. */
     void push(Path folder, String branch, Consumer<ProcessRunner.Result> done);

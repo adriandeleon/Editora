@@ -90,6 +90,7 @@ final class AdePanes implements AdeWindow.Panes {
 
     private @Nullable AdePrHost prHost;
     private @Nullable Consumer<AdePrWatch.Snapshot> openPr;
+    private @Nullable AdeAutofixSwitch autofix;
     private boolean disposed;
     /** Where a comment written on the Plan pane goes: to the chat shown's agent, as a prompt. */
     private Consumer<String> planComments = prompt -> {};
@@ -126,12 +127,14 @@ final class AdePanes implements AdeWindow.Panes {
 
     /**
      * Gives the PR pane its parts: the window's {@link AdePrWatch} of the shown chat, the host it opens the IDE
-     * through, and Open PR. Before it is built.
+     * through, Open PR, and the Auto-fix switches. Before it is built.
      */
-    void prParts(AdePrWatch watch, AdePrHost host, Consumer<AdePrWatch.Snapshot> open) {
+    void prParts(
+            AdePrWatch watch, AdePrHost host, Consumer<AdePrWatch.Snapshot> open, @Nullable AdeAutofixSwitch autofix) {
         this.prWatch = watch;
         this.prHost = host;
         this.openPr = open;
+        this.autofix = autofix;
     }
 
     @Override
@@ -482,8 +485,10 @@ final class AdePanes implements AdeWindow.Panes {
         AdePrWatch watch = prWatch;
         AdePrHost pr = prHost;
         Consumer<AdePrWatch.Snapshot> open = openPr;
+        AdeAutofixSwitch fix = autofix;
         return switch (pane) {
-            case "pr" -> watch != null && pr != null && open != null ? new AdePrPane(watch, pr, open) : new Later(pane);
+            case "pr" ->
+                watch != null && pr != null && open != null ? new AdePrPane(watch, pr, open, fix) : new Later(pane);
             case "diff" -> diff != null ? new AdeDiffPane(diff) : new Later(pane);
             case "plan" -> new AdePlanPane(prompt -> planComments.accept(prompt));
             case "tasks" -> new AdeTasksPane();
