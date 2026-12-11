@@ -8,13 +8,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import com.editora.testkit.Await;
 import com.editora.web.Browsers;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -210,6 +214,67 @@ class ChatBrowsersChromeTest {
         assertEquals(BrowserException.Reason.TIMEOUT, e.reason());
         assertTrue(e.detail().contains("did not finish loading"), e.detail());
         assertEquals("Page slowpage", tab.title(), "the page is there; an image is still coming");
+    }
+
+    /**
+     * Review of #2278: a navigation waiting for its load waited its whole timeout when its session detached, its target
+     * was destroyed or the browser's socket was lost. Each now ends the wait at once, with EXITED.
+     */
+    @Test
+    void aWaitingNavigationEndsAtOnceWhenItsTabOrTheBrowserGoes() throws Exception {
+        CdpTab detached = (CdpTab) browsers.tab("chat-a");
+        String session = detached.session();
+        assertExitedSoon(detached, () -> {
+            ObjectNode which = new ObjectMapper().createObjectNode().put("sessionId", session);
+            ((CdpEngine) browsers.engine()).call(null, "Target.detachFromTarget", which);
+        });
+        assertEquals("Page home", load(detached), "a detached tab attaches again on its next call");
+
+        CdpTab destroyed = (CdpTab) browsers.tab("chat-b");
+        assertExitedSoon(destroyed, () -> {
+            ObjectNode which = new ObjectMapper().createObjectNode().put("targetId", destroyed.id());
+            ((CdpEngine) browsers.engine()).call(null, "Target.closeTarget", which);
+        });
+
+        CdpTab lost = (CdpTab) browsers.tab("chat-c");
+        long pid = browsers.engine().pid().orElseThrow();
+        assertExitedSoon(lost, () -> ProcessHandle.of(pid).ifPresent(ProcessHandle::destroyForcibly));
+    }
+
+    private String load(BrowserTab tab) throws BrowserException {
+        tab.navigate(base, LOAD);
+        return tab.title();
+    }
+
+    /** {@code tab} waits on a page whose image never comes; {@code end} makes it go: the wait ends with EXITED, soon. */
+    private void assertExitedSoon(CdpTab tab, ThrowingStep end) throws Exception {
+        CompletableFuture<BrowserException> wait = CompletableFuture.supplyAsync(() -> {
+            try {
+                tab.navigate(base + "slowpage", Duration.ofSeconds(60));
+                return null;
+            } catch (BrowserException e) {
+                return e;
+            }
+        });
+        Await.until(() -> titleOf(tab).equals("Page slowpage"), "the page is there, its image still coming");
+        long t0 = System.nanoTime();
+        end.run();
+        BrowserException e = wait.get(10, TimeUnit.SECONDS);
+        assertTrue(e != null && e.reason() == BrowserException.Reason.EXITED, String.valueOf(e));
+        assertTrue(Duration.ofNanos(System.nanoTime() - t0).toSeconds() < 5, "at once, not at the timeout");
+    }
+
+    private static String titleOf(BrowserTab tab) {
+        try {
+            return tab.title();
+        } catch (BrowserException e) {
+            return "";
+        }
+    }
+
+    @FunctionalInterface
+    private interface ThrowingStep {
+        void run() throws Exception;
     }
 
     @Test
