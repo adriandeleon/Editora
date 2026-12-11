@@ -8407,6 +8407,29 @@
 .ade-context-meter.context-warn > .bar { -fx-background-color: -state-amber; }
 .ade-context-meter.context-danger > .bar { -fx-background-color: -state-red; }
 .ade-context-label { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.85em; }
+/* The plan usage limits at the sidebar's foot (docs/ade-plan-usage.md): a folded line with a thin bar, rows per
+   window when unfolded; amber past a warning threshold, red at the limit, each said in words too (ACC-05). */
+.ade-plan-usage {
+    -fx-border-color: -color-border-default transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+    -fx-padding: 6 0 0 0;
+}
+.button.ade-plan-usage-toggle { -fx-padding: 4 8 4 8; -fx-alignment: center-left; }
+.ade-plan-usage-name { -fx-text-fill: -color-fg-default; -fx-font-size: 0.9em; }
+.ade-plan-usage-summary,
+.ade-plan-usage-chevron,
+.ade-plan-usage-note { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.85em; }
+.ade-plan-usage.plan-warn .ade-plan-usage-summary { -fx-text-fill: -state-amber; }
+.ade-plan-usage.plan-danger .ade-plan-usage-summary { -fx-text-fill: -state-red; }
+.ade-plan-usage-window { -fx-text-fill: -color-fg-default; -fx-font-size: 0.85em; }
+.ade-plan-usage-details { -fx-padding: 0 8 4 8; }
+.ade-plan-usage-bar { -fx-pref-height: 5; }
+.ade-plan-usage-bar > .track { -fx-background-color: -color-neutral-muted; -fx-background-insets: 0; }
+.ade-plan-usage-bar.plan-warn > .bar { -fx-background-color: -state-amber; }
+.ade-plan-usage-bar.plan-danger > .bar { -fx-background-color: -state-red; }
+/* The composer's plan limit line over the field: amber near a limit, red at it. */
+.ade-composer-limit-warn { -fx-text-fill: -state-amber; -fx-font-size: 0.9em; }
+.ade-composer-limit-warn.ade-composer-limit-danger { -fx-text-fill: -state-red; }
 /* The PR and checks banner over the transcript, and the PR pane (docs/ade-side-panes.md, "The PR pane"). */
 .ade-pr-banner {
     -fx-background-color: -color-bg-subtle;

@@ -169,7 +169,12 @@ public final class ClaudeCodeAgent {
 
     /** The agent for an {@link InProcessAcpTransport}: a fresh agent per connection. */
     public static InProcessAcpTransport.Server server(Config config) {
-        return (in, output, cwd) -> new ClaudeCodeAgent(config).serve(in, output, cwd);
+        return server(config, ClaudePlanUsage.global());
+    }
+
+    /** As {@link #server(Config)}, sending the CLI's plan limits to {@code planUsage} (tests use their own). */
+    static InProcessAcpTransport.Server server(Config config, ClaudePlanUsage planUsage) {
+        return (in, output, cwd) -> new ClaudeCodeAgent(config, planUsage).serve(in, output, cwd);
     }
 
     private final Config config;
@@ -183,9 +188,16 @@ public final class ClaudeCodeAgent {
     private Path connectionFolder = Path.of("").toAbsolutePath();
     /** Whether the client opted in to subagent sessions at {@code initialize}. */
     private volatile boolean subagents;
+    /** Where the CLI's plan limits go ({@code rate_limit_event}): the process's store, or a test's own. */
+    private final ClaudePlanUsage planUsage;
 
     ClaudeCodeAgent(Config config) {
+        this(config, ClaudePlanUsage.global());
+    }
+
+    ClaudeCodeAgent(Config config, ClaudePlanUsage planUsage) {
         this.config = config;
+        this.planUsage = planUsage;
     }
 
     private static Thread daemon(Runnable r, String name) {
@@ -1108,6 +1120,7 @@ public final class ClaudeCodeAgent {
                 follow(c, i.permissionMode());
             }
             case ClaudeStream.ModeChanged mc -> follow(c, mc.permissionMode());
+            case ClaudeStream.RateLimit r -> planUsage.observe(r);
             case ClaudeStream.Result r -> finish(c, r);
             case ClaudeStream.Assistant a
             when a.model().equals("<synthetic>")
