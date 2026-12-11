@@ -276,6 +276,19 @@ public final class TranscriptModel {
     }
 
     /**
+     * Ends every run still active, {@code cancelled}: the agent connection they ran on ended (its process exited, or
+     * the session was let go), and nothing will report their end. Their own requests are settled with them.
+     */
+    public void endRuns() {
+        for (SubagentRun r : runs()) {
+            if (r.active()) {
+                subagent(new AcpJson.SubagentPatch(
+                        r.id(), null, null, true, SubagentRun.IDLE, "cancelled", null, null, null));
+            }
+        }
+    }
+
+    /**
      * Ends, unanswered, every permission request a turn's end leaves without an asker: the chat's own, and those of a
      * run no longer active. A background subagent still running after its turn keeps waiting for its answer; its own
      * end settles it.

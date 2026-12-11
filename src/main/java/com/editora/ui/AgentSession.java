@@ -1390,6 +1390,7 @@ final class AgentSession implements AcpClient.Host {
             if (ended != null && !ended.isAlive()) {
                 release(ended); // its private folder, if it had one (not a process started since, still running)
             }
+            transcript.endRuns(); // its subagents went with it: nothing will report their end (review of #2288)
             if (place.shown(this)) {
                 busy(false);
                 transcript.add(new TranscriptEvent.Line(tr("agent.exited", code)));
@@ -1778,6 +1779,7 @@ final class AgentSession implements AcpClient.Host {
         if (c != null) {
             release(c); // its private folder goes with it
         }
+        transcript.endRuns(); // the subagents of the session let go: nothing will report their end
         place.ended(this);
         if (place.shown(this)) {
             busy(false);

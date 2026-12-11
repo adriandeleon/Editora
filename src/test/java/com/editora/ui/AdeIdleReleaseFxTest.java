@@ -231,6 +231,21 @@ class AdeIdleReleaseFxTest {
         });
     }
 
+    /** Review of #2288: a subagent whose agent exits ends with it, or its chat would be kept from release for good. */
+    @Test
+    void aSubagentEndsWhenItsAgentExits() throws Exception {
+        AdeSessions sessions = openAde(6);
+        String bg = startDone(sessions, "Scan it #bgsubagent");
+        Await.until(() -> onFx(() -> sessions.chat(bg).transcript().activeRuns() == 1), "its subagent still runs");
+        FxTestSupport.runOnFx(() -> sessions.send("go away #die"));
+        Await.until(() -> onFx(() -> !sessions.chat(bg).session.isLive()), "the agent exited");
+        Await.until(() -> onFx(() -> sessions.chat(bg).transcript().activeRuns() == 0), "its subagent ended with it");
+        FxTestSupport.runOnFx(() -> {
+            var run = sessions.chat(bg).transcript().runs().get(0);
+            assertEquals("cancelled", run.stopReason());
+        });
+    }
+
     /**
      * ADE full review 2026-12-10, L3: a chat whose turn ended in plan mode, its plan waiting, kept its agent no more
      * than an idle one: hidden, it was released, and Implement then had no agent to switch the mode of. A plan that
