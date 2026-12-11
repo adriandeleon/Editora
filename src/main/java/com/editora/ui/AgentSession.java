@@ -146,6 +146,27 @@ final class AgentSession implements AcpClient.Host {
 
     private volatile @Nullable AcpClient client;
     private volatile @Nullable String sessionId;
+
+    /** No turn's prompt is on its way ({@link #dispatch}). */
+    private static final int DISPATCH_NONE = 0;
+
+    /** A turn's prompt waits to go: the agent or its session is starting, or the attachments are being read. */
+    private static final int DISPATCH_WAITING = 1;
+
+    /** Stop came while the prompt waited: it never goes, and the turn ends cancelled. */
+    private static final int DISPATCH_CANCELLED = 2;
+
+    /** The prompt went to the agent: Stop is the agent's {@code session/cancel}. */
+    private static final int DISPATCH_SENT = 3;
+
+    /**
+     * Where the turn's prompt is: Stop on a chat whose agent was still starting did nothing (no session id to cancel)
+     * while the turn showed as working (ADE Linux re-check 2026-12-11, observation 9). One atomic state, so a Stop and
+     * the prompt's sending cannot both win.
+     */
+    private final java.util.concurrent.atomic.AtomicInteger dispatch =
+            new java.util.concurrent.atomic.AtomicInteger(DISPATCH_NONE);
+
     private volatile List<AcpJson.ModelInfo> models = List.of();
     private volatile List<AcpJson.ModeInfo> modes = List.of();
     private volatile @Nullable String currentModelId;
@@ -527,42 +548,67 @@ final class AgentSession implements AcpClient.Host {
     /**
      * Sends {@code composed} (the prompt as the agent gets it; the caller showed what the user typed): starts the agent
      * and a session on first use, records the chat in the history under {@code label} as soon as the session exists,
-     * sends {@code attached} read by the place, and completes with the stop reason. FX thread.
+     * sends {@code attached} read by the place, and completes with the stop reason. A {@link #cancel} before the prompt
+     * went (the agent still starting) keeps it from going: the turn ends {@code cancelled} once the session is up. FX
+     * thread.
      */
     CompletableFuture<String> send(String label, String composed, List<AgentMention> attached) {
         long now = Instant.now().getEpochSecond();
-        return ensureSession().thenCompose(sid -> {
-            // Persist for resume as soon as the session exists — before the turn completes, so a crash mid-turn
-            // still leaves the session resumable. Title (from the first prompt) is set once by the store; later
-            // prompts only bump ordering/timestamp. rememberSession mutates an ObservableList, so it must run on the
-            // FX thread regardless of which thread this stage completes on. The folder is the one the session runs
-            // in, set as it was adopted (a private one is made only as the agent starts); null once it was disposed.
-            Path folder = sessionFolder;
-            if (folder != null) {
-                Platform.runLater(() -> ops.rememberSession(sid, folder.toString(), label, now, agent().id()));
-            }
-            AcpClient c = client; // null when the client was disposed meanwhile
-            if (c == null) {
-                return CompletableFuture.<String>failedFuture(new IOException(tr("status.agent.noSession")));
-            }
-            if (attached.isEmpty()) {
-                return c.prompt(sid, composed);
-            }
-            // Problems, a diff and the like are read from the window and git off the FX thread.
-            return place.attachments(
-                            attached,
-                            folder,
-                            c.acceptsImages(),
-                            note -> Platform.runLater(() -> {
-                                transcript.add(new TranscriptEvent.Line(note));
-                                host.setStatus(note);
-                            }))
-                    .thenCompose(blocks -> c.prompt(sid, composed, blocks));
-        });
+        dispatch.set(DISPATCH_WAITING);
+        return ensureSession()
+                .thenCompose(sid -> sendIn(sid, now, label, composed, attached))
+                // Before the caller hears the turn's end, so its next send starts from nothing on its way.
+                .whenComplete((stopReason, error) -> dispatch.set(DISPATCH_NONE));
     }
 
-    /** Cancels the turn running (the session survives); false when there is no session to cancel. */
+    /** {@link #send} once session {@code sid} is up. */
+    private CompletableFuture<String> sendIn(
+            String sid, long now, String label, String composed, List<AgentMention> attached) {
+        // Persist for resume as soon as the session exists — before the turn completes, so a crash mid-turn
+        // still leaves the session resumable. Title (from the first prompt) is set once by the store; later
+        // prompts only bump ordering/timestamp. rememberSession mutates an ObservableList, so it must run on the
+        // FX thread regardless of which thread this stage completes on. The folder is the one the session runs
+        // in, set as it was adopted (a private one is made only as the agent starts); null once it was disposed.
+        Path folder = sessionFolder;
+        if (folder != null) {
+            Platform.runLater(() -> ops.rememberSession(sid, folder.toString(), label, now, agent().id()));
+        }
+        AcpClient c = client; // null when the client was disposed meanwhile
+        if (c == null) {
+            return CompletableFuture.<String>failedFuture(new IOException(tr("status.agent.noSession")));
+        }
+        if (attached.isEmpty()) {
+            return prompted(() -> c.prompt(sid, composed));
+        }
+        // Problems, a diff and the like are read from the window and git off the FX thread.
+        return place.attachments(
+                        attached,
+                        folder,
+                        c.acceptsImages(),
+                        note -> Platform.runLater(() -> {
+                            transcript.add(new TranscriptEvent.Line(note));
+                            host.setStatus(note);
+                        }))
+                .thenCompose(blocks -> prompted(() -> c.prompt(sid, composed, blocks)));
+    }
+
+    /** Sends the turn's prompt with {@code prompt}, unless Stop came first: then the turn ends {@code cancelled}. */
+    private CompletableFuture<String> prompted(java.util.function.Supplier<CompletableFuture<String>> prompt) {
+        if (!dispatch.compareAndSet(DISPATCH_WAITING, DISPATCH_SENT)) {
+            return CompletableFuture.completedFuture("cancelled");
+        }
+        return prompt.get();
+    }
+
+    /**
+     * Cancels the turn running (the session survives); false when there is no turn or session to cancel. A turn whose
+     * prompt has not gone yet (its agent still starting) is cancelled by keeping the prompt back: it ends as soon as
+     * the session is up.
+     */
     boolean cancel() {
+        if (dispatch.compareAndSet(DISPATCH_WAITING, DISPATCH_CANCELLED) || dispatch.get() == DISPATCH_CANCELLED) {
+            return true;
+        }
         AcpClient c = client;
         String sid = sessionId;
         if (c == null || sid == null) {
