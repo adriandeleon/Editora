@@ -170,6 +170,13 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     private @Nullable Runnable unlistenProjects;
 
     private List<SessionRecord> records = List.of();
+    /**
+     * Chats started here whose record the catalog has not listed yet, by id: kept in {@link #records} until a listing
+     * has them. A listing written before a chat's add can be heard after the chat started; without them it would
+     * read as deleted elsewhere, and the chat be let go mid-turn (the AdeIdleReleaseFxTest flake, 2026-12-10).
+     */
+    private final Map<String, SessionRecord> unlisted = new LinkedHashMap<>();
+
     private final Map<String, AdeChat> chats = new LinkedHashMap<>();
     /**
      * Plan comments that waited for a turn their chat could no longer take, by record id: put in its composer when it
@@ -403,7 +410,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         }
         listedOnce = true;
         List<SessionRecord> before = records;
-        records = List.copyOf(all);
+        records = withUnlisted(all);
         letGoVanished(before);
         list.setRecords(records);
         readyToMerge.update(records);
@@ -438,6 +445,19 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             openOnProjectWhenListed = null;
             openOnProject(onProject);
         }
+    }
+
+    /** {@code all}, as the catalog listed it, with the chats started here that it does not list yet. */
+    private List<SessionRecord> withUnlisted(List<SessionRecord> all) {
+        for (SessionRecord r : all) {
+            unlisted.remove(r.id());
+        }
+        if (unlisted.isEmpty()) {
+            return List.copyOf(all);
+        }
+        List<SessionRecord> out = new ArrayList<>(all);
+        out.addAll(unlisted.values());
+        return List.copyOf(out);
     }
 
     /** Whether the catalog has been listed once: the sidebar has its chats. */
@@ -1854,6 +1874,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         }
         shared.sessionCatalog(c -> c.add(record));
         records = withRecord(records, record);
+        unlisted.put(record.id(), record); // until the catalog lists it
         selectWhenListed = record.id();
         AdeChat chat = chat(record.id(), folder, request.agent(), request.model(), request.mode());
         if (tree != null && tree.baseChanges() > 0 && chat.session != null) {
@@ -2248,6 +2269,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         SessionRecord after = change.apply(before);
         update(chat.id, change);
         records = withRecord(records, after);
+        unlisted.computeIfPresent(chat.id, (id, r) -> after); // a listing from before the move keeps it moved
         AgentSession old = chat.session;
         AcpAgentRegistry.AgentDef agent = old.agent();
         chats.remove(chat.id);
@@ -2424,7 +2446,8 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     /**
      * Lets go of the chats whose record was listed in {@code before} and is gone now: deleted elsewhere (an IDE
      * window's Chats list), so nothing would show their agent while it ran on (ADE full review 2026-12-10, L1). A chat
-     * whose record was never listed is left alone, as it may be starting.
+     * whose record was never listed is left alone, as it may be starting: it stays in {@link #records} through
+     * {@link #unlisted}, even when a listing written before its add is heard after it started.
      */
     private void letGoVanished(List<SessionRecord> before) {
         if (chats.isEmpty() || before.isEmpty()) {
@@ -2533,6 +2556,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         }
         unsent.remove(record.id());
         drafts.remove(record.id());
+        unlisted.remove(record.id()); // deleted before it was listed: no listing brings it back
         AdeChat chat = chats.remove(record.id());
         if (chat != null && chat.session != null) {
             chat.session.dispose(); // a live chat's agent ends with it

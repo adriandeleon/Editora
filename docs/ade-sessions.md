@@ -580,7 +580,9 @@ own model (round 2, A1).
 - Delete (`ade.deleteSession`) asks first and removes the record. The agent's own session files stay.
 - Delete… in an IDE window's Chats list refuses a chat the ADE (or another window) runs and shows it there
   (`AgentCoordinator.runsElsewhere`). A chat whose record goes from the catalog while the ADE holds it (deleted
-  elsewhere) is let go: its agent stops (`letGoVanished`; ADE full review 2026-12-10, L1).
+  elsewhere) is let go: its agent stops (`letGoVanished`; ADE full review 2026-12-10, L1). A chat started in the ADE
+  stays in its records until a listing has it (`unlisted`), so a listing written before the chat's add, heard after
+  the chat started, does not let it go mid-turn.
 - Closing the ADE with turns running asks first. Quit asks one question, "Quit Editora?", which says how many agents
   are working (IDE windows' and the ADE's, `WindowManager.workingAgents`) and which terminals run a program; with an
   IDE window open it is the IDE's own quit question, and with only the ADE open it is asked only when something runs
