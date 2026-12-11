@@ -1,0 +1,173 @@
+{
+ "data": {
+  "viewer": {
+   "login": "adriandeleon"
+  },
+  "repository": {
+   "pullRequest": {
+    "number": 2324,
+    "url": "https://github.com/adriandeleon/Editora/pull/2324",
+    "state": "CLOSED",
+    "isDraft": false,
+    "headRefName": "fix/ade-tool-window-rigs-fx",
+    "baseRefName": "feat/ade",
+    "headRefOid": "2836e4a7d5a17f1c3ec489712978382aaab33bd3",
+    "baseRefOid": "661d123a2ebeb9cd222b14033c837d41593a8815",
+    "headRef": {
+     "id": "REF_kwDOSqn1q9oAJnJlZnMvaGVhZHMvZml4L2FkZS10b29sLXdpbmRvdy1yaWdzLWZ4"
+    },
+    "mergeable": "CONFLICTING",
+    "updatedAt": "2026-12-11T18:42:16Z",
+    "autoMergeRequest": null,
+    "commits": {
+     "nodes": [
+      {
+       "commit": {
+        "oid": "2836e4a7d5a17f1c3ec489712978382aaab33bd3",
+        "statusCheckRollup": {
+         "contexts": {
+          "nodes": [
+           {
+            "__typename": "CheckRun",
+            "name": "Fix fails before (regression test)",
+            "status": "COMPLETED",
+            "conclusion": "FAILURE",
+            "detailsUrl": "https://github.com/adriandeleon/Editora/actions/runs/48843222669/job/150188519489",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "CI"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "Build & Test (JDK 25)",
+            "status": "COMPLETED",
+            "conclusion": "FAILURE",
+            "detailsUrl": "https://github.com/adriandeleon/Editora/actions/runs/48843222669/job/150197023859",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "CI"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "Format (JDK 25)",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/adriandeleon/Editora/actions/runs/48843222669/job/150188519513",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "CI"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "Tests (Linux, shard 1 of 6)",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/adriandeleon/Editora/actions/runs/48843222669/job/150188519773",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "CI"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "Tests (Linux, shard 2 of 6)",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/adriandeleon/Editora/actions/runs/48843222669/job/150188519739",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "CI"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "Tests (Linux, shard 3 of 6)",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/adriandeleon/Editora/actions/runs/48843222669/job/150188519795",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "CI"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "Tests (Linux, shard 4 of 6)",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/adriandeleon/Editora/actions/runs/48843222669/job/150188519398",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "CI"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "Tests (Linux, shard 5 of 6)",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/adriandeleon/Editora/actions/runs/48843222669/job/150188519561",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "CI"
+              }
+             }
+            }
+           }
+          ]
+         }
+        }
+       }
+      }
+     ]
+    },
+    "reviewThreads": {
+     "nodes": []
+    },
+    "reviews": {
+     "nodes": []
+    },
+    "comments": {
+     "nodes": [
+      {
+       "databaseId": 7630982769,
+       "author": {
+        "__typename": "User",
+        "login": "adriandeleon"
+       },
+       "authorAssociation": "OWNER",
+       "body": "conversation comment 1",
+       "createdAt": "2026-12-11T18:42:16Z",
+       "url": "https://github.com/adriandeleon/Editora/pull/2324#issuecomment-7630982769"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

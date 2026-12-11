@@ -1,0 +1,275 @@
+{
+ "data": {
+  "viewer": {
+   "login": "adriandeleon"
+  },
+  "repository": {
+   "pullRequest": {
+    "number": 14921,
+    "url": "https://github.com/cli/cli/pull/14921",
+    "state": "OPEN",
+    "isDraft": true,
+    "headRefName": "williammartin-multiaccount-draft-02-repository",
+    "baseRefName": "williammartin-multiaccount-draft-01-account",
+    "headRefOid": "a123f7736e7aaabe56b4662de888cc2bff1338a6",
+    "baseRefOid": "2cbd5515878542a5125ec412045d2b3e365659b6",
+    "headRef": {
+     "id": "MDM6UmVmMjEyNjEzMDQ5OnJlZnMvaGVhZHMvd2lsbGlhbW1hcnRpbi1tdWx0aWFjY291bnQtZHJhZnQtMDItcmVwb3NpdG9yeQ=="
+    },
+    "mergeable": "MERGEABLE",
+    "updatedAt": "2026-11-13T12:06:11Z",
+    "autoMergeRequest": null,
+    "commits": {
+     "nodes": [
+      {
+       "commit": {
+        "oid": "a123f7736e7aaabe56b4662de888cc2bff1338a6",
+        "statusCheckRollup": {
+         "contexts": {
+          "nodes": [
+           {
+            "__typename": "CheckRun",
+            "name": "build (windows-latest)",
+            "status": "COMPLETED",
+            "conclusion": "FAILURE",
+            "detailsUrl": "https://github.com/cli/cli/actions/runs/41719171000/job/126207070945",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "Unit and Integration Tests"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "label-external",
+            "status": "COMPLETED",
+            "conclusion": "SKIPPED",
+            "detailsUrl": "https://github.com/cli/cli/actions/runs/41722239116/job/126217766587",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "PR Triaging"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "CodeQL-Build (go, manual, ./.github/codeql/codeql-config.yml)",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/cli/cli/actions/runs/41720997774/job/126213400117",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "Code Scanning"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "lint",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/cli/cli/actions/runs/41719171047/job/126207071011",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "Lint"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "label-external / label_issues",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/cli/cli/actions/runs/41719172645/job/126207084572",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "PR Triaging"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "build (ubuntu-latest)",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/cli/cli/actions/runs/41719171000/job/126207070586",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "Unit and Integration Tests"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "CodeQL-Build (actions, none, security-and-quality)",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/cli/cli/actions/runs/41720997774/job/126213399798",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "Code Scanning"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "build (macos-latest)",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/cli/cli/actions/runs/41719171000/job/126207071004",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "Unit and Integration Tests"
+              }
+             }
+            }
+           }
+          ]
+         }
+        }
+       }
+      }
+     ]
+    },
+    "reviewThreads": {
+     "nodes": [
+      {
+       "id": "PRRT_kwDODKw3uc6zVdxd",
+       "isResolved": false,
+       "isOutdated": false,
+       "path": "internal/config/config.go",
+       "line": 325,
+       "originalLine": 325,
+       "comments": {
+        "nodes": [
+         {
+          "databaseId": 4460541563,
+          "author": {
+           "__typename": "Bot",
+           "login": "copilot-pull-request-reviewer"
+          },
+          "authorAssociation": "CONTRIBUTOR",
+          "body": "thread comment 1",
+          "createdAt": "2026-11-03T21:17:04Z",
+          "publishedAt": "2026-11-03T21:17:08Z",
+          "url": "https://github.com/cli/cli/pull/14921#discussion_r4460541563",
+          "replyTo": null
+         }
+        ]
+       }
+      },
+      {
+       "id": "PRRT_kwDODKw3uc6zVdyO",
+       "isResolved": false,
+       "isOutdated": false,
+       "path": "internal/identity/ssh.go",
+       "line": 67,
+       "originalLine": 67,
+       "comments": {
+        "nodes": [
+         {
+          "databaseId": 4460541655,
+          "author": {
+           "__typename": "Bot",
+           "login": "copilot-pull-request-reviewer"
+          },
+          "authorAssociation": "CONTRIBUTOR",
+          "body": "thread comment 2",
+          "createdAt": "2026-11-03T21:17:05Z",
+          "publishedAt": "2026-11-03T21:17:08Z",
+          "url": "https://github.com/cli/cli/pull/14921#discussion_r4460541655",
+          "replyTo": null
+         }
+        ]
+       }
+      },
+      {
+       "id": "PRRT_kwDODKw3uc6zVdy7",
+       "isResolved": false,
+       "isOutdated": false,
+       "path": "internal/identity/store.go",
+       "line": 356,
+       "originalLine": 356,
+       "comments": {
+        "nodes": [
+         {
+          "databaseId": 4460541726,
+          "author": {
+           "__typename": "Bot",
+           "login": "copilot-pull-request-reviewer"
+          },
+          "authorAssociation": "CONTRIBUTOR",
+          "body": "thread comment 3",
+          "createdAt": "2026-11-03T21:17:05Z",
+          "publishedAt": "2026-11-03T21:17:08Z",
+          "url": "https://github.com/cli/cli/pull/14921#discussion_r4460541726",
+          "replyTo": null
+         }
+        ]
+       }
+      },
+      {
+       "id": "PRRT_kwDODKw3uc6zVdzR",
+       "isResolved": false,
+       "isOutdated": false,
+       "path": "internal/identity/store.go",
+       "line": 388,
+       "originalLine": 388,
+       "comments": {
+        "nodes": [
+         {
+          "databaseId": 4460541772,
+          "author": {
+           "__typename": "Bot",
+           "login": "copilot-pull-request-reviewer"
+          },
+          "authorAssociation": "CONTRIBUTOR",
+          "body": "thread comment 4",
+          "createdAt": "2026-11-03T21:17:05Z",
+          "publishedAt": "2026-11-03T21:17:08Z",
+          "url": "https://github.com/cli/cli/pull/14921#discussion_r4460541772",
+          "replyTo": null
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "reviews": {
+     "nodes": [
+      {
+       "databaseId": 5759595649,
+       "author": {
+        "__typename": "Bot",
+        "login": "copilot-pull-request-reviewer"
+       },
+       "authorAssociation": "CONTRIBUTOR",
+       "body": "review body 1",
+       "state": "COMMENTED",
+       "submittedAt": "2026-11-03T21:17:08Z",
+       "url": "https://github.com/cli/cli/pull/14921#pullrequestreview-5759595649"
+      }
+     ]
+    },
+    "comments": {
+     "nodes": []
+    }
+   }
+  }
+ }
+}
