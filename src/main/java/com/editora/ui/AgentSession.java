@@ -1174,6 +1174,9 @@ final class AgentSession implements AcpClient.Host {
         AcpJson.UpdateKind textKind = null;
         String textRun = null;
         for (Object event = inbox.poll(); event != null; event = inbox.poll()) {
+            if (event instanceof AcpJson.Update update && fromDroppedRun(update)) {
+                continue;
+            }
             if (event instanceof AcpJson.Update update
                     && (update.kind() == AcpJson.UpdateKind.AGENT_MESSAGE
                             || update.kind() == AcpJson.UpdateKind.AGENT_THOUGHT)) {
@@ -1209,6 +1212,19 @@ final class AgentSession implements AcpClient.Host {
         if (run == null || !transcript.subagentStep(run, chunk)) {
             transcript.add(chunk);
         }
+    }
+
+    /**
+     * Whether {@code update} comes from, or announces, a run the transcript's bounds dropped: it is let go, neither
+     * the chat's own nor a new run (review of #2288).
+     */
+    private boolean fromDroppedRun(AcpJson.Update update) {
+        String id = update.sessionId();
+        if (id != null && !id.equals(sessionId) && transcript.droppedRun(id)) {
+            return true;
+        }
+        AcpJson.SubagentPatch patch = update.subagent();
+        return patch != null && transcript.droppedRun(patch.sessionId());
     }
 
     /**

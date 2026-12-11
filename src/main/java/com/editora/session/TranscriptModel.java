@@ -77,6 +77,15 @@ public final class TranscriptModel {
     /** Tool calls that named a child session before the child was announced: child id to call id. */
     private final Map<String, String> pendingLinks = new java.util.HashMap<>();
 
+    /** How many dropped runs' ids are kept ({@link #droppedRun}): a chat has far fewer subagents than this. */
+    static final int DROPPED_RUNS_KEPT = 1_000;
+
+    /**
+     * The ids of runs the bounds dropped, the newest {@link #DROPPED_RUNS_KEPT}: what such a run still sends is
+     * neither the chat's nor a new run (review of #2288).
+     */
+    private final java.util.SequencedSet<String> droppedRuns = new java.util.LinkedHashSet<>();
+
     /** A subagent's steps kept now (its calls and messages), counted with the entries toward {@link #MAX_ENTRIES}. */
     private int runEntries;
 
@@ -380,6 +389,7 @@ public final class TranscriptModel {
         calls.clear();
         runs.clear();
         pendingLinks.clear();
+        droppedRuns.clear();
         runEntries = 0;
         plans.clear();
         waitingPlan = -1;
@@ -558,6 +568,9 @@ public final class TranscriptModel {
      * the run's card is that call's. A link that comes before the run is kept for it.
      */
     public void linkSubagent(String childId, String toolCallId) {
+        if (droppedRuns.contains(childId)) {
+            return; // its card went with the bounds
+        }
         Run r = runs.get(childId);
         if (r == null) {
             pendingLinks.put(childId, toolCallId);
@@ -673,6 +686,11 @@ public final class TranscriptModel {
     /** Whether {@code id} is a subagent run of this chat (a child session whose updates are the run's). */
     public boolean hasRun(String id) {
         return runs.containsKey(id);
+    }
+
+    /** Whether run {@code id} was dropped by the bounds: what it still sends is let go. */
+    public boolean droppedRun(String id) {
+        return droppedRuns.contains(id);
     }
 
     /** Run {@code id} as it is now, or null for none. */
@@ -895,6 +913,10 @@ public final class TranscriptModel {
             Run r = runs.get(s.run().id());
             if (r != null && r.first == s) {
                 runs.remove(s.run().id());
+                droppedRuns.add(s.run().id());
+                if (droppedRuns.size() > DROPPED_RUNS_KEPT) {
+                    droppedRuns.removeFirst();
+                }
                 entryChars -= r.now.chars() + r.chars;
                 runEntries -= r.entries();
                 return;
