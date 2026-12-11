@@ -219,7 +219,7 @@ class ChatBrowsersTest {
 
     /**
      * Review of #2278: a start whose browser exits at once (or never connects) failed with EXITED, which the retry for a
-     * browser that went unnoticed caught: the program was launched twice, the wait up to twice {@code PORT_WAIT}.
+     * browser that went unnoticed caught: the program was launched twice, the wait up to twice {@code START_WAIT}.
      */
     @Test
     void aStartThatExitsIsNotTriedASecondTime() {
