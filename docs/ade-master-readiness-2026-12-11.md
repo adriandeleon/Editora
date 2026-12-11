@@ -21,10 +21,10 @@ Reviewed: `origin/feat/ade` at `6e61f2b9a` (after #2287, #2289, #2290), merged w
 | Docs and user guide | Complete; the guide's ADE page is in all eleven languages (#2296) | [Docs](#7-docs-and-the-user-guide) |
 | CHANGELOG | **Rewritten**: 32 ADE entries became one "ADE window (alpha)" entry and one IDE entry | [CHANGELOG](#8-the-changelog) |
 | Licences and NOTICE | No new dependency, no bundled third-party file | [Licences](#9-licences-and-notice) |
-| Platforms | Linux and Windows checked by hand; macOS by CI only (the Mac is unreachable). With the section 13 fixes, the Windows suites pass; macOS's last two failures are fixed in the open #2324 and #2325 | [Platforms](#10-test-lanes-linux-windows-macos) |
+| Platforms | Linux and Windows checked by hand; macOS by CI only (the Mac is unreachable). With the section 13 fixes, the Windows suites pass; macOS's last two failures are fixed (#2323, #2325) | [Platforms](#10-test-lanes-linux-windows-macos) |
 | Correctness skim | 22 findings in code no reviewer had read (0 High, 8 Medium, 14 Low). **2 Medium fixed** (Stop could end the wrong process) | [Skim](#11-correctness-skim-of-the-unreviewed-areas) |
 | Performance vs master | No user-visible regression on CI. One metric over 10 % pooled: peak heap *used* while a 20 MB file opens, +14 %, from G1's timing (same allocation, same retained heap); justified, for adl to accept. Startup unmeasurable here (load ~30) | [Performance](#12-performance-feat-ade-vs-master) |
-| Full CI | First run: 7 failure groups and 3 flakes, all fixed and merged except F1. Second run, with the fixes: Windows and macOS pure tests pass. It found a js-debug regression (no frames at any JavaScript stop, #2322) and one more test leak (#2324). F1 root-caused (#2325) | [Full CI](#13-full-ci) |
+| Full CI | First run: 7 failure groups and 3 flakes, all fixed and merged except F1. Second run, with the fixes: Windows and macOS pure tests pass. Its three new failures are fixed and merged: a js-debug regression (no frames at any JavaScript stop, #2322), one more test leak (#2323) and F1 (#2325). Open on `feat/ade`: browser coverage under its floor (section 13, D7) | [Full CI](#13-full-ci) |
 
 ## 1. Master merged into feat/ade
 
@@ -377,7 +377,7 @@ and was never proposed.
 | Id | Test | Kind | Owner |
 | --- | --- | --- | --- |
 | N1 | `SourcelessFramesProbeFxTest` (3), `ServerReadyProbeFxTest` | **Product regression from #2300**: its js-debug watchdog, loaded with `node --require`, also ran in js-debug's worker threads, where stdin ends at once, and ended them. js-debug hashes scripts in one, so every JavaScript stop came back with no frames. Reproduced locally with js-debug v1.117.0 | #2322 |
-| C7b | `MarkdownStreamCodeFxTest` (2) | Same leak as C7, from four more tool-window test rigs built off the FX thread | #2324 |
+| C7b | `MarkdownStreamCodeFxTest` (2) | Same leak as C7, from four more tool-window test rigs built off the FX thread | #2323 (merged; it also adds a guard that fails the test a leak comes from). #2324, the same fix, closed |
 | F1 | `DapManagerSessionFxTest.restartWaitsForTheOldAdapterToExit` | **Product bug**: `ProcessRegistry` sent SIGTERM with `Process.destroy()`, which also closes Editora's ends of the pipes. The stand-in adapter's shell wrote as it shut down and died of SIGPIPE before its TERM trap ran; a real adapter or server that logs while stopping loses its cleanup the same way. SIGTERM now goes through the process handle, and the pipes close with the force-kill after the grace period | #2325 |
 | R1 | `AdeRunningSectionFxTest.theCommandsActOnTheRowTheKeyboardIsInElseTheFirst` | Not macOS-only: it failed 4 times in 6 on Linux. A focus asked before the Running list's scroller had its skin (#2300) | Fixed on `feat/ade` by #2318 while this ran |
 
@@ -388,6 +388,11 @@ under its JaCoCo floor: 0.76 of lines covered, against 0.88. "Build & Test (JDK 
 and all three were merged, so every PR against `feat/ade` now fails it (#2321, #2322, #2324 among them). The browser
 session owns the fix: a standalone PR with real-Chrome or fake-CDP coverage for the pipe code, floor unchanged. The
 gap behind it is D7.
+
+It happened again with #2323. Its uncaught-exception guard was merged with Linux shards 1 and 4 and "Build & Test"
+red, ahead of the fixes for the leaks it reports. Until #2329 (open; it owns them) merges, `MapCardCostFxTest`,
+`HighlightPassTest`, `GitRemoteCloneFxTest` and other classes fail in `feat/ade`'s Linux shards on every PR. Each
+merge was reasonable on its own; protecting the branch (D7) would have held both.
 
 ## 14. Decisions for adl
 
@@ -410,14 +415,15 @@ gap behind it is D7.
 Open PRs against `feat/ade` when this was last updated:
 
 - #2321 B3: browser tools for the chat's agent.
-- #2323 two tests stop leaking exceptions into later FX tests (CI shard 5).
-- From this review: #2322 (N1), #2324 (C7b) and #2325 (F1, a `ProcessRegistry` change: a Risk path).
+- #2327 browser coverage back over its floor (the browser session).
+- #2329 the leaks #2323's guard reports, fixed at their causes (until it merges, feat/ade's Linux shards fail).
+- None from this review. #2322 (N1) and #2325 (F1) merged; #2324 (C7b) closed as a duplicate of #2323.
 
 Merged during the review:
 
 - From this review: #2297 (master merged in), #2299 (downgrade), #2302 (Stop), #2310, #2313, #2314 and #2315 (full-CI
   fixes).
-- From other sessions: #2293 (C1), #2298 (S2), #2311 (S3), #2301 (A2), #2305 (palette switches), #2295 (Terminal
+- From other sessions: #2323 (C7b, and a guard against leaked exceptions), #2326 (Auto-fix decisions), #2293 (C1), #2298 (S2), #2311 (S3), #2301 (A2), #2305 (palette switches), #2295 (Terminal
   chords), #2300 (Running list), #2307 and #2318 (Stop and Running focus), #2292 and #2316 (test teardown), #2317
   (`--remote-debugging-pipe`), #2320, #2296 (guide in ten languages) and #2294 (Auto-fix plan).
 

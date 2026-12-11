@@ -12,7 +12,6 @@ import com.editora.agent.FakeAcpAgent;
 import com.editora.browser.BrowserTab;
 import com.editora.browser.ChatBrowsers;
 import com.editora.browser.FakeBrowserEngine;
-import com.editora.session.SessionCatalog;
 import com.editora.session.SessionRecord;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
@@ -116,9 +115,7 @@ class AdeBrowserHooksFxTest {
     }
 
     private static SessionRecord recordOf(AdeSessions sessions, String id) {
-        SessionCatalog catalog = sessions.catalog();
-        assertNotNull(catalog);
-        return catalog.find(id).orElseThrow();
+        return ListedChats.recordOf(sessions, id);
     }
 
     @Test

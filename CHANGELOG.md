@@ -100,6 +100,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     tools** (on) asks the Claude Code CLI to use them where they do better than its own grep and compiler runs. An
     agent's subagents are each a card in the transcript (name, role, steps, time, latest step, then its report; open
     it for its own steps, Stop to end a running one), and a permission card a subagent asks for names it.
+    A chat's agent can also use the chat's Preview tab, with Editora's browser tools: open a page of the app it runs,
+    read it as text with a reference per element, find, click, type, press keys and take a screenshot, while the pane
+    shows **The agent is using this page** with **Stop** to take over. For now it may open only this computer's own
+    pages (`localhost`, `127.0.0.1`, `[::1]`), files in the chat's folder and sites you opened in the pane; a redirect,
+    link or new window to anywhere else is stopped. It never types into a password field, and what it reads from a page
+    is given to it as data, not instructions ([docs/ade-browser.md](docs/ade-browser.md#as-built-b3)).
     While any ADE session or IDE agent works, Editora keeps the machine from sleeping
     The ADE's Command Palette has **View: Toggle MCP Server**, the prefer-tools switch and the **Theme** commands, so
     a launch with no IDE window reaches them ([docs/ade-sessions.md](docs/ade-sessions.md#editoras-tools)).

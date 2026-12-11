@@ -13,8 +13,9 @@ import org.jspecify.annotations.Nullable;
  * Which ADE chat an MCP request comes from (docs/ade-side-sessions.md, "Knowing the caller"): each chat's agent is
  * given a random token through its relay's environment ({@link #TOKEN_ENV}, never its command line, which any local
  * user can read), the relay sends it on each request ({@link #TOKEN_HEADER}), and the server finds the chat's
- * {@link Sessions} here. A request with no token, or one no chat holds, gets no session tools: the user's own MCP
- * clients, connected from outside, never see them.
+ * {@link Chat} here: its id, for the chat's browser tools on its own tab (docs/ade-browser.md, B3), and its {@link
+ * Sessions}. A request with no token, or one no chat holds, gets neither: the user's own MCP clients, connected from
+ * outside, never see them, and no program can name a chat to drive its browser.
  *
  * <p>App-wide, not the server's: the server is made again when a window takes it over, and the tokens stay valid.
  * Thread-safe.
@@ -30,7 +31,7 @@ public final class McpChats {
     /** The tools only a chat's agent is offered: its side sessions' (docs/ade-side-sessions.md, part B). */
     public static final List<String> TOOLS = List.of("start_session", "send_to_session", "list_sessions");
 
-    private static final Map<String, Sessions> BY_TOKEN = new ConcurrentHashMap<>();
+    private static final Map<String, Chat> BY_TOKEN = new ConcurrentHashMap<>();
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private McpChats() {}
@@ -90,6 +91,12 @@ public final class McpChats {
             int pr,
             String lastMessage) {}
 
+    /**
+     * The chat a token stands for: its record {@code id}, whose browser tab its agent's browser tools drive, and its
+     * side-session tools ({@code sessions}; null where it has none).
+     */
+    public record Chat(String id, @Nullable Sessions sessions) {}
+
     /** A tool's answer: its value, or why it was refused (in words for the agent). */
     public record Reply<T>(@Nullable T value, @Nullable String refusal) {
         public static <T> Reply<T> ok(T value) {
@@ -101,12 +108,15 @@ public final class McpChats {
         }
     }
 
-    /** A new token for a chat whose side-session calls {@code sessions} answers; {@link #unregister} ends it. */
-    public static String register(Sessions sessions) {
+    /**
+     * A new token for ADE chat {@code chatId}, whose side-session calls {@code sessions} answers (null: it has none);
+     * {@link #unregister} ends it.
+     */
+    public static String register(String chatId, @Nullable Sessions sessions) {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        BY_TOKEN.put(token, sessions);
+        BY_TOKEN.put(token, new Chat(chatId, sessions));
         return token;
     }
 
@@ -118,11 +128,17 @@ public final class McpChats {
     }
 
     /** The chat {@code token} stands for, or null for none (no token, an ended one, or one never given). */
-    static @Nullable Sessions sessionsFor(@Nullable String token) {
+    static @Nullable Chat chatFor(@Nullable String token) {
         if (token == null || token.isBlank()) {
             return null;
         }
         return BY_TOKEN.get(token.strip());
+    }
+
+    /** The side-session tools of the chat {@code token} stands for, or null for none. */
+    static @Nullable Sessions sessionsFor(@Nullable String token) {
+        Chat chat = chatFor(token);
+        return chat == null ? null : chat.sessions();
     }
 
     /** How many tokens are held (tests). */

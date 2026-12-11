@@ -105,9 +105,13 @@ public final class McpServer {
     private volatile @Nullable HttpServer server;
     private @Nullable ExecutorService pool;
 
+    /** The way to the ADE's browser tools, kept across {@link #rebind}; loads nothing of the browser until used. */
+    private final McpBrowsers browsers = new McpBrowsers();
+
     public McpServer(McpBridge bridge, Path configDir) {
         this.configDir = configDir;
-        this.tools = new McpTools(bridge, mapper);
+        browsers.configDir(configDir);
+        this.tools = new McpTools(bridge, mapper, browsers);
         this.token = new Token(randomToken());
         this.notifier = new McpNotifier(mapper, () -> this.tools);
     }
@@ -118,7 +122,7 @@ public final class McpServer {
      * server, so a connected agent isn't dropped (#463). Keeps the same port/token/endpoint file.
      */
     public void rebind(McpBridge bridge) {
-        this.tools = new McpTools(bridge, mapper);
+        this.tools = new McpTools(bridge, mapper, browsers);
         notifier.resourcesChanged(); // another window: other open files
     }
 
@@ -450,16 +454,24 @@ public final class McpServer {
     public static final String ROOT_HEADER = "Editora-Root";
 
     /**
-     * The tools for this request: scoped to its {@link #ROOT_HEADER} folder when it names an absolute one, and with the
-     * side-session tools of the ADE chat whose token ({@link McpChats#TOKEN_HEADER}) it carries.
+     * The browser named in Settings ({@code adeBrowserProgram}), blank to find one: for the browser tools.
+     */
+    public void browserProgram(java.util.function.Supplier<String> setting) {
+        browsers.program(setting);
+    }
+
+    /**
+     * The tools for this request: scoped to its {@link #ROOT_HEADER} folder when it names an absolute one, and, for the
+     * ADE chat whose token ({@link McpChats#TOKEN_HEADER}) it carries, with that chat's browser tools on its own tab
+     * (docs/ade-browser.md, B3; the files they may open are those under the root) and its side-session tools.
      */
     private McpTools toolsFor(HttpExchange ex) {
         McpTools t = tools;
         String header = ex.getRequestHeaders().getFirst(ROOT_HEADER);
         Path root = header == null ? null : rootOf(McpProtocol.decode(header));
-        McpChats.Sessions chat = McpChats.sessionsFor(ex.getRequestHeaders().getFirst(McpChats.TOKEN_HEADER));
+        McpChats.Chat chat = McpChats.chatFor(ex.getRequestHeaders().getFirst(McpChats.TOKEN_HEADER));
         if (chat != null) {
-            t = t.forChat(chat);
+            t = t.forChat(chat, root);
         }
         return root == null ? t : t.scopedTo(root);
     }

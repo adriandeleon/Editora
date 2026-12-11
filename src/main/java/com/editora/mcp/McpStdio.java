@@ -1020,7 +1020,7 @@ public final class McpStdio {
     /** What is answered here when the editor can't answer {@code method}. */
     ObjectNode unavailableAnswer(
             JsonNode id, String method, @Nullable JsonNode params, boolean modern, Unavailable why) {
-        McpToolCatalog catalog = new McpToolCatalog(mapper);
+        McpToolCatalog catalog = new McpToolCatalog(mapper, chatToken != null); // a chat's agent: its browser tools
         ObjectNode result = switch (method) {
             case "initialize" ->
                 catalog.initializeResult(

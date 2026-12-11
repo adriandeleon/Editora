@@ -107,7 +107,9 @@ final class HttpVariableHints {
      * files are looked at on the worker (after any check already queued), the answer acted on on the FX thread.
      */
     void refresh(EditorBuffer buffer) {
-        if (buffer == null || !buffer.isHttpFile()) {
+        // After shutdown (the window closed) an env-file read still answering, or a buffer's hook, may call in: the
+        // worker would reject it, on the FX thread, as an uncaught exception.
+        if (buffer == null || !buffer.isHttpFile() || worker.isShutdown()) {
             return;
         }
         String env = source.environment(buffer);
@@ -134,6 +136,9 @@ final class HttpVariableHints {
     }
 
     private void check(EditorBuffer buffer, String text, Consumer<List<MarkdownLint.Diagnostic>> done) {
+        if (worker.isShutdown()) {
+            return; // the window closed: nothing shows the marks any more (see refresh)
+        }
         String env = source.environment(buffer);
         Path envDir = source.envDir(buffer); // as last read: no file access here
         Path dir = folderOf(buffer);

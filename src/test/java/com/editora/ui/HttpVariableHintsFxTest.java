@@ -124,6 +124,21 @@ class HttpVariableHintsFxTest {
         await(() -> b.httpVariableDiagnostics().size() == 2);
     }
 
+    /**
+     * CI, 2026-12-11 (HttpEnvPillFxTest, PaletteContextFxTest): an env-file read that answered after the window
+     * closed asked the shut-down worker to check again, and the rejection was thrown on the FX thread.
+     */
+    @Test
+    void aRefreshOrCheckAfterShutdownDoesNothing(@TempDir Path root) throws Exception {
+        EditorBuffer b = open(root.resolve("a.http"), "GET {{host}}/x\n");
+        await(() -> !b.httpVariableDiagnostics().isEmpty());
+        hints.shutdown();
+        FxTestSupport.runOnFx(() -> {
+            hints.refresh(b); // threw RejectedExecutionException
+            b.refreshHttpVariableLint(); // the buffer's check hook: the same worker
+        });
+    }
+
     private static final class Host extends CoordinatorHostStub {
         final Settings settings = new Settings();
         final List<EditorBuffer> buffers = new CopyOnWriteArrayList<>();

@@ -5,6 +5,9 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import javafx.scene.control.MenuItem;
@@ -13,7 +16,7 @@ import javafx.scene.control.Tooltip;
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
-import com.editora.session.SessionCatalog;
+import com.editora.session.SessionCatalogs;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
@@ -130,9 +133,7 @@ class AdeModePickerFxTest {
     }
 
     private static SessionRecord recordOf(AdeSessions sessions, String id) {
-        SessionCatalog catalog = sessions.catalog();
-        assertNotNull(catalog);
-        return catalog.find(id).orElseThrow();
+        return ListedChats.recordOf(sessions, id);
     }
 
     private static void awaitDone(AdeSessions sessions, String id) throws InterruptedException {
@@ -180,6 +181,45 @@ class AdeModePickerFxTest {
 
     private boolean echoed(String text) {
         return fx.ade().messages().stream().anyMatch(m -> m.text().equals(text));
+    }
+
+    /**
+     * CI run 48844978450, shard 3: this class's first-turn wait read the new chat's record before the catalog listed it
+     * (the catalog adds it on its own thread) and failed with "No value present" instead of looking again. With the
+     * catalog held, the read must wait, not fail: the reader is seen parked, not ended, then gets the record.
+     */
+    @Test
+    void aChatTheCatalogListsLateIsWaitedForNotFailedOn() throws Exception {
+        AdeSessions sessions = openAde("ok");
+        CountDownLatch release = new CountDownLatch(1);
+        SessionCatalogs.of(fx.shared).run(c -> {
+            try {
+                release.await(); // the catalog's queue waits here: the new chat's add comes after
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        try {
+            String id = start(sessions, request(project, "hi #echo", null, null));
+            assertTrue(sessions.catalog().find(id).isEmpty(), "held: the catalog has not listed the shown chat");
+            CompletableFuture<SessionRecord> read = new CompletableFuture<>();
+            Thread reader = Thread.ofPlatform().name("listed-chat-reader").start(() -> {
+                try {
+                    read.complete(recordOf(sessions, id));
+                } catch (Throwable t) {
+                    read.completeExceptionally(t);
+                }
+            });
+            Await.until(
+                    () -> reader.getState() == Thread.State.TIMED_WAITING || read.isDone(),
+                    "the reader to wait for the listing");
+            assertFalse(read.isDone(), "the read gave up on a chat the catalog had not listed yet: " + read);
+            release.countDown();
+            assertEquals(id, read.get(30, TimeUnit.SECONDS).id());
+            awaitDone(sessions, id);
+        } finally {
+            release.countDown();
+        }
     }
 
     @Test
