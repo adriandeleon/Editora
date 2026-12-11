@@ -1,7 +1,6 @@
 # ADE: a browser pane the agent can use (plan, 2026-12-10)
 
-Status: plan, for adl to review. Nothing is built. Six decisions are open (see [Decisions](#decisions)); each has a
-recommendation.
+Status: plan, nothing built. adl took all six recommended decisions on 2026-12-10 (see [Decisions](#decisions)).
 
 ## Problem
 
@@ -226,7 +225,7 @@ when none is. The CDP message layer is pure and tested with recorded messages.
 
 ## Decisions
 
-| # | Question | Recommendation |
+| # | Question | Decision (adl, 2026-12-10: the recommendation) |
 | --- | --- | --- |
 | D1 | Engine: CDP with the user's Chromium, or `javafx.web`? | CDP. No install growth, real fidelity, tools for free. |
 | D2 | Headless with frames in the pane, or a visible browser window beside Editora? | Headless in the pane, plus Pop out. One view shared by user and agent, inside the ADE. |
