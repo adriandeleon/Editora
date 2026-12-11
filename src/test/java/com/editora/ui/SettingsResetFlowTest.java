@@ -53,14 +53,15 @@ class SettingsResetFlowTest {
         String other = "vscode".equals(defaultKeymap) ? "cua" : "vscode";
         live.setKeymap(other);
         Store store = UserKeys.store(live, other);
-        store.shared().put("macro.run.Tidy", List.of("C-M-9")); // no bundled keymap binds a macro
+        // A chord no bundled keymap binds (C-M-9 is the ADE's Preview pane since browser B2), for a macro none binds.
+        store.shared().put("macro.run.Tidy", List.of("C-M-S-9"));
         UserKeys.put(live, other, store);
 
         SettingsResetFlow.reset(live);
 
         assertEquals(defaultKeymap, live.getKeymap());
         assertEquals(
-                Map.of("macro.run.Tidy", List.of("C-M-9")),
+                Map.of("macro.run.Tidy", List.of("C-M-S-9")),
                 UserKeys.store(live, defaultKeymap).shared(),
                 "the macro keeps its key");
         assertTrue(UserKeys.store(live, other).isEmpty(), "moved, not copied");
