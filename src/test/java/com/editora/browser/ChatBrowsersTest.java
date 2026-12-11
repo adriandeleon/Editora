@@ -100,6 +100,51 @@ class ChatBrowsersTest {
         browsers.shutdown();
     }
 
+    /**
+     * Review of #2278: the idle end and {@link ChatBrowsers#shutdown} closed the engine after they let go of the lock,
+     * so a {@link ChatBrowsers#tab} in between got a tab of the browser being ended, closed a moment later.
+     */
+    @Test
+    void aTabAskedForWhileTheBrowserEndsIsANewBrowsers() throws Exception {
+        FakeBrowserEngine engine = new FakeBrowserEngine();
+        AtomicLong now = new AtomicLong();
+        ChatBrowsers browsers = new ChatBrowsers(engine, Duration.ofMinutes(10), now::get);
+        for (Runnable end : List.<Runnable>of(
+                () -> {
+                    now.addAndGet(Duration.ofMinutes(11).toNanos());
+                    browsers.idleCheck();
+                },
+                browsers::shutdown)) {
+            browsers.tab("chat-a");
+            AtomicReference<BrowserTab> got = new AtomicReference<>();
+            AtomicReference<Thread> asker = new AtomicReference<>();
+            engine.onClose = () -> {
+                engine.onClose = null;
+                Thread t = Thread.ofPlatform().start(() -> {
+                    try {
+                        got.set(browsers.tab("chat-b"));
+                    } catch (BrowserException e) {
+                        throw new IllegalStateException(e);
+                    }
+                });
+                asker.set(t);
+                try {
+                    Await.until(
+                            () -> t.getState() == Thread.State.BLOCKED || t.getState() == Thread.State.TERMINATED,
+                            "the asker waits, or got a tab");
+                } catch (InterruptedException e) {
+                    throw new AssertionError(e);
+                }
+            };
+            end.run();
+            asker.get().join(10_000);
+            assertFalse(got.get().closed(), "the tab is the next browser's, not the ended one's");
+            assertTrue(browsers.hasTab("chat-b"));
+            assertTrue(browsers.running());
+        }
+        browsers.shutdown();
+    }
+
     @Test
     void aCrashIsReportedAndTheNextUseStartsANewBrowser() throws Exception {
         FakeBrowserEngine engine = new FakeBrowserEngine();

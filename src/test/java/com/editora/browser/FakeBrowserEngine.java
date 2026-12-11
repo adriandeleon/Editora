@@ -25,6 +25,9 @@ public final class FakeBrowserEngine implements BrowserEngine {
     /** Runs at the start of each {@link #openTab} when set: it may throw, as a call failed by a lost socket does. */
     volatile @Nullable Hook onOpen;
 
+    /** Runs at the start of each {@link #close} when set. */
+    volatile @Nullable Runnable onClose;
+
     /** A step a test puts in a call of the engine's. */
     @FunctionalInterface
     interface Hook {
@@ -104,6 +107,10 @@ public final class FakeBrowserEngine implements BrowserEngine {
 
     @Override
     public void close() {
+        Runnable hook = onClose;
+        if (hook != null) {
+            hook.run();
+        }
         closes.incrementAndGet();
         running = false;
         for (Tab t : opened) {

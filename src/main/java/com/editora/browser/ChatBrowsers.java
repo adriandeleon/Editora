@@ -190,14 +190,15 @@ public final class ChatBrowsers {
 
     /**
      * Ends the browser and forgets every tab. Waits for a start in progress to finish first, so it is called off the FX
-     * thread; {@link #endAll} is the FX thread's.
+     * thread; {@link #endAll} is the FX thread's. The engine closes under the lock, so a {@link #tab} that comes
+     * meanwhile waits and starts a new browser, never gets a tab of the one ending.
      */
     public void shutdown() {
         synchronized (this) {
             tabs.clear();
             cancelIdle();
+            engine.close();
         }
-        engine.close();
     }
 
     // --- inside ------------------------------------------------------------------------------------------------------
@@ -222,7 +223,10 @@ public final class ChatBrowsers {
         }
     }
 
-    /** The idle timer ran out: the browser ends unless it was used since, in which case the timer is set again. */
+    /**
+     * The idle timer ran out: the browser ends unless it was used since, in which case the timer is set again. Ends it
+     * under the lock, as {@link #shutdown} does.
+     */
     void idleCheck() {
         synchronized (this) {
             idleCheck = null;
@@ -232,9 +236,9 @@ public final class ChatBrowsers {
                 return;
             }
             tabs.clear();
+            LOG.log(Level.FINE, "ADE browser: idle for {0}, ending it", idle);
+            engine.close();
         }
-        LOG.log(Level.FINE, "ADE browser: idle for {0}, ending it", idle);
-        engine.close();
     }
 
     private @Nullable ScheduledFuture<?> schedule(long nanos) {
