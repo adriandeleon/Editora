@@ -383,7 +383,8 @@ that is archived, or that is itself a side session of a side session,
 starts none, and the status bar says why.
 
 **Started by the agent.** A chat's agent can start side sessions too, with
-Editora's `start_session` tool. It asks you first: a card in its transcript,
+Editora's `start_session` tool. The Editora Agent has it built in; other
+agents get it with Editora's MCP tools. It asks you first: a card in its transcript,
 **Start a side session “…”**, says where the side session will work and
 shows the brief the agent wrote for it. **Start** starts it; **Start, and
 allow for this chat** starts it and lets this chat's agent start more without

@@ -1101,6 +1101,8 @@ final class AgentSession implements AcpClient.Host {
             }
         }
         config = config.withSecrets(keys);
+        // An ADE chat's side sessions (docs/ade-side-sessions.md, S4): the same tools the other agents get over MCP.
+        config = config.withSideSessions(ops.sideSessions());
         return new com.editora.agent.InProcessAcpTransport("editora", com.editora.harness.EditoraAgent.server(config));
     }
 
