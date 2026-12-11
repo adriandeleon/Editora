@@ -881,10 +881,12 @@ that folder, as it does for the IDE's terminals (Settings → Terminal → **Ask
 before closing a terminal that is running a program**). A folder on another machine (SSH, WSL, a container) gets its
 shell there. `Alt+PgDn` or `Shift+Esc` leaves the terminal. The ADE's own
 keys still work while the terminal has the keyboard: the side panes, the
-session commands, the plan's and the permission card's answers, and **Toggle
-Split View**. To keep one of them for the shell, add it with a `-` in front
-to Settings → Terminal → **Commands that reach Editora** (`-ade.toggleSplit`,
-or a whole group: `-ade.*`). **Open in IDE** shows the IDE window's own
+session commands (**New Session**, **Go to the Chat**, **Toggle Chats**,
+**Previous** and **Next Chat**, **Select Mode**), the plan's and the permission
+card's answers, and **Toggle Split View**. To keep one of them for the shell,
+add it with a `-` in front to Settings → Terminal → **Commands that reach
+Editora** (`-agent.newSession`, `-ade.toggleSplit`, or a whole group:
+`-ade.*`). **Open in IDE** shows the IDE window's own
 Terminal on that folder.
 
 ### Files

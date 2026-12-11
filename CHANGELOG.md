@@ -309,6 +309,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reason…** tells the agent what to do instead, and an answered card folds to one line. A prompt card has a ↶ button
   for Rewind, whose question names files from the chat's folder. Alt+↑ / Alt+↓ move between the transcript's cards,
   and the Menu key opens the one reached ([docs/ade-transcript.md](docs/ade-transcript.md#the-plan-card)).
+- **ADE: the chat chords work from the Terminal pane.** With the keyboard in the ADE's Terminal pane, New Session
+  (`Ctrl+Shift+N`), Go to the Chat, Toggle Chats, Previous and Next Chat, and Select Mode now reach the window instead
+  of the shell. A `-agent.newSession` (or any of them) in Settings → Terminal → **Commands that reach Editora** keeps
+  one with the shell.
 - **ADE: Editora's tools and the themes with only the ADE open.** The ADE's Command Palette has **View: Toggle MCP
   Server** (Editora's tools for the chats' agents, after the same security question as in the IDE), **Agent: Ask the
   Agent to Prefer Editora's Tools**, and the three **Theme** commands, so a launch with no IDE window can reach them.

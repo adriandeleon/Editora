@@ -22,7 +22,8 @@ The method is the one of the M6 re-check of 2026-12-10.
 - 5 Low findings are fixed in this PR (F1–F3, F5, F6), each with a regression test.
 - Windows smoke L4 (#2284) is fixed here too, because it is the same dialog as F6.
 - Observations 1, 2 and 5 are fixed in the second pass, after the first report.
-- F4 and observation 3 stay as questions for adl.
+- F4 and observation 3 were questions for adl. Both are decided (yes): F4 is fixed in `fix/ade-terminal-chat-chords`,
+  observation 3 in #2305.
 
 ## Checks
 
@@ -91,7 +92,7 @@ eleven catalogs. An app from outside keeps its wording.
 
 **Test:** `AdeRunningSectionFxTest.stopsQuestionForAnAppTheAgentStartedSaysTheAgentStartedIt`.
 
-### F4 (Low to Medium for keyboard-only use, question for adl): the session chords stay with the shell
+### F4 (Low to Medium for keyboard-only use, decided: yes, fixed): the session chords stay with the shell
 
 ![Ctrl+Shift+N in the Terminal pane](images/ade-recheck-1211/13-terminal-ctrl-shift-n.png)
 
@@ -108,6 +109,10 @@ the three permission answers. That is the set decided for U8. Its Javadoc says i
 (`Ctrl+Shift+N` and `Ctrl+Shift+J` are free in most shells). A `-agent.newSession` entry would still keep one.
 
 **Proposed batch:** S, a one-line list change plus the test's assertion and the `docs/ade-side-panes.md` line.
+
+**Decided and fixed:** adl said yes. The six commands are in `PASS_THROUGH` (`fix/ade-terminal-chat-chords`).
+Tests: `AdeSidePanesFxTest.ctrlShiftNInTheTerminalPaneOpensNewSession` (failed before the fix),
+`AdeSidePanesFxTest.aMinusEntryKeepsCtrlShiftNWithTheShell`, and `AdeFolderPanesFxTest`'s decided-set check.
 
 ### F5 (Low, cosmetic, fixed): the Run pane's "no test run" text is bold like a heading
 
