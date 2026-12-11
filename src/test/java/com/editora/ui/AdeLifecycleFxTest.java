@@ -460,6 +460,31 @@ class AdeLifecycleFxTest {
         });
     }
 
+    /**
+     * ADE re-check 2026-12-11, F2: Quit from the ADE with an IDE window open ran that window's quit, whose question
+     * was owned by, and centred on, the IDE window (behind the ADE, or minimized). It is asked from the ADE now.
+     */
+    @Test
+    void aQuitFromTheAdeAsksFromTheAde() throws Exception {
+        start(false);
+        openAde();
+        List<javafx.stage.Window> owners = new java.util.concurrent.CopyOnWriteArrayList<>();
+        Dialogs.answerWith(asked -> {
+            owners.add(asked.dialog().getOwner());
+            return asked.answer(javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE);
+        });
+        try {
+            FxTestSupport.runOnFx(fx.windowManager::quitFromAde); // the fixture's IDE window is open
+        } finally {
+            Dialogs.answerWith(null);
+        }
+        assertEquals(1, owners.size(), "one question: " + owners);
+        FxTestSupport.runOnFx(() -> {
+            assertSame(fx.ade().stage(), owners.getFirst(), "owned by the ADE window, not the IDE's");
+            assertTrue(fx.ade().stage().isShowing(), "Cancel keeps the app running");
+        });
+    }
+
     /** L8: a failed write of the catalog reached only the log. The echo area says so, once. */
     @Test
     void aFailedCatalogWriteIsSaidOnce() throws Exception {

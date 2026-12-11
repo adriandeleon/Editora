@@ -13,6 +13,7 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Tab;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.TabContent;
@@ -233,9 +234,17 @@ final class CloseCoordinator {
 
     /** "Quit?", saying how many agents and which terminals ({@code busy}, "title (program)") quitting ends. */
     boolean confirmQuit(List<String> busy, int agents) {
+        return confirmQuit(busy, agents, null);
+    }
+
+    /**
+     * {@link #confirmQuit(List, int)} asked from {@code askFrom}: the ADE window, when the quit came from there
+     * (re-check 2026-12-11, F2); this window when null.
+     */
+    boolean confirmQuit(List<String> busy, int agents, @Nullable Window askFrom) {
         Confirm.Choice words = quitQuestion(busy, agents);
         Alert alert = Dialogs.styled(new Alert(Alert.AlertType.CONFIRMATION));
-        alert.initOwner(stage);
+        alert.initOwner(askFrom != null ? askFrom : stage);
         alert.setTitle(words.title());
         alert.setHeaderText(words.header());
         alert.setContentText(words.message());
