@@ -15,7 +15,6 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
-import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import javafx.application.Platform;
@@ -164,12 +163,11 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     /** What every chat asks of the window, and the window's services the flows share (AdeChatOwner). */
     private final AdeChatOwner owner;
 
-    private @Nullable SessionCatalog catalog;
-    private @Nullable Runnable unobserve;
+    /** The session catalog as this window hears it: the records as last listed, and every write to them. */
+    private final AdeSessionRecords records;
     /** Stops listening to the IDE's project list; set while the window is open. */
     private @Nullable Runnable unlistenProjects;
 
-    private List<SessionRecord> records = List.of();
     private final Map<String, AdeChat> chats = new LinkedHashMap<>();
     /**
      * Plan comments that waited for a turn their chat could no longer take, by record id: put in its composer when it
@@ -259,6 +257,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         this.shared = shared;
         this.keymap = keymap;
         this.owner = new AdeChatOwner(windows, shared, project, () -> window, () -> echo, this);
+        this.records = new AdeSessionRecords(shared, () -> echo, () -> disposed, this::listed);
         this.firstRun = new AdeFirstRun(shared::getSettings, windows::turnOnAiFromAde);
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
         // The IDE's projects are the sidebar's tree: read now, and again whenever the list changes (an add, a remove or
@@ -322,41 +321,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             side.setAccessibleText(tr("ade.transcript.title"));
         }
         showEmpty();
-        openCatalog();
-    }
-
-    /** Whether the catalog's open failed: New session tries it again rather than wait for good (L8). FX thread. */
-    private boolean catalogFailed;
-
-    /** Whether a failed catalog write was said in the echo area: once per window (L8). FX thread. */
-    private boolean saveFailureSaid;
-
-    /** Stops the catalog telling this window of its failed writes; null until adopted. */
-    private @Nullable Runnable unwatchSaveFailures;
-
-    /** Opens the session catalog (or takes the one open) and lists it; a failure is said and can be retried. */
-    private void openCatalog() {
-        shared.sessionCatalog()
-                .whenComplete((opened, failure) -> Platform.runLater(() -> {
-                    if (failure != null) {
-                        LOG.log(Level.WARNING, "The session catalog could not be opened", failure);
-                        catalogFailed = true;
-                        if (!disposed) {
-                            echo.error(tr("ade.catalog.failed"));
-                        }
-                        return;
-                    }
-                    adopt(opened);
-                }));
-    }
-
-    /** A write of the catalog failed: the log has it, and the echo area says so once (ADE full review, L8). */
-    private void saveFailed(java.io.IOException failure) {
-        if (disposed || saveFailureSaid) {
-            return;
-        }
-        saveFailureSaid = true;
-        echo.error(tr("ade.catalog.saveFailed", String.valueOf(failure.getMessage())));
+        records.open();
     }
 
     /** The window the dialogs go over; set as the window is built. */
@@ -386,27 +351,15 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         this.overlay = host;
     }
 
-    private void adopt(SessionCatalog opened) {
-        if (disposed) {
-            return;
-        }
-        catalog = opened;
-        unobserve = opened.observe(all -> Platform.runLater(() -> listed(all)));
-        unwatchSaveFailures = opened.watchSaveFailures(e -> Platform.runLater(() -> saveFailed(e)));
-        listed(opened.list());
-    }
-
-    /** The catalog's chats changed (here, in an IDE window, or as it opened). FX thread. */
-    private void listed(List<SessionRecord> all) {
-        if (disposed) {
-            return;
-        }
+    /**
+     * The catalog's chats changed (here, in an IDE window, or as it opened): {@code before} is what they were. Not
+     * after the window has gone. FX thread.
+     */
+    private void listed(List<SessionRecord> before) {
         listedOnce = true;
-        List<SessionRecord> before = records;
-        records = List.copyOf(all);
         letGoVanished(before);
-        list.setRecords(records);
-        readyToMerge.update(records);
+        list.setRecords(records.all());
+        readyToMerge.update(records.all());
         String pending = selectWhenListed;
         if (pending != null && list.select(pending)) {
             selectWhenListed = null;
@@ -699,12 +652,12 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
             @Override
             public @Nullable SessionCatalog catalog() {
-                return catalog;
+                return records.catalog();
             }
 
             @Override
             public List<SessionRecord> records() {
-                return records;
+                return records.all();
             }
 
             @Override
@@ -952,14 +905,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                 });
             }
         }
-        Runnable stop = unobserve;
-        if (stop != null) {
-            steps.run(stop);
-        }
-        Runnable unwatch = unwatchSaveFailures;
-        if (unwatch != null) {
-            steps.run(unwatch);
-        }
+        records.stop(steps);
         Runnable unlisten = unlistenProjects;
         if (unlisten != null) {
             unlistenProjects = null;
@@ -1493,7 +1439,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                         record.id(),
                         r -> r.withWorktree(back.worktreeFolder(), back.branch(), back.baseBranch())
                                 .withWorktreeSnapshot(null));
-                records = withRecord(records, back);
+                records.put(back);
                 open(back, thenSend);
             };
             Runnable without = () -> {
@@ -1725,19 +1671,16 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
      * the list has the keys on, the dialog opens on its project with the keys in First prompt.
      */
     void newSession() {
-        if (catalog == null) {
+        if (!records.isOpen()) {
             echo.say(tr("ade.catalog.opening"));
-            if (catalogFailed) {
-                catalogFailed = false;
-                openCatalog(); // tried again, not "still loading" for good (L8)
-            }
+            records.retryIfFailed();
             return;
         }
         newSession(places(null, list.headingFocused()));
     }
 
     private void newSession(AdeNewSessionDialog.Places places) {
-        if (catalog == null) {
+        if (!records.isOpen()) {
             echo.say(tr("ade.catalog.opening"));
             return;
         }
@@ -1749,7 +1692,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                         window,
                         places,
                         AcpAgentRegistry.from(shared.getSettings().getAgentClient()),
-                        folder -> AdeWorktreeChoice.remembered(records, folder),
+                        folder -> AdeWorktreeChoice.remembered(records.all(), folder),
                         agent -> AdeAgentChoices.offer(shared.getSettings(), agent),
                         firstRun);
         request.ifPresent(this::start);
@@ -1780,7 +1723,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                             () -> startIn(request, null));
                 }
             };
-            AdeWorktreeCap.Over over = AdeWorktreeCap.over(records, folder, liveIds(), AdeWorktreeCap.CAP);
+            AdeWorktreeCap.Over over = AdeWorktreeCap.over(records.all(), folder, liveIds(), AdeWorktreeCap.CAP);
             if (over == null) {
                 create.run();
             } else {
@@ -1848,12 +1791,11 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                         : created.withWorktree(tree.folder().toString(), tree.branch(), tree.base())
                                 .withBaseTyped(!request.baseBranch().isBlank()))
                 .withModelAndMode(request.model(), request.mode());
-        SessionCatalog open = catalog;
-        if (open == null) {
+        if (!records.isOpen()) {
             return;
         }
         shared.sessionCatalog(c -> c.add(record));
-        records = withRecord(records, record);
+        records.put(record);
         selectWhenListed = record.id();
         AdeChat chat = chat(record.id(), folder, request.agent(), request.model(), request.mode());
         if (tree != null && tree.baseChanges() > 0 && chat.session != null) {
@@ -1864,20 +1806,13 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                             tr("ade.worktree.baseChanges", tree.baseChanges(), tree.base(), tree.branch())));
         }
         showChat(chat, record);
-        list.setRecords(records);
+        list.setRecords(records.all());
         list.select(record.id());
         if (!prompt.isBlank()) {
             send(prompt);
         } else {
             sides.focused.composer.focusInput();
         }
-    }
-
-    private static List<SessionRecord> withRecord(List<SessionRecord> all, SessionRecord added) {
-        List<SessionRecord> out = new ArrayList<>(all);
-        out.removeIf(r -> r.id().equals(added.id()));
-        out.add(added);
-        return out;
     }
 
     /** The folders the New session dialog offers: the window's project, the IDE's open projects, then known ones. */
@@ -2206,7 +2141,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
             @Override
             public List<SessionRecord> records() {
-                return records;
+                return records.all();
             }
 
             @Override
@@ -2247,7 +2182,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         }
         SessionRecord after = change.apply(before);
         update(chat.id, change);
-        records = withRecord(records, after);
+        records.put(after);
         AgentSession old = chat.session;
         AcpAgentRegistry.AgentDef agent = old.agent();
         chats.remove(chat.id);
@@ -2339,15 +2274,11 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
     /** Changes chat {@code id} in the catalog, off the FX thread; the list hears it back. */
     void update(String id, UnaryOperator<SessionRecord> change) {
-        SessionCatalog open = catalog;
-        if (open == null) {
-            return;
-        }
-        shared.sessionCatalog(c -> c.update(id, change));
+        records.update(id, change);
     }
 
     private Optional<SessionRecord> record(String id) {
-        return records.stream().filter(r -> r.id().equals(id)).findFirst();
+        return records.record(id);
     }
 
     private static String titleOf(SessionRecord r) {
@@ -2358,8 +2289,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         owner.promptText(tr("ade.session.rename.title"), tr("ade.session.rename.label"), titleOf(record), name -> {
             String clean = name == null ? "" : name.strip();
             if (!clean.isEmpty()) {
-                SessionCatalog open = catalog;
-                if (open != null) {
+                if (records.isOpen()) {
                     shared.sessionCatalog(c -> c.rename(record.id(), clean));
                 }
             }
@@ -2368,8 +2298,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
     /** Archives {@code record} (its agent stops), with Undo in the echo area; or brings it back. */
     void archive(SessionRecord record, boolean archived) {
-        SessionCatalog open = catalog;
-        if (open == null) {
+        if (!records.isOpen()) {
             return;
         }
         if (archived && refusedForIde(record)) {
@@ -2431,7 +2360,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             return;
         }
         Set<String> now = new HashSet<>();
-        for (SessionRecord r : records) {
+        for (SessionRecord r : records.all()) {
             now.add(r.id());
         }
         for (SessionRecord r : before) {
@@ -2495,7 +2424,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
             @Override
             public boolean catalogOpen() {
-                return catalog != null;
+                return records.isOpen();
             }
 
             @Override
@@ -2517,8 +2446,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
     /** Deletes a chat for good, after asking; a live one's agent ends first. */
     void delete(SessionRecord record) {
-        SessionCatalog open = catalog;
-        if (open == null || refusedForIde(record)) {
+        if (!records.isOpen() || refusedForIde(record)) {
             return;
         }
         if (!Confirm.ask(
@@ -3074,7 +3002,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
      */
     private void restoreSplitWhenListed() {
         com.editora.config.AdeWindowState saved = restoreSplit;
-        if (saved == null || catalog == null || disposed) {
+        if (saved == null || !records.isOpen() || disposed) {
             return;
         }
         restoreSplit = null;
@@ -3165,12 +3093,12 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
     @Nullable
     SessionCatalog catalog() {
-        return catalog;
+        return records.catalog();
     }
 
     /** The catalog's records as this window last heard them. */
     List<SessionRecord> records() {
-        return records;
+        return records.all();
     }
 
     /** Runs {@code then} after every catalog change queued so far is written. */
