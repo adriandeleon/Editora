@@ -12,6 +12,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -36,6 +38,7 @@ import org.jspecify.annotations.Nullable;
  * once its time to live (from its creation) is over.
  */
 final class McpTasks implements AutoCloseable {
+    private static final Logger LOG = Logger.getLogger(McpTasks.class.getName());
 
     /** The legacy revision that has tasks. */
     static final String LEGACY_VERSION = "2025-11-25";
@@ -164,6 +167,13 @@ final class McpTasks implements AutoCloseable {
                     .call(work::get);
         } catch (RuntimeException e) {
             error = String.valueOf(e.getMessage());
+        } catch (VirtualMachineError e) {
+            throw e; // out of memory or stack: nothing here can recover, so the thread dies loudly (finally runs)
+        } catch (Error e) {
+            // Any other Error is the tool's failure, not the editor's: the task fails with it, and it is logged
+            // here rather than thrown on to the virtual thread's uncaught-exception handler, which reports it a
+            // second time to whatever is listening there (in tests, TestFX, which then fails an unrelated test).
+            LOG.log(Level.WARNING, "An MCP task's tool failed", e);
         } finally {
             // An Error as well: the task ends (failed), and tasks/result is answered rather than waiting for good.
             if (result == null && error == null) {
