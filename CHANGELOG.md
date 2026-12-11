@@ -57,6 +57,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     notifications (by default only for a session you are not looking at) and **Toggle Split View** (`Ctrl+Alt+\`, two
     sessions side by side) move you between them ([docs/ade-sessions.md](docs/ade-sessions.md),
     [docs/ade-projects.md](docs/ade-projects.md)).
+  - **Side sessions.** **Session → New Side Session…** starts a chat from the one you are in (its project, agent,
+    model, mode, and a worktree cut from its branch), listed under its parent. When a side session's turn ends, the
+    parent's transcript gets a note (its state, branch and lines changed; Open, Open Beside, Review Changes), and the
+    parent's agent gets the notes with your next prompt, marked as reports. Archive and delete ask about the family
+    ([docs/ade-side-sessions.md](docs/ade-side-sessions.md)).
   - **The transcript.** Prompts, replies, tool calls with their code coloured by language, permission cards (Allow
     once, for this session or always in this project; Reject, or Reject with a reason) and one plan card (Implement,
     Approve only, Reject, Open plan). The agent's task list is pinned over the transcript while it works, and a recap
@@ -68,11 +73,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     commands, prompt history and a draft per session. While a turn runs, Send queues the prompt (**Send now**, **Edit**,
     **Remove**). Chips beside Send pick the model, the permission mode (**Choose Mode**, `Ctrl+Alt+.`; **Next Mode**,
     `Ctrl+Alt+Shift+M`; Auto and bypass modes in amber) and the reasoning effort, and a meter shows the context window
-    in use and the session's cost ([docs/ade-sessions.md](docs/ade-sessions.md#mode-and-model)).
+    in use and the session's cost. **Stop** while the agent is still starting ends the turn once it is up, and says
+    so until then ([docs/ade-sessions.md](docs/ade-sessions.md#mode-and-model)).
   - **Side panes.** One at a time, from a stripe or **Window → Side Panes**, each following the chat shown: **Diff**
     (the Branch, Uncommitted, Since review or Last turn; **Mark as reviewed**; **Send all review comments**), **Plan**,
     **Tasks**, a **Terminal** in the chat's folder, **Files** (the agent's changes marked ✎), **Run** (the apps running
-    from the folder, whoever started them, with Open, Log and Stop, which asks first; and the last test run),
+    from the folder, whoever started them, with Open, Log and Stop, which asks first and ends only the process it
+    listed; and the last test run),
     **Problems**, **Preview** (the chat's own tab of your Chrome, Edge, Chromium, Brave or Vivaldi, on a profile of
     its own: type an address or a port, or pick a running app) and **PR** (the pull request's state, checks and review
     comments, through `gh` or `glab`; **Open PR…** pushes only once you confirm; **Fix checks** drafts a prompt with the
@@ -123,6 +130,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **JavaScript debugging leaves no js-debug server behind.** When Editora or a test run was killed, its js-debug
+  servers kept running and listening on a port, for days. js-debug now ends when Editora's end of its input closes,
+  however Editora ended.
 - **Stop while the agent starts stops the turn.** In the IDE's AI Agent panel, **Stop** pressed while the agent was
   still starting did nothing, and the prompt then ran once the session was up. It now ends the turn and the prompt is
   not sent.
