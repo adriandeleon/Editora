@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiPredicate;
@@ -1195,6 +1196,14 @@ final class AdePreviewPane implements AdePane {
 
     AdePreviewFrames frames() {
         return frames;
+    }
+
+    /**
+     * Runs {@code task} on the tab's calls thread, after every call queued before it: once it is done, a screencast's
+     * stop has reached the tab, and no frame of it is counted any more.
+     */
+    Future<?> onCallsThread(Runnable task) {
+        return calls.submit(task);
     }
 
     Button backButton() {
