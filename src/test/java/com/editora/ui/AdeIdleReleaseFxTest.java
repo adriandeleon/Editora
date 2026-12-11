@@ -383,4 +383,35 @@ class AdeIdleReleaseFxTest {
             assertEquals(1, t.turn());
         });
     }
+    /**
+     * ADE review 2026-12-10, L2: the Claude Code CLI wrapper replays a resumed chat without offering
+     * {@code session/load}, so the kept transcript stayed and the replay was shown below it: the chat twice, and its
+     * replayed prompt numbered as a new turn. An agent that replays a resume replaces what was kept, as a load does.
+     */
+    @Test
+    void anAgentThatReplaysAResumeUnannouncedReplacesWhatWasKept() throws Exception {
+        AdeSessions sessions = openAde(6, "resumereplay");
+        String first = startDone(sessions, "first #echo");
+        String acp = recordOf(sessions, first).acpSessionId();
+        startDone(sessions, "second #echo");
+        FxTestSupport.runOnFx(() -> {
+            now.addAndGet(DELAY);
+            sessions.releaseIdle();
+            assertTrue(sessions.releasedIdle(first));
+            sessions.open(recordOf(sessions, first));
+        });
+        Await.until(() -> onFx(() -> sessions.chat(first).session.isLive()), "Open resumed it");
+        Await.until(() -> onFx(() -> !sessions.chat(first).transcript().busy()), "the replay applied");
+        FxTestSupport.runOnFx(() -> {
+            TranscriptModel t = sessions.chat(first).transcript();
+            String replies = replies(t);
+            assertEquals("REPLAYED[[" + acp + "]]", replies, "the replay is the chat, shown once: " + replies);
+            assertEquals("first #echo", t.title());
+            List<Integer> turns = t.entries().stream()
+                    .filter(e -> e instanceof TranscriptEvent.UserPrompt)
+                    .map(e -> ((TranscriptEvent.UserPrompt) e).turn())
+                    .toList();
+            assertEquals(List.of(1), turns, "the replayed prompt is turn 1 again, for Rewind");
+        });
+    }
 }

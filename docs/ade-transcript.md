@@ -54,10 +54,17 @@ every other theme work.
 
 Replies use the same pipeline as the panel. `MarkdownRenderer.parseForRender` runs off the FX thread (the
 `AdeTranscript.parse` site, PERF-01). `MarkdownRenderer.renderDocument` builds the nodes with `DATA_ONLY` images. A
-streaming render shows an open code fence as plain code. The panel's split rendering (`AgentStreamSplit`, settled
-blocks kept) lives in private `AgentPanel` code. That class is out of bounds while M1b refactors it, so the ADE
-re-renders a streaming reply whole, at most every `AgentPanel.RENDER_INTERVAL_MILLIS`. A finished reply renders once
-more, whole. A reply keeps `AgentPanel.MAX_ENTRY_CHARS` characters and notes how many were cut.
+streaming render shows an open code fence as plain code.
+
+A streaming reply renders only its tail, as the IDE panel does (ADE review 2026-12-10, T3). At most every
+`AgentPanel.RENDER_INTERVAL_MILLIS`, `AgentStreamSplit.settledEnd` finds where the settled blocks end. The blocks
+settled since the last render are parsed and appended once, and only the open tail is parsed again. So a long reply
+is parsed about once over, not whole on every render. When the turn ends, the reply renders once more: only its tail,
+unless `AgentStreamSplit.needsWholeRender` says the split would show it wrong (a reference-style link, a footnote),
+and then whole, off the FX thread. A reply keeps `AgentPanel.MAX_ENTRY_CHARS` characters and notes how many were cut.
+A long reply rebuilt after its node was let go shows a plain preview of its first `PREVIEW_CHARS` (4,000) characters
+until its render lands (T14). Diagram surfaces are numbered across every transcript, so two transcripts never share
+one (T6).
 
 The panel also wires inline-code paths and code-block actions (Insert, New Tab). That code is private in
 `AgentPanel` too. The ADE gets it when that code moves to a shared `Transcript` piece (`ade-ui-design.md`, item 4).
@@ -314,14 +321,15 @@ Entries still changing are never let go:
 - a permission card still waiting.
 
 The view stays inside the model's own bounds (`TranscriptModel.MAX_ENTRIES`, 20,000, and `MAX_CHARS`, 1 M
-characters). Past them, the oldest entries go in one list change.
+characters). Past them, the oldest entries go in one list change. A tool call counts its title, command, output and
+diff lines toward `MAX_CHARS`, and the model keeps one merged state per call, not each update (T4).
 
 `AdeTranscriptCostFxTest` budgets this in counts, not times, like `PerfBudgetFxTest`. Each value is printed as a
 `PERF-BUDGET ade_transcript.*` line:
 
 | Measured on 2026-12-08 (Linux, headless, 900×700) | Value | Budget |
 |---|---|---|
-| Nodes built to show the end of a 20,000-entry chat (16,000 entries) | 39 | 50 |
+| Nodes built to show the end of a 20,000-entry chat (5,000 turns; a call's updates are one entry) | 39 | 50 |
 | Scene nodes under the transcript then | 430 | 540 |
 | Entries holding a node after jumping to the start, the middle and the end | 117 | `NODE_CACHE` (120) |
 | Entries after 24,000 more arrive live | 20,000 | `MAX_ENTRIES` |
@@ -367,6 +375,13 @@ The transcript is a focus stop. Page Up and Page Down scroll it. Ctrl+Home goes 
 back to the end, press Ctrl+End, or send a prompt. The cards keep their own keys: a tool row's head and a thought
 open with Enter or Space, and the permission card's buttons are in the Tab order.
 
+The keymap's find key (`find.show`; Ctrl+F in CUA) in the transcript, or **Find in Transcript**
+(`ade.transcript.find`, Session ▸ Plan and Turn), opens the IDE's find bar over its top right (`ConsoleFindBar.overTarget`; ADE review
+2026-12-10, U16; FIND-01/02). It searches the entries' text, each entry's copy text one after another, and follows
+what arrives while it is open. A match scrolls its entry into view and marks it (`.ade-find-hit`); the mark comes off
+as the bar closes. **Search Sessions** (`ade.searchSessions`) searches every chat's transcript log instead: see "Transcript
+log" in [ade-sessions.md](ade-sessions.md).
+
 Every card with text has a right-click menu with Copy (MENU-05): a prompt (next to Rewind to here), a reply as its
 markdown, a thought, a tool row's last title, a line and a failure. Copy is unavailable, with the reason, on a card
 with no text yet. Copy Last Reply (`ade.transcript.copyLastReply`, in the command registry) copies the chat's
@@ -377,7 +392,7 @@ last reply from anywhere in the window.
 - **Header and composer.** The title, agent, model, mode, usage and context meter are window chrome, outside the
   transcript ([ade-sessions.md](ade-sessions.md#context-and-usage)).
 - **Shared markdown wiring.** Clickable inline-code paths and code-block actions wait for the `Transcript`
-  extraction out of `AgentPanel`. The same goes for the panel's tail-only streaming render.
+  extraction out of `AgentPanel`.
 - **Card changes from the design.** Fixed permission labels with chord chips and "Answered in the IDE window" need
   model events that do not exist yet: who answered. Those come with M3.
 - **Recap buttons from Editora Agent.** Its own prompt does not yet ask it to end with an `editora:ask` offer.
@@ -385,4 +400,3 @@ last reply from anywhere in the window.
   its history.
 - **The IDE panel** keeps its own plan checklist and wrap-up card (see above).
 - **Step groups.** The panel folds quiet calls into one `AgentStepGroup` line. Here each call is its own row.
-- **Find in the transcript** (FIND-01/02): M3, with the window's find bar.

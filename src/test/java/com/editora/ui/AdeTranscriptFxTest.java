@@ -129,7 +129,7 @@ class AdeTranscriptFxTest {
         FxTestSupport.runOnFx(() -> {
             // The reply, rendered as Markdown by the renderer the panel uses: no asterisks left, "fails" its own run.
             AdeTranscriptEntry.Reply reply = (AdeTranscriptEntry.Reply) entries.get(3);
-            assertEquals("The build **fails** because of a test.", reply.rendered);
+            assertEquals("The build **fails** because of a test.".length(), reply.renderedChars);
             String shown = textOf(reply.node);
             assertTrue(shown.contains("fails") && !shown.contains("**"), shown);
 
@@ -189,7 +189,7 @@ class AdeTranscriptFxTest {
         });
         FxTestSupport.awaitFxCondition(
                 () -> view.entries().getLast() instanceof AdeTranscriptEntry.Reply r
-                        && "# Title\n\nSome `code` here.".equals(r.rendered),
+                        && "# Title\n\nSome `code` here.".length() == r.renderedChars,
                 "the streamed reply to render");
         FxTestSupport.runOnFx(() -> model.add(new TranscriptEvent.Busy(false)));
         FxTestSupport.awaitFxCondition(() -> !view.rendering(), "the finished reply's render");

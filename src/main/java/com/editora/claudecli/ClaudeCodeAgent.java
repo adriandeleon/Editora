@@ -316,8 +316,11 @@ public final class ClaudeCodeAgent {
     private ObjectNode initializeResult() {
         ObjectNode r = m.createObjectNode();
         r.put("protocolVersion", 1);
+        // A resumed chat is replayed from what was kept of it (replay): that is what loadSession promises, and the
+        // panel and the ADE take the replay as the chat instead of showing it below what they kept (ADE review
+        // 2026-12-10, L2). Without a place to keep chats nothing is replayed, and nothing is promised.
         r.putObject("agentCapabilities")
-                .put("loadSession", false)
+                .put("loadSession", config.transcripts() != null)
                 .putObject("promptCapabilities")
                 .put("embeddedContext", true)
                 .put("image", true);
@@ -392,6 +395,10 @@ public final class ClaudeCodeAgent {
                         c.id, c.kept, c.mode, c.model, c.mcpConfig == null ? null : c.mcpConfig.toString()),
                 config.windows());
         Process p = config.starter().start(argv, c.folder);
+        // Tracked as every other agent process is: reaped after a crash, listed in the Activity view, and killed by
+        // the shutdown hook rather than left racing the JVM's exit at quit (ADE review 2026-12-10, L5).
+        com.editora.process.ProcessRegistry.track(
+                p, com.editora.process.ProcessLabel.of(com.editora.process.ProcessKind.AGENT, "claude", c.folder));
         c.cancelRequested = false;
         synchronized (c.stderrTail) {
             c.stderrTail.setLength(0);
@@ -1247,6 +1254,7 @@ public final class ClaudeCodeAgent {
                 Thread.currentThread().interrupt();
                 p.destroyForcibly();
             }
+            com.editora.process.ProcessRegistry.untrack(p);
         }
     }
 

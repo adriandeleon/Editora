@@ -468,10 +468,10 @@ class AdeSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             AdeSessions sessions = (AdeSessions) fx.windowManager.ade().content();
             sessions.send("meant for the old chat #echo");
-            // Kept as that chat's draft: its preview shows now, with no composer, and the next chat shown gets none
-            // of it (M6 smoke S1).
-            assertEquals("meant for the old chat #echo", sessions.draftOf(id), "the prompt is kept");
-            assertEquals("", sessions.composer().text());
+            // Kept in that chat's composer: it shows now read-only from its log, with the composer under it, where a
+            // Send resumes it here (ADE review 2026-12-10, U17).
+            assertEquals("meant for the old chat #echo", sessions.composer().text(), "the prompt is kept");
+            assertNull(sessions.draftOf(id));
             assertNull(sessions.chat(id), "the chat is no longer shown from the IDE window");
         });
         assertFalse(
@@ -500,7 +500,8 @@ class AdeSessionsFxTest {
             assertNull(own.ide, "run here now");
             assertTrue(own.transcript().viewCount() > 0, "the chat's own transcript is on screen");
             assertEquals(
-                    shownViews - own.transcript().viewCount(),
+                    // What moved; the chat's own transcript also has its log writer (ADE review 2026-12-10, U17).
+                    shownViews - (own.transcript().viewCount() - 1),
                     ide.transcript().viewCount(),
                     "the ADE's views moved off the IDE window's transcript");
         });
