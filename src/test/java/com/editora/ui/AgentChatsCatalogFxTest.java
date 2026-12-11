@@ -207,7 +207,13 @@ class AgentChatsCatalogFxTest {
             c.add(newer);
             c.add(chat("acp-c", dir.resolve("elsewhere").toString(), "Another project", now + 1));
         });
-        Await.until(() -> onFx(() -> chats.inAdeLink().isVisible()), "the link shows");
+        // Each add reaches the FX thread on its own: the link shows with the first, so wait for the last one's count.
+        Await.until(
+                () -> onFx(() -> chats.inAdeLink().isVisible()
+                        && catalog().list().size() == 3
+                        && tr("agent.chats.inAde", 2).equals(chats.inAdeLink().getText())),
+                "the link shows this project's two");
+        FxTestSupport.drainFx();
         FxTestSupport.runOnFx(() -> {
             assertEquals(tr("agent.chats.inAde", 2), chats.inAdeLink().getText(), "this project's two, not the other");
             assertEquals(tr("agent.chats.inAdeTip", 2), chats.inAdeLink().getAccessibleText());

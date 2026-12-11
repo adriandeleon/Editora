@@ -160,6 +160,68 @@ class AdeChatResumedFromIdeFxTest {
                 "the IDE says where it runs");
     }
 
+    /**
+     * ADE full review 2026-12-10, L1: Delete… in an IDE window's Chats list removed the record of a chat the ADE runs,
+     * and its agent ran on with nothing showing it. The delete is refused and the ADE shows the chat.
+     */
+    @Test
+    void deletingFromTheIdeAChatTheAdeRunsIsRefusedAndShowsItInTheAde() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        SessionRecord r = runChatInAde(sessions);
+        String acp = r.acpSessionId();
+        AgentSession adeSession = FxTestSupport.callOnFx(() -> sessions.chat(r.id()).session);
+        assertNotNull(adeSession);
+        SessionRecord other = runChatInAde(sessions);
+        assertEquals(other.id(), FxTestSupport.callOnFx(sessions::shownId));
+
+        AgentCoordinator ide = fx.controller.agentCoordinator;
+        AgentSessionsSidebar chats = FxTestSupport.callOnFx(() -> ide.panel().chats());
+        Await.until(
+                () -> onFx(
+                        () -> chats.shown().stream().anyMatch(e -> e.sessionId().equals(acp))),
+                "the IDE's Chats list shows the ADE's chat");
+        FxTestSupport.runOnFx(() -> {
+            AgentSessionHistory.Entry row = chats.shown().stream()
+                    .filter(e -> e.sessionId().equals(acp))
+                    .findFirst()
+                    .orElseThrow();
+            AgentSessionsSidebar.Actions actions = FxTestSupport.field(chats, "actions");
+            actions.delete(row);
+        });
+        FxTestSupport.drainFx();
+        assertEquals(tr("status.agent.chatDeleteRunsElsewhere", r.title()), SaveDecisionsFxTest.lastMessage(fx));
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(adeSession.isLive(), "the ADE's agent runs on");
+            assertEquals(r.id(), sessions.shownId(), "the ADE shows the chat");
+        });
+        assertTrue(sessions.catalog().find(r.id()).isPresent(), "the record is kept");
+    }
+
+    /**
+     * ADE full review 2026-12-10, L1: a chat whose record is deleted elsewhere is let go here: its agent stops and
+     * it leaves the middle column.
+     */
+    @Test
+    void aChatDeletedElsewhereIsLetGoAndItsAgentStops() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        SessionRecord r = runChatInAde(sessions);
+        AgentSession adeSession = FxTestSupport.callOnFx(() -> sessions.chat(r.id()).session);
+        assertNotNull(adeSession);
+        SessionRecord other = runChatInAde(sessions);
+        AgentSession otherSession = FxTestSupport.callOnFx(() -> sessions.chat(other.id()).session);
+
+        assertTrue(sessions.catalog().delete(r.id()));
+        Await.until(() -> onFx(() -> sessions.chat(r.id()) == null), "the deleted chat let go");
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(adeSession.isLive(), "its agent stopped");
+            assertEquals(other.id(), sessions.shownId(), "the chat shown stays");
+            assertSame(otherSession, sessions.chat(other.id()).session);
+            assertTrue(otherSession.isLive(), "the other chat runs on");
+        });
+    }
+
     @Test
     void aChatAnotherIdeWindowRunsIsFoundThereButNotByThatWindowItself() throws Exception {
         start();

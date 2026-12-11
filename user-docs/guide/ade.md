@@ -83,9 +83,12 @@ else a new one.
   copy taken first.
 - **Quitting.** Editora quits when the last window of either kind closes:
   closing the last IDE window leaves the ADE running, and closing the ADE with
-  no IDE window open quits. **File → Quit** asks about unsaved files in IDE
-  windows as usual. Closing the ADE while chats are working asks first (**Close
-  and stop**); the chats stay in the list.
+  no IDE window open quits. **File → Quit** asks "Quit Editora?" and says how
+  many agents are working and which terminals run a program, as they stop
+  with it, then asks about unsaved files in IDE windows as usual; with only the
+  ADE open it asks only when something runs. Closing the ADE while chats are
+  working asks first (**Close and stop**), and so does archiving a working
+  session (**Archive and stop**); the chats stay in the list.
 
 The ADE remembers its size, place, column widths and the side pane you left
 open.

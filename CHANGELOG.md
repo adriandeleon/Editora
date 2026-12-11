@@ -194,6 +194,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scope shown, instead of four cut-short segments. **New session** has a second chord, `Ctrl+Shift+N`
   (`Ctrl+Alt+J` in the IntelliJ IDEA keymap), because on Linux the input method takes `Ctrl+Shift+U` in the
   composer for Unicode entry; `Ctrl+Shift+U` still works elsewhere, and macOS keeps `⇧⌘U`.
+- **ADE: sessions open, close and quit safely.** Showing a session that once answered a permission no longer jumps to
+  another session waiting on you, and no longer reads Git for the session you left. Deleting a chat in an IDE window's
+  Chats list that the ADE runs is refused and shows it there, and a chat deleted elsewhere stops its agent in the ADE.
+  Closing the ADE while a worktree is made no longer starts the chat, a close that fails part way still stops every
+  agent and terminal, and a session that asked you something before a crash no longer keeps its **!**. **Archive**
+  asks before it stops a working session, and **Quit** asks about working ADE sessions with an IDE window open too:
+  "Quit Editora?" says how many agents it stops and which terminals. A session list that cannot be saved says so
+  once; one that could not be read is read again on **New session**; and the New session dialog no longer stalls on a
+  slow folder ([docs/ade-full-review-2026-12-10.md](docs/ade-full-review-2026-12-10.md)).
 - **A click on a terminal gives it the keyboard.** The terminal's tab bar took the focus back from every press inside
   it, so after a click the cursor stayed hollow and what you typed went nowhere. Only the keyboard (the Terminal toggle,
   or cycling the regions) focused it.
