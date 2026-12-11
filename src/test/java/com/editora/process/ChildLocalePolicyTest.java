@@ -49,6 +49,7 @@ class ChildLocalePolicyTest {
 
     /** Output is parsed, or only the exit code is read: these may start a child with {@code LC_ALL=C}. */
     private static final Set<String> PARSE_STABLE_FILES = Set.of(
+            "browser/PosixPipeLaunch.java", // mkfifo: its failure is read into a log line
             "activity/MemoryReaders.java", // `ps` (macOS) and `tasklist` (Windows): memory columns, parsed
             "crypto/Pinentry.java", // `gpgconf --list-dirs homedir`: a path
             "dap/AdapterDetection.java", // probe(): `node --version` (also js-debug's minimum), `python -c "import
@@ -102,6 +103,7 @@ class ChildLocalePolicyTest {
             Map.entry("agent/ProcessAcpTransport.java", 1), // the agent CLI
             // the ADE's headless browser: pages in the user's language; its log lines, which name a policy, are English
             Map.entry("browser/ChromiumProcess.java", 1),
+            Map.entry("browser/PosixPipeLaunch.java", 1), // the same browser, started with its DevTools pipe
             Map.entry("claudecli/ClaudeCodeAgent.java", 1), // the claude program, less its ANTHROPIC_ variables
             Map.entry("build/BuildService.java", 1), // Maven/Gradle/npm/cargo/go builds
             Map.entry("build/BuildTool.java", 1), // `gradle tasks` (a JVM in the project dir)
@@ -141,6 +143,7 @@ class ChildLocalePolicyTest {
     /** Build their own {@code ProcessBuilder} and then apply one of the two environments above. */
     private static final Set<String> RAW_SPAWN_FILES = Set.of(
             "browser/ChromiumProcess.java", // the ADE's browser, with applyUserEnv
+            "browser/PosixPipeLaunch.java", // the browser on its pipe, applyUserEnv; mkfifo, applyStandardEnv
             "dap/jvm/JvmDebugAdapter.java", // the debugged program, with applyUserEnv
             "dap/LocalProcesses.java", // powershell.exe for Win32_Process, applyStandardEnv
             "agent/ProcessAcpTransport.java",

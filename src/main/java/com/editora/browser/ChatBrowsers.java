@@ -156,7 +156,7 @@ public final class ChatBrowsers {
                 tab = tabOf(chatId);
             } catch (BrowserException e) {
                 if (e.reason() != BrowserException.Reason.EXITED || !wasRunning) {
-                    throw e; // a start that failed is not tried twice (it can take PORT_WAIT each time)
+                    throw e; // a start that failed is not tried twice (it can take START_WAIT each time)
                 }
                 // It went between the check and the call (a kill not yet noticed): once more, on a new browser.
                 engine.close();

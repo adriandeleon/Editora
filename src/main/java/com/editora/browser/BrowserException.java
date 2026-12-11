@@ -17,7 +17,7 @@ public final class BrowserException extends Exception {
         /** The browser runs, but an administrator's policy turned its remote debugging off. */
         BLOCKED_BY_POLICY("browser.problem.blockedByPolicy"),
         /** The browser started but never wrote its {@code DevToolsActivePort} file. */
-        NO_PORT_FILE("browser.problem.noPortFile"),
+        NO_ANSWER("browser.problem.noAnswer"),
         /** The browser exited: at start, or later (a crash, a kill). The next use starts it again. */
         EXITED("browser.problem.exited"),
         /** The browser did not answer in time. */

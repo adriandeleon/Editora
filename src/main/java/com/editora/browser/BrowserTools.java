@@ -1119,7 +1119,7 @@ public final class BrowserTools {
                 "No browser for the preview: Editora needs Chrome, Edge, Chromium, Brave or Vivaldi"
                         + " installed, or one named in Settings. (" + e.detail() + ")";
             case BLOCKED_BY_POLICY -> "The browser's remote debugging is turned off by an administrator's policy.";
-            case NO_PORT_FILE, EXITED ->
+            case NO_ANSWER, EXITED ->
                 "The browser is not running (" + e.detail() + "). Try again: the next call" + " starts it.";
             case TIMEOUT -> "The browser did not answer in time: " + e.detail();
             case PAGE_FAILED -> "The page did not load: " + e.detail();
