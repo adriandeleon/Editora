@@ -141,8 +141,8 @@ final class AdeWorktrees {
             return Outcome.failed(Problem.NOT_A_REPO, tr("ade.worktree.notRepo", folder.toString()));
         }
         Path repo = Path.of(top.out().strip()).toAbsolutePath().normalize();
-        // Git names the top by its real path (macOS: /private/var for /var; Windows: the long name for RUNNER~1, its
-        // own case), so the folder is compared by its real path too, or a subfolder project would work at the top.
+        // Git names the top by its real path (macOS: /private/var for /var; on Windows the spelling can differ too), so
+        // the folder is compared by its real path as well, or a subfolder project would work at the top.
         Path realRepo = real(repo);
         Path inRepo = real(folder);
         Path relative = inRepo.startsWith(realRepo) ? realRepo.relativize(inRepo) : Path.of("");
@@ -214,7 +214,7 @@ final class AdeWorktrees {
     }
 
     /** {@code p}'s real path, its missing tail kept; its absolute normal form when even that cannot be resolved. */
-    private static Path real(Path p) {
+    static Path real(Path p) {
         try {
             return PathContainment.realOrNearest(p);
         } catch (IOException | RuntimeException e) {

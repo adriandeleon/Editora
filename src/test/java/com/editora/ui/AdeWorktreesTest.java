@@ -69,8 +69,8 @@ class AdeWorktreesTest {
 
     @Test
     void aSubfolderProjectReachedThroughALinkStillWorksInItsSubfolder(@TempDir Path dir) throws Exception {
-        // macOS's temp folder is /var, a link to /private/var, and git names the top by its real path; Windows' is
-        // RUNNER~1, which git names by its long name. The project's path and git's top differ by more than a prefix.
+        // macOS's temp folder is /var, a link to /private/var, and git names the top by its real path, so the
+        // project's path and git's top differ by more than a prefix.
         Path repo = repo(Files.createDirectories(dir.resolve("real")));
         Path link = dir.resolve("link");
         try {
