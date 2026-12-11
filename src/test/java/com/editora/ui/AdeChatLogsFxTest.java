@@ -14,7 +14,6 @@ import javafx.scene.Node;
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
-import com.editora.session.SessionCatalog;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptLog;
@@ -128,9 +127,7 @@ class AdeChatLogsFxTest {
     }
 
     private static SessionRecord recordOf(AdeSessions sessions, String id) {
-        SessionCatalog catalog = sessions.catalog();
-        assertNotNull(catalog);
-        return catalog.find(id).orElseThrow();
+        return ListedChats.recordOf(sessions, id);
     }
 
     private static void awaitWrites(AdeSessions sessions) throws Exception {

@@ -788,6 +788,15 @@
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>${jacoco.version}</version>
+                <configuration>
+                    <excludes>
+                        <!-- Windows-only native code (kernel32 through FFM): CI measures coverage on Linux, where it
+                             cannot run, so it would only drag its package under the floor. Its pure layouts stay
+                             measured (WindowsPipeLaunch); it is measured on Windows, where the browser tests run it
+                             (docs/ade-browser.md, "As built (D7)"). Add nothing here that Linux can run. -->
+                        <exclude>com/editora/browser/WindowsPipeNative*</exclude>
+                    </excludes>
+                </configuration>
                 <executions>
                     <execution>
                         <id>jacoco-prepare-agent</id>

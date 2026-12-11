@@ -294,8 +294,10 @@ final class AdeWorktreeSnapshots {
 
     /** The chat's folder in the worktree at {@code folder}: the project's own subfolder of {@code repo}, if any. */
     private static Path chatFolder(Path repo, Path project, Path folder) {
-        Path inRepo = project.toAbsolutePath().normalize();
-        Path relative = inRepo.startsWith(repo) ? repo.relativize(inRepo) : Path.of("");
+        // By real path on both sides, as AdeWorktrees.create does: git names the top by its real one.
+        Path realRepo = AdeWorktrees.real(repo);
+        Path inRepo = AdeWorktrees.real(project);
+        Path relative = inRepo.startsWith(realRepo) ? realRepo.relativize(inRepo) : Path.of("");
         return relative.toString().isEmpty() ? folder : folder.resolve(relative);
     }
 

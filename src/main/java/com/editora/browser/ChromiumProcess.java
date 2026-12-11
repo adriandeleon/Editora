@@ -328,7 +328,7 @@ final class ChromiumProcess {
 
     /**
      * {@link Transport#PIPE}: started with its fds 3 and 4 on a pipe ({@link PosixPipeLaunch}, {@link
-     * WindowsPipeLaunch}), then asked for its version until it answers.
+     * WindowsPipeNative}), then asked for its version until it answers.
      */
     private static ChromiumProcess startOnPipe(String program, Path profile, Duration wait)
             throws BrowserException, InterruptedException {
@@ -338,7 +338,7 @@ final class ChromiumProcess {
             if (Os.isWindows()) {
                 Map<String, String> env = new HashMap<>(System.getenv());
                 ProcessRunner.applyUserEnv(env); // the user's locale: the pages' language is theirs
-                piped = WindowsPipeLaunch.start(argv, env);
+                piped = WindowsPipeNative.start(argv, env);
             } else {
                 piped = PosixPipeLaunch.start(argv, wait);
             }

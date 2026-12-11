@@ -1,3 +1,4 @@
 com.editora.lsp.ClosedLspManagers
 com.editora.ui.DefaultUiZoom
 com.editora.i18n.EnglishCatalog
+com.editora.testkit.UncaughtExceptions

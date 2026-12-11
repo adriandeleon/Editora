@@ -1,0 +1,571 @@
+package com.editora.ui;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+import javafx.application.Platform;
+
+import com.editora.agent.AcpJson;
+import com.editora.mcp.McpBridge;
+import com.editora.mcp.McpChats;
+import com.editora.session.SessionCatalog;
+import com.editora.session.SessionRecord;
+import com.editora.session.TranscriptEvent;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * Side sessions started by an agent (docs/ade-side-sessions.md, milestone S3): what {@code start_session},
+ * {@code send_to_session} and {@code list_sessions} do for a chat of this window, through {@link McpChats}. Each call
+ * checks its caller first (the window open, the chat live here and not archived), then acts only within the caller's
+ * family. A start is the user's to allow, on a card in the caller's transcript (D2), and is refused, with a reason the
+ * agent reads, past the family's {@link #LIVE_CHILDREN}, past the depth (D6), above the caller's mode (D5) or past the
+ * project's worktree cap.
+ *
+ * <p>Calls come on the MCP server's worker threads and wait there; everything they read or change is done on the FX
+ * thread.
+ */
+final class AdeSessionTools {
+
+    /** At most this many of a family's side sessions work or wait on you at once (D4). */
+    static final int LIVE_CHILDREN = 4;
+
+    /** How long a start card waits for the user, as an MCP task's proposal does; the relay waits longer. */
+    static final long CARD_WAIT_MILLIS = McpBridge.TASK_PROPOSAL_WAIT_MILLIS;
+
+    /** How long a call that asks nothing waits for the FX thread. */
+    static final long FX_WAIT_MILLIS = 30_000;
+
+    /** How much of a chat's last message {@code list_sessions} gives, as the note card quotes it. */
+    static final int LIST_QUOTE = 400;
+
+    /** The start card's options (docs/ade-side-sessions.md, "Starting a side session"). */
+    static final String START_OPTION = "editora.sideSession.start";
+
+    static final String NOT_NOW_OPTION = "editora.sideSession.notNow";
+
+    /**
+     * The modes an agent's side session may start in, least permissive first, by agent id: the Claude Code CLI's and
+     * the Editora Agent's (Plan &lt; Ask &lt; Edit &lt; Auto) and Claude Code's ACP adapter's. An agent not listed
+     * has no known order: its side sessions start in its parent's mode exactly (D5).
+     */
+    static final Map<String, List<String>> MODE_ORDER = Map.of(
+            "claude-cli", List.of("plan", "ask", "edit", "auto"),
+            "editora", List.of("plan", "ask", "edit"),
+            "claude", List.of("plan", "default", "acceptEdits", "bypassPermissions"));
+
+    /** Why a call is refused: the words the agent reads, and the user's (null: the user sees it elsewhere). */
+    enum Why {
+        CLOSED(
+                "The ADE window that ran this chat is closed: side sessions cannot be started or reached from it.",
+                null),
+        ARCHIVED("This chat is archived: it starts and reaches no side sessions.", null),
+        NOT_LIVE("This chat does not run in the ADE window any more.", null),
+        UNKNOWN("No such session in this chat's family. Use list_sessions for the ids.", null),
+        FORK(
+                "context \"fork\" is not offered yet: start the side session \"fresh\", with a brief that stands on its own.",
+                "ade.sideStart.refused.fork"),
+        TOO_DEEP(
+                "A side session of a side session cannot start its own (at most two levels).",
+                "ade.sideStart.refused.tooDeep"),
+        LIMIT(
+                "This chat's family already has " + LIVE_CHILDREN
+                        + " side sessions working or waiting on the user: wait" + " for one to end its turn.",
+                "ade.sideStart.refused.limit"),
+        MODE("", "ade.sideStart.refused.mode"),
+        WORKTREE_CAP(
+                "The project has as many session worktrees as it may keep: ask the user to archive some, or start"
+                        + " the side session with worktree false.",
+                "ade.sideStart.refused.worktreeCap"),
+        DECLINED(
+                "The user said Not now: the side session was not started. Do not ask again unless the user wants it.",
+                null),
+        NO_ANSWER("The user did not answer the start card in time: the side session was not started.", null),
+        FAILED("", "ade.sideStart.refused.failed"),
+        ARCHIVED_CHILD("That side session is archived: only the user can bring it back.", null);
+
+        final String agentWords;
+        final @Nullable String userKey;
+
+        Why(String agentWords, @Nullable String userKey) {
+            this.agentWords = agentWords;
+            this.userKey = userKey;
+        }
+    }
+
+    /** What the window does for these tools. FX thread. */
+    interface Host {
+        /** Whether the window has closed. */
+        boolean closed();
+
+        /** The catalog, or null while it is not read. */
+        @Nullable
+        SessionCatalog catalog();
+
+        /** Chat {@code id} as the window has it (it may be newer than the catalog's). */
+        Optional<SessionRecord> record(String id);
+
+        /** Chat {@code id}'s agent session when this window runs it, else null. */
+        @Nullable
+        AgentSession live(String id);
+
+        /** Whether a new worktree in {@code project} would pass the project's cap (docs/ade-worktrees.md). */
+        boolean worktreeCapReached(Path project);
+
+        /**
+         * Starts the side session {@code request} asks for under {@code parentId}, titled {@code title}, started by its
+         * agent and not shown; {@code done} gets its record, or why it did not start.
+         */
+        void start(AdeNewSessionDialog.Request request, String parentId, String title, Consumer<Outcome> done);
+
+        /**
+         * Sends {@code text} to chat {@code childId} as a prompt (resumed first when released), or queues it while
+         * a turn runs: what was done ({@code prompted}, {@code queued}), or null when it could not be sent.
+         */
+        @Nullable
+        String prompt(String childId, String text);
+
+        /** Side session {@code childId}'s message to its parent: a note, never a prompt. */
+        void noteToParent(String childId, String message);
+    }
+
+    /** A start's outcome: the side session's record, or why none started ({@code failure}). */
+    record Outcome(
+            @Nullable SessionRecord started, @Nullable String failure) {}
+
+    private final Host host;
+    private final Executor fx;
+
+    /** A side session's diff against its base ({@code [added, removed]}, null: unknown); blocking, off the FX thread. */
+    private final Function<SessionRecord, int @Nullable []> diffStat;
+
+    AdeSessionTools(Host host) {
+        this(host, Platform::runLater, child -> AdeSideSessions.diffStat.apply(child));
+    }
+
+    AdeSessionTools(Host host, Executor fx, Function<SessionRecord, int @Nullable []> diffStat) {
+        this.host = host;
+        this.fx = fx;
+        this.diffStat = diffStat;
+    }
+
+    /** The tools of chat {@code chatId}'s agent, for {@link McpChats#register}. */
+    McpChats.Sessions forChat(String chatId) {
+        return new McpChats.Sessions() {
+            @Override
+            public McpChats.Reply<McpChats.Started> start(McpChats.Start request, BooleanSupplier commit)
+                    throws InterruptedException {
+                return AdeSessionTools.this.start(chatId, request, commit);
+            }
+
+            @Override
+            public McpChats.Reply<String> send(String session, String message) throws InterruptedException {
+                return onFx(() -> AdeSessionTools.this.send(chatId, session, message));
+            }
+
+            @Override
+            public McpChats.Reply<List<McpChats.Member>> list() throws InterruptedException {
+                return AdeSessionTools.this.list(chatId);
+            }
+        };
+    }
+
+    // --- the caller ---------------------------------------------------------------------------------------------
+
+    /** Why chat {@code chatId} may not use the tools now, or null: the window open, the chat live here, not archived. */
+    @Nullable
+    Why callerRefusal(String chatId) {
+        if (host.closed()) {
+            return Why.CLOSED;
+        }
+        SessionRecord caller = host.record(chatId).orElse(null);
+        if (caller != null && caller.archived()) {
+            return Why.ARCHIVED;
+        }
+        return caller == null || host.live(chatId) == null ? Why.NOT_LIVE : null;
+    }
+
+    private static <T> McpChats.Reply<T> refused(Why why) {
+        return McpChats.Reply.refused(why.agentWords);
+    }
+
+    // --- start_session ------------------------------------------------------------------------------------------
+
+    /** {@code start_session} for chat {@code callerId}: checks, asks on the card (or not, when allowed), starts. */
+    McpChats.Reply<McpChats.Started> start(String callerId, McpChats.Start request, BooleanSupplier commit)
+            throws InterruptedException {
+        CompletableFuture<McpChats.Reply<McpChats.Started>> answer = new CompletableFuture<>();
+        long[] card = {-1};
+        fx.execute(() -> {
+            try {
+                card[0] = askToStart(callerId, request, commit, answer);
+            } catch (RuntimeException e) {
+                answer.complete(McpChats.Reply.refused(String.valueOf(e.getMessage())));
+            }
+        });
+        try {
+            return answer.get(CARD_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            withdraw(callerId, card); // the client cancelled the call: the card goes, nothing starts
+            throw e;
+        } catch (TimeoutException e) {
+            withdraw(callerId, card);
+            return refused(Why.NO_ANSWER);
+        } catch (ExecutionException e) {
+            return McpChats.Reply.refused(String.valueOf(e.getCause()));
+        }
+    }
+
+    /** Settles the start card {@code card[0]} unanswered, if it is still up. */
+    private void withdraw(String callerId, long[] card) {
+        fx.execute(() -> {
+            AgentSession live = host.live(callerId);
+            if (live != null && card[0] >= 0) {
+                live.transcript().settlePermission(card[0], null);
+            }
+        });
+    }
+
+    /**
+     * On the FX thread: refuses {@code request} with its reason, or asks the user on a card in the caller's
+     * transcript (none when a "Start, and allow for this chat" answer covers it) and starts it on Start; {@code answer}
+     * gets the outcome. Returns the card's id, -1 for none.
+     */
+    long askToStart(
+            String callerId,
+            McpChats.Start request,
+            BooleanSupplier commit,
+            CompletableFuture<McpChats.Reply<McpChats.Started>> answer) {
+        Plan plan = plan(callerId, request);
+        if (plan.refusal() != null) {
+            answer.complete(McpChats.Reply.refused(plan.refusal()));
+            return -1;
+        }
+        AgentSession live = java.util.Objects.requireNonNull(host.live(callerId));
+        if (live.startsAllowed()) {
+            begin(callerId, request, plan, commit, answer);
+            return -1;
+        }
+        return live.askToStart(card(request, plan), chosen -> {
+            if (chosen == null) {
+                answer.complete(refused(Why.NO_ANSWER));
+            } else if (NOT_NOW_OPTION.equals(chosen)) {
+                answer.complete(refused(Why.DECLINED));
+            } else {
+                Plan now = plan(callerId, request); // the family may have changed while the card was up
+                if (now.refusal() != null) {
+                    answer.complete(McpChats.Reply.refused(now.refusal()));
+                } else {
+                    begin(callerId, request, now, commit, answer);
+                }
+            }
+        });
+    }
+
+    /** Starts the planned side session, unless the client cancelled the call first. FX thread. */
+    private void begin(
+            String callerId,
+            McpChats.Start request,
+            Plan plan,
+            BooleanSupplier commit,
+            CompletableFuture<McpChats.Reply<McpChats.Started>> answer) {
+        if (!commit.getAsBoolean()) {
+            answer.complete(McpChats.Reply.refused("The call was cancelled; nothing was started."));
+            return;
+        }
+        host.start(plan.startable(), callerId, request.title(), outcome -> {
+            SessionRecord made = outcome.started();
+            if (made == null) {
+                String why = outcome.failure() == null ? "" : outcome.failure();
+                say(callerId, Why.FAILED, why);
+                answer.complete(McpChats.Reply.refused("The side session could not be started: " + why));
+                return;
+            }
+            answer.complete(McpChats.Reply.ok(new McpChats.Started(
+                    made.id(), AdeSessionList.titleOf(made), made.branch(), made.worktreeFolder(), made.mode())));
+        });
+    }
+
+    /** What a start would be: the request for New session, and its mode; or why it is refused. */
+    record Plan(
+            AdeNewSessionDialog.@Nullable Request request,
+            @Nullable String refusal,
+            String where) {
+        /** The request of a plan that is not refused. */
+        AdeNewSessionDialog.Request startable() {
+            return java.util.Objects.requireNonNull(request);
+        }
+    }
+
+    /** Works out {@code request} for chat {@code callerId}, every rule checked. FX thread. */
+    Plan plan(String callerId, McpChats.Start request) {
+        Why caller = callerRefusal(callerId);
+        if (caller != null) {
+            return new Plan(null, caller.agentWords, "");
+        }
+        SessionRecord parent = host.record(callerId).orElseThrow();
+        if (!"fresh".equalsIgnoreCase(request.context())) {
+            return refusedPlan(callerId, Why.FORK, Why.FORK.agentWords, "");
+        }
+        SessionCatalog catalog = host.catalog();
+        if (catalog == null) {
+            return new Plan(null, "The ADE is still reading its chats; try again in a moment.", "");
+        }
+        Optional<SessionCatalog.Refusal> link = catalog.refusalForChildOf(callerId);
+        if (link.isPresent()) {
+            boolean deep = link.get() == SessionCatalog.Refusal.TOO_DEEP || link.get() == SessionCatalog.Refusal.CYCLE;
+            return deep
+                    ? refusedPlan(callerId, Why.TOO_DEEP, Why.TOO_DEEP.agentWords, "")
+                    : new Plan(
+                            null,
+                            "This chat may not start a side session: "
+                                    + link.get().reason() + ".",
+                            "");
+        }
+        if (liveChildren(catalog.family(callerId)) >= LIVE_CHILDREN) {
+            return refusedPlan(callerId, Why.LIMIT, Why.LIMIT.agentWords, LIVE_CHILDREN);
+        }
+        AgentSession live = java.util.Objects.requireNonNull(host.live(callerId));
+        String parentMode = live.modeId() != null ? live.modeId() : parent.mode();
+        Clamp clamp = clamp(parent.agentId(), parentMode, request.mode());
+        if (clamp.refusal() != null) {
+            return refusedPlan(callerId, Why.MODE, clamp.refusal(), String.valueOf(request.mode()));
+        }
+        AdeSideSessions.Offer offer = AdeSideSessions.Offer.of(parent);
+        Path folder = offer.folder();
+        boolean worktree = request.worktree() && folder != null;
+        if (folder != null && worktree && host.worktreeCapReached(folder)) {
+            return refusedPlan(callerId, Why.WORKTREE_CAP, Why.WORKTREE_CAP.agentWords, "");
+        }
+        String base = request.base() != null ? request.base() : offer.base();
+        AdeNewSessionDialog.Request made = new AdeNewSessionDialog.Request(
+                folder, offer.agent(), request.prompt(), worktree, "", base, parent.model(), clamp.mode());
+        String where = worktree
+                ? tr("ade.sideStart.inWorktree", base.isBlank() ? tr("ade.sideStart.checkedOut") : base)
+                : tr("ade.sideStart.inFolder");
+        String mode = clamp.mode() == null ? "" : " · " + clamp.mode();
+        return new Plan(made, null, where + " · " + offer.agent().displayName() + mode);
+    }
+
+    /** A refused plan whose reason the user also reads, in the caller's transcript. */
+    private Plan refusedPlan(String callerId, Why why, String agentWords, Object detail) {
+        say(callerId, why, detail);
+        return new Plan(null, agentWords, "");
+    }
+
+    /** Tells the user, in chat {@code callerId}'s transcript, why its agent's side session did not start. FX thread. */
+    private void say(String callerId, Why why, Object detail) {
+        AgentSession live = host.live(callerId);
+        String key = why.userKey;
+        if (live != null && key != null) {
+            live.transcript().add(new TranscriptEvent.Line(tr("ade.sideStart.refused", tr(key, detail))));
+        }
+    }
+
+    /** The start card for {@code request}: its title, where and how it runs, the brief, and the three answers. */
+    static AcpJson.PermissionRequest card(McpChats.Start request, Plan plan) {
+        String brief = request.prompt().strip();
+        if (brief.length() > 1_200) {
+            brief = brief.substring(0, 1_200).stripTrailing() + "…";
+        }
+        String title = tr("ade.sideStart.title", request.title());
+        AcpJson.ToolCall call = new AcpJson.ToolCall(
+                "start_session", title, "other", "pending", List.of(), "", plan.where() + "\n\n" + brief);
+        return new AcpJson.PermissionRequest(
+                title,
+                List.of(
+                        new AcpJson.PermissionOption(START_OPTION, tr("ade.sideStart.start"), "allow_once"),
+                        new AcpJson.PermissionOption(
+                                AgentSession.START_ALLOW_OPTION, tr("ade.sideStart.startAllow"), "allow_always"),
+                        new AcpJson.PermissionOption(NOT_NOW_OPTION, tr("ade.sideStart.notNow"), "reject_once")),
+                call);
+    }
+
+    /** How many of {@code family}'s side sessions work or wait on you (its top chat aside). Pure. */
+    static int liveChildren(List<SessionRecord> family) {
+        int live = 0;
+        for (SessionRecord r : family) {
+            if (r.hasParent()
+                    && !r.archived()
+                    && (r.status() == SessionRecord.Status.WORKING || r.status() == SessionRecord.Status.NEEDS_YOU)) {
+                live++;
+            }
+        }
+        return live;
+    }
+
+    /** A side session's mode: the one to start it in (null: the agent's own), or why the one asked for is refused. */
+    record Clamp(@Nullable String mode, @Nullable String refusal) {}
+
+    /**
+     * The mode a side session of a chat of agent {@code agentId} in mode {@code parentMode} starts in, when its agent
+     * asks for {@code asked} (null: the parent's): never more permissive than the parent's (D5). Where the agent's
+     * modes have no known order, or the parent's mode is not known, only the parent's own mode (or, for a known order,
+     * the least permissive) is allowed. Pure.
+     */
+    static Clamp clamp(String agentId, @Nullable String parentMode, @Nullable String asked) {
+        if (asked == null || asked.equals(parentMode)) {
+            return new Clamp(parentMode, null);
+        }
+        List<String> order = MODE_ORDER.get(agentId);
+        int want = order == null ? -1 : order.indexOf(asked);
+        int have = order == null || parentMode == null ? -1 : order.indexOf(parentMode);
+        if (want == 0 || (want > 0 && have >= want)) {
+            return new Clamp(asked, null);
+        }
+        String why = want < 0 && order != null
+                ? "Mode \"" + asked + "\" is not one of this agent's (" + String.join(", ", order) + ")."
+                : "Mode \"" + asked + "\" is more permissive than this chat's ("
+                        + (parentMode == null ? "the agent's default" : parentMode)
+                        + "), or not known to be less: a side session never runs in a more permissive mode than its"
+                        + " parent. Omit mode to use this chat's.";
+        return new Clamp(null, why);
+    }
+
+    // --- send_to_session ----------------------------------------------------------------------------------------
+
+    /** {@code send_to_session} for chat {@code callerId}: to one of its side sessions, or to its parent. FX thread. */
+    McpChats.Reply<String> send(String callerId, String targetId, String message) {
+        Why caller = callerRefusal(callerId);
+        if (caller != null) {
+            return refused(caller);
+        }
+        SessionRecord from = host.record(callerId).orElseThrow();
+        SessionRecord to = host.record(targetId).orElse(null);
+        if (to == null) {
+            return refused(Why.UNKNOWN);
+        }
+        if (callerId.equals(to.parentId())) {
+            if (to.archived()) {
+                return refused(Why.ARCHIVED_CHILD);
+            }
+            String done = host.prompt(to.id(), fromParent(from, message));
+            return done == null
+                    ? McpChats.Reply.refused(
+                            "That side session is not open in the ADE window: only the user can open it.")
+                    : McpChats.Reply.ok(done);
+        }
+        if (to.id().equals(from.parentId())) {
+            host.noteToParent(callerId, message);
+            return McpChats.Reply.ok("noted");
+        }
+        return refused(Why.UNKNOWN); // outside the family: answered as an unknown id, so nothing is learned
+    }
+
+    /** {@code message} as a side session's prompt, marked as from its parent's agent. Pure. */
+    static String fromParent(SessionRecord parent, String message) {
+        return "<message-from-parent-session title=\""
+                + AdeSessionList.titleOf(parent).replace("\"", "'") + "\" id=\""
+                + parent.id() + "\">\nWritten by the agent of the chat that started this one, not by the user.\n\n"
+                + message.strip() + "\n</message-from-parent-session>";
+    }
+
+    // --- list_sessions ------------------------------------------------------------------------------------------
+
+    /** {@code list_sessions} for chat {@code callerId}: its family, diffs read here (off the FX thread). */
+    McpChats.Reply<List<McpChats.Member>> list(String callerId) throws InterruptedException {
+        McpChats.Reply<List<SessionRecord>> family = onFx(() -> family(callerId));
+        List<SessionRecord> members = family.value();
+        if (members == null) {
+            return McpChats.Reply.refused(String.valueOf(family.refusal()));
+        }
+        SessionRecord caller = members.stream()
+                .filter(r -> r.id().equals(callerId))
+                .findFirst()
+                .orElseThrow();
+        List<McpChats.Member> out = new ArrayList<>();
+        for (SessionRecord r : members) {
+            int[] lines = r.worktreeFolder() == null ? null : diffStatQuietly(r);
+            String recap = r.lastRecap();
+            String quote = recap == null ? "" : recap.strip();
+            if (quote.length() > LIST_QUOTE) {
+                quote = quote.substring(0, LIST_QUOTE).stripTrailing() + "…";
+            }
+            out.add(new McpChats.Member(
+                    r.id(),
+                    AdeSessionList.titleOf(r),
+                    relation(caller, r),
+                    r.archived() ? "archived" : r.status().name().toLowerCase(Locale.ROOT),
+                    r.branch(),
+                    lines == null ? -1 : lines[0],
+                    lines == null ? -1 : lines[1],
+                    r.prNumber(),
+                    quote));
+        }
+        return McpChats.Reply.ok(out);
+    }
+
+    private int @Nullable [] diffStatQuietly(SessionRecord r) {
+        try {
+            return diffStat.apply(r);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Chat {@code callerId}'s family as the window has it, the caller checked first. FX thread. */
+    McpChats.Reply<List<SessionRecord>> family(String callerId) {
+        Why caller = callerRefusal(callerId);
+        if (caller != null) {
+            return refused(caller);
+        }
+        SessionCatalog catalog = host.catalog();
+        List<SessionRecord> members = new ArrayList<>();
+        if (catalog != null) {
+            for (SessionRecord r : catalog.family(callerId)) {
+                members.add(host.record(r.id()).orElse(r)); // the window's copy may be newer
+            }
+        }
+        if (members.stream().noneMatch(r -> r.id().equals(callerId))) {
+            members.addFirst(host.record(callerId).orElseThrow());
+        }
+        return McpChats.Reply.ok(List.copyOf(members));
+    }
+
+    /** What {@code r} is to {@code caller}: {@code self}, {@code parent}, {@code child} or {@code relative}. Pure. */
+    static String relation(SessionRecord caller, SessionRecord r) {
+        if (r.id().equals(caller.id())) {
+            return "self";
+        }
+        if (r.id().equals(caller.parentId())) {
+            return "parent";
+        }
+        return caller.id().equals(r.parentId()) ? "child" : "relative";
+    }
+
+    // --- threads ------------------------------------------------------------------------------------------------
+
+    /** Runs {@code task} on the FX thread and waits for it; a wait that ends first is a refusal. */
+    private <T> McpChats.Reply<T> onFx(Supplier<McpChats.Reply<T>> task) throws InterruptedException {
+        CompletableFuture<McpChats.Reply<T>> done = new CompletableFuture<>();
+        fx.execute(() -> {
+            try {
+                done.complete(task.get());
+            } catch (RuntimeException e) {
+                done.completeExceptionally(e);
+            }
+        });
+        try {
+            return done.get(FX_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            return McpChats.Reply.refused("Editora is busy; try again in a moment.");
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            return McpChats.Reply.refused("Editora could not answer: " + (cause == null ? e : cause));
+        }
+    }
+}

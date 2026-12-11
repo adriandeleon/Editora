@@ -35,188 +35,98 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Agent → Always-allowed requests** lists the kept rules and removes them. **Agent: Allow Always** is now **Agent:
   Allow for This Session**, and Reject no longer sends an agent's standing "never" answer
   ([docs/subsystems/ai.md](docs/subsystems/ai.md)).
-- **ADE window (alpha).** `editora --ade [--project DIR]` opens the ADE, Editora's agent sessions window,
-  instead of the IDE; **Window → Open ADE** (Ctrl+Alt+A, ⌘⌥A on macOS, `C-x 5 a` in Emacs) opens
-  it from the IDE, and the same keys or **Show IDE Window** go back. Settings → Workspace → **Start with** picks
-  what a launch opens: the IDE (default), the ADE or both. The app quits when the last window of either kind
-  closes, and the ADE keeps its size and layout in `ade-state.json` ([docs/ade-launch.md](docs/ade-launch.md)).
-  Its sidebar lists your agent chats by project, from the IDE too, with a filter, pins, unread marks and an archive
-  with Undo. **New Session** picks a folder, an agent and a first prompt, and a chat runs, resumes and edits files
-  with no IDE window open: an agent's write to a closed file is kept in Local History first. A chat an IDE window
-  is running shows live in the ADE from that same session. The agent's Editora tools, LSP and Git come to the ADE
-  later ([docs/ade-sessions.md](docs/ade-sessions.md)).
-  The right-hand column shows one side pane at a time, from a stripe or **Window → Side Panes**: the chat's **Plan**
-  and **Tasks**, a **Terminal** in the chat's folder (kept while the chat lives), its **Files** with the files the
-  agent changed marked ✎ and a read-only viewer, the folder's last **Run / Test**, live, and the **Problems** of the
-  files the agent changed. Each follows the chat shown, and opens what it shows in the IDE window on that folder
-  ([docs/ade-side-panes.md](docs/ade-side-panes.md)).
-  The agent's task list is pinned over the transcript as it works, and a wrap-up card ends the transcript with the
-  turn's recap. When the agent's plan waits for you, the task list offers **Implement**, **Approve only**, **Reject** (with a comment for the agent) and
-  **Open plan**, and a comment written on the Plan pane goes to the agent ([docs/ade-transcript.md](docs/ade-transcript.md)).
-  Each of those buttons, the recap's buttons and a failed turn's **Retry** is also a command in the palette and the
-  Session menu, grayed with its reason while its card is not shown.
-  **Rewind to Here** on a prompt puts back the files that prompt and every later one changed, after listing them; a
-  file edited since comes back from Local History. The prompt returns to the composer, and the agent's next prompt
-  says what was put back, since an agent cannot forget turns. An agent can end its reply with a question and up to
-  two buttons for the recap: a reply to send, or a side pane to show; any other command is shown, never run.
-  The ADE's chrome is the IDE window's: its menu bar sits in the title bar on Windows and Linux and on the system
-  menu bar on macOS, with each row's chord; the Command Palette (Ctrl+Shift+P) lists its commands; the echo area
-  shows errors in red and warnings in amber and opens a Message Log; View has the interface zoom and Toggle Status
-  Bar; and a session row's right-click menu opens, also from the Menu key or Shift+F10
-  ([docs/ade-pauta-audit-2026-12.md](docs/ade-pauta-audit-2026-12.md)).
-  Every transcript card with text has a right-click **Copy**, and **Session: Copy Last Reply** copies the last reply.
-  A side pane's stripe button has a right-click Show / Hide row and a spinner while the Diff pane reads the changes or
-  a test run is going. In the New session dialog's first prompt, Enter starts the chat and Shift+Enter adds a line.
-  Each session keeps its own draft in the composer. The Session menu puts its Branch, Pull Request and Plan and Turn
-  rows in submenus. The Diff pane picks up a file written after the turn's last event, and an unopened session's
-  preview gives Files, Run / Test and Problems its folder.
-  The sidebar groups sessions by project; its sort button switches to grouping by status (**Needs you**, **Working**,
-  **Ready to merge**, **Done**) and remembers the choice; Ready to merge is a finished session whose worktree branch has
-  commits its base lacks. **Go to Next Session Needing You** (Ctrl+Alt+W, ⌥⌘W on macOS) jumps to the next session
-  waiting on you, and after you answer a permission card the ADE moves on to the next one (Settings → AI Agent → ADE
-  sessions turns it off). Ctrl+1…9 (⌘1…9) open the Nth session in the sidebar, every side pane and approval answer has
-  its own chord, and Ctrl+/ lists every key the window has. Desktop notifications tell you when a session needs you,
-  finishes or fails: each off, only when you are not looking at that session (the default), or always
-  ([docs/ade-sessions.md](docs/ade-sessions.md#attention)).
-  While any ADE session or IDE agent works, Editora keeps the machine from going to sleep (a logind inhibitor lock on
-  Linux, a power assertion on macOS, `SetThreadExecutionState` on Windows), and lets it sleep again when the last one
-  stops; the display may still turn off ([docs/ade-sessions.md](docs/ade-sessions.md#keeping-the-machine-awake)).
-  The **Diff** pane switches between the chat's **Branch**, **Uncommitted** changes, changes **Since review** and the
-  **Last turn**. **Mark as reviewed** (R) folds a file away until it changes again; the marks stay with the session.
-  **Send all review comments** (S) sends every open review comment on the chat's files as one prompt, grouped by
-  file and line, and marks them sent (not resolved) ([docs/ade-side-panes.md](docs/ade-side-panes.md)).
-  A project keeps at most 15 session worktrees: past that, New Session offers to remove the oldest finished ones,
-  never pinned or running ones and never without asking. Before a worktree is removed, its state goes into a
-  snapshot, uncommitted and new files included (`refs/editora/snapshots/<session>`), and opening the session again
-  makes the worktree again from it ([docs/ade-worktrees.md](docs/ade-worktrees.md)).
-  The ways back (merge, squash, cherry-pick, Push) never run while the agent's turn runs and land only what their
-  question showed; Push names the files it commits first. A worktree's removal names its ignored files and is checked
-  again after the question, the cap's question says which worktrees hold work, a second snapshot of a session never
-  overwrites the first, a worktree restored on a detached HEAD offers to check its branch out, removal works in a bare
-  repository, and an untrusted project's worktrees ask for trust once, for the project. A new chat no longer adopts an
-  old merged pull request of a reused branch name, and a Rewind that could not put back every file leaves its turns
-  rewindable ([docs/ade-worktrees.md](docs/ade-worktrees.md)).
-  The **PR** pane shows the chat's pull request, read through `gh` or `glab` as the IDE's GitHub and GitLab windows
-  read it: its state, its checks and the review comments, unresolved first (Enter opens a comment's line in the IDE,
-  **Open in IDE** the pull request's review). Before there is one, it shows the branch against its base, whether it
-  is pushed, and **Open PR…**, which drafts the title and description from the chat's title and last recap, and
-  pushes and opens the pull request only once you confirm. A banner over the transcript shows the pull request's
-  state and checks, read again only while the window has the focus and less often the longer nothing changes. When a
-  check failed, **Fix checks** drafts a prompt naming the failed checks with the end of their logs, and never sends
-  it. A chat whose pull request is merged is archived, with Undo, and its worktree stays
-  ([docs/ade-side-panes.md](docs/ade-side-panes.md#the-pr-pane)).
-  A line over the transcript says where the chat works: the project, the base branch → the worktree's branch and
-  **+N −M** against the base, or the project and its branch for a chat in the project folder. The branch opens that
-  folder in the IDE, **Review** opens the Diff pane, and its **Branch** menu takes the work back: **Merge into
-  Base** (a merge commit or a squash, the choice remembered), **Cherry-pick onto Base** or **Push**, each asked
-  first. A merge or cherry-pick is refused while the base has uncommitted changes or the change would conflict, so
-  the base is never left half merged; the chat is then marked merged and the worktree's removal offered.
-  **Hand Off to Worktree** and **Hand Off to Project Folder** move a chat and its uncommitted changes between the two, and its agent carries on
-  in the new folder; going back needs a clean project folder ([docs/ade-worktrees.md](docs/ade-worktrees.md)).
-- **ADE browser engine (no UI yet).** The groundwork for the ADE's Preview pane: Editora can start your own Chrome,
-  Edge, Chromium, Brave or Vivaldi headless, on a profile of its own (`ade-browser/profile` in the config folder,
-  never yours), with downloads off, and drive it over the DevTools protocol, one tab per chat. Nothing starts until a
-  chat first uses it; a chat's tab closes when the chat is archived, deleted or released, and the browser ends with
-  the ADE window, after 10 minutes unused, or when it crashes (the next use starts it again). The new
-  `adeBrowserProgram` setting names the browser's program; blank finds one
-  ([docs/ade-browser.md](docs/ade-browser.md#as-built-b1)).
-- **ADE Preview pane.** A new side pane after Run (**Preview**, `Ctrl+Alt+9`, `⌘⌥9` on macOS) shows the chat's own
-  browser tab, live: type an address, a host or just a port (`5173` opens `http://localhost:5173`), or pick one of the
-  chat's running apps, then click, scroll and type in the page. Back, Forward, Reload, and a page size (Fit, Mobile,
-  Tablet, Desktop) sit above it; Ctrl+C / Ctrl+X / Ctrl+V use the clipboard, and Shift+Esc leaves the page. Each chat
-  has its own tab. Nothing starts until you open an address, and a hidden pane costs no frames
-  ([docs/ade-browser.md](docs/ade-browser.md#as-built-b2)).
-- **ADE browser tools for the agent.** An ADE chat's agent can now use its chat's browser tab through Editora's MCP
-  tools: open a page of the app it runs, read it as text with a reference per element, find, click, type, press keys
-  and take a screenshot. The Preview pane shows **The agent is using this page** while it does, with **Stop** to take
-  over. For now the agent may open only this computer's own pages (`localhost`, `127.0.0.1`, `[::1]`), files in the
-  chat's folder, and sites you opened in the pane; a redirect, link or new window to anywhere else is stopped. It never
-  types into a password field, and what it reads from a page is given to it as data, not instructions
-  ([docs/ade-browser.md](docs/ade-browser.md#as-built-b3)).
-- **ADE Preview console and network.** A **Console** strip under the Preview pane's page lists the page's errors
-  and failed requests (uncaught exceptions, `console.error`, requests that got no answer or an error status), folded
-  by default, with their count on its header and as a red number on the Preview stripe button, also while the pane is
-  hidden. **Clear** empties it until the page's next problem. The chat's agent gets two more tools,
-  `browser_console` and `browser_network`: what the page logged and requested since its last look, errors and failed
-  requests first, request headers only when it asks, with `Authorization`, `Cookie` and `Set-Cookie` never kept.
-  Nothing is recorded until the pane shows the tab or the agent first asks, and each tab keeps the last 500 console
-  lines and 300 requests, however busy the page ([docs/ade-browser.md](docs/ade-browser.md#as-built-b4)).
-- **ADE mode and model pickers.** The ADE composer shows the session's model and permission mode (Ask, Edit, Plan,
-  Auto, or whatever the agent offers) as two chips beside Send; pick from them, with **Choose Mode** (`Ctrl+Alt+.`,
-  `⌘⌥.` on macOS), **Choose Model**, or **Next Mode** (`Ctrl+Alt+Shift+M`, `⌘⌥⇧M`), in the Session menu's **Mode and
-  Model**. The chips follow the agent's own switches, show each session's own, and say why when there is nothing to
-  pick; Auto and bypass modes are amber and marked ⚠. A pick while the session's agent is resting applies when it
-  resumes. **New session** has Model and Mode rows, remembered per agent and in force before the first prompt (an Auto
-  session's first turn does not stop to ask); a choice the agent no longer offers falls back to its default and says
-  so. A session's mode and model are kept across a restart ([docs/ade-sessions.md](docs/ade-sessions.md#mode-and-model)).
-- **ADE composer: mentions, attachments, queue, context meter.** The ADE composer has the IDE panel's helpers: `@`
-  mentions of the chat folder's files, symbols and Git changes, attachments (📎, paste, drop), the agent's own `/`
-  commands, and ↑ ↓ prompt history per chat. While a turn runs, Send queues the prompt; each queued prompt has **Send
-  now** (stops the turn and goes first), **Edit** and **Remove**, and the queue goes one turn at a time as turns end.
-  A meter beside Send shows the context window in use (amber from 80 %) and the session's tokens and cost. An agent
-  that offers a reasoning level gets an **effort** chip, and a mode or model the agent does not list is named as the
-  agent's instead of its raw id ([docs/ade-sessions.md](docs/ade-sessions.md#what-the-composer-shares-with-the-ide-panel)).
-- **ADE split view and idle agents.** **Session: Toggle Split View** (`Ctrl+Alt+\`, `⌘⌥\` on macOS) shows two sessions
-  side by side, each with its own transcript and composer; the sidebar fills the focused side, which is marked by a dot
-  and a word, and the window remembers the split. Opening it narrows the side pane, or hides it in a narrow window, so
-  each side has room for its composer. With the split closed, the window reopens with the session you had open. A
-  session nobody has used for ten minutes stops its agent and resumes it when you open it or send a prompt, and an ADE
-  window keeps at most six external agents running while some are idle. A program still running in the ADE's Terminal
-  pane is asked about before closing the window, quitting, or archiving or deleting the last session in its folder ends
-  it ([docs/ade-sessions.md](docs/ade-sessions.md)).
-- **ADE: the IDE's projects in the sessions sidebar.** The sidebar lists the IDE's projects, each with its sessions:
-  those in use first, the rest under a folded **All projects**, and a **Needs you** group on top that a folded project
-  never hides. A heading's **+** starts a session there; folds are remembered. Chats in a folder that is no project
-  list under **Other folders**, with **Add as project**; a project removed in the IDE keeps its chats there. **New
-  session** picks a **Project** by name. **Window → Open ADE** opens on the window's project, and the IDE's chat list
-  says how many of its chats the ADE has. The By status grouping is gone; Ready to merge is a check badge on the row's
-  pull request icon ([docs/ade-projects.md](docs/ade-projects.md)).
-- **ADE: pull request and state at the end of each sidebar row.** As in Claude Code Desktop, a chat's row ends in its
-  pull request's icon, shaped and coloured by state (open green, draft grey, merged purple, closed red; *PR #12 · open
-  · checks passing* on hover; a click shows the PR pane), and a dot: blue for unread, a grey ring while working, an
-  amber ! when it waits on you, a red × when it failed. Under the pointer **…** takes the dot's place and opens the
-  row's menu. The leading ◌ ! ✓ ↑ ⊗ glyphs are gone. The icon shows what the window last read for the chat it showed:
-  the sidebar asks no forge anything ([docs/ade-sessions.md](docs/ade-sessions.md)).
-- **ADE: transcript logs, past chats, Find and Search Sessions.** Each ADE chat writes what its transcript shows to
-  `sessions/<id>.jsonl` in your Editora folder, readable by you alone, with API keys, secret-named environment
-  variables and token formats hidden first. A chat not running is shown read-only from its log, and **Open** or a
-  prompt from the composer under it resumes it with what it showed. **Ctrl+F** (your keymap's find key) in a
-  transcript opens the find bar over it, and **Session → Search Sessions…** finds words in every chat's log and opens the
-  place ([docs/ade-sessions.md](docs/ade-sessions.md#transcript-log)).
-- **ADE: Editora's tools in every chat; Claude Code asked to prefer them.** An ADE chat's agent (Claude Code, Gemini,
-  Codex and the other external agents) is now offered Editora's MCP tools as an IDE window's agent is: diagnostics,
-  definitions and references, test results, Local History, your open buffers. It used to get none. They work with no
-  IDE window open: the MCP server keeps running for the ADE when the last IDE window closes, or starts for it, and a
-  call that names no file is about the chat's own folder (`editora mcp --root`). A new setting, **Settings → AI Agent →
-  Ask the agent to prefer Editora's tools** (on), adds a few lines to the Claude Code CLI's system prompt asking it to
-  use them where they do better than its own grep and compiler runs; other agents have no way to be asked
-  ([docs/ade-sessions.md](docs/ade-sessions.md#editoras-tools)).
-- **ADE: syntax colours in the transcript and the Diff pane.** The lines a Write, Edit or patch card shows are coloured
-  by the file's language, removed lines too, over their green and grey grounds and still marked `+` and `-`. A
-  reply's fenced code block is coloured by its tag (an untagged one only when it plainly is JSON, XML or HTML), also
-  while it streams in, and a tool's output is coloured when it is JSON, XML or HTML. The Diff pane's hunks are
-  coloured too, and the IDE's agent panel, which shares the cards, gets the same colours. The colours are the editor
-  theme's and follow it; the ADE window now loads the theme's syntax sheet,
-  so its Markdown code blocks, which carried token classes and no colour, are coloured as well. Tokenizing runs off the
-  FX thread and is kept by content; a block past 150 lines (8,000 characters) while streaming, or a snippet past 800
-  lines, stays plain ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).
-- **ADE: the Run pane lists the apps that run.** The Run / Test side pane is now **Run**, and its new **Running**
-  section, at the top, lists the apps that run from the chat's folder: a server the agent started from its shell, the
-  IDE window's runs, and anything else listening on a port there. Each row gives a short name (*Spring Boot ·
-  DemoApplication*, *node server.js*), the ports, and whether the agent, the IDE or something outside the ADE started
-  it, with **Open** (the port in the browser), **Log** (the Run window, or the file the agent's command wrote) and
-  **Stop**, which asks first for a process Editora did not start and never touches another user's. It scans only while
-  the pane shows, at most every 3 s. On Windows a program is found only when its command line names the folder
-  ([docs/ade-side-panes.md](docs/ade-side-panes.md#running)).
-- **ADE: agents' subagents are followed (groundwork).** Editora now takes part in ACP's subagent sessions: an agent
-  that starts subagents (Claude Code's `Agent` calls, run side by side or in the background) tells the ADE about each
-  one, and the chat keeps each subagent's own steps and words apart from the agent's, within the transcript's usual
-  limits, so they no longer get lost or mixed in. A permission card a subagent asks for says which one asks
-  (*Subagent “Check the tests”: Run mvn test*), a subagent still at work after its turn keeps the chat's agent from
-  being released as idle, and a reopened Claude Code chat has its subagents again. The card that shows a subagent's
-  steps comes next; until then the transcript looks as before
-  ([docs/ade-side-sessions.md](docs/ade-side-sessions.md#as-built-a1)).
-
+- **ADE window (alpha).** The ADE is a second kind of window, made for running agent sessions as Claude Code Desktop
+  does: a sessions sidebar, the open chat's transcript and composer, and one side pane. It runs in the same process
+  as the IDE windows, over the same settings, keymap, chats and language servers; the IDE's AI Agent panel stays as it
+  was, and an IDE-only launch loads none of it. It needs AI and the AI Agent on: until they are, its first screen
+  offers **Turn on AI** and says what the agent sends where ([docs/subsystems/ade.md](docs/subsystems/ade.md)).
+  - **Opening it.** `editora --ade [--project DIR]`, or **Window → Open ADE** (Ctrl+Alt+A, ⌘⌥A on macOS, `C-x 5 a` in
+    Emacs) in the IDE; the same keys or **Show IDE Window** go back. Settings → Workspace → **Start with** picks what
+    a launch opens: the IDE (the default), the ADE or both. The app quits when its last window of either kind closes,
+    and **Quit** says how many working agents and running terminals it stops. The window keeps its size and layout in
+    `ade-state.json` ([docs/ade-launch.md](docs/ade-launch.md)).
+  - **Sessions.** The sidebar lists your agent chats under the IDE's projects, the IDE's own chats included: projects
+    in use first, the rest under a folded **All projects**, folders that are no project under **Other folders**, and
+    **Needs you** on top. It has a filter, pins, unread marks and an archive with Undo, and each row ends in its pull
+    request's state and a dot (unread, working, waiting on you, failed). **New Session** picks a project or folder, an
+    agent, its model and mode, and a first prompt, and can give the session a Git worktree of its own. A chat runs with
+    no IDE window open (a write to a closed file keeps a Local History copy first); a chat an IDE window runs shows
+    live in both. A session nobody used for ten minutes stops its agent and resumes it when you come back. Each chat's
+    transcript is logged to `sessions/<id>.jsonl`, readable by you alone and with secrets hidden, and **Search
+    Sessions…** finds words in all of them. **Go to Next Session Needing You** (Ctrl+Alt+W), Ctrl+1…9, desktop
+    notifications (by default only for a session you are not looking at) and **Toggle Split View** (`Ctrl+Alt+\`, two
+    sessions side by side) move you between them ([docs/ade-sessions.md](docs/ade-sessions.md),
+    [docs/ade-projects.md](docs/ade-projects.md)).
+  - **Side sessions.** **Session → New Side Session…** starts a chat from the one you are in (its project, agent,
+    model, mode, and a worktree cut from its branch), listed under its parent. When a side session's turn ends, the
+    parent's transcript gets a note (its state, branch and lines changed; Open, Open Beside, Review Changes), and the
+    parent's agent gets the notes with your next prompt, marked as reports. Archive and delete ask about the family.
+    The agent can start one too, with Editora's `start_session` tool, after a card asks you (**Start**, **Start, and
+    allow for this chat**, **Not now**): in the parent's mode or a less permissive one, at most four working or waiting
+    and one level deep, and it can message them with `send_to_session` and list them with `list_sessions`. These tools
+    are offered only to the chats the ADE runs ([docs/ade-side-sessions.md](docs/ade-side-sessions.md)).
+  - **The transcript.** Prompts, replies, tool calls with their code coloured by language, permission cards (Allow
+    once, for this session or always in this project; Reject, or Reject with a reason) and one plan card (Implement,
+    Approve only, Reject, Open plan). The agent's task list is pinned over the transcript while it works, and a recap
+    card ends each turn, with up to two buttons the agent offers. **Rewind to Here** on a prompt puts back the files it
+    and every later prompt changed, from Local History for a file edited since, and tells the agent. Ctrl+F finds in
+    a transcript, Alt+↑ / Alt+↓ move between cards, and every card has a right-click **Copy**
+    ([docs/ade-transcript.md](docs/ade-transcript.md)).
+  - **The composer.** `@` mentions of the folder's files, symbols and Git changes, attachments, the agent's `/`
+    commands, prompt history and a draft per session. While a turn runs, Send queues the prompt (**Send now**, **Edit**,
+    **Remove**). Chips beside Send pick the model, the permission mode (**Choose Mode**, `Ctrl+Alt+.`; **Next Mode**,
+    `Ctrl+Alt+Shift+M`; Auto and bypass modes in amber) and the reasoning effort, and a meter shows the context window
+    in use and the session's cost. **Stop** while the agent is still starting ends the turn once it is up, and says
+    so until then ([docs/ade-sessions.md](docs/ade-sessions.md#mode-and-model)).
+  - **Side panes.** One at a time, from a stripe or **Window → Side Panes**, each following the chat shown: **Diff**
+    (the Branch, Uncommitted, Since review or Last turn; **Mark as reviewed**; **Send all review comments**), **Plan**,
+    **Tasks**, a **Terminal** in the chat's folder (the chat chords such as New Session still reach the window from
+    it), **Files** (the agent's changes marked ✎), **Run** (the apps running
+    from the folder, whoever started them, with Open, Log and Stop, which asks first and ends only the process it
+    listed; and the last test run),
+    **Problems**, **Preview** (the chat's own tab of your Chrome, Edge, Chromium, Brave or Vivaldi, on a profile of
+    its own: type an address or a port, or pick a running app) and **PR** (the pull request's state, checks and review
+    comments, through `gh` or `glab`; **Open PR…** pushes only once you confirm; **Fix checks** drafts a prompt with the
+    failed checks' logs) ([docs/ade-side-panes.md](docs/ade-side-panes.md), [docs/ade-browser.md](docs/ade-browser.md)).
+  - **The Preview console.** A **Console** strip under the Preview pane's page lists the page's errors and failed
+    requests (uncaught exceptions, `console.error`, requests that got no answer or an error status). It is folded by
+    default; its header counts them, and so does a red number on the Preview stripe button, also while the pane is
+    hidden. **Clear** empties it until the page's next problem, and a row's right-click **Copy** copies it. The chat's
+    agent gets `browser_console` and `browser_network`: what the page logged and requested since its last look,
+    errors and failed requests first, headers only when it asks, with `Authorization`, `Cookie` and `Set-Cookie`
+    never kept. Nothing is recorded until the pane shows the tab or the agent first asks, and each tab keeps the last
+    500 console lines and 300 requests however busy the page ([docs/ade-browser.md](docs/ade-browser.md#as-built-b4)).
+  - **Worktrees and the ways back.** A line over the transcript shows where the chat works: base → branch and
+    **+N −M**. Its **Branch** menu merges into the base (a merge commit or a squash), cherry-picks or pushes, each asked
+    first, and refused while the agent works, while the base has uncommitted changes, or when it would conflict.
+    **Hand Off** moves a chat and its uncommitted changes between its worktree and the project folder. A project keeps
+    at most 15 session worktrees; a worktree is saved as a snapshot before it is removed
+    (`refs/editora/snapshots/<session>`, uncommitted and new files included) and made again from it when the session
+    opens. A chat whose pull request is merged is archived, with Undo ([docs/ade-worktrees.md](docs/ade-worktrees.md)).
+  - **Agents and tools.** Every ADE chat's agent (Claude Code, Gemini, Codex and the other ACP agents) is offered
+    Editora's MCP tools, which work with no IDE window open; **Settings → AI Agent → Ask the agent to prefer Editora's
+    tools** (on) asks the Claude Code CLI to use them where they do better than its own grep and compiler runs. An
+    agent's subagents are each a card in the transcript (name, role, steps, time, latest step, then its report; open
+    it for its own steps, Stop to end a running one), and a permission card a subagent asks for names it.
+    A chat's agent can also use the chat's Preview tab, with Editora's browser tools: open a page of the app it runs,
+    read it as text with a reference per element, find, click, type, press keys and take a screenshot, while the pane
+    shows **The agent is using this page** with **Stop** to take over. For now it may open only this computer's own
+    pages (`localhost`, `127.0.0.1`, `[::1]`), files in the chat's folder and sites you opened in the pane; a redirect,
+    link or new window to anywhere else is stopped. It never types into a password field, and what it reads from a page
+    is given to it as data, not instructions ([docs/ade-browser.md](docs/ade-browser.md#as-built-b3)).
+    While any ADE session or IDE agent works, Editora keeps the machine from sleeping
+    The ADE's Command Palette has **View: Toggle MCP Server**, the prefer-tools switch and the **Theme** commands, so
+    a launch with no IDE window reaches them ([docs/ade-sessions.md](docs/ade-sessions.md#editoras-tools)).
+  - **Auto-fix, first part.** Editora reads a pull request's state, mergeability, checks and reviewers' comments in
+    one `gh` call (GitLab: the merge request, its notes, and its jobs while the pipeline runs or has failed), and works
+    out what would wake a chat: a failed check, a merge conflict, or a comment from someone who can write. Nothing
+    watches yet and nothing is shown; the switch comes next ([docs/ade-autofix.md](docs/ade-autofix.md#as-built-af1)).
+  - **The chrome is the IDE's:** the menu bar (in the title bar on Windows and Linux, the system menu bar on macOS),
+    the Command Palette, the echo area and its Message Log, interface zoom, Ctrl+/ for every key the window has, and a
+    right-click menu on every session row.
+- **The agent panel colours code.** In the IDE's AI Agent panel, the lines a Write, Edit or patch card shows are
+  coloured by the file's language, and so is a reply's fenced code block, also while it streams, in the editor
+  theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).
 ### Changed
 
 - **Heavy language servers wait their turn.** jdtls, Kotlin and Metals now share a cap for the whole app: one to six
@@ -242,113 +152,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   once need about 1.8 GB less. A machine with 32 GB of memory can now keep five heavy language servers running
   instead of four. Your own collector or heap ratio in the server command or `JDK_JAVA_OPTIONS` still wins
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
-- **Refactor: the ADE's `AdeSessions` (3,568 → 2,366 lines) is split** into package-private classes that each own
-  one area, with no behaviour change: `AdeChat` (a chat), `AdeChatSide` and `AdeSides` (the split view),
-  `AdeEmptyStates`, `AdeIdleRelease`, `AdeChatOwner` (what a chat asks of the window), `AdeAttention` (next
-  waiting, Ctrl+1…9, notifications), `AdeChatActions` (Rewind, the recap, the plan actions), `AdeSessionPr` and
-  `AdeHeaderActions` (the ways back and Hand off) ([docs/ade-sessions.md](docs/ade-sessions.md)).
-- **Refactor: `AdeSessions` is split further (3,180 → 2,293 lines)**, with no behaviour change. `AdeChatLifecycle`
-  opens, resumes, starts, sends to, moves, archives, deletes and lets go of the window's chats, and holds the window's
-  one `disposed` guard; `AdeSessionRecords` is the session catalog as the window hears it
-  ([docs/ade-sessions.md](docs/ade-sessions.md)).
-- **Refactor: the ADE adds no package cycles**, with no behaviour change. `ui` no longer names `com.editora.ade`: it
-  holds the ADE window as `ui.AdeWindow` and opens it through the `ui.AdeWindowOpener` service that `ade` provides.
-  `SharedConfig` no longer owns the session catalog: `session.SessionCatalogs` keeps it per config and is waited for
-  at the quit where it always was. The five edges the `feat/ade` merge allow-listed are gone from `ArchitectureTest`'s
-  list ([docs/subsystems/ade.md](docs/subsystems/ade.md#no-package-cycles)).
-- **ADE: a long reply streams smoothly.** While a reply streams, the ADE transcript renders only its new tail, as the
-  IDE's agent panel does, instead of the whole reply every time: on a 43,000-character reply each update takes about
-  18 ms instead of about 107 ms. A tool call's output now counts toward the transcript's memory bound, and only its
-  latest state is kept ([docs/ade-transcript.md](docs/ade-transcript.md#replies)).
-
 ### Fixed
 
-- **ADE: a worktree opened in the IDE stays out of your Projects list.** Open in IDE, a side pane's open in the IDE and
-  Show IDE window opened a session's worktree as a project that stayed in the Projects list after the ADE removed the
-  worktree. A worktree now opens as a temporary project: not listed, not restored at the next launch, and forgotten
-  with its IDE window. A project you had for the folder is used and kept (ADE review round 2, K5).
-- **ADE: the first run works with AI off.** AI and the AI Agent are off in a fresh config, and the ADE used to make a
-  session that could not run and point at a Settings window it does not have. Its empty state and the New session
-  dialog now show **Turn on AI**, which turns both on as their Settings switches do, with a line on what the agent
-  sends where; **Start** waits until AI is on, and a prompt that cannot go says so with Turn on AI beside it. The
-  empty state also lists the agents found on this computer, and the sidebar's "No sessions yet" is centred.
-- **ADE: the title and Show IDE window follow the session shown.** The title bar and header name the session shown and
-  its project ("hello — No project"), not the project the window was opened on. **Show IDE window** opens the
-  session's folder (its worktree when it has one); **Window → Show IDE Window on the Project** opens its project.
-- **ADE: the split view at the default size.** Each side keeps its composer whole (Send no longer reads "…"); when the
-  two sides and the side pane do not fit, the side pane makes room and says so.
-- **ADE: the session header's +N −M follows a put-back.** After a hunk's Undo in the Diff pane or a rewind, the counts
-  are read again at once instead of at the next focus change. The sidebar's ages ("3 minutes ago") now tick.
-- **ADE: one plan card, and the cards' keys.** A plan to approve is now one card in the transcript: the plan
-  itself, then **Implement**, **Approve only**, **Reject** and **Open plan** (an agent's own answers under **More**).
-  It stays after you answer and says how; the Plan pane keeps the approved plan while the agent carries it out. A
-  plan that waits keeps its agent from being stopped as idle and still offers its buttons when you come back to the
-  chat, and a rejected plan no longer comes back. The ADE's Terminal pane lets the window's own keys through (side
-  panes, sessions, Toggle Split View, the plan and permission answers); a `-` entry in Settings → Terminal keeps one
-  for the shell. The permission card's Reject is no longer the loudest button, a command shows once, **Reject with a
-  reason…** tells the agent what to do instead, and an answered card folds to one line. A prompt card has a ↶ button
-  for Rewind, whose question names files from the chat's folder. Alt+↑ / Alt+↓ move between the transcript's cards,
-  and the Menu key opens the one reached ([docs/ade-transcript.md](docs/ade-transcript.md#the-plan-card)).
-- **ADE: fixes from the 2026-12-11 re-check.** The composer's **Stop** stays whole while a turn runs (at the default
-  size it read "…"). **Quit** from the ADE with an IDE window open asks from the ADE window, not from the IDE window
-  behind it. **Stop** on an app the chat's agent started no longer asks as if it came from outside Editora. The Run pane's "No test run in this folder yet." is plain text,
-  not bold like a run's result. **New Session Here** and a project heading's **+** put the keyboard in First prompt
-  (it was on Start). Before an agent has run, the New session dialog says its models and modes show once it has
-  started a session, instead of offering only Agent default without a word. A mode the agent refuses reads "Claude
-  Code kept the mode “Ask”: …" instead of "Agent failed: …", and the New session dialog no longer offers it as the
-  last mode used. A chat's line in the status bar ("Stopping the turn…", an agent's error) goes when you switch to
-  another chat instead of staying as if about it.
-
-- **ADE projects sidebar.** A project on a remote host no longer breaks **New session** (on Windows it threw; elsewhere
-  it was offered as a missing folder): the ADE leaves remote projects out. A failed chat leaves **Needs you** once you
-  have opened it. The IDE's **N in ADE** counts as the ADE's heading does. The sidebar no longer resolves folders on
-  the UI thread, keeps the folds you made last when it trims them, and sees an IDE window open or close at once.
-- **ADE: a chat just started is no longer stopped by an older sessions listing.** When a sessions update written
-  before a new chat was saved reached the ADE after the chat had started, the ADE took the chat as deleted elsewhere
-  and stopped its agent, so its first reply never came. A chat started in the ADE now stays until the sessions list
-  has it.
-- **ADE: a Claude Code chat resumed after its agent was stopped shows once.** A Claude Code CLI chat reopened after
-  an idle stop showed its earlier turns twice, and Rewind then counted its prompts wrong. The Claude Code processes
-  now show as agents in **View: Activity** ([docs/ade-sessions.md](docs/ade-sessions.md#idle-release)).
-- **ADE: a mode Claude Code refuses no longer sticks in the picker.** When the Claude Code CLI refused a switch (Auto
-  on a plan or model without it) while the machine was busy, the picker could stay on Auto though the CLI kept its
-  mode: the refusal's update reached the panel before the answer to the switch, which then put Auto back. The update
-  now always follows the answer.
-- **ADE: Linux re-check fixes.** A chat squashed or cherry-picked into its base from the session header no longer
-  goes back under **Ready to merge** on the next refresh or launch; only work after it makes it ready again. After
-  such a squash the Diff pane's Branch scope empties at once, as the header does, with no Refresh. The New session
-  dialog fits its content when the worktree switch is flipped, so its hint is no longer cut and no empty band is left.
-  In the split view, where the Diff pane is at its narrowest, its scope switch is one menu button that names the
-  scope shown, instead of four cut-short segments. **New session** has a second chord, `Ctrl+Shift+N`
-  (`Ctrl+Alt+J` in the IntelliJ IDEA keymap), because on Linux the input method takes `Ctrl+Shift+U` in the
-  composer for Unicode entry; `Ctrl+Shift+U` still works elsewhere, and macOS keeps `⇧⌘U`.
-- **ADE: side-pane fixes from the 2026-12-10 review.**
-  - The Terminal pane's terminals follow a theme, font or terminal-settings change, as the IDE's do.
-  - The Files pane lists a 2,000-entry folder in one change instead of 2,000, and a refresh that finds a few new or
-    gone files changes only those rows.
-  - Run / Test draws a run under way at most four times a second, and not at all when nothing changed.
-  - The Problems pane works out each changed file's real path once per folder, not on every report.
-  - A Run / Test or Problems refresh heard just as you switch chats is drawn for the new chat, not dropped.
-  - The Diff pane reads a changed file again only when its size or time moved, and only open files through the
-    window, so a settle with 500 changed files no longer reads all 500.
-  - After a chat switch the Diff pane clears the old chat's hunks at once, so K or U cannot act on them through the new
-    chat.
-  - The ADE's Undo of a turn says what it does: open files become undoable edits, closed files are written to disk with
-    a Local History copy first (it said "nothing is saved").
-  - After Rewind to here, a file only the rewound turns changed loses its ✎, its folder's • and its place in the Files
-    and Problems panes; the Files pane's head wraps instead of being cut off.
-  - The Problems pane says "No problems" once, the Diff pane says when a chat has no project folder, and an unopened
-    chat's Plan, Terminal and Tasks panes say to open the session instead of "No session is open".
-  - With no chat shown, each side pane shows its one sentence, without an empty scope switch, buttons or lists.
-- **ADE: sessions open, close and quit safely.** Showing a session that once answered a permission no longer jumps to
-  another session waiting on you, and no longer reads Git for the session you left. Deleting a chat in an IDE window's
-  Chats list that the ADE runs is refused and shows it there, and a chat deleted elsewhere stops its agent in the ADE.
-  Closing the ADE while a worktree is made no longer starts the chat, a close that fails part way still stops every
-  agent and terminal, and a session that asked you something before a crash no longer keeps its **!**. **Archive**
-  asks before it stops a working session, and **Quit** asks about working ADE sessions with an IDE window open too:
-  "Quit Editora?" says how many agents it stops and which terminals. A session list that cannot be saved says so
-  once; one that could not be read is read again on **New session**; and the New session dialog no longer stalls on a
-  slow folder ([docs/ade-full-review-2026-12-10.md](docs/ade-full-review-2026-12-10.md)).
+- **JavaScript debugging leaves no js-debug server behind.** When Editora or a test run was killed, its js-debug
+  servers kept running and listening on a port, for days. js-debug now ends when Editora's end of its input closes,
+  however Editora ended.
+- **Stop while the agent starts stops the turn.** In the IDE's AI Agent panel, **Stop** pressed while the agent was
+  still starting did nothing, and the prompt then ran once the session was up. It now ends the turn and the prompt is
+  not sent.
+- **Find in Files no longer pulls the cursor back.** After Ctrl+Shift+F put the cursor in the query field, it checked
+  once more a moment later, and if the cursor had moved on by then (a click in the file, or a file opening at its
+  line) it took it back into the query; a second Ctrl+Shift+F could then close the window instead of focusing it.
+- **Add actuator's answer stays on the Running app tab.** For a Spring Boot app run without the actuator, the line to
+  add to the build (or "actuator added to pom.xml") disappeared a few seconds later, when the look for the app gave up
+  and said again that it has no actuator.
+- **Go to Symbol in Workspace asks the language server once.** Opened with a selection, it sent the same
+  `workspace/symbol` request twice, the second 150 ms later even when the picker had already closed; text typed just
+  before closing it was also still searched.
 - **A click on a terminal gives it the keyboard.** The terminal's tab bar took the focus back from every press inside
   it, so after a click the cursor stayed hollow and what you typed went nowhere. Only the keyboard (the Terminal toggle,
   or cycling the regions) focused it.

@@ -18,6 +18,7 @@ import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
 import com.editora.browser.BrowserTools;
 import com.editora.browser.ChatBrowsers;
+import com.editora.mcp.McpChats;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
 import com.editora.testkit.Await;
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -41,7 +43,7 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
  * B3's "done when" (docs/ade-browser.md): an ADE chat's agent, in one turn, opens a test page of the app it runs,
  * clicks its button and reads the text the click changed, through Editora's MCP server and the chat's own tab of a
  * real headless Chrome. The agent is {@link FakeAcpAgent}, whose {@code #mcpcall} lines start the chat's {@code editora
- * mcp --chat} relay as a real agent would. Skipped, with the reason, where no Chromium-family browser is installed.
+ * mcp} relay, with the chat's token in its environment, as a real agent would. Skipped, with the reason, where no Chromium-family browser is installed.
  */
 @Tag("fx")
 class AdeBrowserToolsFxTest {
@@ -168,13 +170,17 @@ class AdeBrowserToolsFxTest {
         String id = FxTestSupport.callOnFx(sessions::shownId);
         assertNotNull(id);
 
-        // The relay is the chat's: it names the chat, so its browser tools act on the chat's tab.
+        // The relay is the chat's: it holds the chat's token, in its environment and never on its command line, so its
+        // browser tools act on the chat's tab.
         Await.until(() -> answers(sessions, id, "MCP").size() == 1, "the servers offered");
         JsonNode servers = M.readTree(answers(sessions, id, "MCP").getFirst());
         List<String> args = new ArrayList<>();
         servers.path(0).path("args").forEach(a -> args.add(a.asText()));
-        assertTrue(
-                args.contains("--chat") && args.get(args.indexOf("--chat") + 1).equals(id), args.toString());
+        JsonNode env = servers.path(0).path("env").path(0);
+        assertEquals(McpChats.TOKEN_ENV, env.path("name").asText(), servers.toString());
+        String token = env.path("value").asText();
+        assertFalse(token.isBlank());
+        assertTrue(args.stream().noneMatch(a -> a.contains(token) || a.equals("--chat")), args.toString());
 
         // One turn: open the app, click the button where it is, read the page.
         String turn = "#mcpcall browser_open {\"url\":\"" + app + "\"}\n"

@@ -779,6 +779,28 @@ class AgentCoordinatorSessionFxTest {
         }
     }
 
+    /**
+     * ADE re-check 2026-12-11, observation 9, in the IDE's agent panel: #2288 made {@code AgentSession.cancel} stop a
+     * turn whose agent is still starting, but the panel's Stop asked for a session id first, so it still did nothing
+     * and the prompt ran. The prompt is now dropped once the session comes up, and comes back to the composer.
+     */
+    @Test
+    void stoppingWhileTheAgentStartsDropsThePromptAndKeepsTheSession(@TempDir Path root) throws Exception {
+        try (Rig rig = new Rig(root, "slownew")) {
+            rig.send("hello #echo");
+            Await.until(() -> !rig.agents().isEmpty(), "the agent started");
+            FxTestSupport.runOnFx(rig.coordinator::stopTurn);
+            Files.createFile(root.resolve(FakeAcpAgent.GATE)); // now its session comes up
+            rig.awaitIdle();
+            List<String> lines = rig.transcript();
+            assertEquals(tr("agent.turnCancelled"), lines.get(lines.size() - 1), lines.toString());
+            assertTrue(lines.stream().noneMatch(l -> l.contains("PROMPT[[")), "the prompt never ran: " + lines);
+            TextArea input = FxTestSupport.field(rig.panel, "input");
+            assertEquals("hello #echo", FxTestSupport.callOnFx(input::getText), "the stopped prompt is back");
+            assertTrue(rig.coordinator.session().hasClient(), "the session stays");
+        }
+    }
+
     /** MCP review 2026-11-29, finding 12: the agent started in an untrusted project folder without a word. */
     @Test
     void anAgentStartsInAProjectFolderOnlyOnceItIsTrusted(@TempDir Path root) throws Exception {

@@ -48,7 +48,10 @@ class SessionCatalogTest {
                 "refs/editora/snapshots/" + id,
                 true,
                 "squash",
-                "0123456789abcdef0123456789abcdef01234567");
+                "0123456789abcdef0123456789abcdef01234567",
+                null,
+                SessionRecord.StartedBy.USER,
+                0L);
     }
 
     /**

@@ -6,12 +6,15 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.editora.testkit.Await;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -527,16 +530,39 @@ class McpTasksTest {
                 post("{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{}}", Map.of()).isNull());
     }
 
-    /** Finding 13 (low): a task whose work threw an Error stayed working, and tasks/result waited for good. */
+    /**
+     * Finding 13 (low): a task whose work threw an Error stayed working, and tasks/result waited for good.
+     *
+     * <p>The Error must also stop at the task. It used to go on to the default uncaught-exception handler,
+     * which in the test JVM is TestFX's: it kept the Error and failed the next class that waited through
+     * TestFX ({@code MarkdownStreamCodeFxTest} in CI shard 5), with this test's "boom".
+     */
     @Test
     void aTaskWhoseWorkThrowsAnErrorFails() throws Exception {
-        McpTasks store = new McpTasks(m, System::currentTimeMillis);
-        McpTasks.Task t = store.start(
-                () -> {
-                    throw new AssertionError("boom");
-                },
-                null);
-        t.done.get(10, TimeUnit.SECONDS);
-        assertEquals("failed", store.legacyJson(t).get("status").asText());
+        List<Throwable> uncaught = new CopyOnWriteArrayList<>();
+        AtomicReference<Thread> worker = new AtomicReference<>();
+        Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, failure) -> {
+            if (thread == worker.get()) {
+                uncaught.add(failure);
+            } else if (previous != null) {
+                previous.uncaughtException(thread, failure);
+            }
+        });
+        try {
+            McpTasks store = new McpTasks(m, System::currentTimeMillis);
+            McpTasks.Task t = store.start(
+                    () -> {
+                        worker.set(Thread.currentThread());
+                        throw new AssertionError("boom");
+                    },
+                    null);
+            t.done.get(10, TimeUnit.SECONDS);
+            assertEquals("failed", store.legacyJson(t).get("status").asText());
+            assertTrue(worker.get().join(Duration.ofSeconds(10)), "the task's thread did not end");
+            assertEquals(List.of(), uncaught, "the tool's Error escaped the task as an uncaught exception");
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(previous);
+        }
     }
 }

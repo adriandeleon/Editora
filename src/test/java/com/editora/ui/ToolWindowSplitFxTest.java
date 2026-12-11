@@ -60,7 +60,7 @@ class ToolWindowSplitFxTest {
         return new ToolWindow(id, id, side, () -> new Label("i"), new Label(id), "tool." + id);
     }
 
-    private static Rig rig() throws Exception {
+    private static Rig buildRig() throws Exception {
         Path dir = Files.createTempDirectory("editora-tw-split");
         SharedConfig shared = new SharedConfig(dir, false);
         shared.load();
@@ -77,6 +77,15 @@ class ToolWindowSplitFxTest {
         scene.getRoot().applyCss();
         scene.getRoot().layout();
         return new Rig(m, a, b, c, config, scene);
+    }
+
+    /**
+     * The rig, built on the FX thread. Attaching the manager to a scene fires its scene listeners, which
+     * register pulse listeners; off the FX thread those throw into TestFX's uncaught-exception collector,
+     * and a later class that waits through TestFX fails on them.
+     */
+    private static Rig rig() throws Exception {
+        return FxTestSupport.callOnFx(ToolWindowSplitFxTest::buildRig);
     }
 
     @Test

@@ -96,6 +96,19 @@ public final class TranscriptLog {
                         .put("from", r.fromTurn())
                         .put("to", r.toTurn())
                         .put("text", redact.apply(r.note()));
+            case TranscriptEvent.SideNote note -> {
+                n.put("type", "sideNote")
+                        .put("child", note.childId())
+                        .put("title", redact.apply(note.title()))
+                        .put("status", note.status().name())
+                        .put("text", redact.apply(note.quote()))
+                        .put("added", note.added())
+                        .put("removed", note.removed())
+                        .put("at", note.at());
+                if (note.branch() != null) {
+                    n.put("branch", note.branch());
+                }
+            }
             default -> {
                 return null; // state, a settled permission, a clear: not entries of the log
             }
@@ -178,8 +191,32 @@ public final class TranscriptLog {
             case "files" -> new Note("files", fileNames(n.path("files")));
             case "rewound" ->
                 new TranscriptEvent.Rewound(n.path("from").asInt(), n.path("to").asInt(), s);
+            case "sideNote" -> sideNote(n, s);
             default -> null;
         };
+    }
+
+    /** A side session's note as line {@code n} has it ({@code quote} its text); null when it names no chat. */
+    private static TranscriptEvent.@Nullable SideNote sideNote(JsonNode n, String quote) {
+        String child = n.path("child").asText("");
+        if (!SessionRecord.isValidId(child)) {
+            return null;
+        }
+        SessionRecord.Status status;
+        try {
+            status = SessionRecord.Status.valueOf(n.path("status").asText(""));
+        } catch (IllegalArgumentException e) {
+            status = SessionRecord.Status.DONE; // a status a later build added: the turn ended
+        }
+        return new TranscriptEvent.SideNote(
+                child,
+                n.path("title").asText(""),
+                status,
+                quote,
+                n.hasNonNull("branch") ? n.get("branch").asText() : null,
+                n.path("added").asInt(-1),
+                n.path("removed").asInt(-1),
+                n.path("at").asLong(0));
     }
 
     private static String fileNames(JsonNode files) {

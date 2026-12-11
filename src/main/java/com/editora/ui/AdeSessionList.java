@@ -91,6 +91,9 @@ final class AdeSessionList extends VBox {
         /** New session in {@code group}'s project or folder: its +, or New Session Here on it. */
         default void newSessionIn(Group group) {}
 
+        /** New Side Session on {@code record} (docs/ade-side-sessions.md, "Starting a side session"). */
+        default void newSideSession(SessionRecord record) {}
+
         /** Opens {@code group}'s project or folder in an IDE window. */
         default void openInIde(Group group) {}
 
@@ -153,10 +156,46 @@ final class AdeSessionList extends VBox {
         }
     }
 
-    /** A chat; {@code place} names its project or folder when it is listed apart from them (Needs you). */
-    record Item(SessionRecord record, @Nullable String place) implements Row {
+    /**
+     * A chat; {@code place} names its project or folder when it is listed apart from them (Needs you); {@code nest}
+     * where it sits in its family of side sessions.
+     */
+    record Item(SessionRecord record, @Nullable String place, Nest nest) implements Row {
         Item(SessionRecord record) {
-            this(record, null);
+            this(record, null, Nest.NONE);
+        }
+
+        Item(SessionRecord record, @Nullable String place) {
+            this(record, place, Nest.NONE);
+        }
+    }
+
+    /**
+     * Where a chat row sits among side sessions (docs/ade-side-sessions.md, "The sidebar"). {@code depth} 1 for a side
+     * session listed under its family's top chat (a grandchild too: the tree is never deeper than one indent);
+     * {@code children} on a top chat, its family's other chats listed in this view (0: no family, so no chevron and no
+     * badge); {@code working} how many of them run a turn; {@code folded} whether they are hidden under it;
+     * {@code urgent} the dot a folded family shows for its most urgent member (null: the chat's own); {@code parent}
+     * the title of the chat that started it, when its row does not stand under that chat (lifted into Needs you, or
+     * kept after its parent was archived); {@code lifted} for a side session in Needs you; {@code muted} for a top chat
+     * shown only because a side session under it matches the filter.
+     */
+    record Nest(
+            int depth,
+            int children,
+            int working,
+            boolean folded,
+            AdeRowMarks.@Nullable Dot urgent,
+            @Nullable String parent,
+            boolean lifted,
+            boolean muted) {
+
+        /** A chat with no family. */
+        static final Nest NONE = new Nest(0, 0, 0, false, null, null, false, false);
+
+        /** Whether the row heads a family: a chevron and a badge. */
+        boolean heads() {
+            return depth == 0 && children > 0;
         }
     }
 
@@ -166,26 +205,72 @@ final class AdeSessionList extends VBox {
      * {@code open} names the projects an IDE window shows.
      */
     record Placed(
-            List<SessionRecord> records, Map<String, Project> projectOf, List<Project> projects, Set<String> open) {
+            List<SessionRecord> records,
+            Map<String, Project> projectOf,
+            List<Project> projects,
+            Set<String> open,
+            Map<String, SessionRecord> byId) {
 
-        static final Placed EMPTY = new Placed(List.of(), Map.of(), List.of(), Set.of());
+        static final Placed EMPTY = new Placed(List.of(), Map.of(), List.of(), Set.of(), Map.of());
 
         @Nullable
         Project of(SessionRecord r) {
             return projectOf.get(r.id());
         }
+
+        /** Whether any chat is a side session: else the tree has no family to make. */
+        boolean families() {
+            return !byId.isEmpty();
+        }
+
+        /**
+         * The top chat {@code r} is listed under: its highest ancestor listed in the same view ({@code archived} or
+         * not) through listed parents; {@code r} itself for a top-level chat, or one whose parent is not listed.
+         */
+        SessionRecord topOf(SessionRecord r, boolean archived) {
+            SessionRecord top = r;
+            for (int i = 0; i < SessionCatalog.MAX_DEPTH && top.parentId() != null; i++) {
+                SessionRecord up = byId.get(top.parentId());
+                if (up == null || up.archived() != archived) {
+                    break;
+                }
+                top = up;
+            }
+            return top;
+        }
+
+        /** The title of the chat that started {@code r}, when the catalog has it; null for none. */
+        @Nullable
+        String parentTitle(SessionRecord r) {
+            String id = r.parentId();
+            SessionRecord parent = id == null ? null : byId.get(id);
+            return parent == null ? null : titleOf(parent);
+        }
     }
 
-    /** Places {@code records} under {@code matcher}'s projects: one {@link AdeProjects} look-up per chat. Pure. */
+    /**
+     * Places {@code records} under {@code matcher}'s projects: one {@link AdeProjects} look-up per chat. When any chat
+     * is a side session, each chat is also kept by id, for its family's look-ups. Pure.
+     */
     static Placed place(List<SessionRecord> records, AdeProjects.Matcher matcher, Set<String> open) {
         Map<String, Project> of = new HashMap<>();
+        boolean families = false;
         for (SessionRecord r : records) {
             Project p = matcher.projectOf(r.projectFolder());
             if (p != null) {
                 of.put(r.id(), p);
             }
+            families |= r.hasParent();
         }
-        return new Placed(List.copyOf(records), Map.copyOf(of), matcher.projects(), Set.copyOf(open));
+        Map<String, SessionRecord> byId = Map.of();
+        if (families) {
+            Map<String, SessionRecord> ids = HashMap.newHashMap(records.size());
+            for (SessionRecord r : records) {
+                ids.put(r.id(), r);
+            }
+            byId = java.util.Collections.unmodifiableMap(ids);
+        }
+        return new Placed(List.copyOf(records), Map.copyOf(of), matcher.projects(), Set.copyOf(open), byId);
     }
 
     private final Actions actions;
@@ -859,13 +944,44 @@ final class AdeSessionList extends VBox {
             return true;
         }
         for (SessionRecord r : records) {
-            if (r.id().equals(id) && collapsed.remove(groupOf(r).key())) {
-                refill();
-                actions.foldsChanged();
-                return selectShown(id);
+            if (r.id().equals(id)) {
+                SessionRecord top = placed.topOf(r, r.archived());
+                boolean opened = collapsed.remove(groupOf(top).key());
+                opened |= top != r && collapsed.remove(familyKey(top.id()));
+                if (opened) {
+                    refill();
+                    actions.foldsChanged();
+                    return selectShown(id);
+                }
+                return false;
             }
         }
         return false;
+    }
+
+    /**
+     * Folds ({@code fold}) or unfolds the family top chat {@code topId} heads (docs/ade-side-sessions.md, "The
+     * sidebar"). A side session selected under it gives the selection to the top chat.
+     */
+    void setFamilyFolded(String topId, boolean fold) {
+        String key = familyKey(topId);
+        if (collapsed.contains(key) == fold) {
+            return;
+        }
+        collapsed.remove(key);
+        if (fold) {
+            collapsed.add(key); // folded again: now the newest
+        }
+        SessionRecord inside = selected();
+        boolean underIt = fold
+                && inside != null
+                && !inside.id().equals(topId)
+                && placed.topOf(inside, inside.archived()).id().equals(topId);
+        refill();
+        if (underIt) {
+            selectShown(topId);
+        }
+        actions.foldsChanged();
     }
 
     /** Selects the chat {@code id} when the list shows it now, unfolding nothing; true when it does. */
@@ -1010,11 +1126,36 @@ final class AdeSessionList extends VBox {
                 false);
     }
 
-    /** A heading's chats while the tree is made: the project or folder, and the latest activity under it. */
+    /**
+     * A heading's chats while the tree is made: the project or folder, its chats listed at the top level (top chats of
+     * families among them), each family's other chats by its top chat's id, and the latest activity under it.
+     */
     private static final class Bucket {
         final @Nullable Project project;
         final String folder;
         final List<SessionRecord> chats = new ArrayList<>();
+        /**
+         * The families of the top chats in {@link #chats} that have side sessions listed, by top chat id. Made at the
+         * first, so a tree with no side sessions allocates what it did before them.
+         */
+        Map<String, Family> families = Map.of();
+        /** Chats listed at the top level though they have a parent: by id, the title of that parent ("from …"). */
+        Map<String, String> from = Map.of();
+
+        void family(String topId, Family f) {
+            if (families.isEmpty()) {
+                families = new HashMap<>();
+            }
+            families.put(topId, f);
+        }
+
+        void from(String id, String parentTitle) {
+            if (from.isEmpty()) {
+                from = new HashMap<>();
+            }
+            from.put(id, parentTitle);
+        }
+
         int count;
         long activity;
 
@@ -1022,6 +1163,27 @@ final class AdeSessionList extends VBox {
             this.project = project;
             this.folder = folder;
         }
+    }
+
+    /** A top chat's family while the tree is made (docs/ade-side-sessions.md, "The sidebar"). */
+    private static final class Family {
+        /** Its side sessions listed under it in this view (not lifted into Needs you), in the catalog's order. */
+        final List<SessionRecord> under = new ArrayList<>();
+        /** Its side sessions listed in this view, lifted ones too: the badge's number. */
+        int size;
+        /** How many of those run a turn, and whether any waits on you: a folded family's dot. */
+        int working;
+
+        boolean wants;
+        /** The newest activity in the family: a working child lifts its parent. */
+        long activity;
+        /** The top chat does not match the filter: it shows only for a side session that does. */
+        boolean muted;
+    }
+
+    /** The fold key of a family, by its top chat's id (kept with the headings' folds in {@code ade-state.json}). */
+    static String familyKey(String topId) {
+        return "c:" + topId;
     }
 
     /**
@@ -1054,23 +1216,83 @@ final class AdeSessionList extends VBox {
         boolean filtering = !needle.isEmpty();
         List<SessionRecord> needsYou = new ArrayList<>();
         Map<String, Bucket> buckets = new LinkedHashMap<>();
+        // A side session listed in this view goes with its top chat: its family's rows follow that chat's.
+        Map<String, List<SessionRecord>> members = placed.families() ? new HashMap<>() : Map.of();
+        if (placed.families()) {
+            for (SessionRecord r : placed.records()) {
+                if (r.archived() == withArchived) {
+                    SessionRecord top = placed.topOf(r, withArchived);
+                    if (top != r) {
+                        members.computeIfAbsent(top.id(), k -> new ArrayList<>())
+                                .add(r);
+                    }
+                }
+            }
+        }
         for (SessionRecord r : placed.records()) {
-            if (r.archived() != withArchived) {
-                continue;
+            if (r.archived() != withArchived || (!members.isEmpty() && placed.topOf(r, withArchived) != r)) {
+                continue; // a side session: placed with its family below
             }
             Project p = placed.of(r);
-            if (!matches(r, needle) && !(p != null && nameMatches(p, needle))) {
+            List<SessionRecord> family = members.getOrDefault(r.id(), List.of());
+            boolean self = matches(r, needle) || (p != null && nameMatches(p, needle));
+            List<SessionRecord> shown = family;
+            if (filtering && !family.isEmpty() && !self) {
+                shown = new ArrayList<>();
+                for (SessionRecord m : family) {
+                    if (matches(m, needle)) {
+                        shown.add(m);
+                    }
+                }
+            }
+            if (!self && shown.isEmpty()) {
                 continue;
             }
             String folder = r.projectFolder();
             String key = p != null ? projectKey(p) : folder.isBlank() ? NO_PROJECT_KEY : folderKey(folder);
             Bucket b = buckets.computeIfAbsent(key, k -> new Bucket(p, folder));
-            b.count++;
+            b.count += 1 + shown.size();
             b.activity = Math.max(b.activity, r.updatedAt());
-            if (!withArchived && wantsYou(r, asking)) {
+            boolean topLifted = !withArchived && wantsYou(r, asking);
+            if (topLifted) {
                 needsYou.add(r);
             } else {
                 b.chats.add(r);
+                if (r.hasParent()) {
+                    String parent = placed.parentTitle(r);
+                    if (parent != null) {
+                        b.from(r.id(), parent); // its parent is archived, or listed in the other view
+                    }
+                }
+            }
+            if (shown.isEmpty()) {
+                continue;
+            }
+            Family f = new Family();
+            f.muted = !self;
+            f.activity = r.updatedAt();
+            f.size = shown.size();
+            for (SessionRecord m : shown) {
+                b.activity = Math.max(b.activity, m.updatedAt());
+                f.activity = Math.max(f.activity, m.updatedAt());
+                if (m.status() == SessionRecord.Status.WORKING) {
+                    f.working++;
+                }
+                if (!withArchived && wantsYou(m, asking)) {
+                    f.wants = true;
+                    needsYou.add(m);
+                } else if (topLifted) {
+                    b.chats.add(m); // its top chat waits in Needs you: it lists apart, saying whose it is
+                    String parent = placed.parentTitle(m);
+                    if (parent != null) {
+                        b.from(m.id(), parent);
+                    }
+                } else {
+                    f.under.add(m);
+                }
+            }
+            if (!topLifted) {
+                b.family(r.id(), f);
             }
         }
         List<Row> out = new ArrayList<>();
@@ -1079,7 +1301,11 @@ final class AdeSessionList extends VBox {
             needsYou.sort(IN_GROUP);
             for (SessionRecord r : needsYou) {
                 Project p = placed.of(r);
-                out.add(new Item(r, p != null ? p.name() : placeOf(r.projectFolder())));
+                String parent = r.hasParent() ? placed.parentTitle(r) : null;
+                out.add(new Item(
+                        r,
+                        p != null ? p.name() : placeOf(r.projectFolder()),
+                        parent == null ? Nest.NONE : new Nest(0, 0, 0, false, null, parent, true, false)));
             }
         }
 
@@ -1107,7 +1333,12 @@ final class AdeSessionList extends VBox {
         for (Bucket b : inUse) {
             Project p = b.project;
             if (p != null) {
-                addGroup(out, projectGroup(p, b.count, shut(projectKey(p), collapsed, filtering), false), b);
+                addGroup(
+                        out,
+                        projectGroup(p, b.count, shut(projectKey(p), collapsed, filtering), false),
+                        b,
+                        collapsed,
+                        filtering);
             }
         }
 
@@ -1162,7 +1393,9 @@ final class AdeSessionList extends VBox {
                                 null,
                                 b.folder,
                                 false),
-                        b);
+                        b,
+                        collapsed,
+                        filtering);
             }
         }
 
@@ -1179,7 +1412,9 @@ final class AdeSessionList extends VBox {
                             null,
                             "",
                             false),
-                    none);
+                    none,
+                    collapsed,
+                    filtering);
         }
         return out;
     }
@@ -1188,13 +1423,77 @@ final class AdeSessionList extends VBox {
     private static final Comparator<SessionRecord> IN_GROUP =
             Comparator.comparing((SessionRecord r) -> !r.pinned()).thenComparing(SessionCatalog.RECENT_FIRST);
 
-    private static void addGroup(List<Row> out, Group heading, Bucket b) {
+    /**
+     * Adds {@code heading} and, unless it is folded, its chats: pinned first, then the newest. A family sorts by its
+     * newest member and follows its top chat's pin; its side sessions follow the top chat, newest first, each followed
+     * by its own, unless the family is folded (its key in {@code collapsed}, and no filter typed).
+     */
+    private static void addGroup(List<Row> out, Group heading, Bucket b, Set<String> collapsed, boolean filtering) {
         out.add(heading);
-        if (!heading.collapsed()) {
+        if (heading.collapsed()) {
+            return;
+        }
+        if (b.families.isEmpty() && b.from.isEmpty()) {
             b.chats.sort(IN_GROUP);
             for (SessionRecord r : b.chats) {
                 out.add(new Item(r));
             }
+            return;
+        }
+        b.chats.sort(Comparator.comparing((SessionRecord r) -> !r.pinned())
+                .thenComparing(r -> {
+                    Family f = b.families.get(r.id());
+                    return -(f == null ? r.updatedAt() : f.activity);
+                })
+                .thenComparing(SessionCatalog.RECENT_FIRST));
+        for (SessionRecord r : b.chats) {
+            Family f = b.families.get(r.id());
+            String from = b.from.get(r.id());
+            if (f == null) {
+                out.add(new Item(
+                        r, null, from == null ? Nest.NONE : new Nest(0, 0, 0, false, null, from, false, false)));
+                continue;
+            }
+            boolean folded = !filtering && collapsed.contains(familyKey(r.id()));
+            AdeRowMarks.Dot urgent = !folded
+                    ? null
+                    : f.wants ? AdeRowMarks.Dot.NEEDS_YOU : f.working > 0 ? AdeRowMarks.Dot.WORKING : null;
+            out.add(new Item(r, null, new Nest(0, f.size, f.working, folded, urgent, from, false, f.muted)));
+            if (!folded) {
+                addUnder(out, r.id(), f.under);
+            }
+        }
+    }
+
+    /**
+     * {@code under}'s rows below top chat {@code topId}: its children newest first, each followed by its own; one whose
+     * parent is not listed here (lifted into Needs you, or filtered out) goes under the top chat itself.
+     */
+    private static void addUnder(List<Row> out, String topId, List<SessionRecord> under) {
+        Map<String, List<SessionRecord>> byParent = new HashMap<>();
+        Set<String> listed = new HashSet<>();
+        for (SessionRecord m : under) {
+            listed.add(m.id());
+        }
+        for (SessionRecord m : under) {
+            String parent = m.parentId();
+            String at = parent != null && listed.contains(parent) ? parent : topId;
+            byParent.computeIfAbsent(at, k -> new ArrayList<>()).add(m);
+        }
+        for (List<SessionRecord> siblings : byParent.values()) {
+            siblings.sort(SessionCatalog.RECENT_FIRST);
+        }
+        addChildren(out, topId, byParent, 0);
+    }
+
+    private static void addChildren(
+            List<Row> out, String parentId, Map<String, List<SessionRecord>> byParent, int depth) {
+        if (depth >= SessionCatalog.MAX_DEPTH) {
+            return;
+        }
+        for (SessionRecord child : byParent.getOrDefault(parentId, List.of())) {
+            out.add(new Item(child, null, new Nest(1, 0, 0, false, null, null, false, false)));
+            addChildren(out, child.id(), byParent, depth + 1);
         }
     }
 
@@ -1308,6 +1607,12 @@ final class AdeSessionList extends VBox {
         } else if (plain && !e.isShiftDown() && (code == KeyCode.UP || code == KeyCode.DOWN)) {
             move(code == KeyCode.DOWN ? 1 : -1); // over the open headings
             e.consume();
+        } else if (plain
+                && !e.isShiftDown()
+                && (code == KeyCode.LEFT || code == KeyCode.RIGHT)
+                && row instanceof Item it
+                && familyKey(it, code == KeyCode.LEFT)) {
+            e.consume();
         } else if (plain && !e.isShiftDown() && code == KeyCode.LEFT && r != null) {
             // Left on a chat goes up to its heading, as in a tree; a second Left folds it.
             int at = list.getSelectionModel().getSelectedIndex();
@@ -1322,6 +1627,30 @@ final class AdeSessionList extends VBox {
             }
             e.consume();
         }
+    }
+
+    /**
+     * Left or Right ({@code left}) on chat row {@code it}, as in a tree: on a family's top chat Right unfolds it and
+     * Left folds it; Left on a side session goes to the chat it stands under. False when the key does nothing here.
+     */
+    private boolean familyKey(Item it, boolean left) {
+        Nest n = it.nest();
+        if (n.heads() && n.folded() != left) {
+            setFamilyFolded(it.record().id(), left);
+            return true;
+        }
+        if (!left || n.depth() == 0) {
+            return false;
+        }
+        int at = list.getItems().indexOf(it);
+        for (int i = at - 1; i >= 0; i--) {
+            if (list.getItems().get(i) instanceof Item up && up.nest().depth() == 0) {
+                list.getSelectionModel().select(i);
+                list.scrollTo(i);
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -1374,7 +1703,22 @@ final class AdeSessionList extends VBox {
                 new MenuItem(tr(r.archived() ? "ade.session.unarchive" : "ade.session.archive")),
                 AdeSessions.ARCHIVE_SESSION);
         archive.setOnAction(e -> actions.archive(r, !r.archived()));
-        menu.getItems().addAll(open, rename, pin, unread, new SeparatorMenuItem(), archive);
+        menu.getItems().add(open);
+        if (!r.archived()) {
+            MenuItem side =
+                    MenuChords.tag(new MenuItem(tr("ade.session.newSideSession")), AdeSessions.NEW_SIDE_SESSION);
+            side.setOnAction(e -> actions.newSideSession(r));
+            menu.getItems().add(side);
+        }
+        // A family's top chat: show or hide its side sessions from the menu too, as Left and Right do.
+        if (list.getSelectionModel().getSelectedItem() instanceof Item it
+                && it.nest().heads()) {
+            MenuItem fold = new MenuItem(tr(
+                    it.nest().folded() ? "ade.sessions.menu.showSideSessions" : "ade.sessions.menu.hideSideSessions"));
+            fold.setOnAction(e -> setFamilyFolded(r.id(), !it.nest().folded()));
+            menu.getItems().add(fold);
+        }
+        menu.getItems().addAll(rename, pin, unread, new SeparatorMenuItem(), archive);
         if (r.archived()) {
             MenuItem delete = MenuChords.tag(new MenuItem(tr("ade.session.delete")), AdeSessions.DELETE_SESSION);
             delete.setOnAction(e -> actions.delete(r));
@@ -1444,11 +1788,16 @@ final class AdeSessionList extends VBox {
         private final Label title = new Label();
         private final Label sub = new Label();
         private final Label place = new Label();
+        /** A family's top chat: folds its side sessions. */
+        private final Button fold = new Button();
+        /** A family's top chat: "⑂ N", its side sessions. */
+        private final Label badge = new Label();
+
         private final VBox text = new VBox(title, sub);
         /** The pull request's icon and the dot, or "…" under the pointer. */
         private final AdeRowIndicators marks = new AdeRowIndicators(hoverProperty(), this::showPr, this::more);
 
-        private final HBox row = new HBox(text, place, marks);
+        private final HBox row = new HBox(fold, text, place, badge, marks);
         /** A title heading's words (Needs you, Other folders, a status group). */
         private final Label group = new Label();
         /** A folding heading: its chevron, name, count, + and, for an other folder, Add as Project. */
@@ -1479,6 +1828,18 @@ final class AdeSessionList extends VBox {
                             UiZoom.factorProperty()));
             place.setTextOverrun(OverrunStyle.ELLIPSIS);
             place.managedProperty().bind(place.visibleProperty());
+            fold.getStyleClass().addAll("flat", "ade-group-chevron", "ade-family-chevron");
+            fold.setFocusTraversable(false);
+            fold.setMinWidth(Region.USE_PREF_SIZE);
+            fold.managedProperty().bind(fold.visibleProperty());
+            fold.setOnAction(e -> {
+                if (getItem() instanceof Item it && !isEmpty()) {
+                    setFamilyFolded(it.record().id(), !it.nest().folded());
+                }
+            });
+            badge.getStyleClass().add("ade-family-badge");
+            badge.setMinWidth(Region.USE_PREF_SIZE);
+            badge.managedProperty().bind(badge.visibleProperty());
             HBox.setHgrow(text, Priority.ALWAYS);
             text.setMinWidth(0);
             UiZoom.spacing(row, 8);
@@ -1534,7 +1895,13 @@ final class AdeSessionList extends VBox {
         @Override
         protected void updateItem(@Nullable Row item, boolean emptyRow) {
             super.updateItem(item, emptyRow);
-            getStyleClass().removeAll("ade-session-group-cell", "ade-session-heading-cell", "ade-session-nested");
+            getStyleClass()
+                    .removeAll(
+                            "ade-session-group-cell",
+                            "ade-session-heading-cell",
+                            "ade-session-nested",
+                            "ade-session-child",
+                            "ade-session-muted");
             shown = null;
             if (emptyRow || item == null) {
                 setGraphic(null);
@@ -1592,19 +1959,54 @@ final class AdeSessionList extends VBox {
          */
         void drawChat(Item it) {
             SessionRecord r = it.record();
+            Nest n = it.nest();
             SessionRecord.Status shownStatus = shownStatus(r);
             boolean ready = shownStatus == r.status() && readyToMerge(r);
-            title.setText(titleOf(r));
+            String parent = n.parent();
+            title.setText(n.lifted() && parent != null ? parent + " › " + titleOf(r) : titleOf(r));
+            getStyleClass().removeAll("ade-session-child", "ade-session-muted");
+            if (n.depth() > 0) {
+                getStyleClass().add("ade-session-child");
+            }
+            if (n.muted()) {
+                getStyleClass().add("ade-session-muted");
+            }
+            fold.setVisible(n.heads());
+            badge.setVisible(n.heads());
+            String family = null;
+            if (n.heads()) {
+                fold.setText(n.folded() ? "▸" : "▾");
+                String foldSaid =
+                        tr(n.folded() ? "ade.sessions.expandFamily" : "ade.sessions.collapseFamily", titleOf(r));
+                ControlNames.tip(fold, foldSaid);
+                fold.setAccessibleText(foldSaid);
+                badge.setText("⑂ " + n.children());
+                family = n.working() > 0
+                        ? tr("ade.sessions.familyWorking", n.children(), n.working())
+                        : tr("ade.sessions.family", n.children());
+                ControlNames.tip(badge, family);
+                if (n.folded()) {
+                    family = family + ", " + tr("ade.sessions.familyFolded");
+                }
+            }
             title.getStyleClass().remove("ade-session-unread");
             if (r.unread()) {
                 title.getStyleClass().add("ade-session-unread");
             }
-            sub.setText(detail(r, clock.getAsLong()));
+            sub.setText(
+                    !n.lifted() && parent != null
+                            ? tr("ade.sessions.from", parent) + " · " + detail(r, clock.getAsLong())
+                            : detail(r, clock.getAsLong()));
             String where = it.place();
             place.setVisible(where != null);
             place.setText(where == null ? "" : where);
             AdeRowMarks.Pr pull = prOf(r);
-            marks.show(pull, ready, AdeRowMarks.dotOf(shownStatus, r.unread()), title.getText());
+            AdeRowMarks.Dot dot = AdeRowMarks.dotOf(shownStatus, r.unread());
+            AdeRowMarks.Dot urgent = n.urgent();
+            if (urgent != null && (dot == AdeRowMarks.Dot.NONE || dot == AdeRowMarks.Dot.UNREAD)) {
+                dot = urgent; // a folded family shows its most urgent side session's dot
+            }
+            marks.show(pull, ready, dot, title.getText());
             setGraphic(row);
             // Unread is said, not only drawn bold; pinned is in the second line (M6 check P6, Pauta ACC-02). The dot's
             // state is said too, and the pull request: neither is colour alone (ACC-05).
@@ -1617,6 +2019,12 @@ final class AdeSessionList extends VBox {
                     sub.getText());
             if (pull != null) {
                 said = said + ", " + pull.tooltip();
+            }
+            if (n.depth() > 0) {
+                said = tr("ade.sessions.sideSession") + ", " + said;
+            }
+            if (family != null) {
+                said = said + ", " + family;
             }
             setAccessibleText(where == null ? said : said + ", " + where);
         }

@@ -354,7 +354,7 @@ changed, as they were before that turn. It acts on files only.
 
 **Where.** It is the prompt card's ↶ button (U10; `.ade-prompt-rewind`, unmanaged in the card's corner, shown while
 the pointer is over the card or the button has the keyboard, still a Tab stop), on the prompt card's context menu,
-and on the **Session: Rewind to Here…** command (`ade.rewind`, also a Session menu row). The cards take no focus, so the Menu key and Shift+F10 on the transcript open the menu of
+and on the **Session: Rewind to Here…** command (`ade.rewind`, also a row of the Session menu's Plan and Turn submenu). The cards take no focus, so the Menu key and Shift+F10 on the transcript open the menu of
 the newest prompt on screen, under its card (`AdeTranscript.showPromptMenuFromKeyboard`, MENU-09). The card's row is
 not tagged with `ade.rewind`: the command opens a picker, the row rewinds its own prompt (MENU-15).
 The command has no default chord, because the keymaps belong to the sidebar and keys work. It lists the chat's

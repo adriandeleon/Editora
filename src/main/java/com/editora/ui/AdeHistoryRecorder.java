@@ -37,7 +37,10 @@ final class AdeHistoryRecorder {
     private final SharedConfig shared;
     private final Runnable changed;
 
-    /** {@code changed} runs after a copy is filed (the IDE windows refresh their history). */
+    /**
+     * {@code changed} runs after a copy is filed (the IDE windows refresh their history), before {@code done} lets the
+     * write go ahead.
+     */
     AdeHistoryRecorder(SharedConfig shared, Runnable changed) {
         this.shared = shared;
         this.changed = changed;
@@ -90,8 +93,8 @@ final class AdeHistoryRecorder {
                                 bucket.putAll(wanted);
                             }
                             shared.saveHistory(saved -> {
+                                changed.run(); // first: whoever done wakes finds the IDE windows told
                                 done.accept(Boolean.TRUE.equals(saved));
-                                changed.run();
                             });
                         });
     }

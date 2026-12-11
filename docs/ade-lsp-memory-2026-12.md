@@ -534,6 +534,33 @@ daemons.
 
 Items 1, 2 and 4 were built later.
 
+## Side sessions: a parent and four children (measured 2026-12-11)
+
+[ade-side-sessions.md](ade-side-sessions.md) lets a chat start side sessions, each its own chat with its own agent
+process and worktree. A family of a parent and four children on this repository, with the Claude Code CLI agent
+(2.1.332, Haiku), is five `claude -p --input-format stream-json --output-format stream-json …` processes started as
+`ClaudeCli` starts them:
+
+| | Idle, before a prompt | After a turn | Peak during a turn |
+| --- | --- | --- | --- |
+| One process | 220–222 MB RSS, 147–149 MB PSS | 216–218 MB RSS, 136–139 MB PSS | 232–248 MB RSS |
+| All five | 740 MB PSS | 685–691 MB PSS | |
+
+- **The turn's work does not change it.** A one-word reply and a turn that ran Grep over `src/main/java` and Read a
+  700-line file left the same memory. Grep and Read run inside the process: no ripgrep or shell child showed up.
+- **Time to the parent's note** is the child's turn: 2.7–3.8 s for a one-word reply and 7.8–8.6 s for a Grep and a
+  Read, five at once. One of the five took 206 s, an API stall rather than anything local. Editora's own part (a
+  `git diff --numstat` and a transcript entry) is milliseconds.
+- **What a family costs, then, is about 140 MB per live chat for the agent**, plus a worktree's language server if
+  one starts: on this repository a jdtls, 1.2–1.6 GB at its cold-index peak with G1, which `LspSlots` caps as above. The
+  family limit of four live children (S3) and the window's six live external agents bound the agents; the slots bound
+  the servers.
+- Not measured: the Editora JVM's own share per chat (its transcript model is bounded by `MAX_ENTRIES` and `MAX_CHARS`),
+  and other agents' processes.
+
+The script (Python, outside the repository) samples `/proc/<pid>/smaps_rollup` for each process and its children
+every 250 ms, sends each the same prompt, and waits for its `result` event.
+
 ## Implemented
 
 Built on 2026-12-08 against `feat/ade` (`com.editora.lsp.LspSlots`, gated in `LspManager`). Tests: `LspSlotsTest`

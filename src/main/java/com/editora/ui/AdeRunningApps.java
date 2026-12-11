@@ -1,8 +1,12 @@
 package com.editora.ui;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -13,6 +17,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 import com.editora.process.ListeningProcess;
 import com.editora.process.ListeningScan;
@@ -61,7 +66,8 @@ final class AdeRunningApps {
     /**
      * One row of the section: the app's process, its short name, the program it runs ({@code java}), the ports it
      * listens on, where it came from, the file its output goes to when a shell command of the chat said so, and the
-     * IDE run it is.
+     * IDE run it is, and when the process started, as the scan saw it: a Stop ends that process, never a later one
+     * given the same id (null when the system does not say).
      */
     record App(
             long pid,
@@ -70,20 +76,36 @@ final class AdeRunningApps {
             List<Integer> ports,
             Source source,
             @Nullable Path log,
-            @Nullable IdeRun ide) {
+            @Nullable IdeRun ide,
+            @Nullable Instant started) {
 
         App {
             ports = List.copyOf(ports);
         }
 
+        App(
+                long pid,
+                String name,
+                String program,
+                List<Integer> ports,
+                Source source,
+                @Nullable Path log,
+                @Nullable IdeRun ide) {
+            this(pid, name, program, ports, source, log, ide, null);
+        }
+
         App withPorts(List<Integer> more) {
             TreeSet<Integer> all = new TreeSet<>(ports);
             all.addAll(more);
-            return new App(pid, name, program, List.copyOf(all), source, log, ide);
+            return new App(pid, name, program, List.copyOf(all), source, log, ide, started);
         }
 
         App withLog(@Nullable Path file) {
-            return new App(pid, name, program, ports, source, file, ide);
+            return new App(pid, name, program, ports, source, file, ide, started);
+        }
+
+        App withStarted(@Nullable Instant when) {
+            return new App(pid, name, program, ports, source, log, ide, when);
         }
     }
 
@@ -95,7 +117,13 @@ final class AdeRunningApps {
      * lines, merged, then each log kept only when its file is there. Blocking: off the FX thread.
      */
     static List<App> probe(AdePaneHost host, Ask ask) {
-        List<ListeningProcess> found = host.listening().scan(ask.folder());
+        List<ListeningProcess> found = new ArrayList<>();
+        for (ListeningProcess p : host.listening().scan(ask.folder())) {
+            Path cwd = p.cwd();
+            if (cwd == null || !inOtherWorktree(cwd, ask.folder())) {
+                found.add(p);
+            }
+        }
         Set<Long> agents = host.agentPids(ask.folder());
         Set<Long> internal = host.internalPids();
         Map<Long, List<Parent>> parents = new HashMap<>();
@@ -110,7 +138,8 @@ final class AdeRunningApps {
         List<App> out = new ArrayList<>(apps.size());
         for (App a : apps) {
             Path log = a.log();
-            out.add(log == null || Files.isRegularFile(log) ? a : a.withLog(null));
+            App kept = log == null || Files.isRegularFile(log) ? a : a.withLog(null);
+            out.add(kept.ide() == null ? kept.withStarted(host.startOf(a.pid())) : kept);
         }
         return out;
     }
@@ -118,7 +147,8 @@ final class AdeRunningApps {
     /**
      * The section's rows. The IDE's runs come first in the merge, and a listening process that is one of them, or
      * descends from one, adds its ports to that row; any other process is a row of its own, once per process id. The
-     * agents and Editora's own helpers ({@code internal}: language servers, debug adapters) are left out. Sorted by
+     * agents and Editora's own helpers ({@code internal}: language servers, debug adapters) are left out, and so is
+     * any agent program or Editora helper some other process runs ({@link #notAnApp}). Sorted by
      * first port, the rows without one last.
      */
     static List<App> merge(
@@ -138,7 +168,7 @@ final class AdeRunningApps {
                     new App(run.pid(), AdeAppLabels.label(argv), program(argv), List.of(), Source.IDE, null, run));
         }
         for (ListeningProcess p : found) {
-            if (internal.contains(p.pid()) || agents.contains(p.pid())) {
+            if (internal.contains(p.pid()) || agents.contains(p.pid()) || notAnApp(p.argv())) {
                 continue;
             }
             List<Parent> chain = parents.getOrDefault(p.pid(), List.of());
@@ -182,6 +212,111 @@ final class AdeRunningApps {
                         a.ports().isEmpty() ? Integer.MAX_VALUE : a.ports().getFirst())
                 .thenComparingLong(App::pid));
         return out;
+    }
+
+    /**
+     * Whether {@code argv} is not an app of the folder though it listens there: an agent's command-line program (each
+     * Claude Code session listens on a port of its own), or a language server or debug adapter Editora installed,
+     * which another Editora window or process runs. Pure.
+     */
+    static boolean notAnApp(List<String> argv) {
+        return agentCli(argv) || editoraHelper(argv);
+    }
+
+    /** The agents' command-line programs, by {@link AdeAppLabels#program} name. */
+    static final Set<String> AGENT_CLIS =
+            Set.of("claude", "claude-code-acp", "codex", "codex-acp", "gemini", "opencode", "cursor-agent", "aider");
+
+    /** The npm packages of agents a runtime ({@code node}) runs, as their script's path names them. */
+    static final List<String> AGENT_PACKAGES = List.of(
+            "/@anthropic-ai/claude-code/",
+            "/@zed-industries/claude-code-acp/",
+            "/@openai/codex/",
+            "/@google/gemini-cli/",
+            "/opencode-ai/");
+
+    private static final Set<String> SCRIPT_RUNTIMES = Set.of("node", "bun", "deno");
+
+    /** Whether {@code argv} runs an agent's command-line program, itself or as a script of {@code node}. Pure. */
+    static boolean agentCli(List<String> argv) {
+        if (argv.isEmpty()) {
+            return false;
+        }
+        String program = AdeAppLabels.program(argv.getFirst());
+        if (AGENT_CLIS.contains(program)) {
+            return true;
+        }
+        if (!SCRIPT_RUNTIMES.contains(program)) {
+            return false;
+        }
+        for (String arg : argv.subList(1, argv.size())) {
+            String a = arg.replace('\\', '/');
+            if (AGENT_PACKAGES.stream().anyMatch(a::contains)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A path in an Editora configuration folder's language servers or debug adapters. */
+    private static final Pattern EDITORA_HELPER =
+            Pattern.compile("(^|[/\\\\])\\.editora[^/\\\\]*[/\\\\]plugins[/\\\\](dap|lsp)[/\\\\]");
+
+    /** Whether {@code argv} names a file of a language server or debug adapter Editora installed. Pure. */
+    static boolean editoraHelper(List<String> argv) {
+        for (String arg : argv) {
+            if (EDITORA_HELPER.matcher(arg).find()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether {@code cwd}, inside {@code folder}, is in a Git worktree of its own below it ({@code .claude/worktrees/x},
+     * an agent's branch): what runs there is another session's, not this chat's. Blocking: reads {@code .git} files.
+     */
+    static boolean inOtherWorktree(Path cwd, Path folder) {
+        Path d = cwd.normalize();
+        Path top = d.startsWith(folder) ? folder : null;
+        if (top == null) {
+            try {
+                Path real = folder.toRealPath();
+                top = d.startsWith(real) ? real : null;
+            } catch (IOException | RuntimeException e) {
+                return false;
+            }
+        }
+        if (top == null) {
+            return false;
+        }
+        for (Path p = d; p != null && !p.equals(top) && p.startsWith(top); p = p.getParent()) {
+            if (worktreeRoot(p)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether {@code dir} is a linked worktree's top: its {@code .git} is a file pointing into {@code worktrees/}. */
+    private static boolean worktreeRoot(Path dir) {
+        Path git = dir.resolve(".git");
+        if (!Files.isRegularFile(git)) {
+            return false;
+        }
+        try (BufferedReader r = Files.newBufferedReader(git, StandardCharsets.UTF_8)) {
+            return worktreeGitFile(r.readLine());
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Whether a {@code .git} file's first line points into a repository's {@code worktrees/}, not its modules. Pure. */
+    static boolean worktreeGitFile(@Nullable String firstLine) {
+        if (firstLine == null || !firstLine.startsWith("gitdir:")) {
+            return false;
+        }
+        return firstLine.replace('\\', '/').contains("/worktrees/");
     }
 
     /** The program's name ({@code java}), or {@code ?} for a command line not read. */

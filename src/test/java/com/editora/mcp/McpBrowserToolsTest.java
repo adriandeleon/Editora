@@ -24,9 +24,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The browser tools through Editora's MCP server (docs/ade-browser.md, B3): offered only to a relay started for an ADE
- * chat ({@code --chat}), which then acts on that chat's tab; the page's text comes back as data in the tool result,
- * never in the server's instructions; files open only from the relay's {@code --root} folder. On a fake browser.
+ * The browser tools through Editora's MCP server (docs/ade-browser.md, B3): offered only to a relay that holds an ADE
+ * chat's token ({@link McpChats}, in its environment), which then acts on that chat's tab; the page's text comes back
+ * as data in the tool result, never in the server's instructions; files open only from the relay's {@code --root}
+ * folder. On a fake browser.
  */
 class McpBrowserToolsTest {
 
@@ -39,6 +40,7 @@ class McpBrowserToolsTest {
     private FakeBrowserEngine engine;
     private McpServer server;
     private Path project;
+    private final List<String> tokens = new java.util.ArrayList<>();
 
     @BeforeEach
     void setUp() throws Exception {
@@ -53,11 +55,19 @@ class McpBrowserToolsTest {
     void tearDown() {
         server.stop();
         FakeBrowserEngine.uninstall();
+        tokens.forEach(McpChats::unregister);
     }
 
-    private McpStdio relay(String root, String chat) {
-        return new McpStdio(
-                dir, McpStdio.httpTransport(), new PrintStream(OutputStream.nullOutputStream()), root, chat);
+    /** A relay for {@code root}, holding chat {@code chat}'s token as the ADE gives it (null: no chat's). */
+    private McpStdio relay(String root, @org.jspecify.annotations.Nullable String chat) {
+        McpStdio relay =
+                new McpStdio(dir, McpStdio.httpTransport(), new PrintStream(OutputStream.nullOutputStream()), root);
+        if (chat != null) {
+            String token = McpChats.register(chat, null);
+            tokens.add(token);
+            relay.chatToken(token);
+        }
+        return relay;
     }
 
     private static String call(int id, String tool, String arguments) {
@@ -191,37 +201,48 @@ class McpBrowserToolsTest {
     /** Tools made with no server have no config folder: they use only a browser a test installed, never a profile. */
     @Test
     void toolsWithNoServerUseOnlyAnInstalledBrowser() {
-        McpTools chat = new McpTools(new McpServerTest.FakeBridge(), M).forChat("chat-1", project);
+        McpTools chat =
+                new McpTools(new McpServerTest.FakeBridge(), M).forChat(new McpChats.Chat("chat-1", null), project);
         JsonNode installed = chat.callTool(M.createObjectNode()
                 .put("name", "browser_open")
                 .set("arguments", M.createObjectNode().put("url", "5173")));
         assertFalse(installed.path("isError").asBoolean(), installed.toString());
         FakeBrowserEngine.uninstall();
         JsonNode none = new McpTools(new McpServerTest.FakeBridge(), M)
-                .forChat("chat-1", project)
+                .forChat(new McpChats.Chat("chat-1", null), project)
                 .callTool(M.createObjectNode().put("name", "browser_read"));
         assertTrue(none.path("content").path(0).path("text").asText().contains("no config folder"), none.toString());
     }
 
+    /**
+     * The chat is known only by the token the ADE put in its relay's environment: no argument and no header names a chat,
+     * so no other program can drive a chat's browser, and a token no chat holds gets no browser tool.
+     */
     @Test
-    void theChatIsGivenOnTheCommandLineAndAsAHeader() {
-        assertEquals("c-1", McpStdio.parse(List.of("--chat", "c-1")).chat());
-        assertEquals(
-                "c_1.2", McpStdio.parse(List.of("--chat=c_1.2", "--root", "/w")).chat());
-        assertNull(McpStdio.parse(List.of("--root", "/w")).chat());
-        assertThrows(IllegalArgumentException.class, () -> McpStdio.parse(List.of("--chat")));
-        assertThrows(IllegalArgumentException.class, () -> McpStdio.parse(List.of("--chat", "a b")));
-        assertThrows(IllegalArgumentException.class, () -> McpStdio.parse(List.of("--chat=")));
-        assertTrue(McpStdio.usage().contains("--chat ID"));
-        assertEquals("c-1", McpServer.chatOf(" c-1 "));
-        assertNull(McpServer.chatOf(null));
-        assertNull(McpServer.chatOf("a/b"));
-        assertNull(McpServer.chatOf("x".repeat(129)));
+    void theChatIsKnownOnlyByItsTokenNeverByAName() throws Exception {
+        assertThrows(IllegalArgumentException.class, () -> McpStdio.parse(List.of("--chat", "c-1")));
+        assertFalse(McpStdio.usage().contains("--chat"));
+        List<String> cmd = McpConnectCommand.relayCommand(dir, project);
+        assertTrue(cmd.stream().noneMatch(w -> w.contains("chat")), cmd.toString());
 
-        List<String> cmd = McpConnectCommand.relayCommand(dir, project, "c-1");
-        assertEquals(List.of("--root", project.toString(), "--chat", "c-1"), cmd.subList(cmd.size() - 4, cmd.size()));
-        assertEquals(McpConnectCommand.relayCommand(dir, project), McpConnectCommand.relayCommand(dir, project, null));
-        List<String> noRoot = McpConnectCommand.relayCommand(dir, null, "c-1");
-        assertEquals(List.of("--chat", "c-1"), noRoot.subList(noRoot.size() - 2, noRoot.size()));
+        McpStdio stranger = relay(project.toString(), null);
+        stranger.chatToken("A".repeat(43)); // well formed, but no chat's
+        McpStdio chat = relay(project.toString(), "chat-1");
+        try {
+            assertTrue(names(stranger.handle(LIST)).stream().noneMatch(n -> n.startsWith("browser_")));
+            assertTrue(text(stranger.handle(call(3, "browser_read", "{}"))).contains("no ADE chat's agent"));
+            List<String> offered = names(chat.handle(LIST));
+            assertTrue(offered.contains("browser_open"), offered.toString());
+            assertTrue(
+                    offered.stream().noneMatch(McpChats.TOOLS::contains),
+                    "a chat with no side-session tools is offered none: " + offered);
+            assertEquals(0, engine.starts.get(), "no browser for a stranger");
+            McpChats.Chat held = McpChats.chatFor(" " + tokens.getLast() + " ");
+            assertEquals("chat-1", held == null ? null : held.id());
+            assertNull(McpChats.chatFor("A".repeat(43)));
+        } finally {
+            stranger.close();
+            chat.close();
+        }
     }
 }

@@ -56,6 +56,11 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
 
         /** {@code session}'s agent refused mode {@code modeId}. */
         default void modeRefused(AgentSession session, String modeId) {}
+
+        /** Chat {@code chatId}'s side-session tools ({@link AdeChatPlace.Owner#sessionTools}); null: none. */
+        default com.editora.mcp.McpChats.@Nullable Sessions sessionTools(String chatId) {
+            return null;
+        }
     }
 
     private final WindowManager windows;
@@ -115,6 +120,11 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
     }
 
     @Override
+    public com.editora.mcp.McpChats.@Nullable Sessions sessionTools(String chatId) {
+        return events.sessionTools(chatId);
+    }
+
+    @Override
     public boolean editoraMcp() {
         return WindowMcpSupport.ensureForAde(windows, shared.getSettings());
     }
@@ -158,6 +168,15 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
         echo.get().say(text);
         chatSaidBy = from;
         chatSaid = text;
+    }
+
+    /** Takes {@code text} from the echo area if it is still the line {@code from} said last. FX thread. */
+    void unsay(AdeChatPlace from, String text) {
+        if (from == chatSaidBy && text.equals(chatSaid)) {
+            echo.get().unsay(text);
+            chatSaidBy = null;
+            chatSaid = null;
+        }
     }
 
     /**

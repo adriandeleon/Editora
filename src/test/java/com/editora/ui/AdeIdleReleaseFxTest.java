@@ -120,9 +120,7 @@ class AdeIdleReleaseFxTest {
     }
 
     private static SessionRecord recordOf(AdeSessions sessions, String id) {
-        SessionCatalog catalog = sessions.catalog();
-        assertNotNull(catalog);
-        return catalog.find(id).orElseThrow();
+        return ListedChats.recordOf(sessions, id);
     }
 
     private static void awaitStatus(AdeSessions sessions, String id, SessionRecord.Status status)
@@ -413,12 +411,21 @@ class AdeIdleReleaseFxTest {
         Await.until(() -> onFx(() -> sessions.chat(first).transcript().busy()), "the resume shows as working");
         FxTestSupport.runOnFx(() -> {
             fx.ade().registry().run(AdeSessions.STOP);
-            assertEquals(tr("ade.session.stopping"), fx.ade().echoText(), "Stop says it heard");
+            // Held until the agent is back: it says so, and Stop shows it waits (not as if ignored).
+            assertEquals(tr("ade.session.stoppingOnceStarted"), fx.ade().echoText(), "Stop says it waits");
+            assertTrue(sessions.composer().stopButton().isDisabled(), "Stop shows it is pending");
+            assertEquals(
+                    tr("ade.composer.stopping"),
+                    sessions.composer().stopButton().getText());
         });
         Files.createFile(project.resolve(FakeAcpAgent.GATE)); // the resume goes on
         Await.until(() -> onFx(() -> sessions.chat(first).session.isLive()), "the agent is back");
         Await.until(() -> onFx(() -> !sessions.chat(first).transcript().busy()), "and idle");
         FxTestSupport.runOnFx(() -> {
+            assertNotEquals(tr("ade.session.stoppingOnceStarted"), fx.ade().echoText(), "the line went with the turn");
+            assertFalse(sessions.composer().stopButton().isDisabled(), "Stop is itself again");
+            assertEquals(
+                    tr("ade.composer.stop"), sessions.composer().stopButton().getText());
             assertFalse(
                     replies(sessions.chat(first).transcript()).contains("PROMPT[[again #echo]]"),
                     "the prompt that waited did not go after Stop");

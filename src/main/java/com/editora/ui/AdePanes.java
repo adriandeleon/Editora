@@ -120,6 +120,11 @@ final class AdePanes implements AdeWindow.Panes {
         column.setTop(UiZoom.padding(new VBox(heading), 12, 12, 4, 12));
         column.getStyleClass().add("ade-panes");
         column.setAccessibleRole(AccessibleRole.PARENT);
+        // A pane taller than the column never draws past it: over the window's title bar, or under the composer.
+        javafx.scene.shape.Rectangle clip = new javafx.scene.shape.Rectangle();
+        clip.widthProperty().bind(column.widthProperty());
+        clip.heightProperty().bind(column.heightProperty());
+        column.setClip(clip);
     }
 
     /**

@@ -125,7 +125,7 @@ after the adapter's command (`startExternal`'s `adapterTail`). PHP's adapter is 
 (`ui/DartDebugLaunch`). An
 adapter needs no code at all when the user
 declares it in `debug-adapters.json` (`dap/CustomAdapters`): its command, transport, languages and F5 template. Java rides the jdtls session; Python (debugpy) is stdio;
-JavaScript (vscode-js-debug) is a socket. External adapters are never bundled — they're located by
+JavaScript (vscode-js-debug) is a socket; its local server loads a watchdog first (`dap/JsAdapterWatchdog`, `node --require`) that ends it when Editora's end of its stdin closes, so a killed Editora or test JVM leaves no server behind. External adapters are never bundled — they're located by
 `dap/DebugAdapterLocator` and installed by the `scripts/install-*.sh` helpers.
 
 A JVM language other than Java (Groovy, Kotlin, Clojure) uses `Kind.JVM`: Editora's own JDI adapter

@@ -526,6 +526,10 @@ row carries the option's description when the agent gives one.
   goes; the tooltip and the echo area say so. This is simpler than disabling the chip: the same start choice already
   carries the New session dialog's pick and a relaunch's. A chat an IDE window runs cannot keep a pick for later, so
   its chip is disabled while that window's agent is not running.
+- **A chat shown read-only from its log** (not opened, so no `AdeChat`): the chips show its record's model and mode
+  among what its agent last offered (`AdeAgentChoices.state(Kind, SessionRecord)`); a pick goes into the record, which
+  Open, or a prompt, resumes it with. The effort chip is hidden. Before, the preview set no chips, so the first chat a
+  window showed had none and a later one kept the last opened chat's.
 - **Auto and bypass** (`AdeAgentChoices.risky`: `auto`, `bypassPermissions`, `yolo`, `full-access`) skip approval
   prompts. Their chip is amber and starts with ⚠, and their menu row says "no approval prompts", so it does not rest
   on colour (ACC-05). Edit (`acceptEdits`) still asks before commands, and Claude Code's `dontAsk` refuses what was
@@ -609,13 +613,23 @@ none: its tools are in-process, so it would have them twice.
   `todo_scan`, `get_diagnostics` without a path, …) about it (`McpBridge.scopedTo`, `McpWindowRouter.Scoped`): the
   IDE window on it, else its windowless bridge. A chat in a private folder has no `--root`. The IDE panel's relay
   names its window's folder too.
-- An ADE chat's relay also names the chat (`--chat <record id>`, sent as the `Editora-Chat` header): the server then
-  offers the chat's browser tools, on its own tab ([ade-browser.md](ade-browser.md#as-built-b3)). Other clients are
-  offered none.
+- An ADE chat's relay also holds the chat's token, in its environment (`McpChats`, sent as the `Editora-Chat-Token`
+  header): the server then offers the chat's browser tools, on its own tab
+  ([ade-browser.md](ade-browser.md#as-built-b3)), and its side-session tools. Other clients are offered none.
 - One relay per live chat: it is the agent's child, so idle release and the end of a chat end it (an external agent's
   process tree is killed, the Claude Code CLI's descendants destroyed, and `editora mcp` ends with its stdin). A relay
   is a JVM of its own: about 120 MB resident on Linux with the app's heap options (2026-12-10), as the IDE panel's
   relay already was. The ADE adds one per live chat, at most `LIVE_EXTERNAL_CAP` (6) per window.
+- With only the ADE open, its palette has the switches (`AdeSwitches`, adl's answer to observation 3 of the
+  2026-12-11 re-check), under the IDE's own ids: `view.toggleMcp` (MCP on asks the IDE's security notice,
+  `WindowMcpSupport.confirmEnableMcp(owner)`, over the ADE window), `agent.togglePreferEditoraTools`, and
+  `theme.setAppTheme`, `theme.setEditorTheme` and `theme.reloadUserThemes`. Each is saved and applied in every window
+  (`WindowManager.toggleMcpFromAde` and its neighbours). The tools and the preference are read as a chat's agent
+  starts (`session/new`, `session/resume`, the CLI's spawn), so the status line says a running chat follows when its
+  agent starts again; MCP turned off stops a server no window owns at once. The empty state's "AI is off" card has a
+  line offering the tools (`AdeFirstRun.card(offerTools, …)`, unticked, left out when MCP is on already); ticked,
+  Turn on AI asks the same notice (`WindowManager.turnOnMcpFromAde`). The New session dialog's copy of the card has
+  no such line: the notice would open over the ADE window, behind the modal dialog.
 - The Claude Code CLI is asked to prefer them (`agentPreferEditoraTools`, on): while the `editora` server is offered,
   `ClaudeCodeAgent` writes `ClaudeCli.EDITORA_TOOLS_PROMPT` to an owner-only temp file and passes it with
   `--append-system-prompt-file`. It is a preference, not a ban: diagnostics after an edit, language-server navigation
@@ -690,9 +704,10 @@ own model (round 2, A1).
 
 ## Commands and keys
 
-The Session menu keeps the session list's rows, navigation, the split view, Stop and Rewind at its top level. Four
-submenus hold the rest (M6 smoke S13; it was 30 rows): **Branch** (Review, Merge, Cherry-pick, Push, both Hand offs,
-Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh), **Plan and Turn** (the transcript cards' commands, and Find in Transcript) and
+The Session menu keeps the session list's rows (New Side Session among them), navigation, the split view and Stop at
+its top level, 20 rows at most. Four submenus hold the rest (M6 smoke S13; it was 30 rows): **Branch** (Review, Merge,
+Cherry-pick, Push, both Hand offs, Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh), **Plan and Turn**
+(the transcript cards' commands, Rewind to Here, which moved there for New Side Session, and Find in Transcript) and
 **Mode and Model** (Choose Mode, Next Mode, Choose Model).
 `AdeSessions.menuRows()` places them and `menuSubmenus()` lists their rows.
 
@@ -714,6 +729,7 @@ Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh), **Plan and Turn**
 | `ade.cycleMode` | `Ctrl+Alt+Shift+M` (`⌘⌥⇧M`, Emacs `C-M-S-m`) |
 | `agent.selectModel` | None |
 | `ade.deleteSession`, `ade.showArchived` | None |
+| `ade.newSideSession` | None; the Session menu, the palette and a chat row's menu ([ade-side-sessions.md](ade-side-sessions.md#as-built-s2)) |
 | `ade.searchSessions`, `ade.transcript.find` | None; in the transcript, the keymap's find key opens its find bar |
 | `ade.session.review`, `ade.session.openInIde` | None |
 | `ade.session.merge`, `ade.session.cherryPick`, `ade.session.push` | None |
@@ -743,7 +759,8 @@ row of the list's right-click menu is tagged with the command that does the same
   nothing to pick is disabled with its reason; a pick for an agent released while idle applies as it resumes, before
   the prompt; Choose Mode, Next Mode and Choose Model on the focused chat; New session's mode and model in force before
   the first prompt and remembered per agent; a choice the agent does not offer falls back with a word; a chat's mode
-  survives the window closing; Auto is marked, not only coloured. `AdeAgentChoicesTest` covers the pure rules,
+  survives the window closing; a chat shown from its log shows its model and mode, and a pick there applies as it
+  resumes; Auto is marked, not only coloured. `AdeAgentChoicesTest` covers the pure rules,
   `AdeStartChoicesSettingTest` the settings and their v212 → 213 migration, and
   `AdeNewSessionDialogLayoutFxTest` the dialog's rows.
 - `AdeSessionsFxTest`, with the fake ACP agent:

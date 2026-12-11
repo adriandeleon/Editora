@@ -47,8 +47,9 @@ class UncaughtFocusContextFxTest {
     void theHandlerStillLogsTheThrowableItself() {
         DebugLog.install(); // idempotent; the app installs it from main
         DebugLog.clear();
-        Thread.getDefaultUncaughtExceptionHandler()
-                .uncaughtException(Thread.currentThread(), new IllegalStateException("background"));
+        // The handler itself, not whatever is the default now: install() sets it only once per JVM, and the
+        // test-wide UncaughtExceptions guard is the default while a test runs.
+        DebugLog.logUncaught(Thread.currentThread(), new IllegalStateException("background"));
         String log = DebugLog.snapshot();
         assertTrue(log.contains("background"), log);
         // Off the FX thread the scene graph must not be touched, so there is no focus note to add.
