@@ -52,15 +52,17 @@ class SettingsResetFlowTest {
         String defaultKeymap = live.getKeymap();
         String other = "vscode".equals(defaultKeymap) ? "cua" : "vscode";
         live.setKeymap(other);
+        // A chord no bundled keymap binds, so the reset has no default to collide with.
+        BundledKeymapChords.assertFreeInEveryBundledKeymap("C-M-S-F9");
         Store store = UserKeys.store(live, other);
-        store.shared().put("macro.run.Tidy", List.of("C-M-9")); // no bundled keymap binds a macro
+        store.shared().put("macro.run.Tidy", List.of("C-M-S-F9"));
         UserKeys.put(live, other, store);
 
         SettingsResetFlow.reset(live);
 
         assertEquals(defaultKeymap, live.getKeymap());
         assertEquals(
-                Map.of("macro.run.Tidy", List.of("C-M-9")),
+                Map.of("macro.run.Tidy", List.of("C-M-S-F9")),
                 UserKeys.store(live, defaultKeymap).shared(),
                 "the macro keeps its key");
         assertTrue(UserKeys.store(live, other).isEmpty(), "moved, not copied");
