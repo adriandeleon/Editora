@@ -76,7 +76,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     card ends each turn, with up to two buttons the agent offers. **Rewind to Here** on a prompt puts back the files it
     and every later prompt changed, from Local History for a file edited since, and tells the agent. Ctrl+F finds in
     a transcript, Alt+↑ / Alt+↓ move between cards, and every card has a right-click **Copy**
-    ([docs/ade-transcript.md](docs/ade-transcript.md)).
+    ([docs/ade-transcript.md](docs/ade-transcript.md)). A long prompt, plan, subagent message or report folds, with
+    **Show the whole…** and **Fold…** links, cut where a block ends. While you read further up, **↓ Latest** shows
+    that more arrived, amber **↓ Waiting on you** when a card waits, and the view stays put. The working row says how
+    long the turn has worked, or *Waiting on you*. A file link shows the Diff pane on that file (Shift+click opens it
+    in the IDE); a turn shows its first eight files, then **+N more**. **↶** shows only on prompts Editora can rewind,
+    grayed while a turn runs. A recap reply that says more than its label goes into the composer to read first. An
+    ended subagent's open card ends with its **Report**, and Copy copies it. A closed session's preview shows its
+    plans as answered plan cards and its files as links. Past 20,000 entries the first line says earlier turns are
+    not shown (UI/UX review 2026-12-11, F4).
   - **The composer.** `@` mentions of the folder's files, symbols and Git changes, attachments, the agent's `/`
     commands, prompt history and a draft per session. While a turn runs, Send queues the prompt (**Send now**, **Edit**,
     **Remove**). Chips beside Send pick the model, the permission mode (**Choose Mode**, `Ctrl+Alt+.`; **Next Mode**,

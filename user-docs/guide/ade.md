@@ -45,7 +45,13 @@ The ADE runs the agent you set up for the AI Agent panel:
    security question as the IDE's MCP switch, then turns the server on with AI;
    **Cancel** there leaves AI on and the tools off.
 2. Install an ACP agent and check its command under **Settings → AI Agent**.
-   The ADE's empty window lists the agents it found on this computer.
+   The ADE's empty window lists the agents it found on this computer. When it
+   finds none, it says how to install Claude Code, with a link to this guide's
+   page on setting up an agent.
+
+The empty window's main button is the first step still to take: **Turn on AI**
+while AI is off, none while no agent is found, and **New session** after that.
+On a short window its column scrolls.
 
 If AI is turned off later, opening or sending to a chat says *AI is off, so no
 agent can run*, with **Turn on AI** beside it.
@@ -271,7 +277,9 @@ which starts the agent's process again; so does sending it a prompt from the
 composer under it, and the prompt is sent once the agent is back. The resumed
 chat starts with what its log showed. An agent that sends the old conversation
 back as it resumes shows that instead. The model and mode chips under it show
-what the chat will start with; a pick there applies as it resumes.
+what the chat will start with; a pick there applies as it resumes. In a closed
+chat, a plan you were asked to approve shows as its plan card, saying how you
+answered it, and a turn's changed files are links.
 
 Each chat started in the ADE writes what its transcript shows to a log in your
 Editora folder, `sessions/<id>.jsonl`, readable by you alone. API keys,
@@ -410,10 +418,12 @@ folded. A side session whose parent is archived is listed on its own, with
 
 **The note.** When a side session's turn ends, or it waits on you, its
 parent's transcript gets a note. The note shows its title and state, the
-start of its last message, its branch and the lines it changed. **Open**
+start of its last message, its branch, the lines it changed and the time it
+came. **Open**
 shows the side session. **Open Beside** shows it in the split view's other
 side. **Review Changes** opens its changes in the Diff pane. A parent you are
-not looking at is marked unread.
+not looking at is marked unread. A note that says the side session waits on
+you is amber until the side session goes on; then it says **✓ Answered**.
 
 **What the parent's agent hears.** The notes go to the parent's agent with
 your next prompt to the parent, in front of it, marked as reports from side
@@ -667,7 +677,27 @@ itself (after you approve a plan, say).
 In the transcript, Page Up and Page Down scroll, and `Ctrl+Home` and
 `Ctrl+End` (`⌘` on a Mac) go to the start and the end. Scrolling up stops the
 transcript following new text; going back to the end, or sending a prompt,
-starts it again.
+starts it again. While you read further up and more arrives, **↓ Latest**
+shows at the bottom right; it turns amber, **↓ Waiting on you**, when a
+permission or a plan waits for you, and the view stays where you are reading.
+Click it, or press Enter on it, to go to the end. A very long chat keeps its
+newest turns in view; its first line then says the earlier ones are not shown,
+and **Search Sessions** finds them in the log.
+
+While a turn runs, the line under the last entry says how long it has worked
+(*Working · 1 min 12 s*), or *Waiting on you* while a permission or a plan
+waits for your answer.
+
+A long prompt (past 15 lines or 2,000 characters) shows its first lines, with
+**Show the whole prompt** under it, and **Fold the prompt** folds it again.
+
+A file's link in the transcript (in a tool's card, the turn's summary line or
+the wrap-up card) shows that file in the [Diff](#diff) pane when the agent
+changed it and you have not reviewed it yet; any other file opens in an IDE
+window. Shift+click, or Shift+Enter, always opens it in an IDE window. A turn
+that changed many files shows the first eight, then **+N more**, which shows
+the rest. While the wrap-up card shows a turn's files, the turn's summary line
+above it leaves them out.
 
 Code in the transcript is in your editor theme's syntax colours: the lines a
 Write or Edit card shows (in the file's language, removed lines too, each still
@@ -687,8 +717,9 @@ While a turn runs, the agent's current task list is pinned over the transcript
 (*Tasks · 2 of 4*), and it folds to one line when the turn ends.
 
 When the agent has a plan for you to approve, the transcript shows it on one
-**plan card**: the plan itself (the first 20 lines, with **Show the whole
-plan** for a longer one), then **Implement**, **Approve only**, **Reject**
+**plan card**: the plan itself (the first 20 lines, cut where a paragraph, a
+list item or a code block ends, with **Show the whole plan** for a longer one
+and **Fold the plan** to fold it again), then **Implement**, **Approve only**, **Reject**
 and **Open plan**. An agent that asks in its own words, as Claude Code does,
 has those answers under **More**. A plan written in plan mode is the reply
 just above the card. Once you answer, the buttons go and the card says what
@@ -730,8 +761,10 @@ pick one.
 
 The agent does not forget those turns: agents have no way to take them back.
 Your next prompt tells it which files were put back, and that note shows under
-the prompt. While a turn runs, Rewind waits: stop the turn first, or let it
-end.
+the prompt. While a turn runs, **↶** is grayed and its tooltip says why: stop
+the turn first, or let it end. A prompt that ran before the chat was opened in
+this window (one its log or its agent shows again) has no **↶**: Editora has
+no record of what it changed.
 
 ### The recap's buttons
 
@@ -756,7 +789,10 @@ does this by ending its reply with a comment the transcript does not show:
   {"label": "Open Diff", "command": "tool.adeDiff"}]} -->
 ```
 
-A **reply** button sends its text as your next prompt. A **command** button
+Point at a button to see what it sends or runs. A **reply** button whose text
+is its label sends it as your next prompt. One whose text says more than its
+label puts the text in the composer instead, for you to read it and press
+Enter. A **command** button
 only shows one of the side panes: Diff (`tool.adeDiff`), PR (`tool.adePr`),
 Run (`tool.adeRunTest`), Plan, Tasks, Terminal, Files or Problems. The
 box shows any other command as plain text and never runs it. To get these
@@ -768,16 +804,20 @@ Some agents hand parts of a task to subagents (Claude Code's `Agent` tool, for
 example), one or several at once, sometimes in the background. Each one is a
 card in the transcript where the agent started it, folded:
 
-- Its head says **Agent**, the subagent's name and what it does, how many
-  steps it took and for how long.
+- Its head says **Agent**, the subagent's name and what it does (left out when
+  the name already begins with it), how many steps it took and how long it
+  worked. The time it spent waiting for your answer is not counted.
 - While it runs, the line under the head shows its latest step, and **Stop**
-  stops that subagent alone (when the agent lets you).
+  stops that subagent alone (when the agent lets you); a screen reader hears
+  *Stop subagent* and its name.
 - Once it ends, the line shows the start of its report, the answer the agent
   got back.
 
 Click the head, or press **Enter** or **Space** on it, to open the card;
 **Right** opens it and **Left** folds it. Open, it lists the subagent's own
-steps under it, indented, and one folded **Messages** row with what it wrote.
+steps under it, indented, and one folded **Messages** row with what it wrote,
+shown as formatted text. Once it ends, the open card ends with its **Report**,
+long ones folded, and **Copy** on the card copies the report.
 In the transcript, move the keyboard to a card with `Alt+↑` and `Alt+↓`, then
 use the same keys. A subagent's steps never show as the agent's own.
 
