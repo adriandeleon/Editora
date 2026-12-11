@@ -350,6 +350,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "Quit Editora?" says how many agents it stops and which terminals. A session list that cannot be saved says so
   once; one that could not be read is read again on **New session**; and the New session dialog no longer stalls on a
   slow folder ([docs/ade-full-review-2026-12-10.md](docs/ade-full-review-2026-12-10.md)).
+- **Find in Files no longer pulls the cursor back.** After Ctrl+Shift+F put the cursor in the query field, it checked
+  once more a moment later, and if the cursor had moved on by then (a click in the file, or a file opening at its
+  line) it took it back into the query; a second Ctrl+Shift+F could then close the window instead of focusing it.
+- **Add actuator's answer stays on the Running app tab.** For a Spring Boot app run without the actuator, the line to
+  add to the build (or "actuator added to pom.xml") disappeared a few seconds later, when the look for the app gave up
+  and said again that it has no actuator.
+- **Go to Symbol in Workspace asks the language server once.** Opened with a selection, it sent the same
+  `workspace/symbol` request twice, the second 150 ms later even when the picker had already closed; text typed just
+  before closing it was also still searched.
 - **A click on a terminal gives it the keyboard.** The terminal's tab bar took the focus back from every press inside
   it, so after a click the cursor stayed hollow and what you typed went nowhere. Only the keyboard (the Terminal toggle,
   or cycling the regions) focused it.
