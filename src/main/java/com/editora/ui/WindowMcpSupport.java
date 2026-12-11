@@ -144,23 +144,28 @@ final class WindowMcpSupport {
                 failed = e;
             }
             Exception why = failed;
-            Platform.runLater(() -> {
-                if (why != null) {
-                    MainController.LOG.log(Level.WARNING, "MCP server failed to start for the ADE", why);
-                    if (MainController.mcpServer == s) {
-                        MainController.mcpServer = null;
-                    }
-                } else if (MainController.mcpServer != s) {
-                    Thread.ofVirtual().name("mcp-stop").start(s::stop); // stopped while it started
-                }
-                MainController owner = MainController.mcpOwner; // a window that took it over meanwhile shows it
-                if (owner != null) {
-                    owner.statusBar.setMcpRunning(
-                            MainController.mcpServer != null && MainController.mcpServer.isRunning());
-                }
-            });
+            Platform.runLater(() -> startedForAde(s, why));
         });
         return true;
+    }
+
+    /**
+     * {@link #ensureForAde}'s server {@code s} started, or failed to ({@code why}): a failed one is forgotten, so the
+     * next chat tries again; one stopped while it started is stopped now. FX thread.
+     */
+    static void startedForAde(McpServer s, @Nullable Exception why) {
+        if (why != null) {
+            MainController.LOG.log(Level.WARNING, "MCP server failed to start for the ADE", why);
+            if (MainController.mcpServer == s) {
+                MainController.mcpServer = null;
+            }
+        } else if (MainController.mcpServer != s) {
+            Thread.ofVirtual().name("mcp-stop").start(s::stop); // stopped while it started
+        }
+        MainController owner = MainController.mcpOwner; // a window that took it over meanwhile shows it
+        if (owner != null) {
+            owner.statusBar.setMcpRunning(MainController.mcpServer != null && MainController.mcpServer.isRunning());
+        }
     }
 
     /**

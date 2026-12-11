@@ -482,6 +482,23 @@ class McpWindowRouterTest {
         assertEquals(4, session.calls.size(), "never another project's answer in its place");
     }
 
+    /** Scoped to a client's folder, a file no window has still opens on demand, as the router opens it. */
+    @Test
+    void aScopedRouterOpensAFileNoWindowHasAsTheRouterDoes() {
+        Window home = windows.add("home", null);
+        McpBridge scoped = router.scopedTo(dir.resolve("elsewhere"));
+        assertNull(scoped.openFile(inRepo.toString(), 3, 1));
+        assertEquals(List.of(repo), windows.projectsOpened, "its repository, opened as a project");
+
+        windows.live.remove(1);
+        windows.projectsOn = false;
+        assertNull(scoped.addReview(inRepo.toString(), 1, 1, "x", null, null, null, "A")
+                .error());
+        assertEquals(List.of(inRepo), windows.looseOpened, "with Projects off, loose");
+        // Commented in the window it opened in, though no route holds the client's folder (it used to throw).
+        assertEquals(List.of("review " + inRepo), home.calls);
+    }
+
     @Test
     void aBridgeOfOneWindowKeepsOnlyTheMatchesUnderTheRoot() {
         java.util.function.Predicate<String> under = McpBridge.under(repo.toString());

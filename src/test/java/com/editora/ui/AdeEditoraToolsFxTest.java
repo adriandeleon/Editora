@@ -324,6 +324,49 @@ class AdeEditoraToolsFxTest {
         });
     }
 
+    /**
+     * What the server answers through while no IDE window owns it: an open IDE window's file goes to that window, and
+     * with none open a call that names no file, a project to open or a loose file is refused with the reason, never
+     * opened. A server that failed to start for the ADE is forgotten, so the next chat tries again; one stopped while
+     * it started is stopped once it has.
+     */
+    @Test
+    void theAppRouterAnswersWithNoWindowAndAFailedOrStoppedStartIsForgotten() throws Exception {
+        openAde(false);
+        Path file = Files.writeString(project.resolve("a.txt"), "a\n");
+        McpWindowRouter.AppWindows app = new McpWindowRouter.AppWindows(fx.windowManager, dir);
+        assertSame(fx.controller, app.home(), "the open IDE window takes the calls that name no file");
+        List<McpWindowRouter.Route> routes = app.routes(file);
+        assertSame(fx.controller, routes.getFirst().bridge());
+        assertTrue(routes.getFirst().home());
+        assertEquals(dir, app.configDirectory());
+
+        FxTestSupport.runOnFx(() -> assertTrue(fx.windowManager.requestClose(fx.controller)));
+        IllegalStateException none =
+                org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, app::home);
+        assertEquals(McpWindowRouter.NO_HOME, none.getMessage());
+        assertTrue(app.routes(file).isEmpty(), "no window and no chat: nowhere to go");
+        IllegalStateException refused = org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalStateException.class, () -> app.openProject(project));
+        assertTrue(refused.getMessage().contains(project.toString()), refused.getMessage());
+        assertEquals(WindowlessMcpBridge.NO_WINDOW, app.openLoose(file, 1, 1));
+
+        FxTestSupport.runOnFx(() -> {
+            McpServer failed = new McpServer(WindowMcpSupport.appRouter(fx.windowManager), dir.resolve("config"));
+            MainController.mcpServer = failed;
+            WindowMcpSupport.startedForAde(failed, new java.io.IOException("the port was refused"));
+            assertNull(MainController.mcpServer, "forgotten: the next chat starts another");
+        });
+        McpServer late = new McpServer(WindowMcpSupport.appRouter(fx.windowManager), dir.resolve("config"));
+        late.start(); // as ensureForAde's thread does, while MCP was turned off meanwhile
+        assertTrue(late.isRunning());
+        FxTestSupport.runOnFx(() -> {
+            assertNull(MainController.mcpServer, "turned off while it started");
+            WindowMcpSupport.startedForAde(late, null);
+        });
+        Await.until(() -> !late.isRunning(), "a server stopped while it started is stopped once it has");
+    }
+
     /** {@code path} as a JSON string's content (a Windows path's backslashes escaped). */
     private static String jsonPath(Path path) {
         return path.toString().replace("\\", "\\\\");

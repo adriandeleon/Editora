@@ -74,6 +74,14 @@ final class McpWindowRouter implements McpBridge {
         /** Opens {@code file} in the {@code home} window although it is in no project of it; null, or why not. */
         @Nullable
         String openLoose(Path file, int line, int col);
+
+        /**
+         * The window {@link #openLoose} opens a file in: {@code home}, except for a client scoped to its folder, whose
+         * {@code home} is that folder's ({@link Scoped}) while the file opened in the server's own.
+         */
+        default McpBridge looseWindow() {
+            return home();
+        }
     }
 
     private final Windows windows;
@@ -187,7 +195,7 @@ final class McpWindowRouter implements McpBridge {
         }
         if (window == null) {
             String error = windows.openLoose(file, line, col);
-            return new OpenedOnDemand(error == null ? windows.home() : null, error);
+            return new OpenedOnDemand(error == null ? windows.looseWindow() : null, error);
         }
         String error = window.openFile(path, line, col); // the project holds it now: its own rule lets it in
         return new OpenedOnDemand(error == null ? window : null, error);
@@ -410,6 +418,11 @@ final class McpWindowRouter implements McpBridge {
         @Override
         public @Nullable String openLoose(Path file, int line, int col) {
             return windows.openLoose(file, line, col);
+        }
+
+        @Override
+        public McpBridge looseWindow() {
+            return windows.looseWindow(); // the server's own window, where openLoose opened it
         }
     }
 

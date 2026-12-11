@@ -1637,6 +1637,17 @@ final class WindowCommandRegistrar {
                                         () -> host.config().getSettings().isAgentEditoraTools(),
                                         v -> host.config().getSettings().setAgentEditoraTools(v),
                                         () -> {})));
+        // Whether the Claude Code CLI agent is asked, in its system prompt, to prefer those tools
+        // (docs/ade-sessions.md).
+        host.registry()
+                .register(Command.of(
+                        "agent.togglePreferEditoraTools",
+                        () -> host.editorSettings()
+                                .toggleSetting(
+                                        "agent.togglePreferEditoraTools",
+                                        () -> host.config().getSettings().isAgentPreferEditoraTools(),
+                                        v -> host.config().getSettings().setAgentPreferEditoraTools(v),
+                                        () -> {})));
         // A desktop notification when another window's AI Agent waits for you or finishes its turn.
         host.registry()
                 .register(Command.of(
