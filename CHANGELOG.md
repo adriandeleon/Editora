@@ -30,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Add actuator's answer stays on the Running app tab.** For a Spring Boot app run without the actuator, the line to
+  add to the build (or "actuator added to pom.xml") disappeared a few seconds later, when the look for the app gave up
+  and said again that it has no actuator.
 - **Go to Symbol in Workspace asks the language server once.** Opened with a selection, it sent the same
   `workspace/symbol` request twice, the second 150 ms later even when the picker had already closed; text typed just
   before closing it was also still searched.
