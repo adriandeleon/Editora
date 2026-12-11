@@ -277,6 +277,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Code kept the mode “Ask”: …" instead of "Agent failed: …", and the New session dialog no longer offers it as the
   last mode used. A chat's line in the status bar ("Stopping the turn…", an agent's error) goes when you switch to
   another chat instead of staying as if about it.
+- **ADE: Stop while a chat's agent is still starting or resuming says so.** Stop then did nothing and said nothing,
+  and the prompt still went once the agent was up. Now the prompt never goes and the turn ends, stopped, as soon as
+  the agent is up. Until then the status bar says "Stopping once the agent has started…" and **Stop** reads
+  "Stopping…", disabled, so it does not look ignored; both go when the turn ends.
 
 - **ADE projects sidebar.** A project on a remote host no longer breaks **New session** (on Windows it threw; elsewhere
   it was offered as a missing folder): the ADE leaves remote projects out. A failed chat leaves **Needs you** once you
