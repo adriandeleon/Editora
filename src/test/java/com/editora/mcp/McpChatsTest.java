@@ -116,7 +116,7 @@ class McpChatsTest {
     }
 
     private String register(McpChats.Sessions sessions) {
-        String token = McpChats.register(sessions);
+        String token = McpChats.register("chat-" + tokens.size(), sessions);
         tokens.add(token);
         return token;
     }
@@ -250,7 +250,7 @@ class McpChatsTest {
         start();
         FakeSessions chat = new FakeSessions();
         chat.hold = new CountDownLatch(1);
-        McpTools tools = new McpTools(new McpServerTest.FakeBridge(), M).forChat(chat);
+        McpTools tools = new McpTools(new McpServerTest.FakeBridge(), M).forChat(new McpChats.Chat("p", chat), null);
         McpCall[] call = new McpCall[1];
         JsonNode[] answer = new JsonNode[1];
         Thread runner = Thread.ofVirtual()
@@ -273,7 +273,9 @@ class McpChatsTest {
         McpTools tools = new McpTools(new McpServerTest.FakeBridge(), M);
         JsonNode params = M.valueToTree(Map.of("name", "start_session"));
         assertFalse(tools.waitsForUser(params), "no chat: not a tool here");
-        assertTrue(tools.forChat(new FakeSessions()).waitsForUser(params));
+        assertTrue(
+                tools.forChat(new McpChats.Chat("p", new FakeSessions()), null).waitsForUser(params));
+        assertFalse(tools.forChat(new McpChats.Chat("p", null), null).waitsForUser(params), "a chat with none");
         assertTrue(McpTasks.TOOLS.contains("start_session"));
         assertEquals(McpStdio.TASK_RESULT_TIMEOUT, McpStdio.timeout("tools/call", params));
         assertEquals(
@@ -287,7 +289,7 @@ class McpChatsTest {
         PrintStream err = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
         McpStdio relay = new McpStdio(dir, McpStdio.httpTransport(), err);
         assertNull(relay.headers("tools/list", null, null).get(McpChats.TOKEN_HEADER), "none by default");
-        String token = McpChats.register(new FakeSessions());
+        String token = McpChats.register("p", new FakeSessions());
         tokens.add(token);
         relay.chatToken(" " + token + "\n");
         assertEquals(token, relay.headers("tools/list", null, null).get(McpChats.TOKEN_HEADER));

@@ -62,6 +62,7 @@ final class WindowMcpSupport {
             // The loopback socket is bound and the server started off the FX thread (PERF-01, Pauta 6.2.0); the
             // status bar says it runs once it does.
             McpServer s = new McpServer(router(mc), mc.config.getConfigDir());
+            s.browserProgram(() -> mc.config.getSettings().getAdeBrowserProgram()); // the ADE chats' browser tools
             MainController.mcpServer = s;
             MainController.mcpOwner = mc;
             Thread.ofVirtual().name("mcp-start").start(() -> {
@@ -134,6 +135,7 @@ final class WindowMcpSupport {
         }
         Path configDir = wm.sharedConfigDir();
         McpServer s = new McpServer(appRouter(wm), configDir);
+        s.browserProgram(() -> settings.getAdeBrowserProgram());
         MainController.mcpServer = s;
         MainController.mcpOwner = null;
         Thread.ofVirtual().name("mcp-start").start(() -> {

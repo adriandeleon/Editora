@@ -613,6 +613,9 @@ none: its tools are in-process, so it would have them twice.
   `todo_scan`, `get_diagnostics` without a path, …) about it (`McpBridge.scopedTo`, `McpWindowRouter.Scoped`): the
   IDE window on it, else its windowless bridge. A chat in a private folder has no `--root`. The IDE panel's relay
   names its window's folder too.
+- An ADE chat's relay also holds the chat's token, in its environment (`McpChats`, sent as the `Editora-Chat-Token`
+  header): the server then offers the chat's browser tools, on its own tab
+  ([ade-browser.md](ade-browser.md#as-built-b3)), and its side-session tools. Other clients are offered none.
 - One relay per live chat: it is the agent's child, so idle release and the end of a chat end it (an external agent's
   process tree is killed, the Claude Code CLI's descendants destroyed, and `editora mcp` ends with its stdin). A relay
   is a JVM of its own: about 120 MB resident on Linux with the app's heap options (2026-12-10), as the IDE panel's

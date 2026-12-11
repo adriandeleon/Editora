@@ -2,10 +2,14 @@ package com.editora.browser;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalLong;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import com.editora.testkit.Await;
 import org.jspecify.annotations.Nullable;
@@ -48,6 +52,11 @@ public final class FakeBrowserEngine implements BrowserEngine {
     /** How many exit listeners {@code browsers} has: what a closed pane left behind. */
     public static int exitListeners(ChatBrowsers browsers) {
         return browsers.exitListenerCount();
+    }
+
+    /** How many listeners hear {@code browsers}' driving: what a closed pane left behind. */
+    public static int drivingListeners(ChatBrowsers browsers) {
+        return browsers.drivingListenerCount();
     }
 
     /** No app browser again. */
@@ -156,6 +165,35 @@ public final class FakeBrowserEngine implements BrowserEngine {
         /** What {@link #navigate} throws next, once. */
         public volatile @Nullable BrowserException failNavigate;
 
+        /**
+         * Where the next pages {@link #navigate}d to redirect, as their server would answer: a place the guard stops
+         * fails the navigation as the browser's does ({@code net::ERR_ABORTED}); null: none.
+         */
+        public volatile @Nullable String redirectTo;
+
+        /** Where the page goes by itself once {@link #navigate} loaded it (a script), through the guard; null: none. */
+        public volatile @Nullable String afterLoad;
+
+        /** Whether a {@link #watch}'s settle waits until its thread is interrupted (a click's wait the user stops). */
+        public volatile boolean hangSettle;
+
+        /** Whether {@link #navigate} waits until its thread is interrupted (a call the user stops). */
+        public volatile boolean hangNavigate;
+
+        /** The page's elements, for {@link #elements}; the boxes of those that have one; the password fields. */
+        public volatile List<Element> elements = List.of();
+
+        public final Map<Integer, Rect> boxes = new ConcurrentHashMap<>();
+        public final Set<Integer> passwords = ConcurrentHashMap.newKeySet();
+
+        /** What a mouse release does to the page (a click's effect), or null. */
+        public volatile @Nullable Runnable onRelease;
+
+        /** The guard's rule and listener, once {@link #guard} was called. */
+        public volatile @Nullable Predicate<String> allowed;
+
+        private volatile @Nullable Consumer<String> blocked;
+
         Tab(String id) {
             this.id = id;
         }
@@ -194,12 +232,34 @@ public final class FakeBrowserEngine implements BrowserEngine {
         @Override
         public void navigate(String to, Duration timeout) throws BrowserException {
             record("navigate " + to);
+            if (hangNavigate) {
+                try {
+                    new java.util.concurrent.CountDownLatch(1).await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new BrowserException(BrowserException.Reason.TIMEOUT, to + ": interrupted", e);
+                }
+            }
             BrowserException fail = failNavigate;
             if (fail != null) {
                 failNavigate = null;
                 throw fail;
             }
+            String redirect = redirectTo;
+            if (redirect != null) {
+                Predicate<String> rule = allowed;
+                if (rule != null && !rule.test(redirect)) {
+                    tryToGo(redirect); // stopped, and the guard's listener hears it
+                    throw new BrowserException(BrowserException.Reason.PAGE_FAILED, to + ": net::ERR_ABORTED");
+                }
+                moveTo(redirect);
+                return;
+            }
             moveTo(to);
+            String then = afterLoad;
+            if (then != null) {
+                tryToGo(then);
+            }
         }
 
         @Override
@@ -264,6 +324,10 @@ public final class FakeBrowserEngine implements BrowserEngine {
         public void mouse(MouseEvent e) {
             record("mouse " + e.action() + " " + Math.round(e.x()) + "," + Math.round(e.y()) + " " + e.button() + " "
                     + e.clicks() + " " + e.modifiers());
+            Runnable effect = onRelease;
+            if (e.action() == MouseAction.RELEASED && effect != null) {
+                effect.run();
+            }
         }
 
         @Override
@@ -296,6 +360,81 @@ public final class FakeBrowserEngine implements BrowserEngine {
         public Runnable onNavigated(Consumer<String> listener) {
             navigated.add(listener);
             return () -> navigated.remove(listener);
+        }
+
+        /** The page tried to go to {@code to}: the guard lets it, or stops it as the browser's would. */
+        public void tryToGo(String to) {
+            Predicate<String> rule = allowed;
+            Consumer<String> told = blocked;
+            if (rule != null && !rule.test(to)) {
+                if (told != null) {
+                    told.accept(to);
+                }
+                return;
+            }
+            moveTo(to);
+        }
+
+        @Override
+        public List<Element> elements() {
+            record("elements");
+            return elements;
+        }
+
+        @Override
+        public @Nullable Rect scrollTo(int ref) {
+            record("scrollTo " + ref);
+            return boxes.get(ref);
+        }
+
+        @Override
+        public boolean focus(int ref) {
+            record("focus " + ref);
+            return boxes.containsKey(ref);
+        }
+
+        @Override
+        public boolean password(int ref) {
+            return passwords.contains(ref);
+        }
+
+        @Override
+        public boolean selectAll(int ref) {
+            record("selectAll " + ref);
+            return boxes.containsKey(ref);
+        }
+
+        @Override
+        public Picture screenshot(@Nullable Rect clip, int maxSide) {
+            record("screenshot " + (clip == null ? "page" : Math.round(clip.width()) + "x" + Math.round(clip.height()))
+                    + " " + maxSide);
+            return new Picture(new byte[] {(byte) 0x89, 'P', 'N', 'G'}, 1, 1);
+        }
+
+        @Override
+        public void guard(Predicate<String> rule, Consumer<String> stopped) {
+            boolean first = allowed == null;
+            allowed = rule;
+            blocked = stopped;
+            if (first) {
+                record("guard");
+            }
+        }
+
+        @Override
+        public Watch watch() {
+            return new Watch() {
+                @Override
+                public boolean settle(Duration start, Duration load) throws InterruptedException {
+                    if (hangSettle) {
+                        new java.util.concurrent.CountDownLatch(1).await();
+                    }
+                    return false;
+                }
+
+                @Override
+                public void close() {}
+            };
         }
     }
 }
