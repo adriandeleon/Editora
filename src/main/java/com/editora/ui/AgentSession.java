@@ -1297,8 +1297,13 @@ final class AgentSession implements AcpClient.Host {
         return diskText(file);
     }
 
-    /** {@code file}'s text on disk, decoded the way the editor opens it; null when it does not exist. */
-    private @Nullable String diskText(Path file) throws IOException {
+    /**
+     * {@code file}'s text on disk, decoded the way the editor opens it; null when it does not exist. The ADE's Diff
+     * pane reads a file no window has open through it, with no FX round trip (ADE review 2026-12-10, W12). Off the FX
+     * thread.
+     */
+    @Nullable
+    String diskText(Path file) throws IOException {
         if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
             return null;
         }
@@ -1314,6 +1319,14 @@ final class AgentSession implements AcpClient.Host {
      */
     CompletableFuture<@Nullable String> putBack(Path file, String expected, String text) {
         CompletableFuture<@Nullable String> done = new CompletableFuture<>();
+        // A file put back changes what the chat's header and Diff pane count: they read again (ADE review 2026-12-10,
+        // U7: the header kept its +N -M after a hunk Undo or a rewind until a later refresh).
+        done.thenAccept(failure -> {
+            AgentChangeSets sets = changes;
+            if (failure == null && sets != null) {
+                sets.filesPutBack();
+            }
+        });
         String key = PathKeys.key(file);
         served.forget(key); // what the agent read is no longer what is there
         EditorBuffer open = openBuffer(file);

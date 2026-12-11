@@ -70,8 +70,9 @@ the app's one keymap, so the IDE's chords mean the same here. It also keeps the 
 widths (`fit`, `place`, `dividers`), and runs the `tool.ade*` pane commands. It knows nothing about agents. What it
 shows comes through two interfaces:
 
-- **`AdeController.Content`**: the sidebar, the centre column, the title, the commands (`register`), the Session
-  menu rows, the panes, `mayClose()` and `dispose()`. `AdeSessions` implements it.
+- **`AdeController.Content`**: the sidebar, the centre column, the title and `place()` of the chat shown (its folder
+  and project: the title bar, the header and Show IDE window follow them, not the launch project), the commands
+  (`register`), the Session menu rows, the panes, `mayClose()` and `dispose()`. `AdeSessions` implements it.
 - **`AdeController.Panes`**: the pane column, the stripe and which pane is on screen. `AdePanes` implements it.
 
 What the window asks of the app (show the IDE, UI zoom, quit, "I closed") goes through `AdeController.Host`.
@@ -172,9 +173,8 @@ The right-hand column shows one pane at a time, chosen from a stripe of eight bu
   Problems (`AdeFolderPane`). They reach the app only through `AdePaneHost` (`AdePaneServices`): folder-service
   leases, Open in IDE on the IDE window for that folder, shells. A hidden pane holds no listener, watcher or lease.
 
-Plan, Tasks, Diff, Terminal, Files, Run / Test and Problems are built. The Diff pane came with M5's worktrees
-([ade-worktrees.md](../ade-worktrees.md)). PR is M6; it shows a placeholder (`AdePanes.Later`) until then. Current
-state: [ade-side-panes.md](../ade-side-panes.md).
+All eight are built. The Diff pane came with M5's worktrees ([ade-worktrees.md](../ade-worktrees.md)) and the PR pane
+with M6. Current state: [ade-side-panes.md](../ade-side-panes.md).
 
 ## State and the quit rule
 
@@ -245,23 +245,16 @@ state: [ade-side-panes.md](../ade-side-panes.md).
 
 ## In flight
 
-These parts are not on `feat/ade` yet, or not finished. Each milestone doc says where it stands.
+M1–M5 and the M3 follow-ups from the UX comparison are on `feat/ade`; so are M6's PR pane, user guide and
+translations. What is left is in the fix plan of the [full review of 2026-12-10](../ade-full-review-2026-12-10.md)
+(section 5):
 
-- **M5 parallel work** (a worktree per session, per-chat change sets and the Diff pane are built:
-  [ade-worktrees.md](../ade-worktrees.md)):
-  - the composer's "Project folder / New worktree" choice, and Hand off;
-  - the per-project worktree cap and snapshots (the removal hook is ready);
-  - attention: next session needing you, notifications, badges;
-  - idle release of agents.
+- **The transcript log** (B16): `sessions/<id>.jsonl`, a read-only view of a closed chat, find and search.
+- **The further `AdeSessions` split** (B17), after the other fix passes merge.
+- **M6's gate:** a clean Pauta audit, a green smoke test on Linux, macOS and Windows, and the dogfood check.
 
-- **M3 follow-ups from the UX comparison:**
-  - lifecycle groups in the sidebar;
-  - the session header;
-  - the approval card's scope menu;
-  - the end-of-transcript box;
-  - keyboard.
-- **M6:** the PR pane, the user guide, translations, the website, and a clean Pauta audit with a green smoke test on
-  Linux, macOS and Windows. The dogfood check gates it.
+The first run with AI off (`AdeFirstRun`: the Turn on AI card, Start waiting for AI, the agents found here) came with
+the review's B6; composer parity, the prompt queue and the context meter (B7–B9) came with its composer pass.
 
 ## Where to start reading
 

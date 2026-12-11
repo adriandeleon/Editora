@@ -19,8 +19,8 @@ import static com.editora.i18n.Messages.tr;
 
 /**
  * What the ADE's middle column shows with no transcript: a chat not open here (its title, what it did, its folder,
- * Open), no chat at all (New session), and the first launch's keymap question. Static builders: the caller puts the
- * box in a side and keeps what the side shows. FX thread.
+ * Open), no chat at all (New session, the agents found here, and Turn on AI while AI is off), and the first launch's
+ * keymap question. Static builders: the caller puts the box in a side and keeps what the side shows. FX thread.
  */
 final class AdeEmptyStates {
     private AdeEmptyStates() {}
@@ -52,6 +52,19 @@ final class AdeEmptyStates {
      * {@code keymapCard} under it when the keymap is still to be chosen.
      */
     static VBox empty(@Nullable String chord, Runnable newSession, @Nullable Region keymapCard) {
+        return empty(chord, newSession, keymapCard, null, null);
+    }
+
+    /**
+     * As {@link #empty(String, Runnable, Region)}, with {@code aiCard} (AI is off: Turn on AI) over New session, and
+     * {@code agents}, the agents found on this computer, under it (ADE review 2026-12-10, U1 and U11).
+     */
+    static VBox empty(
+            @Nullable String chord,
+            Runnable newSession,
+            @Nullable Region keymapCard,
+            @Nullable Region aiCard,
+            @Nullable Label agents) {
         Label heading = new Label(tr("ade.empty.title"));
         heading.getStyleClass().add("ade-empty-title");
         Label body = new Label(tr("ade.empty.body"));
@@ -62,7 +75,14 @@ final class AdeEmptyStates {
         add.setOnAction(e -> newSession.run());
         Label hint = new Label(chord == null ? "" : tr("ade.empty.chord", chord));
         hint.getStyleClass().add("ade-placeholder");
-        VBox box = UiZoom.spacing(new VBox(heading, body, add, hint), 10);
+        VBox box = UiZoom.spacing(new VBox(heading, body), 10);
+        if (aiCard != null) {
+            box.getChildren().add(aiCard); // a chat cannot run until AI is on: say so before New session (U1)
+        }
+        box.getChildren().addAll(add, hint);
+        if (agents != null) {
+            box.getChildren().add(agents);
+        }
         if (keymapCard != null) {
             box.getChildren().add(keymapCard); // an ADE-only first launch: the IDE's Welcome page never shows
         }

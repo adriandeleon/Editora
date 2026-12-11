@@ -187,6 +187,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ADE: the first run works with AI off.** AI and the AI Agent are off in a fresh config, and the ADE used to make a
+  session that could not run and point at a Settings window it does not have. Its empty state and the New session
+  dialog now show **Turn on AI**, which turns both on as their Settings switches do, with a line on what the agent
+  sends where; **Start** waits until AI is on, and a prompt that cannot go says so with Turn on AI beside it. The
+  empty state also lists the agents found on this computer, and the sidebar's "No sessions yet" is centred.
+- **ADE: the title and Show IDE window follow the session shown.** The title bar and header name the session shown and
+  its project ("hello — No project"), not the project the window was opened on. **Show IDE window** opens the
+  session's folder (its worktree when it has one); **Window → Show IDE Window on the Project** opens its project.
+- **ADE: the split view at the default size.** Each side keeps its composer whole (Send no longer reads "…"); when the
+  two sides and the side pane do not fit, the side pane makes room and says so.
+- **ADE: the session header's +N −M follows a put-back.** After a hunk's Undo in the Diff pane or a rewind, the counts
+  are read again at once instead of at the next focus change. The sidebar's ages ("3 minutes ago") now tick.
 - **ADE: one plan card, and the cards' keys.** A plan to approve is now one card in the transcript: the plan
   itself, then **Implement**, **Approve only**, **Reject** and **Open plan** (an agent's own answers under **More**).
   It stays after you answer and says how; the Plan pane keeps the approved plan while the agent carries it out. A
@@ -213,6 +225,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scope shown, instead of four cut-short segments. **New session** has a second chord, `Ctrl+Shift+N`
   (`Ctrl+Alt+J` in the IntelliJ IDEA keymap), because on Linux the input method takes `Ctrl+Shift+U` in the
   composer for Unicode entry; `Ctrl+Shift+U` still works elsewhere, and macOS keeps `⇧⌘U`.
+- **ADE: side-pane fixes from the 2026-12-10 review.**
+  - The Terminal pane's terminals follow a theme, font or terminal-settings change, as the IDE's do.
+  - The Files pane lists a 2,000-entry folder in one change instead of 2,000, and a refresh that finds a few new or
+    gone files changes only those rows.
+  - Run / Test draws a run under way at most four times a second, and not at all when nothing changed.
+  - The Problems pane works out each changed file's real path once per folder, not on every report.
+  - A Run / Test or Problems refresh heard just as you switch chats is drawn for the new chat, not dropped.
+  - The Diff pane reads a changed file again only when its size or time moved, and only open files through the
+    window, so a settle with 500 changed files no longer reads all 500.
+  - After a chat switch the Diff pane clears the old chat's hunks at once, so K or U cannot act on them through the new
+    chat.
+  - The ADE's Undo of a turn says what it does: open files become undoable edits, closed files are written to disk with
+    a Local History copy first (it said "nothing is saved").
+  - After Rewind to here, a file only the rewound turns changed loses its ✎, its folder's • and its place in the Files
+    and Problems panes; the Files pane's head wraps instead of being cut off.
+  - The Problems pane says "No problems" once, the Diff pane says when a chat has no project folder, and an unopened
+    chat's Plan, Terminal and Tasks panes say to open the session instead of "No session is open".
+  - With no chat shown, each side pane shows its one sentence, without an empty scope switch, buttons or lists.
 - **ADE: sessions open, close and quit safely.** Showing a session that once answered a permission no longer jumps to
   another session waiting on you, and no longer reads Git for the session you left. Deleting a chat in an IDE window's
   Chats list that the ADE runs is refused and shows it there, and a chat deleted elsewhere stops its agent in the ADE.

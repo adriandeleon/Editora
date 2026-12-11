@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -85,6 +86,12 @@ class AgentChangeSetsPerChatFxTest {
             FxTestSupport.runOnFx(() -> AdeTurnActions.revert(first, firstTurn, null, status::add));
             FxTestSupport.awaitFxCondition(() -> !status.isEmpty(), "the undo to finish");
             assertEquals(1, asked.size(), "Undo asks first");
+            // ADE review round 2, D4: the put-back writes a closed file to disk, so "nothing is saved" was not true.
+            assertEquals(
+                    tr("ade.turn.revertConfirm", firstTurn.agent(), 1),
+                    asked.getFirst().message(),
+                    "the question says a closed file is written, with a Local History copy");
+            assertEquals(List.of(tr("ade.turn.reverted", 1)), status, "and so does the status");
             assertEquals("a0\n", Files.readString(a));
             assertEquals("by the second\n", Files.readString(b), "the other chat's file is left alone");
             FxTestSupport.runOnFx(() -> {

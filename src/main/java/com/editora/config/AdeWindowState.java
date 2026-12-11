@@ -50,10 +50,12 @@ public class AdeWindowState {
     public static final double MIN_SPLIT_DIVIDER = 0.15;
 
     /**
-     * The narrowest a side of the open split view gets, so its transcript, header and composer's Send fit; the side
-     * pane, then the sidebar, narrows to make room (M6 smoke S2).
+     * The narrowest a side of the open split view gets, so its transcript, header and composer's row (agent, model and
+     * mode chips, Send) fit; the side pane, then the sidebar, narrows to make room, and the side pane hides when that
+     * is not enough (M6 smoke S2). 320 squeezed the composers at the default window size: the chips read "Mod…" and
+     * Send "…" (ADE review 2026-12-10, U3).
      */
-    public static final double MIN_SPLIT_SIDE_WIDTH = 320;
+    public static final double MIN_SPLIT_SIDE_WIDTH = 400;
 
     public static final double MAX_SPLIT_DIVIDER = 0.85;
 

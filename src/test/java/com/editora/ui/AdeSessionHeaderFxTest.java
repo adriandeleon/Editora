@@ -199,6 +199,34 @@ class AdeSessionHeaderFxTest {
         git(at, "commit", "-q", "-m", message);
     }
 
+    /**
+     * ADE review 2026-12-10, U7: after a hunk's Undo (or a rewind) put the file back, the header kept its +N −M until
+     * a later refresh. A put-back now reads the counts again.
+     */
+    @Test
+    void aFilePutBackReadsTheHeadersCountsAgain() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord r = start(sessions, "putback", true, "");
+        AdeSessionHeader header = FxTestSupport.callOnFx(sessions::header);
+        Await.until(() -> onFx(() -> "+0 −0".equals(header.countsText())), "nothing changed yet");
+        Path tree = Path.of(r.worktreeFolder());
+        Path a = tree.resolve("a.txt");
+        String was = Files.readString(a, StandardCharsets.UTF_8);
+        FxTestSupport.runOnFx(() -> sessions.send("#write " + a));
+        Await.until(() -> onFx(() -> !"+0 −0".equals(header.countsText())), "the agent's write counted");
+        Await.until(() -> onFx(() -> !sessions.chat(r.id()).transcript().busy()), "the turn ended");
+        Await.until(() -> onFx(header::idle), "no read left to come");
+        String written = Files.readString(a, StandardCharsets.UTF_8);
+        int before = FxTestSupport.callOnFx(header::reads);
+        FxTestSupport.runOnFx(() -> {
+            AgentSession session = sessions.chat(r.id()).session;
+            assertNotNull(session);
+            session.putBack(a, written, was); // as the Diff pane's Undo and Rewind put a file back
+        });
+        Await.until(() -> onFx(() -> "+0 −0".equals(header.countsText())), "the header read the put-back");
+        assertTrue(FxTestSupport.callOnFx(header::reads) > before, "a read after the put-back");
+    }
+
     @Test
     void aWorktreeChatsHeaderShowsItsBranchesAndCountsReadOncePerQuietSpell() throws Exception {
         AdeSessions sessions = openAde();
