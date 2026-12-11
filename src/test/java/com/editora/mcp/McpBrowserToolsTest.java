@@ -93,7 +93,9 @@ class McpBrowserToolsTest {
                             "browser_type",
                             "browser_key",
                             "browser_find",
-                            "browser_screenshot")),
+                            "browser_screenshot",
+                            "browser_console",
+                            "browser_network")),
                     offered.toString());
             assertTrue(offered.contains("read_buffer"), "with Editora's other tools");
             assertTrue(names(plain.handle(LIST)).stream().noneMatch(n -> n.startsWith("browser_")));

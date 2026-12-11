@@ -214,14 +214,24 @@ public final class FakeBrowserEngine implements BrowserEngine {
             pageLog.message(System.currentTimeMillis(), PageLog.level(level), text, url, List.of());
         }
 
-        /** The page asked for {@code target} with {@code method}, answered {@code status} (0: none yet). */
-        public synchronized void request(String method, String target, int status) {
+        /**
+         * The page asked for {@code target} with {@code method}, answered {@code status} in 12 ms (0: not yet, {@link
+         * #answer} later). Returns the request's id.
+         */
+        public synchronized String request(String method, String target, int status) {
             String id = "r" + (clock += 1);
             pageLog.sent(id, System.currentTimeMillis(), clock, method, target, "Fetch", List.of(), false);
             if (status > 0) {
-                pageLog.responded(id, status, "", List.of());
-                pageLog.finished(id, clock + 0.012);
+                answer(id, status);
             }
+            return id;
+        }
+
+        /** Request {@code id}, sent at its time on the fake clock, is answered {@code status} 12 ms later. */
+        public synchronized void answer(String id, int status) {
+            double sent = Double.parseDouble(id.substring(1));
+            pageLog.responded(id, status, "", List.of());
+            pageLog.finished(id, sent + 0.012);
         }
 
         /** The page asked for {@code target}, which failed with {@code error}. */
