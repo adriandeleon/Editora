@@ -1,0 +1,497 @@
+# ADE: side sessions and subagents (plan, 2026-12-10)
+
+Status: plan, nothing built. adl took all eleven recommended decisions on 2026-12-11 (see [Decisions](#decisions)).
+
+This is row 26 of the feature matrix in [ade-full-review-2026-12-10.md](ade-full-review-2026-12-10.md) ("Subagents,
+side sessions": ✗ in the ADE, ✅ in Claude Code Desktop, Codex and VS Code), the last large gap that
+[ade-plan.md](ade-plan.md) keeps as "later" ("Side sessions reporting back … needs agent-to-agent plumbing").
+
+## Problem
+
+Two different things go by the name, and the ADE lacks both.
+
+**(a) An agent's own subagents, inside one turn.** The Claude Code CLI agent already starts subagents through its
+`Agent` tool (formerly `Task`), often several at once. Its stream-json marks every message a subagent sends with
+`parent_tool_use_id`. `ClaudeStream` reads that field, and `ClaudeUpdates` then drops every such event ("a subagent's
+messages are left out: its tool call shows it"). So the transcript shows one row, "Agent: Explore the catalog code",
+spinning for four minutes, then its report. The user cannot see what the subagent read or ran, why it takes long, or
+which subagent a permission card comes from.
+
+**(b) Side sessions: chats started from another chat.** Work that splits into independent pieces is split by hand
+today. The user opens New session once per piece, pastes in the context, watches each chat, and copies each recap
+back into the first chat. The agent cannot start a chat, ask a running one something, or hear that one has finished.
+And nothing links the chats: the sidebar shows them as unrelated rows in the project.
+
+This plan was itself written by a side session. A Claude Code Desktop session working on the ADE started it with a
+brief, in its own worktree. It shows under its parent in that app's sidebar, and when it ends its turn the parent
+gets a note quoting the start of its report. That loop is what the ADE lacks.
+
+## Goal
+
+- **(a) Subagents shown.** A subagent call is a card in the transcript, folded by default, with the subagent's own
+  tool rows inside it. While it runs, the folded card shows its latest step. A permission card from a subagent says
+  which one asks.
+- **(b) Side sessions.** A chat can start real ADE chats, by the user or by its agent through Editora's MCP tools
+  (`start_session`, `send_to_session`, `list_sessions`). Each runs in its own worktree by default, is linked to its
+  parent in the catalog, nests under the parent in the sidebar, and sends a note back to the parent's transcript
+  when it ends a turn.
+- The user stays in charge: an agent asks before it starts a session, a child never runs in a more permissive mode
+  than its parent, and only the user answers a child's permission requests.
+- Nothing is loaded and no cost is paid until a chat has a subagent card or a side session.
+
+Non-goals:
+
+- **Cloud sessions.** They stay a non-goal of the ADE ([ade-plan.md](ade-plan.md)).
+- **Agent teams with a shared task board**, where peers claim tasks from one list. The ADE gives each child a brief,
+  and the child reports back to its parent.
+- **Merging children's branches by themselves.** Each child keeps the ways back that every worktree chat has (Merge
+  into base, Cherry-pick, Push, Open PR); the user or the parent's agent uses them.
+- **Side sessions in the IDE's AI Agent panel**, at first: see D11.
+- **A subagent framework for every agent.** The ADE shows the subagents an agent reports; it does not add any to
+  agents that have none, except possibly the Editora Agent (D10).
+
+## What the others do
+
+Checked in the public docs on 2026-12-10; nothing was installed or driven. Claims the docs did not confirm are marked
+*(unverified)*.
+
+| Product | Subagents in one turn | Side sessions started from a session |
+| --- | --- | --- |
+| Claude Code CLI | The `Agent` tool (renamed from `Task`, which still works), up to 20 at once and 3 levels deep by default; custom ones in `.claude/agents/*.md`; may run in the background; `isolation: worktree` gives one a worktree from the default branch | n/a (one session per process) |
+| Claude Code Desktop | As the CLI, plus a background tasks pane for the session's subagents, shells and workflows | Suggested tasks offer Start session, Start all or Do it here; a session started that way shows under its parent in the sidebar. Claude can list, read and message other sessions; a message arrives as a card naming its sender |
+| Codex (app, CLI, IDE) | Subagents on by default, spawned when asked or when `AGENTS.md` says to; each has its own agent thread, open from the app or `/subagents`; they inherit the parent's sandbox and approvals | Local or worktree per chat, Hand off between them; cloud tasks in their own workspace, ending in a diff or PR |
+| Cursor *(its docs now redirect to docs.grok.com as "Grok Build"; the rename is press-reported, unverified)* | Subagents in `.cursor/agents/*.md`, foreground or background, parallel `Task` calls; one level of nesting; on request each in its own worktree or cloud VM, merged by the parent | Agents Window runs a chat on this machine, a new worktree or the cloud; `/best-of-n` runs one task on several models, each in a worktree |
+| VS Code + Copilot | A `task` tool (Copilot harness) or `runSubagent`; shown as an indicator with **Open Subagent**; subagent chats are read-only and not in the sessions list; nesting off by default | **Nested sessions**: separate, interactive chats grouped under a parent, started by the user or an agent, blank or forked, optionally in a new worktree (a fork shares the parent's) |
+| JetBrains Air / Junie | Junie CLI subagents in `.junie/agents/`, with Claude-like frontmatter, run in parallel; whether they nest is unverified | Air's Sessions tool window has a **Sub-agents** option that nests child sessions under their parent; sessions run locally, in a new worktree or in the cloud |
+
+What the products agree on:
+
+- **Two kinds, kept apart.** VS Code says it most plainly: a subagent is a read-only part of its parent's turn, shown
+  from the parent's transcript; a nested session is a chat of its own, listed under its parent. Claude Code Desktop
+  draws the same line (subagents in the background tasks pane, side sessions in the sidebar). This plan does too:
+  part A and part B below.
+- **Children nest under the parent** in the session list: Claude Code Desktop and VS Code; Air nests even its agents'
+  subagents there.
+- **A worktree for a child** is offered everywhere (Claude Code's `isolation: worktree`, Cursor on request, VS Code's
+  New Worktree, Air's New Local Worktree). The ADE makes it the default, as it does for every chat.
+- **A child does not get more rights than its parent.** Codex says so outright: subagents inherit the parent's
+  sandbox and approvals, and a custom agent cannot override them.
+
+Two behaviours of Claude Code Desktop are not in its public docs. They are known from the session that started this
+plan, which the app told how it works: when a child ends a turn its parent gets a note quoting the first 400
+characters of the child's report, and a parent that is idle with no child still working is continued with that note.
+
+Sources: Claude Code [subagents](https://code.claude.com/docs/en/sub-agents),
+[headless / stream-json](https://code.claude.com/docs/en/headless),
+[Agent SDK subagents](https://code.claude.com/docs/en/agent-sdk/subagents),
+[desktop](https://code.claude.com/docs/en/desktop); Codex
+[subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents),
+[worktrees](https://learn.chatgpt.com/docs/environments/git-worktrees), [cloud](https://learn.chatgpt.com/docs/cloud);
+Cursor / Grok Build [subagents](https://docs.grok.com/build/agents-window/subagents),
+[worktrees](https://docs.grok.com/build/agents-window/configuration/worktrees); VS Code
+[subagents](https://code.visualstudio.com/docs/agents/run/subagents),
+[manage sessions](https://code.visualstudio.com/docs/agents/run/sessions/manage-sessions),
+[agent harnesses](https://code.visualstudio.com/docs/agents/run/agent-harnesses); Air
+[start a session](https://www.jetbrains.com/help/air/air-in-ides-start-a-session.html),
+[manage sessions](https://www.jetbrains.com/help/air/air-in-ides-manage-sessions.html); Junie
+[CLI subagents](https://junie.jetbrains.com/docs/junie-cli-subagents.html); ACP
+[subagents](https://agentclientprotocol.com/protocol/v1/subagents),
+[tool calls](https://agentclientprotocol.com/protocol/v1/tool-calls),
+[RFD updates](https://agentclientprotocol.com/rfds/updates),
+[session fork RFD](https://agentclientprotocol.com/rfds/session-fork).
+
+## Design
+
+### Part A: subagents inside one turn
+
+#### ACP already has them
+
+Since 2026-11-20 ACP has subagents as **child sessions** (the Subagent Sessions RFD, completed; v1 needs the client
+to opt in with `clientCapabilities.subagents: {}`):
+
+- The agent announces a child on the parent session with `sessionUpdate: "subagent_update"`: the child's `sessionId`,
+  `title`, `description`, `state` (`running`, `requires_action`, `idle` with an optional `stopReason`, or `unknown`),
+  `cwd`, and `capabilities.cancel` when the client may cancel it. Every field but the id is a patch.
+- The child's messages, tool calls and permission requests then arrive as ordinary `session/update`s and
+  `session/request_permission`s carrying the child's `sessionId`.
+- A parent's tool call can point at the child with a display-only content item `{"type": "session", "sessionId": …}`.
+- The client may only cancel a child (`session/cancel`, when it says it can be cancelled). It cannot prompt, load or
+  close one, and `session/list` does not return children.
+
+That is part A exactly: a child that belongs to its parent's turn, which the client shows and may stop. So Editora
+takes ACP's model as is, rather than marking subagent updates in a `_meta` field of its own:
+
+| Agent | What it sends today | After A1 |
+| --- | --- | --- |
+| Claude Code CLI (Editora's own wrapper) | Every message from a subagent carries `parent_tool_use_id`, the id of the `Agent` call that started it. Only its `tool_use` and `tool_result` blocks come by default; its text and thinking need `--forward-subagent-text`. `ClaudeUpdates` drops them all | `ClaudeCodeAgent` speaks ACP's subagent sessions (below) |
+| External ACP agents | Whatever they send. Whether `claude-agent-acp`, `codex-acp` and the others send `subagent_update` yet was not checked | Shown the same way, as soon as Editora opts in |
+| Editora Agent | No subagents (`harness/` has no such tool) | Nothing, until D10 |
+
+**Editora as a client** (`AcpClient`, `AgentSession`):
+
+- `initialize` sends `clientCapabilities.subagents: {}`.
+- A `subagent_update` makes or patches a `SubagentRun` under the session. `AgentSession` routes every update and
+  permission request whose `sessionId` is a known child to that run, and refuses any other unknown session id, as
+  today.
+- A `session` content item on a tool call ties the call's row to the run, so the run shows as that row's card. A run
+  that no tool call names gets a card of its own where it was announced.
+- **Stop** on a running card sends `session/cancel` for the child when its `capabilities.cancel` allows; otherwise
+  the card has no Stop.
+
+**The Claude Code CLI wrapper** (`ClaudeCodeAgent`, `ClaudeUpdates`) maps the CLI's stream onto that:
+
+- The CLI is started with `--forward-subagent-text`, so a subagent's words reach the card.
+- The first event of a subagent announces a child session. Its id is the parent session's id plus the CLI's
+  `agent_id` (the docs say to match on `agent_id`: a resumed subagent's events carry the new call's tool use id). Its
+  title is the `Agent` call's description, and its state `running`. The `Agent` call's card gets the `session`
+  content item.
+- The subagent's `tool_use` blocks become `tool_call`s on the child (with their file, kind and, for an edit, the diff
+  from `rememberBefore`), its tool results `tool_call_update`s, its text and thinking chunks on the child.
+  `ClaudeUpdates.streamed` is keyed by message id already, so two subagents at once do not mix.
+- The `Agent` call's result ends the child (`idle`). A background subagent answers at once with
+  `status: "async_launched"` and reports in a later turn; its child stays `running` until the CLI says it ended.
+  Which stream event says so is read from a recording in A1.
+- **Permissions.** The CLI's `can_use_tool` request names its tool use. That tool use arrived first, in a message
+  marked with its parent, so the wrapper sends `session/request_permission` on the child's session id. The card then
+  reads "Agent: Explore the catalog code wants to run `mvn -q test`". If a recording shows the CLI asking before the
+  tool use reaches the stream, that request goes on the parent session, unnamed, as today.
+- **Edits.** A subagent's writes go through the same before-write and after-write hooks as the main agent's, so Local
+  History, the chat's change sets and the turn summary include them already.
+
+#### The model
+
+`TranscriptModel` gains `SubagentRun`s and two events: `Subagent` (a run announced or patched) and the existing
+events carrying a nullable `runId`. A run keeps:
+
+- its child calls, in order, each merged to one state per call as top-level calls are today;
+- its text, joined, kept to `SUBAGENT_TEXT_CHARS` (8,000; the rest is counted, not kept: the parent's call has the
+  report as its result);
+- its state, the counts (calls, running, failed), the start time, and the latest child's title for the folded line.
+
+Everything counts toward the model's `MAX_ENTRIES` and `MAX_CHARS`, so a run of 500 child calls cannot grow the model
+past its bounds.
+
+**A run can outlive its turn.** A background subagent keeps working after the turn that started it ends. Its card
+keeps its live line; the turn's own Working row ends as today. While a run is `running` the chat is not releasable
+(`AdeIdleAgents`), and the CLI process stays up (the CLI's own limit is ten minutes).
+
+`ClaudeTranscript` keeps the child updates in `claude-cli-chats/<id>.jsonl` like any other update, so a resumed chat
+shows its subagent cards folded, with their steps. The 8 MB cap per file applies as before.
+
+#### The card
+
+The row of the tool call that started a run (for the Claude Code CLI, the `Agent` call, which
+`ClaudeUpdates.describe` already titles "Agent: …") becomes a subagent card in `AdeTranscript`:
+
+```
+▸ ◌ Agent · Explore the catalog code · Explore         12 steps · 1 m 12 s
+      Reading SessionCatalogJson.java                     ← folded: the latest step, while it runs
+▾ ✓ Agent · Check the migration tests · general         7 steps · 41 s
+  │ ⚙ Search "schemaVersion" in src/test                ✓
+  │ 📄 Read SessionCatalogMigrationTest.java             ✓
+  │ ⚙ Run mvn -q -Dtest=SessionCatalog* test            ✓
+  │ … Messages (3)                                       ← the subagent's own text, folded
+  │ Report: "Both migrations are covered; …"             ← the call's result, as today
+```
+
+- **Folded by default**, running or done. While it runs, one line under the head shows the latest step,
+  changed at most once a frame (the session's `PacedDrain` paces it already).
+- **Open** shows the child rows, drawn by `AgentToolCard` as top-level calls are, indented, with a rule on the left.
+  The subagent's text is one folded **Messages (n)** row; the report is the call's result.
+- **Parallel subagents** are one card each, in the order they started. Two running at once both show their latest
+  step.
+- **In the flow.** An open card adds its child rows to the transcript's `VirtualFlow` as entries of their own, so a
+  long run is virtualised like the rest; folding takes them out. A folded card is one entry and one node however many
+  steps it has.
+- **Keys and access.** Enter or Space folds and opens; Right opens and Left folds, as on a sidebar heading. The
+  card's accessible text says the agent's description, its state, the step count and whether it is open.
+- **Show Every Step** (the verbosity toggle) opens every subagent card while it is on.
+
+**The IDE panel** shows the same model. It gets the folded card only (head and latest step), with **Show steps in
+the ADE**: the panel's list is not virtualised the way the ADE's is, and the steps are what the ADE is for (D1).
+
+### Part B: side sessions
+
+#### The record
+
+`SessionRecord` gains three fields:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `parentId` | nullable `String` | The catalog id of the chat that started this one; null for a top-level chat |
+| `startedBy` | `USER` or `AGENT` | Who started it: the user from a chat, or the parent's agent through `start_session` |
+| `notesSeenAt` | `long` (epoch ms, 0 when none) | On a parent: the newest child turn end its agent has been told about (see [Notes](#the-note-back-to-the-parent)) |
+
+**Schema 1 → 2.** Earlier fields (`baseTyped`, `merged`, `mergedHead`) were added without a bump, because losing them
+on a downgrade cost little. These change the catalog's structure. The bump makes a build that only knows schema 1
+copy the index to `index.json.v2.bak` before it writes, as `SessionCatalog.keepNewer` already does, so a downgrade
+keeps the links on disk. The migration itself adds nothing: every existing chat is top-level. `SessionCatalogJson`
+writes the fields only when set, so a catalog with no side sessions changes only its schema number. S1 also pins the
+catalog's shape in `StoreShapeGuardTest`, which today pins only `agent-sessions.json`.
+
+**Invariants**, kept by `SessionCatalog` on `add` and `update`, refused with a reason otherwise:
+
+- the parent exists and is not archived;
+- no cycle: a chat is never its own ancestor;
+- depth at most 2: a side session may start its own, which may not (D6).
+
+The ADE also keeps a child in its parent's project (`AdeProjects.projectOf` of both agree); the catalog is pure and
+knows no projects.
+
+`SessionCatalog` gains `children(id)` and `family(id)` (the top chat and everyone under it), answered from an index
+rebuilt with the snapshot, never by scanning per row.
+
+#### Starting a side session
+
+**By the user.** **Session: New Side Session…** (`ade.newSideSession`) on the shown chat, in the Session menu, the
+row's context menu and the palette. It opens New session filled from the parent:
+
+- the parent's project, agent and model; its mode, or the nearest the clamp allows (see
+  [Permissions](#permissions));
+- **New worktree** on, its base the parent's branch at its last commit when the parent has a worktree, else the
+  parent's base. Uncommitted work in the parent stays there; the dialog says so when the parent has any;
+- **Context:** **Fresh** (the first prompt only) or **Fork** (the parent's chat so far, D3). Fresh by default;
+- the first prompt empty, with the focus in it.
+
+**By the agent**, through `start_session` (below). The parent's transcript shows a permission card first (D2):
+
+```
+The agent wants to start a side session
+  "Port the catalog migration test to schema 2"
+  in a new worktree from agent/side-sessions-plan · Claude Code CLI · Ask
+  [Start]  [Start, and allow for this chat]  [Not now]
+```
+
+The brief is shown folded under the title. **Start, and allow for this chat** is the card's usual session scope: it
+is the rule key `ask:start_session` in `AgentPermissionGrants`, never offered as Always.
+
+Either way the child is an ordinary chat: an `AgentSession` on an `AdeChatPlace`, a record in the catalog, a worktree
+made by `AdeWorktrees.create` on `agent/<name>`. The worktree is trusted when the project is, as Hand off already
+does. The cap of 15 worktrees per project counts children; when a child would pass it, a user-started child gets the
+usual question, and an agent-started one is refused with a reason the agent reads, and the user sees why on the
+card.
+
+#### Editora's MCP tools
+
+Three tools are added to `McpToolCatalog`. They are offered only to a chat the ADE runs, and act only within the
+caller's family:
+
+| Tool | Arguments | What it does |
+| --- | --- | --- |
+| `start_session` | `title`, `prompt` (the brief), `context` (`fresh` or `fork`, default `fresh`), `worktree` (default true), `base` (optional), `mode` (optional) | Asks the user (the card above), then starts a child of the caller and sends it the brief. Returns its id, title, branch and folder; or why it was refused (declined, a cap, the depth, the worktree cap, a mode above the caller's) |
+| `send_to_session` | `session`, `message` | Sends a message to the caller's child, or to its parent. To a child: an idle child gets it as a prompt at once (a released one is resumed first), a working child gets it in its prompt queue, marked as from the parent. To the parent: it arrives as a note (below), never as a prompt |
+| `list_sessions` | none | The caller's family: id, title, status, branch, +N −M, PR, and the start of its last message (as the note quotes it) |
+
+Stopping, archiving, deleting and merging a child stay with the user. A tool call from outside the family is refused
+the same way as one naming an unknown id, so an agent learns nothing about other chats.
+
+**Knowing the caller.** The MCP relay that serves a chat its tools (`McpConnectCommand.relayCommand`, passed in
+`session/new` by `editoraTools()`) does not say which chat it serves today. [ade-browser.md](ade-browser.md) needs
+the same thing for its one tab per chat (milestone B1). Whichever lands first builds it:
+
+- each chat gets a random token, given to the relay through its environment, not its command line, where any local
+  user could read it. ACP's stdio MCP server entry has an `env` list (`AcpJson.McpServer` gains it), and the Claude
+  Code CLI's `--mcp-config` file is already owner-only;
+- the relay sends it with each call, and `McpWindowRouter` maps it to the chat;
+- a call with no token, or an unknown one, gets no session or browser tools. The user's own MCP clients, connected to
+  Editora's server from outside, never see them.
+
+**The Editora Agent** takes no MCP: its tools are `ToolRegistry` entries. S4 gives it the same three, as a
+`SessionTools` group calling the same service, so the rules are the same code.
+
+**External ACP agents** get the tools with Editora's other tools, through the `editora` MCP server in `session/new`,
+with no change to ACP.
+
+#### The note back to the parent
+
+When a child's turn ends, done, failed or stopped, its parent hears it in two ways.
+
+**In the parent's transcript**, a note card (`TranscriptEvent.SideNote`, drawn by `AdeTurnCards`):
+
+```
+⑂ Side session · Port the catalog migration test to schema 2      ✓ done · 3 m
+  "Added SessionCatalogMigrationTest.twoToOne and …"                  ← start of its last message, 400 chars
+  agent/port-migration-test · +84 −3 · PR #2281
+  [Open]  [Open beside]  [Review changes]
+```
+
+- **Open** shows the child; **Open beside** shows it in the split's other side; **Review changes** opens the Diff
+  pane on the child's worktree.
+- A child waiting on you gets a note too ("Side session X needs you"), with **Open**. Only the user answers it (D8).
+- A note is one entry, made once per child turn, never per update.
+
+**To the parent's agent.** Notes are not prompts. When the parent's next turn starts, the notes of child turns that
+ended after its `notesSeenAt` go in front of the prompt, as one block marked as reports from side sessions (data, not
+the user's words), then `notesSeenAt` moves on. A note quotes the child's last message up to 2,000 characters, plus
+its status, branch and diff size; the agent can read more with `list_sessions` or the child's files.
+
+**Waking the parent (D7).** When a child's turn ends, the parent is idle, and no other child in the family is working,
+the ADE starts a turn on the parent with the notes alone, like Claude Code Desktop's side-sessions event. At most
+`AUTO_TURNS` (5) such turns in a row with no prompt from the user; after that the notes wait for the user's next
+prompt, and the parent's row shows them as unread. A parent released while idle is resumed for it, the same way a
+prompt to a released chat is.
+
+**When the parent is not live** (the window let go of it, or no ADE window is open), the note card is written to the
+parent's transcript log (`sessions/<id>.jsonl`) and the record is marked unread; `notesSeenAt` holds what the agent
+still needs to hear. Nothing is lost when the app quits.
+
+#### The sidebar
+
+Children nest under their parent's row, inside the project tree from [ade-projects.md](ade-projects.md):
+
+```
+▾ Editora                              3     +
+  ▾ ◌ Side sessions plan            ⑂ 2
+  │   Pinned · agent/side-sessions · 2 m · Claude Code CLI
+  │ ├ ◌ Port the migration test
+  │ └ ✓ Check ACP for subagents
+    ✓ Catalog wording
+```
+
+- **The parent row** gets a fold chevron and a family badge, ⑂ and the number of children. Folded, the parent's glyph
+  shows the family's most urgent state: ! when a child needs you, else ◌ when any works. The row indicators being
+  added to every row (the PR icon and count, the unread and working dots) stay the row's own; the badge sits after
+  them, and its accessible text says "2 side sessions, 1 working".
+- **Children** are indented one step, a grandchild (D6) at the same step as its parent child, so the tree never gets
+  deeper than one indent. They keep their own glyph, second line and indicators.
+- **Needs you** lifts a waiting child as it lifts any chat, naming it "Side sessions plan › Port the migration test".
+  A folded parent never hides a waiting child.
+- **Order.** A family sorts by its newest member's activity, so a working child lifts its parent. Children sort
+  newest first under the parent. Pinning the parent pins the family.
+- **Keys.** Right opens a family and Left on a child goes to its parent, as on a project heading. Up and Down stop at
+  children of an open family. Ctrl+1…9 count children that show.
+- **Filter.** A child that matches shows under its parent, the parent muted when it does not match.
+- **Archived view.** A family archived together shows nested there too.
+- **Cost.** The nesting comes from `family` in `AdeSessionList.placings`, once per catalog change, never per row. The
+  guard of 50 projects and 500 chats rebuilding within 4 ms gets 100 families in its fixture.
+
+The session header of a parent gets **Side sessions: 2 working, 1 done**, a menu of its children. A child's header
+names its parent with a link back.
+
+The IDE's Chats column stays flat. A child's second line there says "Side session of <parent>".
+
+#### Permissions
+
+- **The mode clamp.** A child never starts in a more permissive mode than its parent's at that moment. For the agents
+  whose modes Editora knows the order of (`AgentModes.rank`): the Claude Code CLI's Plan < Ask < Edit < Auto
+  (`ClaudeCli.Mode`: `plan`, `default`, `acceptEdits`, `auto`), and the Editora Agent's Plan < Ask < Edit. For an
+  agent whose modes have no known order, the child starts in the parent's mode exactly, and `start_session` refuses
+  any other. The user may change a child's mode by hand afterwards: the clamp limits what an agent asks for, not the
+  user (D5).
+- **Rules.** "Allow for this session" answers stay each session's own, as today. A child does not inherit its parent's.
+  "Always allow in this project" rules are the project's, so they apply to the child as to any chat there.
+- **Who answers a child's permission card.** The user, in the child's transcript: from Needs you, the note's **Open**,
+  or Next waiting. The parent's agent cannot answer one, and `send_to_session` cannot carry an answer (D8). One card,
+  as today: the first answer from any view wins.
+- **Agents.** An agent-started child runs the parent's agent. The user may pick any agent in New Side Session.
+
+#### Limits
+
+- **Live children per family:** at most `LIVE_CHILDREN` (4) children working or waiting on you at once (D4). Past it,
+  `start_session` is refused with the reason, and New Side Session says how many are running.
+- **Live agents per window:** children count against `AdeIdleAgents.LIVE_EXTERNAL_CAP` (6), as any chat does. A child
+  that ended its turn is released after the idle delay like any chat; its note is already out.
+- **Language servers.** Each child worktree is a new folder, so on a Java project it wants its own jdtls, and a new
+  worktree's jdtls is a cold index ([ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md): 1.9 GB peak, about 67 s
+  alone, 25–44 s to first diagnostics with five cold at once). `LspSlots` already caps them (1 / 2 / 5 / 6 live heavy
+  servers at 8 / 16 / 32 / 64 GB, one or two cold indexes at a time). The family limit keeps a parent from queueing
+  more children than the slots serve. A child whose server waits for a slot says so in its status, as today.
+- **Depth:** 2 (D6).
+
+#### Archive and delete
+
+- **Archive a parent** asks: "Archive Side sessions plan and its 2 side sessions?" with **Archive All** and **Archive
+  Only This Chat**. Children still working are named and stopped (**Archive and stop**, as today). Each worktree goes
+  through `AdeWorktreeFlow.offerRemoval`, gathered into one question that lists every worktree and what it holds.
+- **Archive a child** takes it out of the family's live view. Its parent gets no note.
+- **Children of an archived parent** that were kept list as top-level chats, with "from <parent>" on their second
+  line.
+- **Unarchive a parent** offers its children archived with it.
+- **Delete a parent** deletes only the parent unless **Also delete its 2 side sessions** is ticked. That option is
+  off by default, since delete cannot be undone (D9). Children kept become top-level chats (`parentId` cleared).
+- **A parent deleted elsewhere** (another process, `letGoVanished`) leaves its children top-level the same way.
+
+### Why side sessions are not ACP child sessions
+
+ACP's child sessions (part A) are the agent's: the client may watch and cancel one, never prompt, resume or close it,
+and `session/list` leaves them out. A side session is the opposite: a chat the user can open, talk to, review, merge
+and archive, which outlives its parent's turn. So side sessions are Editora's, started through MCP tools that every
+ACP agent already gets with Editora's other tools, and nothing in ACP needs to change.
+
+ACP has two more pieces nearby, neither needed here:
+
+- `session_message` (with `senderSessionId` and `recipientSessionId`) carries messages between a parent and its
+  children inside one agent. Side sessions' notes go through Editora instead, because the two chats may run different
+  agent processes.
+- `session/fork` is a draft RFD (`unstable_session_fork`), shipped by some adapters. D3's Fork uses it where an agent
+  advertises it.
+
+## Performance and memory
+
+- **Nothing until used.** No class of side sessions or subagent cards loads on an IDE-only start
+  (`AdeClassesNotLoadedTest`), and a chat with no family pays only the null `parentId` check per row.
+- **Subagent events** go through the session's `PacedDrain` (at most one apply per frame), as every update does. A
+  folded card changes one line per frame at most and builds no child rows. `AdeTranscriptCostFxTest` gets a run of
+  500 child calls: folded it is one node; open, the flow builds only the rows on screen.
+- **The model's bounds hold:** child calls count toward `MAX_ENTRIES` and `MAX_CHARS`.
+- **The catalog:** the family index is rebuilt with the snapshot, once per change.
+- **Each child is a chat:** one agent process (a `claude -p` process for the Claude Code CLI agent), its worktree,
+  and maybe a language server. S2 measures a parent with four Claude Code CLI children on the Editora repository
+  (memory of each process, time to the first note) and adds it to
+  [ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md)'s budget.
+- **A/B:** ADE startup and transcript streaming with a running subagent card on screen; more than 10 % worse = fix or
+  justify.
+
+## Milestones
+
+Each is one PR against `feat/ade`, with its user guide page (`user-docs/guide/ade.md`), CHANGELOG line and strings in
+every catalog.
+
+| | What | Done when |
+| --- | --- | --- |
+| A1 | ACP subagent sessions: Editora opts in, `AgentSession` routes a child's updates and permission requests to its `SubagentRun`, `TranscriptModel` keeps runs within its bounds; `ClaudeCodeAgent` announces the CLI's subagents as child sessions (with `--forward-subagent-text`), background ones included; `ClaudeTranscript` keeps them | A fixture recorded from the real CLI (`scripts/claude-cli-fixtures/record.py`) with two parallel `Agent` calls and one background one replays into a model with three runs, each with its own child calls and text, the background one ending after its turn; a permission from a subagent names it; a `FakeAcpAgent` scenario sending `subagent_update` shows the same; a resumed chat has the runs |
+| A2 | The subagent card in `AdeTranscript` (folded, latest step, open, keys, access, Show Every Step) and the folded card in the IDE panel | `AdeSubagentCardFxTest`: open and fold by mouse and keys, the latest step updates while folded; the cost test's 500-step run is one node folded; accessible names in the Pauta sweep |
+| S1 | Catalog: `parentId`, `startedBy`, `notesSeenAt`; schema 2 and its migration; `children`, `family`; the invariants; the shape pinned in `StoreShapeGuardTest` | `SessionCatalogMigrationTest` 1 → 2 keeps every record, all top-level; a cycle, a third level and an archived parent are refused; `StoreShapeGuardTest` pins the shape |
+| S2 | Side sessions started by the user: New Side Session, the sidebar's families, the note card, the notes in the next prompt, the parent's header menu, archive and delete; memory measured | `AdeSideSessionsFxTest`: start a child from a parent, the child's turn ends, the parent shows the note and its next prompt carries it; a folded parent with a waiting child shows ! and the child is in Needs you; the 500-chat sidebar guard with 100 families; memory of a parent and four children recorded |
+| S3 | Agents start them: `start_session`, `send_to_session`, `list_sessions`; the per-chat relay token (or B1's, if it landed); the start card; the mode clamp; the limits; waking the parent and its cap | A `FakeAcpAgent` turn calls `start_session`, the card is answered Start, the child runs, and the parent is woken once with its note; a call with no token sees no session tools; a child asked above its parent's mode is refused; the fifth live child is refused with its reason |
+| S4 | The Editora Agent: the three tools in its `ToolRegistry`; its own subagent tool if D10 says so | A harness test starts a child through `SessionTools` and hears its note |
+
+A1 and A2 do not depend on S1–S4, and can come first: they make what the Claude Code CLI agent already does visible.
+
+## Risks
+
+- **Fan-out and cost.** An agent that starts sessions freely multiplies tokens and processes. Mitigations: the start
+  card (D2), the family limit, the depth limit, the cap on waking the parent, and the usage of each child in its own
+  composer. A family total is a follow-up.
+- **Prompt injection through notes.** A child that read untrusted text can put words in its report. Notes go to the
+  parent's agent marked as reports, never as the user's words; the mode clamp and the start card bound what a steered
+  parent can do next.
+- **Children's branches conflict.** Each works in its own worktree, so they never write one folder, but their
+  branches can clash when merged. The ADE shows each child's diff and merges nothing by itself.
+- **Language servers and memory.** Covered by `LspSlots`, the family limit and idle release; S2 measures it.
+- **The CLI's stream changes.** `parent_tool_use_id`, `agent_id` and `--forward-subagent-text` are the CLI's, and
+  the subagent fields have changed within the last months (the `Task` rename, `agent_id`). The fixtures come from the
+  real CLI and the opt-in probe test runs against it; if the fields go, subagent events fall back to today's single
+  row.
+- **ACP's subagents are new.** The v1 opt-in may change in v2, which needs no capability. Editora's own wrapper is the
+  first sender, so a change lands in one place, and `FakeAcpAgent` pins what Editora expects.
+- **A downgrade drops the links.** An older build writes the index without the new fields; the schema bump keeps a
+  backup of the newer index. The chats themselves are never lost: a child without its link is a top-level chat.
+- **A note for a parent no window holds.** It goes to the parent's transcript log and its `notesSeenAt`, so a later
+  resume hears it.
+
+## Decisions
+
+| # | Question | Decision (adl, 2026-12-11: the recommendation) |
+| --- | --- | --- |
+| D1 | How does the transcript show an agent's subagents? | As ACP child sessions, nested in a card under the call that started them, folded by default, the latest step on its folded line, the steps when opened. The IDE panel shows the folded card with Show steps in the ADE. |
+| D2 | Does an agent ask before it starts a side session? | Yes: a permission card in the parent's transcript, with Start, and allow for this chat for later starts. Never Always. |
+| D3 | What does a side session start with? | Fresh, the brief alone, by default, for agent and user alike; the agent writes a brief that stands on its own. Fork (the parent's chat so far) is a choice where the agent can fork: the Claude Code CLI's `--resume … --fork-session`, an ACP agent advertising `session/fork`; for others, Fork is not offered. |
+| D4 | How many children may run at once? | Four working or waiting per family, inside the window's six live external agents. |
+| D5 | May a child run in a more permissive mode than its parent? | Not when an agent starts it, nor as New Side Session's default. The user may raise it by hand afterwards. |
+| D6 | May a side session start its own? | One more level (depth 2), shown at the same indent under the top chat. The family limit covers every level. |
+| D7 | Does a child's note start a turn on an idle parent? | Yes, when no other child of the family is working, at most five such turns in a row with no prompt from the user. |
+| D8 | Who answers a child's permission request? | Only the user. The parent's agent is told the child waits, and cannot answer for it. |
+| D9 | What does deleting a parent delete? | Only the parent, unless the user ticks its children too; children kept become top-level chats. |
+| D10 | Does the Editora Agent get a subagent tool of its own? | Later. It gets the three session tools in S4; a subagent tool (a sub-loop with a fresh context and read-only tools, sent as an ACP child session) comes after S3 has had use, since subagents multiply the cost that the Editora Agent's users often pick it to keep low. |
+| D11 | Side sessions in the IDE's AI Agent panel? | Later. The ADE first; the panel's chat gets the tools when the ADE's version has had use, as the browser plan does (its D5). |
