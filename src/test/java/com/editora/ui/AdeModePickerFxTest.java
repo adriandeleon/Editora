@@ -427,15 +427,34 @@ class AdeModePickerFxTest {
         AdeSessions again = showAde();
         SessionRecord kept = recordOf(again, id);
         assertEquals("code", kept.mode(), "read back from the catalog");
+        // The agent holds its answer to session/set_mode: the session is live, the resume not over. A prompt sent
+        // then waits in the queue and goes once the mode is back; sent straight away it would run in Plan, and the
+        // window refuses one while the resume runs. Waiting only for isLive() was a race (flaky under load).
+        Path hold = Files.createFile(project.resolve(FakeAcpAgent.HOLD_MODE));
         FxTestSupport.runOnFx(() -> again.open(kept));
         Await.until(
                 () -> onFx(
                         () -> again.chat(id) != null && again.chat(id).session.isLive()),
-                "resumed");
-        FxTestSupport.runOnFx(() -> again.send("two"));
+                "the agent is back, its mode not yet");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(again.chat(id).transcript().busy(), "the resume runs until the mode is put back");
+            again.composer().setText("two");
+            again.composer().submit(); // as Send: the user does not wait for the resume
+            assertEquals(
+                    List.of("two"),
+                    again.chatActions.queued(id).stream()
+                            .map(AgentPanel.Outgoing::text)
+                            .toList(),
+                    "queued while the mode is put back");
+        });
+        Files.delete(hold);
         Await.until(
                 () -> onFx(() -> replies(again.chat(id).transcript()).contains("MODE[code] PROMPT[[two]]")),
                 "the resumed agent was put back in Code before the prompt");
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(replies(again.chat(id).transcript()).contains("MODE[plan] PROMPT[[two]]"), "never in Plan");
+            assertTrue(again.chatActions.queued(id).isEmpty(), "the queue went");
+        });
         FxTestSupport.runOnFx(
                 () -> assertEquals("Code", modeOf(again.composer()).name()));
     }

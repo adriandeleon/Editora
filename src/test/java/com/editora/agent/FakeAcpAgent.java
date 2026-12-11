@@ -138,12 +138,27 @@ public final class FakeAcpAgent {
     /** The file a {@code slownew} agent waits for, in its working folder, before it answers {@code session/new}. */
     public static final String GATE = "release-session";
 
+    /**
+     * While this file is in the agent's working folder, {@code session/set_mode} waits to answer, in any scenario: a
+     * test holds a resumed session as its mode is put back.
+     */
+    public static final String HOLD_MODE = "hold-set-mode";
+
     /** Waits until {@link #GATE} exists in the working folder, watching the folder rather than sleeping. */
     private void awaitGate() throws Exception {
-        Path gate = workDir.resolve(GATE);
+        awaitFile(GATE, true);
+    }
+
+    /** Waits until {@code name} in the working folder exists ({@code present}) or is gone, watching the folder. */
+    private void awaitFile(String name, boolean present) throws Exception {
+        Path gate = workDir.resolve(name);
         try (java.nio.file.WatchService watch = gate.getFileSystem().newWatchService()) {
-            gate.getParent().register(watch, java.nio.file.StandardWatchEventKinds.ENTRY_CREATE);
-            while (!java.nio.file.Files.exists(gate)) {
+            gate.getParent()
+                    .register(
+                            watch,
+                            java.nio.file.StandardWatchEventKinds.ENTRY_CREATE,
+                            java.nio.file.StandardWatchEventKinds.ENTRY_DELETE);
+            while (java.nio.file.Files.exists(gate) != present) {
                 java.nio.file.WatchKey key = watch.poll(1, java.util.concurrent.TimeUnit.SECONDS);
                 if (key != null) {
                     key.pollEvents();
@@ -270,6 +285,9 @@ public final class FakeAcpAgent {
                 }
                 case "session/set_mode" -> {
                     String wanted = params.path("modeId").asText();
+                    if (java.nio.file.Files.exists(workDir.resolve(HOLD_MODE))) {
+                        awaitFile(HOLD_MODE, false); // held by a test, until it removes the file
+                    }
                     if (wanted.equals("locked")) {
                         error(id, "mode is locked");
                     } else {
