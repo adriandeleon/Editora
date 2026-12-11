@@ -24,8 +24,10 @@ class ProjectManagerListenerTest {
         AtomicInteger heard = new AtomicInteger();
         pm.addListener(heard::incrementAndGet);
         pm.createOrGet("alpha", dir.resolve("alpha"));
+        pm.save();
         assertEquals(1, heard.get(), "a new project");
         pm.createOrGet("alpha again", dir.resolve("alpha"));
+        pm.save();
         assertEquals(1, heard.get(), "the same root is no change");
     }
 
@@ -36,8 +38,10 @@ class ProjectManagerListenerTest {
         List<List<String>> seen = new ArrayList<>();
         pm.addListener(() -> seen.add(pm.list().stream().map(Project::name).toList()));
         assertTrue(pm.delete(p.id()));
+        pm.save();
         assertEquals(List.of(List.of()), seen, "heard after the change: the list is already without it");
         assertFalse(pm.delete("no-such-project"));
+        pm.save();
         assertEquals(1, seen.size());
     }
 
@@ -48,6 +52,7 @@ class ProjectManagerListenerTest {
         AtomicInteger heard = new AtomicInteger();
         pm.addListener(heard::incrementAndGet);
         assertTrue(pm.rename(p.id(), "  Alpha Prime "));
+        pm.save();
         assertEquals(1, heard.get());
         Project renamed = pm.list().getFirst();
         assertEquals("Alpha Prime", renamed.name());
@@ -66,6 +71,7 @@ class ProjectManagerListenerTest {
     void theActiveProjectAndTheOpenWindowsAreNotListChanges(@TempDir Path dir) {
         ProjectManager pm = new ProjectManager(dir);
         Project p = pm.createOrGet("alpha", dir.resolve("alpha"));
+        pm.save();
         AtomicInteger heard = new AtomicInteger();
         pm.addListener(heard::incrementAndGet);
         pm.setActive(p.id());
@@ -85,9 +91,52 @@ class ProjectManagerListenerTest {
         });
         Runnable stop = pm.addListener(heard::incrementAndGet);
         pm.createOrGet("alpha", dir.resolve("alpha"));
+        pm.save();
         assertEquals(1, heard.get(), "the broken listener did not stop this one");
         stop.run();
         pm.createOrGet("beta", dir.resolve("beta"));
+        pm.save();
         assertEquals(1, heard.get(), "stopped");
+    }
+
+    /**
+     * #2255 review, P4: a listener hears of a change once it is saved, never before. One that reads projects.json, as
+     * another window's might, finds the new project there; and two changes made before one save are heard once.
+     */
+    @Test
+    void aChangeIsHeardOnceSavedAndTwoBeforeOneSaveAreHeardOnce(@TempDir Path dir) {
+        ProjectManager pm = new ProjectManager(dir);
+        List<List<String>> onDisk = new ArrayList<>();
+        pm.addListener(() -> onDisk.add(
+                new ProjectManager(dir).list().stream().map(Project::name).toList()));
+        pm.createOrGet("alpha", dir.resolve("alpha"));
+        assertEquals(List.of(), onDisk, "not heard before the save");
+        pm.save();
+        assertEquals(List.of(List.of("alpha")), onDisk, "heard after the save: the file has it");
+
+        pm.createOrGet("beta", dir.resolve("beta"));
+        pm.createOrGet("gamma", dir.resolve("gamma"));
+        pm.save();
+        assertEquals(2, onDisk.size(), "two changes, one save: heard once");
+        assertEquals(List.of("alpha", "beta", "gamma"), onDisk.getLast());
+        pm.save();
+        assertEquals(2, onDisk.size(), "a save with no change is not heard");
+    }
+
+    /** #2255 review, P4: a queued save is heard once queued; the write itself comes later, on the writer. */
+    @Test
+    void aQueuedSaveIsHeardWhenQueued(@TempDir Path dir) throws Exception {
+        ProjectManager pm = new ProjectManager(dir);
+        AtomicInteger heard = new AtomicInteger();
+        pm.addListener(heard::incrementAndGet);
+        ConfigWriter writer = new ConfigWriter();
+        try {
+            pm.createOrGet("alpha", dir.resolve("alpha"));
+            assertEquals(0, heard.get());
+            pm.saveQueued(writer);
+            assertEquals(1, heard.get());
+        } finally {
+            writer.shutdown();
+        }
     }
 }

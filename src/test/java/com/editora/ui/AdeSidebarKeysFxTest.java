@@ -267,7 +267,9 @@ class AdeSidebarKeysFxTest {
         FxTestSupport.runOnFx(() -> {
             List<String> sent = new ArrayList<>();
             int[] stops = {0};
-            AdeComposer composer = new AdeComposer(sent::add, () -> stops[0]++);
+            List<String> queued = new ArrayList<>();
+            AdeComposer composer = new AdeComposer(out -> sent.add(out.text()), () -> stops[0]++);
+            composer.setOnQueue(out -> queued.add(out.text()));
             TextArea input = FxTestSupport.field(composer, "input");
             composer.setAgent("Claude Code");
 
@@ -291,6 +293,7 @@ class AdeSidebarKeysFxTest {
             composer.setText("while busy");
             composer.submit();
             assertEquals(1, sent.size(), "nothing is sent while a turn runs");
+            assertEquals(List.of("while busy"), queued, "it waits in the chat's queue (decision 3, 2026-12-10)");
             Event.fireEvent(input, key(KeyCode.ESCAPE));
             assertEquals(1, stops[0]);
             composer.setBusy(false);

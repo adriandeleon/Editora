@@ -140,7 +140,9 @@ class AdeSessionListTest {
         Project editora = project("Editora");
         Project torrenta = project("Torrenta");
         SessionRecord waiting = chat(editora, "fix the flaky test", 3).withStatus(SessionRecord.Status.NEEDS_YOU);
-        SessionRecord failed = chat(torrenta, "bump gradle", 1).withStatus(SessionRecord.Status.FAILED);
+        SessionRecord failed = chat(torrenta, "bump gradle", 1)
+                .withStatus(SessionRecord.Status.FAILED)
+                .withUnread(true);
         SessionRecord asking = chat(ROOT.resolve("untrusted").toString(), "new one", 2);
         SessionRecord done = chat(editora, "catalog wording", 5).withStatus(SessionRecord.Status.DONE);
         AdeSessionList.Placed placed = placed(List.of(waiting, failed, asking, done), List.of(editora, torrenta));
@@ -160,6 +162,46 @@ class AdeSessionListTest {
                                         ROOT.resolve("untrusted").toString()) + " (1)"),
                 labels(rows),
                 "decision 3: Needs you sits on top while its chats' projects are folded; the counts keep them");
+    }
+
+    /**
+     * #2255 review, P2: a failed chat waits on you until it is seen; once shown (no longer unread) it lists under its
+     * project with its glyph, so an old failure does not sit on top for good.
+     */
+    @Test
+    void aFailedChatOnceShownListsUnderItsProject() {
+        Project torrenta = project("Torrenta");
+        SessionRecord unseen = chat(torrenta, "unseen failure", 1)
+                .withStatus(SessionRecord.Status.FAILED)
+                .withUnread(true);
+        SessionRecord seen = chat(torrenta, "seen failure", 2).withStatus(SessionRecord.Status.FAILED);
+        assertEquals(
+                List.of(
+                        "# " + tr("ade.sessions.needsYou") + " (1)",
+                        "unseen failure @ Torrenta",
+                        "# Torrenta (2)",
+                        "seen failure"),
+                labels(tree(placed(List.of(unseen, seen), List.of(torrenta)))));
+        assertFalse(AdeSessionList.wantsYou(seen, Set.of()));
+        assertTrue(AdeSessionList.wantsYou(unseen, Set.of()));
+    }
+
+    /**
+     * #2255 review, P1: a remote project ({@code sftp://} root) is no heading, not even under All projects: the ADE runs
+     * no chat on a remote host, and its root is no local path.
+     */
+    @Test
+    void aRemoteProjectIsNoHeading() {
+        Project editora = project("Editora");
+        Project remote = new Project("id-remote", "Remote", "sftp://dev@example.invalid:22/srv/app");
+        List<AdeSessionList.Row> rows = AdeSessionList.tree(
+                placed(List.of(chat(editora, "work", 1)), List.of(remote, editora), remote.id()),
+                null,
+                false,
+                Set.of(),
+                Set.of(),
+                true);
+        assertEquals(List.of("# Editora (1)", "work"), labels(rows), "no Remote, and no All projects for it");
     }
 
     @Test

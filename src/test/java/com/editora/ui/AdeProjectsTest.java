@@ -120,4 +120,72 @@ class AdeProjectsTest {
         }
         assertEquals(2, matcher.resolved(), "two folders, each resolved once; a blank one never");
     }
+    /** #2255 review, P1: a remote project ({@code sftp://} root) is no project the ADE can run a chat in. */
+    @Test
+    void aRemoteProjectIsLeftOutAndTakesNoChat() throws IOException {
+        Path root = Files.createDirectories(dir.resolve("editora"));
+        Project editora = project("Editora", root);
+        Project remote = new Project("remote", "remote", "sftp://dev@example.invalid:22/srv/app");
+        AdeProjects.Matcher m = new AdeProjects.Matcher(List.of(remote, editora));
+        assertEquals(List.of(editora), m.projects(), "only the local project");
+        assertNull(m.projectOf("/srv/app"), "a local /srv/app is not the remote host's");
+        assertEquals(List.of(editora), AdeProjects.local(List.of(remote, editora)));
+        assertEquals("", AdeProjects.folderOf(remote));
+        assertEquals(root.toAbsolutePath().toString(), AdeProjects.folderOf(editora));
+        assertNull(AdeProjects.pathOf("  "));
+    }
+
+    /**
+     * #2255 review, P5: a plain matcher looks at no disk, so the FX thread never waits on a network root; one resolved
+     * off it places a symlinked root's chats and then looks at the disk for no other folder.
+     */
+    @Test
+    void aPlainMatcherLooksAtNoDiskAndAResolvedOneLooksOnlyAtWhatItWasGiven() throws IOException {
+        Path real = Files.createDirectories(dir.resolve("real/torrenta"));
+        Path link = dir.resolve("link");
+        try {
+            Files.createSymbolicLink(link, real);
+        } catch (IOException | UnsupportedOperationException e) {
+            assumeTrue(false, "no symlinks here: " + e);
+        }
+        Project byLink = project("Torrenta", link);
+        AdeProjects.Matcher plain = AdeProjects.Matcher.plain(List.of(byLink));
+        assertNull(plain.projectOf(real.toString()), "as written, the real folder is not under the link");
+        assertEquals(byLink, plain.projectOf(link.resolve("sub").toString()), "a folder written under the link is");
+        assertEquals(0, plain.resolved(), "no disk look");
+        assertEquals(false, plain.resolvedRoots());
+        assertEquals(false, plain.knowsAll(List.of(real.toString())));
+
+        AdeProjects.Matcher resolved = AdeProjects.Matcher.resolve(List.of(byLink), List.of(real.toString(), ""));
+        assertEquals(byLink, resolved.projectOf(real.toString()), "resolved: the real folder is the link's");
+        assertEquals(true, resolved.knowsAll(List.of(real.toString(), "")));
+        int looked = resolved.resolved();
+        resolved.projectOf(dir.resolve("elsewhere").toString());
+        assertEquals(looked, resolved.resolved(), "a folder it was not given is compared as written");
+    }
+
+    /**
+     * #2255 review, P3: the IDE's "N in ADE" counts as the ADE's heading does: the project's chats, a nested project's
+     * aside, a chat not run yet too, an archived one not; a window on a folder that is no project counts that folder.
+     */
+    @Test
+    void countInCountsAsTheSidebarsHeadingDoes() throws IOException {
+        Path root = Files.createDirectories(dir.resolve("editora"));
+        Path nested = Files.createDirectories(root.resolve("plugins/vim"));
+        Path loose = Files.createDirectories(dir.resolve("loose"));
+        Project editora = project("Editora", root);
+        Project vim = project("Vim", nested);
+        List<SessionRecord> records = List.of(
+                chatIn(root),
+                chatIn(root.resolve("docs")),
+                chatIn(nested),
+                chatIn(root).withArchived(true),
+                chatIn(loose),
+                chatIn(loose.resolve("sub")),
+                chatIn(""));
+        AdeProjects.Matcher m = new AdeProjects.Matcher(List.of(editora, vim));
+        assertEquals(2, AdeProjects.countIn(m, root, records), "the root and a subfolder; vim's and the archived not");
+        assertEquals(1, AdeProjects.countIn(m, nested, records));
+        assertEquals(1, AdeProjects.countIn(m, loose, records), "a folder heading counts that folder only");
+    }
 }
