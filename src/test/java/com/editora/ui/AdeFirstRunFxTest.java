@@ -214,11 +214,14 @@ class AdeFirstRunFxTest {
         FxTestSupport.runOnFx(() -> {
             Settings settings = new Settings();
             int[] turnedOn = {0};
-            AdeFirstRun ai = new AdeFirstRun(() -> settings, () -> {
-                turnedOn[0]++;
-                settings.setAiEnabled(true);
-                settings.setAgentSupport(true);
-            });
+            AdeFirstRun ai = new AdeFirstRun(
+                    () -> settings,
+                    () -> {
+                        turnedOn[0]++;
+                        settings.setAiEnabled(true);
+                        settings.setAgentSupport(true);
+                    },
+                    () -> false);
             Label fields = new Label("fields");
             Parent content = (Parent) AdeNewSessionDialog.withAiCard(fields, ai);
             Node card = find(content, "ade-ai-card");
@@ -236,10 +239,13 @@ class AdeFirstRunFxTest {
     void theNewSessionWindowFitsTheFieldsOnceTheCardGoes() throws Exception {
         FxTestSupport.runOnFx(() -> {
             Settings settings = new Settings();
-            AdeFirstRun ai = new AdeFirstRun(() -> settings, () -> {
-                settings.setAiEnabled(true);
-                settings.setAgentSupport(true);
-            });
+            AdeFirstRun ai = new AdeFirstRun(
+                    () -> settings,
+                    () -> {
+                        settings.setAiEnabled(true);
+                        settings.setAgentSupport(true);
+                    },
+                    () -> false);
             Label fields = new Label("fields");
             Parent content = (Parent) AdeNewSessionDialog.withAiCard(fields, ai);
             Stage stage = new Stage();
