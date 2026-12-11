@@ -114,6 +114,15 @@ final class CommandTips {
         return chord == null || chord.isBlank() ? title : title + " (" + chord + ")";
     }
 
+    /**
+     * {@code title} followed by key {@code token} ("enter") as the keymap in use writes it: for a control whose key is
+     * its own, not a command's (the ADE composer's Send is Enter), so the key is never typed into a string.
+     */
+    static String withKey(String title, String token) {
+        KeymapManager keymap = TextInputKeymap.sharedKeymap();
+        return withChord(title, keymap == null ? null : keymap.display(token));
+    }
+
     private static @Nullable String chord(String commandId) {
         KeymapManager keymap = TextInputKeymap.sharedKeymap();
         return keymap == null ? null : keymap.displayChord(commandId);

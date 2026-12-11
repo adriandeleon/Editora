@@ -118,6 +118,44 @@ public final class AdeController implements AdeWindow {
      */
     public static final String SHOW_KEYS_ALIAS = "edit.toggleComment";
 
+    /** The content's Find in Transcript: run on the keymap's Find, wherever the focus is (ADE UI/UX review, W6). */
+    public static final String FIND_IN_TRANSCRIPT = "ade.transcript.find";
+
+    /** The keymap's Find (Ctrl+F, ⌘F, C-s): the key Find in Transcript runs on here. */
+    public static final String FIND_ALIAS = "find.show";
+
+    /** The content's Search Sessions: run on the keymap's Find in Files (Ctrl+Shift+F, ⌘⇧F). */
+    public static final String SEARCH_SESSIONS = "ade.searchSessions";
+
+    /** The keymap's Find in Files: the key Search Sessions runs on here. */
+    public static final String SEARCH_ALIAS = "search.inFiles";
+
+    /**
+     * The keymap's commands whose key runs one of this window's in its stead, from anywhere in the window, the
+     * composer included: the IDE's command means the same here, on its own key (W6). Each alias's key shows on the
+     * command's menu row and palette line. A terminal pane keeps the keys it takes (KeyDispatcher's shell keys).
+     */
+    static final Map<String, String> KEY_ALIASES =
+            Map.of(SHOW_KEYS_ALIAS, SHOW_KEYS, FIND_ALIAS, FIND_IN_TRANSCRIPT, SEARCH_ALIAS, SEARCH_SESSIONS);
+
+    /**
+     * The IDE's Settings: here the Settings window on AI Agent ▸ ADE sessions, an IDE window's; with no IDE window
+     * open, the ADE's own settings in a picker ({@code ade.changeSetting}), and a link to the whole window (W4).
+     */
+    public static final String SETTINGS = "view.settings";
+
+    /** The ADE's own settings in a picker, as the IDE's palette has them: the content registers it (W4). */
+    public static final String CHANGE_SETTING = "ade.changeSetting";
+
+    /** The ADE's page of the user guide, in the copy bundled with this build when there is one (W7). */
+    public static final String HELP_GUIDE = "ade.help.guide";
+
+    /** The IDE's Report a Problem, over this window (W7). */
+    public static final String REPORT_PROBLEM = "help.reportProblem";
+
+    /** The content's Go to Next Waiting, which the header's waiting pill runs (W5). */
+    public static final String NEXT_WAITING = "ade.nextWaiting";
+
     private final Host host;
     private final SharedConfig shared;
     private final KeymapManager keymap;
@@ -142,6 +180,9 @@ public final class AdeController implements AdeWindow {
     private @Nullable Region statusBar;
     private @Nullable Button showIdeButton;
     private final Label headerTitle = new Label();
+    /** "⚠ 2 waiting": the sessions waiting on you, in the header; runs Go to Next Waiting. Hidden at none (W5). */
+    private final Button waitingPill = new Button();
+
     private @Nullable Content content;
     private final Label projectLabel = new Label();
     private @Nullable SplitPane columns;
@@ -273,6 +314,7 @@ public final class AdeController implements AdeWindow {
         transcript.getStyleClass().add("ade-transcript-column");
         filled.title().addListener((o, was, now) -> showProject());
         filled.place().addListener((o, was, now) -> showProject());
+        filled.waiting().addListener((o, was, now) -> showWaiting());
         Panes sides = filled.panes();
         Region pane = sides.view();
         pane.getStyleClass().add("ade-side-pane");
@@ -325,12 +367,18 @@ public final class AdeController implements AdeWindow {
         status.setManaged(read.statusBarVisible);
         this.statusBar = status;
 
-        AdeChrome.Menus bar = AdeChrome.menus(
-                registry,
-                AdeChrome.chordsWithAliases(
-                        keymap::displayChords, Map.of(SHOW_IDE, OPEN_ADE, SHOW_KEYS, SHOW_KEYS_ALIAS)),
-                menuDefs(filled),
-                filled::unavailable);
+        java.util.function.Supplier<Map<String, String>> chords = AdeChrome.chordsWithAliases(
+                keymap::displayChords,
+                Map.of(
+                        SHOW_IDE,
+                        OPEN_ADE,
+                        SHOW_KEYS,
+                        SHOW_KEYS_ALIAS,
+                        FIND_IN_TRANSCRIPT,
+                        FIND_ALIAS,
+                        SEARCH_SESSIONS,
+                        SEARCH_ALIAS));
+        AdeChrome.Menus bar = AdeChrome.menus(registry, chords, menuDefs(filled), filled::unavailable);
         bar.sayUnavailableIn(echo::say);
         bar.node().getStyleClass().add("ade-menu-bar");
         this.menus = bar;
@@ -354,6 +402,9 @@ public final class AdeController implements AdeWindow {
         CommandPalette commands = new CommandPalette(registry, keymap, () -> c -> filled.unavailable(c.id()) == null);
         commands.setDisabledReason(c -> filled.unavailable(c.id()));
         commands.setOverlayHost(overlay);
+        // One name and one key per command, as the menu bar shows them (W1, W6).
+        commands.setOwnTitles(AdeChrome::ownTitle);
+        commands.setChords(chords);
         this.palette = commands;
 
         Scene scene = new Scene(sceneRoot, UiZoom.px(read.width), UiZoom.px(read.height));
@@ -364,10 +415,10 @@ public final class AdeController implements AdeWindow {
                         .toExternalForm()));
         CodeSheets.apply(scene, shared.getSettings().getEditorTheme()); // syntax colours, as the IDE window has them
         KeyDispatcher keys = new KeyDispatcher(registry, keymap, this::say);
-        // The keymap's Toggle Comment key lists the keys here, wherever the focus is (the composer too, which a text
-        // command's key is otherwise left to).
-        keys.setPreDispatch(
-                (token, target) -> SHOW_KEYS_ALIAS.equals(keymap.commandFor(token)) && registry.run(SHOW_KEYS));
+        // The keymap's Toggle Comment key lists the keys here, its Find finds in the transcript and its Find in Files
+        // searches the sessions, wherever the focus is (the composer too, which a text command's key is otherwise left
+        // to): KEY_ALIASES.
+        keys.setPreDispatch((token, target) -> runAlias(keymap.commandFor(token)));
         keys.install(scene);
 
         stage.setScene(scene);
@@ -565,11 +616,69 @@ public final class AdeController implements AdeWindow {
         showIde.setAccessibleText(tip); // TBAR-01: the name says the chord too
         showIde.setFocusTraversable(false); // ade.showIde, its menu row and the palette reach it (KBD-15)
         showIdeButton = showIde;
-        HBox header = UiZoom.spacing(new HBox(title, alpha, projectLabel, headerTitle, spacer, showIde), 8);
+        waitingPill.getStyleClass().add("ade-needs-you-pill");
+        waitingPill.setOnAction(e -> registry.run(NEXT_WAITING));
+        waitingPill.setFocusTraversable(false); // Go to Next Waiting, its menu row and the palette reach it (KBD-15)
+        waitingPill.setVisible(false);
+        waitingPill.setManaged(false);
+        HBox header =
+                UiZoom.spacing(new HBox(title, alpha, projectLabel, headerTitle, spacer, waitingPill, showIde), 8);
         UiZoom.padding(header, 4, 10, 4, 10);
         header.setAlignment(Pos.CENTER_LEFT);
         header.getStyleClass().add("ade-header");
         return header;
+    }
+
+    /**
+     * Runs the window's command that {@code bound} (the command the keymap binds to the key pressed) stands for here
+     * ({@link #KEY_ALIASES}); false, leaving the key alone, when it stands for none. Find and Find in Files are left to
+     * a card in the overlay layer (the palette, a picker): their keys are typing there.
+     */
+    public boolean runAlias(@Nullable String bound) {
+        String standsFor = bound == null ? null : KEY_ALIASES.get(bound);
+        if (standsFor == null || !SHOW_KEYS.equals(standsFor) && overlay.isShowing()) {
+            return false;
+        }
+        return registry.run(standsFor);
+    }
+
+    /**
+     * The sessions waiting on you, in the header's pill and the title bar: "⚠ 2 waiting" and "(2 waiting) …", so a
+     * session that needs you shows with the sidebar hidden and from the taskbar (W5). Nothing at none.
+     */
+    private void showWaiting() {
+        Content filled = content;
+        int count = filled == null ? 0 : filled.waiting().get();
+        boolean any = count > 0;
+        waitingPill.setText(tr("ade.waiting.pill", count));
+        String tip = waitingTip(count);
+        ControlNames.tip(waitingPill, tip);
+        waitingPill.setAccessibleText(tip);
+        waitingPill.setVisible(any);
+        waitingPill.setManaged(any);
+        showProject();
+    }
+
+    /** The waiting pill's tooltip and name: how many wait, and Go to Next Waiting with its chord (TBAR-01). */
+    private String waitingTip(int count) {
+        String chord = keymap.displayChord(NEXT_WAITING);
+        String go = AdeChrome.withChord(tr("ade.waiting.go"), chord);
+        return tr("ade.waiting.tooltip", count, go);
+    }
+
+    /** The number of sessions waiting on you the header shows; 0 when the pill is hidden (tests). */
+    public int waitingShown() {
+        return waitingPill.isVisible() ? waitingCount() : 0;
+    }
+
+    private int waitingCount() {
+        Content filled = content;
+        return filled == null ? 0 : filled.waiting().get();
+    }
+
+    /** Runs what a click on the header's waiting pill runs (tests). */
+    public void pressWaitingPill() {
+        waitingPill.fire();
     }
 
     /** Show IDE window's tooltip and name: its words and the shared chord that shows the IDE (TBAR-01, TBAR-03). */
@@ -579,9 +688,9 @@ public final class AdeController implements AdeWindow {
     }
 
     /**
-     * The menu bar's menus: File (Close Window, Quit), the content's Session menu, View (the palette, the status bar,
-     * the Message Log and the UI zoom) and Window (the sidebar, the Side Panes, the region cycle, Show IDE Window).
-     * Every row is a command (MENU-01).
+     * The menu bar's menus: File (Close Window, Quit), the content's Session menu, View (the palette, Settings, the
+     * status bar, the Message Log and the UI zoom), Window (the sidebar, the Side Panes, the region cycle, Show IDE
+     * Window) and Help (the ADE's guide, Report a Problem, Keyboard Shortcuts; W7). Every row is a command (MENU-01).
      */
     private static List<AdeChrome.MenuDef> menuDefs(Content filled) {
         return List.of(
@@ -591,7 +700,7 @@ public final class AdeController implements AdeWindow {
                         "menubar.view",
                         rows(
                                 PALETTE,
-                                SHOW_KEYS,
+                                SETTINGS,
                                 null,
                                 TOGGLE_STATUS_BAR,
                                 MESSAGE_LOG,
@@ -610,7 +719,8 @@ public final class AdeController implements AdeWindow {
                                 null,
                                 SHOW_IDE,
                                 SHOW_IDE_PROJECT),
-                        List.of(new AdeChrome.MenuDef(PANES_MENU, paneRows()))));
+                        List.of(new AdeChrome.MenuDef(PANES_MENU, paneRows()))),
+                new AdeChrome.MenuDef("menubar.help", rows(HELP_GUIDE, SHOW_KEYS, null, REPORT_PROBLEM)));
     }
 
     /** The Side Panes submenu's title: its rows are the panes' {@code tool.ade*} commands (TABS-13). */
@@ -675,9 +785,29 @@ public final class AdeController implements AdeWindow {
         registry.register(Command.of(UI_ZOOM_RESET, () -> echo.say(host.uiZoom(0))));
         registry.register(Command.of(NEXT_REGION, () -> cycleRegion(1)));
         registry.register(Command.of(PREVIOUS_REGION, () -> cycleRegion(-1)));
+        registry.register(Command.of(SETTINGS, this::showSettings));
+        registry.register(Command.of(HELP_GUIDE, () -> host.openUrl(guideUrl())));
+        registry.register(Command.of(REPORT_PROBLEM, () -> host.reportProblem(stage)));
         for (String pane : AdeWindowState.PANES) {
             registry.register(Command.of(AdeWindow.paneCommand(pane), () -> togglePane(pane)));
         }
+    }
+
+    /** The ADE's page of the user guide for this build (W7). */
+    public static String guideUrl() {
+        return com.editora.base.AppInfo.docsUrl() + "/ade";
+    }
+
+    /**
+     * View ▸ Settings… (W4): an open IDE window's Settings on AI Agent ▸ ADE sessions. With no IDE window open, the
+     * ADE's own settings in a picker, at once, and the echo area's link opens an IDE window on the whole Settings.
+     */
+    private void showSettings() {
+        if (host.showAdeSettings(stage)) {
+            return;
+        }
+        registry.run(CHANGE_SETTING);
+        echoArea().sayWithAction(tr("ade.settings.noIde"), tr("ade.settings.openInIde"), host::showAdeSettingsInIde);
     }
 
     private void showPalette() {
@@ -712,6 +842,20 @@ public final class AdeController implements AdeWindow {
     /** Whether the Message Log is open. */
     public boolean messageLogShown() {
         return echo.logShown();
+    }
+
+    /** The Command Palette's line for command {@code id} while it is open: its title and key, or null (tests). */
+    public @Nullable String paletteLine(String id) {
+        CommandPalette shown = palette;
+        if (shown == null || !shown.isShown()) {
+            return null;
+        }
+        String title = shown.listedTitle(id);
+        if (title == null) {
+            return null;
+        }
+        String key = shown.listedKey(id);
+        return key.isEmpty() ? title : title + " | " + key;
     }
 
     /** The messages the echo area said, newest first: the Message Log's entries. */
@@ -769,6 +913,7 @@ public final class AdeController implements AdeWindow {
             ControlNames.tip(showIde, tip);
             showIde.setAccessibleText(tip);
         }
+        showWaiting(); // the pill's chord, and its words in a new language
         Scene scene = stage.getScene();
         if (scene != null) {
             scene.setFill(Themes.backgroundFor(shared.getSettings().getTheme()));
@@ -825,7 +970,16 @@ public final class AdeController implements AdeWindow {
         }
         projectLabel.setText(name == null ? "" : name);
         headerTitle.setText(headerChat(name, chat));
-        stage.setTitle(windowTitle(chat, name));
+        stage.setTitle(windowTitle(chat, name, waitingCount()));
+    }
+
+    /**
+     * As {@link #windowTitle(String, String)}, led by how many sessions wait on you when any do: "(2 waiting) fix —
+     * calc — Editora ADE", so the taskbar says it with the window behind others (W5). Pure.
+     */
+    public static String windowTitle(@Nullable String chat, @Nullable String project, int waiting) {
+        String title = windowTitle(chat, project);
+        return waiting > 0 ? tr("ade.windowTitle.waiting", waiting, title) : title;
     }
 
     /** The title bar's text for chat {@code chat} (empty for none) on project {@code project} (null for none). Pure. */

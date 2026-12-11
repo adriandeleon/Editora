@@ -73,6 +73,18 @@ public class CommandPalette {
     private Consumer<String> docsOpener = url -> {};
 
     private Map<String, String> commandToKey;
+
+    /** Where the chords shown come from: the keymap's, or a window's own map ({@link #setChords}). */
+    private Supplier<Map<String, String>> chords;
+
+    /**
+     * The title a window gives a command of its own, shown and matched instead of the command's: the ADE's "Next
+     * Session" for "Agent: Next Chat", the title its menu bar shows (ADE UI/UX review 2026-12-11, W1). Null: none.
+     */
+    private @Nullable Function<String, @Nullable String> ownTitles;
+
+    /** The commands listed while the card is open, retitled by {@link #ownTitles}; made as it opens. */
+    private @Nullable List<Command> listed;
     /**
      * Builds the enabled-predicate for one pass over the command list. A command matching the predicate is
      * <em>enabled</em> (actionable); one that fails it is still listed but rendered grayed out and skipped
@@ -139,8 +151,63 @@ public class CommandPalette {
     public CommandPalette(CommandRegistry registry, KeymapManager keymap, Supplier<Predicate<Command>> enabledPolicy) {
         this.registry = registry;
         this.keymap = keymap;
+        this.chords = keymap::displayChords;
         this.commandToKey = keymap.displayChords();
         this.enabledPolicy = enabledPolicy;
+    }
+
+    /**
+     * Shows the chords {@code chords} gives, by command id, instead of the keymap's: a window whose commands run on
+     * another command's key (the ADE's Find in Transcript on the keymap's Find) shows that key on its row.
+     */
+    public void setChords(Supplier<Map<String, String>> chords) {
+        this.chords = chords;
+        this.commandToKey = chords.get();
+    }
+
+    /**
+     * Shows and matches each command under the title {@code ownTitles} gives for its id, when it gives one: the
+     * titles the window's menu bar shows, so a command has one name in both (ADE UI/UX review 2026-12-11, W1).
+     */
+    public void setOwnTitles(Function<String, @Nullable String> ownTitles) {
+        this.ownTitles = ownTitles;
+    }
+
+    /** The registry's commands as the palette lists them: retitled where the window gives a title of its own. */
+    private List<Command> commands() {
+        Function<String, @Nullable String> own = ownTitles;
+        if (own == null) {
+            return List.copyOf(registry.all());
+        }
+        List<Command> out = new ArrayList<>();
+        for (Command c : registry.all()) {
+            String title = own.apply(c.id());
+            out.add(title == null ? c : new Retitled(c, title));
+        }
+        return out;
+    }
+
+    /** A command under the title its window gives it; everything else is the command's. */
+    private record Retitled(Command command, String title) implements Command {
+        @Override
+        public String id() {
+            return command.id();
+        }
+
+        @Override
+        public void run() {
+            command.run();
+        }
+
+        @Override
+        public String description() {
+            return command.description();
+        }
+
+        @Override
+        public String keywords() {
+            return command.keywords();
+        }
     }
 
     private boolean isEnabled(Command c) {
@@ -149,7 +216,7 @@ public class CommandPalette {
 
     /** Rebuilds the chord hints from the current keymap (after a live keymap switch). */
     public void refreshBindings() {
-        this.commandToKey = keymap.displayChords();
+        this.commandToKey = chords.get();
         if (built) { // an unbuilt card reads the chords when it is built
             refreshKeyHints();
             list.refresh();
@@ -342,12 +409,17 @@ public class CommandPalette {
         // One snapshot of the live feature/context state for this whole pass — see enabledPolicy.
         enabledSnapshot = enabledPolicy.get();
         String q = query == null ? "" : query.trim();
+        List<Command> all = listed;
+        if (all == null) {
+            all = commands();
+            listed = all;
+        }
         List<Command> commands = keysOnly
-                ? registry.all().stream()
+                ? all.stream()
                         .filter(c -> commandToKey.containsKey(c.id()))
                         .sorted(java.util.Comparator.comparing(Command::title, String.CASE_INSENSITIVE_ORDER))
                         .toList()
-                : List.copyOf(registry.all());
+                : all;
         if (q.isEmpty()) {
             // Nothing to match: the registry's own order, as it is.
             search.cancel();
@@ -541,6 +613,8 @@ public class CommandPalette {
             return; // setOverlayHost() not called yet
         }
         ensureBuilt();
+        listed = null; // read again: commands registered, or the language changed, since it last opened
+        commandToKey = chords.get();
         input.clear();
         filter("");
         showing.set(true);
@@ -559,6 +633,21 @@ public class CommandPalette {
 
     public boolean isShown() {
         return showing.get();
+    }
+
+    /** The title the open card lists command {@code id} under; null when it is not listed (tests). */
+    public @Nullable String listedTitle(String id) {
+        for (Command c : items) {
+            if (c.id().equals(id)) {
+                return c.title();
+            }
+        }
+        return null;
+    }
+
+    /** The key the card shows for command {@code id}; "" when none (tests). */
+    public String listedKey(String id) {
+        return commandToKey.getOrDefault(id, "");
     }
 
     public ObservableValue<Boolean> showingProperty() {

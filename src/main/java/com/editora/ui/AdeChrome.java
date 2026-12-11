@@ -147,11 +147,17 @@ public final class AdeChrome {
     /**
      * Command {@code id}'s menu title in the ADE window, when it has one of its own: "Open Session" for the Session
      * menu's "Session: Open", "Next Session" for the IDE's "Agent: Next Chat" (M6 smoke S11). Null: the command's own
-     * menu title. Read at each refresh, so it follows the language.
+     * menu title. Read at each refresh, so it follows the language. The window's Command Palette shows the same title
+     * (ADE UI/UX review 2026-12-11, W1).
      */
-    static @Nullable String ownTitle(String id) {
+    public static @Nullable String ownTitle(String id) {
         String key = OWN_TITLE + id;
         return Messages.keys().contains(key) ? tr(key) : null;
+    }
+
+    /** {@code title} and {@code chord} as a tooltip names a command, "Go to Next Waiting (Ctrl+Alt+W)"; alone without. */
+    public static String withChord(String title, @Nullable String chord) {
+        return CommandTips.withChord(title, chord);
     }
 
     /** {@code sentence}, why a command cannot run, as the menu bar's reason; null for none. */
