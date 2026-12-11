@@ -35,7 +35,7 @@ final class GhPrWatch {
 
     static final String QUERY = "query($owner:String!,$name:String!,$number:Int!){viewer{login}"
             + " repository(owner:$owner,name:$name){pullRequest(number:$number){"
-            + "number url state isDraft headRefName baseRefName headRefOid baseRefOid headRef{id} mergeable updatedAt"
+            + "number url title author{login} additions deletions state isDraft headRefName baseRefName headRefOid baseRefOid headRef{id} mergeable updatedAt"
             + " autoMergeRequest{enabledAt}"
             + " commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:" + CHECKS + "){nodes{__typename"
             + " ... on CheckRun{name status conclusion detailsUrl checkSuite{workflowRun{workflow{name}}}}"
@@ -100,18 +100,22 @@ final class GhPrWatch {
         }
         for (JsonNode r : pr.path("reviews").path("nodes")) {
             if (r.path("submittedAt").isTextual()) { // a pending review is the viewer's own draft
-                comments.add(comment(r, PrWatchAnswer.Kind.REVIEW, "r", text(r, "submittedAt"), "", 0, false, false)
+                comments.add(comment(r, "", PrWatchAnswer.Kind.REVIEW, "r", text(r, "submittedAt"), "", 0, false, false)
                         .withReviewState(text(r, "state")));
             }
         }
         for (JsonNode c : pr.path("comments").path("nodes")) {
-            comments.add(comment(c, PrWatchAnswer.Kind.CONVERSATION, "c", text(c, "createdAt"), "", 0, false, false)
+            comments.add(comment(c, "", PrWatchAnswer.Kind.CONVERSATION, "c", text(c, "createdAt"), "", 0, false, false)
                     .done());
         }
         return new PrWatchAnswer.Pr(
                 Forge.GITHUB,
                 pr.path("number").asInt(0),
                 text(pr, "url"),
+                text(pr, "title"),
+                pr.path("author").path("login").asText("ghost"),
+                pr.path("additions").asInt(0),
+                pr.path("deletions").asInt(0),
                 state(text(pr, "state")),
                 pr.path("isDraft").asBoolean(false),
                 text(pr, "headRefName"),
@@ -140,6 +144,7 @@ final class GhPrWatch {
             String at = text(c, "publishedAt");
             Draft d = comment(
                     c,
+                    text(thread, "id"),
                     PrWatchAnswer.Kind.THREAD,
                     "t",
                     at.isEmpty() ? text(c, "createdAt") : at,
@@ -154,6 +159,7 @@ final class GhPrWatch {
     /** A comment being read: the record's fields so far, finished by one of its methods. */
     private record Draft(
             String id,
+            String threadId,
             String author,
             PrWatchAnswer.Access access,
             boolean app,
@@ -181,6 +187,7 @@ final class GhPrWatch {
         private PrWatchAnswer.Comment finish(String inReplyTo, String reviewState) {
             return new PrWatchAnswer.Comment(
                     id,
+                    threadId,
                     author,
                     access,
                     app,
@@ -199,6 +206,7 @@ final class GhPrWatch {
 
     private static Draft comment(
             JsonNode c,
+            String threadId,
             PrWatchAnswer.Kind kind,
             String prefix,
             String at,
@@ -209,6 +217,7 @@ final class GhPrWatch {
         JsonNode author = c.path("author");
         return new Draft(
                 prefix + c.path("databaseId").asLong(0),
+                threadId,
                 author.path("login").asText("ghost"),
                 access(text(c, "authorAssociation")),
                 "Bot".equals(author.path("__typename").asText("")),

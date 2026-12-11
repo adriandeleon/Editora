@@ -12,6 +12,7 @@ import javafx.util.Duration;
 
 import com.editora.github.Forge;
 import com.editora.github.PrViewParser;
+import com.editora.github.PrWatchAnswer;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
 
@@ -21,7 +22,10 @@ import org.jspecify.annotations.Nullable;
  * that chat has an open pull request it asks the forge again on the IDE's checks schedule ({@link AdePr#nextPollMillis}:
  * 15 s, 30 s, 1 min, 2 min, then every 5 min, starting over when something changed), and, as the IDE's status bar
  * does, a poll that comes due while the window is not focused waits for the focus to come back: nobody is looking.
- * FX thread.
+ *
+ * <p>While Auto-fix watches the shown chat's pull request ({@link Feed}), it asks the forge nothing of its own: it shows
+ * what Auto-fix's polls read ({@link #fed}), so one call feeds the PR pane, the banner and the sidebar row
+ * (docs/ade-autofix.md). It still reads the branch with git. FX thread.
  */
 final class AdePrWatch {
 
@@ -63,10 +67,41 @@ final class AdePrWatch {
         void merged(SessionRecord record);
     }
 
+    /** Auto-fix's watches, as the PR watch sees them. */
+    interface Feed {
+        /** Whether Auto-fix watches chat {@code id}'s pull request. */
+        boolean watches(String id);
+
+        /** The pull request Auto-fix read last for chat {@code id}, or null before its first answer. */
+        PrWatchAnswer.@Nullable Pr last(String id);
+
+        /** Asks Auto-fix to read chat {@code id}'s pull request at once (Refresh, a turn ended). */
+        void pollNow(String id);
+    }
+
+    private static final Feed NO_FEED = new Feed() {
+        @Override
+        public boolean watches(String id) {
+            return false;
+        }
+
+        @Override
+        public PrWatchAnswer.@Nullable Pr last(String id) {
+            return null;
+        }
+
+        @Override
+        public void pollNow(String id) {}
+    };
+
     private final AdePrHost host;
     private final BooleanSupplier focused;
     private final Events events;
     private final List<Consumer<Snapshot>> listeners = new CopyOnWriteArrayList<>();
+
+    private Feed feed = NO_FEED;
+    /** The chat whose pull request Auto-fix fed last: its own polling starts again when the switch goes off. */
+    private @Nullable String fedId;
 
     private Snapshot now = Snapshot.NONE;
     /** Bumped on every follow and refresh: an answer for an earlier one is dropped. */
@@ -99,6 +134,57 @@ final class AdePrWatch {
 
     Snapshot now() {
         return now;
+    }
+
+    /** Auto-fix is made: its watches feed this one ({@link Feed}). */
+    void feed(Feed f) {
+        this.feed = f;
+        feedChanged();
+    }
+
+    /** Whether the shown chat's pull request is Auto-fix's to read. */
+    private boolean fedNow() {
+        SessionRecord r = now.record();
+        return r != null && feed.watches(r.id());
+    }
+
+    /**
+     * Auto-fix's switches changed: a shown chat it now watches stops its own polling and shows what Auto-fix read;
+     * one it no longer watches starts polling again, while its pull request is open.
+     */
+    void feedChanged() {
+        SessionRecord r = now.record();
+        if (r == null || disposed) {
+            return;
+        }
+        if (feed.watches(r.id())) {
+            stop();
+            boolean first = !r.id().equals(fedId);
+            fedId = r.id();
+            PrWatchAnswer.Pr last = feed.last(r.id());
+            if (first && last != null) {
+                fed(r.id(), last);
+            }
+        } else if (r.id().equals(fedId)) {
+            fedId = null;
+            if (AdePr.open(now.status().pr())) {
+                refresh();
+            }
+        }
+    }
+
+    /** What an Auto-fix poll read of chat {@code id}'s pull request: shown when that chat is the one shown. */
+    void fed(String id, PrWatchAnswer.Pr pr) {
+        Snapshot s = now;
+        SessionRecord r = s.record();
+        if (disposed || r == null || !r.id().equals(id) || s.where() == null) {
+            return; // not shown, or its forge not read yet: read() shows Auto-fix's last answer once it is
+        }
+        Forge forge = s.forge();
+        if (forge == null) {
+            return;
+        }
+        answered(generation, forge, AdePr.statusOf(pr), true);
     }
 
     /** Follows {@code record}, which works in {@code folder}; null: no chat is shown, and nothing is asked. */
@@ -146,6 +232,10 @@ final class AdePrWatch {
         generation++;
         publish(new Snapshot(s.record(), s.folder(), s.branch(), s.where(), s.status(), true));
         read(true);
+        String id = Objects.requireNonNull(s.record()).id();
+        if (feed.watches(id)) {
+            feed.pollNow(id); // Auto-fix reads it: one call, whose answer comes through fed()
+        }
     }
 
     /** The window's focus changed: a poll that came due while it was away runs now. */
@@ -198,8 +288,17 @@ final class AdePrWatch {
             Snapshot s = now;
             SessionRecord r = Objects.requireNonNull(s.record());
             boolean ask = w.ready() && (r.prNumber() > 0 || r.branch() != null);
-            publish(new Snapshot(r, s.folder(), s.branch(), w, ask ? s.status() : AdePr.Status.NONE, ask));
-            if (ask) {
+            boolean fed = ask && feed.watches(r.id());
+            // Fed and nothing read yet: it reads on, until Auto-fix's first answer comes through fed().
+            boolean reading = ask && (!fed || feed.last(r.id()) == null);
+            publish(new Snapshot(r, s.folder(), s.branch(), w, ask ? s.status() : AdePr.Status.NONE, reading));
+            if (fed) {
+                fedId = r.id();
+                PrWatchAnswer.Pr last = feed.last(r.id());
+                if (last != null) {
+                    fed(r.id(), last);
+                }
+            } else if (ask) {
                 status(gen, threads);
             }
         });
@@ -270,7 +369,7 @@ final class AdePrWatch {
 
     private void schedule(int gen, AdePr.Status s) {
         long millis = AdePr.nextPollMillis(s, attempt);
-        if (millis < 0 || disposed) {
+        if (millis < 0 || disposed || fedNow()) {
             return;
         }
         PauseTransition t =
@@ -290,7 +389,7 @@ final class AdePrWatch {
     }
 
     private void poll() {
-        if (disposed || now.record() == null) {
+        if (disposed || now.record() == null || fedNow()) {
             return;
         }
         status(generation, false);

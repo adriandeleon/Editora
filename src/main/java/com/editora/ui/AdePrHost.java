@@ -7,6 +7,8 @@ import java.util.function.Consumer;
 import com.editora.github.ChecksParser;
 import com.editora.github.Forge;
 import com.editora.github.PrCreateArgs;
+import com.editora.github.PrWatchAnswer;
+import com.editora.github.PrWatchMemo;
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
@@ -33,6 +35,13 @@ interface AdePrHost {
      * checks, and with {@code threads} its review threads.
      */
     void status(Path folder, Forge forge, int number, boolean threads, Consumer<AdePr.Status> done);
+
+    /**
+     * One Auto-fix poll of pull request {@code number} on {@code forge} at {@code url} ({@link
+     * com.editora.github.ForgeCli#prWatch}): read-only, silent, answered on the FX thread. {@code memo} is the watch's.
+     */
+    void watch(
+            Path folder, Forge forge, @Nullable String url, int number, PrWatchMemo memo, Consumer<PrWatchAnswer> done);
 
     /** Pushes {@code branch} from {@code folder}, setting its upstream when it has none. */
     void push(Path folder, String branch, Consumer<ProcessRunner.Result> done);

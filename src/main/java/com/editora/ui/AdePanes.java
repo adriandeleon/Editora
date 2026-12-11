@@ -116,6 +116,7 @@ final class AdePanes implements AdeWindow.Panes {
 
     private @Nullable AdePrHost prHost;
     private @Nullable Consumer<AdePrWatch.Snapshot> openPr;
+    private @Nullable AdeAutofixSwitch autofix;
     private boolean disposed;
     /** Where a comment written on the Plan pane goes: to the chat shown's agent, as a prompt. */
     private Consumer<String> planComments = prompt -> {};
@@ -162,12 +163,14 @@ final class AdePanes implements AdeWindow.Panes {
 
     /**
      * Gives the PR pane its parts: the window's {@link AdePrWatch} of the shown chat, the host it opens the IDE
-     * through, and Open PR. Before it is built.
+     * through, Open PR, and the Auto-fix switches. Before it is built.
      */
-    void prParts(AdePrWatch watch, AdePrHost host, Consumer<AdePrWatch.Snapshot> open) {
+    void prParts(
+            AdePrWatch watch, AdePrHost host, Consumer<AdePrWatch.Snapshot> open, @Nullable AdeAutofixSwitch autofix) {
         this.prWatch = watch;
         this.prHost = host;
         this.openPr = open;
+        this.autofix = autofix;
     }
 
     @Override
@@ -640,12 +643,13 @@ final class AdePanes implements AdeWindow.Panes {
         AdePrWatch watch = prWatch;
         AdePrHost pr = prHost;
         Consumer<AdePrWatch.Snapshot> open = openPr;
+        AdeAutofixSwitch fix = autofix;
         return switch (pane) {
             case "pr" -> {
                 if (watch == null || pr == null || open == null) {
                     yield new Later(pane);
                 }
-                AdePrPane prPane = new AdePrPane(watch, pr, open, host::openUrl);
+                AdePrPane prPane = new AdePrPane(watch, pr, open, host::openUrl, fix);
                 prPane.setAsk(this::ask);
                 yield prPane;
             }

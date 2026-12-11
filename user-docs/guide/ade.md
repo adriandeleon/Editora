@@ -383,7 +383,8 @@ that is archived, or that is itself a side session of a side session,
 starts none, and the status bar says why.
 
 **Started by the agent.** A chat's agent can start side sessions too, with
-Editora's `start_session` tool. It asks you first: a card in its transcript,
+Editora's `start_session` tool. The Editora Agent has it built in; other
+agents get it with Editora's MCP tools. It asks you first: a card in its transcript,
 **Start a side session “…”**, says where the side session will work and
 shows the brief the agent wrote for it. **Start** starts it; **Start, and
 allow for this chat** starts it and lets this chat's agent start more without
@@ -579,17 +580,20 @@ The prompt box under the transcript:
 | --- | --- |
 | Enter | Send the prompt (**Send**); while a turn runs, queue it |
 | Shift+Enter | A new line |
-| Esc | Stop the running turn (**Stop**) |
+| Esc | Stop the running turn (**Stop**); queued prompts wait |
 | `@` | Mention a file, a symbol or the Git changes |
-| `/` | The agent's own commands |
+| `/` | Editora's own commands, then the agent's |
 | ↑ / ↓ | Your earlier prompts in this chat (in an empty field) |
 
 `Ctrl+Shift+J` (**Agent: Go to the Chat**) puts the focus in the composer from
 anywhere in the window. When the chat runs in an IDE window, the composer says
 so, and what you send goes to that window's agent.
 
+The prompt box grows with what you write, up to about 40 % of the column; a
+longer prompt scrolls inside it.
+
 When the row under the prompt box is short, for example with a side pane open
-or in a split view side, **📎 Attach files** shows only its clip. When there
+or in a split view side, **Attach files…** shows only its clip. When there
 is even less room, the agent's name is hidden; the chat's row in the sidebar
 still names its agent. The model and mode pickers and **Send** stay whole.
 
@@ -599,11 +603,19 @@ As in the IDE's agent panel:
 
 - Type `@` to mention one of the chat folder's files or symbols, or its Git
   changes; the agent gets what you mention with the prompt. The first `@` in a
-  folder reads it, so a large folder takes a moment.
-- Click 📎, paste files or a picture, or drop files on the field to attach them.
+  folder reads it, so a large folder takes a moment; meanwhile the list says
+  **Finding files in** the folder. A session with no folder has nothing to
+  mention: the list says so, and you attach files instead.
+- Click **Attach files…**, paste files or a picture, or drop files on the field
+  to attach them.
   Each shows as a chip over the field; × or Backspace in an empty field takes it
   off. The prompt in the transcript says what went with it.
-- Type `/` for the agent's own commands (Claude Code's `/compact`, say).
+- Type `/` for Editora's own commands first: `/new` (a new session), `/side`
+  (a side session from this one), `/model`, `/mode`, `/review` and `/undo`
+  (the last turn's changes), `/rewind` (to an earlier prompt) and `/copy` (the
+  last answer). The agent's own commands follow (Claude Code's `/compact`,
+  say). Until the agent has started and offered them, the list's last row says
+  so.
 - ↑ in an empty field brings back your earlier prompts in this chat.
 
 ### The queue
@@ -611,9 +623,17 @@ As in the IDE's agent panel:
 Send while the agent works and the prompt waits in a queue over the field; it
 goes when the turn ends, one at a time, in order. Each queued prompt has
 **Send now** (stop the turn and send this one first), **Edit** (back into the
-field) and **Remove**. If the agent stopped, the queue waits for you: **Send
-now** puts the prompt back in the field and starts the agent again, and Enter
-sends it.
+field) and **Remove**.
+
+**Stop** (or Esc) pauses the queue: the turn ends, the queued prompts stay,
+and **Queue paused** shows over them; nothing is sent. A turn that fails pauses
+the queue too, since what you queued may rest on it. To go on, press **Send
+now** on a prompt, which sends it and then the rest, or send a new prompt from
+the field, which goes first and the queue follows. **Edit** and **Remove** work
+while it is paused.
+
+If the agent stopped, the queue waits for you: **Send now** puts the prompt
+back in the field and starts the agent again, and Enter sends it.
 
 ### Context and usage
 
@@ -629,9 +649,11 @@ and **Week**, each as a share. Click it, or press Enter on it, for a row per
 window with its bar and when it resets, the time the figures were read, and
 whether extra usage is on.
 
-Past a warning threshold the figures turn amber and a line over the composer
-says how much is used and when it resets; at the limit they turn red and the
-line says the limit is reached.
+Past a warning threshold the figures turn amber and, in a Claude Code session,
+a line over the composer says how much of which limit is used and when it
+resets ("Claude plan: 91% of the weekly limit used"); at the limit they turn
+red and the line says the limit is reached ("Claude plan: 5-hour limit
+reached"). Sessions of other agents show no such line: the limits are Claude's.
 
 The figures come with Claude Code's own answers, so Editora asks nothing more
 of your account for them. They show once a Claude Code chat or AI action has
@@ -1021,6 +1043,38 @@ the longer nothing changes.
 When the pull request is merged, the chat is archived, with Undo in the message
 line. Its worktree stays until you remove it.
 
+#### Auto-fix
+
+The **Auto-fix** switch in the PR pane's head, beside Refresh, watches the
+chat's open pull request while the ADE window is open, whether the chat is shown
+or not and whether the window has the focus or not. It is off for every pull
+request until you turn it on. **Session: Turn Auto-fix On or Off** in the command
+palette, and in the Session menu under Pull Request, does the same for the
+shown chat.
+
+While it is on, a line under the checks says when Auto-fix last read the pull
+request and what it found there: a failed check, a merge conflict with the base,
+or a new review comment from someone who can write to the repository. Comments
+that were there when you turned it on are not counted. It reads the pull request
+every 30 seconds at first, then less and less often while nothing changes, and
+again at once when a turn ends in a chat on screen. All the watched pull requests
+together stay under 300 requests an hour. When GitHub's rate limit is reached,
+the line says until when Auto-fix waits.
+
+Auto-fix only reads: it never pushes, merges, closes, rebases or turns on
+auto-merge. While it is on, the PR pane, the banner and the sidebar show what
+its reads found, so the pull request is not read twice.
+
+It turns itself off, and the line says why, when the pull request is merged,
+closed or deleted, when the chat is archived, or when the chat's mode is changed
+to one that never asks (bypass permissions, YOLO, full access). The switch can't
+be turned on, and the line says why, when there is no open pull request, when
+`gh` or `glab` is missing or not signed in, in Plan mode, in a mode that never
+asks, or when another chat already runs Auto-fix for the same pull request.
+
+The switch is kept with the chat: when the ADE opens again, Auto-fix resumes
+where it was. An IDE window on its own watches nothing.
+
 ### Preview
 
 The chat's own browser tab, live. Editora drives your installed Chrome, Edge,
@@ -1104,7 +1158,7 @@ Keys inside a focused list or field:
 | Where | Keys |
 | --- | --- |
 | Sessions list | Enter opens, F2 renames, Delete or Backspace archives (deletes an archived chat), ↑ ↓ skip the headings, typing goes to the filter, Shift+F10 or the Menu key opens the row menu |
-| Composer | Enter sends (queues while a turn runs), Shift+Enter adds a line, Esc stops, `@` mentions, `/` commands, ↑ ↓ earlier prompts |
+| Composer | Enter sends (queues while a turn runs), Shift+Enter adds a line, Esc stops (and pauses the queue), `@` mentions, `/` commands, ↑ ↓ earlier prompts |
 | Diff pane | K keeps, U undoes, Alt+↓ / Alt+↑ next / previous hunk, Enter opens in the IDE |
 | Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter or Space opens a tool call; Alt+↑ / Alt+↓ move to the previous / next card, the Menu key opens its menu, Esc lets go; Ctrl+F (your keymap's find) finds in it |
 | Permission card | ↑ ↓ choose, Enter answers, Esc denies |

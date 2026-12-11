@@ -22,5 +22,10 @@
  "updated_at": "2026-12-11T14:16:57.536Z",
  "web_url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4718",
  "source_branch": "rw/df-rate-limit-followups",
- "target_branch": "main"
+ "target_branch": "main",
+ "title": "fix(dependency-firewall): keep time for the call when a rate-limit pause ends",
+ "author": {
+  "id": 21152879,
+  "username": "ryaanwells"
+ }
 }

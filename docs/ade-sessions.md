@@ -336,13 +336,24 @@ The ADE composer and the IDE's agent panel share their prompt helpers, `AgentPro
   honoured, 50,000 files at most) the first time `@` is typed for it, off the FX thread, and searched with the IDE's
   ranking (`AgentCoordinator.indexMentions`). A walk answers for 30 s; the next `@` after that walks the folder again
   while the old rows answer. A chosen row is a chip over the field; Backspace in an empty field takes the last off.
-- **Attachments.** The 📎 button (a file picker), a paste of files or of a picture, and a drop on the field add a chip.
+  While a folder's first walk runs, the list's last row says "Finding files in {folder}…"; a session with no folder
+  says to attach files instead (`AdeMentions.note`, `AgentPromptAssist.setMentionNote`; UI/UX review 2026-12-11, C18).
+  Choosing such a note row closes the list and attaches nothing.
+- **Attachments.** **Attach files…** (a file picker; a clip icon from `Icons.attach`, alone on a short bar), a paste of files or of a picture, and a drop on the field add a chip.
   What a prompt attaches goes as the IDE's does (`AgentCoordinator.readAttachments`, off the FX thread in
   `AdeChatPlace.attachments`): a file or a symbol as a link the agent reads, a picture as an image when the agent
   takes images, the Git changes as text. The prompt's card says what went with it ("Attached: …"). Chips not sent
   belong to their chat, as its draft does.
-- **`/` commands.** `/` lists the agent's own commands (ACP `available_commands_update`, read from the chat's
-  `AgentSession`); the IDE's own slash commands are not offered, since they act on an IDE window.
+- **`/` commands.** `/` lists Editora's own rows first, each running the ADE window's command
+  (`AdeChatActions.OWN_SLASH`: `/new`, `/side`, `/model`, `/mode`, `/review`, `/undo`, `/rewind`, `/copy`), then the
+  agent's own commands (ACP `available_commands_update`, read from the chat's `AgentSession`), a name Editora's rows
+  already use left out. The IDE panel's `/agent` and `/history` are not offered: the ADE has no way to carry them
+  out. Until the agent has offered commands, the last row says why: it has not started (a closed session, an agent
+  starting) or it is up and has offered none yet (`AdeChatActions.slashNote`; UI/UX review 2026-12-11, C15). The IDE
+  panel's list is unchanged.
+- **Height.** The field starts three rows tall and grows with its text, up to 40 % of its column
+  (`AdeComposer.rowsFor`, C17). It hears the height of the text's paragraphs, which changes only when a line is
+  gained or lost, and its column's height; nothing runs per key.
 - **History.** ↑ in an empty field (or at its start) and ↓ at its end walk the chat's own prompts, read from its
   transcript, so each chat, and each side of the split view, has its own.
 
@@ -354,6 +365,13 @@ While a turn runs, Send queues the prompt (decision 3 of the 2026-12-10 review) 
 
 - **Send now** stops the running turn and sends that prompt first. ACP has no way to add to a turn that runs, so
   "steering" is stop-and-send: the agent sees the stopped turn and then the new prompt.
+- **Stop pauses the queue** (decision 1 of the UI/UX review of 2026-12-11, C14). Stop, Esc and **Session: Stop** call
+  `AdeChatActions.pause` before stopping the turn: the rows stay under "Queue paused" and nothing is sent as the
+  stopped turn ends. A turn that fails pauses the queue too (the `Failure` event, heard just after the turn's
+  `Busy(false)`). **Send now** on a row sends it and goes on with the rest; a prompt sent or queued from the composer
+  (`AdeComposer.setAfterSend`, `setOnQueue`) goes first and the queue follows it (`AdeChatActions.resume`, which
+  waits for that prompt's turn to start and end when the agent is still resuming). While prompts wait, Stop's tooltip
+  says the queue pauses.
 - **Edit** takes the prompt back into the field (appended to what is there); **Remove** drops it.
 - A queue whose agent ended or will not take a prompt (released, failed) is kept and never sent on its own: the echo
   area says so. Send now on such a row goes the way of any prompt to an ended agent (H2): back into the field while

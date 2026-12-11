@@ -82,7 +82,102 @@ final class SessionCatalogJson {
         if (r.notesSeenAt() > 0) {
             o.put("notesSeenAt", r.notesSeenAt());
         }
+        AutofixRecord a = r.autofix();
+        if (a != null && a.worthKeeping()) {
+            o.set("autofix", writeAutofix(a));
+        }
         return o;
+    }
+
+    /** The {@code autofix} object, its empty parts left out. */
+    static ObjectNode writeAutofix(AutofixRecord a) {
+        ObjectNode o = JsonNodeFactory.instance.objectNode();
+        o.put("on", a.on());
+        if (a.since() > 0) {
+            o.put("since", a.since());
+        }
+        o.put("state", a.state().id());
+        if (!a.reason().isEmpty()) {
+            o.put("reason", a.reason());
+            ArrayNode args = o.putArray("reasonArgs");
+            a.reasonArgs().forEach(args::add);
+        }
+        if (!a.checksHead().isEmpty()) {
+            ObjectNode c = o.putObject("checksHandled");
+            c.put("head", a.checksHead());
+            ArrayNode names = c.putArray("names");
+            a.checkNames().forEach(names::add);
+        }
+        if (!a.conflictHead().isEmpty()) {
+            ObjectNode c = o.putObject("conflictHandled");
+            c.put("head", a.conflictHead());
+            c.put("base", a.conflictBase());
+        }
+        if (!a.commentId().isEmpty()) {
+            ObjectNode c = o.putObject("commentsHandledUpTo");
+            c.put("id", a.commentId());
+            c.put("at", a.commentAt());
+        }
+        if (!a.turns().isEmpty()) {
+            ArrayNode turns = o.putArray("turns");
+            a.turns().forEach(turns::add);
+        }
+        if (a.sameFailureCount() > 0) {
+            ObjectNode f = o.putObject("sameFailure");
+            f.put("name", a.sameFailureName());
+            f.put("count", a.sameFailureCount());
+        }
+        if (!a.ignoredChecks().isEmpty()) {
+            ArrayNode ignored = o.putArray("ignoredChecks");
+            a.ignoredChecks().forEach(ignored::add);
+        }
+        return o;
+    }
+
+    /** The {@code autofix} object, or null when it is absent or not an object. */
+    static @Nullable AutofixRecord readAutofix(@Nullable JsonNode node) {
+        if (node == null || !node.isObject()) {
+            return null;
+        }
+        JsonNode checks = node.path("checksHandled");
+        JsonNode conflict = node.path("conflictHandled");
+        JsonNode comments = node.path("commentsHandledUpTo");
+        JsonNode failure = node.path("sameFailure");
+        List<Long> turns = new ArrayList<>();
+        for (JsonNode t : node.path("turns")) {
+            if (t.canConvertToLong() && t.asLong() > 0) {
+                turns.add(t.asLong());
+            }
+        }
+        AutofixRecord a = new AutofixRecord(
+                node.path("on").asBoolean(false),
+                node.path("since").asLong(0),
+                AutofixRecord.State.parse(text(node, "state")),
+                orEmpty(text(node, "reason")),
+                texts(node.get("reasonArgs")),
+                orEmpty(text(checks, "head")),
+                texts(checks.get("names")),
+                orEmpty(text(conflict, "head")),
+                orEmpty(text(conflict, "base")),
+                orEmpty(text(comments, "id")),
+                orEmpty(text(comments, "at")),
+                turns,
+                orEmpty(text(failure, "name")),
+                failure.path("count").asInt(0),
+                texts(node.get("ignoredChecks")));
+        return a.worthKeeping() ? a : null;
+    }
+
+    private static List<String> texts(@Nullable JsonNode node) {
+        List<String> out = new ArrayList<>();
+        if (node != null && node.isArray()) {
+            node.forEach(n -> {
+                if (n.isTextual()) {
+                    out.add(n.asText());
+                }
+            });
+        }
+        return out;
     }
 
     /**
@@ -146,7 +241,8 @@ final class SessionCatalogJson {
                 text(node, "mergedHead"),
                 text(node, "parentId"),
                 SessionRecord.StartedBy.parse(text(node, "startedBy")),
-                node.path("notesSeenAt").asLong(0));
+                node.path("notesSeenAt").asLong(0),
+                readAutofix(node.get("autofix")));
     }
 
     /** The {@code reviewedFiles} object's text values, by path; entries of another type are skipped. */

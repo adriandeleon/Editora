@@ -49,12 +49,16 @@ public final class FakeModelServer implements AutoCloseable {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             byte[] body = exchange.getRequestBody().readAllBytes();
-            requests.add(M.readTree(body));
+            JsonNode request = M.readTree(body);
+            requests.add(request);
             String auth = exchange.getRequestHeaders().getFirst("Authorization");
             authorizations.add(auth == null ? "" : auth);
-            Reply reply;
+            java.util.function.Function<JsonNode, Reply> route = router;
+            Reply reply = route == null ? null : route.apply(request);
             try {
-                reply = replies.poll(30, TimeUnit.SECONDS);
+                if (reply == null) {
+                    reply = replies.poll(30, TimeUnit.SECONDS);
+                }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return;
@@ -87,6 +91,17 @@ public final class FakeModelServer implements AutoCloseable {
     public String endpoint() {
         return "http://127.0.0.1:" + server.getAddress().getPort() + "/v1/chat/completions";
     }
+
+    /**
+     * Answers each request with {@code route}'s reply for its body, before the scripted ones (null from it: the next
+     * scripted reply). For several chats on one server, whose requests come in no fixed order.
+     */
+    public FakeModelServer route(java.util.function.Function<JsonNode, Reply> route) {
+        router = route;
+        return this;
+    }
+
+    private volatile java.util.function.@org.jspecify.annotations.Nullable Function<JsonNode, Reply> router;
 
     public FakeModelServer reply(Reply r) {
         replies.add(r);
