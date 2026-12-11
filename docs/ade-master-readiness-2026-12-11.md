@@ -18,7 +18,7 @@ Reviewed: `origin/feat/ade` at `6e61f2b9a` (after #2287, #2289, #2290), merged w
 | Settings and stores | All migrations additive (settings 208 → 215, `ade-state.json` 1 → 4, the session catalog 1 → 2). **One gap fixed**: chats made in 0.31.0 after a downgrade never came back | [Migrations](#4-settings-and-store-migrations-and-a-downgrade-to-0310) |
 | Plugin API | Unchanged | [Plugin API](#5-plugin-api) |
 | Catalogs | All 982 new keys in all 11 catalogs. **Fixed**: 5 strings off the master register (German "du", European Portuguese) | [Catalogs](#6-message-catalogs) |
-| Docs and user guide | Complete in English; the guide's ADE page is not translated yet (in flight) | [Docs](#7-docs-and-the-user-guide) |
+| Docs and user guide | Complete; the guide's ADE page is in all eleven languages (#2296) | [Docs](#7-docs-and-the-user-guide) |
 | CHANGELOG | **Rewritten**: 32 ADE entries became one "ADE window (alpha)" entry and one IDE entry | [CHANGELOG](#8-the-changelog) |
 | Licences and NOTICE | No new dependency, no bundled third-party file | [Licences](#9-licences-and-notice) |
 | Platforms | Linux and Windows checked by hand; macOS by CI only (the Mac is unreachable). The first Windows and macOS suite runs on the ADE failed (section 13) | [Platforms](#10-test-lanes-linux-windows-macos) |
@@ -125,9 +125,8 @@ every installed plugin keeps working (adl's "plugins survive releases" rule). `m
 
 - Contributor docs: [subsystems/ade.md](subsystems/ade.md) is the entry point and links every `docs/ade-*.md`;
   [docs/README.md](README.md) lists it and [ade-plan.md](ade-plan.md). ADR [0023](decisions/0023-ade-window-profile.md).
-- User guide: [user-docs/guide/ade.md](../user-docs/guide/ade.md) (one page, linked from Introduction and AI). It is
-  not translated yet; the ADE guide translation is in flight in its own session, and the guide guard only reports
-  stale or missing translations.
+- User guide: [user-docs/guide/ade.md](../user-docs/guide/ade.md) (one page, linked from Introduction and AI), in the
+  guide's ten other languages since #2296 (machine translations, like the rest of the guide's).
 - **At merge time** (not before, or they would be false): `subsystems/ade.md` "Status: alpha, built on the
   `feat/ade` integration branch, not yet merged into `master`" and `ade-plan.md`'s status line become "on master since
   <date>". They are in the draft PR body's checklist below.
@@ -349,13 +348,19 @@ The logs are in the session notes (`ade-master-readiness/ci-full-48822603368/`).
 
 ## In flight on feat/ade (not duplicated here)
 
-- A2: subagent cards in the transcript.
-- B3 and later: the browser's agent tools; the switch to `--remote-debugging-pipe` (D7).
-- S2 and S3: side sessions in the sidebar, `start_session`.
-- The ADE palette switches (MCP, prefer Editora's tools, theme) and the terminal's chat chords (F4).
-- A status line saying Stop while starting was kept.
-- The worktree-test flake fix.
-- The ADE user guide in ten languages; the Auto-fix plan.
+Open PRs against `feat/ade` from other sessions when this was written:
+
+- #2301 A2: a card for each subagent.
+- #2311 S3: agents start side sessions (`start_session`). S2 (#2298) merged during the review.
+- #2305 Editora's tools and the themes with only the ADE open (the palette switches).
+- #2295 the chat chords reach the window from the Terminal pane (F4).
+- #2293 a chat shown from its log shows its chips. **It also fixes C1**, the keymap clash every feat/ade PR fails on.
+- #2316 a window fixture waits for the agents its windows started.
+- #2294 the Auto-fix plan.
+- The browser's agent tools (B3) and `--remote-debugging-pipe` (D7), not yet opened.
+
+Merged during the review: #2297 (master merged in), #2302 (Stop), #2298 (S2), #2307 (Stop while starting says so),
+#2292 (the worktree-test flake), #2296 (the ADE guide page in ten languages), #2300 (the Running list).
 
 ## Draft: the feat/ade → master pull request
 
@@ -372,9 +377,10 @@ labelled Alpha. ADR 0023, docs/subsystems/ade.md, the user guide's ADE page.
 - A sessions sidebar grouped by project (Needs you, unread, Ready to merge), each session a chat with its own ACP
   agent (the Claude Code CLI, the Editora Agent, any other) and, if you choose, its own Git worktree.
 - The transcript (cards for tools, plans, permissions, subagents), the composer (queue, @-mentions, modes, models),
-  and side panes: Plan, Tasks, Diff, Terminal, Files, Run (with the apps a chat started), Problems, PR.
+  and side panes: Plan, Tasks, Diff, Terminal, Files, Run (with the apps a chat started), Problems, Preview (the
+  chat's own browser tab), PR.
 - Worktrees and the ways back: Review, Undo, Rewind, squash or cherry-pick into the base, Open in IDE.
-- Editora's own MCP tools in ADE chats, side-session links, and the browser engine the coming Preview pane uses.
+- Editora's own MCP tools in ADE chats, and side sessions a chat starts and hears back from.
 - For the IDE's own users: the agent panel colours code, and Stop while the agent starts stops the turn.
 
 ## What it costs someone who never opens it
