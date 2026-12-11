@@ -832,6 +832,43 @@ the longer nothing changes.
 When the pull request is merged, the chat is archived, with Undo in the message
 line. Its worktree stays until you remove it.
 
+### Preview
+
+The chat's own browser tab, live. Editora drives your installed Chrome, Edge,
+Chromium, Brave or Vivaldi, headless and on a profile of its own, so your own
+browser's cookies and logins are never used. Type an address in the row at the
+top: a full address, a host, `host:port`, or just a port (`5173` opens
+`http://localhost:5173`). While the chat has no page, its running apps are
+offered as buttons. Then click, scroll and type in the page as in a browser.
+Back, Forward and Reload are beside the address, and the size list lays the page
+out at the pane's size (Fit) or a phone's, a tablet's or a desktop's.
+Shift+Esc leaves the page for the address. Nothing starts until you open an
+address, and a hidden pane draws no frames.
+
+The chat's agent can use the same tab through Editora's browser tools: open a
+page of the app it runs, read it, click, type, press keys, take a screenshot,
+and read the page's console and network. While it does, the pane says **The
+agent is using this page**; **Stop** takes the page back. For now the agent
+opens only this computer's own pages (`localhost`), files in the chat's folder,
+and sites you opened in the pane. It never types into a password field.
+
+Under the page, the **Console** strip lists the page's errors and failed
+requests: exceptions the page did not catch, `console.error` lines, and requests
+that got no answer or an error status. It is folded by default; its header
+counts them (*Errors: 1 · Failed requests: 2*), and so does a red number on the
+Preview stripe button, even while the pane is hidden. **Clear** empties the list
+until the page's next problem; a new page starts it again. **Preview: Show or
+Hide Console** in the command palette folds and unfolds it. To copy lines,
+select them and press `Ctrl+C` (`⌘C` on macOS), or right-click and choose
+**Copy Console Lines**. The agent reads the
+same page's console and network, all of it and not only the errors, with what
+came since its last look.
+
+The console and network are recorded only once something asks for them: the
+pane showing the tab, or the agent's first look. Each tab keeps the last 500
+console lines and 300 requests. Request headers reach the agent only when it
+asks, and the `Authorization`, `Cookie` and `Set-Cookie` headers are never kept.
+
 ## Keyboard reference
 
 The ADE uses your [keymap](/docs/keymaps). The chords below are the CUA keymap's
@@ -850,7 +887,7 @@ Sublime Text keymaps match CUA except where noted.
 | Every key, in a list | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Next chat waiting on you | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | First to ninth chat in the list | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Diff, Plan, Tasks, Terminal, Files, Run, Problems, PR pane | `tool.adeDiff` … `tool.adePr` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
+| Diff, Plan, Tasks, Terminal, Files, Run, Problems, PR, Preview pane | `tool.adeDiff` … `tool.adePreview` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
 | Allow once | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Allow for this session | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Reject | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |

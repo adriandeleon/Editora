@@ -133,6 +133,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   chat's folder, and sites you opened in the pane; a redirect, link or new window to anywhere else is stopped. It never
   types into a password field, and what it reads from a page is given to it as data, not instructions
   ([docs/ade-browser.md](docs/ade-browser.md#as-built-b3)).
+- **ADE Preview console and network.** A **Console** strip under the Preview pane's page lists the page's errors
+  and failed requests (uncaught exceptions, `console.error`, requests that got no answer or an error status), folded
+  by default, with their count on its header and as a red number on the Preview stripe button, also while the pane is
+  hidden. **Clear** empties it until the page's next problem. The chat's agent gets two more tools,
+  `browser_console` and `browser_network`: what the page logged and requested since its last look, errors and failed
+  requests first, request headers only when it asks, with `Authorization`, `Cookie` and `Set-Cookie` never kept.
+  Nothing is recorded until the pane shows the tab or the agent first asks, and each tab keeps the last 500 console
+  lines and 300 requests, however busy the page ([docs/ade-browser.md](docs/ade-browser.md#as-built-b4)).
 - **ADE mode and model pickers.** The ADE composer shows the session's model and permission mode (Ask, Edit, Plan,
   Auto, or whatever the agent offers) as two chips beside Send; pick from them, with **Choose Mode** (`Ctrl+Alt+.`,
   `⌘⌥.` on macOS), **Choose Model**, or **Next Mode** (`Ctrl+Alt+Shift+M`, `⌘⌥⇧M`), in the Session menu's **Mode and
