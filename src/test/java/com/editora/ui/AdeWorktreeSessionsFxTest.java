@@ -111,6 +111,11 @@ class AdeWorktreeSessionsFxTest {
         });
         Await.until(() -> onFx(() -> sessions.shownId() != null), "the chat started");
         String id = FxTestSupport.callOnFx(sessions::shownId);
+        // Its first turn ended: archiving a working chat asks first (L6), which is not what these tests ask about.
+        Await.until(
+                () -> onFx(() -> sessions.chat(id) == null
+                        || !sessions.chat(id).transcript().busy()),
+                "the chat's first turn ended");
         return recordOf(sessions, id);
     }
 

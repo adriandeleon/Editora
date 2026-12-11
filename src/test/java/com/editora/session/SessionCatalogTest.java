@@ -33,7 +33,7 @@ class SessionCatalogTest {
                 "feat/" + id,
                 "master",
                 "Fix the parser",
-                SessionRecord.Status.NEEDS_YOU,
+                SessionRecord.Status.DONE, // a status a reload keeps (WORKING and NEEDS_YOU come back IDLE)
                 "opus",
                 "plan",
                 true,
@@ -121,6 +121,18 @@ class SessionCatalogTest {
                 "no agent runs before the catalog is read");
     }
 
+    /** ADE review round 2, S2: after a crash, a chat kept its "!" for a request that died with its agent. */
+    @Test
+    void aChatStoredAsNeedingYouComesBackIdle() {
+        SessionCatalog catalog = new SessionCatalog(config);
+        catalog.add(full("n").withStatus(SessionRecord.Status.NEEDS_YOU));
+        catalog.add(full("d").withStatus(SessionRecord.Status.DONE));
+
+        SessionCatalog reread = new SessionCatalog(config);
+        assertEquals(SessionRecord.Status.IDLE, reread.find("n").orElseThrow().status(), "its request died");
+        assertEquals(SessionRecord.Status.DONE, reread.find("d").orElseThrow().status(), "a finished chat stays done");
+    }
+
     @Test
     void renameArchiveUpdateAndDeleteAreWrittenAndObserved() throws IOException {
         SessionCatalog catalog = new SessionCatalog(config);
@@ -196,6 +208,28 @@ class SessionCatalogTest {
                     left.map(p -> p.getFileName().toString()).sorted().toList(),
                     "no staging files left behind");
         }
+    }
+
+    /** ADE full review 2026-12-10, L8: a failed write reached only the log; a watcher hears it too, until unwatched. */
+    @Test
+    void aWatcherHearsEachFailedWriteUntilItStops() {
+        List<IOException> logged = new ArrayList<>();
+        DelegatingFileOperations full = new DelegatingFileOperations() {
+            @Override
+            public void write(Path path, byte[] content) throws IOException {
+                throw new IOException("disk full");
+            }
+        };
+        SessionCatalog catalog = new SessionCatalog(config, full, logged::add);
+        List<String> heard = new ArrayList<>();
+        Runnable stop = catalog.watchSaveFailures(e -> heard.add(e.getMessage()));
+
+        catalog.add(full("a"));
+        assertEquals(List.of("disk full"), heard);
+        stop.run();
+        catalog.add(full("b"));
+        assertEquals(1, heard.size(), "not after it stopped");
+        assertEquals(2, logged.size(), "the log has every one");
     }
 
     @Test

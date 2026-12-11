@@ -1123,8 +1123,11 @@ public final class AdeController {
         if (filled != null && !filled.mayClose()) {
             return;
         }
-        closedByUser();
-        stage.close();
+        try {
+            closedByUser();
+        } finally {
+            stage.close(); // a step that threw leaves no window open on nothing (K4)
+        }
     }
 
     /** The user closed the window (its close button, or its Close command). */
@@ -1132,13 +1135,20 @@ public final class AdeController {
         if (closed) {
             return;
         }
-        saveState();
-        closed = true;
-        Content filled = content;
-        if (filled != null) {
-            filled.dispose();
+        // Told the window manager even when a step throws: else an ADE-only app would not quit (round 2, K4).
+        try {
+            saveState();
+        } finally {
+            closed = true;
+            try {
+                Content filled = content;
+                if (filled != null) {
+                    filled.dispose();
+                }
+            } finally {
+                host.closed(this);
+            }
         }
-        host.closed(this);
     }
 
     /**
@@ -1147,11 +1157,14 @@ public final class AdeController {
      */
     public void saveForQuit() {
         if (!closed) {
-            saveState();
-            closed = true;
-            Content filled = content;
-            if (filled != null) {
-                filled.dispose();
+            try {
+                saveState();
+            } finally {
+                closed = true;
+                Content filled = content;
+                if (filled != null) {
+                    filled.dispose(); // its agents stop even when the state could not be queued (K4)
+                }
             }
         }
     }

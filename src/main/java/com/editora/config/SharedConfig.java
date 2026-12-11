@@ -1458,11 +1458,12 @@ public class SharedConfig {
     /**
      * The app's one session catalog ({@code sessions/index.json}, docs/ade-sessions.md), opened (with its one-time
      * import of {@code agent-sessions.json}) on a thread of its own the first time it is asked for. Nothing on an
-     * IDE-only start asks: it opens when the ADE does or a chat is first remembered.
+     * IDE-only start asks: it opens when the ADE does or a chat is first remembered. An open that failed is tried
+     * again the next time it is asked for, not kept (ADE full review 2026-12-10, L8).
      */
     public synchronized CompletableFuture<com.editora.session.SessionCatalog> sessionCatalog() {
         CompletableFuture<com.editora.session.SessionCatalog> open = sessionCatalogOpen;
-        if (open == null) {
+        if (open == null || open.isCompletedExceptionally()) {
             Path dir = getConfigDir();
             open = CompletableFuture.supplyAsync(
                     () -> {

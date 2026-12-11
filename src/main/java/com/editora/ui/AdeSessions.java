@@ -311,15 +311,41 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             side.setAccessibleText(tr("ade.transcript.title"));
         }
         showEmpty();
+        openCatalog();
+    }
+
+    /** Whether the catalog's open failed: New session tries it again rather than wait for good (L8). FX thread. */
+    private boolean catalogFailed;
+
+    /** Whether a failed catalog write was said in the echo area: once per window (L8). FX thread. */
+    private boolean saveFailureSaid;
+
+    /** Stops the catalog telling this window of its failed writes; null until adopted. */
+    private @Nullable Runnable unwatchSaveFailures;
+
+    /** Opens the session catalog (or takes the one open) and lists it; a failure is said and can be retried. */
+    private void openCatalog() {
         shared.sessionCatalog()
                 .whenComplete((opened, failure) -> Platform.runLater(() -> {
                     if (failure != null) {
                         LOG.log(Level.WARNING, "The session catalog could not be opened", failure);
-                        echo.error(tr("ade.catalog.failed"));
+                        catalogFailed = true;
+                        if (!disposed) {
+                            echo.error(tr("ade.catalog.failed"));
+                        }
                         return;
                     }
                     adopt(opened);
                 }));
+    }
+
+    /** A write of the catalog failed: the log has it, and the echo area says so once (ADE full review, L8). */
+    private void saveFailed(java.io.IOException failure) {
+        if (disposed || saveFailureSaid) {
+            return;
+        }
+        saveFailureSaid = true;
+        echo.error(tr("ade.catalog.saveFailed", String.valueOf(failure.getMessage())));
     }
 
     /** The window the dialogs go over; set as the window is built. */
@@ -355,6 +381,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         }
         catalog = opened;
         unobserve = opened.observe(all -> Platform.runLater(() -> listed(all)));
+        unwatchSaveFailures = opened.watchSaveFailures(e -> Platform.runLater(() -> saveFailed(e)));
         listed(opened.list());
     }
 
@@ -364,7 +391,9 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             return;
         }
         listedOnce = true;
+        List<SessionRecord> before = records;
         records = List.copyOf(all);
+        letGoVanished(before);
         list.setRecords(records);
         readyToMerge.update(records);
         String pending = selectWhenListed;
@@ -796,18 +825,20 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             return;
         }
         disposed = true;
+        // Every step runs even when one throws: else agents and terminals would outlive the window (round 2, K4).
+        CloseSteps steps = new CloseSteps();
         AdeTranscript shown = sides.focused.view;
         if (shown != null) {
-            shown.detach();
+            steps.run(shown::detach);
         }
-        sides.clearParked();
-        idle.stop();
-        panes.dispose();
-        paneServices.dispose();
-        readyToMerge.dispose();
-        pr.dispose();
-        unfollowBusy();
-        chatActions.disposeQueues(); // a queued prompt never goes to an agent the window stops
+        steps.run(sides::clearParked);
+        steps.run(idle::stop);
+        steps.run(panes::dispose);
+        steps.run(paneServices::dispose);
+        steps.run(readyToMerge::dispose);
+        steps.run(pr::dispose);
+        steps.run(this::unfollowBusy);
+        steps.run(chatActions::disposeQueues); // a queued prompt never goes to an agent the window stops
         // Forgotten before their agents stop: a session's dispose reports its activity, which must not find the chat
         // and mark it working again after the idle below (ADE review 2026-12, M1).
         List<AdeChat> given = List.copyOf(chats.values());
@@ -815,23 +846,33 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         for (AdeChat c : given) {
             AgentSession s = c.session;
             if (s != null) {
-                KeepAwake.set(s, false); // its turn ends with it
-                if (s.transcript().busy()) {
-                    update(c.id, r -> r.withStatus(SessionRecord.Status.IDLE));
-                }
-                s.dispose(); // its agent stops; the catalog keeps the chat
+                steps.run(() -> {
+                    try {
+                        KeepAwake.set(s, false); // its turn ends with it
+                        if (s.transcript().busy()) {
+                            update(c.id, r -> r.withStatus(SessionRecord.Status.IDLE));
+                        }
+                    } finally {
+                        s.dispose(); // its agent stops; the catalog keeps the chat
+                    }
+                });
             }
         }
         Runnable stop = unobserve;
         if (stop != null) {
-            stop.run();
+            steps.run(stop);
+        }
+        Runnable unwatch = unwatchSaveFailures;
+        if (unwatch != null) {
+            steps.run(unwatch);
         }
         Runnable unlisten = unlistenProjects;
         if (unlisten != null) {
-            unlisten.run();
             unlistenProjects = null;
+            steps.run(unlisten);
         }
-        owner.shutdown();
+        steps.run(owner::shutdown);
+        steps.rethrow();
     }
 
     /**
@@ -1109,7 +1150,14 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                 own.dispose();
                 chats.remove(record.id());
                 idle.forget(record.id());
-                chat = null;
+                AdeChat fromIde = ideChat(record);
+                // As ideWindowClosed does: the panes let go of what only the dropped session held, and a parked side
+                // that showed its dead transcript shows the IDE window's (ADE full review 2026-12-10, L10).
+                panes.chatsChanged();
+                if (fromIde != null && sides.otherShows(record.id()) && !sides.inParked()) {
+                    onParked(() -> showChat(fromIde, record));
+                }
+                return fromIde;
             }
         }
         return chat != null ? chat : ideChat(record);
@@ -1278,7 +1326,14 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         // This side's, which stays with it when the focus moves to the other side.
         AdeComposer side = sides.focused.composer;
         AdeSessionHeader sideHeader = sides.focused.header; // and its header
+        // attach replays what the chat kept (answered requests, the last Busy): showChat sets the composer and the
+        // choices itself, so only live events act (ADE full review 2026-12-10, T1: a replayed settle moved on to
+        // another waiting chat; T2: a replayed Busy(false) read git and the PR for the chat being left).
+        boolean[] replaying = {true};
         TranscriptView follow = event -> {
+            if (replaying[0]) {
+                return;
+            }
             if (event instanceof TranscriptEvent.Busy busy) {
                 side.setBusy(busy.busy());
                 if (!busy.busy()) {
@@ -1294,7 +1349,11 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                 Platform.runLater(() -> attention.answered(chat));
             }
         };
-        model.attach(follow);
+        try {
+            model.attach(follow);
+        } finally {
+            replaying[0] = false;
+        }
         sides.focused.busyUnfollow = () -> model.detach(follow);
     }
 
@@ -1317,6 +1376,9 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
      * after asking. It is never resumed in the project folder unless you choose that (docs/ade-worktrees.md, W3).
      */
     void open(SessionRecord record) {
+        if (disposed) {
+            return; // a restore that ended after the window closed (ADE full review 2026-12-10, L4)
+        }
         if (current(record) == null && worktreeRemoved(record) && !openedWithoutWorktree.contains(record.id())) {
             Consumer<SessionRecord> restored = back -> {
                 update(
@@ -1545,6 +1607,10 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     void newSession() {
         if (catalog == null) {
             echo.say(tr("ade.catalog.opening"));
+            if (catalogFailed) {
+                catalogFailed = false;
+                openCatalog(); // tried again, not "still loading" for good (L8)
+            }
             return;
         }
         newSession(places(null, list.headingFocused()));
@@ -1583,13 +1649,17 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         rememberStartChoices(request);
         Path folder = request.folder();
         if (request.worktree() && folder != null) {
-            Runnable create = () -> worktrees.create(
-                    folder,
-                    request.prompt(),
-                    request.branchName(),
-                    request.baseBranch(),
-                    made -> startIn(request, made),
-                    () -> startIn(request, null));
+            Runnable create = () -> {
+                if (!disposed) { // the cap's question may outlive the window (L4)
+                    worktrees.create(
+                            folder,
+                            request.prompt(),
+                            request.branchName(),
+                            request.baseBranch(),
+                            made -> startIn(request, made),
+                            () -> startIn(request, null));
+                }
+            };
             AdeWorktreeCap.Over over = AdeWorktreeCap.over(records, folder, liveIds(), AdeWorktreeCap.CAP);
             if (over == null) {
                 create.run();
@@ -1635,6 +1705,15 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
     /** {@link #start}, in {@code tree} when it was made for the chat (null: in the request's folder itself). */
     private void startIn(AdeNewSessionDialog.Request request, AdeWorktrees.@Nullable Made tree) {
+        if (disposed) {
+            // The window closed while the worktree was made: no chat starts, as its agent would run with no window
+            // and its record stay Working (ADE full review 2026-12-10, L4). The worktree is left, named in the log.
+            if (tree != null) {
+                LOG.info(() -> "The ADE window closed while a worktree was made; left at " + tree.folder()
+                        + " on branch " + tree.branch());
+            }
+            return;
+        }
         Path folder = tree != null ? tree.folder() : request.folder();
         String prompt = request.prompt();
         SessionRecord created = SessionRecord.create(
@@ -2168,6 +2247,9 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         if (archived && refusedForIde(record)) {
             return;
         }
+        if (archived && !mayStopTurnOf(record)) {
+            return;
+        }
         if (archived
                 && !mayEndTerminalsOf(
                         record.id(), tr("ade.terminals.archiveHeader"), tr("ade.terminals.archiveAction"))) {
@@ -2186,6 +2268,45 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                     kept -> echo.sayWithAction(kept, tr("ade.undo"), undo)); // the archive's Undo stays offered
         } else {
             echo.say(tr("ade.session.unarchived", titleOf(record)));
+        }
+    }
+
+    /**
+     * Asks before archiving {@code record} while its turn runs here: archiving stops its agent mid-turn, as closing the
+     * window does, which asks too (ADE full review 2026-12-10, L6). True goes ahead; nothing is asked when no turn
+     * runs.
+     */
+    private boolean mayStopTurnOf(SessionRecord record) {
+        AdeChat chat = chats.get(record.id());
+        AgentSession s = chat == null ? null : chat.session;
+        return s == null
+                || !s.transcript().busy()
+                || Confirm.ask(
+                        window,
+                        tr("ade.session.archiveWorking.title"),
+                        tr("ade.session.archiveWorking.message", titleOf(record)),
+                        tr("ade.session.archiveWorking.action"));
+    }
+
+    /**
+     * Lets go of the chats whose record was listed in {@code before} and is gone now: deleted elsewhere (an IDE
+     * window's Chats list), so nothing would show their agent while it ran on (ADE full review 2026-12-10, L1). A chat
+     * whose record was never listed is left alone, as it may be starting.
+     */
+    private void letGoVanished(List<SessionRecord> before) {
+        if (chats.isEmpty() || before.isEmpty()) {
+            return;
+        }
+        Set<String> now = new HashSet<>();
+        for (SessionRecord r : records) {
+            now.add(r.id());
+        }
+        for (SessionRecord r : before) {
+            if (!now.contains(r.id()) && chats.containsKey(r.id())) {
+                unsent.remove(r.id());
+                drafts.remove(r.id());
+                letGo(r);
+            }
         }
     }
 
@@ -2728,6 +2849,12 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     /** The middle column (tests). */
     AdeSplitView split() {
         return sides.middle;
+    }
+
+    /** The chat the side the focus is not on shows, or null (tests). */
+    @Nullable
+    AdeChat otherShownChat() {
+        return sides.middle.isOpen() ? sides.parked.shownChat : null;
     }
 
     /** The chat the side the focus is not on shows, or null (tests). */

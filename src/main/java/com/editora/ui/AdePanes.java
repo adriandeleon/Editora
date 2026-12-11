@@ -425,9 +425,11 @@ final class AdePanes implements AdeController.Panes {
     void dispose() {
         disposed = true;
         chat = null;
+        CloseSteps steps = new CloseSteps(); // one pane that throws leaves the others' terminals running (K4)
         for (AdePane pane : built.values()) {
-            pane.dispose();
+            steps.run(pane::dispose);
         }
+        steps.rethrow();
     }
 
     /** What the folder panes reach the app through (tests). */

@@ -113,6 +113,19 @@ class ConfirmWordsTest {
         assertTrue(busy.message().contains("Terminal 1 (vim)") && busy.message().contains("Terminal 2 (top)"));
     }
 
+    /** ADE full review 2026-12-10, L7: "Quit Editora?" says how many working agents it stops, then the terminals. */
+    @Test
+    void quittingSaysHowManyAgentsItStops() {
+        assertEquals(
+                tr("dialog.quit.agents.one", 1),
+                CloseCoordinator.quitQuestion(List.of(), 1).message());
+        Confirm.Choice both = CloseCoordinator.quitQuestion(List.of("Terminal 1 (vim)"), 2);
+        assertEquals(
+                tr("dialog.quit.agents.many", 2) + "\n\n" + tr("terminal.closeWindow.running", "• Terminal 1 (vim)"),
+                both.message());
+        assertNull(CloseCoordinator.quitQuestion(List.of(), 0).message(), "nothing running: nothing more to say");
+    }
+
     @Test
     void aRejectedPushNamesTheBranchAndItsUpstream() {
         Confirm.Choice q = GitBranchCoordinator.rejectedPushQuestion("feature/x", "origin/feature/x");
