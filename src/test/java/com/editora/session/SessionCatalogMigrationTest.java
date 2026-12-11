@@ -232,12 +232,12 @@ class SessionCatalogMigrationTest {
 
     /**
      * What a build that only knows schema 1 does with a schema-2 index ({@code SessionCatalog.keepNewer} there): it
-     * copies the index to {@code index.json.v2.bak}, reads every chat (fields it does not know are ignored), and at
-     * its next change writes them back as schema 1 without the links.
+     * copies the index to {@code index.json.v2.bak} when no such copy exists, reads every chat (fields it does not
+     * know are ignored), and at its next change writes them back as schema 1 without the links.
      */
     private void downgradeAndChange(java.util.function.Consumer<com.fasterxml.jackson.databind.node.ArrayNode> change)
             throws IOException {
-        Files.copy(index(), index().resolveSibling("index.json.v2.bak"));
+        downgradeWithoutChange();
         ObjectMapper json = new ObjectMapper();
         ObjectNode root = (ObjectNode) json.readTree(index().toFile());
         root.put("schemaVersion", 1);
@@ -248,6 +248,18 @@ class SessionCatalogMigrationTest {
         }
         change.accept(sessions);
         Files.writeString(index(), json.writerWithDefaultPrettyPrinter().writeValueAsString(root));
+    }
+
+    /** The older build started and closed with no change: it made its copy, only if none was there. */
+    private void downgradeWithoutChange() throws IOException {
+        Path backup = index().resolveSibling("index.json.v2.bak");
+        if (!Files.exists(backup)) {
+            Files.copy(index(), backup);
+        }
+    }
+
+    private Path stale() {
+        return index().resolveSibling("index.json.v2.bak.stale");
     }
 
     @Test
@@ -316,29 +328,84 @@ class SessionCatalogMigrationTest {
     }
 
     @Test
-    void anUnreadableBackupRestoresNothingAndIsKept() throws IOException {
+    void anUnreadableBackupRestoresNothingAndIsRetiredAtTheFirstWrite() throws IOException {
         writeIndex(CATALOG_SCHEMA_1);
         Path backup = Files.writeString(index().resolveSibling("index.json.v2.bak"), "{ not json");
 
         SessionCatalog catalog = new SessionCatalog(config);
 
         assertEquals(3, catalog.list().size());
-        assertEquals("{ not json", Files.readString(backup));
+        assertEquals("{ not json", Files.readString(backup), "reading leaves it");
         assertEquals(CATALOG_SCHEMA_1, Files.readString(index()));
+        assertTrue(catalog.rename("r", "Checked"));
+        assertFalse(Files.exists(backup));
+        assertEquals("{ not json", Files.readString(stale()), "kept aside, never read again");
     }
 
     @Test
-    void aBackupWithNoLinksOrBesideASchema2IndexIsLeftAlone() throws IOException {
+    void aBackupWithNoLinksOrBesideASchema2IndexIsLeftUntilTheFirstWrite() throws IOException {
         writeIndex(CATALOG_SCHEMA_1);
         Path backup = Files.writeString(index().resolveSibling("index.json.v2.bak"), CATALOG_SCHEMA_1);
 
-        new SessionCatalog(config);
+        SessionCatalog first = new SessionCatalog(config);
         assertEquals(CATALOG_SCHEMA_1, Files.readString(index()), "nothing to restore, nothing written");
-        assertTrue(Files.exists(backup));
+        assertTrue(Files.exists(backup), "the index has not changed since the copy: it may stay");
+        assertTrue(first.rename("r", "Checked"));
+        assertFalse(Files.exists(backup), "written: the copy lacks what comes next, so it goes");
+        assertEquals(CATALOG_SCHEMA_1, Files.readString(stale()));
 
         writeIndex(CATALOG_SCHEMA_1.replace("\"schemaVersion\" : 1", "\"schemaVersion\" : 2"));
         Files.writeString(backup, "[]");
-        assertEquals(3, new SessionCatalog(config).list().size());
+        SessionCatalog second = new SessionCatalog(config);
+        assertEquals(3, second.list().size());
         assertEquals("[]", Files.readString(backup), "only a schema-1 index looks at the copy");
+        assertTrue(second.rename("r", "Checked again"));
+        assertFalse(Files.exists(backup));
+        assertEquals("[]", Files.readString(stale()), "the newer copy replaces the older one aside");
+    }
+
+    /**
+     * Review of #2287, scenario A: an older build ran once before any side session existed and left a copy with no
+     * links. Side sessions made since must survive the next downgrade and back.
+     */
+    @Test
+    void aCopyFromBeforeAnyLinkDoesNotHideTheLinksOfALaterDowngrade() throws IOException {
+        SessionCatalog catalog = new SessionCatalog(config);
+        catalog.add(SessionRecord.create("claude", "/w", "Plan", 1L));
+        String top = catalog.list().getFirst().id();
+        downgradeAndChange(sessions -> {}); // a link-less copy, and a schema-1 index
+        SessionCatalog back = new SessionCatalog(config);
+        assertTrue(Files.exists(index().resolveSibling("index.json.v2.bak")), "nothing restored, not written yet");
+
+        SessionRecord child = SessionRecord.create("claude", "/w", "Port", 2L).withParent(top, StartedBy.USER);
+        back.add(child); // the first write retires the old copy
+        downgradeAndChange(sessions -> {});
+
+        SessionCatalog again = new SessionCatalog(config);
+        assertEquals(
+                top, again.find(child.id()).orElseThrow().parentId(), "the link made after the first trip is back");
+    }
+
+    /**
+     * Review of #2287, scenario B: an older build started, copied the index and changed nothing, so the index came
+     * back still schema 2. Links made afterwards must survive the next downgrade and back.
+     */
+    @Test
+    void aCopyLeftBesideAnUnchangedIndexDoesNotHideLaterLinks() throws IOException {
+        SessionCatalog catalog = new SessionCatalog(config);
+        catalog.add(SessionRecord.create("claude", "/w", "Plan", 1L));
+        String top = catalog.list().getFirst().id();
+        downgradeWithoutChange();
+        SessionCatalog back = new SessionCatalog(config);
+
+        SessionRecord child = SessionRecord.create("claude", "/w", "Port", 2L).withParent(top, StartedBy.AGENT);
+        back.add(child);
+        assertTrue(Files.exists(stale()), "the copy without the link is aside");
+        downgradeAndChange(sessions -> {});
+
+        SessionCatalog again = new SessionCatalog(config);
+        SessionRecord kept = again.find(child.id()).orElseThrow();
+        assertEquals(top, kept.parentId());
+        assertEquals(StartedBy.AGENT, kept.startedBy());
     }
 }

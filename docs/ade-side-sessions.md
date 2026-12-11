@@ -506,14 +506,23 @@ Coming forward again, S1's `load` sees a schema-1 index beside `index.json.v2.ba
 index its link, `startedBy` and `notesSeenAt` back from the copy (`restoreLinks`). A chat the older build deleted stays
 deleted, and a restored link to it is dropped as broken. When anything came back, the index is written as schema 2 at
 once and the copy renamed `index.json.v2.bak.restored`, so that the next downgrade's older build makes a fresh copy
-(it never overwrites one). An unreadable copy restores nothing and is left as it is. So a downgrade and back loses
-neither chats nor links; only links made by the older build's own deletes are gone, as D9 says they should be.
+(it never overwrites one).
+
+Any other copy is renamed `index.json.v2.bak.stale` at this build's first write of the index, and never read again:
+one with no links to give back, an unreadable one, or one an older build made without changing the index (so it came
+back still schema 2). Until that first write the index is as it was when the copy was taken, so the copy may stay;
+after it, the index holds links the copy lacks, and an older build that found a copy there would make none (review of
+#2287: a stale copy would otherwise hide every link made since, at the next downgrade and back). So a downgrade and
+back loses neither chats nor links, however many times; only links made by the older build's own deletes are gone, as
+D9 says they should be.
 
 ### Tests and cost
 
 - `SessionCatalogMigrationTest`: 1 → 2 keeps every chat with every field, all top-level, and writes nothing until a
   change; a downgrade and back restores the links (with a chat deleted and one added while downgraded); a restored link
-  to a deleted parent is dropped; an unreadable or link-less copy, or one beside a schema-2 index, is left alone.
+  to a deleted parent is dropped; an unreadable or link-less copy, or one beside a schema-2 index, restores nothing and
+  is renamed `.stale` at the first write; a link-less copy from an early downgrade, or a copy left beside an unchanged
+  index, no longer hides the links made since at the next downgrade and back.
 - `SessionCatalogFamilyTest`: `children` and `family` from any member; a self link, a cycle, a third level (added or
   moved) and an archived or missing parent are each refused with their `Refusal`, writing and announcing nothing;
   becoming top-level is never refused; delete lifts children, `deleteAll` takes those listed; the links survive a
