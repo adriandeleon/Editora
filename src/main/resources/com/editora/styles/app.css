@@ -6197,6 +6197,29 @@
     -fx-text-fill: -color-fg-muted;
 }
 .agent-panel .agent-tool-none { -fx-text-fill: -color-fg-muted; }
+/* A subagent's card (docs/ade-side-sessions.md, A2): a tool card whose head names the subagent, over its latest step
+   or its report; open in the ADE, its steps follow it indented, with a rule on their left. */
+.agent-panel .agent-subagent-state { -fx-text-fill: -color-accent-fg; }
+.agent-panel .agent-subagent-card.completed .agent-subagent-state,
+.agent-panel .agent-subagent-card.completed .agent-tool-status { -fx-text-fill: -state-green; }
+.agent-panel .agent-subagent-card.failed .agent-subagent-state,
+.agent-panel .agent-subagent-card.failed .agent-tool-status { -fx-text-fill: -state-red; }
+.agent-panel .agent-subagent-card.waiting { -fx-border-color: -color-accent-emphasis; }
+.agent-panel .agent-subagent-card.cancelled .agent-subagent-state { -fx-text-fill: -color-fg-muted; }
+.agent-panel .agent-subagent-line {
+    -fx-padding: 0 8 4 26;
+    -fx-text-fill: -color-fg-muted;
+    -fx-font-size: 0.9em;
+}
+.agent-panel .agent-subagent-show { -fx-padding: 0 8 4 26; }
+.agent-panel .agent-subagent-stop { -fx-padding: 0 6 0 6; }
+.agent-panel .ade-subagent-row {
+    -fx-padding: 0 0 0 10;
+    -fx-border-color: transparent transparent transparent -color-border-default;
+    -fx-border-width: 0 0 0 2;
+    -fx-border-insets: 0 0 0 12;
+}
+.agent-panel .ade-subagent-text { -fx-padding: 0 8 6 26; -fx-text-fill: -color-fg-default; }
 
 /* AI Agent: a change to one file — its name, "+3 −1", and its first changed lines on the state colours' grounds. */
 .agent-panel .agent-diff {

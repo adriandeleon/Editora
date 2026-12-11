@@ -74,10 +74,10 @@ final class AgentPanelView implements TranscriptView {
             // The plan card is the ADE's (docs/ade-transcript.md, "Plan actions"); the panel shows the plan as text.
             case TranscriptEvent.PlanWait _ -> {}
             case TranscriptEvent.PlanAnswered _ -> {}
-            // A subagent's card comes with A2 (docs/ade-side-sessions.md); until then its Agent call's card shows it,
-            // and its steps are never shown as the chat's own.
-            case TranscriptEvent.Subagent _ -> {}
-            case TranscriptEvent.SubagentStep _ -> {}
+            // A subagent is a folded card here; its steps are the ADE's (docs/ade-side-sessions.md, D1), never the
+            // chat's.
+            case TranscriptEvent.Subagent a -> panel.subagent(a.run());
+            case TranscriptEvent.SubagentStep a -> panel.subagent(a.run()); // its latest step and counts
             case TranscriptEvent.Cleared c -> {
                 cards.clear();
                 summaries.clear();

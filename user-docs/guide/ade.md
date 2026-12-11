@@ -628,6 +628,28 @@ Run (`tool.adeRunTest`), Plan, Tasks, Terminal, Files or Problems. The
 box shows any other command as plain text and never runs it. To get these
 buttons, ask your agent for them in the project's `AGENTS.md` or `CLAUDE.md`.
 
+## Subagents
+
+Some agents hand parts of a task to subagents (Claude Code's `Agent` tool, for
+example), one or several at once, sometimes in the background. Each one is a
+card in the transcript where the agent started it, folded:
+
+- Its head says **Agent**, the subagent's name and what it does, how many
+  steps it took and for how long.
+- While it runs, the line under the head shows its latest step, and **Stop**
+  stops that subagent alone (when the agent lets you).
+- Once it ends, the line shows the start of its report, the answer the agent
+  got back.
+
+Click the head, or press **Enter** or **Space** on it, to open the card;
+**Right** opens it and **Left** folds it. Open, it lists the subagent's own
+steps under it, indented, and one folded **Messages** row with what it wrote.
+In the transcript, move the keyboard to a card with `Alt+↑` and `Alt+↓`, then
+use the same keys. A subagent's steps never show as the agent's own.
+
+The IDE window's agent panel shows the same card, folded only, with **Show
+steps in the ADE**, which opens the ADE.
+
 ## Approvals
 
 When the agent wants to run a command, change a file or use a tool that needs

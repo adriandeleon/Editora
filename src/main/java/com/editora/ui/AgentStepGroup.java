@@ -71,6 +71,14 @@ final class AgentStepGroup extends VBox {
         refresh();
     }
 
+    /** Lets {@code card} go (a subagent's card takes its place); true when no step is left. */
+    boolean remove(AgentToolCard card) {
+        cards.remove(card);
+        members.getChildren().remove(card);
+        refresh();
+        return cards.isEmpty();
+    }
+
     List<AgentToolCard> cards() {
         return List.copyOf(cards);
     }

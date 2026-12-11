@@ -179,9 +179,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one, and the chat keeps each subagent's own steps and words apart from the agent's, within the transcript's usual
   limits, so they no longer get lost or mixed in. A permission card a subagent asks for says which one asks
   (*Subagent “Check the tests”: Run mvn test*), a subagent still at work after its turn keeps the chat's agent from
-  being released as idle, and a reopened Claude Code chat has its subagents again. The card that shows a subagent's
-  steps comes next; until then the transcript looks as before
+  being released as idle, and a reopened Claude Code chat has its subagents again
   ([docs/ade-side-sessions.md](docs/ade-side-sessions.md#as-built-a1)).
+- **ADE: a card for each subagent.** A subagent the agent starts is now a card in the transcript, in the place of the
+  call that started it: folded, it shows the subagent's name and role, its steps and time, and its latest step while
+  it runs, then the start of its report. Open it (click, Enter, Space or Right; Left folds it) to see its own steps
+  under it, and stop a running one with its Stop button. A folded card is one row however many steps it took. The IDE
+  panel shows the same card folded, with Show steps in the ADE
+  ([docs/ade-side-sessions.md](docs/ade-side-sessions.md#as-built-a2)).
 
 ### Changed
 
