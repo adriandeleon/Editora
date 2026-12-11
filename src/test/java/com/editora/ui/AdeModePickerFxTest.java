@@ -487,6 +487,52 @@ class AdeModePickerFxTest {
                 () -> assertEquals("Code", modeOf(again.composer()).name()));
     }
 
+    /**
+     * ADE re-check 2026-12-11: a chat shown read-only from its log, before it is opened (often the first chat a window
+     * shows), had no model or mode chip; the composer showed only the agent's name, Attach files and Send. The chips
+     * show the model and mode the chat starts with, and a pick there is what a prompt resumes it with.
+     */
+    @Test
+    void aChatShownFromItsLogShowsItsModelAndModeAndAPickThereAppliesAsItResumes() throws Exception {
+        AdeSessions sessions = openAde("plan");
+        String id = start(sessions, request(project, "one", "m2", "code"));
+        awaitDone(sessions, id);
+        FxTestSupport.runOnFx(() -> fx.ade().close());
+        Await.until(() -> onFx(() -> fx.ade() == null), "the window closed");
+
+        AdeSessions again = showAde();
+        SessionRecord kept = recordOf(again, id);
+        FxTestSupport.runOnFx(() -> {
+            again.show(kept);
+            assertEquals(null, again.chat(id), "shown from its log: no agent runs for it");
+            AdeComposer composer = again.composer();
+            assertTrue(composer.modeChip().isVisible(), "the mode chip shows");
+            assertTrue(composer.modelChip().isVisible(), "the model chip shows");
+            AdeAgentChoices.State mode = modeOf(composer);
+            assertEquals("Code", mode.name(), "the chat's own mode, by the name its agent gave it");
+            assertTrue(mode.enabled());
+            assertTrue(mode.later(), "a pick waits for the agent to start");
+            assertEquals("Model Two", modelOf(composer).name());
+            assertFalse(composer.effortChip().isVisible(), "an effort level only while an agent runs");
+
+            pickRow(composer.modeChip(), "Ask");
+            assertEquals("Ask", modeOf(composer).name(), "the chip follows the pick");
+            assertTrue(echoed(tr("ade.choice.mode.later", "Ask")));
+        });
+        Await.until(() -> "ask".equals(recordOf(again, id).mode()), "the pick is in the record");
+        assertEquals("m2", recordOf(again, id).model(), "the model stays");
+
+        FxTestSupport.runOnFx(() -> {
+            again.composer().setText("two");
+            again.composer().submit(); // a prompt to a chat shown from its log resumes it
+        });
+        Await.until(
+                () -> onFx(() -> again.chat(id) != null
+                        && replies(again.chat(id).transcript()).contains("MODE[ask] PROMPT[[two]]")),
+                "the resumed agent runs the prompt in the mode picked on the preview");
+        FxTestSupport.runOnFx(() -> assertEquals("Ask", modeOf(again.composer()).name()));
+    }
+
     @Test
     void aModeThatSkipsApprovalPromptsIsMarkedNotOnlyColoured() throws Exception {
         FxTestSupport.runOnFx(() -> {
