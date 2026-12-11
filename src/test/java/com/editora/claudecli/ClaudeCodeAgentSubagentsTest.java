@@ -280,6 +280,41 @@ class ClaudeCodeAgentSubagentsTest {
         }
     }
 
+    /**
+     * {@code subagents-queued.jsonl} (CLI 2.1.332, recorded against {@code fakeapi.py}): once Gamma ended after its
+     * turn, the CLI ran a turn of its own ({@code result} with {@code origin.kind: "task-notification"}); a prompt
+     * written meanwhile got its own {@code result} after that one, with the first turn's reply again.
+     */
+    @Test
+    void aPromptWrittenWhileTheCliRunsATurnOfItsOwnEndsWithItsOwnResult() throws Exception {
+        AcpClient client = start(true, FakeClaudeCli.fixturePath("subagents-queued.jsonl"));
+        try {
+            String sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            client.prompt(sid, "go").get(60, TimeUnit.SECONDS);
+            Await.until(
+                    () -> host.subagents().stream()
+                                    .filter(p -> "idle".equals(p.state()))
+                                    .count()
+                            >= 3,
+                    "Gamma ends after its turn");
+            // Counted as the prompt's answer comes: on the client's reader, before anything after it.
+            int beta = client.prompt(sid, "second")
+                    .thenApply(stop -> betaChunks(sid))
+                    .get(60, TimeUnit.SECONDS);
+            assertEquals(2, beta, "the prompt ended with its own result, after the CLI's own turn's");
+        } finally {
+            client.dispose();
+        }
+    }
+
+    /** How many of the chat's own text chunks are " Beta" (each reply of the recording says it once). */
+    private int betaChunks(String sid) {
+        return (int) host.of(sid).stream()
+                .filter(u ->
+                        u.kind() == AcpJson.UpdateKind.AGENT_MESSAGE && u.text().equals(" Beta"))
+                .count();
+    }
+
     @Test
     void stoppingASubagentAsksTheCliToStopItsTask() throws Exception {
         AcpClient client = start(true);

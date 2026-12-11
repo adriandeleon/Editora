@@ -106,8 +106,30 @@ public final class ClaudeStream {
             String terminalReason,
             int apiErrorStatus,
             Usage usage,
-            List<String> errors)
+            List<String> errors,
+            String origin)
             implements Event {
+
+        /** A prompt's result: no {@code origin}. */
+        public Result(
+                String subtype,
+                boolean isError,
+                String text,
+                String sessionId,
+                String terminalReason,
+                int apiErrorStatus,
+                Usage usage,
+                List<String> errors) {
+            this(subtype, isError, text, sessionId, terminalReason, apiErrorStatus, usage, errors, "");
+        }
+
+        /**
+         * Whether it ends a turn the CLI started itself ({@code origin.kind}, such as {@code task-notification}: a
+         * background subagent ended and the CLI tells the model), not one of the prompts written to it.
+         */
+        public boolean ownTurn() {
+            return !origin.isEmpty();
+        }
 
         /** Whether the turn ended because it was interrupted (Stop). */
         public boolean interrupted() {
@@ -343,7 +365,8 @@ public final class ClaudeStream {
                 n.path("terminal_reason").asText(""),
                 n.path("api_error_status").asInt(0),
                 usage(n.path("usage")),
-                List.copyOf(errors));
+                List.copyOf(errors),
+                n.path("origin").path("kind").asText(""));
     }
 
     private static Usage usage(JsonNode u) {
