@@ -39,7 +39,11 @@ The ADE runs the agent you set up for the AI Agent panel:
    **Enable AI** and **Enable AI Agent** in **Settings → AI** do (see
    [Turning it on](/docs/ai#turning-it-on)). The agent is a program on your
    computer: it sends your prompts, and the files it reads, to its provider
-   (Anthropic, for Claude Code). **Start** stays off until AI is on.
+   (Anthropic, for Claude Code). **Start** stays off until AI is on. The
+   empty window's card also offers **Also let the agents use Editora's tools
+   (the MCP server)**, unticked. Tick it and **Turn on AI** asks the same
+   security question as the IDE's MCP switch, then turns the server on with AI;
+   **Cancel** there leaves AI on and the tools off.
 2. Install an ACP agent and check its command under **Settings → AI Agent**.
    The ADE's empty window lists the agents it found on this computer.
 
@@ -999,7 +1003,14 @@ The ADE is for running and reviewing agents. For these, use an IDE window
 
 - **Editing files yourself.** The Files pane and the Diff pane only read and
   keep or undo; every **Open in IDE** goes to an IDE window.
-- **Settings**, including keymaps and the always-allowed requests.
+- **Settings**, including keymaps and the always-allowed requests. A few of
+  them are in the ADE's Command Palette too, under the IDE's names, so they work
+  with no IDE window open: **View: Toggle MCP Server** (Editora's tools for the
+  chats' agents; turning it on asks the security question first), **Agent: Ask
+  the Agent to Prefer Editora's Tools**, and **Theme: Set App Theme…**, **Theme:
+  Set Editor Theme…** and **Theme: Reload User Themes**. A new chat follows a
+  switch at once. A running chat gets the tools, or the preference, when its
+  agent starts again; turning the tools off takes them from running chats too.
 - **The agent's window-only tools.** A chat with no IDE window on its folder
   can read, search, edit, use Git, the language servers, Local History, review
   comments and run tests, but is not offered debugging, the Spring Boot tools,

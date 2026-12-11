@@ -251,6 +251,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** Whether AI is on, Turn on AI and the agents found here (ADE review 2026-12-10, U1 and U11). */
     final AdeFirstRun firstRun;
 
+    /** The IDE switches the ADE's palette offers: Editora's tools, Prefer Editora's tools, the themes. */
+    final AdeSwitches switches;
+
     /** Test seam: answers the New session dialog instead of showing it. */
     @Nullable
     Function<List<Path>, Optional<AdeNewSessionDialog.Request>> askNewSession;
@@ -269,7 +272,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         this.owner = new AdeChatOwner(windows, shared, project, () -> window, () -> echo, this);
         this.records = new AdeSessionRecords(
                 shared, SessionCatalogs.of(shared)::open, () -> echo, this::disposed, this::listed);
-        this.firstRun = new AdeFirstRun(shared::getSettings, windows::turnOnAiFromAde);
+        this.firstRun =
+                new AdeFirstRun(shared::getSettings, windows::turnOnAiFromAde, () -> windows.turnOnMcpFromAde(window));
+        this.switches = new AdeSwitches(windows, () -> window, () -> overlay, text -> echo.say(text));
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
         this.readyToMerge = new AdeReadyToMerge(list::setReadyToMerge);
         AdeComposer composer = new AdeComposer(this::send, this::stop);
@@ -614,6 +619,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
         };
         this.registry = registry;
+        switches.register(registry);
         registry.register(Command.of(NEW_SESSION, this::newSession));
         registry.register(Command.of(NEW_SIDE_SESSION, () -> sideSessions.newSideSession(shownOrSelected())));
         registry.register(Command.of(FOCUS_CHAT, attention::focusChat));
@@ -1372,7 +1378,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 keymap.displayChord(NEW_SESSION),
                 this::newSession,
                 keymapCard,
-                firstRun.card(() -> echo.say(tr("ade.ai.turnedOn"))),
+                firstRun.card(true, tools -> echo.say(tr(tools ? "ade.ai.turnedOnWithTools" : "ade.ai.turnedOn"))),
                 firstRun.agentsLine());
         sides.focused.center.setTop(null);
         sides.focused.center.setCenter(box);
