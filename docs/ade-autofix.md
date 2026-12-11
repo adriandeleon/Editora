@@ -1,6 +1,7 @@
 # ADE: Auto-fix for a chat's pull request (plan, 2026-12-11)
 
-Status: plan only, nothing built. adl took all fifteen decisions as recommended on 2026-12-11 ([Decisions](#decisions)).
+Status: adl took all fifteen decisions as recommended on 2026-12-11 ([Decisions](#decisions)). AF1 (the forge side) is
+built, see [As built (AF1)](#as-built-af1); AF2–AF4 to come.
 
 [ade-plan.md](ade-plan.md) lists "PR status, CI watch, Auto-fix" among the ideas taken from Claude Code Desktop. The PR
 pane, the banner, Fix checks and the sidebar's pull request state are built (M6, #2200, #2286), but Auto-fix is still
@@ -455,6 +456,28 @@ Each is one PR against `feat/ade`, with its CHANGELOG line, its strings in every
 
 AF1 has no UI and can start at once. AF2 needs AF1, AF3 needs AF2, and AF4 can overlap AF3 once the transcript
 origin is agreed.
+
+## As built (AF1)
+
+AF1 adds the forge's side and the two pure deciders, with no caller yet: AF2's `AdeAutofix` makes the first. No
+string, setting or UI changed, and nothing runs on an IDE-only start or an ADE start (`AdeClassesNotLoadedTest` lists
+`com.editora.autofix` and the `PrWatch` classes).
+
+| Piece | As built |
+| --- | --- |
+| `ForgeCli.prWatch(Calls, prUrl, number, PrWatchMemo)` | One poll. The address, when known, names the host, owner and name; without it `gh` fills `{owner}` and `{repo}` in from the folder. Silent (the transcript is the user's), never a write. A forge without it answers `FAILED`. |
+| `GhPrWatch` | One `gh api graphql` query: `viewer`, the state, draft, head and base names and commits, `headRef` (null when the branch was deleted, then treated as closed), `mergeable`, `autoMergeRequest`, the last commit's `statusCheckRollup` (check runs and commit statuses), the last 50 review threads with their last 5 comments, the last 20 reviews and the last 30 conversation comments, each with its author's `__typename` and `authorAssociation`. GraphQL errors exit 1 with the JSON on stdout, so it is read whatever the exit code: `NOT_FOUND` is `GONE`, `RATE_LIMITED` the primary limit. |
+| `GlPrWatch` | `glab api` on the merge request, then its last 50 notes (`sort=desc&order_by=updated_at`), then the head pipeline's jobs only while it runs or has failed. A finished pipeline is one check named `pipeline`, so a quiet merge request is two calls. The signed-in user (`api user`) and each note author's access (`members/all/<id>`, at most 10 lookups a poll) are read once into the watch's `PrWatchMemo`. A merged-results pipeline runs on a merge commit, not the head, so its commit is not compared with the head's (a recorded answer showed it). |
+| `PrWatchAnswer` | `Outcome` (`OK`, `GONE`, `PRIMARY_LIMIT`, `SECONDARY_LIMIT`, `FAILED`), the reset time, and the `Pr` snapshot: state, draft, branches, head, base, `headGone`, `Mergeable`, `autoMerge`, checks (`PASS`, `FAIL`, `PENDING`, `CANCELLED`, `SKIPPED`, `NEUTRAL`), comments (id with a kind letter, author, `Access`, `app`, kind, body cut to 2,000 characters, time in UTC, link, file and line, resolved, outdated, reply-to, review state) and the viewer. `classify` reads `gh`'s and `glab`'s errors. |
+| `ForgeCli.rateLimitReset`, `GitHubService.prWatch` | On the lookup lane, not counted, no supersede slot (each watch polls on its own). On GitHub's primary limit, the same task reads `gh api rate_limit`, which costs nothing, for the GraphQL reset. |
+| `AutofixPoll` | `Cadence` (the plan's table; a check pending for over an hour no longer holds the 3-minute pace, so a status that never reports cannot cost 20 calls an hour for days), `stretch` (one factor for every interval when the planned rate passes 300 an hour), `Budget` (the hard count of the last hour), `HostWait` (the reset plus 30 s; else 1, 2, 4, 8, 16, then 30 min; an answer starts it over; a gone pull request is no host failure). |
+| `AutofixEvents` | `diff(pr, handled, clock, rules, now)` gives the events ready now, the settling clock, and when the next settles. Checks: one per name per head, settling 2 min from the first failure unless nothing else of the head runs (ignored checks neither fire nor hold it). Conflict: once per (head, base). Comments: newer than the last handled (time, then id), from a writer, an app only under `WRITE_ACCESS_AND_APPS`, never the viewer's or a resolved thread's; 2 min of quiet, or at once when a review was submitted; a review with no body is no comment but is handled with its batch. `handled` never moves back; `fresh` drops what went stale; `Handled.baseline` is what turning the switch on starts from: the comments there are not news, a failing check or a conflict is. |
+
+Fixtures: `src/test/resources/com/editora/github/prwatch/` holds real `gh api graphql` answers to the query (cli/cli
+#15293, #15248, #14921 and Editora #2324, read 2026-12-11, comment bodies replaced and lists shortened), one edited for
+what no recorded pull request had at once (`UNKNOWN`, auto-merge, statuses, a running check, a deleted head), and
+gitlab.com answers for gitlab-org/cli !4718 and !4729 and a failed pipeline's jobs. GitLab's notes need a signed-in
+client, so `gl-notes.json` follows GitLab's documented shape.
 
 ## Risks
 

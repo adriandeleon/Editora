@@ -804,6 +804,9 @@ Side sessions started by agents (2026-12-11). Where this differs from the plan a
   - The registry is app-wide (static), so a token outlives a restart of the MCP server inside the app. A chat's token
     ends with its place (`AdeChatPlace.ended`: archive, delete, the window closing) and is replaced when the place
     starts its agent again.
+  - B3's browser tools moved onto the token when B3 merged S3 (2026-12-11): every ADE chat's relay gets one, its
+    side-session handler null where it has none, and the token maps to the chat's record id too
+    (`McpChats.Chat`), whose tab the browser tools drive. `--chat` and the `Editora-Chat` header are gone.
   - Known limit: another process of the same OS user can read a chat's token (its environment, the CLI's config file)
     and so call the tools as that chat, which is no more than that user can already do. The card still asks the user.
 - **`start_session`** (`McpSessionTools` → `AdeSessionTools`):

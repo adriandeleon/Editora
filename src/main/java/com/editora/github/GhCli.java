@@ -171,6 +171,30 @@ final class GhCli implements ForgeCli {
         return new GitHubService.BranchChecks(true, pr, runs);
     }
 
+    /**
+     * {@code gh api graphql} with {@link GhPrWatch#QUERY}: one request, silent (a poll every few minutes would bury
+     * the user's commands in the transcript). GraphQL errors exit 1 with the JSON still on stdout, so it is read
+     * whatever the exit code.
+     */
+    @Override
+    public PrWatchAnswer prWatch(Calls c, @Nullable String prUrl, int number, PrWatchMemo memo) {
+        ProcessRunner.Result r = c.silent(LOOKUP, GhPrWatch.args(prUrl, number).toArray(new String[0]));
+        if (r.timedOut()) {
+            return PrWatchAnswer.failed(r.message());
+        }
+        return GhPrWatch.parse(r.out(), r.ok() ? "" : r.message());
+    }
+
+    /** {@code gh api rate_limit}, which GitHub does not count against the limit; the GraphQL budget's reset. */
+    @Override
+    public long rateLimitReset(Calls c, @Nullable String prUrl) {
+        PrReviewArgs.Target t = PrReviewArgs.target(prUrl, 1);
+        ProcessRunner.Result r = t == null
+                ? c.silent(QUICK, "api", "rate_limit")
+                : c.silent(QUICK, "api", "--hostname", t.host(), "rate_limit");
+        return r.ok() ? GhPrWatch.graphqlReset(r.out()) : 0;
+    }
+
     @Override
     public PrViewParser.@Nullable PrDetail currentBranchPr(Calls c, boolean logged) {
         String[] args = {"pr", "view", "--json", PR_VIEW_FIELDS};

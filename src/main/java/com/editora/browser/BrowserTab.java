@@ -1,14 +1,19 @@
 package com.editora.browser;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
+
+import org.jspecify.annotations.Nullable;
 
 /**
  * One tab (a target) of a {@link BrowserEngine}: the page one chat sees. Blocking, so never on the FX thread.
  *
  * <p>B1 opens pages and reads their title and URL. B2 adds what the Preview pane needs: back, forward and reload, the
- * page's frames as a screencast, and the user's mouse, wheel, keys and IME text. Coming with later milestones
- * (docs/ade-browser.md): the page as text, clicks on elements and screenshots (B3); console and network events (B4).
+ * page's frames as a screencast, and the user's mouse, wheel, keys and IME text. B3 adds what the agent's tools need:
+ * the page as elements, an element's place, focus and screenshots, and a guard on where the page may go. Coming with
+ * B4 (docs/ade-browser.md): console and network events.
  */
 public interface BrowserTab {
 
@@ -94,6 +99,87 @@ public interface BrowserTab {
      * history change in the page). Called on the connection's thread. Returns what stops it.
      */
     Runnable onNavigated(Consumer<String> listener) throws BrowserException;
+
+    // --- B3: what the agent's tools need -------------------------------------------------------------------------
+
+    /**
+     * The main frame's accessibility tree now, in document order, the nodes the browser marks ignored left out (their
+     * children keep the depth of the ignored node's parent).
+     */
+    List<Element> elements() throws BrowserException;
+
+    /**
+     * Scrolls element {@code ref} ({@link Element#ref}) into view and returns its box in CSS pixels of the viewport;
+     * null when the page has no such element now, or it has no box (hidden, or not laid out).
+     */
+    @Nullable
+    Rect scrollTo(int ref) throws BrowserException;
+
+    /** Gives element {@code ref} the keyboard focus; false when the page has no such element now. */
+    boolean focus(int ref) throws BrowserException;
+
+    /** Whether element {@code ref} is a password field ({@code <input type=password>}). */
+    boolean password(int ref) throws BrowserException;
+
+    /**
+     * The viewport, or the part {@code clip} of it (CSS pixels of the viewport), as a PNG whose longer side is at most
+     * {@code maxSide} pixels. Returns the PNG and its size.
+     */
+    Picture screenshot(@Nullable Rect clip, int maxSide) throws BrowserException;
+
+    /**
+     * From now on the main frame loads only the documents {@code allowed} accepts (by URL), the redirects of a
+     * request as well; another is stopped before it is asked for, the page stays where it was, and {@code blocked}
+     * hears its URL. A window the page opens is closed as it opens. A second call replaces the first's rule; it holds
+     * until the tab closes. {@code blocked} is called on the connection's thread.
+     */
+    void guard(Predicate<String> allowed, Consumer<String> blocked) throws BrowserException;
+
+    /** Focuses element {@code ref} and selects all its text, for typing over it; false when it is not there now. */
+    boolean selectAll(int ref) throws BrowserException;
+
+    /**
+     * Starts watching the main frame for a navigation, before an action that may start one (a click, Enter): {@link
+     * Watch#settle} then waits for it. Close it after.
+     */
+    Watch watch() throws BrowserException;
+
+    /** What {@link #watch} returns. */
+    interface Watch extends AutoCloseable {
+
+        /**
+         * Waits up to {@code start} for the main frame to start a navigation and, when one starts, up to {@code load}
+         * for it to load, stop or be stopped by the {@link #guard}; true when one started.
+         */
+        boolean settle(Duration start, Duration load) throws InterruptedException;
+
+        @Override
+        void close();
+    }
+
+    /**
+     * One node of the page's accessibility tree: {@code ref} names its DOM element for {@link #scrollTo}, {@link
+     * #focus} and {@link #password} (0 when it has none), its role ({@code button}, {@code link}, {@code
+     * StaticText}), accessible name, value, depth from the root, and states such as {@code focused}, {@code checked},
+     * {@code disabled}, {@code level=2}.
+     */
+    record Element(int ref, String role, String name, String value, int depth, List<String> states) {}
+
+    /** A box in CSS pixels. */
+    record Rect(double x, double y, double width, double height) {
+
+        /** Its centre. */
+        public double centerX() {
+            return x + width / 2;
+        }
+
+        public double centerY() {
+            return y + height / 2;
+        }
+    }
+
+    /** A PNG and its size in pixels. */
+    record Picture(byte[] png, int width, int height) {}
 
     /** A screencast frame: the JPEG, the number to acknowledge it with, and the page area it shows in CSS pixels. */
     record Frame(byte[] jpeg, int ack, double pageWidth, double pageHeight) {}

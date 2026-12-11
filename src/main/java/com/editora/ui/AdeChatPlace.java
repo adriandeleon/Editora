@@ -159,7 +159,10 @@ final class AdeChatPlace implements AgentSession.Place {
     private final Owner owner;
     private final @Nullable Path folder;
 
-    /** The chat's record id, whose side-session tools its agent's MCP relay is given; null in some tests. */
+    /**
+     * The chat's record id, which its agent's MCP relay stands for through its token: the chat's browser tools and its
+     * side-session tools. Null in some tests.
+     */
     private final @Nullable String chatId;
 
     /** The folder's bridge while the chat's agent runs; made when the agent starts. Set on the FX thread. */
@@ -174,7 +177,7 @@ final class AdeChatPlace implements AgentSession.Place {
         this(owner, folder, null);
     }
 
-    /** A place for chat {@code chatId} in {@code folder}: its agent gets the chat's side-session tools too. */
+    /** A place for chat {@code chatId} in {@code folder}: its agent gets the chat's browser and side-session tools. */
     AdeChatPlace(Owner owner, @Nullable Path folder, @Nullable String chatId) {
         this.owner = owner;
         this.folder = folder;
@@ -505,11 +508,13 @@ final class AdeChatPlace implements AgentSession.Place {
             }
             folderBridge(); // the lease: the server's calls about the folder are answered from its services
             AcpJson.McpServer server = AgentOpsHost.editoraServer(configDir, folder);
-            McpChats.Sessions sessions = chatId == null ? null : owner.sessionTools(chatId);
-            if (sessions != null) {
-                // Its side-session tools (docs/ade-side-sessions.md, S3), through a token in the relay's environment.
+            String id = chatId;
+            if (id != null) {
+                // The chat's browser tools on its own tab (docs/ade-browser.md, B3) and its side-session tools
+                // (docs/ade-side-sessions.md, S3), through a token in the relay's environment: never its command line,
+                // which any local user can read, and no other program can name the chat.
                 McpChats.unregister(chatToken); // a new agent session: the old relay's token ends
-                String token = McpChats.register(sessions);
+                String token = McpChats.register(id, owner.sessionTools(id));
                 chatToken = token;
                 server = server.withEnv(McpChats.TOKEN_ENV, token);
             }

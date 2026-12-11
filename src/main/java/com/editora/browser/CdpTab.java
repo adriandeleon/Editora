@@ -1,9 +1,13 @@
 package com.editora.browser;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -13,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -59,6 +64,20 @@ final class CdpTab implements BrowserTab {
 
     /** Whether a screencast was started and not stopped. */
     private boolean casting; // guarded by frameLock
+
+    /**
+     * The tab's navigation rule ({@link #guard}) and who hears what it stopped; null while the tab has none. Kept so a
+     * session attached again ({@link #detached}) turns it on again.
+     */
+    private volatile @Nullable Guard guard;
+
+    /** What stops the guard's listener; null before the first {@link #guard}. */
+    private final AtomicReference<@Nullable Runnable> guardListener = new AtomicReference<>();
+
+    private record Guard(Predicate<String> allowed, Consumer<String> blocked) {}
+
+    /** The {@link #watch}es open now: a navigation the guard stops ends their wait. */
+    private final List<CompletableFuture<Void>> settling = new CopyOnWriteArrayList<>();
 
     CdpTab(CdpEngine engine, String targetId) {
         this.engine = engine;
@@ -190,11 +209,15 @@ final class CdpTab implements BrowserTab {
         }
     }
 
-    /** Ends the navigations waiting now: their load will never be heard. */
+    /**
+     * Ends the navigations waiting now: their load will never be heard. A {@link #watch} settling after an action ends
+     * too (normally: the tool's next read finds the tab gone and says so).
+     */
     private void ended(String why) {
         for (CompletableFuture<Void> w : waits) {
             w.completeExceptionally(new BrowserException(BrowserException.Reason.EXITED, why));
         }
+        settling.forEach(done -> done.complete(null));
     }
 
     /** The tab's session, attached (with {@code Page} and its lifecycle events on) when it has none. */
@@ -224,6 +247,9 @@ final class CdpTab implements BrowserTab {
                 .path("frame")
                 .path("id")
                 .asText(null);
+        if (guard != null) {
+            intercept(id); // a session attached again keeps the guard
+        }
         session = id;
         return id;
     }
@@ -377,6 +403,10 @@ final class CdpTab implements BrowserTab {
         if (stop != null) {
             stop.run();
         }
+        Runnable guarding = guardListener.getAndSet(null);
+        if (guarding != null) {
+            guarding.run();
+        }
     }
 
     /** {@inheritDoc} Returns at once; nothing for a frame a stop or a restart already acknowledged. */
@@ -489,6 +519,359 @@ final class CdpTab implements BrowserTab {
                 }
             }
         });
+    }
+
+    // --- B3: the agent's tools ---------------------------------------------------------------------------------------
+
+    /** The roles left out of {@link #elements}: the text boxes inside a text node, and line breaks. */
+    private static final Set<String> NOISE = Set.of("InlineTextBox", "LineBreak");
+
+    /** The AX properties {@link #elements} reports, as a state when true and as {@code name=value} otherwise. */
+    private static final Set<String> STATES = Set.of(
+            "focused",
+            "checked",
+            "pressed",
+            "selected",
+            "expanded",
+            "disabled",
+            "required",
+            "readonly",
+            "invalid",
+            "level",
+            "modal",
+            "multiselectable");
+
+    @Override
+    public List<Element> elements() throws BrowserException {
+        JsonNode nodes =
+                engine.call(session(), "Accessibility.getFullAXTree", null).path("nodes");
+        Map<String, JsonNode> byId = new HashMap<>();
+        for (JsonNode n : nodes) {
+            byId.put(n.path("nodeId").asText(), n);
+        }
+        List<Element> out = new ArrayList<>();
+        for (JsonNode n : nodes) {
+            if (!n.hasNonNull("parentId")
+                    || !byId.containsKey(n.path("parentId").asText())) {
+                walk(n, 0, byId, out, new HashSet<>());
+            }
+        }
+        return out;
+    }
+
+    /** Adds {@code n} (unless ignored) and its children, depth first. {@code seen} stops a cycle. */
+    private static void walk(JsonNode n, int depth, Map<String, JsonNode> byId, List<Element> out, Set<String> seen) {
+        if (!seen.add(n.path("nodeId").asText())) {
+            return;
+        }
+        String role = n.path("role").path("value").asText("");
+        boolean shown = !n.path("ignored").asBoolean(false) && !NOISE.contains(role);
+        if (shown) {
+            List<String> states = new ArrayList<>();
+            for (JsonNode p : n.path("properties")) {
+                String name = p.path("name").asText("");
+                if (!STATES.contains(name)) {
+                    continue;
+                }
+                JsonNode v = p.path("value").path("value");
+                if (v.isBoolean()) {
+                    if (v.asBoolean()) {
+                        states.add(name);
+                    }
+                } else if (!v.isMissingNode() && !v.asText("").isEmpty() && !"false".equals(v.asText())) {
+                    states.add(v.asText().equals("true") ? name : name + "=" + v.asText());
+                }
+            }
+            out.add(new Element(
+                    n.path("backendDOMNodeId").asInt(0),
+                    role,
+                    n.path("name").path("value").asText(""),
+                    n.path("value").path("value").asText(""),
+                    depth,
+                    List.copyOf(states)));
+        }
+        for (JsonNode child : n.path("childIds")) {
+            JsonNode c = byId.get(child.asText());
+            if (c != null) {
+                walk(c, shown ? depth + 1 : depth, byId, out, seen);
+            }
+        }
+    }
+
+    @Override
+    public @Nullable Rect scrollTo(int ref) throws BrowserException {
+        String s = session();
+        ObjectNode node = engine.params();
+        node.put("backendNodeId", ref);
+        try {
+            engine.call(s, "DOM.scrollIntoViewIfNeeded", node);
+            JsonNode quads = engine.call(s, "DOM.getContentQuads", node).path("quads");
+            for (JsonNode q : quads) {
+                double minX = Double.MAX_VALUE;
+                double minY = Double.MAX_VALUE;
+                double maxX = -Double.MAX_VALUE;
+                double maxY = -Double.MAX_VALUE;
+                for (int i = 0; i + 1 < q.size(); i += 2) {
+                    minX = Math.min(minX, q.get(i).asDouble());
+                    maxX = Math.max(maxX, q.get(i).asDouble());
+                    minY = Math.min(minY, q.get(i + 1).asDouble());
+                    maxY = Math.max(maxY, q.get(i + 1).asDouble());
+                }
+                if (maxX - minX >= 1 && maxY - minY >= 1) {
+                    return new Rect(minX, minY, maxX - minX, maxY - minY);
+                }
+            }
+            return null;
+        } catch (BrowserException e) {
+            if (e.reason() == BrowserException.Reason.PROTOCOL) {
+                return null; // no such node now, or none laid out
+            }
+            throw e;
+        }
+    }
+
+    @Override
+    public boolean focus(int ref) throws BrowserException {
+        ObjectNode node = engine.params();
+        node.put("backendNodeId", ref);
+        try {
+            engine.call(session(), "DOM.focus", node);
+            return true;
+        } catch (BrowserException e) {
+            if (e.reason() == BrowserException.Reason.PROTOCOL) {
+                return false;
+            }
+            throw e;
+        }
+    }
+
+    @Override
+    public boolean password(int ref) throws BrowserException {
+        ObjectNode node = engine.params();
+        node.put("backendNodeId", ref);
+        JsonNode described;
+        try {
+            described = engine.call(session(), "DOM.describeNode", node).path("node");
+        } catch (BrowserException e) {
+            if (e.reason() == BrowserException.Reason.PROTOCOL) {
+                return false;
+            }
+            throw e;
+        }
+        if (!"INPUT".equalsIgnoreCase(described.path("nodeName").asText(""))) {
+            return false;
+        }
+        JsonNode attributes = described.path("attributes"); // name, value, name, value, ...
+        for (int i = 0; i + 1 < attributes.size(); i += 2) {
+            if ("type".equalsIgnoreCase(attributes.get(i).asText())
+                    && "password".equals(attributes.get(i + 1).asText().strip().toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public Picture screenshot(@Nullable Rect clip, int maxSide) throws BrowserException {
+        String s = session();
+        JsonNode metrics = engine.call(s, "Page.getLayoutMetrics", null);
+        JsonNode viewport = metrics.path("cssVisualViewport");
+        double pageX = viewport.path("pageX").asDouble();
+        double pageY = viewport.path("pageY").asDouble();
+        Rect area = clip != null
+                ? clip
+                : new Rect(
+                        0,
+                        0,
+                        viewport.path("clientWidth").asDouble(),
+                        viewport.path("clientHeight").asDouble());
+        double longer = Math.max(1, Math.max(area.width(), area.height()));
+        double scale = Math.min(1, Math.max(1, maxSide) / longer);
+        ObjectNode shot = engine.params();
+        shot.put("format", "png");
+        ObjectNode c = shot.putObject("clip");
+        c.put("x", area.x() + pageX); // the clip is in page coordinates, the box in the viewport's
+        c.put("y", area.y() + pageY);
+        c.put("width", Math.max(1, area.width()));
+        c.put("height", Math.max(1, area.height()));
+        c.put("scale", scale);
+        byte[] png = Base64.getDecoder()
+                .decode(engine.call(s, "Page.captureScreenshot", shot)
+                        .path("data")
+                        .asText(""));
+        return new Picture(png, (int) Math.max(1, Math.round(area.width() * scale)), (int)
+                Math.max(1, Math.round(area.height() * scale)));
+    }
+
+    @Override
+    public void guard(Predicate<String> allowed, Consumer<String> blocked) throws BrowserException {
+        String s = session();
+        boolean first = guard == null;
+        guard = new Guard(allowed, blocked);
+        listenForGuard();
+        if (first) {
+            intercept(s);
+        }
+    }
+
+    @Override
+    public boolean selectAll(int ref) throws BrowserException {
+        String s = session();
+        ObjectNode node = engine.params();
+        node.put("backendNodeId", ref);
+        String object;
+        try {
+            object = engine.call(s, "DOM.resolveNode", node)
+                    .path("object")
+                    .path("objectId")
+                    .asText("");
+        } catch (BrowserException e) {
+            if (e.reason() == BrowserException.Reason.PROTOCOL) {
+                return false;
+            }
+            throw e;
+        }
+        if (object.isEmpty()) {
+            return false;
+        }
+        ObjectNode call = engine.params();
+        call.put("objectId", object);
+        // Editora's own script, never the agent's (there is no tool that runs one): a field's select(), else the
+        // editing host's select-all.
+        call.put(
+                "functionDeclaration",
+                "function(){this.focus();if(typeof this.select==='function'){this.select();}"
+                        + "else{document.execCommand('selectAll');}}");
+        engine.call(s, "Runtime.callFunctionOn", call);
+        return true;
+    }
+
+    @Override
+    public Watch watch() throws BrowserException {
+        String s = session();
+        CompletableFuture<Void> started = new CompletableFuture<>();
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        settling.add(done);
+        Runnable stop = engine.listen(e -> {
+            if (!s.equals(e.sessionId())) {
+                return;
+            }
+            JsonNode p = e.params();
+            String frame = p.path("frameId").asText("");
+            String main = mainFrame;
+            boolean mainFrameEvent = frame.isEmpty() || frame.equals(main) || frame.equals(targetId);
+            switch (e.method()) {
+                case "Page.frameRequestedNavigation", "Page.frameStartedLoading" -> {
+                    if (mainFrameEvent) {
+                        started.complete(null);
+                    }
+                }
+                case "Page.frameStoppedLoading", "Page.navigatedWithinDocument" -> {
+                    if (mainFrameEvent) {
+                        started.complete(null);
+                        done.complete(null);
+                    }
+                }
+                case "Page.loadEventFired" -> done.complete(null);
+                default -> {
+                    // not a navigation's
+                }
+            }
+        });
+        return new Watch() {
+            @Override
+            public boolean settle(Duration start, Duration load) throws InterruptedException {
+                try {
+                    CompletableFuture.anyOf(started, done).get(Math.max(1, start.toMillis()), TimeUnit.MILLISECONDS);
+                } catch (TimeoutException | ExecutionException quiet) {
+                    return false; // nothing started (the futures only ever complete normally)
+                }
+                try {
+                    done.get(Math.max(1, load.toMillis()), TimeUnit.MILLISECONDS);
+                } catch (TimeoutException | ExecutionException stillLoading) {
+                    // still loading: the agent reads what is there
+                }
+                return true;
+            }
+
+            @Override
+            public void close() {
+                settling.removeIf(f -> f == done);
+                stop.run();
+            }
+        };
+    }
+
+    /** Asks session {@code s} to pause every document request, for the guard to let through or stop. */
+    private void intercept(String s) throws BrowserException {
+        ObjectNode fetch = engine.params();
+        ObjectNode pattern = fetch.putArray("patterns").addObject();
+        pattern.put("urlPattern", "*");
+        pattern.put("resourceType", "Document");
+        pattern.put("requestStage", "Request");
+        engine.call(s, "Fetch.enable", fetch);
+    }
+
+    /** Starts the guard's one listener, if it has none yet. */
+    private synchronized void listenForGuard() throws BrowserException {
+        if (guardListener.get() != null) {
+            return;
+        }
+        guardListener.set(engine.listen(e -> {
+            Guard g = guard;
+            if (g == null) {
+                return;
+            }
+            String s = session;
+            if ("Target.targetCreated".equals(e.method())) {
+                JsonNode info = e.params().path("targetInfo");
+                if (targetId.equals(info.path("openerId").asText(""))) {
+                    String url = info.path("url").asText("");
+                    ObjectNode which = params();
+                    if (which != null) {
+                        which.put("targetId", info.path("targetId").asText(""));
+                        engine.send(null, "Target.closeTarget", which); // a window the page opened
+                    }
+                    // Made blank, its address comes after: say what it was where it is known.
+                    g.blocked()
+                            .accept(
+                                    url.isEmpty() || url.equals("about:blank")
+                                            ? "a new window"
+                                            : url + " in a new window");
+                }
+                return;
+            }
+            if (!"Fetch.requestPaused".equals(e.method()) || s == null || !s.equals(e.sessionId())) {
+                return;
+            }
+            JsonNode p = e.params();
+            String url = p.path("request").path("url").asText("");
+            String frame = p.path("frameId").asText("");
+            String main = mainFrame;
+            boolean mainFrameDocument = main == null || main.equals(frame) || targetId.equals(frame);
+            ObjectNode answer = params();
+            if (answer == null) {
+                return;
+            }
+            answer.put("requestId", p.path("requestId").asText(""));
+            if (mainFrameDocument && !g.allowed().test(url)) {
+                answer.put("errorReason", "Aborted"); // aborted, not failed: no error page, the page stays
+                engine.send(s, "Fetch.failRequest", answer);
+                g.blocked().accept(url);
+                settling.forEach(done -> done.complete(null));
+            } else {
+                engine.send(s, "Fetch.continueRequest", answer);
+            }
+        }));
+    }
+
+    /** A new params object, or null when the browser went (an event listener's answer is then moot). */
+    private @Nullable ObjectNode params() {
+        try {
+            return engine.params();
+        } catch (BrowserException gone) {
+            return null;
+        }
     }
 
     private JsonNode info() throws BrowserException {

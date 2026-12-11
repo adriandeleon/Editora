@@ -15,7 +15,6 @@ import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
 import com.editora.config.AdeWindowState;
 import com.editora.editor.UiZoom;
-import com.editora.session.SessionCatalog;
 import com.editora.session.SessionRecord;
 import com.editora.testkit.Await;
 import org.jspecify.annotations.Nullable;
@@ -125,9 +124,7 @@ class AdeSplitViewFxTest {
     }
 
     private static SessionRecord recordOf(AdeSessions sessions, String id) {
-        SessionCatalog catalog = sessions.catalog();
-        assertNotNull(catalog);
-        return catalog.find(id).orElseThrow();
+        return ListedChats.recordOf(sessions, id);
     }
 
     private @Nullable Node focusOwner() {

@@ -1,0 +1,379 @@
+{
+ "data": {
+  "viewer": {
+   "login": "adriandeleon"
+  },
+  "repository": {
+   "pullRequest": {
+    "number": 15248,
+    "url": "https://github.com/cli/cli/pull/15248",
+    "state": "OPEN",
+    "isDraft": false,
+    "headRefName": "bagtoad/ma-01-authresolve",
+    "baseRefName": "trunk",
+    "headRefOid": "b569a028134ea1f17ec57e234e63cbab6515efe0",
+    "baseRefOid": "a2e5290fb623f189fd78b631d755e295a454ee42",
+    "headRef": {
+     "id": "MDM6UmVmMjEyNjEzMDQ5OnJlZnMvaGVhZHMvYmFndG9hZC9tYS0wMS1hdXRocmVzb2x2ZQ=="
+    },
+    "mergeable": "MERGEABLE",
+    "updatedAt": "2026-12-09T17:12:16Z",
+    "autoMergeRequest": null,
+    "commits": {
+     "nodes": [
+      {
+       "commit": {
+        "oid": "b569a028134ea1f17ec57e234e63cbab6515efe0",
+        "statusCheckRollup": {
+         "contexts": {
+          "nodes": [
+           {
+            "__typename": "CheckRun",
+            "name": "CodeQL-Build (go, manual, ./.github/codeql/codeql-config.yml)",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/cli/cli/actions/runs/48110410501/job/147633564392",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "Code Scanning"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "lint",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/cli/cli/actions/runs/48110410488/job/147633564096",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "Lint"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "build (ubuntu-latest)",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/cli/cli/actions/runs/48110411119/job/147633567577",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "Unit and Integration Tests"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "CodeQL-Build (actions, none, security-and-quality)",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/cli/cli/actions/runs/48110410501/job/147633565009",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "Code Scanning"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "build (windows-latest)",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/cli/cli/actions/runs/48110411119/job/147633567402",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "Unit and Integration Tests"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "build (macos-latest)",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/cli/cli/actions/runs/48110411119/job/147633567265",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "Unit and Integration Tests"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "govulncheck",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/cli/cli/actions/runs/48110410488/job/147633563608",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "Lint"
+              }
+             }
+            }
+           },
+           {
+            "__typename": "CheckRun",
+            "name": "integration-tests (ubuntu-latest)",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/cli/cli/actions/runs/48110411119/job/147633566813",
+            "checkSuite": {
+             "workflowRun": {
+              "workflow": {
+               "name": "Unit and Integration Tests"
+              }
+             }
+            }
+           }
+          ]
+         }
+        }
+       }
+      }
+     ]
+    },
+    "reviewThreads": {
+     "nodes": [
+      {
+       "id": "PRRT_kwDODKw3uc7ABFQ7",
+       "isResolved": true,
+       "isOutdated": true,
+       "path": "internal/authresolve/resolver.go",
+       "line": null,
+       "originalLine": 529,
+       "comments": {
+        "nodes": [
+         {
+          "databaseId": 4808899959,
+          "author": {
+           "__typename": "Bot",
+           "login": "copilot-pull-request-reviewer"
+          },
+          "authorAssociation": "CONTRIBUTOR",
+          "body": "thread comment 1",
+          "createdAt": "2026-12-05T03:53:17Z",
+          "publishedAt": "2026-12-05T03:53:18Z",
+          "url": "https://github.com/cli/cli/pull/15248#discussion_r4808899959",
+          "replyTo": null
+         },
+         {
+          "databaseId": 4808923268,
+          "author": {
+           "__typename": "User",
+           "login": "BagToad"
+          },
+          "authorAssociation": "MEMBER",
+          "body": "thread comment 2",
+          "createdAt": "2026-12-05T03:58:58Z",
+          "publishedAt": "2026-12-05T03:58:58Z",
+          "url": "https://github.com/cli/cli/pull/15248#discussion_r4808923268",
+          "replyTo": {
+           "author": {
+            "login": "copilot-pull-request-reviewer"
+           }
+          }
+         }
+        ]
+       }
+      },
+      {
+       "id": "PRRT_kwDODKw3uc7ABFRI",
+       "isResolved": true,
+       "isOutdated": true,
+       "path": "internal/authresolve/resolver.go",
+       "line": null,
+       "originalLine": 486,
+       "comments": {
+        "nodes": [
+         {
+          "databaseId": 4808899975,
+          "author": {
+           "__typename": "Bot",
+           "login": "copilot-pull-request-reviewer"
+          },
+          "authorAssociation": "CONTRIBUTOR",
+          "body": "thread comment 3",
+          "createdAt": "2026-12-05T03:53:17Z",
+          "publishedAt": "2026-12-05T03:53:18Z",
+          "url": "https://github.com/cli/cli/pull/15248#discussion_r4808899975",
+          "replyTo": null
+         },
+         {
+          "databaseId": 4808923260,
+          "author": {
+           "__typename": "User",
+           "login": "BagToad"
+          },
+          "authorAssociation": "MEMBER",
+          "body": "thread comment 4",
+          "createdAt": "2026-12-05T03:58:58Z",
+          "publishedAt": "2026-12-05T03:58:58Z",
+          "url": "https://github.com/cli/cli/pull/15248#discussion_r4808923260",
+          "replyTo": {
+           "author": {
+            "login": "copilot-pull-request-reviewer"
+           }
+          }
+         }
+        ]
+       }
+      },
+      {
+       "id": "PRRT_kwDODKw3uc7ABFRX",
+       "isResolved": true,
+       "isOutdated": true,
+       "path": "internal/authresolve/resolver.go",
+       "line": null,
+       "originalLine": 609,
+       "comments": {
+        "nodes": [
+         {
+          "databaseId": 4808900000,
+          "author": {
+           "__typename": "Bot",
+           "login": "copilot-pull-request-reviewer"
+          },
+          "authorAssociation": "CONTRIBUTOR",
+          "body": "thread comment 5",
+          "createdAt": "2026-12-05T03:53:18Z",
+          "publishedAt": "2026-12-05T03:53:18Z",
+          "url": "https://github.com/cli/cli/pull/15248#discussion_r4808900000",
+          "replyTo": null
+         },
+         {
+          "databaseId": 4808923291,
+          "author": {
+           "__typename": "User",
+           "login": "BagToad"
+          },
+          "authorAssociation": "MEMBER",
+          "body": "thread comment 6",
+          "createdAt": "2026-12-05T03:58:58Z",
+          "publishedAt": "2026-12-05T03:58:59Z",
+          "url": "https://github.com/cli/cli/pull/15248#discussion_r4808923291",
+          "replyTo": {
+           "author": {
+            "login": "copilot-pull-request-reviewer"
+           }
+          }
+         }
+        ]
+       }
+      },
+      {
+       "id": "PRRT_kwDODKw3uc7AtnZm",
+       "isResolved": true,
+       "isOutdated": true,
+       "path": "internal/authresolve/resolver.go",
+       "line": null,
+       "originalLine": 34,
+       "comments": {
+        "nodes": [
+         {
+          "databaseId": 4827759558,
+          "author": {
+           "__typename": "User",
+           "login": "babakks"
+          },
+          "authorAssociation": "MEMBER",
+          "body": "thread comment 7",
+          "createdAt": "2026-12-07T15:39:27Z",
+          "publishedAt": "2026-12-07T15:40:24Z",
+          "url": "https://github.com/cli/cli/pull/15248#discussion_r4827759558",
+          "replyTo": null
+         },
+         {
+          "databaseId": 4830699849,
+          "author": {
+           "__typename": "User",
+           "login": "BagToad"
+          },
+          "authorAssociation": "MEMBER",
+          "body": "thread comment 8",
+          "createdAt": "2026-12-07T19:14:43Z",
+          "publishedAt": "2026-12-07T19:14:43Z",
+          "url": "https://github.com/cli/cli/pull/15248#discussion_r4830699849",
+          "replyTo": {
+           "author": {
+            "login": "babakks"
+           }
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "reviews": {
+     "nodes": [
+      {
+       "databaseId": 6228007144,
+       "author": {
+        "__typename": "User",
+        "login": "BagToad"
+       },
+       "authorAssociation": "MEMBER",
+       "body": "",
+       "state": "COMMENTED",
+       "submittedAt": "2026-12-07T19:16:04Z",
+       "url": "https://github.com/cli/cli/pull/15248#pullrequestreview-6228007144"
+      },
+      {
+       "databaseId": 6228007172,
+       "author": {
+        "__typename": "User",
+        "login": "BagToad"
+       },
+       "authorAssociation": "MEMBER",
+       "body": "",
+       "state": "COMMENTED",
+       "submittedAt": "2026-12-07T19:16:04Z",
+       "url": "https://github.com/cli/cli/pull/15248#pullrequestreview-6228007172"
+      },
+      {
+       "databaseId": 6242181963,
+       "author": {
+        "__typename": "User",
+        "login": "babakks"
+       },
+       "authorAssociation": "MEMBER",
+       "body": "",
+       "state": "COMMENTED",
+       "submittedAt": "2026-12-08T14:08:28Z",
+       "url": "https://github.com/cli/cli/pull/15248#pullrequestreview-6242181963"
+      },
+      {
+       "databaseId": 6245210384,
+       "author": {
+        "__typename": "User",
+        "login": "BagToad"
+       },
+       "authorAssociation": "MEMBER",
+       "body": "",
+       "state": "COMMENTED",
+       "submittedAt": "2026-12-08T16:50:17Z",
+       "url": "https://github.com/cli/cli/pull/15248#pullrequestreview-6245210384"
+      }
+     ]
+    },
+    "comments": {
+     "nodes": []
+    }
+   }
+  }
+ }
+}
