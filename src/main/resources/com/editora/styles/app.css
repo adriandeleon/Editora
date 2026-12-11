@@ -6583,15 +6583,14 @@
 .ade-transcript .ade-busy-spinner > .spinner { -fx-background-color: transparent; }
 .ade-transcript .ade-busy-spinner > .spinner > .segment { -fx-background-color: -state-accent; }
 /* While a permission or a plan waits (C9): the working row says "Waiting on you" in the amber of a card that waits. */
-.ade-transcript .ade-busy:waiting .ade-busy-text { -fx-text-fill: -state-amber-emphasis; }
+.ade-transcript .ade-busy:needs-you .ade-busy-text { -fx-text-fill: -state-amber-emphasis; }
 /* "↓ Latest" over the transcript's bottom right while the user reads further up and more arrived (C2); amber,
    "↓ Waiting on you", while a permission or a plan waits. */
 .ade-transcript .ade-latest {
     -fx-background-radius: 12;
     -fx-border-radius: 12;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.18), 6, 0, 0, 1);
 }
-.ade-transcript .ade-latest:waiting {
+.ade-transcript .ade-latest:needs-you {
     -fx-background-color: -state-amber-bg;
     -fx-border-color: -state-amber-emphasis;
     -fx-text-fill: -color-fg-default;

@@ -183,7 +183,7 @@ class AdeTranscriptUiuxFxTest {
             assertFalse(view.following(), "a request no longer yanks the view while the user reads further up");
             assertEquals(tr("ade.transcript.latestWaiting"), pill.getText());
             assertTrue(pill.getPseudoClassStates().stream()
-                    .anyMatch(p -> p.getPseudoClassName().equals("waiting")));
+                    .anyMatch(p -> p.getPseudoClassName().equals("needs-you")));
             pill.fire();
             assertTrue(view.following(), "the pill goes to the end, which is followed again");
             assertFalse(pill.isVisible());
@@ -411,11 +411,9 @@ class AdeTranscriptUiuxFxTest {
             assertEquals(tr("ade.busy.working", "0 s"), view.busyText());
         });
         now.addAndGet(72_000);
-        OnFx.pulses(1);
-        Thread.sleep(1_100); // the row ticks once a second
-        OnFx.pulses(1);
+        String later = tr("ade.busy.working", "1 min 12 s");
+        FxTestSupport.awaitFxCondition(() -> view.busyText().equals(later), "the row ticks once a second");
         FxTestSupport.runOnFx(() -> {
-            assertEquals(tr("ade.busy.working", "1 min 12 s"), view.busyText());
             model.askPermission(
                     new AcpJson.PermissionRequest("Edit Main.java", AdeTranscriptFxTest.OPTIONS, null), a -> {});
             assertEquals(tr("ade.busy.waiting"), view.busyText(), "a card waits on the user");

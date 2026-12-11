@@ -123,7 +123,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     /** Entries or text arrived below while the transcript did not follow its end. */
     private boolean unseen;
 
-    private static final javafx.css.PseudoClass WAITING = javafx.css.PseudoClass.getPseudoClass("waiting");
+    private static final javafx.css.PseudoClass NEEDS_YOU = javafx.css.PseudoClass.getPseudoClass("needs-you");
 
     /** The first line while the oldest entries are no longer shown (C11). */
     private final AdeTranscriptEntry.Earlier earlier = new AdeTranscriptEntry.Earlier();
@@ -1059,7 +1059,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     private void showBusyText() {
         boolean waits = waits();
         working.setText(busyText(waits, turnStartedAt <= 0 ? -1 : wallClock.getAsLong() - turnStartedAt));
-        busyRow.pseudoClassStateChanged(WAITING, waits);
+        busyRow.pseudoClassStateChanged(NEEDS_YOU, waits);
         if (busy && attached && !replaying) {
             if (tick.getStatus() != javafx.animation.Animation.Status.RUNNING) {
                 tick.play();
@@ -1141,7 +1141,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             String chord = KeymapManager.isMac() ? "⌘End" : "Ctrl+End";
             com.editora.editor.ControlNames.tip(latest, tr("ade.transcript.latest.help", chord));
         }
-        latest.pseudoClassStateChanged(WAITING, waits);
+        latest.pseudoClassStateChanged(NEEDS_YOU, waits);
     }
 
     /**
