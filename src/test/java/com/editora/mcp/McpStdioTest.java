@@ -668,6 +668,49 @@ class McpStdioTest {
                 .asText();
     }
 
+    /**
+     * An agent session's relay ({@code editora mcp --root}, docs/ade-sessions.md): the editor answers the calls that
+     * name no file about that folder, through a real server; a relay without one is answered by the server's own
+     * window, as before. The folder's name is not ASCII, so its header is encoded.
+     */
+    @Test
+    void aRelayWithARootHasTheCallsThatNameNoFileAnsweredAboutItsFolder() throws Exception {
+        McpServerTest.FakeBridge folder = new McpServerTest.FakeBridge();
+        folder.text = "from the folder";
+        McpServerTest.FakeBridge home = new McpServerTest.FakeBridge();
+        home.scoped = folder;
+        McpServer server = new McpServer(home, dir);
+        server.start();
+        McpServer.awaitEndpointFileForTest();
+        Path root = dir.resolve("wörktree").toAbsolutePath();
+        McpStdio scoped = new McpStdio(
+                dir, McpStdio.httpTransport(), new PrintStream(OutputStream.nullOutputStream()), root.toString());
+        McpStdio plain = new McpStdio(dir, McpStdio.httpTransport(), new PrintStream(OutputStream.nullOutputStream()));
+        try {
+            JsonNode answer = scoped.handle(toolCall(1, "read_buffer"));
+            assertTrue(answer.at("/result/content/0/text").asText().contains("from the folder"), answer.toString());
+            assertEquals(List.of(root.normalize()), home.scopes, "scoped to the relay's folder");
+            JsonNode homes = plain.handle(toolCall(2, "read_buffer"));
+            assertTrue(homes.at("/result/content/0/text").asText().contains("hello"), homes.toString());
+            assertEquals(1, home.scopes.size(), "no root, no scope");
+        } finally {
+            scoped.close();
+            plain.close();
+            server.stop();
+        }
+        assertEquals(new McpStdio.Options(null, false, false, "/w"), McpStdio.parse(List.of("--root", "/w")));
+        assertEquals(
+                new McpStdio.Options("/c", false, false, "/w"),
+                McpStdio.parse(List.of("--root=/w", "--config-dir", "/c")));
+        assertThrows(IllegalArgumentException.class, () -> McpStdio.parse(List.of("--root", "relative")));
+        assertThrows(IllegalArgumentException.class, () -> McpStdio.parse(List.of("--root")));
+        assertThrows(IllegalArgumentException.class, () -> McpStdio.parse(List.of("--root=")));
+        assertTrue(McpStdio.usage().contains("--root DIR"));
+        assertNull(McpServer.rootOf("relative"));
+        assertNull(McpServer.rootOf(" "));
+        assertEquals(root.normalize(), McpServer.rootOf(root + "/x/.."));
+    }
+
     @Test
     void theRelaySendsTheHeadersEachEraAsksFor() throws Exception {
         writeEndpoint("http://127.0.0.1:4242/mcp", "t");

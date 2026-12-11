@@ -36,6 +36,11 @@ import org.jspecify.annotations.Nullable;
  * fixture file: see {@link Replay}; the screenshot harness's ADE pictures use it), {@code effort} (as
  * {@code configopts}, with an effort level as a {@code thought_level} option: Low, Medium, High).
  *
+ * <p>Editora's MCP server, as the session offered it: {@code #mcp} answers {@code MCP[[<mcpServers>]]} (the last
+ * {@code session/new}, {@code session/resume} or {@code session/load}'s), {@code #mcpcall <tool> <json>} runs the first
+ * offered server, calls {@code tool} and answers {@code MCPCALL[[<its text>]]}, and {@code #mcpstart} starts it and
+ * leaves it running ({@code MCPPID[[<pid>]]}, then the {@code #mcp} answer).
+ *
  * <p>Words of a prompt for the ADE composer's tests: {@code #attached} answers {@code ATTACHED[[name, …]]} with the
  * names of the resources the prompt carried, {@code #usage} reports {@code usage_update} (90k of 100k tokens, $0.42),
  * {@code #commands} offers the slash commands {@code /compact} and {@code /review}.
@@ -67,6 +72,9 @@ public final class FakeAcpAgent {
 
     /** The folder the session works in, as {@code session/new} named it: a replay's paths are relative to it. */
     private @Nullable Path sessionCwd;
+
+    /** The MCP servers the last {@code session/new}, {@code session/resume} or {@code session/load} offered. */
+    private JsonNode mcpServers = M.createArrayNode();
 
     private FakeAcpAgent(PrintStream out, Path workDir) {
         this.out = out;
@@ -244,11 +252,13 @@ public final class FakeAcpAgent {
                 }
                 case "session/load" -> {
                     // A load replays the chat as updates before it answers (scenario "load").
+                    mcpServers = params.path("mcpServers");
                     session = params.path("sessionId").asText();
                     replayChat(session);
                     result(id, sessionInfo(scenario, session, model, mode));
                 }
                 case "session/new" -> {
+                    mcpServers = params.path("mcpServers");
                     if (params.hasNonNull("cwd")) {
                         sessionCwd = Path.of(params.path("cwd").asText());
                     }
@@ -264,6 +274,7 @@ public final class FakeAcpAgent {
                     }
                 }
                 case "session/resume" -> {
+                    mcpServers = params.path("mcpServers");
                     if (scenario.equals("resumefail")) {
                         error(id, "unknown session");
                     } else {
@@ -445,6 +456,12 @@ public final class FakeAcpAgent {
                 commands.addObject().put("name", "review").put("description", "Review the changes");
             });
             chunk(session, "offered");
+        } else if (text.contains("#mcpcall ")) {
+            chunk(session, "MCPCALL[[" + mcpCall(argument(text, "#mcpcall ")) + "]]");
+        } else if (text.contains("#mcpstart")) {
+            chunk(session, "MCPPID[[" + startMcpServer() + "]] MCP[[" + mcpServers + "]]");
+        } else if (text.contains("#mcp")) {
+            chunk(session, "MCP[[" + mcpServers + "]]");
         } else if (text.contains("#echo")) {
             chunk(session, "PROMPT[[" + text.replace("\n", "⏎") + "]]");
         } else if (text.contains("#hang")) {
@@ -485,6 +502,106 @@ public final class FakeAcpAgent {
         }
         endTurn(id, "end_turn");
         return true;
+    }
+
+    /** The first offered MCP server's command line, or null when none was offered. */
+    private @Nullable List<String> mcpCommand() {
+        JsonNode server = mcpServers.path(0);
+        if (!server.hasNonNull("command")) {
+            return null;
+        }
+        List<String> cmd = new ArrayList<>();
+        cmd.add(server.path("command").asText());
+        server.path("args").forEach(a -> cmd.add(a.asText()));
+        return cmd;
+    }
+
+    /** {@code #mcpstart}: starts the first offered MCP server and leaves it running, as an agent does; its pid. */
+    private String startMcpServer() {
+        List<String> cmd = mcpCommand();
+        if (cmd == null) {
+            return "none";
+        }
+        try {
+            // Left running, as an agent leaves its MCP servers: what ends this agent must end it too.
+            return String.valueOf(new ProcessBuilder(cmd)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start()
+                    .pid());
+        } catch (java.io.IOException e) {
+            return "failed: " + e.getMessage();
+        }
+    }
+
+    /**
+     * {@code #mcpcall <tool> <arguments as JSON>}: starts the first offered MCP server, as an agent would, shakes hands
+     * and calls {@code tool}; the text of its answer (or its error), and the server is stopped. Waits at most a minute.
+     */
+    private String mcpCall(String spec) {
+        int space = spec.indexOf(' ');
+        String tool = space < 0 ? spec : spec.substring(0, space);
+        String arguments = space < 0 ? "{}" : spec.substring(space + 1).strip();
+        List<String> cmd = mcpCommand();
+        if (cmd == null) {
+            return "no MCP server offered";
+        }
+        Process p;
+        try {
+            p = new ProcessBuilder(cmd)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+        } catch (java.io.IOException e) {
+            return "failed: " + e.getMessage();
+        }
+        java.util.concurrent.CompletableFuture<String> answer =
+                java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                    try {
+                        PrintStream to = new PrintStream(p.getOutputStream(), true, StandardCharsets.UTF_8);
+                        BufferedReader from =
+                                new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8));
+                        to.println(
+                                "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":"
+                                        + "\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"fake-acp\",\"version\":\"1\"}}}");
+                        answerTo(from, 1);
+                        to.println("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+                        ObjectNode call = M.createObjectNode()
+                                .put("jsonrpc", "2.0")
+                                .put("id", 2)
+                                .put("method", "tools/call");
+                        call.putObject("params").put("name", tool).set("arguments", M.readTree(arguments));
+                        to.println(call);
+                        JsonNode result = answerTo(from, 2);
+                        return result.has("error")
+                                ? "ERROR:"
+                                        + result.path("error").path("message").asText()
+                                : (result.path("result").path("isError").asBoolean() ? "ISERROR:" : "")
+                                        + result.path("result")
+                                                .path("content")
+                                                .path(0)
+                                                .path("text")
+                                                .asText();
+                    } catch (Exception e) {
+                        return "failed: " + e;
+                    }
+                });
+        try {
+            return answer.get(60, java.util.concurrent.TimeUnit.SECONDS).replace("\n", "⏎");
+        } catch (Exception e) {
+            return "failed: " + e;
+        } finally {
+            p.destroy();
+        }
+    }
+
+    /** The message on {@code from} that answers request {@code id}; notifications before it are skipped. */
+    private static JsonNode answerTo(BufferedReader from, int id) throws java.io.IOException {
+        for (String line; (line = from.readLine()) != null; ) {
+            JsonNode msg = M.readTree(line);
+            if (msg.path("id").asInt(-1) == id) {
+                return msg;
+            }
+        }
+        throw new java.io.IOException("the MCP server ended before answering " + id);
     }
 
     /** The rest of the line after {@code keyword}. */

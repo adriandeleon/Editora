@@ -543,6 +543,37 @@ folder has none of this.
 
 Still missing: attachments and the chat's prompt history. Worktree and model choices in New session wait for M5.
 
+### Editora's tools
+
+Every other agent (Claude Code, the Claude Code CLI, Gemini, Codex, …) is offered Editora's MCP server, `editora`, as
+an IDE window's agent is: `AdeChatPlace`'s `Ops.editoraTools()` answers it at `session/new` and at every
+`session/resume`, under the IDE's conditions (`Settings.agentEditoraTools` and MCP on). The Editora Agent is offered
+none: its tools are in-process, so it would have them twice.
+
+- The server is the app's one `McpServer` (`MainController.mcpServer`). With only the ADE open it still runs:
+  - the last IDE window to close hands it, port, token and endpoint file unchanged, to the ADE
+    (`WindowMcpSupport.stopMcpIfOwner` → `rebind(appRouter)`, `mcpOwner` null);
+  - a launch that opened only the ADE starts it for the first chat that needs it (`AdeChatOwner.editoraMcp` →
+    `WindowMcpSupport.ensureForAde`), and loads no ADE class on an IDE-only start;
+  - an IDE window that opens later takes it over (`applyMcpSupport` adopts an unowned server);
+  - MCP turned off, the ADE closing or the app quitting stops an unowned server (`WindowMcpSupport.stopUnowned`).
+- Its tools go through `McpWindowRouter.AppWindows`: a file an IDE window shows goes to that window, any other file to
+  the deepest live folder's windowless bridge (an ADE chat holds its folder's lease while it is offered the tools).
+- The relay is `editora mcp --root <the chat's folder>` (`AgentOpsHost.editoraServer`). The relay sends the folder in
+  the `Editora-Root` header, and the server answers the calls that name no file (`find_in_files`, `git_status`,
+  `todo_scan`, `get_diagnostics` without a path, …) about it (`McpBridge.scopedTo`, `McpWindowRouter.Scoped`): the
+  IDE window on it, else its windowless bridge. A chat in a private folder has no `--root`. The IDE panel's relay
+  names its window's folder too.
+- One relay per live chat: it is the agent's child, so idle release and the end of a chat end it (an external agent's
+  process tree is killed, the Claude Code CLI's descendants destroyed, and `editora mcp` ends with its stdin). A relay
+  is a JVM of its own: about 120 MB resident on Linux with the app's heap options (2026-12-10), as the IDE panel's
+  relay already was. The ADE adds one per live chat, at most `LIVE_EXTERNAL_CAP` (6) per window.
+- The Claude Code CLI is asked to prefer them (`agentPreferEditoraTools`, on): while the `editora` server is offered,
+  `ClaudeCodeAgent` writes `ClaudeCli.EDITORA_TOOLS_PROMPT` to an owner-only temp file and passes it with
+  `--append-system-prompt-file`. It is a preference, not a ban: diagnostics after an edit, language-server navigation
+  rather than grep, `test_results`, `local_history`, `open_file`. There is no run-configuration MCP tool to name.
+  External ACP agents are not asked: ACP's `session/new` has no system-prompt field.
+
 ## One chat in both windows
 
 When an IDE window runs a chat live, the ADE shows it from that window's `AgentCoordinator`. The same

@@ -112,7 +112,17 @@ class ClaudeCliTest {
         assertFalse(again.contains("--session-id"), again);
         assertFalse(again.contains("--model"), "a blank model leaves the CLI's default");
         assertFalse(again.contains("--mcp-config"), again);
+        assertFalse(again.contains("--append-system-prompt"), "nothing asked of it");
         assertTrue(again.contains("--permission-mode plan"), again);
+
+        List<String> asked = ClaudeCli.command(
+                bin,
+                List.of(),
+                new ClaudeCli.Launch("s", false, ClaudeCli.Mode.ASK, "", "/tmp/mcp.json", "/tmp/prompt.txt"),
+                false);
+        assertTrue(
+                String.join(" ", asked).contains("--append-system-prompt-file /tmp/prompt.txt"),
+                "Editora's tools preferred, from a file");
 
         List<String> windows = ClaudeCli.command(
                 Path.of("C:\\npm\\claude.cmd"),

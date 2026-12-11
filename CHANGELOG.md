@@ -149,6 +149,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prompt from the composer under it resumes it with what it showed. **Ctrl+F** (your keymap's find key) in a
   transcript opens the find bar over it, and **Session → Search Sessions…** finds words in every chat's log and opens the
   place ([docs/ade-sessions.md](docs/ade-sessions.md#transcript-log)).
+- **ADE: Editora's tools in every chat; Claude Code asked to prefer them.** An ADE chat's agent (Claude Code, Gemini,
+  Codex and the other external agents) is now offered Editora's MCP tools as an IDE window's agent is: diagnostics,
+  definitions and references, test results, Local History, your open buffers. It used to get none. They work with no
+  IDE window open: the MCP server keeps running for the ADE when the last IDE window closes, or starts for it, and a
+  call that names no file is about the chat's own folder (`editora mcp --root`). A new setting, **Settings → AI Agent →
+  Ask the agent to prefer Editora's tools** (on), adds a few lines to the Claude Code CLI's system prompt asking it to
+  use them where they do better than its own grep and compiler runs; other agents have no way to be asked
+  ([docs/ade-sessions.md](docs/ade-sessions.md#editoras-tools)).
 - **ADE: syntax colours in the transcript and the Diff pane.** The lines a Write, Edit or patch card shows are coloured
   by the file's language, removed lines too, over their green and grey grounds and still marked `+` and `-`. A
   reply's fenced code block is coloured by its tag (an untagged one only when it plainly is JSON, XML or HTML), also

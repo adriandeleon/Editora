@@ -653,6 +653,7 @@ public class WindowManager {
      */
     public void dispose() {
         unlistenProjects.run();
+        WindowMcpSupport.stopUnowned(shared.getSettings(), true); // the ADE's MCP server ends with the app
     }
 
     /** The shared project list changed: every IDE window's project menu lists it again. FX thread (posted if not). */
@@ -2111,6 +2112,16 @@ public class WindowManager {
         return a != null && a.isOpen();
     }
 
+    /** Whether an ADE window is open: the last IDE window's MCP server stays for its chats (WindowMcpSupport). */
+    boolean adeIsOpen() {
+        return adeOpen();
+    }
+
+    /** The app's config folder, where the MCP server writes its endpoint file. */
+    Path sharedConfigDir() {
+        return shared.getConfigDir();
+    }
+
     /** Sets what runs once the ADE window is on screen: a launch that opens only the ADE offers its recovery there. */
     public void onAdeShown(Consumer<Stage> then) {
         adeWindows().onShown(then);
@@ -2415,6 +2426,7 @@ public class WindowManager {
     void adeClosed() {
         if (quitsWhenWindowCloses(windows.size(), adeOpen(), restorePending())) {
             pluginManager.closeAll();
+            WindowMcpSupport.stopUnowned(shared.getSettings(), true); // the server the ADE kept: no window is left
             lastWindowClosed.run();
         }
     }
@@ -2691,6 +2703,7 @@ public class WindowManager {
         if (ade != null) {
             ade.settingsApplied(); // the ADE window's menu, palette and tooltips follow the keymap and theme too
         }
+        WindowMcpSupport.stopUnowned(settings, false); // MCP turned off: the server the ADE started stops too
         shared.markSettingsApplied();
     }
 

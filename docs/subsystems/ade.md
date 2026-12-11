@@ -177,6 +177,8 @@ The ADE's use of it: [ade-sessions.md](../ade-sessions.md#the-catalog-is-the-lis
   `ProjectFileWriter` (built by `WindowlessWriters`): a stale-read check, a Local History copy, then an atomic write.
 - The tools that need a window (`Tool.NEEDS_WINDOW`: debugging, Spring, `propose_edit`, `show_file`, …) are not
   offered with no window. `SystemPrompt` has a windowless variant.
+- Every other agent gets Editora's MCP server (`editora mcp --root <folder>`), and the server keeps running with only
+  the ADE open, owned by no window: [ade-sessions.md, Editora's tools](../ade-sessions.md#editoras-tools).
 
 Design, decisions and the step-by-step build: [ade-m2-project-services.md](../ade-m2-project-services.md). Still open
 there: the startup A/B on an app image, one Local History recorder instead of two, and the Tests window as a view over
@@ -264,6 +266,7 @@ with M6. Current state: [ade-side-panes.md](../ade-side-panes.md).
 | A chat's lease is taken once and released when its agent ends. | `AdeSessionsFxTest` |
 | At most the cap of heavy language servers run, and of cold indexes, across all managers; a shared server holds one slot; a waiter starts when a slot frees. | `LspSlotsTest`, `LspSlotsFxTest` |
 | An agent completes a turn on a folder no window has: read, edit, diagnostics, tests. The window-only tools are not offered. | `WindowlessAgentTurnFxTest`, `WindowlessToolsTest`, `WindowlessMcpBridgeFxTest`, `McpWindowlessRoutingFxTest`, `ProjectFileWriterTest`, `TestRunTrackerTest` |
+| An ADE chat's agent is offered Editora's MCP server, with its folder, at `session/new` and resume (none when off, none for the Editora Agent); with only the ADE open the server runs, its calls reach the folder's windowless bridge, and idle release ends the relay. | `AdeEditoraToolsFxTest`, `McpWindowRouterTest`, `McpStdioTest`, `McpConnectCommandTest` |
 | Only the pane on screen follows the chat; the pane choice is kept. | `AdePanesFxTest`, `AdeSidePanesFxTest` |
 | The folder panes follow the chat's folder, open in the IDE window on it, and a hidden one holds no listener, watcher or lease. | `AdeFolderPanesFxTest`, `AdeSidePanesFxTest` |
 | Every keymap chord names a command an IDE window registers. So the ADE-only commands (`ade.*`, `tool.ade*`) have no default chords yet. | `CommandSweepFxTest` |

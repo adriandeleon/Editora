@@ -143,7 +143,10 @@ install's launcher in place of `editora`. The command opens no window; Editora
 has to be running with its MCP server on for the tools to work. Pass
 `--config-dir <path>` or `--dev` to reach an Editora started with them; without
 them, `EDITORA_DEV=1` does what `--dev` does and `EDITORA_CONFIG_DIR` names the
-config folder, as for Editora. On Windows, use `editora-cli mcp`.
+config folder, as for Editora. `--root <folder>` (an absolute path) makes the
+tool calls that name no file, such as a search or the Git status, be about that
+folder rather than the focused window's; Editora's own agents pass it. On
+Windows, use `editora-cli mcp`.
 
 ## Opening files
 

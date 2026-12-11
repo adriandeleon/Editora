@@ -38,6 +38,21 @@ class McpServerTest {
         /** The open file's change stamp: a test bumps it to "edit" the buffer. */
         final AtomicLong stamp = new AtomicLong();
 
+        /** What {@link #readBuffer} answers. */
+        volatile String text = "hello";
+
+        /** The bridge {@link #scopedTo} answers for a client's root (null: this one), and the roots it was asked. */
+        volatile McpBridge scoped;
+
+        final List<java.nio.file.Path> scopes = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        @Override
+        public McpBridge scopedTo(java.nio.file.Path root) {
+            scopes.add(root);
+            McpBridge s = scoped;
+            return s == null ? this : s;
+        }
+
         @Override
         public Map<String, Long> bufferStamps() {
             return Map.of("/tmp/a.java", stamp.get());
@@ -50,7 +65,7 @@ class McpServerTest {
 
         @Override
         public BufferContent readBuffer(String path) {
-            return new BufferContent("/tmp/a.java", "a.java", "java", true, "hello");
+            return new BufferContent("/tmp/a.java", "a.java", "java", true, text);
         }
 
         @Override
