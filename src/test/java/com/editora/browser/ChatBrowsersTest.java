@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
@@ -119,6 +120,51 @@ class ChatBrowsersTest {
         browsers.shutdown();
     }
 
+    /**
+     * Review of #2278: the idle end and {@link ChatBrowsers#shutdown} closed the engine after they let go of the lock,
+     * so a {@link ChatBrowsers#tab} in between got a tab of the browser being ended, closed a moment later.
+     */
+    @Test
+    void aTabAskedForWhileTheBrowserEndsIsANewBrowsers() throws Exception {
+        FakeBrowserEngine engine = new FakeBrowserEngine();
+        AtomicLong now = new AtomicLong();
+        ChatBrowsers browsers = new ChatBrowsers(engine, Duration.ofMinutes(10), now::get);
+        for (Runnable end : List.<Runnable>of(
+                () -> {
+                    now.addAndGet(Duration.ofMinutes(11).toNanos());
+                    browsers.idleCheck();
+                },
+                browsers::shutdown)) {
+            browsers.tab("chat-a");
+            AtomicReference<BrowserTab> got = new AtomicReference<>();
+            AtomicReference<Thread> asker = new AtomicReference<>();
+            engine.onClose = () -> {
+                engine.onClose = null;
+                Thread t = Thread.ofPlatform().start(() -> {
+                    try {
+                        got.set(browsers.tab("chat-b"));
+                    } catch (BrowserException e) {
+                        throw new IllegalStateException(e);
+                    }
+                });
+                asker.set(t);
+                try {
+                    Await.until(
+                            () -> t.getState() == Thread.State.BLOCKED || t.getState() == Thread.State.TERMINATED,
+                            "the asker waits, or got a tab");
+                } catch (InterruptedException e) {
+                    throw new AssertionError(e);
+                }
+            };
+            end.run();
+            asker.get().join(10_000);
+            assertFalse(got.get().closed(), "the tab is the next browser's, not the ended one's");
+            assertTrue(browsers.hasTab("chat-b"));
+            assertTrue(browsers.running());
+        }
+        browsers.shutdown();
+    }
+
     @Test
     void aCrashIsReportedAndTheNextUseStartsANewBrowser() throws Exception {
         FakeBrowserEngine engine = new FakeBrowserEngine();
@@ -139,6 +185,39 @@ class ChatBrowsersTest {
         BrowserTab after = browsers.tab("chat-a");
         assertEquals(2, engine.starts.get());
         assertNotSame(before, after);
+        browsers.shutdown();
+    }
+
+    /**
+     * Review of #2278: a call fails because the browser crashed, and the socket thread's exit report waits for the lock
+     * the failing {@link ChatBrowsers#tab} holds while it starts a new browser. The late report is the old run's: it
+     * leaves the new browser's tab, its idle timer and {@link ChatBrowsers#lastExit} alone.
+     */
+    @Test
+    void anExitHeardAfterATabStartedANewBrowserLeavesTheNewOneBe() throws Exception {
+        FakeBrowserEngine engine = new FakeBrowserEngine();
+        ChatBrowsers browsers = new ChatBrowsers(engine, Duration.ofMillis(300));
+        browsers.tab("chat-a");
+        long crashed = engine.run();
+        AtomicReference<Thread> socket = new AtomicReference<>();
+        engine.onOpen = () -> {
+            engine.onOpen = null;
+            Thread t = Thread.ofPlatform().start(() -> engine.reportExit(crashed));
+            socket.set(t);
+            try {
+                Await.until(() -> t.getState() == Thread.State.BLOCKED, "the exit report waits for the lock");
+            } catch (InterruptedException e) {
+                throw new AssertionError(e);
+            }
+            throw new BrowserException(BrowserException.Reason.EXITED, "the socket closed");
+        };
+        BrowserTab tab = browsers.tab("chat-b");
+        socket.get().join(10_000);
+        assertEquals(2, engine.run(), "a new browser");
+        assertTrue(browsers.hasTab("chat-b"), "its tab is kept");
+        assertFalse(tab.closed());
+        assertNull(browsers.lastExit(), "the new browser did not exit");
+        Await.until(() -> engine.closes.get() == 2, "the new browser still ends when idle");
         browsers.shutdown();
     }
 
@@ -169,6 +248,21 @@ class ChatBrowsersTest {
         engine.failNextOpens = 2;
         BrowserException twice = assertThrows(BrowserException.class, () -> browsers.tab("chat-c"));
         assertEquals(BrowserException.Reason.EXITED, twice.reason(), "only once");
+        browsers.shutdown();
+    }
+
+    /**
+     * Review of #2278: a start whose browser exits at once (or never connects) failed with EXITED, which the retry for a
+     * browser that went unnoticed caught: the program was launched twice, the wait up to twice {@code PORT_WAIT}.
+     */
+    @Test
+    void aStartThatExitsIsNotTriedASecondTime() {
+        FakeBrowserEngine engine = new FakeBrowserEngine();
+        ChatBrowsers browsers = new ChatBrowsers(engine, Duration.ofMinutes(10));
+        engine.failStart = new BrowserException(BrowserException.Reason.EXITED, "exited with 1");
+        BrowserException e = assertThrows(BrowserException.class, () -> browsers.tab("chat-a"));
+        assertEquals(BrowserException.Reason.EXITED, e.reason());
+        assertEquals(1, engine.startCalls.get(), "launched once");
         browsers.shutdown();
     }
 

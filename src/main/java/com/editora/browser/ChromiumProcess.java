@@ -7,6 +7,8 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -17,6 +19,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import com.editora.process.ProcessKind;
 import com.editora.process.ProcessLabel;
@@ -36,6 +40,8 @@ import org.jspecify.annotations.Nullable;
 final class ChromiumProcess {
 
     /** The file the browser writes its port and browser path to, in the profile folder. */
+    private static final Logger LOG = Logger.getLogger(ChromiumProcess.class.getName());
+
     static final String PORT_FILE = "DevToolsActivePort";
 
     /** What Chrome prints when an administrator's policy ({@code RemoteDebuggingAllowed}) turned debugging off. */
@@ -47,14 +53,33 @@ final class ChromiumProcess {
     /** How long one wait for the port file or the exit lasts before the next look. */
     private static final long LOOK_MS = 25;
 
+    /**
+     * The watchdog's script (Linux, macOS): {@code $1} the browser's pid, {@code $2} its profile. It waits for its stdin
+     * to end, which happens when Editora ends in any way (a quit, a crash, a SIGKILL: the OS closes the pipe whose only
+     * writer is Editora's JVM), then ends the browser: SIGTERM, and SIGKILL two seconds later if it is still there. It
+     * signals the pid only while that pid's command line still names this profile, so a pid used again by another
+     * program is never signalled.
+     */
+    static final String WATCHDOG_SCRIPT = """
+            read _ignored
+            ours() { case "$(ps -ww -p "$1" -o command= 2>/dev/null)" in *"--user-data-dir=$2"*) return 0;; esac; return 1; }
+            ours "$1" "$2" || exit 0
+            kill -TERM "$1" 2>/dev/null
+            i=0
+            while [ $i -lt 20 ]; do ours "$1" "$2" || exit 0; sleep 0.1; i=$((i+1)); done
+            kill -KILL "$1" 2>/dev/null
+            """;
+
     private final Process process;
     private final URI browserSocket;
     private final Output output;
+    private final @Nullable Process watchdog;
 
-    private ChromiumProcess(Process process, URI browserSocket, Output output) {
+    private ChromiumProcess(Process process, URI browserSocket, Output output, @Nullable Process watchdog) {
         this.process = process;
         this.browserSocket = browserSocket;
         this.output = output;
+        this.watchdog = watchdog;
     }
 
     /** The browser-level DevTools WebSocket. */
@@ -71,8 +96,20 @@ final class ChromiumProcess {
         return output.tail();
     }
 
-    /** Ends the process tree: the escalating kill every managed process gets. Non-blocking. */
+    /** The watchdog that ends the browser when Editora ends; null on Windows, or when it could not start (tests). */
+    @Nullable
+    Process watchdog() {
+        return watchdog;
+    }
+
+    /**
+     * Ends the process tree: the escalating kill every managed process gets, and the watchdog first, so it never acts
+     * after. Non-blocking.
+     */
     void kill() {
+        if (watchdog != null) {
+            watchdog.destroy();
+        }
         ProcessRegistry.killTree(process);
     }
 
@@ -189,6 +226,7 @@ final class ChromiumProcess {
         Path portFile = profile.resolve(PORT_FILE);
         try {
             Files.createDirectories(profile);
+            ownerOnly(profile);
             Files.deleteIfExists(portFile); // a crashed run's: its port is gone
         } catch (IOException e) {
             throw new BrowserException(BrowserException.Reason.EXITED, "the profile folder " + profile + ": " + e, e);
@@ -202,6 +240,7 @@ final class ChromiumProcess {
             throw new BrowserException(BrowserException.Reason.NOT_FOUND, program + ": " + e.getMessage(), e);
         }
         ProcessRegistry.track(process, ProcessLabel.of(ProcessKind.OTHER, "Browser (ADE preview)", null));
+        Process watchdog = watchdog(process.pid(), profile);
         Output output = new Output();
         Thread reader = Thread.ofVirtual().name("ade-browser-output").start(() -> output.drain(process));
         long deadline = System.nanoTime() + portWait.toNanos();
@@ -209,7 +248,7 @@ final class ChromiumProcess {
             while (true) {
                 PortFile port = readPortFile(portFile);
                 if (port != null) {
-                    return new ChromiumProcess(process, port.browserSocket(), output);
+                    return new ChromiumProcess(process, port.browserSocket(), output, watchdog);
                 }
                 if (blockedByPolicy(output.tail())) {
                     throw new BrowserException(BrowserException.Reason.BLOCKED_BY_POLICY, output.tail());
@@ -236,8 +275,47 @@ final class ChromiumProcess {
                 }
             }
         } catch (BrowserException | InterruptedException | RuntimeException e) {
+            if (watchdog != null) {
+                watchdog.destroy();
+            }
             ProcessRegistry.killTree(process);
             throw e;
+        }
+    }
+
+    /**
+     * The profile is the user's alone (0700 where the file system has POSIX permissions): it holds the port file and the
+     * pages' cookies, and the debugging port it names has no password (docs/ade-browser.md, "The debugging port").
+     */
+    static void ownerOnly(Path dir) throws IOException {
+        if (Files.getFileAttributeView(dir, PosixFileAttributeView.class) != null) {
+            Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwx------"));
+        }
+    }
+
+    /**
+     * Starts the watchdog ({@link #WATCHDOG_SCRIPT}) for browser {@code pid} on {@code profile}: {@code /bin/sh}, its
+     * stdin a pipe only this JVM writes to. Null on Windows (no {@code sh}; the next start's reap of the process ledger
+     * ends a browser left behind there) or when it cannot start; the browser runs either way.
+     */
+    static @Nullable Process watchdog(long pid, Path profile) {
+        if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows")) {
+            return null;
+        }
+        try {
+            return new ProcessBuilder(
+                            "/bin/sh",
+                            "-c",
+                            WATCHDOG_SCRIPT,
+                            "editora-browser-watchdog",
+                            Long.toString(pid),
+                            profile.toString())
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+        } catch (IOException | RuntimeException e) {
+            LOG.log(Level.FINE, "ADE browser: no watchdog", e);
+            return null;
         }
     }
 

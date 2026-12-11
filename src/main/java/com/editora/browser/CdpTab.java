@@ -3,9 +3,11 @@ package com.editora.browser;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -20,7 +22,8 @@ import org.jspecify.annotations.Nullable;
  * One target of a {@link CdpEngine}: its id, and the flattened session ({@code Target.attachToTarget} with {@code
  * flatten: true}) its page calls go through, attached on first use with the {@code Page} domain and its lifecycle
  * events on. A navigation waits for the {@code load} lifecycle event of its own loader, so an earlier page's load does
- * not end the wait.
+ * not end the wait; the tab closing, its session detaching or the browser going ends the wait at once, with {@link
+ * BrowserException.Reason#EXITED}.
  */
 final class CdpTab implements BrowserTab {
 
@@ -28,6 +31,8 @@ final class CdpTab implements BrowserTab {
     private final String targetId;
     private volatile @Nullable String session;
     private volatile boolean closed;
+    /** The navigations waiting for their load now: ended at once when the tab or its session goes. */
+    private final List<CompletableFuture<Void>> waits = new CopyOnWriteArrayList<>();
 
     /** The page's main frame, whose navigations {@link #onNavigated} reports; null until it is known. */
     private volatile @Nullable String mainFrame;
@@ -72,6 +77,10 @@ final class CdpTab implements BrowserTab {
         Set<String> loaded = ConcurrentHashMap.newKeySet();
         AtomicReference<@Nullable String> wanted = new AtomicReference<>();
         CompletableFuture<Void> done = new CompletableFuture<>();
+        waits.add(done);
+        if (closed) {
+            ended("the tab " + targetId + " closed");
+        }
         Runnable stop = engine.listen(e -> {
             if (!s.equals(e.sessionId())) {
                 return;
@@ -129,6 +138,7 @@ final class CdpTab implements BrowserTab {
             }
         } finally {
             stop.run();
+            waits.removeIf(f -> f == done);
         }
     }
 
@@ -153,6 +163,7 @@ final class CdpTab implements BrowserTab {
             return;
         }
         closed = true;
+        ended("the tab " + targetId + " closed");
         engine.forget(targetId);
         try {
             ObjectNode which = engine.params();
@@ -168,12 +179,21 @@ final class CdpTab implements BrowserTab {
         closed = true;
         session = null;
         stopListening();
+        ended("the tab " + targetId + " closed, or the browser went");
     }
 
-    /** Session {@code sessionId} detached: the next call attaches again. */
+    /** Session {@code sessionId} detached: the next call attaches again; a navigation waiting on it ends. */
     void detached(String sessionId) {
         if (sessionId.equals(session)) {
             session = null;
+            ended("the tab " + targetId + " was detached");
+        }
+    }
+
+    /** Ends the navigations waiting now: their load will never be heard. */
+    private void ended(String why) {
+        for (CompletableFuture<Void> w : waits) {
+            w.completeExceptionally(new BrowserException(BrowserException.Reason.EXITED, why));
         }
     }
 

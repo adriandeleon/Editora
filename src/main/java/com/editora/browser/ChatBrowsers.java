@@ -136,12 +136,13 @@ public final class ChatBrowsers {
     public BrowserTab tab(String chatId) throws BrowserException {
         synchronized (this) {
             used();
+            boolean wasRunning = engine.running();
             BrowserTab tab;
             try {
                 tab = tabOf(chatId);
             } catch (BrowserException e) {
-                if (e.reason() != BrowserException.Reason.EXITED) {
-                    throw e;
+                if (e.reason() != BrowserException.Reason.EXITED || !wasRunning) {
+                    throw e; // a start that failed is not tried twice (it can take PORT_WAIT each time)
                 }
                 // It went between the check and the call (a kill not yet noticed): once more, on a new browser.
                 engine.close();
@@ -210,14 +211,15 @@ public final class ChatBrowsers {
 
     /**
      * Ends the browser and forgets every tab. Waits for a start in progress to finish first, so it is called off the FX
-     * thread; {@link #endAll} is the FX thread's.
+     * thread; {@link #endAll} is the FX thread's. The engine closes under the lock, so a {@link #tab} that comes
+     * meanwhile waits and starts a new browser, never gets a tab of the one ending.
      */
     public void shutdown() {
         synchronized (this) {
             tabs.clear();
             cancelIdle();
+            engine.close();
         }
-        engine.close();
     }
 
     // --- inside ------------------------------------------------------------------------------------------------------
@@ -242,7 +244,10 @@ public final class ChatBrowsers {
         }
     }
 
-    /** The idle timer ran out: the browser ends unless it was used since, in which case the timer is set again. */
+    /**
+     * The idle timer ran out: the browser ends unless it was used since, in which case the timer is set again. Ends it
+     * under the lock, as {@link #shutdown} does.
+     */
     void idleCheck() {
         synchronized (this) {
             idleCheck = null;
@@ -252,9 +257,9 @@ public final class ChatBrowsers {
                 return;
             }
             tabs.clear();
+            LOG.log(Level.FINE, "ADE browser: idle for {0}, ending it", idle);
+            engine.close();
         }
-        LOG.log(Level.FINE, "ADE browser: idle for {0}, ending it", idle);
-        engine.close();
     }
 
     private @Nullable ScheduledFuture<?> schedule(long nanos) {
@@ -281,9 +286,18 @@ public final class ChatBrowsers {
         }
     }
 
-    private void exited(BrowserException why) {
-        lastExit = why;
+    /**
+     * Run {@code run} of the browser exited on its own. Ignored when a newer run started since: the exit was noticed
+     * while a {@link #tab} that held the lock started the browser again (its call failed first), and the tabs, the idle
+     * timer and {@link #lastExit} are the new run's.
+     */
+    private void exited(long run, BrowserException why) {
         synchronized (this) {
+            if (run != engine.run()) {
+                LOG.log(Level.FINE, "ADE browser: run {0} exited after a new one started", run);
+                return;
+            }
+            lastExit = why;
             tabs.clear();
             cancelIdle();
         }
