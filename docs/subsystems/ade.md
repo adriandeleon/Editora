@@ -20,7 +20,7 @@ build notes for each part are in the milestone docs it links to.
 | [ade-worktrees.md](../ade-worktrees.md) | A worktree per session (making, failure paths, removal) and each chat's own change sets |
 | [ade-m2-project-services.md](../ade-m2-project-services.md) | Per-folder project services: design, decisions, what was built |
 | [ade-lsp-memory-2026-12.md](../ade-lsp-memory-2026-12.md) | What language servers cost per worktree, and the caps built from it (`LspSlots`) |
-| [ade-browser.md](../ade-browser.md) | Plan: a Preview pane and browser tools for the agent (CDP, later WebDriver BiDi for Firefox) |
+| [ade-browser.md](../ade-browser.md) | A Preview pane and browser tools for the agent (CDP, later WebDriver BiDi for Firefox): the plan, and the engine and process as built (B1) |
 | [ai.md](ai.md) | The transcript model, `AgentSession` and the session catalog, from the IDE's side |
 | [ade-review-2026-12.md](../ade-review-2026-12.md), [ade-smoke-2026-12.md](../ade-smoke-2026-12.md), [ade-pauta-audit-2026-12.md](../ade-pauta-audit-2026-12.md) | The correctness review, the first platform smoke test, the Pauta audit |
 
@@ -44,6 +44,7 @@ IDE windows (MainController, one per project)       ADE window (AdeController, o
 | `com.editora.session` | `TranscriptModel`, `TranscriptView`, `TranscriptEvent`, `SessionCatalog`, `SessionRecord`, `LegacySessionImport` (pure, no JavaFX) |
 | `com.editora.project` | `ProjectServicesRegistry`, `ProjectServices`, `ProjectDiagnostics`, `TestRunTracker`, `ProjectFileWriter`, `ServedText` (no `ui` imports) |
 | `com.editora.config` | `AdeWindowState` (`ade-state.json`), `CatalogChats`, `Settings.startWithOf` |
+| `com.editora.browser` | The ADE's browser ([ade-browser.md](../ade-browser.md#as-built-b1)): `BrowserEngine`, the CDP engine over the JDK's WebSocket, the Chromium process, and `ChatBrowsers`, one tab per chat. No `ui` imports; the window calls in, through static hooks that make nothing before a first use |
 
 The session pieces live in `com.editora.ui` because `AgentSession` and `AgentCoordinator` are package-private there.
 
@@ -219,12 +220,16 @@ with M6. Current state: [ade-side-panes.md](../ade-side-panes.md).
     at once to make room ([lsp-and-dap.md](lsp-and-dap.md#heavy-server-slots-ade)).
   - `closeAll()` runs at quit.
 - **`ade-state.json`** is read off the FX thread before the window is built and written atomically (`ConfigWriter`).
+- **The browser** (`ChatBrowsers`) is one process per app, made on the first `tab(chatId)`, never at launch. `tab`
+  blocks while the browser starts, so it is called off the FX thread. `chatEnded` (archive, delete, idle release)
+  and `endAll` (the ADE window's close) do not block. Its idle timer, 10 minutes, runs on its own daemon thread, and
+  `ProcessRegistry` ends its tree at quit.
 
 ## Invariants and the tests that guard them
 
 | Invariant | Guarded by |
 | --- | --- |
-| An IDE-only launch loads no `com.editora.ade` class and no `AdeWindows`, and does not read or write `ade-state.json`. Only `AdeWindows` names ADE types in a way the HotSpot verifier must load: a method that hands an `AdeController.Host` to `AdeController.open` loads both types when it is verified, even if it never runs. | `AdeClassesNotLoadedTest` (child JVM, `-Xlog:class+load`) |
+| An IDE-only launch loads no `com.editora.ade` class, no `AdeWindows` and no `com.editora.browser` class, and does not read or write `ade-state.json`. Only `AdeWindows` names ADE types in a way the HotSpot verifier must load: a method that hands an `AdeController.Host` to `AdeController.open` loads both types when it is verified, even if it never runs. | `AdeClassesNotLoadedTest` (child JVM, `-Xlog:class+load`) |
 | `com.editora.project` does not depend on `com.editora.ui`. | `PackageDependencyTest` (guard) |
 | Which windows a launch opens, for every argument and Start with value. | `AppAdeArgsTest`, `StartWithSettingTest` |
 | `--ade` is forwarded only to a running build that opens the ADE. | `SingleInstanceTest` |
@@ -240,6 +245,7 @@ with M6. Current state: [ade-side-panes.md](../ade-side-panes.md).
 | A chat's lease is taken once and released when its agent ends. | `AdeSessionsFxTest` |
 | At most the cap of heavy language servers run, and of cold indexes, across all managers; a shared server holds one slot; a waiter starts when a slot frees. | `LspSlotsTest`, `LspSlotsFxTest` |
 | An agent completes a turn on a folder no window has: read, edit, diagnostics, tests. The window-only tools are not offered. | `WindowlessAgentTurnFxTest`, `WindowlessToolsTest`, `WindowlessMcpBridgeFxTest`, `McpWindowlessRoutingFxTest`, `ProjectFileWriterTest`, `TestRunTrackerTest` |
+| The browser starts on first use only; a chat's tab closes when the chat is archived, deleted or released; the window's close, 10 idle minutes and the quit end the process tree; a crash is reported and the next use restarts it. | `AdeBrowserHooksFxTest`, `ChatBrowsersTest`, `ChatBrowsersChromeTest` (real headless Chromium, skipped without one) |
 | Only the pane on screen follows the chat; the pane choice is kept. | `AdePanesFxTest`, `AdeSidePanesFxTest` |
 | The folder panes follow the chat's folder, open in the IDE window on it, and a hidden one holds no listener, watcher or lease. | `AdeFolderPanesFxTest`, `AdeSidePanesFxTest` |
 | Every keymap chord names a command an IDE window registers. So the ADE-only commands (`ade.*`, `tool.ade*`) have no default chords yet. | `CommandSweepFxTest` |
