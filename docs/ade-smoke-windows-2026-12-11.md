@@ -14,9 +14,10 @@ worktree session, split view, the PR pane's empty state, the ADE launch and quit
   the failures were in the tests, not the product: line endings, POSIX paths, a gitdir link written with `/`, and a
   long message compared with the status line, which cuts it.
   Fixed here. Five ADE FX classes are now tagged `windows-fx`, so CI keeps checking them on Windows.
-- One fix in the product: an Other folders heading in the sidebar hid the folder's own name.
+- Two fixes in the product: an Other folders heading in the sidebar hid the folder's own name (S1), and the
+  composer bar cut the agent's name and Attach files short with a side pane open or in a split view (L3, fixed as S2).
 - **F6 (white window) came back** and has a cleaner reproduction now. It is not fixed; see [F6](#f6-the-white-window-came-back).
-- Four Low findings were left open; they are listed at the end.
+- Four Low findings: L3 is fixed here, L1 in #2285, and L2 and L4 are listed at the end.
 
 ## Platform
 
@@ -52,7 +53,7 @@ then the fake agent. That way the Running section had an app the agent started.
 | 1 | Log | Not run in the GUI: the fake agent runs no shell command that names a log file. `AdeRunningAppsTest` and `AdeRunningSectionFxTest` cover it, and they pass on Windows. |
 | 1 | `ListeningParsersTest`, `ListeningScanTest`, `AdeRunningAppsTest`, `AdeRunningSectionFxTest` | ❌ → ✅ The netstat scan's real test (`thisOsScanFindsARealServerInTheFolderAndStopEndsIt`) passes. So does `aRealServerAChildJvmRunsInTheFolderIsFoundAsTheAgents`. Two fixture tests used POSIX paths (T3). The `/proc` test skips, as it should. |
 | 2 | Projects sidebar | ❌ → ✅ The chats are listed under Other folders. Its heading was cut to `~\ade-s…`, which hid `proj` (S1). |
-| 2 | Mode and model pickers | ✅ The composer's pickers list the agent's catalog ("Model One — fast", "Model Two — careful", "Ask — asks first", "Code — edits"…). A pick sticks, and the split view keeps each chat's own picks. ⚠️ L3, L4 |
+| 2 | Mode and model pickers | ✅ The composer's pickers list the agent's catalog ("Model One — fast", "Model Two — careful", "Ask — asks first", "Code — edits"…). A pick sticks, and the split view keeps each chat's own picks. ⚠️ L4; L3 fixed (S2) |
 | 2 | New session | ✅ Ctrl+Shift+N, the button, and the trust question for a new folder. W2 is fixed: the labels have their padding. |
 | 2 | Worktree session | ✅ `#write notes.txt` with Own worktree makes `agent/write-notes-txt` from `main`. The header reads `proj main → agent/write-notes-txt +1 −0`, the turn card says `notes.txt (new)`, and the Run pane follows the worktree's folder. |
 | 2 | Split view | ✅ From the palette: "Left side" and "Right side (focused)"; a sidebar pick fills the focused side. W5 is fixed: the status line drops the "pick a session" hint. Toggling again closes the split: "Split view closed." |
@@ -78,7 +79,7 @@ then the fake agent. That way the Running section had an app the agent started.
 
 ## Fixed in this pull request
 
-Each fix has a test that fails before it and passes after it, on Windows (T1–T3, T5) or everywhere (S1).
+Each fix has a test that fails before it and passes after it, on Windows (T1–T3, T5) or everywhere (S1, S2).
 
 **(T1) Line endings: Git for Windows sets `core.autocrlf=true`.** The system `gitconfig` that Git for Windows
 installs says `core.autocrlf true`, and so do GitHub's Windows runners. A checkout, `stash apply`, `read-tree -u`
@@ -134,6 +135,34 @@ front (`…\w11\proj`), and a project heading, which is a name, is still cut at 
 way; Windows just showed it. Test: `AdeSidebarProjectsFxTest.aLongOtherFolderHeadingKeepsTheFoldersOwnName`.
 
 ![The heading before the fix](images/ade-smoke-windows-2026-12-11/sidebar-heading-before.png)
+
+**(S2) The composer bar cut the agent's name and Attach files short (L3).** The composer bar's agent name and
+Attach files gave way when the bar was short (U3). At 200 % with a side pane open they read "Claude C…" and
+"Attach f…", and in a split view "Claude Co…" and "Attach fil…". The bar now gives way in steps, as the M6 smoke's
+S4 did for the sidebar header and the Diff pane:
+
+1. Attach files shows its clip alone. Its tooltip and accessible text still name it.
+2. The agent's name is hidden. The chat's row in the sidebar names the agent too.
+
+Nothing on the bar is cut short. The chips and Send stay whole, as before, and each step comes back once there is
+room. Test: `AdeComposerFxTest.aShortBarShowsTheClipAloneThenDropsTheAgentsNameCuttingNothingShort`, which lays the
+composer out at its whole width, then 20 px short, then shorter. It fails before the fix: at 20 px short the words
+stay and are cut.
+
+Checked on Linux under Xvfb (1×) and on the VM (200 %):
+
+- Linux, window at its default width with the Diff pane open: the bar shows Attach files whole with Model One and
+  Ask, and the clip alone with Model Two and Code. In the split view each side takes the step its own picks need.
+  At 1,100 px both sides hide the agent's name. Wider again, both words come back.
+- Windows, 1,200 × 750 at 200 %: with the PR pane open, the bar takes both steps; Model Two, Code and Send are
+  whole. In the split view the left side keeps "Claude Code" with the clip alone, and the right side's read-only
+  preview shows both whole.
+
+| Windows, PR pane open | Windows, split view |
+| --- | --- |
+| ![Composer bar with the PR pane open](images/ade-smoke-windows-2026-12-11/composer-pane-open-after.png) | ![Composer bars in the split view](images/ade-smoke-windows-2026-12-11/composer-split-after.png) |
+
+The new window showed F6 once more: white, with an idle app, until a click in its content.
 
 ## F6: the white window came back
 
@@ -199,12 +228,12 @@ The first window a cold JVM builds on the 2-vCPU VM during a scan can pass the h
 
 1. **L1: the Stop question for an app the agent started says "It wasn't started by Editora."** The row says
    "started by the agent". It is true, since Editora started the agent but not the app, but the two read as if they
-   disagree. Wording for the agent's rows: "The agent started it, not Editora."
+   disagree. Wording for the agent's rows: "The agent started it, not Editora." **Fixed in #2285 (F3).**
 2. **L2: the Close Terminal question lists `java.exe (java.exe)`.** The program's name and the command are the
    same, so the row repeats itself. This is the shared terminal's question, not an ADE one.
 3. **L3: the composer bar squeezes its labels.** With a side pane open, "Model Two" squeezes "Claude Code" and
    "Attach files" to "Claude C…" and "Attach f…", and the split view to "Claude Co…" and "Attach fil…". This is the
-   S4 pattern.
+   S4 pattern. **Fixed here (S2).**
 4. **L4: New session's Model and Mode list only "Agent default" until that agent has run once.** After one session,
    the dialog lists the agent's catalog. Expected, since the catalog comes from the agent, but on a first session
    the pickers look empty. A hint ("The agent's models show once it has started") would explain it.

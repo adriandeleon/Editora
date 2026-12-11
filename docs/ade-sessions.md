@@ -274,6 +274,11 @@ A shown chat is an `AdeTranscript` (see [ade-transcript.md](ade-transcript.md)) 
 with the composer under it.
 
 - Enter sends. Shift+Enter adds a line. Esc stops a running turn.
+- **The bar under the field** names the agent and holds the context meter, Attach files, the effort, model and mode
+  chips, Stop and Send. Where it is short (a side pane open, a split view side), it gives way in steps
+  (`AdeComposer.Bar`, Windows smoke 2026-12-11, L3). First, Attach files shows its clip alone, named by its tooltip
+  and accessible text. Then the agent's name is hidden; the chat's sidebar row names the agent too. The chips and
+  Send are never cut short, and neither is anything else. Each step comes back once there is room.
 - **A draft per chat.** What the composer holds belongs to the chat shown: showing another chat (or none) keeps it
   with its chat, and showing that chat again puts it back (`AdeSessions.keepDraft` / `restoreDraft`). A side the split
   view closes keeps its draft the same way. Drafts last for the window's life; they are not stored in the record
