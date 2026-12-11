@@ -1,0 +1,252 @@
+package com.editora.ui;
+
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+
+import com.editora.process.ListeningProcess;
+import com.editora.process.ListeningScan;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * What the Run pane's Running section lists (docs/ade-side-panes.md): the apps that run from the chat's folder, from
+ * two sources deduplicated by process id. One is the processes that listen on a TCP port and work in the folder
+ * ({@link com.editora.process.ListeningScan}); the other is the IDE windows' own runs there. Each app says where it
+ * came from: the agent, the IDE, or outside the ADE. Pure, but {@link #probe}, which reads the process table.
+ */
+final class AdeRunningApps {
+
+    private AdeRunningApps() {}
+
+    /** Where an app came from. */
+    enum Source {
+        /** The chat's agent started it: its process descends from an agent, or a shell command of the chat matches it. */
+        AGENT,
+        /** An IDE window's Run console runs it; Editora owns its output and its Stop. */
+        IDE,
+        /** Neither: a terminal, another tool. */
+        OUTSIDE
+    }
+
+    /**
+     * A program an IDE window's Run console runs in the folder: its process, where it runs, and that window's own Stop
+     * and log (the Run tool window). Equal by process and folder, so a scan that finds it again changes no row.
+     */
+    record IdeRun(long pid, @Nullable Path dir, Runnable stop, Runnable showLog) {
+
+        @Override
+        public boolean equals(@Nullable Object o) {
+            return o instanceof IdeRun r && r.pid == pid && Objects.equals(r.dir, dir);
+        }
+
+        @Override
+        public int hashCode() {
+            return Long.hashCode(pid) * 31 + Objects.hashCode(dir);
+        }
+    }
+
+    /** An ancestor of a process: its id and command line. */
+    record Parent(long pid, List<String> argv) {}
+
+    /**
+     * One row of the section: the app's process, its short name, the program it runs ({@code java}), the ports it
+     * listens on, where it came from, the file its output goes to when a shell command of the chat said so, and the
+     * IDE run it is.
+     */
+    record App(
+            long pid,
+            String name,
+            String program,
+            List<Integer> ports,
+            Source source,
+            @Nullable Path log,
+            @Nullable IdeRun ide) {
+
+        App {
+            ports = List.copyOf(ports);
+        }
+
+        App withPorts(List<Integer> more) {
+            TreeSet<Integer> all = new TreeSet<>(ports);
+            all.addAll(more);
+            return new App(pid, name, program, List.copyOf(all), source, log, ide);
+        }
+
+        App withLog(@Nullable Path file) {
+            return new App(pid, name, program, ports, source, file, ide);
+        }
+    }
+
+    /** What a scan reads on the FX thread before it goes off it: the folder, the IDE's runs, the chat's commands. */
+    record Ask(Path folder, List<IdeRun> ide, List<String> commands) {}
+
+    /**
+     * The apps of {@code ask}: the scan of {@code host}, each found process's ancestors and the IDE runs' command
+     * lines, merged, then each log kept only when its file is there. Blocking: off the FX thread.
+     */
+    static List<App> probe(AdePaneHost host, Ask ask) {
+        List<ListeningProcess> found = host.listening().scan(ask.folder());
+        Set<Long> agents = host.agentPids(ask.folder());
+        Set<Long> internal = host.internalPids();
+        Map<Long, List<Parent>> parents = new HashMap<>();
+        for (ListeningProcess p : found) {
+            parents.put(p.pid(), host.parents(p.pid()));
+        }
+        Map<Long, List<String>> ideArgv = new HashMap<>();
+        for (IdeRun run : ask.ide()) {
+            ideArgv.put(run.pid(), host.argv(run.pid()));
+        }
+        List<App> apps = merge(ask.folder(), found, parents, ask.ide(), ideArgv, agents, internal, ask.commands());
+        List<App> out = new ArrayList<>(apps.size());
+        for (App a : apps) {
+            Path log = a.log();
+            out.add(log == null || Files.isRegularFile(log) ? a : a.withLog(null));
+        }
+        return out;
+    }
+
+    /**
+     * The section's rows. The IDE's runs come first in the merge, and a listening process that is one of them, or
+     * descends from one, adds its ports to that row; any other process is a row of its own, once per process id. The
+     * agents and Editora's own helpers ({@code internal}: language servers, debug adapters) are left out. Sorted by
+     * first port, the rows without one last.
+     */
+    static List<App> merge(
+            Path folder,
+            List<ListeningProcess> found,
+            Map<Long, List<Parent>> parents,
+            List<IdeRun> ide,
+            Map<Long, List<String>> ideArgv,
+            Set<Long> agents,
+            Set<Long> internal,
+            List<String> commands) {
+        Map<Long, App> byPid = new LinkedHashMap<>();
+        for (IdeRun run : ide) {
+            List<String> argv = ideArgv.getOrDefault(run.pid(), List.of());
+            byPid.putIfAbsent(
+                    run.pid(),
+                    new App(run.pid(), AdeAppLabels.label(argv), program(argv), List.of(), Source.IDE, null, run));
+        }
+        for (ListeningProcess p : found) {
+            if (internal.contains(p.pid()) || agents.contains(p.pid())) {
+                continue;
+            }
+            List<Parent> chain = parents.getOrDefault(p.pid(), List.of());
+            App owner = byPid.get(p.pid());
+            if (owner == null) {
+                for (Parent parent : chain) {
+                    App above = byPid.get(parent.pid());
+                    if (above != null && above.source() == Source.IDE) {
+                        owner = above;
+                        break;
+                    }
+                }
+            }
+            if (owner != null) {
+                byPid.put(owner.pid(), owner.withPorts(p.ports()));
+                continue;
+            }
+            List<List<String>> argvChain = new ArrayList<>();
+            argvChain.add(p.argv());
+            List<List<String>> above = new ArrayList<>();
+            for (Parent parent : chain) {
+                argvChain.add(parent.argv());
+                above.add(parent.argv());
+            }
+            AdeAppLabels.Match match = AdeAppLabels.match(commands, argvChain);
+            boolean byAgent = match != null || chain.stream().anyMatch(parent -> agents.contains(parent.pid()));
+            String log = match == null ? null : match.log();
+            byPid.put(
+                    p.pid(),
+                    new App(
+                            p.pid(),
+                            AdeAppLabels.label(p.argv(), above),
+                            program(p.argv()),
+                            p.ports(),
+                            byAgent ? Source.AGENT : Source.OUTSIDE,
+                            log == null ? null : resolve(folder, log),
+                            null));
+        }
+        List<App> out = new ArrayList<>(byPid.values());
+        out.sort(Comparator.comparingInt((App a) ->
+                        a.ports().isEmpty() ? Integer.MAX_VALUE : a.ports().getFirst())
+                .thenComparingLong(App::pid));
+        return out;
+    }
+
+    /** The program's name ({@code java}), or {@code ?} for a command line not read. */
+    static String program(List<String> argv) {
+        return argv.isEmpty() ? "?" : AdeAppLabels.program(argv.getFirst());
+    }
+
+    /** A log file a shell command named: {@code ~/} is the home folder, a relative one is in {@code folder}. */
+    static @Nullable Path resolve(Path folder, String file) {
+        try {
+            String home = System.getProperty("user.home", "");
+            if (file.startsWith("~/") && !home.isEmpty()) {
+                return Path.of(home, file.substring(2)).normalize();
+            }
+            Path p = Path.of(file);
+            return (p.isAbsolute() ? p : folder.resolve(p)).normalize();
+        } catch (InvalidPathException e) {
+            return null;
+        }
+    }
+
+    /** The ancestors of {@code pid}, nearest first, up to {@link #MAX_PARENTS} and short of process 1. Blocking. */
+    static List<Parent> parentsOf(long pid) {
+        List<Parent> out = new ArrayList<>();
+        Optional<ProcessHandle> next = ProcessHandle.of(pid).flatMap(AdeRunningApps::parent);
+        while (next.isPresent() && out.size() < MAX_PARENTS) {
+            ProcessHandle h = next.get();
+            if (h.pid() <= 1) {
+                break;
+            }
+            out.add(new Parent(h.pid(), argvOf(h)));
+            next = parent(h);
+        }
+        return out;
+    }
+
+    /** How far up {@link #parentsOf} looks: past a shell, the agent and its wrapper. */
+    static final int MAX_PARENTS = 24;
+
+    private static Optional<ProcessHandle> parent(ProcessHandle h) {
+        try {
+            return h.parent();
+        } catch (RuntimeException e) {
+            return Optional.empty();
+        }
+    }
+
+    /** The command line of {@code pid}, the program first; empty when it is not readable. Blocking. */
+    static List<String> argvOf(long pid) {
+        return ProcessHandle.of(pid).map(ListeningScan::argvOf).orElse(List.of());
+    }
+
+    private static List<String> argvOf(ProcessHandle h) {
+        return ListeningScan.argvOf(h);
+    }
+
+    /** The ports as the row says them: {@code :8080, :8081}. */
+    static String ports(List<Integer> ports) {
+        StringBuilder out = new StringBuilder();
+        for (Integer port : ports) {
+            if (!out.isEmpty()) {
+                out.append(", ");
+            }
+            out.append(':').append(port);
+        }
+        return out.toString();
+    }
+}

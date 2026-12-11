@@ -155,6 +155,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prompt from the composer under it resumes it with what it showed. **Ctrl+F** (your keymap's find key) in a
   transcript opens the find bar over it, and **Session → Search Sessions…** finds words in every chat's log and opens the
   place ([docs/ade-sessions.md](docs/ade-sessions.md#transcript-log)).
+- **ADE: the Run pane lists the apps that run.** The Run / Test side pane is now **Run**, and its new **Running**
+  section, at the top, lists the apps that run from the chat's folder: a server the agent started from its shell, the
+  IDE window's runs, and anything else listening on a port there. Each row gives a short name (*Spring Boot ·
+  DemoApplication*, *node server.js*), the ports, and whether the agent, the IDE or something outside the ADE started
+  it, with **Open** (the port in the browser), **Log** (the Run window, or the file the agent's command wrote) and
+  **Stop**, which asks first for a process Editora did not start and never touches another user's. It scans only while
+  the pane shows, at most every 3 s. On Windows a program is found only when its command line names the folder
+  ([docs/ade-side-panes.md](docs/ade-side-panes.md#running)).
 
 ### Changed
 
@@ -186,6 +194,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `AdeEmptyStates`, `AdeIdleRelease`, `AdeChatOwner` (what a chat asks of the window), `AdeAttention` (next
   waiting, Ctrl+1…9, notifications), `AdeChatActions` (Rewind, the recap, the plan actions), `AdeSessionPr` and
   `AdeHeaderActions` (the ways back and Hand off) ([docs/ade-sessions.md](docs/ade-sessions.md)).
+- **Refactor: `AdeSessions` is split further (3,180 → 2,293 lines)**, with no behaviour change. `AdeChatLifecycle`
+  opens, resumes, starts, sends to, moves, archives, deletes and lets go of the window's chats, and holds the window's
+  one `disposed` guard; `AdeSessionRecords` is the session catalog as the window hears it
+  ([docs/ade-sessions.md](docs/ade-sessions.md)).
+- **Refactor: the ADE adds no package cycles**, with no behaviour change. `ui` no longer names `com.editora.ade`: it
+  holds the ADE window as `ui.AdeWindow` and opens it through the `ui.AdeWindowOpener` service that `ade` provides.
+  `SharedConfig` no longer owns the session catalog: `session.SessionCatalogs` keeps it per config and is waited for
+  at the quit where it always was. The five edges the `feat/ade` merge allow-listed are gone from `ArchitectureTest`'s
+  list ([docs/subsystems/ade.md](docs/subsystems/ade.md#no-package-cycles)).
 - **ADE: a long reply streams smoothly.** While a reply streams, the ADE transcript renders only its new tail, as the
   IDE's agent panel does, instead of the whole reply every time: on a 43,000-character reply each update takes about
   18 ms instead of about 107 ms. A tool call's output now counts toward the transcript's memory bound, and only its

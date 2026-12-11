@@ -39,7 +39,7 @@ one checked out next time (`baseTyped` false). A project with no session yet get
 `baseBranch` and `baseTyped` (`AdeWorktreeChoice.remembered`, pure). The row is a control of
 its own, so the composer can hold the same one when its "Project folder / New worktree" choice arrives.
 
-With the switch on, `AdeSessions.start` hands the request to
+With the switch on, `AdeChatLifecycle.start` hands the request to
 `AdeWorktreeFlow.create`. It says "Making the session's worktree…" and runs `AdeWorktrees.create` off the FX
 thread:
 
@@ -168,8 +168,8 @@ state in one commit, the way `git stash` does, but never on the shared stash sta
    `refs/editora/` are not branches or tags: `git log --all` shows them, `git gc` keeps them, and `git push` does not
    send them.
 
-Opening an archived session whose record has a snapshot and no worktree (`AdeSessions.open`) makes the worktree again
-off the FX thread (`AdeWorktreeSnapshots.restore`):
+Opening an archived session whose record has a snapshot and no worktree (`AdeChatLifecycle.open`) makes the worktree
+again off the FX thread (`AdeWorktreeSnapshots.restore`):
 
 1. The ref is checked: under `refs/editora/snapshots/`, a safe revision, and a commit.
 2. The branch, base and folder come from the snapshot's message, else from the record.
@@ -333,7 +333,7 @@ rehearsal and lost in the master merge).
 
 A live session moves between its project folder and a worktree, both ways, and goes on there: the same chat, the same
 transcript and the same agent session. `AdeHandOff` holds the git work, `AdeWaysBackFlow` asks and runs it off the
-FX thread, and `AdeSessions.moveChat` moves the chat.
+FX thread, and `AdeChatLifecycle.moveChat` moves the chat.
 
 - **Hand Off to Worktree** (`ade.session.handOffToWorktree`), from a project-folder session: makes a worktree on
   `agent/<name>` from the project's current branch (`AdeWorktrees.create`) and moves the uncommitted changes there,
@@ -353,7 +353,7 @@ agent cannot be resumed in another folder: an ACP agent's session belongs to its
 Agent, whose chat store is global, moves once it has a session. A chat with no session yet moves with any agent. The
 worktree is trusted if the project is.
 
-`AdeSessions.moveChat` then follows M2 decision 2: the record's folder (`worktreeFolder`, `branch`, `baseBranch`)
+`AdeChatLifecycle.moveChat` then follows M2 decision 2: the record's folder (`worktreeFolder`, `branch`, `baseBranch`)
 changes through the catalog's ordered chain, the old `AgentSession` is disposed (its `Place` gives back the old
 folder's services), and a new one starts on the new folder, resuming the agent session with the new working folder.
 No prompt reaches the agent while it moves: `sendTo`, which every prompt passes (the composer, a recap reply, a plan

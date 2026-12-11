@@ -28,7 +28,7 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The parts of a window's chrome the ADE window ({@code com.editora.ade.AdeController}) takes from the IDE window's,
+ * The parts of a window's chrome the ADE window ({@link AdeWindow}) takes from the IDE window's,
  * so the two follow the same Pauta 6.2.0 rules with one implementation: the menu bar ({@link MainMenuBar}: MENU-01,
  * MENU-02, MENU-15, and the macOS system menu bar of WIN-03), the header that carries it in the title bar (WIN-03),
  * and the echo area with its Message Log (WIN-16, DIAG-01). FX thread.

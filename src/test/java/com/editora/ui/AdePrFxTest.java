@@ -14,7 +14,6 @@ import javafx.scene.input.Clipboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
-import com.editora.ade.AdeController;
 import com.editora.command.KeymapManager;
 import com.editora.github.ChecksParser;
 import com.editora.github.Forge;
@@ -86,7 +85,7 @@ class AdePrFxTest {
     }
 
     /** An echo area that keeps what it was told. */
-    static final class Echo implements AdeController.Echo {
+    static final class Echo implements AdeWindow.Echo {
         final List<String> said = new ArrayList<>();
         final List<String> errors = new ArrayList<>();
 

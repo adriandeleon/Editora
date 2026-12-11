@@ -54,7 +54,7 @@ class AdePautaChromeFxTest {
     void tearDown() throws Exception {
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.close();
                 }
@@ -71,14 +71,14 @@ class AdePautaChromeFxTest {
         Await.until(
                 () -> {
                     try {
-                        return FxTestSupport.callOnFx(() -> fx.windowManager.ade() != null
-                                && fx.windowManager.ade().isBuilt());
+                        return FxTestSupport.callOnFx(
+                                () -> fx.ade() != null && fx.ade().isBuilt());
                     } catch (Exception e) {
                         return false;
                     }
                 },
                 "the ADE window built");
-        return FxTestSupport.callOnFx(() -> fx.windowManager.ade());
+        return FxTestSupport.callOnFx(() -> fx.ade());
     }
 
     /**
@@ -206,14 +206,14 @@ class AdePautaChromeFxTest {
         Await.until(
                 () -> {
                     try {
-                        return FxTestSupport.callOnFx(() -> fx.windowManager.ade() != null
-                                && fx.windowManager.ade().isBuilt());
+                        return FxTestSupport.callOnFx(
+                                () -> fx.ade() != null && fx.ade().isBuilt());
                     } catch (Exception e) {
                         return false;
                     }
                 },
                 "the ADE window opened again");
-        FxTestSupport.runOnFx(() -> assertFalse(fx.windowManager.ade().statusBarShown()));
+        FxTestSupport.runOnFx(() -> assertFalse(fx.ade().statusBarShown()));
     }
 
     @Test

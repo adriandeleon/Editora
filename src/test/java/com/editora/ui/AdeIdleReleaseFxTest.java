@@ -54,7 +54,7 @@ class AdeIdleReleaseFxTest {
     void tearDown() throws Exception {
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.saveForQuit();
                     ade.stage().close();
@@ -82,13 +82,13 @@ class AdeIdleReleaseFxTest {
         });
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(
-                () -> onFx(() -> fx.windowManager.ade() != null
-                        && fx.windowManager.ade().isBuilt()
-                        && fx.windowManager.ade().content() instanceof AdeSessions s
+                () -> onFx(() -> fx.ade() != null
+                        && fx.ade().isBuilt()
+                        && fx.ade().content() instanceof AdeSessions s
                         && s.catalog() != null),
                 "the ADE window built and its session list read");
-        AdeSessions sessions = FxTestSupport.callOnFx(
-                () -> (AdeSessions) fx.windowManager.ade().content());
+        AdeSessions sessions =
+                FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
         FxTestSupport.runOnFx(() -> sessions.idleForTest(now::get, DELAY, cap));
         return sessions;
     }
@@ -106,7 +106,7 @@ class AdeIdleReleaseFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders ->
                     Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, prompt));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         String id = FxTestSupport.callOnFx(sessions::shownId);
         assertNotNull(id);
@@ -199,7 +199,7 @@ class AdeIdleReleaseFxTest {
         AdeSessions sessions = openAde(6);
         String first = startDone(sessions, "first #echo");
         java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
-        fx.shared.sessionCatalog(c -> {
+        com.editora.session.SessionCatalogs.of(fx.shared).run(c -> {
             try {
                 gate.await();
             } catch (InterruptedException e) {
@@ -236,11 +236,11 @@ class AdeIdleReleaseFxTest {
             assertTrue(live(sessions, shown), "and the one on screen");
 
             // With the split open, the chat on the other side is shown too.
-            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            fx.ade().registry().run(AdeSessions.TOGGLE_SPLIT);
             now.addAndGet(DELAY * 100);
             sessions.releaseIdle();
             assertTrue(live(sessions, shown), "shown on the other side");
-            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            fx.ade().registry().run(AdeSessions.TOGGLE_SPLIT);
             sessions.chat(hang).session.cancel();
         });
     }
@@ -321,7 +321,7 @@ class AdeIdleReleaseFxTest {
             fx.shared.getSettings().setAgentCommand(FakeAcpAgent.commandLine("resumefail"));
             sessions.send("again #echo");
             firstSide[0] = sessions.composer();
-            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // the focus moves to a new side
+            fx.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // the focus moves to a new side
             assertEquals(first, sessions.otherShownId());
         });
         Await.until(
@@ -349,7 +349,7 @@ class AdeIdleReleaseFxTest {
             sessions.send("again #echo");
             assertEquals(
                     tr("ade.session.resumingSend", "first #echo"),
-                    fx.windowManager.ade().echoText(),
+                    fx.ade().echoText(),
                     "the status bar says it is resuming");
             assertTrue(
                     sessions.composer()
@@ -370,7 +370,7 @@ class AdeIdleReleaseFxTest {
                     sessions.composer().agentText());
             assertNotEquals(
                     tr("ade.session.resumingSend", "first #echo"),
-                    fx.windowManager.ade().echoText(),
+                    fx.ade().echoText(),
                     "the status bar no longer says it is resuming (M6 S16)");
         });
         awaitStatus(sessions, first, SessionRecord.Status.DONE);
@@ -382,14 +382,12 @@ class AdeIdleReleaseFxTest {
             sessions.releaseIdle();
             assertFalse(live(sessions, first));
             sessions.open(recordOf(sessions, first));
-            assertEquals(
-                    tr("ade.session.resuming", "first #echo"),
-                    fx.windowManager.ade().echoText());
+            assertEquals(tr("ade.session.resuming", "first #echo"), fx.ade().echoText());
         });
         Await.until(() -> onFx(() -> sessions.chat(first).session.isLive()), "Open resumed it");
         Await.until(
-                () -> onFx(() -> tr("ade.session.resumed", "first #echo")
-                        .equals(fx.windowManager.ade().echoText())),
+                () -> onFx(() ->
+                        tr("ade.session.resumed", "first #echo").equals(fx.ade().echoText())),
                 "the status bar says it is back (M6 S16)");
         FxTestSupport.runOnFx(() -> assertTrue(
                 replies(sessions.chat(first).transcript()).contains("PROMPT[[again #echo]]"), "still all there"));
@@ -411,8 +409,8 @@ class AdeIdleReleaseFxTest {
         });
         Await.until(() -> onFx(() -> sessions.chat(first).session.isLive()), "Open resumed it");
         Await.until(
-                () -> onFx(() -> tr("ade.session.resumed", "first #echo")
-                        .equals(fx.windowManager.ade().echoText())),
+                () -> onFx(() ->
+                        tr("ade.session.resumed", "first #echo").equals(fx.ade().echoText())),
                 "the status bar says it is back (M6 S16)");
         Await.until(() -> onFx(() -> !sessions.chat(first).transcript().busy()), "the replay applied");
         FxTestSupport.runOnFx(() -> {

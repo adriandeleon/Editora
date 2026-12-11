@@ -100,7 +100,7 @@ class AdePanesFxTest {
             menu.getOnShowing().handle(new javafx.stage.WindowEvent(menu, javafx.stage.WindowEvent.WINDOW_SHOWING));
             assertEquals(tr("ade.pane.menu.show"), row.getText());
             assertEquals(
-                    com.editora.ade.AdeController.paneCommand("diff"),
+                    AdeWindow.paneCommand("diff"),
                     com.editora.editor.MenuChords.commandOf(row),
                     "the row shows the pane command's chord");
             row.fire();
@@ -109,7 +109,7 @@ class AdePanesFxTest {
             menu.getOnShowing().handle(new javafx.stage.WindowEvent(menu, javafx.stage.WindowEvent.WINDOW_SHOWING));
             assertEquals(tr("toolwindow.hide"), row.getText(), "shown: Hide");
 
-            String command = com.editora.ade.AdeController.paneCommand("diff");
+            String command = AdeWindow.paneCommand("diff");
             String chord = "C-S-F9";
             assertFalse(diff.getAccessibleText().contains(keymap.display(chord)), diff.getAccessibleText());
             java.util.Map<String, String> rebind = new java.util.HashMap<>();

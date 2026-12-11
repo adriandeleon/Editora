@@ -10,7 +10,9 @@ and `AgentCoordinator` are package-private there.
 
 | Class | What it is |
 | --- | --- |
-| `AdeSessions` | The window's content (`AdeController.Content`): the chats, the catalog, the commands; wires the rest |
+| `AdeSessions` | The window's content (`AdeWindow.Content`): what each side shows, the commands; wires the rest |
+| `AdeChatLifecycle` | The life of the chats: open, resume, start, send, stop, move, archive, delete, let go; the window's one `disposed` guard |
+| `AdeSessionRecords` | The catalog as the window hears it: the records as last listed, every write, a failed open retried |
 | `AdeChat` | One chat the window holds: run here (`AdeChatPlace`) or by an IDE window; its record helpers |
 | `AdeSessionList` | The sidebar: the IDE's projects with their chats, Needs you, Other folders, a filter, the archived view |
 | `AdeProjects` | Which IDE project a chat belongs to: the longest project root holding its folder, real paths compared |
@@ -41,18 +43,22 @@ builds the `AdeSessions`. That keeps every `com.editora.ade` reference in `AdeWi
 
 ## The catalog is the list
 
-The sidebar shows `SessionCatalog` (`sessions/index.json`, milestone M1c). `SharedConfig.sessionCatalog()` opens
-it once, off the FX thread, and caches it. `AdeSessions` observes it, so a change from any window shows in every
-ADE window.
+The sidebar shows `SessionCatalog` (`sessions/index.json`, milestone M1c). `SessionCatalogs.open()` opens
+it once, off the FX thread, and caches it. `AdeSessions` observes it (`AdeSessionRecords`), so a change from any
+window shows in every ADE window.
 
 Every catalog write, the IDE's and the ADE's, is a task on one ordered chain:
-`SharedConfig.sessionCatalog(Consumer<SessionCatalog>)`.
+`SessionCatalogs.of(shared).run(Consumer<SessionCatalog>)`.
 - The tasks run one at a time, in the order they were given, off the FX thread. The FX thread never waits for the
   disk.
 - `SessionCatalog.list()` reads a snapshot kept as the records change, without the lock a write holds through its
   fsync, so the ADE's first listing on the FX thread does not wait for a write under way (ADE review 2026-12 round 2,
   L5). `find` still takes the lock.
 - A status change cannot land before the add it refers to.
+- A chat started in the window is among its records at once, and its add is queued. A listing made by a change queued
+  before that add does not have the chat yet. `AdeSessionRecords.add` keeps such a chat until a listing has it, so it
+  is not let go as vanished as it starts (the `AdeIdleReleaseFxTest` flake,
+  `aListingQueuedBeforeAChatsAddDoesNotLetTheChatGo`).
 - A task that fails is logged, and the next one runs.
 - `SharedConfig.shutdown()` waits up to two seconds for the tasks still queued, so a status set as the chats close
   reaches the disk.
@@ -67,7 +73,7 @@ a private folder is stored with an empty folder and shows under **No project**.
 
 Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the sidebar shows.
 
-- `SharedConfig.catalogChats(Consumer)` hands the FX thread one list for every IDE window. It is the catalog's
+- `SessionCatalogs.chats(Consumer)` hands the FX thread one list for every IDE window. It is the catalog's
   chats that are not archived and have an ACP session to resume (`CatalogChats.entriesOf`, pure), most recently
   updated first.
 - The list is taken by a task on the chain, which also puts an observer on the catalog. A change made through the
@@ -581,8 +587,8 @@ The other way round, an IDE window never resumes a chat that runs live somewhere
 `AgentCoordinator.resumeSession` starts an agent (from the Chats list, the resume picker or `--resume`), it asks
 `WindowManager.showLiveChatElsewhere(acpId, window)`:
 - another IDE window whose panel runs that session live comes to the front;
-- else the ADE window, through `AdeWindows.showLiveChat`, comes forward showing that chat (`AdeSessions.showLive`,
-  only a chat run by the ADE's own `AgentSession`).
+- else the ADE window, through `AdeWindows.showLiveChat`, comes forward showing that chat
+  (`AdeChatLifecycle.showLive`, only a chat run by the ADE's own `AgentSession`).
 
 The IDE then says where the chat runs (`status.agent.runsElsewhere`) and starts nothing. A second agent on one
 session would write its log twice and show two different transcripts (ADE review 2026-12, O1).
@@ -615,7 +621,8 @@ own model (round 2, A1).
   are working (IDE windows' and the ADE's, `WindowManager.workingAgents`) and which terminals run a program; with an
   IDE window open it is the IDE's own quit question, and with only the ADE open it is asked only when something runs
   (`AdeWindows.mayQuit`; ADE full review 2026-12-10, L7).
-- Closing runs every step even when one throws (`CloseSteps` in `AdeSessions.dispose` and `AdePanes.dispose`,
+- Closing runs every step even when one throws (`CloseSteps` in `AdeSessions.dispose`, `AdeChatLifecycle.stopChats` and
+  `AdePanes.dispose`,
   try/finally in `AdeController`): the agents and terminals stop and the window manager hears the window closed
   (round 2, K4). A worktree made or restored after the window closed starts no chat (L4); the worktree is left and
   named in the log.

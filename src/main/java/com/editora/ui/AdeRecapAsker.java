@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import com.editora.ade.AdeController;
 import com.editora.config.AdeWindowState;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -44,7 +43,7 @@ final class AdeRecapAsker implements AdeTurnCards.Asker {
      * {@code tool.adePr} for Open PR, {@code tool.adeRunTest} for the Run / Test pane, …). Each only shows a pane.
      */
     static final Set<String> ALLOWED =
-            AdeWindowState.PANES.stream().map(AdeController::paneCommand).collect(Collectors.toUnmodifiableSet());
+            AdeWindowState.PANES.stream().map(AdeWindow::paneCommand).collect(Collectors.toUnmodifiableSet());
 
     /** Most characters of the reply searched for the offer: it must end the reply. */
     static final int TAIL = 4_000;

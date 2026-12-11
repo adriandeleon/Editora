@@ -58,7 +58,7 @@ class AdeFirstRunFxTest {
     void tearDown() throws Exception {
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.saveForQuit();
                     ade.stage().close();
@@ -86,14 +86,14 @@ class AdeFirstRunFxTest {
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(
                 () -> onFx(() -> {
-                    AdeController ade = fx.windowManager.ade();
+                    AdeController ade = fx.ade();
                     return ade != null
                             && ade.isBuilt()
                             && ade.content() instanceof AdeSessions s
                             && s.catalog() != null;
                 }),
                 "the ADE window built and its session list read");
-        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.windowManager.ade().content());
+        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
     }
 
     private static boolean onFx(Callable<Boolean> check) {
@@ -137,11 +137,11 @@ class AdeFirstRunFxTest {
             // Start, as the New session dialog's Start would run it (the dialog keeps its Start disabled too).
             sessions.askNewSession = folders ->
                     Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, "hello"));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
             assertEquals(0, chats(sessions), "no chat that cannot run");
             assertNull(sessions.shownId());
-            assertEquals(tr("ade.ai.off.echo"), fx.windowManager.ade().echoText());
-            assertEquals(tr("ade.ai.turnOn"), fx.windowManager.ade().echoActionText());
+            assertEquals(tr("ade.ai.off.echo"), fx.ade().echoText());
+            assertEquals(tr("ade.ai.turnOn"), fx.ade().echoActionText());
         });
     }
 
@@ -158,7 +158,7 @@ class AdeFirstRunFxTest {
             assertTrue(s.isAgentSupport(), "the AI Agent on");
             assertTrue(sessions.firstRun.isOn());
             assertNull(find(sessions.center(), "ade-ai-card"), "the empty state is shown again without the card");
-            assertEquals(tr("ade.ai.turnedOn"), fx.windowManager.ade().echoText());
+            assertEquals(tr("ade.ai.turnedOn"), fx.ade().echoText());
         });
         // Saved as the IDE's switches save them: a new read of settings.json has both on.
         Await.until(
@@ -175,7 +175,7 @@ class AdeFirstRunFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders -> Optional.of(
                     new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, "hello #echo"));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
             assertEquals(1, chats(sessions));
         });
     }
@@ -187,8 +187,8 @@ class AdeFirstRunFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders ->
                     Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, "hello"));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
-            fx.windowManager.ade().fireEchoAction();
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().fireEchoAction();
             assertTrue(fx.shared.getSettings().isAiEnabled());
             assertTrue(fx.shared.getSettings().isAgentSupport());
             assertTrue(sessions.firstRun.isOn());
@@ -275,19 +275,16 @@ class AdeFirstRunFxTest {
         assertEquals(tr("ade.agents.found", "A, B"), AdeFirstRun.agentsText(List.of("A", "B")));
         start(true);
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
-        Await.until(
-                () -> onFx(() ->
-                        fx.windowManager.ade() != null && fx.windowManager.ade().isBuilt()),
-                "the ADE built");
+        Await.until(() -> onFx(() -> fx.ade() != null && fx.ade().isBuilt()), "the ADE built");
         Await.until(
                 () -> onFx(() -> {
-                    AdeSessions s = (AdeSessions) fx.windowManager.ade().content();
+                    AdeSessions s = (AdeSessions) fx.ade().content();
                     Label line = (Label) find(s.center(), "ade-agents-found");
                     return line != null && !line.getText().isEmpty() && s.firstRun.found() != null;
                 }),
                 "the empty state lists the agents found, once they are looked for");
         FxTestSupport.runOnFx(() -> {
-            AdeSessions s = (AdeSessions) fx.windowManager.ade().content();
+            AdeSessions s = (AdeSessions) fx.ade().content();
             Label line = (Label) find(s.center(), "ade-agents-found");
             assertEquals(AdeFirstRun.agentsText(s.firstRun.found()), line.getText());
         });
@@ -299,7 +296,7 @@ class AdeFirstRunFxTest {
         Path other = Files.createDirectories(dir.resolve("other"));
         FxTestSupport.runOnFx(() -> fx.shared.getTrustStore().trust(other));
         AdeSessions sessions = openAde();
-        AdeController ade = FxTestSupport.callOnFx(() -> fx.windowManager.ade());
+        AdeController ade = FxTestSupport.callOnFx(() -> fx.ade());
         FxTestSupport.runOnFx(() -> {
             assertEquals(project, ade.ideFolder(), "no chat: the window's project");
             assertTrue(ade.stage().getTitle().contains("calc"), ade.stage().getTitle());

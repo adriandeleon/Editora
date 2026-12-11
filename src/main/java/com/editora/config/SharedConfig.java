@@ -1017,7 +1017,7 @@ public class SharedConfig {
         // The HTTP Client's saves wait on its own thread before they reach the writer: let them through first, or
         // a response that landed just before quitting (a Clear, an environment change) is never saved.
         awaitHttpHistoryWork();
-        awaitSessionCatalog(); // it writes its own index, not through the writer
+        awaitKept(); // the session catalog's queued writes (session.SessionCatalogs): its own index, not the writer's
         // Then: the history worker finishes the records still in flight (the save made from the quit prompt)
         // and hands them over, which queues the index — so the writer has to be running still.
         historyQuitting = true; // read on the writer thread: every publication from here writes the index whole
@@ -1447,149 +1447,52 @@ public class SharedConfig {
         }
     }
 
-    // --- agent sessions catalog (ADE) ---
-
-    /** The session catalog once opened, else {@code null}; guarded by {@code this}. */
-    private com.editora.session.@Nullable SessionCatalog sessionCatalog;
-
-    /** Its first open, on a thread of its own; guarded by {@code this}. */
-    private @Nullable CompletableFuture<com.editora.session.SessionCatalog> sessionCatalogOpen;
+    // --- what packages above config keep with it (the ADE's session catalog) ---
 
     /**
-     * The app's one session catalog ({@code sessions/index.json}, docs/ade-sessions.md), opened (with its one-time
-     * import of {@code agent-sessions.json}) on a thread of its own the first time it is asked for. Nothing on an
-     * IDE-only start asks: it opens when the ADE does or a chat is first remembered. An open that failed is tried
-     * again the next time it is asked for, not kept (ADE full review 2026-12-10, L8).
+     * Per-process objects of packages config must not depend on, by type: {@code session.SessionCatalogs}, which
+     * depends on {@code agent} and {@code io} (ArchitectureTest's package-cycle guard). Not guarded by {@code this}:
+     * the FX thread reaches the catalog through it, and must not wait on a monitor a file read may hold.
      */
-    public synchronized CompletableFuture<com.editora.session.SessionCatalog> sessionCatalog() {
-        CompletableFuture<com.editora.session.SessionCatalog> open = sessionCatalogOpen;
-        if (open == null || open.isCompletedExceptionally()) {
-            Path dir = getConfigDir();
-            open = CompletableFuture.supplyAsync(
-                    () -> {
-                        com.editora.session.SessionCatalog catalog = com.editora.session.SessionCatalog.open(dir);
-                        synchronized (this) {
-                            sessionCatalog = catalog;
-                        }
-                        return catalog;
-                    },
-                    BlockingTasks.named("session-catalog-open"));
-            sessionCatalogOpen = open;
-        }
-        return open;
-    }
+    private final Map<Class<?>, Object> kept = new ConcurrentHashMap<>();
 
-    /** The session catalog when it is open, else {@code null} (nothing asked for it yet, or it is opening). */
-    public synchronized com.editora.session.@Nullable SessionCatalog sessionCatalogIfOpen() {
-        return sessionCatalog;
-    }
+    /** What {@link #shutdown} waits for at the quit, in the order it was registered; guarded by itself. */
+    private final List<Runnable> quitWaits = new ArrayList<>();
 
-    /** The AI Agent panel's Chats rows, kept as the catalog changes; null until first listed. FX thread only. */
-    private javafx.collections.@Nullable ObservableList<AgentSessionHistory.Entry> catalogChats;
-
-    /** What waits on the FX thread for {@link #catalogChats} to be listed, in the order it asked. FX thread only. */
-    private final List<Consumer<javafx.collections.ObservableList<AgentSessionHistory.Entry>>> waitingForCatalogChats =
-            new ArrayList<>();
-
-    /** The Chats rows once listed by {@link #catalogChats(Consumer)}, else {@code null}. FX thread. */
-    public javafx.collections.@Nullable ObservableList<AgentSessionHistory.Entry> catalogChatsIfListed() {
-        return catalogChats;
+    /**
+     * The one {@code type} kept with this config, made by {@code make} the first time it is asked for: per-process
+     * state of a package config does not name, such as the ADE's session catalog ({@code session.SessionCatalogs.of}).
+     */
+    public <T> T kept(Class<T> type, java.util.function.Function<SharedConfig, T> make) {
+        Object have = kept.get(type);
+        return type.cast(have != null ? have : kept.computeIfAbsent(type, t -> make.apply(this)));
     }
 
     /**
-     * Hands {@code then}, on the FX thread, the chats the AI Agent panel lists: the session catalog's chats that are
-     * not archived ({@link CatalogChats#entriesOf}), one list for every window, kept current as the catalog changes —
-     * here, in another window or in the ADE. At once when it is listed; else the catalog opens (if nothing opened it
-     * yet) and is listed off the FX thread first, as the old history's first read was (PERF-01, Pauta 6.2.0). Calls
-     * made meanwhile run in the order they were made. A catalog that cannot be opened lists nothing.
+     * Has {@link #shutdown} run {@code wait} at the quit: after the HTTP Client's saves, before the history's last ones
+     * and the writer's. The session catalog's queued writes are waited for there, as they always were (it writes its
+     * own index, not through the writer).
      */
-    public void catalogChats(Consumer<javafx.collections.ObservableList<AgentSessionHistory.Entry>> then) {
-        javafx.collections.ObservableList<AgentSessionHistory.Entry> listed = catalogChats;
-        if (listed != null && waitingForCatalogChats.isEmpty()) {
-            then.accept(listed);
-            return;
-        }
-        waitingForCatalogChats.add(then);
-        if (waitingForCatalogChats.size() > 1) {
-            return; // the listing is under way
-        }
-        // A task on the catalog chain: every change made through the chain lands either before the first list is
-        // taken or after the observer is in place, and each one's rows reach the FX thread after the first list.
-        sessionCatalog(catalog -> {
-                    catalog.observe(all -> {
-                        List<AgentSessionHistory.Entry> rows = CatalogChats.entriesOf(all);
-                        fxThread.execute(() -> {
-                            javafx.collections.ObservableList<AgentSessionHistory.Entry> shown = catalogChats;
-                            // A chat's status or unread mark changes often and is not in its row: no change, no
-                            // event (each window's Chats list relists its worktrees on one).
-                            if (shown != null && !shown.equals(rows)) {
-                                shown.setAll(rows);
-                            }
-                        });
-                    });
-                    List<AgentSessionHistory.Entry> first = CatalogChats.entriesOf(catalog.list());
-                    fxThread.execute(() -> listCatalogChats(first));
-                })
-                .whenComplete((done, failure) -> {
-                    if (failure != null) {
-                        Logger.getLogger(SharedConfig.class.getName())
-                                .log(Level.WARNING, "The session catalog could not be listed", failure);
-                        fxThread.execute(() -> listCatalogChats(List.of()));
-                    }
-                });
-    }
-
-    /** The Chats rows are listed: kept from now on, and handed to everything that waited. FX thread. */
-    private void listCatalogChats(List<AgentSessionHistory.Entry> first) {
-        javafx.collections.ObservableList<AgentSessionHistory.Entry> list = catalogChats;
-        if (list == null) {
-            list = javafx.collections.FXCollections.observableArrayList(first);
-            catalogChats = list;
-        }
-        List<Consumer<javafx.collections.ObservableList<AgentSessionHistory.Entry>>> waiting =
-                new ArrayList<>(waitingForCatalogChats);
-        waitingForCatalogChats.clear();
-        for (Consumer<javafx.collections.ObservableList<AgentSessionHistory.Entry>> w : waiting) {
-            w.accept(list);
+    public void awaitAtQuit(Runnable wait) {
+        synchronized (quitWaits) {
+            quitWaits.add(wait);
         }
     }
 
-    /** The last task on the catalog chain; guarded by {@code this}. */
-    private CompletableFuture<?> sessionCatalogTail = CompletableFuture.completedFuture(null);
-
-    /**
-     * Runs {@code task} on the session catalog, off the FX thread and after every task given before it: the one way
-     * the IDE and the ADE change the catalog. Each change rewrites the index, and a find-then-add must not race
-     * another, so the tasks run one at a time in order. A task that fails is logged and the next one runs;
-     * {@link #shutdown} waits (a little) for those still queued. The future completes when this task has run.
-     */
-    public synchronized CompletableFuture<Void> sessionCatalog(Consumer<com.editora.session.SessionCatalog> task) {
-        CompletableFuture<com.editora.session.SessionCatalog> open = sessionCatalog();
-        CompletableFuture<Void> next = sessionCatalogTail
-                .handle((done, failure) -> Boolean.TRUE) // a failed task does not stop the ones after it
-                .thenCombine(open, (ignored, catalog) -> catalog)
-                .thenAcceptAsync(task, BlockingTasks.named("session-catalog"));
-        sessionCatalogTail = next.exceptionally(failure -> {
-            Logger.getLogger(SharedConfig.class.getName()).log(Level.WARNING, "A session catalog task failed", failure);
-            return null;
-        });
-        return next;
+    /** Runs what was registered with {@link #awaitAtQuit}, in order. */
+    private void awaitKept() {
+        List<Runnable> waits;
+        synchronized (quitWaits) {
+            waits = List.copyOf(quitWaits);
+        }
+        for (Runnable wait : waits) {
+            wait.run();
+        }
     }
 
-    /** Waits, for two seconds at most, for the catalog tasks still queued: each is a write of the index. */
-    private void awaitSessionCatalog() {
-        CompletableFuture<?> tail;
-        synchronized (this) {
-            tail = sessionCatalogTail;
-        }
-        try {
-            tail.get(2, java.util.concurrent.TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
-            Logger.getLogger(SharedConfig.class.getName())
-                    .log(Level.WARNING, "The session catalog's last writes did not finish before the quit", e);
-        }
+    /** Where work done off the FX thread hands its result back: {@code Platform.runLater}, or a test's executor. */
+    public Executor fxThread() {
+        return fxThread;
     }
 
     // --- plugins (enable-state) ---

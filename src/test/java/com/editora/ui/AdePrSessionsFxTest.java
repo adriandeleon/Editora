@@ -58,7 +58,7 @@ class AdePrSessionsFxTest {
         Confirm.answerWith(null);
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.saveForQuit();
                     ade.stage().close();
@@ -85,13 +85,13 @@ class AdePrSessionsFxTest {
         });
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(
-                () -> onFx(() -> fx.windowManager.ade() != null
-                        && fx.windowManager.ade().isBuilt()
-                        && fx.windowManager.ade().content() instanceof AdeSessions s
+                () -> onFx(() -> fx.ade() != null
+                        && fx.ade().isBuilt()
+                        && fx.ade().content() instanceof AdeSessions s
                         && s.catalog() != null),
                 "the ADE window built and its session list read");
-        AdeSessions sessions = FxTestSupport.callOnFx(
-                () -> (AdeSessions) fx.windowManager.ade().content());
+        AdeSessions sessions =
+                FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
         FxTestSupport.runOnFx(() -> sessions.prWatch.delayForTest = 60_000); // no poll during a test
         return sessions;
     }
@@ -108,7 +108,7 @@ class AdePrSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders ->
                     Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, prompt));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         return FxTestSupport.callOnFx(sessions::shownId);
     }
@@ -164,7 +164,7 @@ class AdePrSessionsFxTest {
         });
 
         long before = prompts(sessions, id);
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().registry().run(AdeSessions.FIX_CHECKS));
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.FIX_CHECKS));
         String drafted = FxTestSupport.callOnFx(() -> sessions.composer().text());
         assertTrue(drafted.startsWith(tr("ade.pr.fix.prompt", "#12", "build")), drafted);
         assertTrue(drafted.contains("BUILD FAILURE"), "the log excerpt the forge gave: " + drafted);
@@ -191,8 +191,8 @@ class AdePrSessionsFxTest {
         AdeComposer[] chatSide = new AdeComposer[1];
         FxTestSupport.runOnFx(() -> {
             chatSide[0] = sessions.composer();
-            fx.windowManager.ade().registry().run(AdeSessions.FIX_CHECKS);
-            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // the focus moves to a new side
+            fx.ade().registry().run(AdeSessions.FIX_CHECKS);
+            fx.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // the focus moves to a new side
             assertEquals(id, sessions.otherShownId());
             Runnable log = host.heldLog;
             assertNotNull(log, "the log is still loading");
@@ -212,7 +212,7 @@ class AdePrSessionsFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.openPr.askForTest =
                     ask -> Optional.of(new PrDraft.Draft(ask.draft().title(), "body"));
-            fx.windowManager.ade().registry().run(AdeSessions.OPEN_PR);
+            fx.ade().registry().run(AdeSessions.OPEN_PR);
         });
         Await.until(() -> recordOf(sessions, id).prNumber() == 42, "the record names the new pull request");
         assertEquals("github", recordOf(sessions, id).forge());
@@ -302,7 +302,7 @@ class AdePrSessionsFxTest {
         landed(sessions, id, "after the merge was seen");
         assertFalse(recordOf(sessions, id).archived(), "a running turn is not cut off");
 
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().registry().run(AdeSessions.STOP));
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.STOP));
         Await.until(() -> recordOf(sessions, id).archived(), "archived once the turn ended");
     }
 }

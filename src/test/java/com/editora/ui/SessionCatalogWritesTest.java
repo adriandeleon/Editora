@@ -9,6 +9,7 @@ import java.util.concurrent.TimeoutException;
 
 import com.editora.config.SharedConfig;
 import com.editora.session.SessionCatalog;
+import com.editora.session.SessionCatalogs;
 import com.editora.session.SessionRecord;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
@@ -19,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Every write to the session catalog goes through one ordered chain ({@link SharedConfig#sessionCatalog(
+ * Every write to the session catalog goes through one ordered chain ({@link SessionCatalogs#run(
  * java.util.function.Consumer)}), the IDE's and the ADE's alike (docs/ade-sessions.md, "The catalog is the list"):
  * remembering a chat is one find-or-add, so two quick remembers of the same chat add one record, and the quit waits
  * for the writes still queued.
@@ -38,7 +39,7 @@ class SessionCatalogWritesTest {
             AgentOpsHost.rememberInCatalog(shared, "acp-" + i, folder.toString(), "chat " + i, "claude");
             AgentOpsHost.rememberInCatalog(shared, "acp-" + i, folder.toString(), "chat " + i, "claude");
         }
-        SessionCatalog catalog = shared.sessionCatalog().get(30, TimeUnit.SECONDS);
+        SessionCatalog catalog = SessionCatalogs.of(shared).open().get(30, TimeUnit.SECONDS);
         Await.until(
                 () -> catalog.list().stream()
                                 .map(SessionRecord::acpSessionId)
@@ -46,7 +47,7 @@ class SessionCatalogWritesTest {
                                 .count()
                         == 40,
                 "every chat recorded");
-        shared.sessionCatalog(c -> {}).get(30, TimeUnit.SECONDS); // and every write queued before it done
+        SessionCatalogs.of(shared).run(c -> {}).get(30, TimeUnit.SECONDS); // and every write queued before it done
         assertEquals(40, catalog.list().size(), "one record per chat, not one per remember");
         assertTrue(shared.shutdown());
     }
@@ -57,15 +58,16 @@ class SessionCatalogWritesTest {
         SharedConfig shared = new SharedConfig(config, false);
         Path folder = Files.createDirectories(dir.resolve("project"));
         CountDownLatch disk = new CountDownLatch(1); // a slow disk ahead of the write in the chain
-        shared.sessionCatalog(catalog -> {
+        SessionCatalogs.of(shared).run(catalog -> {
             try {
                 disk.await();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
         });
-        shared.sessionCatalog(catalog -> catalog.add(
-                SessionRecord.create("claude", folder.toString(), "written at the quit", System.currentTimeMillis())
+        SessionCatalogs.of(shared)
+                .run(catalog -> catalog.add(SessionRecord.create(
+                                "claude", folder.toString(), "written at the quit", System.currentTimeMillis())
                         .withStatus(SessionRecord.Status.DONE)));
         CompletableFuture<Boolean> quit = CompletableFuture.supplyAsync(
                 shared::shutdown, r -> Thread.ofVirtual().start(r));
@@ -103,13 +105,13 @@ class SessionCatalogWritesTest {
                 tmp.resolve(AgentCoordinator.PRIVATE_FOLDER_PREFIX + "b").toString(),
                 "P",
                 "claude");
-        shared.sessionCatalog(c -> {}).get(30, TimeUnit.SECONDS);
-        SessionCatalog catalog = shared.sessionCatalog().get(30, TimeUnit.SECONDS);
+        SessionCatalogs.of(shared).run(c -> {}).get(30, TimeUnit.SECONDS);
+        SessionCatalog catalog = SessionCatalogs.of(shared).open().get(30, TimeUnit.SECONDS);
         SessionRecord moved = catalog.findByAcpSessionId("acp-1").orElseThrow();
         assertEquals(folder.toString(), moved.projectFolder(), "still its project's");
         assertEquals(tree.toString(), moved.worktreeFolder());
         assertEquals(
-                tree.toString(), com.editora.config.CatalogChats.entryOf(moved).cwd());
+                tree.toString(), com.editora.session.CatalogChats.entryOf(moved).cwd());
         SessionRecord kept = catalog.findByAcpSessionId("acp-2").orElseThrow();
         assertEquals("", kept.projectFolder());
         assertEquals(null, kept.worktreeFolder());
@@ -126,8 +128,8 @@ class SessionCatalogWritesTest {
         AgentOpsHost.renameInCatalog(shared, "acp-1", "  Renamed  ");
         AgentOpsHost.forgetInCatalog(shared, "acp-2");
         AgentOpsHost.renameInCatalog(shared, "acp-unknown", "Nothing"); // not in the catalog: nothing happens
-        shared.sessionCatalog(c -> {}).get(30, TimeUnit.SECONDS);
-        SessionCatalog catalog = shared.sessionCatalog().get(30, TimeUnit.SECONDS);
+        SessionCatalogs.of(shared).run(c -> {}).get(30, TimeUnit.SECONDS);
+        SessionCatalog catalog = SessionCatalogs.of(shared).open().get(30, TimeUnit.SECONDS);
         assertEquals(1, catalog.list().size());
         assertEquals("Renamed", catalog.list().getFirst().title());
         assertTrue(shared.shutdown());

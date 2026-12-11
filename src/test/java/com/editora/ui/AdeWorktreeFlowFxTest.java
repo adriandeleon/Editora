@@ -10,7 +10,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import javafx.stage.Window;
 
-import com.editora.ade.AdeController;
 import com.editora.config.SharedConfig;
 import com.editora.session.SessionRecord;
 import com.editora.testkit.Await;
@@ -51,7 +50,7 @@ class AdeWorktreeFlowFxTest {
     }
 
     private AdeWorktreeFlow flow() {
-        AdeController.Echo echo = new AdeController.Echo() {
+        AdeWindow.Echo echo = new AdeWindow.Echo() {
             @Override
             public void say(@Nullable String text) {
                 said.add("say:" + text);
