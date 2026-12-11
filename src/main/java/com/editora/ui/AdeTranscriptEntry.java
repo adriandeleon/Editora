@@ -520,6 +520,13 @@ abstract sealed class AdeTranscriptEntry {
             }
         }
 
+        /** {@link #refresh} on the next pulse, once for however many steps come before it. */
+        void refreshSoon() {
+            if (node instanceof AgentSubagentCard card) {
+                card.showSoon(run, report(), open);
+            }
+        }
+
         @Override
         Node build(AdeTranscript transcript) {
             AgentSubagentCard card = new AgentSubagentCard(

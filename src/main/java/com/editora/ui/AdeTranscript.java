@@ -747,7 +747,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         int before = entry.chars();
         entry.run = run;
         chars += entry.chars() - before;
-        entry.refresh();
+        entry.refreshSoon(); // its line and counts, once per pulse however fast it streams
         List<AdeTranscriptEntry> shown = replaying ? replay : entries;
         if (!entry.open || shown.lastIndexOf(entry) < 0) {
             return; // folded, or no longer shown: its line and counts were all there was to change

@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.time.Duration;
 import java.time.Instant;
 
+import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -138,12 +139,15 @@ final class AgentSubagentCard extends VBox {
 
     /** Shows {@code now} with {@code report} (the call's result; null while it has none), open or folded. */
     void show(SubagentRun now, @Nullable String report, boolean open) {
+        showQueued = false; // what a showSoon waited to show is this, or older
         this.run = now;
         this.report = report;
         this.open = opens && open;
-        getStyleClass().removeAll("running", "completed", "failed", "cancelled", "waiting");
         String style = styleOf(now);
-        getStyleClass().add(style);
+        if (!getStyleClass().contains(style)) { // a style class taken off and put back makes the card's CSS apply again
+            getStyleClass().removeAll("running", "completed", "failed", "cancelled", "waiting");
+            getStyleClass().add(style);
+        }
         chevron.setText(this.open ? "▾" : "▸");
         state.setText(glyphOf(now));
         String name = now.title().isBlank() ? tr("agent.subagent.untitled") : now.title();
@@ -178,6 +182,31 @@ final class AgentSubagentCard extends VBox {
                 tr("agent.subagent.state." + style),
                 tr("agent.subagent.steps", now.calls())));
     }
+
+    /** Whether a {@link #showSoon} waits for the next pulse. */
+    private boolean showQueued;
+
+    /**
+     * {@link #show} on the next pulse, once however many times it is asked before then: a run streaming its steps
+     * redraws its card once per pulse, not once per step. {@link #run()} and {@link #report()} answer at once.
+     */
+    void showSoon(SubagentRun now, @Nullable String report, boolean open) {
+        this.run = now;
+        this.report = report;
+        queuedOpen = open;
+        if (!showQueued) {
+            showQueued = true;
+            Platform.runLater(() -> {
+                SubagentRun latest = run;
+                if (showQueued && latest != null) {
+                    show(latest, this.report, queuedOpen);
+                }
+            });
+        }
+    }
+
+    /** Whether the card is open in the {@link #showSoon} waiting. */
+    private boolean queuedOpen;
 
     /** The agent was asked to stop it: Stop is not offered again until it says so (the run's next state). */
     void stopAsked() {

@@ -175,6 +175,38 @@ class AdeSubagentCardFxTest {
         });
     }
 
+    /**
+     * A run streaming its steps redrew its card once per step (perf A/B against feat/ade: 1,000 step events took 13-20
+     * ms with the card on screen, 1.1 ms with no card). The card is redrawn once per pulse, showing the latest step,
+     * and keeps its style class instead of taking it off and putting it back.
+     */
+    @Test
+    void manyStepsInOnePulseRedrawTheFoldedCardOnce() throws Exception {
+        show(true);
+        FxTestSupport.runOnFx(() -> {
+            startRun();
+            step("r0", "Read First.java", "in_progress");
+        });
+        AgentSubagentCard card = card();
+        int[] lines = {0};
+        int[] styles = {0};
+        FxTestSupport.runOnFx(() -> {
+            card.line().textProperty().addListener((o, was, now) -> lines[0]++);
+            card.getStyleClass().addListener((javafx.collections.ListChangeListener<String>) c -> styles[0]++);
+            for (int i = 1; i <= 200; i++) {
+                step("r" + i, "Read File" + i + ".java", "in_progress");
+                step("r" + i, null, "completed");
+            }
+            assertEquals("Read First.java", card.line().getText(), "not redrawn per step");
+            assertEquals(201, card.run().calls(), "though the card knows the run as it is now");
+        });
+        FxTestSupport.runOnFx(() -> {
+            assertEquals("Read File200.java", card.line().getText(), "the latest step, on the next pulse");
+            assertEquals(1, lines[0], "its line changed once");
+            assertEquals(0, styles[0], "still running: its style class untouched");
+        });
+    }
+
     @Test
     void itOpensAndFoldsByMouseAndByKeysItsStepsFollowingIt() throws Exception {
         show(true);
