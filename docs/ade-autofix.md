@@ -337,8 +337,8 @@ The chat's `SessionRecord` gains one optional field, `autofix`, an object writte
 - It is written through `SessionCatalogs.run`, the ordered catalog chain, like `withPullRequest`.
 - **No schema bump** (D10). The field is additive and absent means off. The catalog JSON is hand-written
   (`SessionCatalogJson`), so an older build drops the field on its next write, which turns Auto-fix off: a downgrade
-  fails safe. `StoreShapeGuardTest` pins the new shape. If S1's schema 2 (#2287) has landed by then, nothing changes:
-  this field needs no migration.
+  fails safe. `StoreShapeGuardTest` pins the new shape. The catalog is at schema 2 since side sessions' S1 (#2287);
+  this field needs no schema 3 and no migration.
 - The settings below are app-wide `Settings` fields, with a settings schema bump and a migration that writes the
   defaults (AGENTS.md's rule for settings).
 
