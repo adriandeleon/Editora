@@ -1317,6 +1317,7 @@ final class AdePreviewPane implements AdePane {
         registry.register(Command.of(FORWARD, () -> on(shown, p -> p.go(1))));
         registry.register(Command.of(RELOAD, () -> on(shown, AdePreviewPane::reloadPage)));
         registry.register(Command.of(CONSOLE, () -> on(shown, p -> p.console.toggle())));
+        registry.register(Command.of(AdePreviewConsole.COPY, () -> on(shown, p -> p.console.copySelected())));
         registry.register(Command.of(
                 ADDRESS,
                 () -> on(shown, p -> {

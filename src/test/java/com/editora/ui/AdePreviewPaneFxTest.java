@@ -725,6 +725,21 @@ class AdePreviewPaneFxTest {
                 tr("ade.previewPane.console.error", rows.get(0).text()),
                 rows.get(0).spoken());
 
+        // Copy, from the row menu or the command, puts the selected rows on the clipboard, one per line.
+        CommandRegistry copying = new CommandRegistry();
+        FxTestSupport.runOnFx(() -> {
+            javafx.scene.control.ListView<AdePreviewConsole.Line> list =
+                    pane.console().listView();
+            assertNotNull(list.getContextMenu(), "a row menu");
+            assertFalse(pane.console().copySelected(), "nothing selected, nothing copied");
+            list.getSelectionModel().selectIndices(0, 1);
+            AdePreviewPane.register(copying, () -> pane);
+            copying.run(AdePreviewConsole.COPY);
+            assertEquals(
+                    rows.get(0).text() + "\n" + rows.get(1).text(),
+                    javafx.scene.input.Clipboard.getSystemClipboard().getString());
+        });
+
         // Clear empties the strip and the count; the agent's readings keep it all.
         FxTestSupport.runOnFx(() -> pane.console().clearButton().fire());
         FxTestSupport.runOnFx(() -> {

@@ -194,7 +194,7 @@ final class AdePanes implements AdeWindow.Panes {
             return;
         }
         Label count = new Label();
-        count.getStyleClass().add("tool-stripe-count");
+        count.getStyleClass().add("tool-stripe-problem-count");
         count.setMouseTransparent(true);
         count.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         UiZoom.follow(count, () -> {

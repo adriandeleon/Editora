@@ -13,6 +13,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.SelectionMode;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -37,6 +38,9 @@ import static com.editora.i18n.Messages.tr;
  * page's next problem; the agent's readings are not touched. FX thread unless a method says otherwise.
  */
 final class AdePreviewConsole {
+
+    /** The command that copies the selected rows. */
+    static final String COPY = "ade.preview.console.copy";
 
     /** The most lines the list shows: the newest. */
     static final int LINES = 200;
@@ -87,7 +91,7 @@ final class AdePreviewConsole {
             @Override
             protected void updateItem(@Nullable Line item, boolean empty) {
                 super.updateItem(item, empty);
-                getStyleClass().removeAll("ade-preview-console-error", "ade-preview-console-request");
+                getStyleClass().removeAll("ade-preview-console-error", "ade-preview-console-failed-request");
                 if (empty || item == null) {
                     setText(null);
                     setAccessibleText(null);
@@ -96,9 +100,17 @@ final class AdePreviewConsole {
                 }
                 setText(item.text());
                 setAccessibleText(item.spoken());
-                getStyleClass().add(item.request() ? "ade-preview-console-request" : "ade-preview-console-error");
+                getStyleClass()
+                        .add(item.request() ? "ade-preview-console-failed-request" : "ade-preview-console-error");
             }
         });
+        // A row's menu: Copy, the command Preview: Copy Console Lines, which the keymap's Copy chord also runs here.
+        list.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
+        RowMenus.install(
+                list,
+                () -> !list.getSelectionModel().getSelectedItems().isEmpty(),
+                RowMenus.row(COPY, "edit.copy", Icons.copy(), this::copySelected));
+        RowMenus.onCopyKey(list, this::copySelected);
         UiZoom.prefSize(list, -1, 140);
         list.setMinHeight(0);
         list.setVisible(false);
@@ -231,6 +243,18 @@ final class AdePreviewConsole {
         }
     }
 
+    /**
+     * Copy: the selected rows' text, one per line, on the clipboard; false, and nothing copied, when no row is
+     * selected.
+     */
+    boolean copySelected() {
+        List<String> texts = new ArrayList<>();
+        for (Line l : list.getSelectionModel().getSelectedItems()) {
+            texts.add(l.text());
+        }
+        return RowMenus.copy(String.join("\n", texts));
+    }
+
     /** Clear: the strip starts again from now. */
     void clear() {
         PageLog l = log;
@@ -266,6 +290,10 @@ final class AdePreviewConsole {
 
     ToggleButton toggleButton() {
         return toggle;
+    }
+
+    ListView<Line> listView() {
+        return list;
     }
 
     Button clearButton() {
