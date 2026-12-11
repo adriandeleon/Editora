@@ -17,6 +17,7 @@ import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
 import com.editora.session.SessionCatalog;
+import com.editora.session.SessionCatalogs;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptModel;
 import com.editora.testkit.Await;
@@ -129,8 +130,12 @@ class AdeLifecycleFxTest {
     private static void awaitDone(AdeSessions sessions, String id) throws InterruptedException {
         Await.until(
                 () -> {
-                    SessionRecord r = recordOf(sessions, id);
-                    return r.status() == SessionRecord.Status.DONE && r.acpSessionId() != null;
+                    SessionCatalog catalog = sessions.catalog();
+                    assertNotNull(catalog);
+                    // Not written yet while a test holds the catalog's write chain.
+                    return catalog.find(id)
+                            .map(r -> r.status() == SessionRecord.Status.DONE && r.acpSessionId() != null)
+                            .orElse(false);
                 },
                 id + " ran its turn");
     }
@@ -141,6 +146,56 @@ class AdeLifecycleFxTest {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /**
+     * The AdeIdleReleaseFxTest flake (2026-12-10): a chat just started is in this window's records before the catalog
+     * lists it. A listing written before its add, heard after it started, does not have it yet, and the chat was let
+     * go as though deleted elsewhere (L1's {@code letGoVanished}): its agent stopped, and its first turn with it. Only
+     * a chat the catalog listed and then no longer lists is let go.
+     */
+    @Test
+    void aListingFromBeforeANewChatWasAddedDoesNotLetItGo() throws Exception {
+        start(false);
+        AdeSessions sessions = openAde();
+        String first = startChat(sessions, "first #echo");
+        awaitDone(sessions, first);
+        // The catalog's write chain is held, so the new chat's add waits behind it...
+        CountDownLatch gate = new CountDownLatch(1);
+        SessionCatalogs.of(fx.shared).run(c -> {
+            try {
+                gate.await(30, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        String second;
+        try {
+            second = startChat(sessions, "second #echo");
+            FxTestSupport.runOnFx(() -> assertNotNull(sessions.chat(second), "made, its add not written yet"));
+            // ...while a change made before it is listed: the catalog does not have the new chat yet.
+            SessionCatalog catalog = sessions.catalog();
+            assertNotNull(catalog);
+            assertTrue(catalog.rename(first, "First, renamed"));
+            assertTrue(catalog.find(second).isEmpty());
+            FxTestSupport.awaitFxCondition(
+                    () -> sessions.records().stream()
+                            .anyMatch(r -> r.id().equals(first) && "First, renamed".equals(r.title())),
+                    "the listing without the new chat heard");
+            FxTestSupport.runOnFx(() -> {
+                AdeChat chat = sessions.chat(second);
+                assertNotNull(chat, "a chat the catalog never listed is not let go");
+                assertNotNull(chat.session);
+                assertEquals(second, sessions.shownId(), "and still shown");
+            });
+        } finally {
+            gate.countDown();
+        }
+        awaitDone(sessions, second); // its first turn ran: its agent was not stopped
+        FxTestSupport.runOnFx(() -> assertTrue(
+                sessions.chat(second).transcript().entries().stream()
+                        .anyMatch(e -> String.valueOf(e).contains("PROMPT[[second #echo]]")),
+                "the reply is there"));
     }
 
     /**

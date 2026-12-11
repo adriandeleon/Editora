@@ -149,6 +149,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prompt from the composer under it resumes it with what it showed. **Ctrl+F** (your keymap's find key) in a
   transcript opens the find bar over it, and **Session → Search Sessions…** finds words in every chat's log and opens the
   place ([docs/ade-sessions.md](docs/ade-sessions.md#transcript-log)).
+- **ADE: syntax colours in the transcript and the Diff pane.** The lines a Write, Edit or patch card shows are coloured
+  by the file's language, removed lines too, over their green and grey grounds and still marked `+` and `-`. A
+  reply's fenced code block is coloured by its tag (an untagged one only when it plainly is JSON, XML or HTML), also
+  while it streams in, and a tool's output is coloured when it is JSON, XML or HTML. The Diff pane's hunks are
+  coloured too, and the IDE's agent panel, which shares the cards, gets the same colours. The colours are the editor
+  theme's and follow it; the ADE window now loads the theme's syntax sheet,
+  so its Markdown code blocks, which carried token classes and no colour, are coloured as well. Tokenizing runs off the
+  FX thread and is kept by content; a block past 150 lines (8,000 characters) while streaming, or a snippet past 800
+  lines, stays plain ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).
 - **ADE: the Run pane lists the apps that run.** The Run / Test side pane is now **Run**, and its new **Running**
   section, at the top, lists the apps that run from the chat's folder: a server the agent started from its shell, the
   IDE window's runs, and anything else listening on a port there. Each row gives a short name (*Spring Boot ·
@@ -235,6 +244,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it was offered as a missing folder): the ADE leaves remote projects out. A failed chat leaves **Needs you** once you
   have opened it. The IDE's **N in ADE** counts as the ADE's heading does. The sidebar no longer resolves folders on
   the UI thread, keeps the folds you made last when it trims them, and sees an IDE window open or close at once.
+- **ADE: a chat just started is no longer stopped by an older sessions listing.** When a sessions update written
+  before a new chat was saved reached the ADE after the chat had started, the ADE took the chat as deleted elsewhere
+  and stopped its agent, so its first reply never came. A chat started in the ADE now stays until the sessions list
+  has it.
 - **ADE: a Claude Code chat resumed after its agent was stopped shows once.** A Claude Code CLI chat reopened after
   an idle stop showed its earlier turns twice, and Rewind then counted its prompts wrong. The Claude Code processes
   now show as agents in **View: Activity** ([docs/ade-sessions.md](docs/ade-sessions.md#idle-release)).

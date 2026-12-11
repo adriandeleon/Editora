@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -85,14 +86,23 @@ final class AgentDiffView {
         // The file's own indentation, common to every row shown, is left out: in a dock it pushed the change itself
         // past the edge (AGENTUI-9). The hunk heads say which lines they are.
         int indent = commonIndent(rows);
+        List<CodeSnippets.Row> code = new ArrayList<>(rows.size());
         for (DiffPreview.Line line : rows) {
-            Label row = new Label(text(line, indent));
-            row.getStyleClass().addAll("agent-diff-line", styleOf(line.kind()));
-            row.setWrapText(wrap);
-            row.setMaxWidth(Double.MAX_VALUE);
-            row.setMinHeight(Region.USE_PREF_SIZE);
+            if (line.kind() == '@') {
+                Label row = new Label(text(line, indent));
+                row.getStyleClass().addAll("agent-diff-line", styleOf(line.kind()));
+                row.setWrapText(wrap);
+                row.setMaxWidth(Double.MAX_VALUE);
+                row.setMinHeight(Region.USE_PREF_SIZE);
+                box.getChildren().add(row);
+                continue;
+            }
+            CodeSnippets.CodeLine row = codeLine(line.kind(), cut(line.text(), indent), wrap);
             box.getChildren().add(row);
+            code.add(new CodeSnippets.Row(line.kind(), line.text(), indent, row));
         }
+        // The file's own language colours its lines, removed ones too, over the row's ground (off the FX thread).
+        CodeSnippets.colour(diff.path(), code);
         int more = diff.more() + (lines.size() - shown);
         if (more > 0) {
             Label rest = new Label(tr("agent.diff.more", more));
@@ -121,6 +131,22 @@ final class AgentDiffView {
             return new Node[] {plus};
         }
         return removed > 0 ? new Node[] {minus} : new Node[0];
+    }
+
+    /**
+     * A code row of a change: the gutter ("+ ", "- ", "  ") and {@code body}, on the ground of its kind
+     * ({@code agent-diff-line added}), plain until {@link CodeSnippets#colour} colours it.
+     */
+    static CodeSnippets.CodeLine codeLine(char kind, String body, boolean wrap) {
+        String gutter = kind == '+' ? "+ " : kind == '-' ? "- " : "  ";
+        CodeSnippets.CodeLine row = new CodeSnippets.CodeLine(gutter, body, wrap);
+        row.getStyleClass().addAll("agent-diff-line", styleOf(kind));
+        return row;
+    }
+
+    /** Pure: {@code text} without its first {@code indent} characters ("" when it is shorter). */
+    private static String cut(String text, int indent) {
+        return text.length() >= indent ? text.substring(indent) : "";
     }
 
     /** Pure: a preview line as shown ("+ text", "- text", "@@ line 12"). */

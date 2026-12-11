@@ -986,13 +986,22 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             return;
         }
         List<Node> blocks = stream.getChildren();
-        blocks.subList(Math.min(reply.settledBlocks, blocks.size()), blocks.size())
-                .clear(); // the previous tail
-        blocks.addAll(settled);
+        int keepFrom = Math.min(reply.settledBlocks, blocks.size());
+        List<Node> fresh = new ArrayList<>(settled);
+        fresh.addAll(tail);
+        // The previous tail goes, but a node the render handed back the same (a code block still arriving keeps its
+        // node) stays where it is: moved, it would cost its whole subtree's CSS again (docs/ade-transcript.md).
+        int same = 0;
+        while (keepFrom + same < blocks.size()
+                && same < fresh.size()
+                && blocks.get(keepFrom + same) == fresh.get(same)) {
+            same++;
+        }
+        blocks.subList(keepFrom + same, blocks.size()).clear();
+        blocks.addAll(fresh.subList(same, fresh.size()));
         reply.settledChars = end;
         reply.settledLines = parse.endLine();
-        reply.settledBlocks = blocks.size();
-        blocks.addAll(tail);
+        reply.settledBlocks = keepFrom + settled.size();
         reply.renderedChars = md.length();
         renders++;
         tailRenders++;
