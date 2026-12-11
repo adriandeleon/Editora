@@ -116,7 +116,10 @@ public final class AdeTranscript extends VBox implements TranscriptView {
      * reads further up and more arrived; amber, "↓ Waiting on you", while a permission or a plan waits. A click or
      * Enter scrolls to the end, which the transcript follows again.
      */
-    private final javafx.scene.control.Button latest = new javafx.scene.control.Button();
+    private javafx.scene.control.@Nullable Button latest;
+
+    /** The transcript's body: the flow, the empty state, the find bar, and the pill once it was needed. */
+    private final StackPane body;
     /** Entries or text arrived below while the transcript did not follow its end. */
     private boolean unseen;
 
@@ -253,12 +256,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 e.consume();
             }
         });
-        latest.getStyleClass().addAll("small", "ade-latest");
-        latest.setVisible(false);
-        latest.setOnAction(e -> jumpToLatest());
-        StackPane.setAlignment(latest, Pos.BOTTOM_RIGHT);
-        StackPane.setMargin(latest, new javafx.geometry.Insets(0, UiZoom.px(20), UiZoom.px(10), 0));
-        StackPane body = new StackPane(scroll, emptyState, findBar, latest);
+        body = new StackPane(scroll, emptyState, findBar); // the pill joins it the first time it shows
         VBox.setVgrow(body, Priority.ALWAYS);
 
         ProgressIndicator spinner = new ProgressIndicator(ProgressIndicator.INDETERMINATE_PROGRESS);
@@ -1123,6 +1121,13 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     private void showLatest() {
         boolean show = unseen && !following;
         boolean waits = show && waits();
+        javafx.scene.control.Button latest = this.latest;
+        if (latest == null) {
+            if (!show) {
+                return;
+            }
+            latest = makeLatest();
+        }
         if (latest.isVisible() != show) {
             latest.setVisible(show);
         }
@@ -1139,9 +1144,26 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         latest.pseudoClassStateChanged(WAITING, waits);
     }
 
+    /**
+     * Makes the pill, the first time it shows: a transcript that is never read further up while more arrives lays out
+     * no hidden button.
+     */
+    private javafx.scene.control.Button makeLatest() {
+        javafx.scene.control.Button b = new javafx.scene.control.Button();
+        b.getStyleClass().addAll("small", "ade-latest");
+        b.setOnAction(e -> jumpToLatest());
+        b.managedProperty().bind(b.visibleProperty()); // hidden: out of the body's layout
+        StackPane.setAlignment(b, Pos.BOTTOM_RIGHT);
+        StackPane.setMargin(b, new javafx.geometry.Insets(0, UiZoom.px(20), UiZoom.px(10), 0));
+        body.getChildren().add(b);
+        latest = b;
+        return b;
+    }
+
     /** The pill's action: scrolls to the end, which the transcript follows again. */
     void jumpToLatest() {
-        boolean hadFocus = latest.isFocused();
+        javafx.scene.control.Button latest = this.latest;
+        boolean hadFocus = latest != null && latest.isFocused();
         setFollowing(true);
         scrollToEnd();
         if (hadFocus) {
@@ -1149,8 +1171,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         }
     }
 
-    /** The pill (tests). */
-    javafx.scene.control.Button latestPill() {
+    /** The pill, or null while it never showed (tests). */
+    javafx.scene.control.@Nullable Button latestPill() {
         return latest;
     }
 

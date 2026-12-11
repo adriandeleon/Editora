@@ -37,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -152,9 +153,8 @@ class AdeTranscriptUiuxFxTest {
         AdeTranscript view = shown(model);
         AdeTranscriptEntry.Prompt prompt = entry(view, AdeTranscriptEntry.Prompt.class, false);
         FxTestSupport.runOnFx(() -> {
-            AdeFoldedText body = assertInstanceOf(AdeFoldedText.class, prompt.node.lookup(".ade-folded-text"));
-            assertFalse(body.folds());
-            assertTrue(body.toggle() == null || !body.toggle().isVisible(), "no fold link");
+            assertNull(prompt.node.lookup(".ade-folded-text"), "a short prompt is one label, as before");
+            assertNotNull(prompt.node.lookup(".agent-user-text"));
         });
     }
 
@@ -166,7 +166,7 @@ class AdeTranscriptUiuxFxTest {
         FxTestSupport.runOnFx(() -> AdeTranscriptCostFxTest.fill(model, 0, 30));
         AdeTranscript view = shown(model);
         OnFx.pulses(2);
-        FxTestSupport.runOnFx(() -> assertFalse(view.latestPill().isVisible(), "at the end: no pill"));
+        FxTestSupport.runOnFx(() -> assertNull(view.latestPill(), "at the end: no pill, not even a hidden one"));
         // The user goes to the top (Ctrl+Home): the transcript no longer follows its end.
         FxTestSupport.runOnFx(() -> Event.fireEvent(
                 view.flow(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.HOME, false, true, false, false)));
@@ -174,18 +174,19 @@ class AdeTranscriptUiuxFxTest {
         FxTestSupport.runOnFx(() -> {
             assertFalse(view.following());
             model.add(new TranscriptEvent.Line("more"));
-            assertTrue(view.latestPill().isVisible(), "something arrived below");
-            assertEquals(tr("ade.transcript.latest"), view.latestPill().getText());
-            assertNotNull(ControlNames.tipText(view.latestPill()), "its tooltip names the chord");
+            javafx.scene.control.Button pill = java.util.Objects.requireNonNull(view.latestPill());
+            assertTrue(pill.isVisible(), "something arrived below");
+            assertEquals(tr("ade.transcript.latest"), pill.getText());
+            assertNotNull(ControlNames.tipText(pill), "its tooltip names the chord");
             model.askPermission(
                     new AcpJson.PermissionRequest("Edit Main.java", AdeTranscriptFxTest.OPTIONS, null), a -> {});
             assertFalse(view.following(), "a request no longer yanks the view while the user reads further up");
-            assertEquals(tr("ade.transcript.latestWaiting"), view.latestPill().getText());
-            assertTrue(view.latestPill().getPseudoClassStates().stream()
+            assertEquals(tr("ade.transcript.latestWaiting"), pill.getText());
+            assertTrue(pill.getPseudoClassStates().stream()
                     .anyMatch(p -> p.getPseudoClassName().equals("waiting")));
-            view.latestPill().fire();
+            pill.fire();
             assertTrue(view.following(), "the pill goes to the end, which is followed again");
-            assertFalse(view.latestPill().isVisible());
+            assertFalse(pill.isVisible());
         });
     }
 

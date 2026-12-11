@@ -317,7 +317,9 @@ class AdePlanCardFxTest {
             folded.toggle().fire();
             assertFalse(card.wholeShown(), "Fold the plan folds it again");
             assertEquals(
-                    tr("ade.planCard.showWhole", AdeFoldedText.lines(text.toString().strip())),
+                    tr(
+                            "ade.planCard.showWhole",
+                            AdeFoldedText.lines(text.toString().strip())),
                     folded.toggle().getText());
         });
     }

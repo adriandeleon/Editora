@@ -169,11 +169,25 @@ abstract sealed class AdeTranscriptEntry {
         Node build(AdeTranscript transcript) {
             VBox turnCard = UiZoom.spacing(new VBox(), 2);
             turnCard.getStyleClass().addAll("agent-user-turn", "ade-prompt");
-            // A long prompt (a log, a stack trace, a spec) is folded to its start: only that is put in a label (C1).
-            AdeFoldedText body = new AdeFoldedText(
-                            text, false, FOLD_LINES, FOLD_CHARS, AdeFoldedText.Words.PROMPT, null, "agent-user-text")
-                    .remembered(whole, open -> whole = open);
-            turnCard.getChildren().add(body);
+            if (AdeFoldedText.folds(text, FOLD_LINES, FOLD_CHARS)) {
+                // A long prompt (a log, a stack trace, a spec) is folded to its start: only that is put in a label
+                // (C1).
+                turnCard.getChildren()
+                        .add(new AdeFoldedText(
+                                        text,
+                                        false,
+                                        FOLD_LINES,
+                                        FOLD_CHARS,
+                                        AdeFoldedText.Words.PROMPT,
+                                        null,
+                                        "agent-user-text")
+                                .remembered(whole, open -> whole = open));
+            } else {
+                Label body = new Label(text); // a short one is one label, as before: no more nodes per prompt
+                body.getStyleClass().add("agent-user-text");
+                body.setWrapText(true);
+                turnCard.getChildren().add(body);
+            }
             if (context != null && !context.isBlank()) {
                 Label ctx = new Label(context);
                 ctx.getStyleClass().add("agent-user-context");
