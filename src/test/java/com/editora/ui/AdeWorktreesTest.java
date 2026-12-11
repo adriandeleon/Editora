@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * An ADE session's worktree (docs/ade-worktrees.md) against a real repository: made on {@code agent/<name>} from the
@@ -59,6 +61,28 @@ class AdeWorktreesTest {
         git(repo, "add", ".");
         git(repo, "commit", "-q", "-m", "sub");
         AdeWorktrees.Made made = AdeWorktrees.create(AdeWorktrees.SYSTEM, sub, "x", "sub-chat", null)
+                .made();
+        assertNotNull(made);
+        assertEquals(made.top().resolve("app"), made.folder());
+        assertTrue(Files.isRegularFile(made.folder().resolve("b.txt")));
+    }
+
+    @Test
+    void aSubfolderProjectReachedThroughALinkStillWorksInItsSubfolder(@TempDir Path dir) throws Exception {
+        // macOS's temp folder is /var, a link to /private/var, and git names the top by its real path; Windows' is
+        // RUNNER~1, which git names by its long name. The project's path and git's top differ by more than a prefix.
+        Path repo = repo(Files.createDirectories(dir.resolve("real")));
+        Path link = dir.resolve("link");
+        try {
+            Files.createSymbolicLink(link, dir.resolve("real"));
+        } catch (IOException | UnsupportedOperationException e) {
+            assumeTrue(false, "symbolic links unavailable: " + e);
+        }
+        Files.writeString(Files.createDirectories(repo.resolve("app")).resolve("b.txt"), "b\n");
+        git(repo, "add", ".");
+        git(repo, "commit", "-q", "-m", "sub");
+        AdeWorktrees.Made made = AdeWorktrees.create(
+                        AdeWorktrees.SYSTEM, link.resolve("repo").resolve("app"), "x", "linked", null)
                 .made();
         assertNotNull(made);
         assertEquals(made.top().resolve("app"), made.folder());

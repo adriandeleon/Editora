@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -9,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 
 import com.editora.git.GitService;
+import com.editora.io.PathContainment;
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
@@ -139,8 +141,11 @@ final class AdeWorktrees {
             return Outcome.failed(Problem.NOT_A_REPO, tr("ade.worktree.notRepo", folder.toString()));
         }
         Path repo = Path.of(top.out().strip()).toAbsolutePath().normalize();
-        Path inRepo = folder.toAbsolutePath().normalize();
-        Path relative = inRepo.startsWith(repo) ? repo.relativize(inRepo) : Path.of("");
+        // Git names the top by its real path (macOS: /private/var for /var; Windows: the long name for RUNNER~1, its
+        // own case), so the folder is compared by its real path too, or a subfolder project would work at the top.
+        Path realRepo = real(repo);
+        Path inRepo = real(folder);
+        Path relative = inRepo.startsWith(realRepo) ? realRepo.relativize(inRepo) : Path.of("");
         ProcessRunner.Result hasCommit = git.run(repo, false, "rev-parse", "--verify", "--quiet", "HEAD^{commit}");
         if (!hasCommit.ok()) {
             return Outcome.failed(Problem.NO_COMMIT, tr("ade.worktree.noCommit"));
@@ -206,6 +211,15 @@ final class AdeWorktrees {
         Path made = place.folder().toAbsolutePath().normalize();
         Path chat = relative.toString().isEmpty() ? made : made.resolve(relative);
         return new Outcome(new Made(chat, made, place.branch(), from, Math.max(0, changes)), null, "");
+    }
+
+    /** {@code p}'s real path, its missing tail kept; its absolute normal form when even that cannot be resolved. */
+    private static Path real(Path p) {
+        try {
+            return PathContainment.realOrNearest(p);
+        } catch (IOException | RuntimeException e) {
+            return p.toAbsolutePath().normalize();
+        }
     }
 
     /**
