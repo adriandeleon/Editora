@@ -175,6 +175,34 @@ class AdeNewSessionDialogLayoutFxTest {
         return null;
     }
 
+    /**
+     * Windows smoke 2026-12-11, L4: before an agent had run once, Model and Mode offered only "Agent default", with
+     * nothing saying more would come. A line under them says so while the agent has offered none, and goes for one
+     * that has.
+     */
+    @Test
+    void anAgentNotRunYetSaysItsModelsComeOnceItHasStarted() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeAgentChoices.Option opus = new AdeAgentChoices.Option("opus", "Opus", "");
+            AdeNewSessionDialog.Offer cli = new AdeNewSessionDialog.Offer(List.of(opus), null, List.of(), null);
+            AdeNewSessionDialog.Form form = new AdeNewSessionDialog.Form(
+                    List.of(),
+                    AcpAgentRegistry.AgentDef.CLAUDE,
+                    folder -> AdeWorktreeChoice.Remembered.DEFAULT,
+                    agent -> agent == AcpAgentRegistry.AgentDef.CLAUDE_CLI ? cli : AdeNewSessionDialog.Offer.NONE,
+                    () -> null);
+            assertEquals(1, form.models.getItems().size(), "the agent's default only");
+            assertTrue(form.choicesHint.isVisible(), "says why");
+            assertTrue(form.choicesHint.isManaged());
+            assertEquals(Messages.tr("ade.newSession.choicesLater"), form.choicesHint.getText());
+            form.agents.setValue(AcpAgentRegistry.AgentDef.CLAUDE_CLI);
+            assertFalse(form.choicesHint.isVisible(), "an agent that offered models: no line");
+            assertFalse(form.choicesHint.isManaged(), "and no room kept for it");
+            form.agents.setValue(AcpAgentRegistry.AgentDef.CLAUDE);
+            assertTrue(form.choicesHint.isVisible(), "back for one that offered none");
+        });
+    }
+
     private static KeyEvent enter(boolean shift, boolean control) {
         return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, shift, control, false, false);
     }

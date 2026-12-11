@@ -159,7 +159,8 @@ method takes it for typing a Unicode character. The dialog asks for:
   agent is put in them before the first prompt reaches it, so a session
   started in Auto does not stop to ask on its first turn. If the agent no
   longer offers the choice, the session starts in the agent's default and the
-  status bar says so.
+  status bar says so. Before an agent has run in the ADE, a line under the two
+  rows says its models and modes show there once it has started a session.
 - **First prompt** (optional): sent as the session starts.
 
 ![The New session dialog: Project folder /home/ada/workspace/Editora, Own worktree switched on with the branch name readme-badges cut from master, Agent Claude Code, a first prompt, and the Cancel and Start buttons](/screenshots/docs/ade-new-session.png "A new chat in its own worktree, on agent/readme-badges.")

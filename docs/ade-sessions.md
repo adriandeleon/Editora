@@ -507,7 +507,9 @@ agent is put back in them as it resumes.
 
 **New session** has **Model** and **Mode** rows: the agent's default first, then what that agent last offered, each set
 as the agent's last new session started (`Settings.adeStartModels` / `adeStartModes`, per agent id). Changing the
-agent refills them. The rows are always there, so the dialog's height only changes with the worktree rows (N2).
+agent refills them. The rows are always there, so the dialog's height only changes with the worktree rows (N2) and
+with the line under them (`Form.choicesHint`) that says, while the agent has offered neither models nor modes, that
+they come once it has started a session (Windows smoke 2026-12-11, L4).
 
 **Keys.** `agent.selectMode` and `agent.selectModel`, the IDE's commands, open the IDE's picker (a QuickOpen over the
 same choices, the current one marked) on the focused chat. `ade.cycleMode` moves it to its next mode, wrapping, as
