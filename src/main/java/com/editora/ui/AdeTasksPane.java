@@ -93,7 +93,7 @@ final class AdeTasksPane implements AdePane, TranscriptView {
 
     /** The placeholder's key while no transcript is followed: a preview's, else no session's. */
     private String emptyKey() {
-        return previewing ? "ade.pane.preview" : "ade.pane.noSession";
+        return previewing ? "ade.pane.unopened" : "ade.pane.noSession";
     }
 
     @Override

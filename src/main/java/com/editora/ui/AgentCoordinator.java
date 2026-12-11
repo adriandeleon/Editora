@@ -677,9 +677,9 @@ final class AgentCoordinator implements AcpClient.Host {
     /** {@code agent.stop}: cancel the in-flight prompt turn (the session survives). */
     void stopTurn() {
         ifAgent(() -> {
-            if (session.sessionId() != null && session.hasClient()) {
+            // cancel() also stops a turn whose agent is still starting (#2288): its prompt is then never sent.
+            if (session.cancel()) {
                 panel().stopRequested(); // its prompt comes back to the composer when the turn ends
-                session.cancel();
             }
         });
     }

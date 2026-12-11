@@ -42,6 +42,7 @@ com/editora/editor/structured/PomPreview.java	node	setOnMouseClicked	a pom previ
 com/editora/editor/todo/TodoStripe.java	this	addEventHandler	a canvas stripe: a click jumps to a TODO; todo.next does it from the keyboard
 com/editora/terminal/TerminalView.java	this	addEventFilter	the terminal grid: mouse reporting and selection for the program inside; the keyboard is the terminal's own input
 com/editora/ui/AdeFilesPane.java	tree	setOnMouseClicked	a Control: its own role and keys (Enter on a file, or ade.pane.openSelected, does what the double-click does)
+com/editora/ui/AdePreviewPane.java	page	addEventHandler	the Preview pane's page (a remote browser page, drawn as frames): every press goes to the page, which reaches its own controls with Tab and Enter once it has the keys: tool.adePreview (Ctrl+Alt+9) or Tab focuses the page, Shift+Esc leaves it
 com/editora/ui/AdeProblemsPane.java	list	setOnMouseClicked	a Control: its own role and keys (Enter on a problem, or ade.pane.openSelected, does what the double-click does)
 com/editora/ui/AdePrPane.java	comments	setOnMouseClicked	a Control: its own role and keys (Enter on a comment, or ade.pane.openSelected, does what the double-click does)
 com/editora/ui/AdeRunTestPane.java	list	setOnMouseClicked	a Control: its own role and keys (Enter on a test, or ade.pane.openSelected, does what the double-click does)

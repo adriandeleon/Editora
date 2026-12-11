@@ -120,6 +120,9 @@ final class LegacySessionImport {
                 null,
                 false,
                 null,
-                null);
+                null,
+                null,
+                SessionRecord.StartedBy.USER,
+                0L);
     }
 }
