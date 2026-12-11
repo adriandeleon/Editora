@@ -1147,6 +1147,11 @@ final class Icons {
         return line("M4.5 2.5h4.6l2.9 2.9v8.1h-7.5zM9.1 2.5v2.9h2.9M8.25 6.8v4.6M6.5 9.7l1.75 1.75L10 9.7");
     }
 
+    /** A paper clip: attach files (the ADE composer's Attach files…, its clip alone on a short bar). */
+    static Node attach() {
+        return line("M10.6 4.6v6.1a2.6 2.6 0 0 1-5.2 0V3.9a1.7 1.7 0 0 1 3.4 0v6.6a.8.8 0 0 1-1.6 0V5.2");
+    }
+
     /** A picture: frame, hills and sun — export an image (the Map's Export ▸ PNG / SVG). */
     static Node image() {
         return line("M2.5 3h11v10h-11zM2.5 11l3.5-3.5 2.5 2.5 2-2 3 3M10 5.8a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0");
