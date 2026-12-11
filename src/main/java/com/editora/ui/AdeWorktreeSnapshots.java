@@ -40,6 +40,9 @@ final class AdeWorktreeSnapshots {
 
     private AdeWorktreeSnapshots() {}
 
+    /** The most snapshots one session keeps side by side ({@code <id>}, {@code <id>-2}, …). */
+    static final int MAX_PER_SESSION = 50;
+
     /** The ref of {@code sessionId}'s snapshot. Its dots become underscores, so no id makes an invalid ref name. */
     static String ref(String sessionId) {
         return PREFIX + sessionId.replace('.', '_');
@@ -62,13 +65,20 @@ final class AdeWorktreeSnapshots {
     /**
      * A worktree made again: {@code folder} is where the chat works (the same subfolder of the worktree as its
      * project is of its repository), {@code branch} and {@code base} as before; or why not ({@code problem}).
+     * {@code detached}: it came back on a detached HEAD, where the worktree's HEAD was, because {@code branch} is
+     * elsewhere now (it moved on, or the HEAD had left it); the window says so (W10).
      */
     record Restored(
             @Nullable Path folder,
             String branch,
             String base,
             @Nullable Problem problem,
-            String detail) {
+            String detail,
+            boolean detached) {
+        Restored(@Nullable Path folder, String branch, String base, @Nullable Problem problem, String detail) {
+            this(folder, branch, base, problem, detail, false);
+        }
+
         static Restored failed(Problem problem, String detail) {
             return new Restored(null, "", "", problem, detail);
         }
@@ -119,13 +129,21 @@ final class AdeWorktreeSnapshots {
             if (!made.ok() || made.out().isBlank()) {
                 throw new IOException(tr("ade.worktree.snapshot.failed", why(made)));
             }
-            String ref = ref(record.id());
-            ProcessRunner.Result kept =
-                    git.run(top, false, "update-ref", ref, made.out().strip());
-            if (!kept.ok()) {
-                throw new IOException(tr("ade.worktree.snapshot.failed", why(kept)));
+            // Create-only: a second snapshot of the same session (its worktree removed again, after a hand off back,
+            // say) gets a name of its own instead of overwriting the first, which may be the only copy of its work
+            // (W5).
+            ProcessRunner.Result kept = null;
+            for (int n = 1; n <= MAX_PER_SESSION; n++) {
+                String ref = n == 1 ? ref(record.id()) : ref(record.id()) + "-" + n;
+                kept = git.run(top, false, "update-ref", ref, made.out().strip(), "");
+                if (kept.ok()) {
+                    return ref;
+                }
+                if (commit(git, top, ref) == null) {
+                    break; // not taken: git failed for another reason
+                }
             }
-            return ref;
+            throw new IOException(tr("ade.worktree.snapshot.failed", kept == null ? "update-ref" : why(kept)));
         } finally {
             deleteQuietly(scratch);
         }
@@ -239,7 +257,7 @@ final class AdeWorktreeSnapshots {
             return Restored.failed(Problem.GIT_ERROR, tr("ade.worktree.failed", why(files.ok() ? index : files)));
         }
         git.run(repo, false, "update-ref", "-d", ref, snapshot);
-        return new Restored(chatFolder(repo, project, folder), branch, base, null, "");
+        return new Restored(chatFolder(repo, project, folder), branch, base, null, "", detached);
     }
 
     /**

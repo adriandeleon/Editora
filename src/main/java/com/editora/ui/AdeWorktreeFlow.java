@@ -2,8 +2,13 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import javafx.stage.Window;
@@ -73,6 +78,15 @@ final class AdeWorktreeFlow {
     /** The window's {@link Uses}, set by {@link AdeSessions}. */
     Uses uses = Uses.NONE;
 
+    /** Hears the folder of each worktree removed (the window drops a project entry made for it, K5). FX thread. */
+    Consumer<Path> onRemoved = folder -> {};
+
+    /** The sessions whose worktree is being removed or made again now, by record id: a second go waits (W7). */
+    private final Set<String> working = new HashSet<>();
+
+    /** The sessions whose archive was undone since their worktree's removal was offered, by record id (round 2 W2). */
+    private final Set<String> undone = new HashSet<>();
+
     /**
      * @param trusted hears a worktree made from a trusted project: the window trusts it with the project, so the
      *     chat's agent is not asked about it a second time
@@ -86,6 +100,59 @@ final class AdeWorktreeFlow {
         this.echo = echo;
         this.window = window;
         this.trusted = trusted;
+    }
+
+    /**
+     * Whether session {@code id}'s worktree is being removed or made again now: it is not opened meanwhile, which
+     * would start its agent in a folder that is going, or make it twice (W7). FX thread.
+     */
+    boolean working(String id) {
+        return working.contains(id);
+    }
+
+    /**
+     * Session {@code id}'s archive was undone (or it was brought back): a removal of its worktree offered on that
+     * archive and not yet asked or answered is dropped, as it would take the worktree of a chat in use (round 2 W2).
+     */
+    void archiveUndone(String id) {
+        undone.add(id);
+    }
+
+    /**
+     * Trusts {@code folder} for {@code record}'s agent, asking first when it is not trusted (U6). A worktree of an
+     * untrusted project asks once about the project ("Trust “calc” and its agent worktrees?"): yes trusts the
+     * project and this worktree, and every worktree made from it later is trusted with it, as one made from a trusted
+     * project always was. Any other folder is asked about by {@code askFolder}, as before. FX thread.
+     */
+    boolean trust(@Nullable SessionRecord record, Path folder, Predicate<Path> askFolder) {
+        if (shared.getTrustStore().isTrusted(folder)) {
+            return true;
+        }
+        Path project = projectOfWorktree(record, folder);
+        if (project == null) {
+            return askFolder.test(folder);
+        }
+        TrustPrompts.Prompt prompt = TrustPrompts.agentProject(window.get(), project);
+        if (Dialogs.showAndWait(prompt.alert()).orElse(javafx.scene.control.ButtonType.CANCEL) != prompt.trust()) {
+            return false;
+        }
+        shared.getTrustStore().trust(project);
+        shared.getTrustStore().trust(folder);
+        shared.saveTrust();
+        trusted.accept(folder);
+        return true;
+    }
+
+    /** The project folder {@code record} has a worktree of, when {@code folder} is that worktree's; else null. */
+    private static @Nullable Path projectOfWorktree(@Nullable SessionRecord record, Path folder) {
+        if (record == null
+                || !AdeSessionHeader.inWorktree(record)
+                || record.projectFolder().isBlank()) {
+            return null;
+        }
+        Path project = Path.of(record.projectFolder()).toAbsolutePath().normalize();
+        Path at = folder.toAbsolutePath().normalize();
+        return at.equals(project) || at.startsWith(project) ? null : project;
     }
 
     /**
@@ -135,8 +202,16 @@ final class AdeWorktreeFlow {
         String folderText = record.worktreeFolder();
         String branch = record.branch() == null ? "" : record.branch();
         if (folderText == null || folderText.isBlank() || branch.isBlank()) {
+            if (record.worktreeSnapshot() != null) {
+                // Removed before (an archived chat deleted now): its snapshot is left, and named (W5).
+                changed.accept(record);
+            }
             return;
         }
+        if (working.contains(record.id())) {
+            return; // its removal (or restore) is under way already (W7)
+        }
+        undone.remove(record.id()); // a fresh offer: an earlier Undo was for an earlier archive
         Path folder = Path.of(folderText);
         AdeWorktrees.Git commands = git;
         OffFx.then(SITE, () -> AdeWorktrees.state(commands, folder, branch, record.baseBranch()), answer -> {
@@ -146,7 +221,7 @@ final class AdeWorktreeFlow {
                 return;
             }
             // The chat may have come back while git counted (archive, Undo, open): its agent works there now (W2).
-            if (uses.back(record, folder)) {
+            if (uses.back(record, folder) || undone.remove(record.id())) {
                 echo.get().say(tr("ade.worktree.back", branch));
                 return;
             }
@@ -155,14 +230,18 @@ final class AdeWorktreeFlow {
                 kept.accept(tr("ade.worktree.kept", branch));
                 return;
             }
-            if (uses.back(record, folder)) { // again: the question was open a while
+            if (uses.back(record, folder) || undone.remove(record.id())) { // again: the question was open a while
                 echo.get().say(tr("ade.worktree.back", branch));
                 return;
+            }
+            if (!working.add(record.id())) {
+                return; // another removal or restore of it started meanwhile (W7)
             }
             // From here the archive's Undo is no longer offered: the worktree is going (W2).
             echo.get().say(tr("ade.worktree.removing", branch));
             BeforeRemoval before = beforeRemoval;
             OffFx.then(SITE, () -> removeNow(commands, record, folder, branch, state, before), removed -> {
+                working.remove(record.id());
                 Gone r = removed.value();
                 if (r == null || r.error() != null) {
                     echo.get().error(tr("ade.worktree.removeFailed", branch, failure(r, removed.failure())));
@@ -170,6 +249,7 @@ final class AdeWorktreeFlow {
                 }
                 echo.get().say(r.said());
                 changed.accept(r.record());
+                onRemoved.accept(folder);
             });
         });
     }
@@ -218,60 +298,101 @@ final class AdeWorktreeFlow {
 
     /**
      * A new session would take its project over the cap ({@code over}): asks once whether to remove the worktrees of
-     * the sessions it names (oldest first), each kept in a snapshot. {@code changed} gets each record as it now is;
-     * {@code then} runs once it is done, whatever you answered (the cap asks, it does not refuse a session). With no
-     * session to offer (all pinned or running) it asks nothing, says so, and goes on.
+     * the sessions it names (oldest first), each kept in a snapshot, saying which hold uncommitted files or commits
+     * only they have. {@code changed} gets each record as it now is; {@code then} runs once it is done, whatever you
+     * answered (the cap asks, it does not refuse a session). With no session to offer (all pinned or running) it asks
+     * nothing, says so, and goes on. As {@link #offerRemoval}, a session whose chat came back, whose worktree an IDE
+     * window holds (unsaved edits, or a window open on it or in it), or whose worktree is busy is not offered, and
+     * that is checked again after the question (W4).
      */
     void makeRoom(AdeWorktreeCap.Over offered, Consumer<SessionRecord> changed, Runnable then) {
-        // A worktree an IDE window holds unsaved edits in, or whose chat runs again, is not offered (W2, W4).
         List<SessionRecord> free = new ArrayList<>();
         for (SessionRecord r : offered.remove()) {
-            String f = r.worktreeFolder();
-            Path folder = f == null || f.isBlank() ? null : Path.of(f);
-            if (folder == null || (!uses.back(r, folder) && uses.unsaved(folder).isEmpty())) {
+            if (free(r)) {
                 free.add(r);
             }
         }
-        AdeWorktreeCap.Over over = new AdeWorktreeCap.Over(offered.count(), free);
-        if (over.remove().isEmpty()) {
-            echo.get().say(tr("ade.worktree.cap.none", over.count(), AdeWorktreeCap.CAP));
-            then.run();
-            return;
-        }
-        if (!Confirm.ask(window.get(), capQuestion(over))) {
-            echo.get().say(tr("ade.worktree.cap.kept", over.count(), AdeWorktreeCap.CAP));
+        if (free.isEmpty()) {
+            echo.get().say(tr("ade.worktree.cap.none", offered.count(), AdeWorktreeCap.CAP));
             then.run();
             return;
         }
         AdeWorktrees.Git commands = git;
-        BeforeRemoval before = beforeRemoval;
-        List<SessionRecord> victims = List.copyOf(over.remove());
-        OffFx.then(
-                SITE,
-                () -> {
-                    List<Gone> done = new ArrayList<>();
-                    for (SessionRecord r : victims) {
-                        done.add(removeQuietly(commands, r, before));
-                    }
-                    return done;
-                },
-                answer -> {
-                    List<Gone> done = answer.value() == null ? List.of() : answer.value();
-                    int removed = 0;
-                    for (Gone g : done) {
-                        if (g.error() != null) {
-                            echo.get().error(g.error());
-                        } else {
-                            removed++;
-                            changed.accept(g.record());
+        // What each holds, read first, so the question names the ones with work at stake (W4).
+        OffFx.then(SITE, () -> states(commands, free), read -> {
+            Map<String, AdeWorktrees.State> states = read.value() == null ? Map.of() : read.value();
+            AdeWorktreeCap.Over over = new AdeWorktreeCap.Over(offered.count(), free);
+            if (!Confirm.ask(window.get(), capQuestion(over, states))) {
+                echo.get().say(tr("ade.worktree.cap.kept", over.count(), AdeWorktreeCap.CAP));
+                then.run();
+                return;
+            }
+            List<SessionRecord> victims = new ArrayList<>();
+            for (SessionRecord r : free) {
+                if (free(r) && working.add(r.id())) { // again: the question was open a while
+                    victims.add(r);
+                }
+            }
+            BeforeRemoval before = beforeRemoval;
+            OffFx.then(
+                    SITE,
+                    () -> {
+                        List<Gone> done = new ArrayList<>();
+                        for (SessionRecord r : victims) {
+                            done.add(removeQuietly(commands, r, before));
                         }
-                    }
-                    if (answer.failure() != null) {
-                        echo.get().error(tr("ade.worktree.failed", String.valueOf(answer.failure())));
-                    }
-                    echo.get().say(tr("ade.worktree.cap.removed", removed));
-                    then.run();
-                });
+                        return done;
+                    },
+                    answer -> {
+                        victims.forEach(r -> working.remove(r.id()));
+                        List<Gone> done = answer.value() == null ? List.of() : answer.value();
+                        int count = 0;
+                        for (int i = 0; i < done.size(); i++) {
+                            Gone g = done.get(i);
+                            if (g.error() != null) {
+                                echo.get().error(g.error());
+                            } else {
+                                count++;
+                                changed.accept(g.record());
+                                String f = victims.get(i).worktreeFolder();
+                                if (f != null && !f.isBlank()) {
+                                    onRemoved.accept(Path.of(f));
+                                }
+                            }
+                        }
+                        if (answer.failure() != null) {
+                            echo.get().error(tr("ade.worktree.failed", String.valueOf(answer.failure())));
+                        }
+                        echo.get().say(tr("ade.worktree.cap.removed", count));
+                        then.run();
+                    });
+        });
+    }
+
+    /**
+     * Whether the cap may offer {@code r}'s worktree: its chat did not come back, no IDE window holds unsaved edits
+     * there or is open on it (or a folder in it), and no removal or restore of it runs. FX thread.
+     */
+    private boolean free(SessionRecord r) {
+        if (working.contains(r.id())) {
+            return false;
+        }
+        String f = r.worktreeFolder();
+        Path folder = f == null || f.isBlank() ? null : Path.of(f);
+        return folder == null || (!uses.back(r, folder) && uses.unsaved(folder).isEmpty() && !uses.ideWindowOn(folder));
+    }
+
+    /** What each of {@code records}' worktrees holds, by record id. Blocking. */
+    private static Map<String, AdeWorktrees.State> states(AdeWorktrees.Git git, List<SessionRecord> records) {
+        Map<String, AdeWorktrees.State> out = new LinkedHashMap<>();
+        for (SessionRecord r : records) {
+            String f = r.worktreeFolder();
+            String branch = r.branch() == null ? "" : r.branch();
+            if (f != null && !f.isBlank() && !branch.isBlank()) {
+                out.put(r.id(), AdeWorktrees.state(git, Path.of(f), branch, r.baseBranch()));
+            }
+        }
+        return out;
     }
 
     /** One of {@link #makeRoom}'s removals: never throws; a failure is the {@link Gone#error}. Blocking. */
@@ -296,6 +417,14 @@ final class AdeWorktreeFlow {
 
     /** The question before the cap's removals: how many the project has, and each session that would lose its worktree. */
     static Confirm.Question capQuestion(AdeWorktreeCap.Over over) {
+        return capQuestion(over, Map.of());
+    }
+
+    /**
+     * {@link #capQuestion(AdeWorktreeCap.Over)}, saying after each session what its worktree holds by {@code states}
+     * (uncommitted files, commits only it has, a HEAD off its branch), all kept in its snapshot (W4). Pure.
+     */
+    static Confirm.Question capQuestion(AdeWorktreeCap.Over over, Map<String, AdeWorktrees.State> states) {
         StringBuilder names = new StringBuilder();
         for (SessionRecord r : over.remove()) {
             names.append("\n• ")
@@ -303,6 +432,13 @@ final class AdeWorktreeFlow {
                     .append(" (")
                     .append(r.branch() == null ? "" : r.branch())
                     .append(')');
+            AdeWorktrees.State st = states.get(r.id());
+            if (st != null && !st.gone()) {
+                String holds = holds(st);
+                if (!holds.isEmpty()) {
+                    names.append(" — ").append(holds);
+                }
+            }
         }
         return new Confirm.Question(
                 tr("ade.worktree.cap.title"),
@@ -315,18 +451,40 @@ final class AdeWorktreeFlow {
                 tr("ade.worktree.cap.action"));
     }
 
+    /** What a worktree in {@code state} holds that its snapshot keeps, in a few words; "" for nothing. Pure. */
+    static String holds(AdeWorktrees.State state) {
+        if (!state.known()) {
+            return tr("ade.worktree.cap.holdsUnknown");
+        }
+        List<String> parts = new ArrayList<>();
+        if (state.uncommitted() > 0) {
+            parts.add(tr("ade.worktree.cap.holdsUncommitted", state.uncommitted()));
+        }
+        if (state.unpushed() > 0) {
+            parts.add(tr("ade.worktree.cap.holdsUnpushed", state.unpushed()));
+        }
+        if (state.offBranch() || state.loose() > 0) {
+            parts.add(tr("ade.worktree.cap.holdsOffBranch"));
+        }
+        return String.join(", ", parts);
+    }
+
     /**
      * Makes {@code record}'s worktree again from its snapshot (the session was reopened): {@code restored} gets the
      * record with its worktree and no snapshot. When it cannot, the echo area says why, in red, and offers {@code
      * without} (open the session in its project folder).
      */
     void restore(SessionRecord record, Consumer<SessionRecord> restored, Runnable without) {
+        if (!working.add(record.id())) {
+            echo.get().say(tr("ade.worktree.busy")); // opened twice while it is made again (W7)
+            return;
+        }
         echo.get().say(tr("ade.worktree.restoring"));
         AdeWorktrees.Git commands = git;
-        OffFx.then(
-                SITE,
-                () -> AdeWorktreeSnapshots.restore(commands, record),
-                answer -> landed(record, answer.value(), answer.failure(), restored, without));
+        OffFx.then(SITE, () -> AdeWorktreeSnapshots.restore(commands, record), answer -> {
+            working.remove(record.id());
+            landed(record, answer.value(), answer.failure(), restored, without);
+        });
     }
 
     /**
@@ -344,16 +502,24 @@ final class AdeWorktreeFlow {
             echo.get().sayWithAction(why, tr("ade.worktree.openWithout"), without);
             return;
         }
+        if (working.contains(record.id())) {
+            echo.get().say(tr("ade.worktree.busy"));
+            return;
+        }
         if (!Confirm.ask(window.get(), remakeQuestion(branch))) {
             echo.get().sayWithAction(tr("ade.worktree.remake.declined"), tr("ade.worktree.openWithout"), without);
             return;
         }
+        if (!working.add(record.id())) {
+            echo.get().say(tr("ade.worktree.busy"));
+            return;
+        }
         echo.get().say(tr("ade.worktree.restoring"));
         AdeWorktrees.Git commands = git;
-        OffFx.then(
-                SITE,
-                () -> AdeWorktreeSnapshots.remake(commands, record),
-                answer -> landed(record, answer.value(), answer.failure(), restored, without));
+        OffFx.then(SITE, () -> AdeWorktreeSnapshots.remake(commands, record), answer -> {
+            working.remove(record.id());
+            landed(record, answer.value(), answer.failure(), restored, without);
+        });
     }
 
     /** The question before a removed worktree is made again from its {@code branch}. Pure. */
@@ -385,7 +551,39 @@ final class AdeWorktreeFlow {
             shared.saveTrust();
             trusted.accept(folder);
         }
-        echo.get().say(tr("ade.worktree.restored", r.branch()));
+        if (r.detached()) {
+            // The branch moved on while the worktree was away (or its HEAD had left it): it came back detached where
+            // it was, and every way back would refuse. Said, with the branch one click away (W10).
+            String branch = r.branch();
+            Path top = folder;
+            echo.get()
+                    .sayWithAction(
+                            tr("ade.worktree.restoredDetached", branch), tr("ade.worktree.checkOut", branch), () -> {
+                                AdeWorktrees.Git commands = git;
+                                OffFx.then(
+                                        SITE,
+                                        () -> commands.run(
+                                                top,
+                                                true,
+                                                com.editora.git.GitService.guarded(List.of("switch"), branch)),
+                                        done -> {
+                                            var result = done.value();
+                                            if (result != null && result.ok()) {
+                                                echo.get().say(tr("ade.worktree.checkedOut", branch));
+                                            } else {
+                                                echo.get()
+                                                        .error(tr(
+                                                                "ade.worktree.checkOutFailed",
+                                                                branch,
+                                                                result == null
+                                                                        ? String.valueOf(done.failure())
+                                                                        : AdeWaysBack.why(result)));
+                                            }
+                                        });
+                            });
+        } else {
+            echo.get().say(tr("ade.worktree.restored", r.branch()));
+        }
         restored.accept(
                 record.withWorktree(folder.toString(), r.branch(), r.base()).withWorktreeSnapshot(null));
     }
@@ -416,11 +614,16 @@ final class AdeWorktreeFlow {
 
     /** The question before a removal, naming what goes: git's {@code state} and what IDE windows {@code held}. */
     static Confirm.Question removalQuestion(String folder, String branch, AdeWorktrees.State state, Held held) {
+        // Ignored files (.env, local data) go with the folder and no snapshot keeps them: named, so a "clean" worktree
+        // does not read as one with nothing at stake (W6).
+        String ignored = state.ignored().isEmpty()
+                ? ""
+                : " " + tr("ade.worktree.remove.ignored", state.ignored().size(), AdeWaysBack.named(state.ignored()));
         if (state.clean() && held.unsaved().isEmpty() && !held.ideWindow()) {
             return new Confirm.Question(
                     tr("ade.worktree.remove.title"),
                     null,
-                    tr("ade.worktree.remove.clean", folder, branch),
+                    tr("ade.worktree.remove.clean", folder, branch) + ignored,
                     tr("ade.worktree.remove.action"));
         }
         List<String> parts = new ArrayList<>();
@@ -455,6 +658,9 @@ final class AdeWorktreeFlow {
             parts.add(tr("ade.worktree.remove.held", folder, branch));
         }
         return new Confirm.Question(
-                tr("ade.worktree.remove.title"), null, String.join(" ", parts), tr("ade.worktree.remove.delete"));
+                tr("ade.worktree.remove.title"),
+                null,
+                String.join(" ", parts) + ignored,
+                tr("ade.worktree.remove.delete"));
     }
 }

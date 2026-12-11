@@ -237,6 +237,13 @@ final class AdePrWatch {
                 && old.number() == answer.pr().number()) {
             shown = new AdePr.Status(answer.pr(), answer.runs(), was.threads(), answer.error());
         }
+        PrViewParser.PrDetail found = shown.pr();
+        if (found != null && record.prNumber() == 0 && !mayAdopt(found)) {
+            // With no pull request of its own yet, the chat's branch may be a reused name (a new chat titled as an
+            // old one): `gh pr view` answers the old one's merged or closed pull request. It is not this chat's, so it
+            // is neither shown, adopted, nor archived on (ADE full review 2026-12-10, W2).
+            shown = new AdePr.Status(null, List.of(), List.of(), shown.error());
+        }
         publish(new Snapshot(record, s.folder(), s.branch(), s.where(), shown, false));
         PrViewParser.PrDetail pr = shown.pr();
         if (pr != null && record.prNumber() == 0 && pr.number() > 0) {
@@ -250,6 +257,15 @@ final class AdePrWatch {
         attempt = fp.equals(fingerprint) ? attempt + 1 : 0;
         fingerprint = fp;
         schedule(gen, shown);
+    }
+
+    /**
+     * Whether a chat with no pull request in its record takes {@code pr}, the one its branch has, as its own: only one
+     * still open (or a draft). A merged or closed one was an earlier chat's, on a branch name used again (W2). Pure.
+     */
+    static boolean mayAdopt(PrViewParser.PrDetail pr) {
+        String state = pr.state() == null ? "" : pr.state().strip();
+        return !"MERGED".equalsIgnoreCase(state) && !"CLOSED".equalsIgnoreCase(state);
     }
 
     private void schedule(int gen, AdePr.Status s) {

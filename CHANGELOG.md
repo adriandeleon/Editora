@@ -89,6 +89,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   never pinned or running ones and never without asking. Before a worktree is removed, its state goes into a
   snapshot, uncommitted and new files included (`refs/editora/snapshots/<session>`), and opening the session again
   makes the worktree again from it ([docs/ade-worktrees.md](docs/ade-worktrees.md)).
+  The ways back (merge, squash, cherry-pick, Push) never run while the agent's turn runs and land only what their
+  question showed; Push names the files it commits first. A worktree's removal names its ignored files and is checked
+  again after the question, the cap's question says which worktrees hold work, a second snapshot of a session never
+  overwrites the first, a worktree restored on a detached HEAD offers to check its branch out, removal works in a bare
+  repository, and an untrusted project's worktrees ask for trust once, for the project. A new chat no longer adopts an
+  old merged pull request of a reused branch name, and a Rewind that could not put back every file leaves its turns
+  rewindable ([docs/ade-worktrees.md](docs/ade-worktrees.md)).
   The **PR** pane shows the chat's pull request, read through `gh` or `glab` as the IDE's GitHub and GitLab windows
   read it: its state, its checks and the review comments, unresolved first (Enter opens a comment's line in the IDE,
   **Open in IDE** the pull request's review). Before there is one, it shows the branch against its base, whether it
