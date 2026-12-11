@@ -621,6 +621,22 @@ Beside **Send**, a meter shows how much of the agent's context window the chat
 uses, amber from 80 % and red from 95 %; its tooltip has the tokens and what
 the session cost, when the agent says.
 
+### Plan usage limits
+
+With Claude Code, the foot of the sidebar shows how much of your Claude plan
+is used, as Claude Code Desktop does: **Session** (the current 5-hour window)
+and **Week**, each as a share. Click it, or press Enter on it, for a row per
+window with its bar and when it resets, the time the figures were read, and
+whether extra usage is on.
+
+Past a warning threshold the figures turn amber and a line over the composer
+says how much is used and when it resets; at the limit they turn red and the
+line says the limit is reached.
+
+The figures come with Claude Code's own answers, so Editora asks nothing more
+of your account for them. They show once a Claude Code chat or AI action has
+answered since Editora started, and other agents add nothing to them.
+
 ### Mode and model
 
 Beside **Send**, two chips show the session's **model** and **mode**. The mode
@@ -660,6 +676,13 @@ tag only when it is plainly JSON, XML or HTML), and a tool's output when it is
 JSON, XML or HTML. Anything else stays plain, and so does a very long block
 until it is complete.
 
+Point at a prompt or a reply (or Tab to it) to show the row under it: when it
+was sent (point at the time for the full date), **Copy**, and on a prompt
+**Edit in the prompt box** (puts its text in the composer, after what you have
+written) and **↶** (see [Rewinding to a prompt](#rewinding-to-a-prompt)). A
+chat opened again keeps its times; one its agent played again shows them for
+the prompts it can match.
+
 While a turn runs, the agent's current task list is pinned over the transcript
 (*Tasks · 2 of 4*), and it folds to one line when the turn ends.
 
@@ -682,8 +705,8 @@ window has open with unsaved changes.
 
 ### Rewinding to a prompt
 
-Point at one of your prompts in the transcript and press its **↶** button, or
-right-click it and choose **Rewind to Here…**, to undo what the agent did from
+Point at one of your prompts in the transcript and press the **↶** button on
+the row under it, or right-click it and choose **Rewind to Here…**, to undo what the agent did from
 that prompt on. From the keyboard, press the Menu key or Shift+F10 in the
 transcript: it opens that menu for the newest prompt on screen, or for the card
 you moved to with `Alt+↑` and `Alt+↓`. **Session → Plan and Turn → Rewind to Here…** does the same for any
@@ -1001,6 +1024,43 @@ asks, or when another chat already runs Auto-fix for the same pull request.
 The switch is kept with the chat: when the ADE opens again, Auto-fix resumes
 where it was. An IDE window on its own watches nothing.
 
+### Preview
+
+The chat's own browser tab, live. Editora drives your installed Chrome, Edge,
+Chromium, Brave or Vivaldi, headless and on a profile of its own, so your own
+browser's cookies and logins are never used. Type an address in the row at the
+top: a full address, a host, `host:port`, or just a port (`5173` opens
+`http://localhost:5173`). While the chat has no page, its running apps are
+offered as buttons. Then click, scroll and type in the page as in a browser.
+Back, Forward and Reload are beside the address, and the size list lays the page
+out at the pane's size (Fit) or a phone's, a tablet's or a desktop's.
+Shift+Esc leaves the page for the address. Nothing starts until you open an
+address, and a hidden pane draws no frames.
+
+The chat's agent can use the same tab through Editora's browser tools: open a
+page of the app it runs, read it, click, type, press keys, take a screenshot,
+and read the page's console and network. While it does, the pane says **The
+agent is using this page**; **Stop** takes the page back. For now the agent
+opens only this computer's own pages (`localhost`), files in the chat's folder,
+and sites you opened in the pane. It never types into a password field.
+
+Under the page, the **Console** strip lists the page's errors and failed
+requests: exceptions the page did not catch, `console.error` lines, and requests
+that got no answer or an error status. It is folded by default; its header
+counts them (*Errors: 1 · Failed requests: 2*), and so does a red number on the
+Preview stripe button, even while the pane is hidden. **Clear** empties the list
+until the page's next problem; a new page starts it again. **Preview: Show or
+Hide Console** in the command palette folds and unfolds it. To copy lines,
+select them and press `Ctrl+C` (`⌘C` on macOS), or right-click and choose
+**Copy Console Lines**. The agent reads the
+same page's console and network, all of it and not only the errors, with what
+came since its last look.
+
+The console and network are recorded only once something asks for them: the
+pane showing the tab, or the agent's first look. Each tab keeps the last 500
+console lines and 300 requests. Request headers reach the agent only when it
+asks, and the `Authorization`, `Cookie` and `Set-Cookie` headers are never kept.
+
 ## Keyboard reference
 
 The ADE uses your [keymap](/docs/keymaps). The chords below are the CUA keymap's
@@ -1019,7 +1079,7 @@ Sublime Text keymaps match CUA except where noted.
 | Every key, in a list | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Next chat waiting on you | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | First to ninth chat in the list | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Diff, Plan, Tasks, Terminal, Files, Run, Problems, PR pane | `tool.adeDiff` … `tool.adePr` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
+| Diff, Plan, Tasks, Terminal, Files, Run, Problems, PR, Preview pane | `tool.adeDiff` … `tool.adePreview` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
 | Allow once | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Allow for this session | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Reject | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |

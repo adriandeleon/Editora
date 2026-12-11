@@ -45,6 +45,9 @@ class AgentPanelStreamFxTest {
     }
 
     private static void collect(Node node, StringBuilder out) {
+        if (node.getStyleClass().contains(ChatMessageBar.STYLE)) {
+            return; // the message's hover row (its time, its buttons): not its text
+        }
         if (node.getStyleClass().contains("agent-code-action")) {
             return; // the panel's own Insert / New Tab on a code block: not the reply's text
         }

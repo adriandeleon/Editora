@@ -349,6 +349,74 @@ class AdeTranscriptFxTest {
         });
     }
 
+    private static List<String> buttonNames(Node bar) {
+        List<String> out = new ArrayList<>();
+        for (Node n : ((Parent) bar).getChildrenUnmodifiable()) {
+            if (n instanceof Button b) {
+                out.add(b.getAccessibleText());
+            }
+        }
+        return out;
+    }
+
+    /**
+     * As in Claude Code Desktop, a prompt card and a reply have a row under them, shown on hover or focus: when they
+     * were sent, Copy, and on a prompt Edit (into the composer) and Rewind to here (docs/agent-message-hover.md). The
+     * times are the model's, so a chat opened again from its log still says when.
+     */
+    @Test
+    void aPromptAndAReplyHaveAHoverRowWithTheirTimeAndButtons() throws Exception {
+        long at = System.currentTimeMillis() - 60_000;
+        TranscriptModel model = new TranscriptModel(() -> java.time.Instant.ofEpochMilli(at));
+        AdeTranscript view = shown(model);
+        List<String> edited = new ArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            view.setOnRewind(turn -> {});
+            view.setOnEditPrompt(edited::add);
+            model.add(new TranscriptEvent.UserPrompt("Rename Foo", null, false));
+            model.add(new TranscriptEvent.AgentText("Done."));
+            model.add(new TranscriptEvent.Busy(false));
+        });
+        awaitBuilt(view);
+        String time = ChatMessageBar.timeText(
+                at,
+                System.currentTimeMillis(),
+                java.time.ZoneId.systemDefault(),
+                java.util.Locale.getDefault(java.util.Locale.Category.FORMAT));
+        FxTestSupport.runOnFx(() -> {
+            Node prompt = view.entries().get(0).node;
+            Node bar = prompt.lookup("." + ChatMessageBar.STYLE);
+            assertNotNull(bar, "the prompt card has a hover row");
+            assertEquals(0.0, bar.getOpacity(), "hidden until hovered or focused");
+            assertEquals(
+                    time,
+                    java.util.Objects.requireNonNull(ChatMessageBar.time(bar)).getText());
+            assertEquals(
+                    List.of(tr("agent.copyMessage"), tr("agent.message.edit"), tr("ade.rewind.button")),
+                    buttonNames(bar));
+            for (Node n : ((Parent) bar).getChildrenUnmodifiable()) {
+                if (n instanceof Button b && tr("agent.message.edit").equals(b.getAccessibleText())) {
+                    b.fire();
+                }
+            }
+            assertEquals(List.of("Rename Foo"), edited, "Edit gives the prompt's text to the composer");
+
+            AdeTranscriptEntry.Reply reply =
+                    (AdeTranscriptEntry.Reply) view.entries().get(1);
+            assertNotNull(AdeTranscriptEntry.Reply.content(reply.node), "the reply renders inside its card");
+            Node replyBar = reply.node.lookup("." + ChatMessageBar.STYLE);
+            assertNotNull(replyBar, "the reply has a hover row");
+            assertEquals(
+                    time,
+                    java.util.Objects.requireNonNull(ChatMessageBar.time(replyBar))
+                            .getText());
+            assertEquals(List.of(tr("agent.copyMessage")), buttonNames(replyBar));
+        });
+        FxTestSupport.awaitFxCondition(
+                () -> ((AdeTranscriptEntry.Reply) view.entries().get(1)).renderedChars == "Done.".length(),
+                "the reply rendered in its card");
+    }
+
     /**
      * ADE full review 2026-12-10, U10: each prompt card has a ↶ button, shown on hover or focus, that rewinds to that
      * prompt; a prompt rewound already has none.
@@ -372,10 +440,12 @@ class AdeTranscriptFxTest {
             Button button = AdeTranscriptEntry.Prompt.rewindButton(first);
             assertTrue(button != null, "the first prompt has a ↶ button");
             assertEquals(tr("ade.rewind.button"), button.getAccessibleText());
-            assertEquals(0.0, button.getOpacity(), "hidden until hovered or focused");
+            Node bar = button.getParent(); // the prompt's hover row, which holds it (docs/agent-message-hover.md)
+            assertTrue(bar.getStyleClass().contains(ChatMessageBar.STYLE), "on the prompt's hover row");
+            assertEquals(0.0, bar.getOpacity(), "hidden until hovered or focused");
             assertTrue(button.isFocusTraversable(), "yet the keyboard finds it");
             button.requestFocus();
-            assertEquals(1.0, button.getOpacity(), "shown once it has the keyboard");
+            assertEquals(1.0, bar.getOpacity(), "shown once it has the keyboard");
             button.fire();
             assertEquals(List.of(1), rewound);
             model.add(new TranscriptEvent.Rewound(1, 2, "Rewound"));

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A row under each chat message.** As in Claude Code Desktop, pointing at a prompt or a reply in the AI Agent panel
+  or the ADE shows a row under it: when it was sent (the full date on the time's tooltip), **Copy**, and **Edit in the
+  prompt box** on a prompt or **Open in a new tab** on a reply. In the ADE the prompt's **↶ Rewind to here** moved onto
+  the row. The ADE's chat log keeps the times, so a chat opened again still says when each message was sent. The two
+  new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **Russian, Simplified Chinese and Hindi.** The interface, the HTTP Client and the command palette now come in
   eleven languages: pick one in Settings → Appearance → Language (it takes effect on the next launch). Russian counts
   use the right form for 1, 2–4 and 5+ (21 файл, 22 файла, 25 файлов), as Polish already did. The Hindi interface uses
@@ -78,6 +83,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `Ctrl+Alt+Shift+M`; Auto and bypass modes in amber) and the reasoning effort, and a meter shows the context window
     in use and the session's cost. **Stop** while the agent is still starting ends the turn once it is up, and says
     so until then ([docs/ade-sessions.md](docs/ade-sessions.md#mode-and-model)).
+  - **Plan usage limits.** As in Claude Code Desktop, the foot of the sidebar shows how much of your Claude plan's
+    current session and week is used and when each resets; click it for a row per window, the extra usage and when
+    the figures were read. Past a warning threshold it turns amber, at the limit red, and the composer says so over
+    the field. The figures come from Claude Code's own answers (its `rate_limit_event`), so Editora sends no request
+    for them, and they show once a Claude Code chat or AI action has answered ([docs/ade-plan-usage.md](docs/ade-plan-usage.md)).
   - **Side panes.** One at a time, from a stripe or **Window → Side Panes**, each following the chat shown: **Diff**
     (the Branch, Uncommitted, Since review or Last turn; **Mark as reviewed**; **Send all review comments**), **Plan**,
     **Tasks**, a **Terminal** in the chat's folder (the chat chords such as New Session still reach the window from
@@ -88,6 +98,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     its own: type an address or a port, or pick a running app) and **PR** (the pull request's state, checks and review
     comments, through `gh` or `glab`; **Open PR…** pushes only once you confirm; **Fix checks** drafts a prompt with the
     failed checks' logs) ([docs/ade-side-panes.md](docs/ade-side-panes.md), [docs/ade-browser.md](docs/ade-browser.md)).
+  - **The Preview console.** A **Console** strip under the Preview pane's page lists the page's errors and failed
+    requests (uncaught exceptions, `console.error`, requests that got no answer or an error status). It is folded by
+    default; its header counts them, and so does a red number on the Preview stripe button, also while the pane is
+    hidden. **Clear** empties it until the page's next problem, and a row's right-click **Copy** copies it. The chat's
+    agent gets `browser_console` and `browser_network`: what the page logged and requested since its last look,
+    errors and failed requests first, headers only when it asks, with `Authorization`, `Cookie` and `Set-Cookie`
+    never kept. Nothing is recorded until the pane shows the tab or the agent first asks, and each tab keeps the last
+    500 console lines and 300 requests however busy the page ([docs/ade-browser.md](docs/ade-browser.md#as-built-b4)).
   - **Worktrees and the ways back.** A line over the transcript shows where the chat works: base → branch and
     **+N −M**. Its **Branch** menu merges into the base (a merge commit or a squash), cherry-picks or pushes, each asked
     first, and refused while the agent works, while the base has uncommitted changes, or when it would conflict.

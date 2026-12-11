@@ -2,8 +2,9 @@
 
 Status: B1 (the engine and the process) built on 2026-12-10, see [As built (B1)](#as-built-b1); B2 (the Preview pane)
 built on 2026-12-11, see [As built (B2)](#as-built-b2); B3 (the agent's tools) built on 2026-12-11, see
-[As built (B3)](#as-built-b3), with the sites held to loopback and the chat's folder until B5; B4–B6 to come. adl took
-all six recommended decisions on 2026-12-10 (see [Decisions](#decisions)).
+[As built (B3)](#as-built-b3), with the sites held to loopback and the chat's folder until B5; B4 (console and network)
+built on 2026-12-11, see [As built (B4)](#as-built-b4); B5 and B6 to come. adl took all six recommended decisions on
+2026-12-10 (see [Decisions](#decisions)).
 
 ## Problem
 
@@ -467,6 +468,75 @@ passed and 7 skipped (the POSIX-only ones). The first run found two problems, bo
   to be gone. Linux showed the same leftovers in 3 runs of 3 without the wait.
 - *A test's budget.* The test of a page that never finishes loading gave the navigation 800 ms, which a loaded
   two-core VM did not always meet for the navigation itself. The tab now loads a page first and the budget is 3 s.
+
+## As built (B4)
+
+B4 gives the page's console and network to both readers: the agent (`browser_console`, `browser_network`) and the user
+(the Preview pane's Console strip and a count on its stripe button). B4's "done when" holds against a real browser: a
+page that throws shows the error in the strip and in `browser_console`, and its failed request in the strip and in
+`browser_network` (`AdePreviewPaneChromeFxTest.aPagesThrownErrorShowsInTheStripAndInTheAgentsTools`). What was built,
+and where it differs from the design above:
+
+| Piece | As built |
+| --- | --- |
+| The log | `com.editora.browser.PageLog`, one per tab, engine-neutral (B6's BiDi engine fills the same object). It keeps the last **500** console messages and the last **300** requests, oldest dropped first; a message's text is cut at 2,000 characters, an address at 2,048, a stack at 5 frames, a request's headers at 4,096 characters each way. Each message and request has a number that only grows, so a reader that keeps the last one it saw gets what came since and learns how many were dropped. `CdpLogEvents` turns Chrome's `Runtime.consoleAPICalled` (a format string's `%s %d %i %f %o %O` filled, `%c` dropped), `Runtime.exceptionThrown`, `Log.entryAdded` and `Network.requestWillBeSent` / `responseReceived` / `loadingFinished` / `loadingFailed` (a redirect ends its hop; a cancel is not a failure) into it. |
+| Asked for, never before | `BrowserTab.log()` turns on the tab's `Runtime`, `Log` and `Network` domains on its first call, and never before: a tab nothing asked about gets no console or network event at all (`PageLogChromeTest` counts them: none). `loggedSoFar()` reads it without turning it on. Two things ask: the Preview pane showing the tab (the user is looking at the page; opening an address in the pane asks before the page loads, so its first requests are there), and the agent's first `browser_console` or `browser_network`. Once on, it stays on until the tab closes. A session attached again turns it on again and skips the messages the browser replays. `Network.enable` asks for no bodies (`maxTotalBufferSize`, `maxResourceBufferSize` and `maxPostDataSize` 0). |
+| What came before the ask | `Runtime.enable` has Chrome replay the console of the page it shows, uncaught exceptions included, so the agent's first `browser_console` still sees the load's errors. Requests are not replayed: the first `browser_network` of a tab nothing asked about before says so and suggests opening the page again. |
+| Secrets | `Authorization`, `Proxy-Authorization`, `Cookie` and `Set-Cookie` are kept as `[redacted]`: their values never reach the log, so no reader can show them. Chrome itself leaves `Set-Cookie` and the request's cookies out of `responseReceived` and `requestWillBeSent` (they are in the `ExtraInfo` events, which Editora does not ask for); the redaction holds for whatever does carry them. |
+| `browser_console` | The console since the chat's last call, errors first, then warnings, then the rest, each group in order: `error 12:03:04.123 Uncaught TypeError: … at http://localhost:5173/app.js:42:7`, with the stack under an error that has one. `level` (error, warning, all), `all` (everything kept), `max` (100 by default, 500 at most). Its header counts errors and warnings and says when older messages were dropped. |
+| `browser_network` | The requests since the chat's last call, failed ones first (no answer other than a cancel, or a status of 400 and up): `GET 404 Not Found http://localhost:5173/api/items  Fetch  12 ms`. A request still running is listed as `running` and comes again once it is over. `failed` (only those), `headers` (the request's `>` and the response's `<`, redacted), `all`, `max` (100, 300 at most). No bodies. |
+| Page text is data | Both results start with `DATA_LINE`. Every text from the page (messages, addresses, header values, stack frames) is written on one line, its line breaks as `\n`, so a message cannot make a line that looks like the tool's own. |
+| The strip | `ui.AdePreviewConsole`, under the page: a **Console** toggle (folded by default), *Errors: N · Failed requests: N*, **Clear**, and, unfolded, a list of the current page's errors and failed requests by time (the newest 200), red, each read out as "Error: …" or "Failed request: …". A new main-frame document starts the list again, as a browser's console does; **Clear** starts it from now. Neither touches what the agent reads. The browser's own console line about a failed request ("Failed to load resource: … 404") is left to the request's row, so one failure counts once. **Preview: Show or Hide Console** (`ade.preview.console`, no default key) folds and unfolds it; a row's right-click menu and the Copy keys run **Preview: Copy Console Lines** (`ade.preview.console.copy`), which copies the selected rows. |
+| Refreshes | The log tells the strip of a change (an error, a failed request, a new page, a Clear) on the browser's thread; the strip asks the FX thread for at most one refresh at a time (`AdePreviewConsole.changed`), so a page that throws ten thousand errors costs one refresh per FX turn (`AdePreviewPaneFxTest.aPageThatThrowsWithoutEndAsksTheFxThreadForOneRefreshAtATime`). Folded, a refresh counts and lists nothing. A console line or a request that is not a problem wakes nothing. |
+| The stripe count | `AdePane.count()` (default none): `AdePanes` lays a red number on the button's upper-right corner while it is above zero (`tool-stripe-problem-count`, `99+` above 99) and adds it to the button's name for a screen reader. It is made when the pane is first built, so the stripe of an ADE that never showed the Preview pane is unchanged. Off screen, the pane still follows the chat shown (`AdePane.offScreenChat`, called on built panes that are off screen) so the count is that chat's, but it turns nothing on and asks no frames: it counts a log the agent turned on, or one the pane turned on when it last showed that chat. |
+
+**Measured (2026-12-11, Chrome 158, this machine, shared and loaded).**
+
+The page is a chatty one: 20,000 `console.log` lines with an object each, then 600 fetches that get 404. It loads
+six times per run in a tab of B3 and of B4, and the first load is not counted. All values are medians. Each run is a
+separate `mvn test`, and B3 and B4 runs were interleaved. B3 is `origin/feat/ade-browser-b3` at 78ba7f566.
+
+| What | B3 | B4 | |
+| --- | ---: | ---: | --- |
+| A tab nobody asked about: events heard for it per load | 9 | 9 | no Runtime, Log or Network event |
+| the same: time to the page's "done" | 701 ms | 707 ms | +0.8 %, four rounds, order alternated |
+| the same: the browser's CPU per load | 1,670 ms | 1,625 ms | −3 % |
+| the same: Editora's CPU per load | 495 ms | 485 ms | −2 % |
+| ADE open (`AdeOpenBenchFxTest`, 7 opens × 3 rounds) | 141 ms | 132 ms | noise; classes loaded by the first open: 1,196 vs 1,197–1,198 |
+| The tab asked (B4 only, same runs as its unasked case at 405 ms): time to "done" | – | 874 ms | 23,626 events recorded per load |
+| the same: Editora's CPU per load | – | 1,050 ms | vs 320 ms unasked |
+| the same: the browser's CPU per load | – | 2,810 ms | vs 1,220 ms unasked |
+| A full log's heap, typical text (a chatty page's lines, a browser's request headers) | – | 194 KB | 500 messages, 300 requests |
+| A full log's heap, every text at its cap | – | 15.5 MB | the most one tab can hold |
+
+The first interleaved rounds always ran B4 right after B3. In those rounds B4's unasked load read 405 ms against
+B3's 323 ms, although both heard the same nine events and no line of B4 runs for a tab nobody asked about. With the
+order alternated, the gap went away (the table's numbers), so it was the order, not B4. The machine was busier during
+those rounds, so all times are higher than in the first ones.
+
+Asking costs what recording costs. Each of the page's 23,626 events is read and parsed, and the log keeps only the
+last 500 and 300. That costs about 0.7 s of Editora's CPU and 1.6 s of the browser's on this deliberately extreme page.
+It is paid only for a tab someone asked about. A log that has filled stays the same size: across the six loads the
+log held 500 messages and 300 requests and its character count did not change (`PageLogChromeTest`). The 15.5 MB
+worst case is a page whose every message is 2,000 characters long and whose every request carries 4 KB of headers
+each way. The caps bound it; nothing else does.
+
+
+**Tests.** `PageLogTest` (bounded however much is logged or fetched, secret headers, the cut, redirects, failures and
+cancels, a dropped request's late answer, the current page and Clear, the listeners, a replay after a new session),
+`CdpLogEventsTest` (Chrome 158's events: format strings, asserts and traces, exceptions with and without an address, the
+browser's own lines, a redirect, a blocked request, a subframe's document), `BrowserToolsTest` (since the last call,
+errors and failed ones first, levels, `all`, `max`, dropped, headers when asked, a request still running, a new tab, a
+page the tools may not read), `AdePreviewPaneFxTest` (the strip and its Clear and command, a new page, a hidden pane that
+turns nothing on but counts what the agent turned on, one refresh for ten thousand errors, the stripe's count following
+the chat shown while hidden). Against a real headless Chromium, skipped without one: `PageLogChromeTest` (no event
+before the ask, then the console replayed and the network recorded, headers redacted, a chatty page that does not grow
+the log, and the two tools on a page that throws and fails a request) and `AdePreviewPaneChromeFxTest`'s "done when".
+
+**Not in B4:** `browser_resize` (the B3 notes put it here; adl's B4 brief is the console and network, so it comes with
+B5 or on its own: it must move the pane's size list with it), response bodies, opening a console error's `file.js:42`
+in the IDE ("Links to the rest of Editora", with B5's links), warnings in the strip, and the guide's translations (the
+English ADE page has the Preview section; the ten others get it at the next re-sync).
 
 ## Risks
 

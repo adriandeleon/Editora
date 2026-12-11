@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,6 +30,7 @@ import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
 import com.editora.agent.AcpAgentRegistry;
+import com.editora.claudecli.ClaudePlanUsage;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
@@ -198,6 +200,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     /** Which chats let go of their agent while idle, and over the cap (docs/ade-sessions.md, "Idle release"). */
     private final AdeIdleRelease idle;
+    /** The plan usage limits at the sidebar's foot, and the composers' warning (docs/ade-plan-usage.md). */
+    private final AdePlanUsage planUsage;
     /** The side panes: the one on screen follows the chat shown. */
     private final AdePanes panes;
     /** Sessions' worktrees: made as a chat starts, offered for removal as it is archived or deleted. */
@@ -309,6 +313,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             });
         }
         this.idle = new AdeIdleRelease(chats, sides, this::disposed);
+        this.planUsage = new AdePlanUsage(ClaudePlanUsage.global(), InstantSource.system(), (text, refused) -> {
+            focused.composer.setLimitWarning(text, refused);
+            parked.composer.setLimitWarning(text, refused);
+        });
+        list.setFooter(planUsage.view());
         this.logs = new AdeChatLogs(logsHost(), shared.getSettings());
         this.attention = new AdeAttention(
                 list, chats, sides, shared::getSettings, () -> echo, this::record, () -> window, this::disposed);
@@ -976,6 +985,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         steps.run(panes::dispose);
         steps.run(paneServices::dispose);
         steps.run(readyToMerge::dispose);
+        steps.run(planUsage::dispose);
         steps.run(pr::dispose);
         steps.run(this::unfollowBusy);
         steps.run(chatActions::disposeQueues); // a queued prompt never goes to an agent the window stops
@@ -1275,6 +1285,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         transcript.setPlanHost(chatActions.planHost(chat));
         transcript.setSideNoteActions(sideNoteActions());
         transcript.setOnRewind(turn -> chatActions.rewind(chat, turn));
+        AdeComposer composer = sides.focused.composer; // the side this transcript shows in
+        transcript.setOnEditPrompt(
+                text -> { // Edit on a prompt's hover row (docs/agent-message-hover.md)
+                    composer.draft(text);
+                    composer.focusInput();
+                });
         transcript.setOnStopSubagent(run -> chat.agentSession().cancelSubagent(run)); // Stop on a subagent's card
         transcript.turnCards().setAsker(new AdeRecapAsker(chatActions.recapHost(chat)));
         transcript.setOnAvailabilityChanged(() -> {

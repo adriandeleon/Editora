@@ -42,13 +42,29 @@ class TranscriptLogTest {
         return o;
     }
 
+    /** The hover row of a message says when it was sent: a prompt and a reply keep their time in the log. */
+    @Test
+    void aPromptAndAReplyKeepWhenTheyWereShown() {
+        long at = 1_797_000_000_000L;
+        assertEquals(
+                TranscriptEvent.UserPrompt.sentAt("fix it", null, true, at),
+                back(new TranscriptEvent.UserPrompt("fix it", null, false, 2).stamped(at)));
+        assertEquals(new TranscriptEvent.AgentText("done", at), back(new TranscriptEvent.AgentText("done", at)));
+        assertEquals(
+                TranscriptEvent.UNKNOWN_TIME,
+                ((TranscriptEvent.AgentText) TranscriptLog.parse("{\"v\":1,\"type\":\"reply\",\"text\":\"x\"}")).at(),
+                "a line written before times were kept: not known");
+    }
+
     @Test
     void everyEntryIsWrittenAndReadBack() {
         assertEquals(
-                new TranscriptEvent.UserPrompt("fix it", "ctx", true),
+                TranscriptEvent.UserPrompt.sentAt("fix it", "ctx", true, TranscriptEvent.UNKNOWN_TIME),
                 back(new TranscriptEvent.UserPrompt("fix it", "ctx", false, 3)),
-                "a prompt comes back to recall, numbered again by the model");
-        assertEquals(new TranscriptEvent.AgentText("done"), back(new TranscriptEvent.AgentText("done")));
+                "a prompt comes back to recall, numbered again by the model; never stamped, so no time");
+        assertEquals(
+                new TranscriptEvent.AgentText("done", TranscriptEvent.UNKNOWN_TIME),
+                back(new TranscriptEvent.AgentText("done")));
         assertEquals(new TranscriptEvent.Thought("hmm"), back(new TranscriptEvent.Thought("hmm")));
         assertEquals(new TranscriptEvent.ToolLine("ls"), back(new TranscriptEvent.ToolLine("ls")));
         assertEquals(new TranscriptEvent.Line("note"), back(new TranscriptEvent.Line("note")));
@@ -154,7 +170,9 @@ class TranscriptLogTest {
                         "",
                         line(new TranscriptEvent.AgentText("two"))));
         assertEquals(
-                List.of(new TranscriptEvent.AgentText("one"), new TranscriptEvent.AgentText("two")),
+                List.of(
+                        new TranscriptEvent.AgentText("one", TranscriptEvent.UNKNOWN_TIME),
+                        new TranscriptEvent.AgentText("two", TranscriptEvent.UNKNOWN_TIME)),
                 TranscriptLog.read(file));
     }
 

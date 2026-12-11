@@ -279,13 +279,82 @@ class AgentPanelCardsFxTest {
         FxTestSupport.runOnFx(() -> {
             AgentPanel panel = panel();
             panel.appendUserPrompt("Rename Foo", "Active file: Foo.java (line 3)");
-            Node turn = transcript(panel).getChildren().get(0);
-            assertTrue(turn.getStyleClass().contains("agent-user-turn"));
+            Node turn = transcript(panel).getChildren().get(0).lookup(".agent-user-turn");
+            assertNotNull(turn, "the entry holds the prompt's card (and its hover row, under it)");
             assertEquals(tr("agent.you") + "Rename Foo" + "Active file: Foo.java (line 3)", textOf(turn));
             panel.appendUserPrompt("Again", null);
             assertEquals(
                     tr("agent.you") + "Again",
-                    textOf(transcript(panel).getChildren().get(1)));
+                    textOf(transcript(panel).getChildren().get(1).lookup(".agent-user-turn")));
+        });
+    }
+
+    /** The buttons of a message's hover row, by their names. */
+    private static List<String> buttonNames(Node bar) {
+        List<String> out = new ArrayList<>();
+        for (Node n : ((javafx.scene.Parent) bar).getChildrenUnmodifiable()) {
+            if (n instanceof javafx.scene.control.Button b) {
+                out.add(b.getAccessibleText());
+            }
+        }
+        return out;
+    }
+
+    private static javafx.scene.control.Button button(Node bar, String name) {
+        for (Node n : ((javafx.scene.Parent) bar).getChildrenUnmodifiable()) {
+            if (n instanceof javafx.scene.control.Button b && name.equals(b.getAccessibleText())) {
+                return b;
+            }
+        }
+        throw new AssertionError("no " + name + " on " + buttonNames(bar));
+    }
+
+    /**
+     * As in Claude Code Desktop, a prompt and a reply have a row under them that shows while the pointer is over them:
+     * when they were sent, Copy, and Edit (a prompt) or Open in a New Tab (a reply) (docs/agent-message-hover.md).
+     */
+    @Test
+    void aPromptAndAReplyHaveAHoverRowWithTheirTimeAndButtons() throws Exception {
+        long at = System.currentTimeMillis() - 60_000;
+        String time = ChatMessageBar.timeText(
+                at,
+                System.currentTimeMillis(),
+                java.time.ZoneId.systemDefault(),
+                java.util.Locale.getDefault(java.util.Locale.Category.FORMAT));
+        List<String> toTab = new ArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            panel.setOnCodeToTab((code, language) -> toTab.add(language + ":" + code));
+            panel.appendUserPrompt("Rename Foo", null, at);
+            Node prompt = transcript(panel).getChildren().get(0);
+            Node bar = prompt.lookup("." + ChatMessageBar.STYLE);
+            assertNotNull(bar, "the prompt has a hover row");
+            assertEquals(0.0, bar.getOpacity(), "hidden until the pointer is over the prompt");
+            assertEquals(
+                    time,
+                    java.util.Objects.requireNonNull(ChatMessageBar.time(bar)).getText());
+            assertEquals(List.of(tr("agent.copyMessage"), tr("agent.message.edit")), buttonNames(bar));
+            javafx.scene.control.TextArea input = FxTestSupport.field(panel, "input");
+            input.setText("first draft");
+            button(bar, tr("agent.message.edit")).fire();
+            assertEquals(
+                    "first draft\n\nRename Foo", input.getText(), "Edit adds to what is written, never in its place");
+
+            panel.appendChunk("**Done**", at);
+            Node reply = transcript(panel).getChildren().get(1);
+            Node replyBar = reply.lookup("." + ChatMessageBar.STYLE);
+            assertNotNull(replyBar, "the reply has a hover row");
+            assertEquals(
+                    time,
+                    java.util.Objects.requireNonNull(ChatMessageBar.time(replyBar))
+                            .getText());
+            assertEquals(List.of(tr("agent.copyMessage"), tr("agent.message.newTab")), buttonNames(replyBar));
+            button(replyBar, tr("agent.message.newTab")).fire();
+            assertEquals(List.of("md:**Done**"), toTab, "the reply's Markdown, in a new tab");
+
+            panel.appendUserPrompt("From a replay", null, com.editora.session.TranscriptEvent.UNKNOWN_TIME);
+            Node unknown = transcript(panel).getChildren().getLast().lookup("." + ChatMessageBar.STYLE);
+            assertNull(ChatMessageBar.time(java.util.Objects.requireNonNull(unknown)), "no time when it is not known");
         });
     }
 
@@ -461,6 +530,9 @@ class AgentPanelCardsFxTest {
     }
 
     private static void collect(Node node, StringBuilder out) {
+        if (node.getStyleClass().contains(ChatMessageBar.STYLE)) {
+            return; // the message's hover row (its time, its buttons): not its text
+        }
         if (!node.isVisible()) {
             return;
         }
