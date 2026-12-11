@@ -291,16 +291,31 @@ public final class ClaudeCodeAgent {
                 case "session/resume", "session/load" ->
                     open(id, params, params.path("sessionId").asText(""));
                 case "session/prompt" -> prompt(id, params);
-                case "session/set_config_option" ->
-                    respond(
-                            id,
-                            MODE_OPTION.equals(params.path("configId").asText())
-                                    ? setMode(chat(params), params.path("value").asText())
-                                    : setModel(
-                                            chat(params), params.path("value").asText()));
+                case "session/set_config_option" -> {
+                    CompletableFuture<Void> answered = new CompletableFuture<>();
+                    try {
+                        respond(
+                                id,
+                                MODE_OPTION.equals(params.path("configId").asText())
+                                        ? setMode(
+                                                chat(params),
+                                                params.path("value").asText(),
+                                                answered)
+                                        : setModel(
+                                                chat(params),
+                                                params.path("value").asText()));
+                    } finally {
+                        answered.complete(null);
+                    }
+                }
                 case "session/set_mode" -> {
-                    setMode(chat(params), params.path("modeId").asText());
-                    respond(id, m.createObjectNode());
+                    CompletableFuture<Void> answered = new CompletableFuture<>();
+                    try {
+                        setMode(chat(params), params.path("modeId").asText(), answered);
+                        respond(id, m.createObjectNode());
+                    } finally {
+                        answered.complete(null);
+                    }
                 }
                 case "session/set_model" -> {
                     setModel(chat(params), params.path("modelId").asText());
@@ -757,7 +772,14 @@ public final class ClaudeCodeAgent {
         return configResult(c);
     }
 
-    private ObjectNode setMode(Chat c, String modeId) {
+    /**
+     * Switches {@code c} to {@code modeId}: the answer is the selectors with the new mode, and the CLI is asked for
+     * it. What the CLI then says (it took another mode, or refused) moves the selector with a
+     * {@code config_option_update}, sent only once {@code answered} completes: the caller completes it after writing
+     * the answer, so the update always follows it. Sent first, the answer (which says the asked-for mode) would come
+     * after it and put the selector back on a mode the CLI refused.
+     */
+    private ObjectNode setMode(Chat c, String modeId, CompletableFuture<Void> answered) {
         ClaudeCli.Mode mode = ClaudeCli.Mode.from(modeId);
         if (mode == null) {
             throw new IllegalArgumentException("Unknown mode: " + modeId);
@@ -767,21 +789,21 @@ public final class ClaudeCodeAgent {
         Process p = c.process;
         if (p != null && p.isAlive()) {
             try {
-                control(
-                                c,
-                                m.createObjectNode()
-                                        .put("subtype", "set_permission_mode")
-                                        .put("mode", mode.cliMode))
-                        .whenComplete((answer, refused) -> {
-                            if (refused == null) {
-                                follow(c, answer.path("mode").asText("")); // the mode the CLI took
-                            } else if (c.mode == mode) {
-                                // e.g. Auto, which the plan or the model may not have: the CLI keeps its mode
-                                LOG.log(Level.FINE, "Claude Code CLI: mode " + mode.cliMode + " refused", refused);
-                                c.mode = before;
-                                update(c, "config_option_update", u -> addConfigOptions(u, c));
-                            }
-                        });
+                CompletableFuture<JsonNode> cli = control(
+                        c,
+                        m.createObjectNode()
+                                .put("subtype", "set_permission_mode")
+                                .put("mode", mode.cliMode));
+                answered.thenCompose(v -> cli).whenComplete((answer, refused) -> {
+                    if (refused == null) {
+                        follow(c, answer.path("mode").asText("")); // the mode the CLI took
+                    } else if (c.mode == mode) {
+                        // e.g. Auto, which the plan or the model may not have: the CLI keeps its mode
+                        LOG.log(Level.FINE, "Claude Code CLI: mode " + mode.cliMode + " refused", refused);
+                        c.mode = before;
+                        update(c, "config_option_update", u -> addConfigOptions(u, c));
+                    }
+                });
             } catch (IOException e) {
                 LOG.log(Level.FINE, "Claude Code CLI: a control request failed", e);
             }
