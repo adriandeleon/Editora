@@ -231,6 +231,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it was offered as a missing folder): the ADE leaves remote projects out. A failed chat leaves **Needs you** once you
   have opened it. The IDE's **N in ADE** counts as the ADE's heading does. The sidebar no longer resolves folders on
   the UI thread, keeps the folds you made last when it trims them, and sees an IDE window open or close at once.
+- **ADE: a chat just started is no longer stopped by an older sessions listing.** When a sessions update written
+  before a new chat was saved reached the ADE after the chat had started, the ADE took the chat as deleted elsewhere
+  and stopped its agent, so its first reply never came. A chat started in the ADE now stays until the sessions list
+  has it.
 - **ADE: a Claude Code chat resumed after its agent was stopped shows once.** A Claude Code CLI chat reopened after
   an idle stop showed its earlier turns twice, and Rewind then counted its prompts wrong. The Claude Code processes
   now show as agents in **View: Activity** ([docs/ade-sessions.md](docs/ade-sessions.md#idle-release)).
