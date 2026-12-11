@@ -355,6 +355,7 @@ Every package of 300 lines or more has its own line floor (Pauta QUAL-03), measu
 | `systemd` | 0.96 | 99.6% |
 | `csv` | 0.95 | 98.2% |
 | `text` | 0.95 | 96.9% |
+| `base` | 0.94 | 97.5% |
 | `diff` | 0.94 | 97.6% |
 | `editops` | 0.94 | 95.9% |
 | `editor.http` | 0.94 | 97.2% |
@@ -421,10 +422,13 @@ Every package of 300 lines or more has its own line floor (Pauta QUAL-03), measu
   down. Some of those now sit closer than three points (`ui` 0.89 at 90.0%, `install` 0.89 at 90.0%,
   `lsp` 0.92 at 93.0%); a drop there fails the build sooner. The one exception is a package whose
   code moves out: `com.editora` went from 0.68 to 0.60 on 2026-12-10 when its well-tested `Os`,
-  `AppInfo` and `PautaConformance` moved to `base`, leaving start-up (`App`) behind.
+  `AppInfo` and `PautaConformance` moved to `base`, leaving start-up (`App`) behind. `base` took the
+  coverage with it: it holds them at 0.94 (97.5% on master aa56fea44).
 - `editor.*` holds every editor sub-package, so a new one starts with 0.91; a sub-package measured
   higher is listed again with its own floor, and the higher of the two applies.
 - Packages under 300 lines have no floor of their own (they still count towards the build's totals).
+  The exception is a package that receives code from a floored one, as `base` (161 lines) did: it
+  gets a floor so the move does not leave that code ungated.
 - Branch coverage is the counter with room left. What remains is mostly the null/absent halves of
   compound conditions, stale-reply guards, and failure arms with no boundary to inject the failure at.
   Lines that cannot run in a test at all are native file choosers and drag-and-drop, real printing,
