@@ -1,6 +1,7 @@
 package com.editora.editor.markdown;
 
 import java.io.ByteArrayOutputStream;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
@@ -22,6 +23,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import javafx.application.Platform;
+import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
 import javafx.geometry.VPos;
 import javafx.scene.AccessibleRole;
@@ -54,7 +56,9 @@ import javafx.scene.text.TextFlow;
 import com.editora.editor.ControlNames;
 import com.editora.editor.LazyTooltip;
 import com.editora.editor.PressableBox;
+import com.editora.editor.highlight.CodeSniff;
 import com.editora.editor.highlight.GrammarRegistry;
+import com.editora.editor.highlight.SnippetHighlighter;
 import com.editora.editor.highlight.TextMateHighlighter;
 import com.editora.i18n.Messages;
 import com.editora.markdown.MarkdownAlerts;
@@ -391,6 +395,7 @@ public final class MarkdownRenderer {
                         null,
                         false,
                         null,
+                        false,
                         false));
     }
 
@@ -408,6 +413,24 @@ public final class MarkdownRenderer {
             ImagePolicy images,
             java.util.function.@Nullable IntFunction<String> diagramKeys,
             boolean streaming) {
+        return renderDocument(ast, baseDir, onLinkClick, images, diagramKeys, streaming, false);
+    }
+
+    /**
+     * As {@link #renderDocument(org.commonmark.node.Node, Path, java.util.function.Consumer, ImagePolicy,
+     * java.util.function.IntFunction, boolean)} for a caller that takes the top-level blocks out of the result and
+     * keeps the ones it already shows ({@link #replaceBlocks}): with {@code keepShown}, a top-level code block still
+     * arriving whose node a render before handed out and that is still in a parent comes back as a stand-in, not
+     * taken from where it is shown. The caller passes each block through {@link #shown}.
+     */
+    public static Node renderDocument(
+            org.commonmark.node.Node ast,
+            @Nullable Path baseDir,
+            java.util.function.@Nullable Consumer<String> onLinkClick,
+            ImagePolicy images,
+            java.util.function.@Nullable IntFunction<String> diagramKeys,
+            boolean streaming,
+            boolean keepShown) {
         return renderDocument(
                 ast,
                 new RenderContext(
@@ -421,7 +444,8 @@ public final class MarkdownRenderer {
                         null,
                         false,
                         diagramKeys,
-                        streaming));
+                        streaming,
+                        keepShown));
     }
 
     /**
@@ -438,7 +462,9 @@ public final class MarkdownRenderer {
             java.util.function.@Nullable Consumer<String> onLinkClick,
             ImagePolicy images) {
         return renderDocument(
-                ast, new RenderContext(baseDir, onLinkClick, images, false, null, null, null, null, true, null, false));
+                ast,
+                new RenderContext(
+                        baseDir, onLinkClick, images, false, null, null, null, null, true, null, false, false));
     }
 
     /** {@link #renderPopup(org.commonmark.node.Node, Path, java.util.function.Consumer, ImagePolicy)} for text
@@ -468,7 +494,18 @@ public final class MarkdownRenderer {
         return renderDocument(
                 ast,
                 new RenderContext(
-                        baseDir, null, ImagePolicy.DOCUMENT, true, assets, null, null, null, false, null, false));
+                        baseDir,
+                        null,
+                        ImagePolicy.DOCUMENT,
+                        true,
+                        assets,
+                        null,
+                        null,
+                        null,
+                        false,
+                        null,
+                        false,
+                        false));
     }
 
     private static Node renderDocument(org.commonmark.node.Node ast, RenderContext ctx) {
@@ -485,10 +522,51 @@ public final class MarkdownRenderer {
                     ctx.live(),
                     ctx.popup(),
                     ctx.diagramKeys(),
-                    ctx.streaming());
-            appendBlocks(ast, content, numbered);
+                    ctx.streaming(),
+                    ctx.keepShown());
+            appendBlocks(ast.getFirstChild(), null, content, numbered, ctx.keepShown());
         }
         return wrapColumn(content);
+    }
+
+    /**
+     * The node {@code block} stands for: a block a caller of {@link #renderDocument(org.commonmark.node.Node, Path,
+     * java.util.function.Consumer, ImagePolicy, java.util.function.IntFunction, boolean, boolean)} with {@code
+     * keepShown} already shows, else {@code block} itself.
+     */
+    public static Node shown(Node block) {
+        return block.hasProperties() && block.getProperties().get(STANDS_FOR) instanceof Node real ? real : block;
+    }
+
+    /**
+     * Replaces {@code blocks} from {@code from} on with {@code fresh} (top-level blocks, {@link #shown} applied),
+     * leaving a node that is in both where it is. Moved, even out of its parent and straight back, a node loses its
+     * scene and its whole subtree has its CSS applied again: for a code block still arriving, every run at every
+     * render (docs/ade-transcript.md).
+     */
+    public static void replaceBlocks(List<Node> blocks, int from, List<Node> fresh) {
+        java.util.Set<Node> again = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        again.addAll(fresh);
+        int same = 0;
+        while (from + same < blocks.size() && same < fresh.size() && blocks.get(from + same) == fresh.get(same)) {
+            same++;
+        }
+        blocks.subList(from + same, blocks.size()).removeIf(old -> !again.contains(old));
+        int at = from + same;
+        for (Node block : fresh.subList(same, fresh.size())) {
+            if (at < blocks.size() && blocks.get(at) == block) {
+                at++;
+                continue;
+            }
+            int was = blocks.indexOf(block);
+            if (was >= 0) { // out of order: it moves after all
+                blocks.remove(was);
+                if (was < at) {
+                    at--;
+                }
+            }
+            blocks.add(at++, block);
+        }
     }
 
     /** The empty reading column blocks are added to. */
@@ -544,6 +622,7 @@ public final class MarkdownRenderer {
                 live,
                 false,
                 diagramKeys,
+                false,
                 false);
     }
 
@@ -635,7 +714,8 @@ public final class MarkdownRenderer {
             @Nullable Live live,
             boolean popup,
             java.util.function.@Nullable IntFunction<String> diagramKeys,
-            boolean streaming) {
+            boolean streaming,
+            boolean keepShown) {
 
         /**
          * The diagram surface key of the Mermaid fence that starts on source line {@code line} of the parsed text,
@@ -704,15 +784,49 @@ public final class MarkdownRenderer {
     /** Renders the siblings from {@code first} up to (not including) {@code end} into {@code container}. */
     private static void appendBlocks(
             org.commonmark.node.Node first, org.commonmark.node.@Nullable Node end, Pane container, RenderContext ctx) {
+        appendBlocks(first, end, container, ctx, false);
+    }
+
+    /**
+     * As {@link #appendBlocks(org.commonmark.node.Node, org.commonmark.node.Node, Pane, RenderContext)}; with {@code
+     * keepShown} (the document's own column, for a caller that keeps its blocks in place) a block still arriving that
+     * is shown already goes in as a stand-in ({@link #shown}), so it is not taken from where it is shown.
+     */
+    private static void appendBlocks(
+            org.commonmark.node.Node first,
+            org.commonmark.node.@Nullable Node end,
+            Pane container,
+            RenderContext ctx,
+            boolean keepShown) {
         for (org.commonmark.node.Node n = first; n != null && n != end; ) {
             org.commonmark.node.Node last = groupEnd(n, ctx.print());
             Node fx = renderGroup(n, last, ctx);
             if (fx != null) {
-                container.getChildren().add(fx);
+                container.getChildren().add(keepShown && isShownStreamBlock(fx) ? standIn(fx) : fx);
             }
             n = last.getNext();
         }
     }
+
+    /** Whether {@code fx} is the node of a code block still arriving that a render before handed out, still shown. */
+    private static boolean isShownStreamBlock(Node fx) {
+        return fx.getParent() != null
+                && fx.hasProperties()
+                && fx.getProperties().containsKey(STREAM_BLOCK);
+    }
+
+    /** An empty node that {@link #shown} turns back into {@code real}. */
+    private static Node standIn(Node real) {
+        Region standIn = new Region();
+        standIn.getProperties().put(STANDS_FOR, real);
+        return standIn;
+    }
+
+    /** Node property of a stand-in: the node it stands for. */
+    private static final String STANDS_FOR = "editora.md.standsFor";
+
+    /** Node property of the outermost node of a code block still arriving ({@link #streamingCodeBlock}). */
+    private static final String STREAM_BLOCK = "editora.md.streamBlock";
 
     /**
      * The last sibling of the unit that starts at {@code n}: {@code n} itself, except for an HTML block that
@@ -822,9 +936,12 @@ public final class MarkdownRenderer {
         }
         if (node instanceof FencedCodeBlock f) {
             if (ctx.streaming() && f.getClosingFenceLength() == null && !ctx.print()) {
-                // Still arriving: plain code until it closes — no diagram and no tokenizing of a block that
-                // grows at every render of the stream.
-                return codeCorner(codeBlock(f.getLiteral()), f.getInfo(), ctx);
+                // Still arriving: no diagram, and coloured only from where its last pass ended (an agent reply's
+                // block, small enough: streamingCodeBlock), not tokenized whole at every render of the stream.
+                String key = ctx.diagramKey(lineOf(f));
+                return key == null
+                        ? codeCorner(codeBlock(f.getLiteral()), f.getInfo(), ctx)
+                        : streamingCodeBlock(f.getLiteral(), f.getInfo(), "stream:" + key, ctx);
             }
             // An encrypted file's diagrams stay code: rendering one hands its source to mmdc in a file.
             if (isMermaidInfo(f.getInfo())
@@ -854,7 +971,8 @@ public final class MarkdownRenderer {
                 return printCodeBlock(
                         code, ctx.assets() == null ? null : ctx.assets().runs(f.getInfo(), code));
             }
-            return codeCorner(highlightedCodeBlock(f.getLiteral(), f.getInfo()), f.getInfo(), ctx);
+            return codeCorner(
+                    highlightedCodeBlock(f.getLiteral(), f.getInfo(), ctx.diagramKeys() != null), f.getInfo(), ctx);
         }
         if (node instanceof IndentedCodeBlock i) {
             // Indented blocks carry no language: plain, with only the copy button in the corner.
@@ -1495,12 +1613,14 @@ public final class MarkdownRenderer {
      * editor's background highlighters and blocks the UI) and the styled {@code Text} runs (carrying the same
      * {@code .text.<class>} classes the editor uses, so it tracks the active theme) are filled in on the FX
      * thread when ready — mirroring {@code MermaidImages}' placeholder-then-fill. Falls back to the plain
-     * {@link #codeBlock} when the language is unknown/absent or the block is huge.
+     * {@link #codeBlock} when the language is unknown/absent or the block is huge. In an agent's reply ({@code
+     * agent}) a block with no language tag is coloured when it plainly is JSON, XML or HTML ({@link #sniffedInfo}).
      */
-    private static Node highlightedCodeBlock(String literal, String info) {
+    private static Node highlightedCodeBlock(String literal, String info, boolean agent) {
         String code = stripTrailingNewline(literal);
         boolean console = ConsoleSession.isConsole(info); // a terminal session: prompts, commands, output
-        String grammarInfo = console ? "sh" : info;
+        // An agent's untagged block that is plainly JSON, XML or HTML is coloured as that.
+        String grammarInfo = console ? "sh" : agent && infoLanguage(info) == null ? sniffedInfo(code) : info;
         if (code.isEmpty() || code.length() > MAX_HIGHLIGHT_CHARS || !hasGrammarForInfo(grammarInfo)) {
             return codeBlock(literal);
         }
@@ -1540,6 +1660,214 @@ public final class MarkdownRenderer {
             Platform.runLater(() -> flow.getChildren().setAll(tokenNodes(found)));
         });
         return sideScrollingCode(flow, code);
+    }
+
+    /**
+     * The language word for an untagged block that plainly is JSON (checked whole), XML or HTML ({@link CodeSniff}),
+     * else "" (it stays plain). Pure.
+     */
+    static String sniffedInfo(String code) {
+        String name = CodeSniff.fileNameFor(code);
+        if (name == null || (name.endsWith(".json") && !SnippetHighlighter.isJson(code))) {
+            return "";
+        }
+        return name.substring(name.indexOf('.') + 1);
+    }
+
+    /** Most lines of a block still arriving that are coloured as it arrives; past them it is plain until it closes. */
+    static final int STREAM_HIGHLIGHT_LINES = 150;
+
+    /** Most characters of a block still arriving that are coloured as it arrives. */
+    static final int STREAM_HIGHLIGHT_CHARS = 8_000;
+
+    /** The newest node of each block still arriving, by its stream key: an older render's node is not coloured. */
+    private static final Map<String, WeakReference<TextFlow>> STREAM_FLOWS = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, WeakReference<TextFlow>> eldest) {
+            return size() > 16;
+        }
+    };
+
+    /** Flow properties of a block still arriving: the text it shows, its fence's info, and its outermost node. */
+    private static final String STREAM_CODE = "editora.md.streamCode";
+
+    private static final String STREAM_INFO = "editora.md.streamInfo";
+    private static final String STREAM_OUTER = "editora.md.streamOuter";
+
+    /**
+     * A fenced block of an agent's reply that has not closed yet, under {@code key} (its reply and line, the same at
+     * every render), with its corner ({@link #codeCorner}). The lines a previous pass coloured show coloured at once,
+     * the rest plain; then one pass over the new lines ({@link SnippetHighlighter#streaming}) colours them, at most one
+     * waiting per block whatever the tokens' rate. Plain, as before, when its language has no grammar or it is past
+     * {@link #STREAM_HIGHLIGHT_LINES} or {@link #STREAM_HIGHLIGHT_CHARS}. FX thread.
+     *
+     * <p>While the block grows, every render returns the same node, its runs brought up to date ({@link
+     * #replaceChangedRuns}): a caller that leaves a node it already shows in place (the tail renders of the ADE
+     * transcript and the AI Agent panel, through {@code keepShown} and {@link #replaceBlocks}) pays CSS and layout for
+     * the new lines only. A new node each render cost every run its CSS again: 26 % more FX time per streaming tick in
+     * a code-heavy reply.
+     */
+    private static Node streamingCodeBlock(String literal, String info, String key, RenderContext ctx) {
+        String code = stripTrailingNewline(literal);
+        SnippetHighlighter.Lang lang = ConsoleSession.isConsole(info) ? null : fenceLang(info);
+        if (lang == null || code.isEmpty() || !streamSmall(code)) {
+            return codeCorner(codeBlock(literal), info, ctx);
+        }
+        WeakReference<TextFlow> before = STREAM_FLOWS.get(key);
+        TextFlow kept = before == null ? null : before.get();
+        Node outer;
+        TextFlow flow;
+        if (kept != null
+                && info.equals(kept.getProperties().get(STREAM_INFO))
+                && kept.getProperties().get(STREAM_CODE) instanceof String had
+                && code.startsWith(had)
+                && kept.getProperties().get(STREAM_OUTER) instanceof Node o) {
+            flow = kept;
+            outer = o;
+            if (flow.getParent() != null) {
+                flow.getParent().getProperties().put(CODE_KEY, code);
+            }
+            outer.getProperties().put(CODE_KEY, code);
+        } else {
+            flow = new TextFlow();
+            flow.getStyleClass().add("md-code-block");
+            flow.setMaxWidth(Double.MAX_VALUE);
+            outer = codeCorner(sideScrollingCode(flow, code), info, ctx);
+            flow.getProperties().put(STREAM_INFO, info);
+            flow.getProperties().put(STREAM_OUTER, outer);
+            outer.getProperties().put(STREAM_BLOCK, Boolean.TRUE);
+            STREAM_FLOWS.put(key, new WeakReference<>(flow));
+        }
+        flow.getProperties().put(STREAM_CODE, code);
+        boolean[] answered = {false};
+        List<List<SnippetHighlighter.Span>> known = SnippetHighlighter.streaming(key, lang, code, lines -> {
+            WeakReference<TextFlow> latest = STREAM_FLOWS.get(key);
+            if (latest != null
+                    && latest.get() == flow
+                    && code.equals(flow.getProperties().get(STREAM_CODE))) {
+                replaceChangedRuns(flow, streamNodes(code, lines)); // the text this render shows, not older
+                answered[0] = true;
+            }
+        });
+        if (!answered[0]) { // not already answered in place
+            replaceChangedRuns(flow, streamNodes(code, known));
+        }
+        return outer;
+    }
+
+    /**
+     * Puts {@code fresh} in {@code flow}, keeping the runs it already shows the same (text and colour) at its start,
+     * so a pass that coloured the newest lines costs their nodes' CSS, not the whole block's again.
+     */
+    static void replaceChangedRuns(TextFlow flow, List<Text> fresh) {
+        ObservableList<Node> shown = flow.getChildren();
+        int same = 0;
+        while (same < shown.size()
+                && same < fresh.size()
+                && shown.get(same) instanceof Text t
+                && t.getText().equals(fresh.get(same).getText())
+                && t.getStyleClass().equals(fresh.get(same).getStyleClass())) {
+            same++;
+        }
+        if (same == shown.size() && same == fresh.size()) {
+            return;
+        }
+        shown.remove(same, shown.size());
+        shown.addAll(fresh.subList(same, fresh.size()));
+    }
+
+    /** Whether a block still arriving is within {@link #STREAM_HIGHLIGHT_CHARS} and {@link #STREAM_HIGHLIGHT_LINES}. */
+    static boolean streamSmall(String code) {
+        if (code.length() > STREAM_HIGHLIGHT_CHARS) {
+            return false;
+        }
+        int lines = 1;
+        for (int i = code.indexOf('\n'); i >= 0; i = code.indexOf('\n', i + 1)) {
+            if (++lines > STREAM_HIGHLIGHT_LINES) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Pure: the runs of {@code code} with {@code lines} (a pass over a text it starts with) coloured while a line's
+     * text is the same and ended, and the rest, from the first line that is not, plain.
+     */
+    static List<Text> streamNodes(String code, List<List<SnippetHighlighter.Span>> lines) {
+        Runs runs = new Runs();
+        int pos = 0;
+        for (List<SnippetHighlighter.Span> line : lines) {
+            int nl = code.indexOf('\n', pos);
+            if (nl < 0) {
+                break; // the last line may still grow: plain
+            }
+            int end = nl > pos && code.charAt(nl - 1) == '\r' ? nl - 1 : nl;
+            StringBuilder had = new StringBuilder();
+            line.forEach(s -> had.append(s.text()));
+            if (!code.regionMatches(pos, had.toString(), 0, had.length()) || pos + had.length() != end) {
+                break;
+            }
+            line.forEach(s -> runs.add(s.text(), s.classes()));
+            runs.add(code.substring(end, nl + 1), List.of());
+            pos = nl + 1;
+        }
+        if (pos < code.length()) {
+            runs.add(code.substring(pos), List.of());
+        }
+        return runs.nodes();
+    }
+
+    /**
+     * Text runs built with as few nodes as the colours allow, as a closed block's are (its spans run across line
+     * breaks): a plain run joins a plain one before it, and blank space (a line break, an indent) joins whatever run
+     * is before it, since it shows no colour. A block still arriving is built again at every render, and each node
+     * costs its CSS and layout there.
+     */
+    private static final class Runs {
+        private final List<Text> nodes = new ArrayList<>();
+        private final StringBuilder text = new StringBuilder();
+        private List<String> classes = List.of();
+
+        void add(String run, List<String> runClasses) {
+            if (run.isEmpty()) {
+                return;
+            }
+            boolean joins = !text.isEmpty() && (runClasses.equals(classes) || run.isBlank());
+            if (!joins) {
+                flush();
+                classes = runClasses;
+            }
+            text.append(run);
+        }
+
+        private void flush() {
+            if (!text.isEmpty()) {
+                Text t = new Text(text.toString());
+                t.getStyleClass().add("text");
+                t.getStyleClass().addAll(classes);
+                nodes.add(t);
+                text.setLength(0);
+            }
+        }
+
+        List<Text> nodes() {
+            flush();
+            return nodes;
+        }
+    }
+
+    /**
+     * The language a fence's info string names, as {@link SnippetHighlighter} takes it, or null when no grammar is
+     * bundled for it. Loads nothing.
+     */
+    public static SnippetHighlighter.@Nullable Lang fenceLang(@Nullable String info) {
+        String lang = infoLanguage(info);
+        if (lang == null || info == null || !hasGrammarForInfo(info)) {
+            return null;
+        }
+        return new SnippetHighlighter.Lang(
+                "info:" + lang, () -> cachedGrammarForInfo(info), () -> grammarForInfo(info), null);
     }
 
     private static List<Text> tokenNodes(List<Run> runs) {
@@ -1766,7 +2094,11 @@ public final class MarkdownRenderer {
         wrap.getStyleClass().add("md-code-wrap");
         StackPane.setAlignment(corner, Pos.TOP_RIGHT);
         if (copy && code != null) {
-            corner.getChildren().add(CodeCopyButton.create(code, wrap.hoverProperty()));
+            String first = code;
+            corner.getChildren()
+                    .add(CodeCopyButton.create(
+                            () -> wrap.getProperties().get(CODE_KEY) instanceof String now ? now : first,
+                            wrap.hoverProperty()));
             wrap.getProperties().put(CODE_KEY, code);
         }
         if (!language.isEmpty()) {

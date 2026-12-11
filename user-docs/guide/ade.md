@@ -76,6 +76,10 @@ ADE's project when [Projects](/docs/workspace) are on, else the IDE window you
 used last, else a new one. **Window → Show IDE Window on the Project** opens
 the chat's project instead of its worktree.
 
+A worktree opens in the IDE as a temporary project: it is not added to your
+Projects list, and it is forgotten when its IDE window closes. A project you
+already had for that folder is the one used, and it stays.
+
 ### How the two windows relate
 
 - **One list of chats.** The ADE's sidebar and the IDE panel's
@@ -559,6 +563,13 @@ In the transcript, Page Up and Page Down scroll, and `Ctrl+Home` and
 transcript following new text; going back to the end, or sending a prompt,
 starts it again.
 
+Code in the transcript is in your editor theme's syntax colours: the lines a
+Write or Edit card shows (in the file's language, removed lines too, each still
+marked `+` or `-`), a code block in a reply (by its language tag; one without a
+tag only when it is plainly JSON, XML or HTML), and a tool's output when it is
+JSON, XML or HTML. Anything else stays plain, and so does a very long block
+until it is complete.
+
 While a turn runs, the agent's current task list is pinned over the transcript
 (*Tasks · 2 of 4*), and it folds to one line when the turn ends.
 
@@ -712,7 +723,7 @@ picks what to compare:
 - **a turn**: what that turn wrote. A turn summary's **Review** opens this.
 
 Each file shows its `+N −M` counts and which turns wrote it; each hunk shows
-its lines.
+its lines, in the file's syntax colours.
 
 ![The Diff pane beside a finished chat: agent/shelf-trim against master, 2 files, 3 hunks, 1 kept; the kept hunk at line 23 of Shelf.java is folded to its heading, and the hunks at line 64 of Shelf.java and line 43 of ShelfTest.java show their removed and added lines](/screenshots/docs/ade-diff-pane.png "A worktree chat's branch against its base, with one hunk kept.")
 
@@ -909,6 +920,11 @@ The ADE is for running and reviewing agents. For these, use an IDE window
 - **Program runs and test results for a folder an IDE window has open.** The
   Run pane's test results and the Problems pane show only what runs without
   a window; the Run pane's Running section lists the window's own runs too.
+
+Editora's own tools need no IDE window: while the [MCP server](/docs/mcp) is
+on, a chat's agent gets them (diagnostics, definitions and references, test
+results, local history), and a search or question that names no file is about
+the chat's folder.
 
 ## Not there yet
 

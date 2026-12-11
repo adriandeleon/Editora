@@ -79,8 +79,6 @@ final class AdeHeaderActions {
         this.waysBack = waysBack;
         this.worktrees = worktrees;
         this.host = host;
-        // Open in IDE made a project entry for a worktree: it goes when the worktree does (K5).
-        worktrees.onRemoved = windows::adeWorktreeGone;
     }
 
     /**
@@ -130,8 +128,8 @@ final class AdeHeaderActions {
             host.echo().say(tr("ade.header.noFolder"));
             return;
         }
-        // A worktree's project entry is the ADE's, not yours for good: it goes when the worktree does (K5).
-        windows.inIdeOn(folder, AdeSessionHeader.inWorktree(r), c -> {});
+        // A worktree opens as a temporary project, never listed (WindowManager.projectForIde, K5).
+        windows.inIdeOn(folder, c -> {});
     }
 
     /**

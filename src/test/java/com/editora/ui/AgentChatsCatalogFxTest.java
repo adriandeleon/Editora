@@ -250,6 +250,10 @@ class AgentChatsCatalogFxTest {
                 () -> onFx(() -> chats.inAdeLink().isVisible()
                         && chats.inAdeLink().getText().equals(tr("agent.chats.inAde", 2))),
                 "the link counts the ran and the not-run chat");
+        // The link counts from the catalog itself; the Chats column's rows land only after the git worktree listing
+        // the history change starts (AgentCoordinator.refreshWorktrees), so the link can be there first. The three
+        // adds' rows reached the FX thread before that listing's answer, so the first rows shown are the last ones.
+        Await.until(() -> !shown(chats).isEmpty(), "the Chats column lists its rows");
         assertEquals(List.of("acp-a=Ran"), shown(chats), "the Chats column lists only the one that ran");
     }
 }

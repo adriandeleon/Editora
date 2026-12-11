@@ -874,4 +874,48 @@ class StyleContrastTest {
         }
         assertTrue(problems.isEmpty(), "ADE row indicators under 3:1:\n" + String.join("\n", problems));
     }
+
+    /**
+     * An agent's code in the transcript and the Diff pane (CodeSnippets) carries the editor theme's token colours on
+     * the change's grounds: an added line on {@code -state-green-bg} (the success-subtle role), a removed one on the
+     * neutral-subtle role over the page, a tool's output on the page itself. Every token reads at AA there in each
+     * flagship pair, so the colours never cost the text its contrast (docs/ade-transcript.md, "Syntax colours"). A
+     * theme may give a token a darker step for agent code alone ({@code .agent-code .text.comment}); that step is the
+     * one checked. The {@code sem-} tokens come from a language server and never reach a snippet, and {@code invalid}
+     * is drawn on its own red ground.
+     */
+    @Test
+    void tokenColoursReadOnTheChangesGroundsInEveryFlagshipPair() throws Exception {
+        List<String> problems = new ArrayList<>();
+        for (String base : FLAGSHIP) {
+            Map<String, String> palette = palette(base);
+            Color page = color(palette, "-color-bg-default");
+            Color removed = over(page, color(palette, "-color-neutral-subtle"));
+            List<Color> grounds = List.of(color(palette, "-color-success-subtle"), removed, page);
+            String css = read("editor-themes/" + base + ".css");
+            Map<String, String> inks = new LinkedHashMap<>();
+            String fill = "\\s*\\{[^}]*-fx-fill:\\s*(#[0-9a-fA-F]{6})\\b";
+            Matcher token = Pattern.compile("(?m)^(\\.text\\.[a-z-]+)" + fill).matcher(css);
+            while (token.find()) {
+                inks.put(token.group(1), token.group(2));
+            }
+            Matcher agent = Pattern.compile("(?m)^\\.agent-code (\\.text\\.[a-z-]+)" + fill)
+                    .matcher(css);
+            while (agent.find()) {
+                inks.put(agent.group(1), agent.group(2));
+            }
+            inks.keySet().removeIf(k -> k.startsWith(".text.sem-") || k.equals(".text.invalid"));
+            assertTrue(inks.size() > 15, base + ": " + inks.keySet());
+            for (Map.Entry<String, String> ink : inks.entrySet()) {
+                for (Color g : grounds) {
+                    double ratio = contrast(Color.web(ink.getValue()), g);
+                    if (ratio < 4.5) {
+                        problems.add(String.format("%s %s on %s: %.2f", base, ink.getKey(), g, ratio));
+                    }
+                }
+            }
+        }
+        assertTrue(
+                problems.isEmpty(), "token colours under 4.5:1 on a change's ground:\n" + String.join("\n", problems));
+    }
 }

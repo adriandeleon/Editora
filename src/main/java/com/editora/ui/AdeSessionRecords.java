@@ -1,10 +1,10 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -45,11 +45,13 @@ final class AdeSessionRecords {
     private @Nullable Runnable unobserve;
 
     private List<SessionRecord> records = List.of();
+
     /**
-     * The chats added here whose add is still queued on the catalog's write chain: a listing made by a change queued
-     * before it does not have them yet, and is no sign they vanished. FX thread.
+     * Chats made in this window whose record the catalog has not listed yet, by id: kept in {@link #all} until a
+     * listing has them. A listing written before a chat's add can be heard after the chat started; without them it
+     * would read as deleted elsewhere, and the chat be let go mid-turn (the AdeIdleReleaseFxTest flake, 2026-12-10).
      */
-    private final Set<String> unlisted = new HashSet<>();
+    private final Map<String, SessionRecord> unlisted = new LinkedHashMap<>();
 
     /** Whether the catalog's open failed: New session tries it again rather than wait for good (L8). FX thread. */
     private boolean catalogFailed;
@@ -127,30 +129,21 @@ final class AdeSessionRecords {
             return;
         }
         List<SessionRecord> before = records;
-        records = List.copyOf(withUnlisted(all, before));
+        records = withUnlisted(all);
         listed.accept(before);
     }
 
-    /**
-     * {@code all}, as the catalog listed it, with the chats added here that a change queued before their add listed
-     * without them (kept from {@code before}): a chat being started is never let go as vanished, nor dropped from the
-     * sidebar for a moment. Once a listing has one, it is the catalog's.
-     */
-    private List<SessionRecord> withUnlisted(List<SessionRecord> all, List<SessionRecord> before) {
-        if (unlisted.isEmpty()) {
-            return all;
-        }
+    /** {@code all}, as the catalog listed it, with the chats made here that it does not list yet. */
+    private List<SessionRecord> withUnlisted(List<SessionRecord> all) {
         for (SessionRecord r : all) {
             unlisted.remove(r.id());
         }
-        List<SessionRecord> out = new ArrayList<>(all);
-        for (SessionRecord r : before) {
-            if (unlisted.contains(r.id())) {
-                out.add(r);
-            }
+        if (unlisted.isEmpty()) {
+            return List.copyOf(all);
         }
-        out.sort(SessionCatalog.RECENT_FIRST);
-        return out;
+        List<SessionRecord> out = new ArrayList<>(all);
+        out.addAll(unlisted.values());
+        return List.copyOf(out);
     }
 
     /** Stops hearing the catalog: its listings and its failed writes. Each is a step of the window's close. */
@@ -192,23 +185,18 @@ final class AdeSessionRecords {
      */
     void put(SessionRecord added) {
         records = withRecord(records, added);
+        unlisted.computeIfPresent(added.id(), (id, r) -> added); // a listing from before the change keeps it
     }
 
-    /**
-     * Adds the new chat {@code added} to the catalog, off the FX thread, and puts it among the records now. Until a
-     * listing has it, a listing without it (made by a change queued before its add) keeps it rather than letting it
-     * go as vanished. FX thread.
-     */
-    void add(SessionRecord added) {
-        unlisted.add(added.id()); // before the add is queued: its listing comes back on the FX thread, after this
-        SessionCatalogs.of(shared)
-                .run(c -> c.add(added))
-                .exceptionally(
-                        failed -> { // not added: no listing will have it
-                            Platform.runLater(() -> unlisted.remove(added.id()));
-                            return null;
-                        });
-        put(added);
+    /** Puts a chat just made here among the records, and keeps it there until the catalog lists it. */
+    void added(SessionRecord record) {
+        put(record);
+        unlisted.put(record.id(), record);
+    }
+
+    /** Chat {@code id} was deleted here: a listing from before its add does not bring it back. */
+    void forget(String id) {
+        unlisted.remove(id);
     }
 
     private static List<SessionRecord> withRecord(List<SessionRecord> all, SessionRecord added) {

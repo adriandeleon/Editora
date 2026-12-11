@@ -112,6 +112,11 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
     }
 
     @Override
+    public boolean editoraMcp() {
+        return WindowMcpSupport.ensureForAde(windows, shared.getSettings());
+    }
+
+    @Override
     public CompletableFuture<Boolean> saveInIde(EditorBuffer buffer) {
         MainController owner = windows.ownerOf(buffer);
         return owner == null

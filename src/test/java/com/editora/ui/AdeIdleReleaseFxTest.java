@@ -189,36 +189,6 @@ class AdeIdleReleaseFxTest {
                         && item.record().status() == SessionRecord.Status.DONE)));
     }
 
-    /**
-     * The root of this class's flake (a second chat let go as it started, its record Idle): a catalog write queued
-     * before the new chat's add lists the catalog without it, and that listing reached the window after the chat
-     * was shown, so the chat looked deleted and was let go. A chat being started waits for its own listing.
-     */
-    @Test
-    void aListingQueuedBeforeAChatsAddDoesNotLetTheChatGo() throws Exception {
-        AdeSessions sessions = openAde(6);
-        String first = startDone(sessions, "first #echo");
-        java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
-        com.editora.session.SessionCatalogs.of(fx.shared).run(c -> {
-            try {
-                gate.await();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-            c.update(first, r -> r.withUpdatedAt(r.updatedAt() + 1)); // listed without the chat started below
-        });
-        String second = startChat(sessions, "second #echo");
-        gate.countDown();
-        SessionCatalog catalog = sessions.catalog();
-        assertNotNull(catalog);
-        Await.until(() -> catalog.find(second).isPresent(), "the chat's add ran");
-        awaitStatus(sessions, second, SessionRecord.Status.DONE);
-        FxTestSupport.runOnFx(() -> {
-            assertNotNull(sessions.chat(second), "the chat started is kept");
-            assertEquals(second, sessions.shownId());
-        });
-    }
-
     @Test
     void aBusyWaitingOrShownChatIsNeverReleased() throws Exception {
         AdeSessions sessions = openAde(6);

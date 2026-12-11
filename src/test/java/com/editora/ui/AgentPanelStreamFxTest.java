@@ -343,11 +343,12 @@ class AgentPanelStreamFxTest {
     }
 
     /**
-     * A code fence still streaming is plain code, with no highlighting job queued at every render of the stream
-     *; once it closes it is highlighted like any other.
+     * A code fence still streaming is a code block coloured from where its last pass ended (SnippetHighlighter's
+     * stream, one pass queued at a time however often the stream renders, docs/ade-transcript.md "Syntax colours");
+     * once it closes it is highlighted like any other.
      */
     @Test
-    void anOpenFenceStreamsAsPlainCodeAndIsHighlightedOnceClosed() throws Exception {
+    void anOpenFenceStreamsAsACodeBlockAndIsHighlightedOnceClosed() throws Exception {
         Object[] result = FxTestSupport.callOnFx(() -> {
             AgentPanel panel = panel();
             panel.appendChunk("Writing it:\n\n```java\nclass Main {\n    int field;\n");
@@ -365,9 +366,45 @@ class AgentPanelStreamFxTest {
         @SuppressWarnings("unchecked")
         List<Node> closed = (List<Node>) result[1];
         assertEquals(1, open.size());
-        assertTrue(open.get(0) instanceof Labeled, "plain while open: " + open.get(0));
+        assertTrue(open.get(0) instanceof TextFlow, "a code block while open: " + open.get(0));
         assertEquals(1, closed.size());
         assertTrue(closed.get(0) instanceof TextFlow, "highlighted once closed: " + closed.get(0));
+    }
+
+    /**
+     * A code block still arriving keeps its node where it is shown from one streaming render to the next: taken out
+     * and put back, even inside one render, it lost its scene and its whole subtree had its CSS applied again at
+     * every tick. Its Insert button inserts the code it shows now, not the code of the render that made it.
+     */
+    @Test
+    void anOpenFenceKeepsItsNodeInPlaceAndInsertsWhatItShowsNow() throws Exception {
+        List<String> inserted = new ArrayList<>();
+        int[] moves = new int[2];
+        Object[] result = FxTestSupport.callOnFx(() -> {
+            AgentPanel panel = panel();
+            new javafx.scene.Scene(panel, 600, 400);
+            panel.setOnInsertCode(inserted::add);
+            panel.appendChunk("Writing it:\n\n```java\nclass Main {\n");
+            streamingRender(panel); // the first render is whole
+            panel.appendChunk("    int field;\n");
+            streamingRender(panel);
+            Node wrap = message(panel).lookup(".md-code-wrap");
+            wrap.sceneProperty().addListener((o, was, now) -> moves[0]++);
+            wrap.parentProperty().addListener((o, was, now) -> moves[1]++);
+            panel.appendChunk("    int other;\n");
+            streamingRender(panel);
+            panel.appendChunk("    int third;\n");
+            streamingRender(panel);
+            return new Object[] {panel, wrap, message(panel).lookupAll(".md-code-wrap")};
+        });
+        Node wrap = (Node) result[1];
+        assertEquals(List.of(0, 0), List.of(moves[0], moves[1]), "the open block stayed where it is shown");
+        java.util.Set<?> wraps = (java.util.Set<?>) result[2];
+        assertTrue(wraps.size() == 1 && wraps.contains(wrap), "one block, the same node: " + wraps);
+        assertTrue(textOf(wrap).contains("int third;"), "and it shows the new lines: " + textOf(wrap));
+        FxTestSupport.runOnFx(() -> ((javafx.scene.control.Button) wrap.lookup(".agent-code-action")).fire());
+        assertEquals(1, inserted.size());
+        assertTrue(inserted.get(0).endsWith("int third;"), "Insert inserts what it shows now: " + inserted);
     }
 
     @Test

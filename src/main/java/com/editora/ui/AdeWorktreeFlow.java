@@ -77,9 +77,6 @@ final class AdeWorktreeFlow {
     /** The window's {@link Uses}, set by {@link AdeSessions}. */
     Uses uses = Uses.NONE;
 
-    /** Hears the folder of each worktree removed (the window drops a project entry made for it, K5). FX thread. */
-    Consumer<Path> onRemoved = folder -> {};
-
     /** The sessions whose worktree is being removed or made again now, by record id: a second go waits (W7). */
     private final Set<String> working = new HashSet<>();
 
@@ -248,7 +245,6 @@ final class AdeWorktreeFlow {
                 }
                 echo.get().say(r.said());
                 changed.accept(r.record());
-                onRemoved.accept(folder);
             });
         });
     }
@@ -353,10 +349,6 @@ final class AdeWorktreeFlow {
                             } else {
                                 count++;
                                 changed.accept(g.record());
-                                String f = victims.get(i).worktreeFolder();
-                                if (f != null && !f.isBlank()) {
-                                    onRemoved.accept(Path.of(f));
-                                }
                             }
                         }
                         if (answer.failure() != null) {
