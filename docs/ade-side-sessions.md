@@ -570,11 +570,14 @@ ADE but not this chat's steps, since an IDE window's chat is not one of the ADE'
 
 **Performance.** `AdeTranscriptCostFxTest.aFiveHundredStepSubagentFoldedIsOneNode` streams a 500-step run live with
 its card on screen. Folded, it is 1 entry and 12 nodes. Opened, its 500 rows are virtualised (39 nodes held, within
-`NODE_CACHE`). Folded again, they are gone. A/B against A1: a scratch bench (40 measured runs after 20 warm-ups, two rounds each, Linux, headless) attaches a 50-turn chat
-holding a 500-step run to a shown `AdeTranscript`, then streams 1,000 more step events with the run on screen. Attach
-medians were 4.8 and 5.5 ms on A1 (the `Agent` call's row) and 5.0 and 5.6 ms on A2 (the card). Streaming medians were
-12.6 and 9.8 ms on A1, 8.6 and 10.2 ms on A2. The p25s are within ±5 %, so the difference is noise, well under 10 %.
-ADE startup loads none of this: `AgentSubagentCard` is first loaded when a run is shown, and
+`NODE_CACHE`). Folded again, they are gone. A step redraws a folded card on the next pulse
+(`AgentSubagentCard.showSoon`), once however many steps come before it, and the card's style class changes only with
+the run's state. A/B against feat/ade before A2 (which draws no card): a scratch bench (40 measured runs after 20
+warm-ups, seven paired rounds, Linux, headless, on a loaded machine) attaches a 50-turn chat holding a 500-step run
+to a shown `AdeTranscript`, then streams 1,000 more step events with the run on screen. Attach medians: 13.5 ms on A2
+against 16.2 ms (median ratio of paired rounds 0.86). Streaming medians: 1.1 ms against 1.7 ms (ratio 0.71). A2 is
+not really faster: that is the machine's noise, but neither is worse. Before the per-pulse redraw, streaming took 13
+to 20 ms against 1.1 ms. ADE startup loads none of this: `AgentSubagentCard` is first loaded when a run is shown, and
 `AdeClassesNotLoadedTest` still passes.
 
 **Tests.** `AdeSubagentCardFxTest`: the run takes its call's place, folded with its latest step; it opens and folds by
