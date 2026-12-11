@@ -345,6 +345,24 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
+    public void sideSessionParents(java.util.function.Consumer<java.util.Map<String, String>> then) {
+        SessionCatalogs.of(mc.config.shared()).run(catalog -> {
+            java.util.Map<String, String> parents = new java.util.HashMap<>();
+            for (com.editora.session.SessionRecord r : catalog.list()) {
+                String acp = r.acpSessionId();
+                String parentId = r.parentId();
+                if (acp != null && parentId != null) {
+                    // Its title as the ADE's sidebar shows it, without loading the sidebar's class in the IDE.
+                    catalog.find(parentId)
+                            .ifPresent(p ->
+                                    parents.put(acp, p.title().isBlank() ? tr("ade.session.untitled") : p.title()));
+                }
+            }
+            javafx.application.Platform.runLater(() -> then.accept(parents));
+        });
+    }
+
+    @Override
     public void openAde() {
         WindowManager windows = mc.windowManager;
         if (windows != null) {

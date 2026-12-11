@@ -103,11 +103,18 @@ interface AdePaneHost {
         return false;
     }
 
+    /** When process {@code pid} started, or null when it is gone or the system does not say. Blocking. */
+    default java.time.@Nullable Instant startOf(long pid) {
+        return null;
+    }
+
     /**
      * Ends process {@code pid} and what it started: politely, then forcibly after a grace period. Refuses a process
-     * that is not the user's. Does nothing by default. FX thread; does not block.
+     * that is not the user's, one that started at another time than {@code started} (its id was given to a new process
+     * since the scan), and Editora itself, what launched it and what it started. Does nothing by default. FX thread;
+     * does not block.
      */
-    default void stopProcess(long pid) {}
+    default void stopProcess(long pid, java.time.@Nullable Instant started) {}
 
     /**
      * The app's browser for the Preview pane (docs/ade-browser.md): one per app, its process started on first use;

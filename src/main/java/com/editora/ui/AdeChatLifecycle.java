@@ -21,6 +21,7 @@ import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.editor.EditorBuffer;
 import com.editora.io.AtomicFileWrite;
+import com.editora.session.SessionCatalog;
 import com.editora.session.SessionCatalogs;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
@@ -135,6 +136,14 @@ final class AdeChatLifecycle {
 
     /** Whether the window has gone: set once, first thing as it closes. */
     private boolean disposed;
+
+    /** Side sessions' notes, their start and the questions about families; set once the window has built it. */
+    private @Nullable AdeSideSessions side;
+
+    /** Gives the lifecycle the window's side sessions (docs/ade-side-sessions.md). */
+    void sideSessions(AdeSideSessions sideSessions) {
+        this.side = sideSessions;
+    }
 
     /** Sessions opened in their project folder after their worktree could not be made again (this window). */
     private final Set<String> openedWithoutWorktree = new HashSet<>();
@@ -532,6 +541,14 @@ final class AdeChatLifecycle {
      * sent its first prompt if any.
      */
     void start(AdeNewSessionDialog.Request request) {
+        start(request, null);
+    }
+
+    /**
+     * {@link #start(AdeNewSessionDialog.Request)} as a side session of chat {@code parentId} (null: a top chat). A side
+     * session's mode and model are its parent's, so they are not kept as the agent's start choices.
+     */
+    void start(AdeNewSessionDialog.Request request, @Nullable String parentId) {
         if (disposed) {
             return; // a New session dialog answered after the window closed: nothing is started or remembered (L11)
         }
@@ -540,7 +557,9 @@ final class AdeChatLifecycle {
             aiOff(); // no chat that cannot run (U1): the dialog's Start waits for AI too
             return;
         }
-        rememberStartChoices(request);
+        if (parentId == null) {
+            rememberStartChoices(request);
+        }
         Path folder = request.folder();
         if (request.worktree() && folder != null) {
             Runnable create = () -> {
@@ -550,8 +569,8 @@ final class AdeChatLifecycle {
                             request.prompt(),
                             request.branchName(),
                             request.baseBranch(),
-                            made -> startIn(request, made),
-                            () -> startIn(request, null));
+                            made -> startIn(request, made, parentId),
+                            () -> startIn(request, null, parentId));
                 }
             };
             AdeWorktreeCap.Over over = AdeWorktreeCap.over(records.all(), folder, liveIds(), AdeWorktreeCap.CAP);
@@ -562,7 +581,7 @@ final class AdeChatLifecycle {
             }
             return;
         }
-        startIn(request, null);
+        startIn(request, null, parentId);
     }
 
     /**
@@ -597,8 +616,12 @@ final class AdeChatLifecycle {
                         .withWorktreeSnapshot(changed.worktreeSnapshot()));
     }
 
-    /** {@link #start}, in {@code tree} when it was made for the chat (null: in the request's folder itself). */
-    private void startIn(AdeNewSessionDialog.Request request, AdeWorktrees.@Nullable Made tree) {
+    /**
+     * {@link #start}, in {@code tree} when it was made for the chat (null: in the request's folder itself), as a side
+     * session of {@code parentId} when set.
+     */
+    private void startIn(
+            AdeNewSessionDialog.Request request, AdeWorktrees.@Nullable Made tree, @Nullable String parentId) {
         if (disposed) {
             // The window closed while the worktree was made: no chat starts, as its agent would run with no window
             // and its record stay Working (ADE full review 2026-12-10, L4). The worktree is left, named in the log.
@@ -621,11 +644,20 @@ final class AdeChatLifecycle {
                         ? created
                         : created.withWorktree(tree.folder().toString(), tree.branch(), tree.base())
                                 .withBaseTyped(!request.baseBranch().isBlank()))
-                .withModelAndMode(request.model(), request.mode());
+                .withModelAndMode(request.model(), request.mode())
+                .withParent(parentId, SessionRecord.StartedBy.USER);
         if (!records.isOpen()) {
             return;
         }
-        SessionCatalogs.of(shared).run(c -> c.add(record));
+        SessionCatalogs.of(shared).run(c -> {
+            try {
+                c.add(record);
+            } catch (SessionCatalog.FamilyRefused e) {
+                // The parent went (archived or deleted) while the worktree was made: the chat starts on its own.
+                c.add(record.withParent(null, SessionRecord.StartedBy.USER));
+                Platform.runLater(() -> echo.get().say(tr("ade.newSideSession.startedAlone")));
+            }
+        });
         records.added(record); // kept until the catalog lists it
         host.selectWhenListed(record.id());
         AdeChat chat = chat(record.id(), folder, request.agent(), request.model(), request.mode());
@@ -756,7 +788,7 @@ final class AdeChatLifecycle {
                 }
                 return;
             }
-            String note = chat.rewindNote;
+            String note = notedForIde(chat.id, chat.rewindNote);
             chat.rewindNote = null;
             // The IDE window's agent runs it; both windows show the turn. A rewind's note goes first, as written.
             ide.sendPrompt(note == null ? text : note + "\n\n" + text, prompt.mentions());
@@ -791,10 +823,17 @@ final class AdeChatLifecycle {
             return;
         }
         TranscriptModel transcript = session.transcript();
-        String note = chat.rewindNote; // what a rewind put back: shown under the prompt, sent before it
+        String rewound = chat.rewindNote; // what a rewind put back: shown under the prompt, sent before it
         chat.rewindNote = null;
+        AdeSideSessions.Notes notes = side == null ? null : side.notesFor(chat.id);
+        String note = withSideNotes(rewound, notes);
         String attachedNote = AgentCoordinator.attachedLine(prompt.mentions()).strip(); // "Attached: Foo.java"
-        String shownNote = attachedNote.isEmpty() ? note : note == null ? attachedNote : note + "\n" + attachedNote;
+        if (notes != null) { // the reports are the note cards above: under the prompt, only how many went with it
+            String sent = tr("ade.sideNotes.sent", notes.count());
+            attachedNote = attachedNote.isEmpty() ? sent : attachedNote + "\n" + sent;
+        }
+        String shownNote =
+                attachedNote.isEmpty() ? rewound : rewound == null ? attachedNote : rewound + "\n" + attachedNote;
         transcript.add(new TranscriptEvent.UserPrompt(text, shownNote, false));
         String label = AgentCoordinator.sessionLabel(text);
         if (transcript.title().isEmpty()) {
@@ -806,6 +845,9 @@ final class AdeChatLifecycle {
         });
         session.beginTurn(); // what the agent writes from here on is this turn's, in this chat's own change sets
         session.busy(true);
+        if (notes != null && side != null) {
+            side.heard(chat.id, notes.upTo()); // sent with this prompt: not again
+        }
         session.send(label, note == null ? text : note + "\n\n" + text, prompt.mentions())
                 .whenComplete((stopReason, error) -> Platform.runLater(() -> {
                     session.drainInbox(); // what the agent wrote before the turn ended is shown before its end
@@ -838,6 +880,10 @@ final class AdeChatLifecycle {
                             chat.id,
                             r -> r.withStatus(ended).withUnread(!seen).withUpdatedAt(System.currentTimeMillis()));
                     chat.waiting = false;
+                    AdeSideSessions sides = side;
+                    if (sides != null) {
+                        sides.turnEnded(chat.id, ended, transcript.lastReply()); // its parent's note, if it has one
+                    }
                     if (ended != SessionRecord.Status.IDLE) {
                         attention.notice(
                                 chat,
@@ -846,6 +892,26 @@ final class AdeChatLifecycle {
                                         : AgentAttention.Notice.DONE);
                     }
                 }));
+    }
+
+    /**
+     * Chat {@code id}'s side sessions' notes in front of {@code rewound} (a rewind's note), for a prompt going to an
+     * IDE window's agent; they count as heard once it is sent.
+     */
+    private @Nullable String notedForIde(String id, @Nullable String rewound) {
+        AdeSideSessions.Notes notes = side == null ? null : side.notesFor(id);
+        if (notes != null && side != null) {
+            side.heard(id, notes.upTo());
+        }
+        return withSideNotes(rewound, notes);
+    }
+
+    /** {@code notes}' block, then {@code rewound}: what goes in front of the prompt the user typed. Pure. */
+    static @Nullable String withSideNotes(@Nullable String rewound, AdeSideSessions.@Nullable Notes notes) {
+        if (notes == null) {
+            return rewound;
+        }
+        return rewound == null ? notes.text() : notes.text() + "\n\n" + rewound;
     }
 
     /**
@@ -875,11 +941,31 @@ final class AdeChatLifecycle {
         if (chat.ide != null) {
             chat.ide.stopTurn();
         } else if (chat.session != null && chat.session.cancel()) {
+            // A Stop held until the agent is up says so, and Stop shows it waits, until the turn ends (stopEnded).
+            boolean held = chat.session.stopWaitsForStart();
+            String line = tr(held ? "ade.session.stoppingOnceStarted" : "ade.session.stopping");
             if (chat.place != null) {
-                owner.status(chat.place, tr("ade.session.stopping")); // the chat's line: it goes when the chat does
+                owner.status(chat.place, line); // the chat's line: it goes when the chat does
             } else {
-                echo.get().say(tr("ade.session.stopping"));
+                echo.get().say(line);
             }
+            AdeComposer side = held ? host.composerOf(chat.id) : null;
+            if (side != null) {
+                side.setStopping(true);
+            }
+        }
+    }
+
+    /**
+     * The turn of {@code chat} ended: the line of a Stop that waited for the agent to start goes, unless another line
+     * was said since. FX thread.
+     */
+    void stopEnded(AdeChat chat) {
+        String line = tr("ade.session.stoppingOnceStarted");
+        if (chat.place != null) {
+            owner.unsay(chat.place, line);
+        } else {
+            echo.get().unsay(line);
         }
     }
 
@@ -939,38 +1025,75 @@ final class AdeChatLifecycle {
         });
     }
 
-    /** Archives {@code record} (its agent stops), with Undo in the echo area; or brings it back. */
+    /**
+     * Archives {@code record} (its agent stops), with Undo in the echo area; or brings it back. A chat with side
+     * sessions asks first whether they go with it, or come back with it (docs/ade-side-sessions.md, "Archive and
+     * delete"); those still working are named in the question and stopped.
+     */
     void archive(SessionRecord record, boolean archived) {
         if (disposed || !records.isOpen()) { // the catalog stays open after the window closes (L11)
             return;
         }
+        List<SessionRecord> with = List.of();
+        AdeSideSessions family = side;
+        if (family != null) {
+            List<SessionRecord> under = family.descendants(record, !archived);
+            if (!under.isEmpty()) {
+                AdeSideSessions.ArchiveAnswer answer = family.askArchive(record, under, archived);
+                if (answer == AdeSideSessions.ArchiveAnswer.CANCEL) {
+                    return;
+                }
+                with = answer == AdeSideSessions.ArchiveAnswer.ALL ? under : List.of();
+            }
+        }
         if (archived && refusedForIde(record)) {
             return;
         }
-        if (archived && !mayStopTurnOf(record)) {
-            return;
+        if (archived && with.isEmpty() && !mayStopTurnOf(record)) {
+            return; // with its side sessions, the family's question named the ones working
         }
         if (archived
                 && !mayEndTerminalsOf(
                         record.id(), tr("ade.terminals.archiveHeader"), tr("ade.terminals.archiveAction"))) {
             return;
         }
-        if (archived) {
-            letGo(record);
-        } else {
-            worktrees.archiveUndone(record.id()); // a removal still to ask is dropped (round 2 W2)
+        List<SessionRecord> going = new ArrayList<>();
+        going.add(record);
+        for (SessionRecord child : with) {
+            if (!archived
+                    || (!refusedForIde(child)
+                            && mayEndTerminalsOf(
+                                    child.id(),
+                                    tr("ade.terminals.archiveHeader"),
+                                    tr("ade.terminals.archiveAction")))) {
+                going.add(child);
+            }
         }
-        SessionCatalogs.of(shared).run(c -> c.archive(record.id(), archived));
+        for (SessionRecord r : going) {
+            if (archived) {
+                letGo(r);
+            } else {
+                worktrees.archiveUndone(r.id()); // a removal still to ask is dropped (round 2 W2)
+            }
+            SessionCatalogs.of(shared).run(c -> c.archive(r.id(), archived));
+        }
         if (archived) {
             Runnable undo = () -> {
-                worktrees.archiveUndone(record.id());
-                SessionCatalogs.of(shared).run(c -> c.archive(record.id(), false));
+                for (SessionRecord r : going) {
+                    worktrees.archiveUndone(r.id());
+                    SessionCatalogs.of(shared).run(c -> c.archive(r.id(), false));
+                }
             };
-            echo.get().sayWithAction(tr("ade.session.archived", AdeSessionList.titleOf(record)), tr("ade.undo"), undo);
-            worktrees.offerRemoval(
-                    record,
-                    this::worktreeChanged,
-                    kept -> echo.get().sayWithAction(kept, tr("ade.undo"), undo)); // the archive's Undo stays offered
+            String said = going.size() == 1
+                    ? tr("ade.session.archived", AdeSessionList.titleOf(record))
+                    : tr("ade.archiveFamily.archived", AdeSessionList.titleOf(record), going.size() - 1);
+            echo.get().sayWithAction(said, tr("ade.undo"), undo);
+            for (SessionRecord r : going) {
+                worktrees.offerRemoval(
+                        r,
+                        this::worktreeChanged,
+                        kept -> echo.get().sayWithAction(kept, tr("ade.undo"), undo)); // the Undo stays offered
+            }
         } else {
             echo.get().say(tr("ade.session.unarchived", AdeSessionList.titleOf(record)));
         }
@@ -1029,46 +1152,88 @@ final class AdeChatLifecycle {
         panes.chatsChanged();
     }
 
-    /** Deletes a chat for good, after asking; a live one's agent ends first. */
+    /**
+     * Deletes a chat for good, after asking; a live one's agent ends first. A chat with side sessions asks with a box
+     * to delete them too, off by default; those kept become top chats (D9).
+     */
     void delete(SessionRecord record) {
         if (disposed || !records.isOpen() || refusedForIde(record)) { // asks nothing of a closed window (L11)
             return;
         }
-        if (!Confirm.ask(
-                window.get(),
-                tr("ade.session.delete.title"),
-                tr("ade.session.delete.message", AdeSessionList.titleOf(record)),
-                tr("ade.session.delete.action"))) {
-            return;
+        AdeSideSessions family = side;
+        List<SessionRecord> under = new ArrayList<>();
+        if (family != null) {
+            under.addAll(family.descendants(record, false));
+            under.addAll(family.descendants(record, true));
+        }
+        boolean withThem;
+        if (family != null && !under.isEmpty()) {
+            Optional<Boolean> answer = family.askDelete(record, under);
+            if (answer.isEmpty()) {
+                return;
+            }
+            withThem = answer.get();
+        } else {
+            withThem = false;
+            if (!Confirm.ask(
+                    window.get(),
+                    tr("ade.session.delete.title"),
+                    tr("ade.session.delete.message", AdeSessionList.titleOf(record)),
+                    tr("ade.session.delete.action"))) {
+                return;
+            }
         }
         if (!mayEndTerminalsOf(record.id(), tr("ade.terminals.deleteHeader"), tr("ade.session.delete.action"))) {
             return;
         }
-        host.forgetDrafts(record.id());
-        records.forget(record.id());
-        AdeChat chat = chats.remove(record.id());
-        if (chat != null && chat.session != null) {
-            chat.session.dispose(); // a live chat's agent ends with it
+        List<SessionRecord> going = new ArrayList<>();
+        going.add(record);
+        if (withThem) {
+            for (SessionRecord child : under) {
+                if (!refusedForIde(child)
+                        && mayEndTerminalsOf(
+                                child.id(), tr("ade.terminals.deleteHeader"), tr("ade.session.delete.action"))) {
+                    going.add(child);
+                }
+            }
         }
-        com.editora.browser.ChatBrowsers.chatEnded(record.id()); // and its browser tab
-        host.unshow(record.id());
+        List<String> ids = new ArrayList<>();
+        for (SessionRecord r : going) {
+            ids.add(r.id());
+            host.forgetDrafts(r.id());
+            records.forget(r.id());
+            if (family != null) {
+                family.forget(r.id());
+            }
+            AdeChat chat = chats.remove(r.id());
+            if (chat != null && chat.session != null) {
+                chat.session.dispose(); // a live chat's agent ends with it
+            }
+            com.editora.browser.ChatBrowsers.chatEnded(r.id()); // and its browser tab
+            host.unshow(r.id());
+        }
         panes.chatsChanged();
-        SessionCatalogs.of(shared).run(c -> c.delete(record.id()));
-        String acpId = record.acpSessionId();
-        if (acpId != null) { // and from the mirror an older build reads after a downgrade (docs/ade-sessions.md)
-            shared.agentSessions(h -> h.remove(acpId));
+        // One write: the side sessions kept are top chats in it (SessionCatalog#deleteAll).
+        SessionCatalogs.of(shared).run(c -> c.deleteAll(ids));
+        for (SessionRecord r : going) { // and from the mirror an older build reads after a downgrade (docs/ade-sessions.md)
+            String acpId = r.acpSessionId();
+            if (acpId != null) {
+                shared.agentSessions(h -> h.remove(acpId));
+            }
         }
         // The chat is gone: only its worktree is left to decide. Its snapshot stays in the repository, named in the
         // echo area, for work you want back by hand.
-        worktrees.offerRemoval(
-                record,
-                changed -> {
-                    String ref = changed.worktreeSnapshot();
-                    if (ref != null) {
-                        echo.get().say(tr("ade.worktree.snapshotKept", ref));
-                    }
-                },
-                kept -> echo.get().say(kept));
+        for (SessionRecord r : going) {
+            worktrees.offerRemoval(
+                    r,
+                    changed -> {
+                        String ref = changed.worktreeSnapshot();
+                        if (ref != null) {
+                            echo.get().say(tr("ade.worktree.snapshotKept", ref));
+                        }
+                    },
+                    kept -> echo.get().say(kept));
+        }
     }
 
     /**

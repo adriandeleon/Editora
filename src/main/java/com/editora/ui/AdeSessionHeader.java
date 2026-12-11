@@ -67,6 +67,22 @@ final class AdeSessionHeader extends HBox {
         default @Nullable String unavailable(String id) {
             return null;
         }
+
+        /**
+         * {@code shown}'s family of side sessions (docs/ade-side-sessions.md, "The sidebar"): the chat that started it
+         * and the side sessions it started; {@link Family#NONE} for a chat with neither.
+         */
+        default Family family(SessionRecord shown) {
+            return Family.NONE;
+        }
+
+        /** Shows chat {@code id}: a side session from the parent's menu, or the parent from a side session's link. */
+        default void openChat(String id) {}
+    }
+
+    /** A chat's family as its header shows it: its parent (null: a top chat) and its own side sessions. */
+    record Family(@Nullable SessionRecord parent, List<SessionRecord> children) {
+        static final Family NONE = new Family(null, List.of());
     }
 
     private final Host host;
@@ -76,6 +92,10 @@ final class AdeSessionHeader extends HBox {
     private final Hyperlink branch = new Hyperlink();
     private final Label counts = new Label();
     private final Label merged = new Label();
+    /** A parent's side sessions: "⑂ Side sessions: 2 working, 1 done", a menu of them. */
+    private final MenuButton sideSessions = new MenuButton();
+    /** A side session's way back to the chat that started it. */
+    private final Hyperlink parentLink = new Hyperlink();
     /** Where a compact pull-request state would go; empty while AdePrBanner, under the header, shows it. */
     private final HBox prSlot = new HBox();
 
@@ -91,6 +111,8 @@ final class AdeSessionHeader extends HBox {
     private boolean wantMerged;
     private boolean wantReview;
     private boolean wantBranch;
+    private boolean wantSideSessions;
+    private boolean wantParent;
     /** How many of {@link #giveWay}'s groups the width leaves out. */
     private int givenWay;
 
@@ -124,6 +146,10 @@ final class AdeSessionHeader extends HBox {
         counts.setAccessibleRole(AccessibleRole.TEXT); // the header's accessible text says them too
         merged.getStyleClass().add("ade-header-went-back");
         merged.setMinWidth(Label.USE_PREF_SIZE);
+        sideSessions.getStyleClass().addAll("flat", "ade-header-side-sessions");
+        sideSessions.setMinWidth(MenuButton.USE_PREF_SIZE);
+        parentLink.getStyleClass().add("ade-header-parent");
+        parentLink.setMinWidth(Hyperlink.USE_PREF_SIZE);
         prSlot.getStyleClass().add("ade-header-pr");
         prSlot.setAlignment(Pos.CENTER_LEFT);
         Region grow = new Region();
@@ -138,7 +164,20 @@ final class AdeSessionHeader extends HBox {
         more.setAccessibleText(tr("ade.header.more.tip"));
         more.setOnShowing(e -> grayRows());
         reviewRow = item(tr("ade.header.review"), AdeSessions.SESSION_REVIEW);
-        getChildren().addAll(project, base, arrow, branch, counts, merged, grow, prSlot, review, more);
+        getChildren()
+                .addAll(
+                        project,
+                        base,
+                        arrow,
+                        branch,
+                        counts,
+                        merged,
+                        parentLink,
+                        sideSessions,
+                        grow,
+                        prSlot,
+                        review,
+                        more);
         setAlignment(Pos.CENTER_LEFT);
         UiZoom.spacing(this, 6);
         UiZoom.padding(this, 4, 12, 4, 12);
@@ -194,12 +233,73 @@ final class AdeSessionHeader extends HBox {
                 way == null ? "" : tr("ade.header.merged." + way.name().toLowerCase(java.util.Locale.ROOT), baseName));
         wantMerged = way != null;
         wantReview = tree;
+        showFamily(host.family(shown));
         rebuildMenu(shown, tree);
         speak();
         apply();
         if (!same) {
             refresh();
         }
+    }
+
+    /**
+     * Shows {@code family}: a link back to the parent on a side session, and on a chat that started side sessions a
+     * menu of them, its button saying how many work and how many are done.
+     */
+    private void showFamily(Family family) {
+        SessionRecord parent = family.parent();
+        wantParent = parent != null;
+        if (parent != null) {
+            String name = AdeSessionList.titleOf(parent);
+            parentLink.setText(tr("ade.header.sideSessionOf", name));
+            ControlNames.tip(parentLink, tr("ade.header.openParent", name));
+            parentLink.setOnAction(e -> host.openChat(parent.id()));
+        }
+        List<SessionRecord> children = family.children();
+        wantSideSessions = !children.isEmpty();
+        sideSessions.getItems().clear();
+        if (children.isEmpty()) {
+            return;
+        }
+        String said = summary(children);
+        sideSessions.setText("⑂ " + said);
+        sideSessions.setAccessibleText(said);
+        ControlNames.tip(sideSessions, said);
+        for (SessionRecord child : children) {
+            MenuItem row = new MenuItem(AdeSideNoteCard.glyph(child.status()) + "  " + AdeSessionList.titleOf(child));
+            row.setOnAction(e -> host.openChat(child.id()));
+            sideSessions.getItems().add(row);
+        }
+    }
+
+    /** "Side sessions: 2 working, 1 done": how many of {@code children} work, wait on you, ended and failed. Pure. */
+    static String summary(List<SessionRecord> children) {
+        int working = 0;
+        int waiting = 0;
+        int done = 0;
+        int failed = 0;
+        for (SessionRecord c : children) {
+            switch (c.status()) {
+                case WORKING -> working++;
+                case NEEDS_YOU -> waiting++;
+                case FAILED -> failed++;
+                case DONE, IDLE -> done++;
+            }
+        }
+        List<String> parts = new java.util.ArrayList<>();
+        if (working > 0) {
+            parts.add(tr("ade.header.sideSessions.working", working));
+        }
+        if (waiting > 0) {
+            parts.add(tr("ade.header.sideSessions.waiting", waiting));
+        }
+        if (done > 0) {
+            parts.add(tr("ade.header.sideSessions.done", done));
+        }
+        if (failed > 0) {
+            parts.add(tr("ade.header.sideSessions.failed", failed));
+        }
+        return tr("ade.header.sideSessions", String.join(", ", parts));
     }
 
     /** The menu: the ways back and Hand off to the project folder on a worktree chat; Hand off to a worktree else. */
@@ -349,10 +449,17 @@ final class AdeSessionHeader extends HBox {
 
     /**
      * What gives way first when the header is narrow, group by group: the merged note, the counts, the base with its
-     * arrow, Review (it moves into the Branch menu), then the project. The branch and the Branch menu stay.
+     * arrow, Review (it moves into the Branch menu), the project, then the side sessions' menu or the link to the
+     * parent (docs/ade-side-sessions.md). The branch and the Branch menu stay.
      */
     private List<List<Node>> giveWay() { // Review is group REVIEW_GROUP
-        return List.of(List.of(merged), List.of(counts), List.of(base, arrow), List.of(review), List.of(project));
+        return List.of(
+                List.of(merged),
+                List.of(counts),
+                List.of(base, arrow),
+                List.of(review),
+                List.of(project),
+                List.of(sideSessions, parentLink));
     }
 
     /** Review's place in {@link #giveWay}: once it gives way, its row shows in the Branch menu. */
@@ -388,6 +495,12 @@ final class AdeSessionHeader extends HBox {
         }
         if (n == review) {
             return wantReview;
+        }
+        if (n == sideSessions) {
+            return wantSideSessions;
+        }
+        if (n == parentLink) {
+            return wantParent;
         }
         return n == project;
     }
@@ -520,6 +633,14 @@ final class AdeSessionHeader extends HBox {
 
     Button reviewButton() {
         return review;
+    }
+
+    MenuButton sideSessionsMenu() {
+        return sideSessions;
+    }
+
+    Hyperlink parentLink() {
+        return parentLink;
     }
 
     MenuButton menu() {
