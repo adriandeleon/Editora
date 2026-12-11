@@ -35,9 +35,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @ExtendWith(OffFxInPlace.class)
 class AdeRewindFxTest {
 
-    private static final Path A = Path.of("/p/A.java");
-    private static final Path B = Path.of("/p/B.java");
-    private static final Path C = Path.of("/p/C.java");
+    /** The chat's folder: absolute on this OS (C:\p on Windows, where /p is not), as a chat's folder always is. */
+    private static final Path P = Path.of("/p").toAbsolutePath();
+
+    private static final Path A = P.resolve("A.java");
+    private static final Path B = P.resolve("B.java");
+    private static final Path C = P.resolve("C.java");
 
     @BeforeAll
     static void boot() throws Exception {
@@ -196,7 +199,7 @@ class AdeRewindFxTest {
     @Test
     void theQuestionNamesFilesFromTheChatsFolderAndSaysTheAgentStillRemembers() throws Exception {
         Chat c = chat();
-        c.root = Path.of("/p");
+        c.root = P;
         c.turn("Fix A", Map.of(A, "a1"));
         FxTestSupport.runOnFx(() -> AdeRewind.rewind(c, 1));
         Confirm.Question q = c.asked.get(0);
@@ -204,12 +207,12 @@ class AdeRewindFxTest {
         assertFalse(q.message().contains(A.toString()), "never the whole path inside the folder");
         assertTrue(q.message().endsWith(tr("ade.rewind.context")));
 
-        assertEquals("A.java", AdeRewind.shown(A, Path.of("/p")));
+        assertEquals("A.java", AdeRewind.shown(A, P));
         assertEquals(A.toString(), AdeRewind.shown(A, null));
-        assertEquals(A.toString(), AdeRewind.shown(A, Path.of("/q")), "outside the folder: whole");
-        assertEquals(Path.of("/p").toString(), AdeRewind.shown(Path.of("/p"), Path.of("/p")));
+        assertEquals(A.toString(), AdeRewind.shown(A, Path.of("/q").toAbsolutePath()), "outside the folder: whole");
+        assertEquals(P.toString(), AdeRewind.shown(P, P));
         Path relative = Path.of("x", "A.java");
-        assertEquals(relative.toString(), AdeRewind.shown(relative, Path.of("/p")), "relative: as it is");
+        assertEquals(relative.toString(), AdeRewind.shown(relative, P), "relative: as it is");
     }
 
     @Test
@@ -411,6 +414,6 @@ class AdeRewindFxTest {
     }
 
     private static HistoryRevision rev(long at) {
-        return new HistoryRevision("/p/A.java", at, 1, "sha" + at, HistoryRevision.REASON_AGENT);
+        return new HistoryRevision(A.toString(), at, 1, "sha" + at, HistoryRevision.REASON_AGENT);
     }
 }

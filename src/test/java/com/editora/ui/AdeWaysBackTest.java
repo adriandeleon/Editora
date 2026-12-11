@@ -33,6 +33,7 @@ class AdeWaysBackTest {
     private static Setup setup(Path dir) throws Exception {
         Path repo = Files.createDirectories(dir.resolve("repo"));
         git(repo, "init", "-q", "-b", "main");
+        git(repo, "config", "core.autocrlf", "false"); // Git for Windows says true: checkouts write CRLF
         identity(repo);
         Files.writeString(repo.resolve("a.txt"), "one\ntwo\nthree\n", StandardCharsets.UTF_8);
         git(repo, "add", ".");

@@ -80,6 +80,7 @@ class AdeSessionHeaderFxTest {
     private AdeSessions openAde() throws Exception {
         project = Files.createDirectories(dir.resolve("project"));
         git(project, "init", "-q", "-b", "main");
+        git(project, "config", "core.autocrlf", "false"); // Git for Windows says true: checkouts write CRLF
         git(project, "config", "user.email", "editora-test@example.invalid");
         git(project, "config", "user.name", "Editora Test");
         git(project, "config", "commit.gpgsign", "false");
