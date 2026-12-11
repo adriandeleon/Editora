@@ -54,7 +54,7 @@ class ToolWindowSizeFxTest {
         return new ToolWindow(id, id, ToolWindow.Side.RIGHT, () -> new Label("i"), content, "tool." + id);
     }
 
-    private static Rig rig(Region contentA, Region contentB) throws Exception {
+    private static Rig buildRig(Region contentA, Region contentB) throws Exception {
         Path dir = Files.createTempDirectory("editora-tw-size");
         SharedConfig shared = new SharedConfig(dir, false);
         shared.load();
@@ -71,6 +71,15 @@ class ToolWindowSizeFxTest {
         scene.getRoot().applyCss();
         scene.getRoot().layout();
         return new Rig(m, a, b, config, scene);
+    }
+
+    /**
+     * The rig, built on the FX thread. Attaching the manager to a scene fires its scene listeners, which
+     * register pulse listeners; off the FX thread those throw into TestFX's uncaught-exception collector,
+     * and a later class that waits through TestFX fails on them.
+     */
+    private static Rig rig(Region contentA, Region contentB) throws Exception {
+        return FxTestSupport.callOnFx(() -> buildRig(contentA, contentB));
     }
 
     /** What {@code open} would use for this window — its own remembered size, else its side's. */
