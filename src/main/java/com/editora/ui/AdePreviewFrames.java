@@ -57,7 +57,7 @@ final class AdePreviewFrames {
 
     /**
      * {@code decoder} decodes, one frame at a time; {@code fx} runs on the FX thread ({@code Platform::runLater});
-     * {@code sink} draws. Acknowledgements go from whichever thread lets the frame go: they return at once.
+     * {@code sink} draws. A frame drawn is acknowledged on {@code decoder}; one let go, where it was let go.
      */
     AdePreviewFrames(Executor decoder, Consumer<Runnable> fx, Sink sink) {
         this.decoder = decoder;
@@ -140,7 +140,14 @@ final class AdePreviewFrames {
             sink.show(d.image(), d.width(), d.height());
             drawn.incrementAndGet();
         }
-        ack(d.tab(), d.ack());
+        // The acknowledgement is a message to write and send: off the FX thread, which only sets the image.
+        BrowserTab tab = d.tab();
+        int ack = d.ack();
+        try {
+            decoder.execute(() -> ack(tab, ack));
+        } catch (RejectedExecutionException closed) {
+            ack(tab, ack); // the pane closed: the browser still needs it
+        }
     }
 
     private void drop(BrowserTab tab, int ack) {

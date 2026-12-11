@@ -66,6 +66,9 @@ class AdePreviewFramesFxTest {
         assertEquals(List.of(), tab.acks, "decoded, not yet drawn");
         runAll(fx);
         assertEquals(List.of("show 40x30 of 400x300 after acks []"), log, "drawn before its acknowledgement");
+        assertEquals(List.of(), tab.acks, "not acknowledged on the FX thread");
+        assertEquals(1, decodes.size(), "but on the decoder's");
+        runAll(decodes);
         assertEquals(List.of(1), tab.acks);
         assertEquals(1, frames.drawn());
         assertEquals(1, frames.received());
@@ -85,6 +88,7 @@ class AdePreviewFramesFxTest {
         assertEquals(List.of(1, 2), tab.acks);
         assertEquals(1, fx.size(), "at most one frame waits for the FX thread");
         runAll(fx);
+        runAll(decodes);
         assertEquals(List.of("show 30x30 of 30x30 after acks [1, 2]"), log);
         assertEquals(List.of(1, 2, 3), tab.acks);
         assertEquals(2, frames.dropped());
@@ -99,6 +103,7 @@ class AdePreviewFramesFxTest {
         runAll(decodes);
         frames.stop(); // the pane hid, or moved to another chat, with the frame on its way
         runAll(fx);
+        runAll(decodes);
         to.accept(new BrowserTab.Frame(jpeg(10, 10), 8, 10, 10)); // late, from the old cast
         runAll(decodes);
         runAll(fx);
