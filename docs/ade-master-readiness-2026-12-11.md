@@ -23,7 +23,7 @@ Reviewed: `origin/feat/ade` at `6e61f2b9a` (after #2287, #2289, #2290), merged w
 | Licences and NOTICE | No new dependency, no bundled third-party file | [Licences](#9-licences-and-notice) |
 | Platforms | Linux and Windows checked by hand; macOS by CI only (the Mac is unreachable). The first Windows and macOS suite runs on the ADE failed (section 13) | [Platforms](#10-test-lanes-linux-windows-macos) |
 | Correctness skim | 22 findings in code no reviewer had read (0 High, 8 Medium, 14 Low). **2 Medium fixed** (Stop could end the wrong process) | [Skim](#11-correctness-skim-of-the-unreviewed-areas) |
-| Performance vs master | See the table | [Performance](#12-performance-feat-ade-vs-master) |
+| Performance vs master | No user-visible regression on CI. One metric over 10 % pooled: peak heap *used* while a 20 MB file opens, +14 %, from G1's timing (same allocation, same retained heap); justified, for adl to accept. Startup unmeasurable here (load ~30) | [Performance](#12-performance-feat-ade-vs-master) |
 | Full CI | The first Windows and macOS run on the ADE: 7 failure groups and 3 flakes, plus a keymap clash that fails every feat/ade PR (fixed in the open #2293) | [Full CI](#13-full-ci) |
 
 ## 1. Master merged into feat/ade
@@ -251,7 +251,7 @@ than the spread.
 | | jump FX ms | 57.8 | 57.1 | −1 % | 7 % |
 | Big file (20 MB) | loaded ms | 3,481 | 3,278 | −6 % | 13 % |
 | | FX busy ms | 1,824 | 1,986 | +9 % | 9 % |
-| | **peak heap MB** | 611 | 772 | **+26 % ▲** | 21 % |
+| | **peak heap MB** | 611 | 772 | **+26 % ▲**, see below | 21 % |
 | | retained heap MB | 243 | 243 | 0 % | 0 % |
 | Highlighting (79,000 lines) | load settle ms | 8,069 | 8,141 | +1 % | 7 % |
 | | edit in the middle, CPU ms | 810 | 1,120 | +38 % (in spread) | 53 % |
@@ -269,7 +269,31 @@ than the spread.
 The run's other metrics are within +3 % or better, except save CPU (+8 %, spread 32 %) and
 `bare-2000.control_scroll_fx_ms_per_step` (0.01 → 0.03 ms: +0.02 ms absolute, in spread).
 
-PEAK-HEAP-TBD
+**The flagged mode, re-run.** Per the workflow's own advice, the flagged modes ran twice more on CI (runs 48830442551
+and 48834022521, `open:20 hl:79000`), and the 9 reps a side were pooled from the runs' `metrics.tsv` artifacts:
+
+| Metric | Run 1 | Re-run 1 | Re-run 2 | Pooled median, 9 reps | One-sided rank test |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `open-20mb.peak_heap_mb` | +26 % ▲ | +15 % (in spread) | +0 % | 635 → 723 MB, **+14 %** | p ≈ 0.03 |
+| `open-20mb.retained_heap_mb` | 0 % | 0 % | 0 % | 243 → 243 MB, 0 % | |
+| `hl-79000.load_settle_ms` | +1 % | −13 % | +15 % ▲ | 8,238 → 9,454 ms, +15 % | p ≈ 0.13: noise |
+| `hl-79000.top_edits_cpu_ms_per_edit` | +3 % | +10 % | 0 % | 77.5 → 80.2 ms, +3.5 % | under 10 % |
+| `hl-79000.edit_middle_cpu_ms` | +38 % (in spread) | −4 % | −14 % | | noise |
+
+**Peak heap while a 20 MB file opens: justified, not fixed.** The pooled shift is likely real (p ≈ 0.03), but it is
+not memory Editora keeps or allocates more of:
+
+- `peak_heap_mb` samples heap *used*, garbage included, every 5 ms through the load and a 6 s settle, so it rises with
+  however long G1 lets the young generation fill before collecting.
+- A JFR recording of one open a side on this machine sampled the same allocation on both: 1,451 MB on master, 1,421 MB
+  with the ADE. The top sites match (`FileWorkflowCoordinator.textStats`, RichTextFX's document build, byte copies),
+  and none is ADE code.
+- What the user sees is unchanged: retained heap 243 MB on both sides, and load and FX busy times within the runs'
+  spread (−6 … +9 % across the three runs).
+
+What remains is G1's choice of young-generation size, which moves with what else the JVM holds (feat/ade loads about
+50 more classes at start). **For adl:** accept this, or have the probe report the allocation volume instead of the
+used peak, which measures G1's timing more than Editora. Not changed here.
 
 **This machine (second signal, noisy).** 5 reps a side under the shared lock, load 25–36:
 
@@ -345,6 +369,11 @@ The logs are in the session notes (`ade-master-readiness/ci-full-48822603368/`).
 - **D1** Ship the ADE in the next release as Alpha (recommended), or hide it behind a setting first (section 2).
 - **D2** R7: should keep-awake block only idle sleep on Linux, as on macOS?
 - **D3** Native review of the ADE's ru/zh/hi/nl/pl strings before or after the merge.
+- **D4** Accept the +14 % peak heap *used* while a 20 MB file opens (section 12), or have the probe report allocation
+  volume instead.
+- **D5** Measure startup on a quiet machine or the Mac before the master merge (section 12: unmeasurable here today).
+- **D6** Let `full-tests.yml`'s `pull_request` trigger cover `feat/ade` too, so a `full-ci` label works there. This
+  review found 7 failure groups that no `feat/ade` PR had ever run into.
 
 ## In flight on feat/ade (not duplicated here)
 
