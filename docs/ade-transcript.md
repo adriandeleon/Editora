@@ -54,7 +54,7 @@ every other theme work.
 
 Replies use the same pipeline as the panel. `MarkdownRenderer.parseForRender` runs off the FX thread (the
 `AdeTranscript.parse` site, PERF-01). `MarkdownRenderer.renderDocument` builds the nodes with `DATA_ONLY` images. A
-streaming render shows an open code fence as plain code.
+streaming render colours an open code fence from where its last pass ended ([Syntax colours](#syntax-colours)).
 
 A streaming reply renders only its tail, as the IDE panel does (ADE review 2026-12-10, T3). At most every
 `AgentPanel.RENDER_INTERVAL_MILLIS`, `AgentStreamSplit.settledEnd` finds where the settled blocks end. The blocks
@@ -68,6 +68,77 @@ one (T6).
 
 The panel also wires inline-code paths and code-block actions (Insert, New Tab). That code is private in
 `AgentPanel` too. The ADE gets it when that code moves to a shared `Transcript` piece (`ade-ui-design.md`, item 4).
+
+## Syntax colours
+
+Code in the transcript and the Diff pane carries the editor theme's syntax colours, in the ADE window and in the IDE's
+agent panel, which share the cards.
+
+| Before, Editora Light | After, Editora Light |
+|---|---|
+| ![Before, light](images/ade-highlighting/before-light.png) | ![After, light](images/ade-highlighting/after-light.png) |
+| **Before, Editora Dark** | **After, Editora Dark** |
+| ![Before, dark](images/ade-highlighting/before-dark.png) | ![After, dark](images/ade-highlighting/after-dark.png) |
+
+| Where | Coloured as | Code |
+|---|---|---|
+| A change in a tool card (Write, Edit, MultiEdit, apply-patch: any ACP `diff` block) and in a permission card | The file's language, found from its name as the editor finds it (`GrammarRegistry.forFileName`). The removed lines (old side) and the added lines (new side) are each tokenized as one text, so a line reads in the context of the lines around it. Removed lines are coloured too | `AgentDiffView`, `CodeSnippets.colour` |
+| The Diff pane's hunks | The same, with the hunk's context lines on both sides; only the cells the list builds | `AdeDiffPane.Cell`, `CodeSnippets.colour` |
+| A reply's closed fenced block | Its tag, as before. An untagged block only when it plainly is JSON (it parses), XML or HTML (`MarkdownRenderer.sniffedInfo`); else plain | `MarkdownRenderer.highlightedCodeBlock` |
+| A reply's fenced block still arriving | Its tag, from where its last pass ended (below) | `MarkdownRenderer.streamingCodeBlock` |
+| A tool's output | Only when it plainly is JSON, XML or HTML (`CodeSniff`, JSON checked whole before it is coloured), or one fenced block with a tag. A log, a test run, prose: plain. A shell command line in a card's head keeps `AgentCommandHighlighter` | `AgentToolCard.outputNode`, `CodeSnippets.guess` |
+
+**One engine.** `editor/highlight/SnippetHighlighter` uses the editor's own: the TextMate grammar from
+`GrammarRegistry`, `TextMateHighlighter`'s token classes, and so `syntax.css` and the editor theme's sheet for the
+colours. A run is a `Text` with `text` and its token class (`.text.keyword`); a plain run takes `.agent-code .text`
+(`-color-fg-default`). The ADE window's scene now has `syntax.css` and the editor theme's sheet as an IDE window's
+has, swapped when the theme changes (`CodeSheets.apply`, from `AdeController`'s build and `settingsApplied`). Before
+that, the ADE's Markdown code blocks carried token classes and no colours.
+
+**Colour is never the only carrier.** A change's line keeps its gutter (`+ `, `- `, two spaces for context) as text
+in the line, and its accessible text is the line as it reads. `StyleContrastTest.tokenColoursReadOnTheChangesGroundsInEveryFlagshipPair`
+checks every token colour of the four flagship editor themes at 4.5:1 or better on the added ground (success-subtle),
+the removed ground (neutral-subtle over the page) and the page. Editora Light's comment, quote, escape, function,
+heading and link colours fell under that on the green ground, so its sheet gives them a darker step of the same hue for
+agent code alone (`.agent-code .text.comment`); the editor keeps its own.
+
+**Cost.**
+
+- **Off the FX thread.** The FX thread asks and shows the code plain; one worker (`SnippetHighlighter.SITE`, started
+  through `OffFx`) tokenizes the queue in order and hands each answer back. The grammar is loaded on the worker when
+  it is not loaded yet.
+- **Kept by content.** Answers are kept by grammar and code (1 M characters, least recently used first), so a card
+  built again (scrolled back, a tool update while it is open) is coloured at once, with no flash of plain text. The
+  same code asked for twice before the answer is tokenized once. A tool output that was not JSON after all is kept as
+  "plain".
+- **Only what shows.** A tool card's body, and so its diff and output, is built only while it is open, and the flow
+  builds only the entries on screen. The Diff pane's list builds only the cells it shows.
+- **Streaming.** An open fence is tokenized from the line its last pass may not have finished, with the grammar state
+  the line before it ended in (`SnippetHighlighter.streaming`, `TextMateHighlighter.analyzeFrom`): a pass costs the
+  new lines, not the block. A pass waiting in the queue takes the latest text, so a block is tokenized at most once
+  per render tick (`AgentPanel.RENDER_INTERVAL_MILLIS`) whatever the tokens' rate. The lines an earlier pass coloured
+  show coloured at once at the next tick; the rest show plain until the pass lands.
+- **One node per open block.** The tail render (T3) builds the open block again at every tick, and a coloured block is
+  many `Text` runs: a new node cost every run its CSS again. So while a block grows, `MarkdownRenderer` hands back the
+  same node with only its changed runs replaced (`replaceChangedRuns`), and `AdeTranscript.landTail` leaves a node it
+  already shows in place (a moved node has its whole subtree's CSS applied again). Runs are built with as few nodes as
+  the colours allow: a line break or an indent joins the run before it (`streamNodes`). The corner's Copy button reads
+  the block's text when pressed.
+- **Caps.** A block still arriving past 150 lines or 8,000 characters (`MarkdownRenderer.STREAM_HIGHLIGHT_*`) shows
+  plain until it closes; a snippet or output past 800 lines or 32,000 characters (`SnippetHighlighter.MAX_*`) stays
+  plain. A change shows its first `AgentToolCard.INLINE_DIFF_LINES` lines, and the rest are counted in "N more lines",
+  as before.
+- **IDE-only start.** Nothing new runs before the ADE or an agent card asks: the worker starts on the first request.
+
+Tests: `SnippetHighlighterTest` (tokens fall on their words, lines, indent cut, caps, JSON check, languages by file
+name), `CodeSnippetsFxTest` (a Java change gets keyword, string and type colours on both sides off the FX thread and
+keeps its gutter; an unknown language stays plain and queues nothing; the Diff pane's rows with context; a JSON
+output is coloured, a log and broken JSON are not; a fenced output keeps its fence plain; a long output is capped;
+cached by content; asked twice, tokenized once; a stream resumes where its last pass ended and fifty tokens make one
+pass; a fenced `json` block is coloured and an unknown language is plain; an untagged JSON block is sniffed; a block
+still arriving is coloured, keeps its runs from render to render, and past the cap it is plain; the window's sheets),
+`MarkdownStreamCodeFxTest` (a pass's runs, built with few nodes; a landing pass replaces only the changed runs; the
+word an untagged block is given).
 
 ## The task list and the wrap-up card
 

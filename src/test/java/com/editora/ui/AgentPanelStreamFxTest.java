@@ -343,11 +343,12 @@ class AgentPanelStreamFxTest {
     }
 
     /**
-     * A code fence still streaming is plain code, with no highlighting job queued at every render of the stream
-     *; once it closes it is highlighted like any other.
+     * A code fence still streaming is a code block coloured from where its last pass ended (SnippetHighlighter's
+     * stream, one pass queued at a time however often the stream renders, docs/ade-transcript.md "Syntax colours");
+     * once it closes it is highlighted like any other.
      */
     @Test
-    void anOpenFenceStreamsAsPlainCodeAndIsHighlightedOnceClosed() throws Exception {
+    void anOpenFenceStreamsAsACodeBlockAndIsHighlightedOnceClosed() throws Exception {
         Object[] result = FxTestSupport.callOnFx(() -> {
             AgentPanel panel = panel();
             panel.appendChunk("Writing it:\n\n```java\nclass Main {\n    int field;\n");
@@ -365,7 +366,7 @@ class AgentPanelStreamFxTest {
         @SuppressWarnings("unchecked")
         List<Node> closed = (List<Node>) result[1];
         assertEquals(1, open.size());
-        assertTrue(open.get(0) instanceof Labeled, "plain while open: " + open.get(0));
+        assertTrue(open.get(0) instanceof TextFlow, "a code block while open: " + open.get(0));
         assertEquals(1, closed.size());
         assertTrue(closed.get(0) instanceof TextFlow, "highlighted once closed: " + closed.get(0));
     }
