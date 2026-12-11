@@ -172,6 +172,21 @@ class ChatBrowsersTest {
         browsers.shutdown();
     }
 
+    /**
+     * Review of #2278: a start whose browser exits at once (or never connects) failed with EXITED, which the retry for a
+     * browser that went unnoticed caught: the program was launched twice, the wait up to twice {@code PORT_WAIT}.
+     */
+    @Test
+    void aStartThatExitsIsNotTriedASecondTime() {
+        FakeBrowserEngine engine = new FakeBrowserEngine();
+        ChatBrowsers browsers = new ChatBrowsers(engine, Duration.ofMinutes(10));
+        engine.failStart = new BrowserException(BrowserException.Reason.EXITED, "exited with 1");
+        BrowserException e = assertThrows(BrowserException.class, () -> browsers.tab("chat-a"));
+        assertEquals(BrowserException.Reason.EXITED, e.reason());
+        assertEquals(1, engine.startCalls.get(), "launched once");
+        browsers.shutdown();
+    }
+
     @Test
     void aStartThatFailsSaysWhyAndTriesAgainNextTime() throws Exception {
         FakeBrowserEngine engine = new FakeBrowserEngine();

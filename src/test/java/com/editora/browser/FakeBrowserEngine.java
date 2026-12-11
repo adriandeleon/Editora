@@ -13,6 +13,9 @@ import org.jspecify.annotations.Nullable;
 public final class FakeBrowserEngine implements BrowserEngine {
 
     public final AtomicInteger starts = new AtomicInteger();
+    /** Every {@link #start} call, the failed ones too. */
+    public final AtomicInteger startCalls = new AtomicInteger();
+
     public final AtomicInteger closes = new AtomicInteger();
     public final List<Tab> opened = new CopyOnWriteArrayList<>();
     final List<ExitListener> exitListeners = new CopyOnWriteArrayList<>();
@@ -49,6 +52,7 @@ public final class FakeBrowserEngine implements BrowserEngine {
 
     @Override
     public void start() throws BrowserException {
+        startCalls.incrementAndGet();
         BrowserException fail = failStart;
         if (fail != null) {
             throw fail;
