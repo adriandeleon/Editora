@@ -167,8 +167,11 @@ The sidebar shows your IDE projects, the same list as the IDE's project
 switcher, each with its chats. From the top:
 
 - **Needs you**: every chat waiting on your answer, on a folder you have not
-  trusted yet, or failed, from any project, each naming its project. It is
-  always open, so a folded project never hides a chat that needs you.
+  trusted yet, or failed and not looked at yet, from any project, each naming
+  its project. It is always open, so a folded project never hides a chat that
+  needs you. Once you have opened a failed chat, it goes back under its
+  project with its ⊗. Projects on a remote host are not listed: the ADE runs
+  its chats on this computer.
 - **Your projects in use**: those with chats, or with an IDE window open; the
   one used last comes first. A project's heading shows its name, how many chats
   it has, and a **+** that starts a new session in it.
@@ -426,13 +429,44 @@ The prompt box under the transcript:
 
 | Key | Does |
 | --- | --- |
-| Enter | Send the prompt (**Send**) |
+| Enter | Send the prompt (**Send**); while a turn runs, queue it |
 | Shift+Enter | A new line |
 | Esc | Stop the running turn (**Stop**) |
+| `@` | Mention a file, a symbol or the Git changes |
+| `/` | The agent's own commands |
+| ↑ / ↓ | Your earlier prompts in this chat (in an empty field) |
 
 `Ctrl+Shift+J` (**Agent: Go to the Chat**) puts the focus in the composer from
 anywhere in the window. When the chat runs in an IDE window, the composer says
 so, and what you send goes to that window's agent.
+
+### Mentions, attachments and commands
+
+As in the IDE's agent panel:
+
+- Type `@` to mention one of the chat folder's files or symbols, or its Git
+  changes; the agent gets what you mention with the prompt. The first `@` in a
+  folder reads it, so a large folder takes a moment.
+- Click 📎, paste files or a picture, or drop files on the field to attach them.
+  Each shows as a chip over the field; × or Backspace in an empty field takes it
+  off. The prompt in the transcript says what went with it.
+- Type `/` for the agent's own commands (Claude Code's `/compact`, say).
+- ↑ in an empty field brings back your earlier prompts in this chat.
+
+### The queue
+
+Send while the agent works and the prompt waits in a queue over the field; it
+goes when the turn ends, one at a time, in order. Each queued prompt has
+**Send now** (stop the turn and send this one first), **Edit** (back into the
+field) and **Remove**. If the agent stopped, the queue waits for you: **Send
+now** puts the prompt back in the field and starts the agent again, and Enter
+sends it.
+
+### Context and usage
+
+Beside **Send**, a meter shows how much of the agent's context window the chat
+uses, amber from 80 % and red from 95 %; its tooltip has the tokens and what
+the session cost, when the agent says.
 
 ### Mode and model
 
@@ -450,6 +484,8 @@ itself (after you approve a plan, say).
   and Model**. Shift+Tab itself still moves the focus back.
 - A mode that skips approval prompts (Auto, bypass) shows amber with ⚠: the
   agent acts without asking you.
+- When the agent offers a reasoning level, a third chip, **effort**, picks it.
+- A mode or model the agent uses but does not list is shown as the agent's own.
 - Each session keeps its own mode and model, in both sides of the split view,
   and after you quit and start Editora again.
 - A session whose agent is resting ([idle](#idle-sessions)) still offers what
@@ -738,7 +774,7 @@ Keys inside a focused list or field:
 | Where | Keys |
 | --- | --- |
 | Sessions list | Enter opens, F2 renames, Delete or Backspace archives (deletes an archived chat), ↑ ↓ skip the headings, typing goes to the filter, Shift+F10 or the Menu key opens the row menu |
-| Composer | Enter sends, Shift+Enter adds a line, Esc stops |
+| Composer | Enter sends (queues while a turn runs), Shift+Enter adds a line, Esc stops, `@` mentions, `/` commands, ↑ ↓ earlier prompts |
 | Diff pane | K keeps, U undoes, Alt+↓ / Alt+↑ next / previous hunk, Enter opens in the IDE |
 | Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter or Space opens a tool call |
 | Permission card | ↑ ↓ choose, Enter answers, Esc denies |
@@ -759,8 +795,6 @@ The ADE is for running and reviewing agents. For these, use an IDE window
   the agent those.
 - **Program runs and test results for a folder an IDE window has open.** The
   Run / Test and Problems panes show only what runs without a window.
-- **Attachments and prompt history.** The ADE's composer has neither yet.
-  The IDE panel has them.
 
 ## Not there yet
 

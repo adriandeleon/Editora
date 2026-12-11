@@ -6290,7 +6290,8 @@
 /* The placeholder says what the prompt takes, also while it has the keyboard (which, in the agent layout, it has). */
 .agent-panel .agent-input-bare:focused { -fx-prompt-text-fill: -color-fg-muted; }
 .agent-panel .agent-input-bare .content { -fx-padding: 2 2 2 2; }
-.agent-panel .agent-chip {
+.agent-panel .agent-chip,
+.ade-composer .agent-chip {
     -fx-background-color: -color-bg-subtle;
     -fx-border-color: -color-border-muted;
     -fx-border-radius: 10;
@@ -6300,22 +6301,28 @@
 .agent-panel .agent-chip.context { -fx-border-color: -color-accent-muted; }
 .agent-panel .agent-chip.context-off .agent-chip-label { -fx-text-fill: -color-fg-muted; -fx-strikethrough: true; }
 .agent-panel .agent-chip.queued { -fx-border-color: -state-amber-emphasis; }
-.agent-panel .agent-chip-label { -fx-font-size: 0.9em; -fx-text-fill: -color-fg-default; }
-.agent-panel .agent-chip-remove {
+.agent-panel .agent-chip-label,
+.ade-composer .agent-chip-label { -fx-font-size: 0.9em; -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-chip-remove,
+.ade-composer .agent-chip-remove {
     -fx-padding: 0 5 0 5;
     -fx-font-size: 0.9em;
     -fx-text-fill: -color-fg-muted;
 }
 .agent-panel .agent-add-context { -fx-text-fill: -color-fg-muted; -fx-padding: 1 6 1 6; }
-.agent-panel .agent-suggestions {
+.agent-panel .agent-suggestions,
+.ade-composer .agent-suggestions {
     -fx-border-color: -color-border-default;
     -fx-border-radius: 4;
     -fx-background-radius: 4;
 }
-.agent-panel .agent-suggestion-title { -fx-text-fill: -color-fg-default; }
-.agent-panel .agent-suggestion-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+.agent-panel .agent-suggestion-title,
+.ade-composer .agent-suggestion-title { -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-suggestion-detail,
+.ade-composer .agent-suggestion-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
 /* The list never has the focus (the prompt keeps it), so its selected row is tinted, not filled. */
-.agent-panel .agent-suggestions .list-cell:selected { -fx-background-color: -color-accent-subtle; }
+.agent-panel .agent-suggestions .list-cell:selected,
+.ade-composer .agent-suggestions .list-cell:selected { -fx-background-color: -color-accent-subtle; }
 .agent-panel .agent-session-title { -fx-text-fill: -color-fg-default; -fx-font-weight: bold; }
 /* In the agent layout the chat's title is the heading of its column. */
 .agent-panel:agent-layout .agent-session-title { -fx-font-size: 1.35em; }
@@ -8191,6 +8198,23 @@
 .menu-button.ade-composer-chip:focus-visible { -fx-border-color: -focus-ring; }
 .menu-button.ade-composer-chip.ade-composer-chip-warn { -fx-border-color: -state-amber; }
 .menu-button.ade-composer-chip.ade-composer-chip-warn > .label { -fx-text-fill: -state-amber; }
+/* The composer's queue (ADE review 2026-12-10, decision 3): a row per prompt waiting for the turn, amber-edged as the
+   IDE panel's queued chip, with Send now, Edit and Remove. */
+.ade-queue-row {
+    -fx-background-color: -color-bg-subtle;
+    -fx-border-color: -color-border-default;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 2 4 2 8;
+}
+.ade-queue-text { -fx-text-fill: -color-fg-default; -fx-font-size: 0.9em; }
+.ade-queue-button,
+.ade-composer-attach { -fx-text-fill: -color-fg-muted; -fx-padding: 1 6 1 6; }
+/* The context meter (U5): a thin bar and its share; amber from 80 %, red near full. */
+.ade-context-meter { -fx-pref-height: 6; }
+.ade-context-meter.context-warn > .bar { -fx-background-color: -state-amber; }
+.ade-context-meter.context-danger > .bar { -fx-background-color: -state-red; }
+.ade-context-label { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.85em; }
 /* The PR and checks banner over the transcript, and the PR pane (docs/ade-side-panes.md, "The PR pane"). */
 .ade-pr-banner {
     -fx-background-color: -color-bg-subtle;

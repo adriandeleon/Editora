@@ -100,7 +100,9 @@ class AdeProjectsFxTest {
     private Project ideProject(String name) {
         try {
             Path root = Files.createDirectories(dir.resolve(name));
-            return fx.shared.projects().createOrGet(name, root);
+            Project p = fx.shared.projects().createOrGet(name, root);
+            fx.shared.saveProjectsQueued(); // as Open Folder does: the list's listeners hear of it now
+            return p;
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         }
@@ -242,6 +244,7 @@ class AdeProjectsFxTest {
                     .orElseThrow();
             int placings = sessions.list().placings();
             assertTrue(fx.shared.projects().rename(p.id(), "after"));
+            fx.shared.saveProjectsQueued();
             assertNotNull(heading(sessions, "after"), "the heading follows the IDE's name at once");
             assertEquals(null, heading(sessions, "before"));
             assertEquals(placings + 1, sessions.list().placings(), "the chats placed once for the change");
@@ -357,6 +360,7 @@ class AdeProjectsFxTest {
         FxTestSupport.runOnFx(() -> {
             Project p = fx.shared.projects().find(dir.resolve("gone-soon"));
             assertTrue(fx.shared.projects().delete(p.id()));
+            fx.shared.saveProjectsQueued(); // as Remove Project does
             String label = AdeSessionList.folderLabel(p.root());
             AdeSessionList.Group folder = heading(sessions, label);
             assertNotNull(folder, "the chat's folder is an Other folders heading now");
@@ -383,6 +387,7 @@ class AdeProjectsFxTest {
         FxTestSupport.runOnFx(() -> {
             fx.shared.projects().createOrGet("editora", editora);
             fx.shared.projects().createOrGet("quiet", quiet);
+            fx.shared.saveProjectsQueued();
         });
         long now = System.currentTimeMillis();
         SessionRecord newest = SessionRecord.create("claude", editora.toString(), "newest here", now - 60_000);
@@ -413,5 +418,74 @@ class AdeProjectsFxTest {
             assertTrue(sessions.list().allProjectsOpen(), "All projects opened to show it");
             assertEquals(newest.id(), sessions.shownId(), "the chat shown stays until another is picked");
         });
+    }
+
+    /**
+     * #2255 review, P1: a remote project ({@code sftp://} root) is no heading and no New session choice: the ADE runs
+     * no chat on a remote host. Its root became {@code Path.of("sftp://…")}: an exception on Windows, a "folder gone"
+     * choice elsewhere.
+     */
+    @Test
+    void aRemoteProjectIsLeftOutOfTheSidebarAndNewSession() throws Exception {
+        Path config = Files.createDirectories(dir.resolve("config"));
+        Files.writeString(
+                config.resolve("projects.json"),
+                "{\"schemaVersion\": 2, \"projects\": [{\"id\": \"remote-app\", \"name\": \"remote-app\","
+                        + " \"root\": \"sftp://dev@example.invalid:22/srv/app\"}], \"activeProjectId\": \"\","
+                        + " \"openProjectIds\": []}");
+        start();
+        assertTrue(
+                FxTestSupport.callOnFx(
+                        () -> fx.shared.projects().list().stream().anyMatch(Project::remote)),
+                "the remote project is in the IDE's list");
+        AdeSessions sessions = openAde();
+        FxTestSupport.runOnFx(() -> {
+            ideProject("local");
+            assertEquals(
+                    List.of("local"),
+                    sessions.list().projects().stream().map(Project::name).toList(),
+                    "only the local project");
+            sessions.list().setFolds(List.of(), true); // All projects open: every project's heading is a row
+            assertEquals(null, heading(sessions, "remote-app"));
+            assertNotNull(heading(sessions, "local"));
+            cancelNewSession(sessions);
+            sessions.newSession();
+            List<String> names = sessions.lastPlaces.choices().stream()
+                    .map(AdeNewSessionDialog.Choice::name)
+                    .toList();
+            assertFalse(names.contains("remote-app"), "no remote choice: " + names);
+            assertTrue(names.contains("local"), names.toString());
+        });
+    }
+
+    /** #2255 review, P4: the window manager lets go of its project-list listener when it is disposed. */
+    @Test
+    void theWindowManagerLetsGoOfTheProjectListWhenDisposed() throws Exception {
+        start();
+        int before = FxTestSupport.callOnFx(() -> fx.shared.projects().listenerCount());
+        FxTestSupport.runOnFx(() -> fx.windowManager.dispose());
+        assertEquals(before - 1, (int)
+                FxTestSupport.callOnFx(() -> fx.shared.projects().listenerCount()));
+    }
+
+    /**
+     * #2255 review, P7: an IDE window opening on a project puts it among the projects in use at once, and its closing
+     * takes it back under All projects, with no focus on the ADE in between.
+     */
+    @Test
+    void anIdeWindowOpeningOrClosingOnAProjectMovesItInAndOutOfUse() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        Project quiet = FxTestSupport.callOnFx(() -> ideProject("quiet"));
+        FxTestSupport.runOnFx(() -> assertEquals(null, heading(sessions, "quiet"), "under the folded All projects"));
+        FxTestSupport.runOnFx(() -> fx.windowManager.openOrFocus(quiet));
+        Await.until(
+                () -> onFx(() -> {
+                    AdeSessionList.Group g = heading(sessions, "quiet");
+                    return g != null && !g.nested();
+                }),
+                "in use once an IDE window shows it");
+        FxTestSupport.runOnFx(() -> assertTrue(fx.windowManager.closeWindowForKey(quiet.id())));
+        Await.until(() -> onFx(() -> heading(sessions, "quiet") == null), "back under All projects once it closed");
     }
 }

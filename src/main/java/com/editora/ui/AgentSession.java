@@ -150,6 +150,10 @@ final class AgentSession implements AcpClient.Host {
     private volatile List<AcpJson.ModeInfo> modes = List.of();
     private volatile @Nullable String currentModelId;
     private volatile @Nullable String currentModeId;
+    /** The effort or reasoning levels the agent offers (its {@code thought_level} option), and the one in force. */
+    private volatile List<AcpJson.ModeInfo> efforts = List.of();
+
+    private volatile @Nullable String currentEffortId;
     /**
      * The model and mode the agent is put in each time it starts, right after its session opens and before the first
      * prompt goes (null: the agent's own default). The ADE sets them from the New session dialog and from a chat's
@@ -281,6 +285,37 @@ final class AgentSession implements AcpClient.Host {
 
     List<AcpJson.ModeInfo> modes() {
         return modes;
+    }
+
+    /** The effort or reasoning levels the agent offers for this session; empty when it offers none. */
+    List<AcpJson.ModeInfo> efforts() {
+        return efforts;
+    }
+
+    /** The effort level in force, or null when the agent named none. */
+    @Nullable
+    String effortId() {
+        return currentEffortId;
+    }
+
+    /** Switches the running session's effort level; the agent's answer updates {@link #efforts} and the chips. */
+    void setEffort(AcpJson.ModeInfo effort) {
+        AcpClient c = client;
+        String sid = sessionId;
+        if (c == null || sid == null) {
+            return;
+        }
+        c.setEffort(sid, effort.id())
+                .whenComplete((v, err) -> Platform.runLater(() -> {
+                    if (err == null) {
+                        currentEffortId = effort.id();
+                        place.choicesChanged(this);
+                    } else {
+                        host.setStatus(tr(
+                                "status.agent.failed",
+                                String.valueOf(rootCause(err).getMessage())));
+                    }
+                }));
     }
 
     /** The mode the session is in, or null when the agent named none. */
@@ -969,6 +1004,8 @@ final class AgentSession implements AcpClient.Host {
         modes = info.modes();
         currentModelId = info.currentModelId();
         currentModeId = info.currentModeId();
+        efforts = info.efforts();
+        currentEffortId = info.currentEffortId();
         Platform.runLater(this::refreshHeader);
         return info.sessionId();
     }
@@ -1069,6 +1106,8 @@ final class AgentSession implements AcpClient.Host {
             modes = info.modes();
             currentModelId = info.currentModelId();
             currentModeId = info.currentModeId();
+            efforts = info.efforts();
+            currentEffortId = info.currentEffortId();
             refreshHeader();
             place.choicesChanged(this); // a selector the agent moved itself (the Claude Code CLI's fallback)
         });
@@ -1143,6 +1182,8 @@ final class AgentSession implements AcpClient.Host {
             modes = List.of();
             currentModelId = null;
             currentModeId = null;
+            efforts = List.of();
+            currentEffortId = null;
             // The next process has read nothing: what this one read must not let it replace a buffer (MCP review
             // 2026-11-29, finding 30).
             served.clear();
@@ -1508,6 +1549,8 @@ final class AgentSession implements AcpClient.Host {
         modes = List.of();
         currentModelId = null;
         currentModeId = null;
+        efforts = List.of();
+        currentEffortId = null;
         // agent intentionally NOT reset here — it's a longer-lived runtime selection that outlives a
         // session teardown; only switchAgentClient / a cross-agent resume changes it.
         if (c != null) {

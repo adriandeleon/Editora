@@ -260,7 +260,9 @@ public final class AcpClient {
                             parsed.models(),
                             parsed.currentModelId(),
                             parsed.modes(),
-                            parsed.currentModeId());
+                            parsed.currentModeId(),
+                            parsed.efforts(),
+                            parsed.currentEffortId());
                 });
     }
 
@@ -300,6 +302,18 @@ public final class AcpClient {
         }
         return request("session/set_mode", AcpJson.setModeParams(mapper, sessionId, modeId))
                 .thenApply(result -> null);
+    }
+
+    /**
+     * Switches the running session's effort or reasoning level: its {@code thought_level} config option. Fails when
+     * the agent offers none.
+     */
+    public CompletableFuture<Void> setEffort(String sessionId, String effortId) {
+        JsonNode option = AcpJson.configOption(sessionConfig, AcpJson.EFFORT_CATEGORY);
+        if (option == null) {
+            return CompletableFuture.failedFuture(new IOException("the agent offers no effort level"));
+        }
+        return setConfigOption(sessionId, option.path("id").asText(), effortId);
     }
 
     private AcpJson.SessionInfo rememberSessionConfig(JsonNode result) {

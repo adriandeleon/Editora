@@ -807,6 +807,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         readyToMerge.dispose();
         pr.dispose();
         unfollowBusy();
+        chatActions.disposeQueues(); // a queued prompt never goes to an agent the window stops
         // Forgotten before their agents stop: a session's dispose reports its activity, which must not find the chat
         // and mark it working again after the idle below (ADE review 2026-12, M1).
         List<AdeChat> given = List.copyOf(chats.values());
@@ -967,8 +968,10 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     AdeNewSessionDialog.Places places(AdeSessionList.@Nullable Group from, boolean toPrompt) {
         List<AdeNewSessionDialog.Choice> choices = new ArrayList<>();
         for (AdeSessionList.Group g : list.headings()) {
-            choices.add(new AdeNewSessionDialog.Choice(
-                    g.name(), Path.of(g.folder()), g.kind() == AdeSessionList.Kind.PROJECT));
+            Path f = AdeProjects.pathOf(g.folder());
+            if (f != null) {
+                choices.add(new AdeNewSessionDialog.Choice(g.name(), f, g.kind() == AdeSessionList.Kind.PROJECT));
+            }
         }
         List<Path> suggested = suggestedFolders();
         for (Path f : suggested) {
@@ -1009,8 +1012,10 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             case NO_PROJECT ->
                 choices.stream().filter(c -> c.folder() == null).findFirst().orElse(null);
             case PROJECT, FOLDER -> {
-                Path f = Path.of(group.folder());
-                yield choices.stream().filter(c -> c.is(f)).findFirst().orElse(null);
+                Path f = AdeProjects.pathOf(group.folder());
+                yield f == null
+                        ? null
+                        : choices.stream().filter(c -> c.is(f)).findFirst().orElse(null);
             }
             default -> null;
         };
@@ -1155,6 +1160,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         sides.focused.shownId = chat.id;
         sides.focused.shownChat = chat;
         restoreDraft(chat.id);
+        chatActions.follow(chat, sides.focused.composer); // its @ and / lists, prompts, queue, context and usage
         sides.focused.composer.setBusy(chat.transcript().busy());
         sides.focused.composer.setAgent(
                 chat.ide != null ? tr("ade.composer.agentInIde", chat.agentName()) : chat.agentName());
@@ -1247,6 +1253,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
     private void detachView() {
         sides.focused.shownChat = null;
+        sides.focused.composer.unfollow(); // what is attached waits for the chat it was attached for
         unfollowBusy();
         AdeTranscript old = sides.focused.view;
         if (old != null) {
@@ -1681,11 +1688,16 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
     /** Sends {@code text} to the chat shown. FX thread. */
     void send(String text) {
+        send(new AgentPanel.Outgoing(text, List.of(), false));
+    }
+
+    /** Sends {@code prompt}, with what it attached, to the chat shown. FX thread. */
+    void send(AgentPanel.Outgoing prompt) {
         String id = sides.focused.shownId;
         AdeChat chat = id == null ? null : chats.get(id);
         if (chat == null) {
             echo.say(tr("ade.session.noneOpen"));
-            sides.focused.composer.setText(text);
+            sides.focused.composer.giveBack(prompt);
             return;
         }
         if (chat.transcript().busy()) {
@@ -1694,7 +1706,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             echo.say(tr("ade.session.turnRunning"));
             return;
         }
-        sendTo(chat, text);
+        sendTo(chat, prompt);
     }
 
     /**
@@ -1726,19 +1738,33 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
     /** Puts {@code text} back in the composer, when {@code chat} is the one it writes to. */
     private void giveBack(AdeChat chat, String text) {
+        giveBack(chat, new AgentPanel.Outgoing(text, List.of(), false));
+    }
+
+    /** Puts {@code prompt} back in the composer with what it attached, when {@code chat} is the one it writes to. */
+    private void giveBack(AdeChat chat, AgentPanel.Outgoing prompt) {
         AdeComposer side = composerOf(chat.id); // either side of the split view
         if (side != null) {
-            side.setText(text);
+            side.giveBack(prompt);
         }
     }
 
     /** Sends {@code text} to {@code chat}, shown or not (a plan comment sent as its turn ends). FX thread. */
     private void sendTo(AdeChat chat, String text) {
+        sendTo(chat, new AgentPanel.Outgoing(text, List.of(), false));
+    }
+
+    /**
+     * Sends {@code prompt} to {@code chat} with what it attached (read by its place, {@link AdeChatPlace#attachments}),
+     * shown or not. FX thread.
+     */
+    private void sendTo(AdeChat chat, AgentPanel.Outgoing prompt) {
+        String text = prompt.text();
         if (headerActions.handingOff(chat.id)) {
             // Every prompt comes here, a recap reply and a plan card action too: none reaches the agent a hand off
             // is about to end (merge rehearsal 2026-12-09); the text waits in the composer.
             echo.say(tr("ade.handoff.underWay"));
-            giveBack(chat, text);
+            giveBack(chat, prompt);
             return;
         }
         SessionRecord known = record(chat.id).orElse(null);
@@ -1746,7 +1772,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         if (ide != null) {
             if (known == null || !AdeChat.runsInIde(ide, known.acpSessionId())) {
                 // The window no longer runs this chat: the prompt is kept, and the chat shown as it now is (H1).
-                giveBack(chat, text);
+                giveBack(chat, prompt);
                 chats.remove(chat.id);
                 if (known != null && chat.id.equals(sides.focused.shownId)) {
                     show(known);
@@ -1756,19 +1782,19 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
             String note = chat.rewindNote;
             chat.rewindNote = null;
             // The IDE window's agent runs it; both windows show the turn. A rewind's note goes first, as written.
-            ide.sendPrompt(note == null ? text : note + "\n\n" + text);
+            ide.sendPrompt(note == null ? text : note + "\n\n" + text, prompt.mentions());
             return;
         }
         if (known != null && chat.needsResume(known) && idle.isReleased(chat.id)) {
             // Its agent was released while idle: it resumes from the agent's log, then the prompt goes.
             if (!resume(chat, known, text)) {
-                giveBack(chat, text);
+                giveBack(chat, prompt);
             }
             return;
         }
         if (known != null && chat.needsResume(known)) {
             // Its agent session is resumed rather than replaced by a new one; the prompt waits in the composer (H2).
-            giveBack(chat, text);
+            giveBack(chat, prompt);
             if (chat.id.equals(sides.focused.shownId)) {
                 open(known);
             }
@@ -1778,19 +1804,21 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         Settings settings = shared.getSettings();
         if (!settings.isAiEnabled() || !settings.isAgentSupport()) {
             aiOff();
-            giveBack(chat, text);
+            giveBack(chat, prompt);
             return;
         }
         Path folder = chat.place == null ? null : chat.place.folder();
         if (!session.isLive() && folder != null && !trustFor(chat.id, folder)) {
             echo.say(tr("status.agent.untrusted", folder.toString()));
-            giveBack(chat, text);
+            giveBack(chat, prompt);
             return;
         }
         TranscriptModel transcript = session.transcript();
         String note = chat.rewindNote; // what a rewind put back: shown under the prompt, sent before it
         chat.rewindNote = null;
-        transcript.add(new TranscriptEvent.UserPrompt(text, note, false));
+        String attachedNote = AgentCoordinator.attachedLine(prompt.mentions()).strip(); // "Attached: Foo.java"
+        String shownNote = attachedNote.isEmpty() ? note : note == null ? attachedNote : note + "\n" + attachedNote;
+        transcript.add(new TranscriptEvent.UserPrompt(text, shownNote, false));
         String label = AgentCoordinator.sessionLabel(text);
         if (transcript.title().isEmpty()) {
             transcript.add(new TranscriptEvent.Title(label));
@@ -1801,7 +1829,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         });
         session.beginTurn(); // what the agent writes from here on is this turn's, in this chat's own change sets
         session.busy(true);
-        session.send(label, note == null ? text : note + "\n\n" + text, List.of())
+        session.send(label, note == null ? text : note + "\n\n" + text, prompt.mentions())
                 .whenComplete((stopReason, error) -> Platform.runLater(() -> {
                     session.drainInbox(); // what the agent wrote before the turn ended is shown before its end
                     session.busy(false);
@@ -1819,7 +1847,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
                     if (error != null) {
                         String message =
                                 String.valueOf(AgentCoordinator.rootCause(error).getMessage());
-                        transcript.add(new TranscriptEvent.Failure(message, () -> send(text)));
+                        transcript.add(new TranscriptEvent.Failure(message, () -> send(prompt)));
                         echo.error(tr("status.agent.failed", message));
                         ended = SessionRecord.Status.FAILED;
                     } else if ("cancelled".equals(stopReason)) {
@@ -1899,6 +1927,11 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
 
             @Override
             public void sendTo(AdeChat chat, String prompt) {
+                AdeSessions.this.sendTo(chat, prompt);
+            }
+
+            @Override
+            public void sendTo(AdeChat chat, AgentPanel.Outgoing prompt) {
                 AdeSessions.this.sendTo(chat, prompt);
             }
 
@@ -2533,6 +2566,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     private void showChoices(AdeComposer composer, AdeChat chat) {
         composer.setChoices(
                 choices.state(AdeAgentChoices.Kind.MODEL, chat), choices.state(AdeAgentChoices.Kind.MODE, chat));
+        composer.setEffort(choices.effortState(chat)); // where the agent offers an effort level (U13)
     }
 
     /**

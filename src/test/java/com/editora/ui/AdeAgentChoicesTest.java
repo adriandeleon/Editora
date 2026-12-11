@@ -38,10 +38,10 @@ class AdeAgentChoicesTest {
         assertTrue(AdeAgentChoices.state(MODE, "Claude", true, MODES, "auto", true, List.of(), null)
                 .risky());
         assertEquals(
-                "x-new",
+                tr("ade.choice.unlistedMode", "x-new"),
                 AdeAgentChoices.state(MODE, "Claude", true, MODES, "x-new", true, List.of(), null)
                         .name(),
-                "a mode the list lacks shows by its id");
+                "a mode the list lacks says it is the agent's, its id in brackets (U13)");
     }
 
     @Test
@@ -127,5 +127,43 @@ class AdeAgentChoicesTest {
         assertEquals("b", offer.mode());
         assertEquals("opus", offer.model());
         assertEquals(Map.of(), settings.getAdeKnownModels());
+    }
+
+    /** ADE review 2026-12-10, U13: a model the agent did not list says it is the agent's, as a mode does. */
+    @Test
+    void anUnlistedModelOrEffortIsNamedAsTheAgents() {
+        assertEquals(
+                tr("ade.choice.unlistedModel", "m9"),
+                AdeAgentChoices.nameOf(AdeAgentChoices.Kind.MODEL, List.of(), "m9"));
+        assertEquals(
+                tr("ade.choice.unlistedEffort", "max"),
+                AdeAgentChoices.nameOf(AdeAgentChoices.Kind.EFFORT, List.of(), "max"));
+        assertEquals(tr("ade.choice.default"), AdeAgentChoices.nameOf(AdeAgentChoices.Kind.MODE, MODES, null));
+    }
+
+    /** The effort chip shows only for a live agent that offers levels. */
+    @Test
+    void theEffortStateNeedsALiveAgentThatOffersLevels() {
+        List<AdeAgentChoices.Option> levels = List.of(new AdeAgentChoices.Option("low", "Low", ""));
+        assertNull(AdeAgentChoices.effortState(false, levels, "low"), "not running: hidden");
+        assertNull(AdeAgentChoices.effortState(true, List.of(), null), "none offered: hidden");
+        AdeAgentChoices.State s = AdeAgentChoices.effortState(true, levels, "low");
+        assertEquals(AdeAgentChoices.Kind.EFFORT, s.kind());
+        assertEquals("Low", s.name());
+        assertTrue(s.enabled());
+        assertFalse(s.risky());
+    }
+
+    /** ADE review 2026-12-10, U13: the chip's menu says what the agent says of each choice, as the picker does. */
+    @Test
+    void aMenuRowCarriesTheAgentsDescription() {
+        assertEquals(
+                tr("ade.choice.item", "Model One", "fast"),
+                AdeChoiceChip.itemText(new AdeAgentChoices.Option("m1", "Model One", "fast"), false));
+        assertEquals("Plan", AdeChoiceChip.itemText(new AdeAgentChoices.Option("plan", "Plan", ""), false));
+        assertEquals("Auto", AdeChoiceChip.itemText(new AdeAgentChoices.Option("auto", "Auto", "auto"), false));
+        assertEquals(
+                tr("ade.choice.item", tr("ade.choice.riskyItem", "Auto"), "no prompts"),
+                AdeChoiceChip.itemText(new AdeAgentChoices.Option("auto", "Auto", "no prompts"), true));
     }
 }

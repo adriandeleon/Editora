@@ -249,15 +249,12 @@ M1–M5 and the M3 follow-ups from the UX comparison are on `feat/ade`; so are M
 translations. What is left is in the fix plan of the [full review of 2026-12-10](../ade-full-review-2026-12-10.md)
 (section 5):
 
-- **Composer parity and the queue** (B7, B8): @-mentions, attachments, slash commands, prompt history, then a prompt
-  queue with Send now.
-- **Context and usage** (B9): the context meter and usage, which the transcript drops today.
 - **The transcript log** (B16): `sessions/<id>.jsonl`, a read-only view of a closed chat, find and search.
 - **The further `AdeSessions` split** (B17), after the other fix passes merge.
 - **M6's gate:** a clean Pauta audit, a green smoke test on Linux, macOS and Windows, and the dogfood check.
 
 The first run with AI off (`AdeFirstRun`: the Turn on AI card, Start waiting for AI, the agents found here) came with
-the review's B6.
+the review's B6; composer parity, the prompt queue and the context meter (B7–B9) came with its composer pass.
 
 ## Where to start reading
 

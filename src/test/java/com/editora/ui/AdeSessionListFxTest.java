@@ -131,7 +131,9 @@ class AdeSessionListFxTest {
     @Test
     void needsYouLeadsAndReadyToMergeIsTheRowsGlyph() throws Exception {
         SessionRecord waiting = chat("/src/alpha", "waiting", 5).withStatus(SessionRecord.Status.NEEDS_YOU);
-        SessionRecord failed = chat("/src/beta", "failed", 1).withStatus(SessionRecord.Status.FAILED);
+        SessionRecord failed = chat("/src/beta", "failed", 1)
+                .withStatus(SessionRecord.Status.FAILED)
+                .withUnread(true);
         SessionRecord merge = chat("/src/alpha", "merge me", 8)
                 .withStatus(SessionRecord.Status.DONE)
                 .withWorktree("/w/a", "agent/a", "main");
@@ -281,6 +283,74 @@ class AdeSessionListFxTest {
             assertNotNull(empty);
             assertEquals(javafx.scene.text.TextAlignment.CENTER, empty.getTextAlignment());
             assertEquals(javafx.geometry.Pos.CENTER, empty.getAlignment());
+        });
+    }
+
+    /**
+     * #2255 review, P6: the folds are kept in the order folded, so the store's cut to the newest
+     * {@link com.editora.config.AdeWindowState#MAX_COLLAPSED_GROUPS} keeps the newest, not the alphabetically first.
+     */
+    @Test
+    void theFoldsAreKeptInTheOrderFoldedAndTheStoreKeepsTheNewest() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionList list = new AdeSessionList(new Heard(), null);
+            int max = com.editora.config.AdeWindowState.MAX_COLLAPSED_GROUPS;
+            List<String> folded = new ArrayList<>();
+            for (int i = max; i >= 0; i--) { // the oldest fold sorts last
+                folded.add(String.format("f:/src/k%04d", i));
+            }
+            list.setFolds(folded, false);
+            assertEquals(folded, list.collapsedKeys(), "in the order folded");
+            com.editora.config.AdeWindowState state = new com.editora.config.AdeWindowState();
+            state.collapsedGroups = list.collapsedKeys();
+            state.sanitize();
+            assertEquals(max, state.collapsedGroups.size());
+            assertTrue(state.collapsedGroups.contains("f:/src/k0000"), "the newest fold is kept");
+            assertFalse(state.collapsedGroups.contains(String.format("f:/src/k%04d", max)), "the oldest is cut");
+        });
+    }
+
+    /**
+     * #2255 review, P5: the sidebar looks at no disk on the FX thread. A project list is placed by the paths as
+     * written at once; the real paths are looked up on a thread of their own, and a chat whose folder is the real path
+     * of a symlinked root moves under the project when they come back.
+     */
+    @Test
+    void theRealPathsAreLookedUpOffTheFxThreadAndPlaceTheChatsWhenTheyComeBack(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        java.nio.file.Path real = java.nio.file.Files.createDirectories(dir.resolve("real/torrenta"));
+        java.nio.file.Path link = dir.resolve("link");
+        try {
+            java.nio.file.Files.createSymbolicLink(link, real);
+        } catch (java.io.IOException | UnsupportedOperationException e) {
+            org.junit.jupiter.api.Assumptions.assumeTrue(false, "no symlinks here: " + e);
+        }
+        com.editora.config.Project torrenta = new com.editora.config.Project("t", "Torrenta", link.toString());
+        SessionRecord inReal = chat(real.toString(), "in the real folder", 1);
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionList list = new AdeSessionList(new Heard(), null);
+            List<Runnable> held = new ArrayList<>();
+            list.resolveOn = held::add;
+            List<Runnable> back = new ArrayList<>();
+            list.fxThread = back::add;
+            list.setRecords(List.of(inReal));
+            list.setProjects(List.of(torrenta), Set.of());
+            assertEquals(1, held.size(), "the look-up waits on its own thread");
+            assertEquals(null, list.projectOf(inReal), "placed by the path as written meanwhile");
+            Thread lookUp = new Thread(held.removeFirst());
+            lookUp.start();
+            try {
+                lookUp.join();
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            assertEquals(null, list.projectOf(inReal), "not swapped in off the FX thread");
+            assertEquals(1, back.size(), "handed back to the FX thread");
+            back.removeFirst().run();
+            assertEquals(torrenta, list.projectOf(inReal), "the real path came back: under the project");
+            assertEquals("# Torrenta", labels(list.rows()).getFirst());
+            list.setRecords(List.of(inReal));
+            assertTrue(held.isEmpty(), "a folder already looked up is not looked up again");
         });
     }
 

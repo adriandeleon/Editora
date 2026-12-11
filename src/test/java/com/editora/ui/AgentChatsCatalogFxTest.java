@@ -225,4 +225,24 @@ class AgentChatsCatalogFxTest {
             assertEquals(newer.id(), sessions.shownId(), "shown, as a click shows it");
         });
     }
+
+    /**
+     * #2255 review, P3: "N in ADE" counts as the ADE's heading does, from the catalog's chats: one started in the ADE
+     * and not run yet (no agent session, so no row in the Chats list) counts; an archived one does not.
+     */
+    @Test
+    void inAdeCountsTheChatsTheAdeListsNotTheChatsColumnsRows() throws Exception {
+        AgentSessionsSidebar chats = start();
+        long now = System.currentTimeMillis();
+        inCatalog(c -> {
+            c.add(chat("acp-a", project.toString(), "Ran", now - 60_000));
+            c.add(SessionRecord.create("claude", project.toString(), "Not run yet", now));
+            c.add(chat("acp-z", project.toString(), "Archived", now - 120_000).withArchived(true));
+        });
+        Await.until(
+                () -> onFx(() -> chats.inAdeLink().isVisible()
+                        && chats.inAdeLink().getText().equals(tr("agent.chats.inAde", 2))),
+                "the link counts the ran and the not-run chat");
+        assertEquals(List.of("acp-a=Ran"), shown(chats), "the Chats column lists only the one that ran");
+    }
 }
