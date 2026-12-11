@@ -255,7 +255,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         this.shared = shared;
         this.keymap = keymap;
         this.owner = new AdeChatOwner(windows, shared, project, () -> window, () -> echo, this);
-        this.records = new AdeSessionRecords(shared, () -> echo, this::disposed, this::listed);
+        this.records = new AdeSessionRecords(shared, shared::sessionCatalog, () -> echo, this::disposed, this::listed);
         this.firstRun = new AdeFirstRun(shared::getSettings, windows::turnOnAiFromAde);
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
         this.readyToMerge = new AdeReadyToMerge(list::setReadyToMerge);

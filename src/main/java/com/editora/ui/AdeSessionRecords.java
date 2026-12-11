@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -30,6 +31,9 @@ final class AdeSessionRecords {
     private static final Logger LOG = Logger.getLogger(AdeSessionRecords.class.getName());
 
     private final SharedConfig shared;
+    /** Opens the catalog, or gives the one open: {@link SharedConfig#sessionCatalog()}. */
+    private final Supplier<CompletableFuture<SessionCatalog>> opener;
+
     private final Supplier<AdeController.Echo> echo;
     private final BooleanSupplier disposed;
     /** Told, with the records as they were, each time the catalog lists its chats anew. */
@@ -51,14 +55,17 @@ final class AdeSessionRecords {
 
     /**
      * {@code listed} hears the records as they were before each listing ({@link #all} has the new ones); nothing is
-     * heard once {@code disposed} says the window has gone.
+     * heard once {@code disposed} says the window has gone. {@code opener} opens the catalog: {@code
+     * shared::sessionCatalog}, or a test's (an open that fails).
      */
     AdeSessionRecords(
             SharedConfig shared,
+            Supplier<CompletableFuture<SessionCatalog>> opener,
             Supplier<AdeController.Echo> echo,
             BooleanSupplier disposed,
             Consumer<List<SessionRecord>> listed) {
         this.shared = shared;
+        this.opener = opener;
         this.echo = echo;
         this.disposed = disposed;
         this.listed = listed;
@@ -66,7 +73,7 @@ final class AdeSessionRecords {
 
     /** Opens the session catalog (or takes the one open) and lists it; a failure is said and can be retried. */
     void open() {
-        shared.sessionCatalog()
+        opener.get()
                 .whenComplete((opened, failure) -> Platform.runLater(() -> {
                     if (failure != null) {
                         LOG.log(Level.WARNING, "The session catalog could not be opened", failure);
@@ -84,7 +91,7 @@ final class AdeSessionRecords {
     void retryIfFailed() {
         if (catalogFailed) {
             catalogFailed = false;
-            open(); // tried again, not "still loading" for good (L8)
+            open();
         }
     }
 
