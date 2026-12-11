@@ -60,7 +60,9 @@ import org.jspecify.annotations.Nullable;
  * written as schema 2 at its next change. A build that only knows schema 1 copies a schema-2 index to {@code
  * index.json.v2.bak} before it writes it without the links (see above), so a downgrade loses no chat. When this build
  * then reads a schema-1 index beside such a copy, it gives the chats still here their links back from it and renames
- * the copy {@code index.json.v2.bak.restored}.
+ * the copy {@code index.json.v2.bak.restored}. Any other copy (one with no links, an unreadable one, or one an older
+ * build made and never wrote over) is renamed {@code index.json.v2.bak.stale} at this build's first write: from then on
+ * the index holds links the copy lacks, and the older build copies afresh only when no copy is there.
  *
  * <p>Thread-safe. The app holds one catalog for every window. Listeners are called on the thread that made the
  * change, after it is written, with the whole list as it then is; a UI hands that to its own thread.
@@ -190,6 +192,15 @@ public final class SessionCatalog {
 
     /** True when the index on disk could be neither read nor kept: then it is never written over. */
     private boolean readOnly;
+
+    /**
+     * Whether this catalog has written the index yet: the first write retires a downgrade's copy ({@link
+     * #retireBackup}), as {@code .restored} when {@link #restoredFrom} gave links back, else as {@code .stale}.
+     */
+    private boolean wrote;
+
+    /** The downgrade's copy this load restored links from; null for none. */
+    private @Nullable Path restoredFrom;
 
     /** The catalog in {@code configDir}, read now; save failures are logged. */
     public SessionCatalog(Path configDir) {
@@ -670,10 +681,34 @@ public final class SessionCatalog {
             files.createDirectories(directory);
             byte[] bytes = mapper.writeValueAsBytes(
                     SessionCatalogJson.write(SCHEMA_VERSION, legacyImported, new ArrayList<>(records.values())));
-            return AtomicFileWrite.writeIf(index, bytes, () -> true, files);
+            boolean written = AtomicFileWrite.writeIf(index, bytes, () -> true, files);
+            if (written && !wrote) {
+                wrote = true;
+                retireBackup();
+            }
+            return written;
         } catch (IOException e) {
             saveFailures.accept(e);
             return false;
+        }
+    }
+
+    /**
+     * After this build's first write of a schema-2 index: moves {@code index.json.v2.bak} out of the way, so that the
+     * next downgrade's older build makes a fresh copy (it copies only when none is there) instead of leaving one that
+     * lacks the links made since. The copy this load restored from becomes {@code .restored}, any other {@code
+     * .stale}; both stay on disk, never read again.
+     */
+    private void retireBackup() {
+        Path backup = directory.resolve(INDEX_FILE_NAME + ".v" + SCHEMA_VERSION + ".bak");
+        if (!Files.exists(backup, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        String suffix = backup.equals(restoredFrom) ? ".restored" : ".stale";
+        try {
+            Files.move(backup, directory.resolve(backup.getFileName() + suffix), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            LOG.log(Level.WARNING, "Could not rename " + backup + " after writing the index", e);
         }
     }
 
@@ -712,7 +747,7 @@ public final class SessionCatalog {
         }
         legacyImported = parsed.legacyImported();
         // Schema 1 → 2: the chats come as they are, all top-level; the next change writes them as schema 2.
-        Path restoredFrom = parsed.schemaVersion() < SCHEMA_VERSION ? restoreLinks() : null;
+        restoredFrom = parsed.schemaVersion() < SCHEMA_VERSION ? restoreLinks() : null;
         links |= restoredFrom != null;
         if (links) {
             int dropped = dropBrokenLinks();
@@ -722,15 +757,8 @@ public final class SessionCatalog {
             }
         }
         snapshot();
-        if (restoredFrom != null && save()) {
-            try {
-                Files.move(
-                        restoredFrom,
-                        directory.resolve(restoredFrom.getFileName() + ".restored"),
-                        StandardCopyOption.REPLACE_EXISTING);
-            } catch (IOException e) {
-                LOG.log(Level.WARNING, "Could not rename " + restoredFrom + " after restoring its links", e);
-            }
+        if (restoredFrom != null) {
+            save(); // written as schema 2 at once; the first write renames the copy .restored
         }
     }
 
@@ -740,7 +768,8 @@ public final class SessionCatalog {
      * {@code parentId}, {@code startedBy} and {@code notesSeenAt} back; chats the older build deleted stay deleted,
      * and a link whose parent went is dropped by {@link #dropBrokenLinks}. An unreadable copy restores nothing.
      *
-     * @return the copy when it gave back at least one link (renamed once the index is written), else null
+     * @return the copy when it gave back at least one link (renamed {@code .restored} once the index is written), else
+     *     null; any other copy is renamed {@code .stale} at the first write
      */
     private @Nullable Path restoreLinks() {
         Path backup = directory.resolve(INDEX_FILE_NAME + ".v" + SCHEMA_VERSION + ".bak");
