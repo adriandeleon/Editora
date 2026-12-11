@@ -183,10 +183,13 @@ final class WindowLifecycle {
      * disposes each window's services); the null case is the unit-test/standalone controller.
      */
     boolean onQuit() {
-        // One question: quitting, and which terminals that ends (in every window).
+        // One question: quitting, and which agents and terminals that ends (in every window, the ADE's too: L7).
         List<String> busy =
                 mc.windowManager != null ? mc.windowManager.busyTerminals() : mc.terminalCoordinator.busyTerminals();
-        boolean ok = mc.closes.confirmQuit(busy)
+        int agents = mc.windowManager != null
+                ? mc.windowManager.workingAgents()
+                : mc.agentCoordinator.transcript().busy() ? 1 : 0;
+        boolean ok = mc.closes.confirmQuit(busy, agents)
                 && (mc.windowManager != null
                         ? mc.windowManager.confirmCloseAllWindows()
                         : mc.closes.confirmCloseAll(null)); // the quit may wait for a save

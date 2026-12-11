@@ -2370,6 +2370,21 @@ public class WindowManager {
         return ideWindows == 0 && !adeOpen && !idePending;
     }
 
+    /**
+     * How many agents a quit stops mid-turn, for the quit question: each IDE window's chat with a turn running and the
+     * ADE's chats with one. Counted whether or not an IDE window is open (ADE full review 2026-12-10, L7).
+     */
+    int workingAgents() {
+        int n = 0;
+        for (Holder h : windows) {
+            if (h.controller().agentCoordinator.transcript().busy()) {
+                n++;
+            }
+        }
+        AdeWindows a = adeWindows;
+        return a == null ? n : n + a.working();
+    }
+
     /** Every window's terminals that are running something, the ADE's side panes' too, for the quit question. */
     List<String> busyTerminals() {
         List<String> busy = new ArrayList<>();
