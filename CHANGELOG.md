@@ -103,6 +103,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     While any ADE session or IDE agent works, Editora keeps the machine from sleeping
     The ADE's Command Palette has **View: Toggle MCP Server**, the prefer-tools switch and the **Theme** commands, so
     a launch with no IDE window reaches them ([docs/ade-sessions.md](docs/ade-sessions.md#editoras-tools)).
+  - **Auto-fix, first part.** Editora reads a pull request's state, mergeability, checks and reviewers' comments in
+    one `gh` call (GitLab: the merge request, its notes, and its jobs while the pipeline runs or has failed), and works
+    out what would wake a chat: a failed check, a merge conflict, or a comment from someone who can write. Nothing
+    watches yet and nothing is shown; the switch comes next ([docs/ade-autofix.md](docs/ade-autofix.md#as-built-af1)).
   - **The chrome is the IDE's:** the menu bar (in the title bar on Windows and Linux, the system menu bar on macOS),
     the Command Palette, the echo area and its Message Log, interface zoom, Ctrl+/ for every key the window has, and a
     right-click menu on every session row.
