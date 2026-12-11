@@ -1139,7 +1139,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
      * What the New session dialog's Project combo offers (docs/ade-projects.md, section 3): the IDE's projects and the
      * other folders in the sidebar's order, then the folders an IDE window has open that are neither, then no project.
      * Chosen: {@code from}'s, else the focused sidebar row's, else the shown chat's project or folder, else the window's
-     * project, else the first project.
+     * project, the IDE's active project, the project used last, else the first project.
      */
     AdeNewSessionDialog.Places places(AdeSessionList.@Nullable Group from, boolean toPrompt) {
         List<AdeNewSessionDialog.Choice> choices = new ArrayList<>();
@@ -1165,15 +1165,14 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         if (chosen == null && shown != null) {
             chosen = record(shown).map(r -> choiceFor(choices, list.groupOf(r))).orElse(null);
         }
-        Path ours = windowProject.get();
-        if (chosen == null && ours != null) {
-            chosen = choices.stream().filter(c -> c.is(ours)).findFirst().orElse(null);
-        }
-        if (chosen == null) {
-            chosen = choices.stream()
-                    .filter(AdeNewSessionDialog.Choice::project)
-                    .findFirst()
-                    .orElse(choices.getFirst());
+        if (chosen == null) { // the window's project, the IDE's active one, the one used last (UI/UX review V6)
+            com.editora.config.Project active = shared.projects().active();
+            chosen = AdeNewSessionDialog.Places.fallback(
+                    choices,
+                    java.util.Arrays.asList(
+                            windowProject.get(),
+                            active == null ? null : active.rootPath(),
+                            AdeNewSessionDialog.recentFolder(records.all())));
         }
         return new AdeNewSessionDialog.Places(choices, chosen, toPrompt);
     }
@@ -1762,6 +1761,17 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                     open(r);
                     list.select(r.id());
                 });
+            }
+
+            @Override
+            public void copy(String branch, String said) {
+                AdeSessionHeader.Host.super.copy(branch, said);
+                echo.say(said);
+            }
+
+            @Override
+            public boolean checksFailing() {
+                return !pr.watch.now().status().failing().isEmpty();
             }
         };
     }

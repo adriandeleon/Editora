@@ -256,6 +256,131 @@ class AdeWaysBackFlowFxTest {
     }
 
     @Test
+    void theCommitMessageEditedInTheQuestionIsTheOneCommitted(@TempDir Path d) throws Exception {
+        // ADE UI/UX review 2026-12-11, W16: the session's title ("Task", the first prompt as typed) was the message
+        // of the commit made first and of a squash, with no way to change it.
+        var s = AdeWaysBackGitFailureTest.setup(d, true);
+        AdeWaysBackFlow flow = flow(AdeWorktrees.SYSTEM, null);
+        List<AdeWaysBackFlow.Words> asked = new ArrayList<>();
+        flow.answerEdited = words -> {
+            asked.add(words);
+            return Optional.of(new AdeWaysBackFlow.Answer(SessionRecord.WayBack.SQUASH, "Uppercase the second line"));
+        };
+        AdeWaysBack.Done done = wayBack(flow, s, AdeWaysBack.Kind.MERGE);
+        assertTrue(done != null && done.ok(), last());
+        assertEquals("Task", asked.getFirst().message(), "prefilled with the session's title");
+        assertEquals(
+                "Uppercase the second line",
+                git(s.tree(), "log", "-1", "--format=%s").strip(),
+                "the worktree's uncommitted files, committed with it");
+        assertEquals(
+                "Uppercase the second line",
+                git(s.repo(), "log", "-1", "--format=%s", "main").strip(),
+                "the squash's commit starts with it");
+    }
+
+    @Test
+    void aPushCommitsWithTheEditedMessageAndAMessageLeftBlankIsTheDefault(@TempDir Path d) throws Exception {
+        var s = AdeWaysBackGitFailureTest.setup(d, true);
+        Path remote = Files.createDirectories(d.resolve("remote.git"));
+        git(remote, "init", "-q", "--bare");
+        git(s.repo(), "remote", "add", "origin", remote.toString());
+        AdeWaysBackFlow flow = flow(AdeWorktrees.SYSTEM, null);
+        flow.answerEdited = words -> Optional.of(new AdeWaysBackFlow.Answer(words.style(), "  "));
+        assertNull(wayBack(flow, s, AdeWaysBack.Kind.PUSH));
+        assertEquals(List.of("agent/task→origin"), pushes);
+        assertEquals(
+                tr("ade.back.commitMessage"),
+                git(s.tree(), "log", "-1", "--format=%s").strip());
+    }
+
+    @Test
+    void anEditedMessageStillRefusesWhenTheWorktreeChangedWhileAsked(@TempDir Path d) throws Exception {
+        // W1 holds with W16: what is committed is what the question showed, or nothing.
+        var s = AdeWaysBackGitFailureTest.setup(d, true);
+        String main = git(s.repo(), "rev-parse", "main");
+        String head = git(s.tree(), "rev-parse", "HEAD");
+        AdeWaysBackFlow flow = flow(AdeWorktrees.SYSTEM, null);
+        flow.answerEdited = words -> {
+            try {
+                Files.writeString(s.tree().resolve("late.txt"), "a turn wrote this\n");
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
+            return Optional.of(new AdeWaysBackFlow.Answer(SessionRecord.WayBack.MERGE, "Edited"));
+        };
+        assertNull(wayBack(flow, s, AdeWaysBack.Kind.MERGE));
+        assertEquals("error:" + tr("ade.back.changedSinceAsked", "agent/task"), last());
+        assertEquals(main, git(s.repo(), "rev-parse", "main"), "the base did not move");
+        assertEquals(head, git(s.tree(), "rev-parse", "HEAD"), "nothing was committed");
+    }
+
+    @Test
+    void theQuestionAsksForAMessageOnlyWhenOneIsUsed() {
+        Path top = Path.of("/r/tree");
+        List<AdeWaysBack.Commit> one = List.of(new AdeWaysBack.Commit("s", "change"));
+        AdeWaysBack.Plan clean = new AdeWaysBack.Plan(
+                AdeWaysBack.Kind.MERGE,
+                top,
+                "agent/t",
+                "main",
+                "b",
+                "m",
+                one,
+                List.of("a.txt"),
+                List.of(),
+                null,
+                List.of(),
+                "",
+                "",
+                0,
+                null);
+        AdeWaysBackFlow.Words merge = AdeWaysBackFlow.words(clean, SessionRecord.WayBack.MERGE, "Fix it");
+        assertEquals("Fix it", merge.message());
+        assertTrue(merge.messageOnSquash(), "nothing uncommitted: only a squash uses the message");
+        AdeWaysBack.Plan pick = new AdeWaysBack.Plan(
+                AdeWaysBack.Kind.CHERRY_PICK,
+                top,
+                "agent/t",
+                "main",
+                "b",
+                "m",
+                one,
+                List.of("a.txt"),
+                List.of(),
+                null,
+                List.of(),
+                "",
+                "",
+                0,
+                null);
+        assertNull(
+                AdeWaysBackFlow.words(pick, SessionRecord.WayBack.MERGE, "Fix it")
+                        .message(),
+                "nothing to commit");
+        AdeWaysBack.Plan push = new AdeWaysBack.Plan(
+                AdeWaysBack.Kind.PUSH,
+                top,
+                "agent/t",
+                "main",
+                "b",
+                "m",
+                one,
+                List.of(),
+                List.of(),
+                null,
+                List.of(),
+                "origin",
+                "",
+                1,
+                null);
+        assertNull(
+                AdeWaysBackFlow.words(push, SessionRecord.WayBack.MERGE, "Fix it")
+                        .message(),
+                "nothing to commit");
+    }
+
+    @Test
     void aPushNamesTheFilesItCommitsFirst() {
         // W11: named one per line (at most LISTED_FILES), not only counted.
         List<String> files = new ArrayList<>();
@@ -400,7 +525,9 @@ class AdeWaysBackFlowFxTest {
         assertEquals(SessionRecord.WayBack.SQUASH, words.style());
         assertEquals(tr("ade.back.ask.commits", 10), words.lines().get(0));
         assertTrue(words.lines().contains("  " + tr("ade.back.ask.moreCommits", 2)));
-        assertTrue(words.lines().contains(tr("ade.back.ask.uncommitted", 1, tr("ade.back.commitMessage"))));
+        assertTrue(words.lines().contains(tr("ade.back.ask.uncommitted", 1)));
+        assertEquals(tr("ade.back.commitMessage"), words.message(), "a blank title: the default message, editable");
+        assertFalse(words.messageOnSquash(), "uncommitted files are committed with it, whatever the style");
         assertTrue(words.lines()
                 .contains(
                         tr("ade.back.ask.checkedOutDirty", "main", Path.of("/r").toString(), 1)));
