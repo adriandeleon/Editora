@@ -828,4 +828,50 @@ class StyleContrastTest {
         }
         assertTrue(problems.isEmpty(), "lane hues under 3:1:\n" + String.join("\n", problems));
     }
+
+    /**
+     * The ADE sidebar row's indicators (docs/ade-sessions.md, "The row's indicators"): the pull request's open, merged
+     * and closed hues and the unread dot's blue are ladders of the app theme's ground, and stand 3:1 (a graphic, WCAG
+     * 1.4.11) off the default and subtle grounds and a selected row's tint of every bundled app theme. Draft, a pull
+     * request not read yet and the working ring take the theme's muted ink; waiting on you and failed are the amber and
+     * red fills under the on-emphasis ink ({@link #inkOnAnEmphasisFillIsTheThemesOnEmphasisColour}).
+     */
+    @Test
+    void theAdeRowIndicatorsStandOffEveryBundledThemesGround() throws Exception {
+        String app = read("app.css");
+        List<String> problems = new ArrayList<>();
+        for (String token : List.of("-ade-pr-open", "-ade-pr-merged", "-ade-pr-closed", "-ade-dot-unread")) {
+            Matcher decl = Pattern.compile(Pattern.quote(token) + ":\\s*ladder\\(-color-bg-default,([^;]+)\\);")
+                    .matcher(app);
+            assertTrue(decl.find(), token + " is a ladder of the app theme's ground");
+            List<double[]> offsets = new ArrayList<>();
+            List<Color> colors = new ArrayList<>();
+            Matcher stop = Pattern.compile("(#[0-9a-fA-F]{6})\\s+([0-9.]+)%").matcher(decl.group(1));
+            while (stop.find()) {
+                colors.add(Color.web(stop.group(1)));
+                offsets.add(new double[] {Double.parseDouble(stop.group(2)) / 100});
+            }
+            assertTrue(colors.size() >= 2, token);
+            for (Map.Entry<String, Map<String, String>> theme :
+                    bundledPalettes().entrySet()) {
+                Map<String, String> p = theme.getValue();
+                Color ground = color(p, "-color-bg-default");
+                Color ink = ladder(ground, offsets, colors);
+                Map<String, Color> surfaces = new LinkedHashMap<>();
+                surfaces.put("-color-bg-default", ground);
+                surfaces.put("-color-bg-subtle", color(p, "-color-bg-subtle"));
+                surfaces.put("selected row", over(color(p, "-color-bg-subtle"), color(p, "-color-accent-subtle")));
+                for (Map.Entry<String, Color> surface : surfaces.entrySet()) {
+                    double ratio = contrast(ink, surface.getValue());
+                    if (ratio < 3) {
+                        problems.add(String.format("%s %s %s: %.2f", token, theme.getKey(), surface.getKey(), ratio));
+                    }
+                }
+            }
+        }
+        for (String muted : List.of("-ade-pr-draft: -color-fg-muted;", "-ade-dot-working: -color-fg-muted;")) {
+            assertTrue(app.contains(muted), muted);
+        }
+        assertTrue(problems.isEmpty(), "ADE row indicators under 3:1:\n" + String.join("\n", problems));
+    }
 }

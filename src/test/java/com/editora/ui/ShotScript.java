@@ -84,7 +84,13 @@ final class ShotScript {
             Map.entry("adestart", 1),
             Map.entry("adewait", 2),
             Map.entry("adeopen", 1),
-            Map.entry("adepane", 1));
+            Map.entry("adepane", 1),
+            Map.entry("adefakepr", 0),
+            Map.entry("adepr", 4),
+            Map.entry("adeprnumber", 2),
+            Map.entry("adestatus", 3),
+            Map.entry("adeunarchive", 1),
+            Map.entry("adeready", 1));
 
     private static final Pattern VARIABLE = Pattern.compile("\\$\\{([^}]*)}");
 
@@ -196,6 +202,22 @@ final class ShotScript {
                     Pattern.compile(line.split("\\s+", 3)[2]);
                 }
                 case "adeopen" -> Pattern.compile(line.split("\\s+", 2)[1]);
+                case "adepr" -> {
+                    if (!List.of("OPEN", "DRAFT", "MERGED", "CLOSED").contains(a[0])) {
+                        throw new IllegalArgumentException("adepr takes OPEN, DRAFT, MERGED or CLOSED");
+                    }
+                    Integer.parseInt(a[1]);
+                    if (!List.of("pass", "fail", "pending", "-").contains(a[2])) {
+                        throw new IllegalArgumentException("adepr's check is pass, fail, pending or -");
+                    }
+                }
+                case "adeprnumber" -> Integer.parseInt(a[0]);
+                case "adestatus" -> {
+                    com.editora.session.SessionRecord.Status.valueOf(a[0]);
+                    if (!a[1].equals("read") && !a[1].equals("unread")) {
+                        throw new IllegalArgumentException("adestatus takes read or unread");
+                    }
+                }
                 case "adepane" -> {
                     if (!com.editora.config.AdeWindowState.PANES.contains(a[0])) {
                         throw new IllegalArgumentException("not an ADE pane: " + a[0]);

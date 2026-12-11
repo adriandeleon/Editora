@@ -195,22 +195,43 @@ names, and opens every heading while you type.
 with its newest chat selected. The IDE's chat list says how many of the
 project's chats the ADE has (**2 in ADE**); click it to do the same.
 
-In a group, pinned chats come first, then the newest. Each row shows the chat's title and
-its state, and a second line with **Pinned**, the branch, how long ago it was
-used and the agent. A bold title means something happened you have not seen.
+In a group, pinned chats come first, then the newest. Each row shows the chat's title,
+a second line with **Pinned**, the branch, how long ago it was used and the agent,
+and, at its right end, the chat's pull request and its state. A bold title means
+something happened you have not seen.
 
-| Glyph | State |
+The icon before the right edge is the chat's pull request, shaped and coloured
+by its state. Hover it to read *PR #12 · open · checks passing*; click it to show
+the PR pane for that chat. A chat with no pull request shows none.
+
+| Icon | Pull request |
 | --- | --- |
-| ◌ | Working: a turn is running |
-| ! | Waiting on you: the agent asked for permission |
-| ✓ | Done: the last turn finished |
-| ↑ | Ready to merge: done, and its worktree branch has commits its base branch does not have |
-| ⊗ | Failed: the last turn ended in an error |
-| (none) | Idle, or stopped |
+| Arrow back into the base (green) | Open |
+| Dots where the line will be (grey) | Draft |
+| Line curving into the base (purple) | Merged |
+| Cross (red) | Closed |
+| Dashed outline (grey) | Not read in this window yet: show the chat once to read it |
+| Check badge on the icon | Ready to merge: done, and its worktree branch has commits its base branch does not have (a branch icon carries the badge when there is no pull request yet) |
 
-Each state has its own shape, so you never need the colour to tell them apart.
-When a chat starts waiting on you, the status bar says *“title” is waiting on
-you*.
+The ADE reads only the shown chat's pull request, so a chat's icon is what the
+forge said when you last looked at it in this window. A chat has one pull
+request, so no count follows the icon.
+
+The dot at the right end says what the chat is doing:
+
+| Dot | State |
+| --- | --- |
+| Filled blue dot | Unread: a turn finished that you have not looked at |
+| Grey ring | Working: a turn is running |
+| ! in an amber dot | Waiting on you: the agent asked for permission |
+| × in a red dot | Failed: the last turn ended in an error |
+| (none) | Idle, stopped, or done and seen |
+
+Each state has its own shape, so you never need the colour to tell them apart,
+and its tooltip and the row's spoken text name it. When the pointer is over a
+row, **…** takes the dot's place: click it for the row's menu (the Menu key or
+Shift+F10 open the same menu from the keyboard). When a chat starts waiting on
+you, the status bar says *“title” is waiting on you*.
 
 **Session: Go to Next Waiting on You** (`Ctrl+Alt+W`) shows the next chat
 that waits on your answer, after the one selected. When you answer a chat's

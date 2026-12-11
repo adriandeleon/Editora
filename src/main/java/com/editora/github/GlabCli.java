@@ -507,7 +507,18 @@ final class GlabCli implements ForgeCli {
         }
         PrListParser.PullRequest m = mrs.get(0);
         return new PrViewParser.PrDetail(
-                m.number(), m.title(), "", m.authorLogin(), m.baseRefName(), m.headRefName(), m.state(), m.url(), 0, 0);
+                m.number(),
+                m.title(),
+                "",
+                m.authorLogin(),
+                m.baseRefName(),
+                m.headRefName(),
+                m.state(),
+                m.url(),
+                0,
+                0,
+                "",
+                m.draft());
     }
 
     // --- pipelines -------------------------------------------------------------------------------

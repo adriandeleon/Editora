@@ -83,6 +83,8 @@ public final class Shots {
 
     private final double scale = FxTestSupport.SHOT_SCALE;
     private final Map<String, String> seed = new LinkedHashMap<>();
+    /** The ADE's fake forge, once {@code adefakepr} put it in. */
+    private final FakePrHost prHost = new FakePrHost();
 
     /** A picture written: its file, its size in pixels and the size of the scene (or window) it shows. */
     record Written(Path file, int width, int height, double sceneWidth, double sceneHeight) {}
@@ -535,6 +537,117 @@ public final class Shots {
                                 }
                             });
                             settle(900);
+                        }
+                        case "adefakepr" -> { // adefakepr: the ADE's forge is a fake one (FakePrHost); before ade
+                            AdeSessions.prHostForTest = win -> prHost;
+                        }
+                        case "adepr" -> { // adepr <OPEN|MERGED|CLOSED|DRAFT> <number> <pass|fail|pending|-> <title
+                            // regex>: the fake forge answers that pull request; the chat is shown, so the window's
+                            // watch reads it, as it does for a chat the user opens
+                            String[] q = arg.split("\\s+", 4);
+                            int number = Integer.parseInt(q[1]);
+                            var runs = q[2].equals("-")
+                                    ? new com.editora.github.ChecksParser.CheckRun[0]
+                                    : new com.editora.github.ChecksParser.CheckRun[] {FakePrHost.check("build", q[2])};
+                            AdePr.Status status =
+                                    FakePrHost.withState(number, q[0].equals("DRAFT") ? "OPEN" : q[0], runs);
+                            if (q[0].equals("DRAFT")) {
+                                var p = java.util.Objects.requireNonNull(status.pr());
+                                status = new AdePr.Status(
+                                        new com.editora.github.PrViewParser.PrDetail(
+                                                p.number(),
+                                                p.title(),
+                                                p.body(),
+                                                p.authorLogin(),
+                                                p.baseRefName(),
+                                                p.headRefName(),
+                                                "OPEN",
+                                                p.url(),
+                                                0,
+                                                0,
+                                                p.headRefOid(),
+                                                true),
+                                        status.runs(),
+                                        status.threads(),
+                                        "");
+                            }
+                            prHost.status = status;
+                            Pattern rx = Pattern.compile(q[3]);
+                            FxTestSupport.runOnFx(() -> {
+                                var r = java.util.Objects.requireNonNull(adeRecord(rx), q[3]);
+                                adeSessions().update(r.id(), x -> x.withPullRequest(number, "github"));
+                                adeSessions().open(r);
+                            });
+                            FxTestSupport.awaitFxCondition(
+                                    () -> {
+                                        var r = adeRecord(rx);
+                                        AdeRowMarks.Pr p = r == null
+                                                ? null
+                                                : adeSessions().list().prOf(r);
+                                        return p != null && p.state().name().equals(q[0]);
+                                    },
+                                    "the row of " + q[3] + " shows " + q[0],
+                                    Duration.ofSeconds(60));
+                            settle(300);
+                        }
+                        case "adeprnumber" -> { // adeprnumber <number> <title regex>: the record names that pull
+                            // request, which no watch of this window has read
+                            String[] q = arg.split("\\s+", 2);
+                            int number = Integer.parseInt(q[0]);
+                            Pattern rx = Pattern.compile(q[1]);
+                            FxTestSupport.runOnFx(() -> {
+                                var r = java.util.Objects.requireNonNull(adeRecord(rx), q[1]);
+                                adeSessions().update(r.id(), x -> x.withPullRequest(number, "github"));
+                            });
+                            FxTestSupport.awaitFxCondition(
+                                    () -> adeRecord(rx) != null && adeRecord(rx).prNumber() == number,
+                                    "the record of " + q[1] + " names #" + number,
+                                    Duration.ofSeconds(30));
+                            settle(300);
+                        }
+                        case "adeunarchive" -> { // adeunarchive <title regex>: Undo of an archive (on merge too)
+                            Pattern rx = Pattern.compile(arg);
+                            FxTestSupport.awaitFxCondition(
+                                    () -> adeRecord(rx) != null && adeRecord(rx).archived(),
+                                    "the chat " + arg + " archived",
+                                    Duration.ofSeconds(30));
+                            FxTestSupport.runOnFx(() -> adeSessions().archive(adeRecord(rx), false));
+                            FxTestSupport.awaitFxCondition(
+                                    () -> adeRecord(rx) != null
+                                            && !adeRecord(rx).archived(),
+                                    "the chat " + arg + " back",
+                                    Duration.ofSeconds(30));
+                            settle(300);
+                        }
+                        case "adeready" -> { // adeready <title regex>: the sidebar shows the chat ready to merge, as
+                            // AdeReadyToMerge says when its branch has commits its base lacks
+                            Pattern rx = Pattern.compile(arg);
+                            FxTestSupport.runOnFx(() -> adeSessions()
+                                    .list()
+                                    .setReadyToMerge(java.util.Set.of(java.util.Objects.requireNonNull(adeRecord(rx))
+                                            .id())));
+                            settle(300);
+                        }
+                        case "adestatus" -> { // adestatus <STATUS> <read|unread> <title regex>: the chat's record
+                            // says so, as a turn would leave it
+                            String[] q = arg.split("\\s+", 3);
+                            var status = com.editora.session.SessionRecord.Status.valueOf(q[0]);
+                            boolean unread = q[1].equals("unread");
+                            Pattern rx = Pattern.compile(q[2]);
+                            FxTestSupport.runOnFx(() -> {
+                                var r = java.util.Objects.requireNonNull(adeRecord(rx), q[2]);
+                                adeSessions()
+                                        .update(
+                                                r.id(),
+                                                x -> x.withStatus(status).withUnread(unread));
+                            });
+                            FxTestSupport.awaitFxCondition(
+                                    () -> adeRecord(rx) != null
+                                            && adeRecord(rx).status() == status
+                                            && adeRecord(rx).unread() == unread,
+                                    "a chat " + q[2] + " " + status,
+                                    Duration.ofSeconds(30));
+                            settle(300);
                         }
                         case "adepane" -> { // adepane <pane>: shows that side pane, focused (diff, plan, tasks, …)
                             FxTestSupport.runOnFx(() -> {

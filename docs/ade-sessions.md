@@ -94,10 +94,10 @@ Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the s
 - The IDE's projects are the tree ([ade-projects.md](ade-projects.md), all four of its decisions taken). Top to
   bottom (`AdeSessionList.tree`):
   - **Needs you (n)**: every chat waiting on you, or failed and still unread (once shown, a failed chat lists under its
-    project with its ⊗), from every project, each row naming its project. It never
+    project with its red × dot), from every project, each row naming its project. It never
     folds, so a folded project never hides a waiting chat. A chat whose folder's trust question is open counts as
-    waiting, and its row shows ! (`AdeSessionList.setAsking`, M6 check S9): the question is a modal dialog, so the
-    mark is the list's, never written to the catalog.
+    waiting, and its row shows the amber ! dot (`AdeSessionList.setAsking`, M6 check S9): the question is a modal
+    dialog, so the mark is the list's, never written to the catalog.
   - **The projects in use**: those with chats here or an IDE window open on them, the newest activity first (an open
     one first at equal activity). A heading is a chevron, the IDE's name for the project, its count (Needs you's
     chats too) and a **+** shown on hover or focus that starts a session there.
@@ -118,16 +118,46 @@ Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the s
   command row.
 - The By status grouping and its sort button went (decision 3 of [ade-projects.md](ade-projects.md)); Needs you does
   its job. `adeSidebarSort` stays in `settings.json`'s shape, and any value reads as the project tree.
-- **Ready to merge** is the row's glyph (↑) and spoken status, derived, not a status: DONE plus a worktree branch with commits its base does not have
+- **Ready to merge** is a check badge on the row's pull request icon (a branch icon when there is no pull request) and
+  its spoken status, derived, not a status: DONE plus a worktree branch with commits its base does not have
   (`git rev-list --count <branch> --not <base>`, `AdeWorktrees.unmerged`). `AdeReadyToMerge` asks git off the FX
   thread for each done, unarchived chat with a worktree, branch and base, and remembers what it asked about (folder,
   branch, base, `updatedAt`): a chat is asked again only when its record changes (a turn ends), or when the window
   comes back to the front at most every 30 s (a merge made elsewhere). Never per frame, never per row.
 - In a group, pinned chats come first, then the newest.
-- Each row shows the title and a status glyph. Each state has its own glyph, so the state does not rely on colour
-  alone: ◌ working, ! needs you, ✓ done, ↑ ready to merge, ⊗ failed, none when idle. A second line shows Pinned, the branch, the age
-  and the agent. An unread chat is bold, and its accessible text says "unread" (`ade.session.accessibleUnread`, M6
-  check P6, Pauta ACC-02); pinned is said with the second line.
+- Each row shows the title, a second line (Pinned, the branch, the age and the agent) and a trailing cluster, as Claude
+  Code Desktop draws it. An unread chat is bold, and its accessible text says "unread" (`ade.session.accessibleUnread`,
+  M6 check P6, Pauta ACC-02); pinned is said with the second line. See "The row's indicators" below.
+- **The row's indicators** (`AdeRowIndicators`, `AdeRowMarks`): a fixed-width cluster at the row's right end, so the
+  titles line up and end in "…" before it; the row's height is the two lines of text's.
+  - **The pull request's icon**, a 16-unit line glyph after GitHub's octicons, stroked in a theme token: open
+    (`git-pull-request`, `-ade-pr-open`, green), draft (`git-pull-request-draft`, `-ade-pr-draft`, the muted ink),
+    merged (`git-merge`, `-ade-pr-merged`, purple), closed (`git-pull-request-closed`, `-ade-pr-closed`, red). Each
+    has its own shape. Its tooltip and accessible name: "PR #12 · open · checks passing" (failing or pending when the
+    checks say so); the row's accessible text ends with it. A click selects the row and shows the PR pane
+    (`AdeSessionList.Actions.showPr`). No pull request: no icon. A check badge (`-state-violet`, the old ↑'s colour:
+    ready to merge is not a verification, ICON-18) marks a chat ready to merge, on a branch icon when it has no pull
+    request.
+  - **Where the state comes from.** The window's `AdePrWatch` reads only the shown chat's pull request, on its own
+    back-off; `AdeSessions` hands each snapshot to `AdeSessionList.prSeen`, which keeps it by chat id. No row asks a
+    forge anything. A chat whose record names a pull request (`prNumber`) the window has not read yet shows the open
+    glyph dashed in the muted ink, "not read in this window yet". A read under way or one that failed keeps what the
+    row showed; a chat that leaves the catalog drops its entry. The cache lives as long as the window.
+  - **One pull request per chat.** The record names one pull request, so the count Claude Code Desktop shows after
+    the icon (more than one PR) never applies and is left out.
+  - **The dot**: unread a filled blue dot (`-ade-dot-unread`), working a grey ring (`-ade-dot-working`), waiting on
+    you ! in an amber dot (`-state-amber-emphasis`), failed × in a red dot (`-state-red-emphasis`); none for idle, or
+    done and seen. Waiting on you, failed and working win over unread, which the bold title still says. Each has its
+    own shape, a tooltip that names it, and the row's accessible text says the state (ACC-05).
+  - **"…"**: under the pointer a "…" button takes the dot's place; it selects the row and opens the same menu as a
+    right-click, at itself. The Menu key and Shift+F10 open that menu from the keyboard, as before; neither button is
+    in the Tab order.
+  - The old leading glyphs (◌ ! ✓ ↑ ⊗) went: the cluster carries every state, and done (✓) is the absence of a dot.
+  - **Drawing.** A pull request or readiness change draws only the rows of the chats it concerns
+    (`AdeSessionList.setPr`, `setReadyToMerge`); the list itself redraws no row for it (`rowsDrawn`, `rowsRedrawn`).
+    The cluster has no timer and no animation: the working ring is still.
+  - The hues are ladders of the app theme's ground, as the Git olive and violet are; each stands 3:1 off the default
+    and subtle grounds and a selected row in every bundled theme (`StyleContrastTest`).
 - Typing a character in the list moves it and the focus to the filter (KEY_TYPED, so each key lands once; on
   KEY_PRESSED the first key came out twice, M6 check S14).
 - The filter matches the title, folder, branch or project name, in any case; a project whose name matches shows all
@@ -694,8 +724,13 @@ row of the list's right-click menu is tagged with the command that does the same
   accessible text, its + and its menu's command rows. `AdeProjectsFxTest`: a project with no chats and its +, New
   session's Project combo and its default, a rename seen at once, Add as Project, a removed project, Open ADE on a
   project. `ProjectManagerListenerTest`: add, remove, rename and unsubscribe heard once.
-- `AdeSessionListFxTest`: Other folders with no IDE project, pinned first, the filter, the archived view, glyphs
-  (Ready to merge's too), the second line; M6 checks: a chat asking for trust under Needs you (S9), "unread" in a
+- `AdeSessionListFxTest`: Other folders with no IDE project, pinned first, the filter, the archived view, Ready to
+  merge's badge, the second line; the row's indicators: an open, merged, closed or draft pull request's icon, style
+  class and tooltip; no pull request, no icon, and one not read yet dashed; the dot of each state and its spoken
+  state; "…" under the pointer opening the row's menu; a pull request or readiness change drawing only its row; a
+  click on the icon asking for the PR pane; one cluster width, titles ending before it, one row height at 260 px.
+  `AdePrSessionsFxTest`: the row shows what the watch read, with no read of its own, and its icon shows the PR pane.
+  `StyleContrastTest.theAdeRowIndicatorsStandOffEveryBundledThemesGround`: the hues at 3:1; M6 checks: a chat asking for trust under Needs you (S9), "unread" in a
   row's accessible text (P6), type-to-filter typed through the list with each key once (S14).
   `AdePautaChromeFxTest.theSidebarHeaderFitsItsDefaultWidth`: the header in a real ADE window, nothing cut short (S4);
   its name sweep covers a project's and a folder's heading and their buttons. `AdeSessionsFxTest`: the untrusted-folder test checks

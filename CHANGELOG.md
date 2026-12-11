@@ -141,8 +141,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   never hides. A heading's **+** starts a session there; folds are remembered. Chats in a folder that is no project
   list under **Other folders**, with **Add as project**; a project removed in the IDE keeps its chats there. **New
   session** picks a **Project** by name. **Window → Open ADE** opens on the window's project, and the IDE's chat list
-  says how many of its chats the ADE has. The By status grouping is gone; Ready to merge is a row's ↑
-  ([docs/ade-projects.md](docs/ade-projects.md)).
+  says how many of its chats the ADE has. The By status grouping is gone; Ready to merge is a check badge on the row's
+  pull request icon ([docs/ade-projects.md](docs/ade-projects.md)).
+- **ADE: pull request and state at the end of each sidebar row.** As in Claude Code Desktop, a chat's row ends in its
+  pull request's icon, shaped and coloured by state (open green, draft grey, merged purple, closed red; *PR #12 · open
+  · checks passing* on hover; a click shows the PR pane), and a dot: blue for unread, a grey ring while working, an
+  amber ! when it waits on you, a red × when it failed. Under the pointer **…** takes the dot's place and opens the
+  row's menu. The leading ◌ ! ✓ ↑ ⊗ glyphs are gone. The icon shows what the window last read for the chat it showed:
+  the sidebar asks no forge anything ([docs/ade-sessions.md](docs/ade-sessions.md)).
 - **ADE: transcript logs, past chats, Find and Search Sessions.** Each ADE chat writes what its transcript shows to
   `sessions/<id>.jsonl` in your Editora folder, readable by you alone, with API keys, secret-named environment
   variables and token formats hidden first. A chat not running is shown read-only from its log, and **Open** or a
