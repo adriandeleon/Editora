@@ -192,6 +192,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opens, resumes, starts, sends to, moves, archives, deletes and lets go of the window's chats, and holds the window's
   one `disposed` guard; `AdeSessionRecords` is the session catalog as the window hears it
   ([docs/ade-sessions.md](docs/ade-sessions.md)).
+- **Refactor: the ADE adds no package cycles**, with no behaviour change. `ui` no longer names `com.editora.ade`: it
+  holds the ADE window as `ui.AdeWindow` and opens it through the `ui.AdeWindowOpener` service that `ade` provides.
+  `SharedConfig` no longer owns the session catalog: `session.SessionCatalogs` keeps it per config and is waited for
+  at the quit where it always was. The five edges the `feat/ade` merge allow-listed are gone from `ArchitectureTest`'s
+  list ([docs/subsystems/ade.md](docs/subsystems/ade.md#no-package-cycles)).
 - **ADE: a long reply streams smoothly.** While a reply streams, the ADE transcript renders only its new tail, as the
   IDE's agent panel does, instead of the whole reply every time: on a 43,000-character reply each update takes about
   18 ms instead of about 107 ms. A tool call's output now counts toward the transcript's memory bound, and only its

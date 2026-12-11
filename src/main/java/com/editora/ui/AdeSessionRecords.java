@@ -13,9 +13,9 @@ import java.util.logging.Logger;
 
 import javafx.application.Platform;
 
-import com.editora.ade.AdeController;
 import com.editora.config.SharedConfig;
 import com.editora.session.SessionCatalog;
+import com.editora.session.SessionCatalogs;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
 
@@ -31,10 +31,10 @@ final class AdeSessionRecords {
     private static final Logger LOG = Logger.getLogger(AdeSessionRecords.class.getName());
 
     private final SharedConfig shared;
-    /** Opens the catalog, or gives the one open: {@link SharedConfig#sessionCatalog()}. */
+    /** Opens the catalog, or gives the one open: {@link SessionCatalogs#open()}. */
     private final Supplier<CompletableFuture<SessionCatalog>> opener;
 
-    private final Supplier<AdeController.Echo> echo;
+    private final Supplier<AdeWindow.Echo> echo;
     private final BooleanSupplier disposed;
     /** Told, with the records as they were, each time the catalog lists its chats anew. */
     private final Consumer<List<SessionRecord>> listed;
@@ -56,12 +56,12 @@ final class AdeSessionRecords {
     /**
      * {@code listed} hears the records as they were before each listing ({@link #all} has the new ones); nothing is
      * heard once {@code disposed} says the window has gone. {@code opener} opens the catalog: {@code
-     * shared::sessionCatalog}, or a test's (an open that fails).
+     * SessionCatalogs.of(shared)::open}, or a test's (an open that fails).
      */
     AdeSessionRecords(
             SharedConfig shared,
             Supplier<CompletableFuture<SessionCatalog>> opener,
-            Supplier<AdeController.Echo> echo,
+            Supplier<AdeWindow.Echo> echo,
             BooleanSupplier disposed,
             Consumer<List<SessionRecord>> listed) {
         this.shared = shared;
@@ -178,6 +178,6 @@ final class AdeSessionRecords {
         if (open == null) {
             return;
         }
-        shared.sessionCatalog(c -> c.update(id, change));
+        SessionCatalogs.of(shared).run(c -> c.update(id, change));
     }
 }

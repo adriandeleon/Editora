@@ -15,7 +15,7 @@ The visual design is in [ade-ui-design.md](ade-ui-design.md) (Layout, Keyboard).
 
 | Class | Package | What it is |
 | --- | --- | --- |
-| `AdeController.Panes` | `com.editora.ade` | The window's view of the panes: the column, the stripe, which pane is on screen, focus |
+| `AdeWindow.Panes` | `com.editora.ui` | The window's view of the panes: the column, the stripe, which pane is on screen, focus |
 | `AdePanes` | `com.editora.ui` | Implements `Panes`: builds panes on first show, has only the pane on screen follow the chat |
 | `AdePane` | `com.editora.ui` | One pane: its view, `follow(model)`, `focus()` |
 | `AdePlanPane` | `com.editora.ui` | The shown chat's current plan, live |
@@ -261,7 +261,7 @@ open (round-2 review D4). The echo after it counts the files put back (`ade.turn
 head row says **Reviewed**, and the summary counts it. R again, or **Not Reviewed**, unmarks it.
 
 - The mark is stored in the chat's session record (`SessionRecord.reviewedFiles`), through the catalog's ordered write
-  chain (`SharedConfig.sessionCatalog(Consumer)`), so it lasts across windows and restarts. A chat with no record
+  chain (`SessionCatalogs.run(Consumer)`), so it lasts across windows and restarts. A chat with no record
   (the IDE's) keeps its marks for the window.
 - Each mark is the file's path, relative to the chat's folder, and a fingerprint of the text you reviewed
   (`AdeReviewed.fingerprint`: SHA-256 of the text with LF line ends; an open buffer's text when the chat's session
@@ -716,7 +716,7 @@ gets a fresh name.
    when it has none), as the IDE's Push does, credential prompts included.
 6. The pull request is created with `GitHubService.prCreate` against the base, never as a draft.
 7. Its number, read from the address the client printed, and the forge go on the catalog record through
-   `SharedConfig.sessionCatalog(Consumer)` (`SessionRecord.withPullRequest`), the ordered catalog chain.
+   `SessionCatalogs.run(Consumer)` (`SessionRecord.withPullRequest`), the ordered catalog chain.
 
 A failed push creates nothing; a failed create writes nothing. Either says the client's first line of error.
 

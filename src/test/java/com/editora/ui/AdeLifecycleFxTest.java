@@ -59,7 +59,7 @@ class AdeLifecycleFxTest {
         Confirm.answerWith(null);
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     try {
                         ade.saveForQuit();
@@ -99,21 +99,21 @@ class AdeLifecycleFxTest {
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(
                 () -> onFx(() -> {
-                    AdeController ade = fx.windowManager.ade();
+                    AdeController ade = fx.ade();
                     return ade != null
                             && ade.isBuilt()
                             && ade.content() instanceof AdeSessions s
                             && s.catalog() != null;
                 }),
                 "the ADE window built and its session list read");
-        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.windowManager.ade().content());
+        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
     }
 
     private String startChat(AdeSessions sessions, String prompt) throws Exception {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders ->
                     Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, prompt));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         String id = FxTestSupport.callOnFx(sessions::shownId);
         assertNotNull(id);
@@ -176,14 +176,14 @@ class AdeLifecycleFxTest {
             };
             sessions.askNewSession = folders -> Optional.of(new AdeNewSessionDialog.Request(
                     project, AcpAgentRegistry.AgentDef.CLAUDE, "Fix the parser #echo", true, ""));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         assertTrue(adding.await(30, TimeUnit.SECONDS), "the worktree is being made");
         SessionCatalog catalog = sessions.catalog();
         assertNotNull(catalog);
-        AdeController ade = FxTestSupport.callOnFx(() -> fx.windowManager.ade());
+        AdeController ade = FxTestSupport.callOnFx(() -> fx.ade());
         FxTestSupport.runOnFx(ade::close);
-        Await.until(() -> onFx(() -> fx.windowManager.ade() == null), "the ADE closed");
+        Await.until(() -> onFx(() -> fx.ade() == null), "the ADE closed");
         hold.countDown();
         assertTrue(added.await(30, TimeUnit.SECONDS), "the worktree was made");
         // The flow says the worktree was made and hands it on in one FX task: once said, the hand-on has run.
@@ -272,7 +272,7 @@ class AdeLifecycleFxTest {
             assertTrue(agent.isLive());
             Map<String, AdePane> built = FxTestSupport.field(sessions.sidePanes(), "built");
             built.put("throws", new ThrowingPane());
-            AdeController ade = fx.windowManager.ade();
+            AdeController ade = fx.ade();
             try {
                 ade.close();
                 throw new AssertionError("the failure is not swallowed");
@@ -280,7 +280,7 @@ class AdeLifecycleFxTest {
                 assertEquals("pane dispose failed", expected.getMessage());
             }
             assertFalse(agent.isLive(), "the chat's agent stopped");
-            assertNull(fx.windowManager.ade(), "the window manager was told");
+            assertNull(fx.ade(), "the window manager was told");
             assertFalse(ade.stage().isShowing(), "the window closed");
         });
     }
@@ -296,8 +296,8 @@ class AdeLifecycleFxTest {
         String id = startChat(first, "remember this #echo");
         awaitDone(first, id);
         String acp = recordOf(first, id).acpSessionId();
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().close());
-        Await.until(() -> onFx(() -> fx.windowManager.ade() == null), "the first ADE window closed");
+        FxTestSupport.runOnFx(() -> fx.ade().close());
+        Await.until(() -> onFx(() -> fx.ade() == null), "the first ADE window closed");
 
         fx.shared.getSettings().setAgentCommand(FakeAcpAgent.commandLine("resumefail"));
         AdeSessions second = openAde();
@@ -308,7 +308,7 @@ class AdeLifecycleFxTest {
         AdeChat dead = FxTestSupport.callOnFx(() -> second.chat(id));
 
         FxTestSupport.runOnFx(() -> {
-            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // the dead chat on the left
+            fx.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // the dead chat on the left
             assertEquals(id, second.otherShownId());
             assertSame(dead, second.otherShownChat());
         });
@@ -355,7 +355,7 @@ class AdeLifecycleFxTest {
         });
         FxTestSupport.runOnFx(() -> {
             assertTrue(sessions.list().select(id));
-            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+            fx.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
             assertEquals(1, asked.size(), "asked once");
             assertEquals(
                     tr("ade.session.archiveWorking.title"), asked.getFirst().title());
@@ -369,7 +369,7 @@ class AdeLifecycleFxTest {
         assertFalse(recordOf(sessions, id).archived());
 
         Confirm.answerWith(q -> true);
-        FxTestSupport.runOnFx(() -> fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION));
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.ARCHIVE_SESSION));
         Await.until(() -> recordOf(sessions, id).archived(), "Yes archives it");
         FxTestSupport.runOnFx(() -> assertNull(sessions.chat(id), "and its agent stops"));
     }
@@ -423,11 +423,11 @@ class AdeLifecycleFxTest {
         String said = tr("ade.catalog.saveFailed", "\u0000");
         String start = said.substring(0, said.indexOf('\u0000'));
         Await.until(
-                () -> onFx(() -> fx.windowManager.ade().messages().stream()
-                        .anyMatch(e -> e.text().startsWith(start))),
+                () -> onFx(() ->
+                        fx.ade().messages().stream().anyMatch(e -> e.text().startsWith(start))),
                 "the echo area says the write failed");
         FxTestSupport.drainFx();
-        long times = FxTestSupport.callOnFx(() -> fx.windowManager.ade().messages().stream()
+        long times = FxTestSupport.callOnFx(() -> fx.ade().messages().stream()
                 .filter(e -> e.text().startsWith(start))
                 .count());
         assertEquals(1, times, "once, not per write");

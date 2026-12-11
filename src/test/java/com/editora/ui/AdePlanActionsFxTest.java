@@ -54,7 +54,7 @@ class AdePlanActionsFxTest {
     void tearDown() throws Exception {
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.saveForQuit();
                     ade.stage().close();
@@ -77,14 +77,14 @@ class AdePlanActionsFxTest {
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(
                 () -> onFx(() -> {
-                    AdeController ade = fx.windowManager.ade();
+                    AdeController ade = fx.ade();
                     return ade != null
                             && ade.isBuilt()
                             && ade.content() instanceof AdeSessions s
                             && s.catalog() != null;
                 }),
                 "the ADE window built and its session list read");
-        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.windowManager.ade().content());
+        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
     }
 
     private static boolean onFx(Callable<Boolean> check) {
@@ -99,7 +99,7 @@ class AdePlanActionsFxTest {
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders ->
                     Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, prompt));
-            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
         return FxTestSupport.callOnFx(sessions::shownId);
     }
@@ -184,7 +184,7 @@ class AdePlanActionsFxTest {
             boolean[] ran = {false};
             session.setMode(new AcpJson.ModeInfo("code", "Code", ""), () -> ran[0] = true);
             assertFalse(ran[0], "nothing to switch");
-            assertEquals(tr("agent.mode.noSession"), fx.windowManager.ade().echoText());
+            assertEquals(tr("agent.mode.noSession"), fx.ade().echoText());
         });
     }
 
@@ -202,7 +202,7 @@ class AdePlanActionsFxTest {
 
             // Open plan: the Plan pane shows the plan the agent sent as text.
             box.openPlanButton().fire();
-            assertEquals("plan", fx.windowManager.ade().paneShown());
+            assertEquals("plan", fx.ade().paneShown());
             AdePlanPane pane =
                     assertInstanceOf(AdePlanPane.class, sessions.sidePanes().pane("plan"));
             assertEquals("1. Read the code\n2. Fix the bug", pane.waitingPlan());
@@ -241,7 +241,7 @@ class AdePlanActionsFxTest {
         String id = startChat(sessions, "Plan a fix #plan");
         awaitState(sessions, AdeTurnCards.State.PLAN);
         FxTestSupport.runOnFx(() -> {
-            fx.windowManager.ade().registry().run("tool.adePlan");
+            fx.ade().registry().run("tool.adePlan");
             AdePlanPane pane =
                     assertInstanceOf(AdePlanPane.class, sessions.sidePanes().pane("plan"));
             assertEquals(2, pane.plan().size());
@@ -288,7 +288,7 @@ class AdePlanActionsFxTest {
         startChat(sessions, "Plan a fix #plan");
         awaitState(sessions, AdeTurnCards.State.PLAN);
         FxTestSupport.runOnFx(() -> {
-            AdeController ade = fx.windowManager.ade();
+            AdeController ade = fx.ade();
             AdeTurnCards cards = sessions.view().turnCards();
             Region box = cards.taskCard();
             sessions.list().focusList();
@@ -307,7 +307,7 @@ class AdePlanActionsFxTest {
     }
 
     private @Nullable Node focusOwner() {
-        return fx.windowManager.ade().stage().getScene().getFocusOwner();
+        return fx.ade().stage().getScene().getFocusOwner();
     }
 
     private static boolean inside(Region region, @Nullable Node node) {

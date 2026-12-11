@@ -14,6 +14,7 @@ import javafx.scene.control.ListCell;
 import com.editora.ade.AdeController;
 import com.editora.agent.FakeAcpAgent;
 import com.editora.config.Project;
+import com.editora.session.SessionCatalogs;
 import com.editora.session.SessionRecord;
 import com.editora.testkit.Await;
 import org.jspecify.annotations.Nullable;
@@ -51,7 +52,7 @@ class AdeProjectsFxTest {
         Dialogs.answerWith(null);
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.saveForQuit();
                     ade.stage().close();
@@ -78,14 +79,14 @@ class AdeProjectsFxTest {
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(
                 () -> onFx(() -> {
-                    AdeController ade = fx.windowManager.ade();
+                    AdeController ade = fx.ade();
                     return ade != null
                             && ade.isBuilt()
                             && ade.content() instanceof AdeSessions s
                             && s.catalog() != null;
                 }),
                 "the ADE window built and its session list read");
-        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.windowManager.ade().content());
+        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
     }
 
     private static boolean onFx(Callable<Boolean> check) {
@@ -391,8 +392,8 @@ class AdeProjectsFxTest {
         });
         long now = System.currentTimeMillis();
         SessionRecord newest = SessionRecord.create("claude", editora.toString(), "newest here", now - 60_000);
-        fx.shared
-                .sessionCatalog(c -> {
+        SessionCatalogs.of(fx.shared)
+                .run(c -> {
                     c.add(SessionRecord.create("claude", editora.toString(), "older here", now - 120_000));
                     c.add(newest);
                     c.add(SessionRecord.create("claude", dir.resolve("other").toString(), "newer elsewhere", now));
@@ -401,12 +402,12 @@ class AdeProjectsFxTest {
 
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(editora)); // a new window: built, then listed
         Await.until(
-                () -> onFx(() -> fx.windowManager.ade() != null
-                        && fx.windowManager.ade().content() instanceof AdeSessions s
+                () -> onFx(() -> fx.ade() != null
+                        && fx.ade().content() instanceof AdeSessions s
                         && s.list().selected() != null),
                 "a chat selected once the catalog is listed");
-        AdeSessions sessions = FxTestSupport.callOnFx(
-                () -> (AdeSessions) fx.windowManager.ade().content());
+        AdeSessions sessions =
+                FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
         FxTestSupport.runOnFx(() -> {
             assertEquals(newest.id(), sessions.list().selected().id(), "the project's newest, not the newest anywhere");
             assertEquals(newest.id(), sessions.shownId());

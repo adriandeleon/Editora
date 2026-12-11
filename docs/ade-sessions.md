@@ -10,7 +10,7 @@ and `AgentCoordinator` are package-private there.
 
 | Class | What it is |
 | --- | --- |
-| `AdeSessions` | The window's content (`AdeController.Content`): what each side shows, the commands; wires the rest |
+| `AdeSessions` | The window's content (`AdeWindow.Content`): what each side shows, the commands; wires the rest |
 | `AdeChatLifecycle` | The life of the chats: open, resume, start, send, stop, move, archive, delete, let go; the window's one `disposed` guard |
 | `AdeSessionRecords` | The catalog as the window hears it: the records as last listed, every write, a failed open retried |
 | `AdeChat` | One chat the window holds: run here (`AdeChatPlace`) or by an IDE window; its record helpers |
@@ -43,12 +43,12 @@ builds the `AdeSessions`. That keeps every `com.editora.ade` reference in `AdeWi
 
 ## The catalog is the list
 
-The sidebar shows `SessionCatalog` (`sessions/index.json`, milestone M1c). `SharedConfig.sessionCatalog()` opens
+The sidebar shows `SessionCatalog` (`sessions/index.json`, milestone M1c). `SessionCatalogs.open()` opens
 it once, off the FX thread, and caches it. `AdeSessions` observes it (`AdeSessionRecords`), so a change from any
 window shows in every ADE window.
 
 Every catalog write, the IDE's and the ADE's, is a task on one ordered chain:
-`SharedConfig.sessionCatalog(Consumer<SessionCatalog>)`.
+`SessionCatalogs.of(shared).run(Consumer<SessionCatalog>)`.
 - The tasks run one at a time, in the order they were given, off the FX thread. The FX thread never waits for the
   disk.
 - `SessionCatalog.list()` reads a snapshot kept as the records change, without the lock a write holds through its
@@ -69,7 +69,7 @@ a private folder is stored with an empty folder and shows under **No project**.
 
 Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the sidebar shows.
 
-- `SharedConfig.catalogChats(Consumer)` hands the FX thread one list for every IDE window. It is the catalog's
+- `SessionCatalogs.chats(Consumer)` hands the FX thread one list for every IDE window. It is the catalog's
   chats that are not archived and have an ACP session to resume (`CatalogChats.entriesOf`, pure), most recently
   updated first.
 - The list is taken by a task on the chain, which also puts an observer on the catalog. A change made through the

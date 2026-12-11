@@ -10,7 +10,6 @@ import java.util.function.Supplier;
 
 import javafx.stage.Window;
 
-import com.editora.ade.AdeController;
 import com.editora.config.Settings;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
@@ -27,7 +26,7 @@ final class AdeAttention {
     private final Map<String, AdeChat> chats;
     private final AdeSides sides;
     private final Supplier<Settings> settings;
-    private final Supplier<AdeController.Echo> echo;
+    private final Supplier<AdeWindow.Echo> echo;
     private final Function<String, Optional<SessionRecord>> record;
     private final BooleanSupplier disposed;
 
@@ -42,7 +41,7 @@ final class AdeAttention {
             Map<String, AdeChat> chats,
             AdeSides sides,
             Supplier<Settings> settings,
-            Supplier<AdeController.Echo> echo,
+            Supplier<AdeWindow.Echo> echo,
             Function<String, Optional<SessionRecord>> record,
             Supplier<@Nullable Window> window,
             BooleanSupplier disposed) {

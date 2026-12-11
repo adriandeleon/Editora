@@ -47,7 +47,6 @@ import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 import javafx.util.Duration;
 
-import com.editora.ade.AdeController;
 import com.editora.base.Os;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
@@ -2054,9 +2053,10 @@ public class WindowManager {
     // --- the ADE window (docs/ade-launch.md) ---
 
     /**
-     * The ADE window's side of this manager, made when the first ADE window is asked for. Everything that names a
-     * {@code com.editora.ade} type lives in that class, so a launch that opens only the IDE never loads one (the
-     * verifier loads an interface a method here hands a class to, which is why not even the host is here).
+     * The ADE window's side of this manager, made when the first ADE window is asked for. Everything that works with
+     * an {@link AdeWindow} lives in that class, so a launch that opens only the IDE never loads one (the verifier loads
+     * an interface a method here hands a class to, which is why not even the host is here). No {@code ui} class names
+     * {@code com.editora.ade}: the window comes through the {@link AdeWindowOpener} service.
      */
     private @Nullable AdeWindows adeWindows;
 
@@ -2093,7 +2093,7 @@ public class WindowManager {
     }
 
     /** The open ADE window, or {@code null}. */
-    public @Nullable AdeController ade() {
+    public @Nullable AdeWindow ade() {
         AdeWindows a = adeWindows;
         return a == null ? null : a.window();
     }

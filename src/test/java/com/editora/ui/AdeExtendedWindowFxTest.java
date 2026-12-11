@@ -47,15 +47,15 @@ class AdeExtendedWindowFxTest {
             Await.until(
                     () -> {
                         try {
-                            return FxTestSupport.callOnFx(() -> fx.windowManager.ade() != null
-                                    && fx.windowManager.ade().isBuilt());
+                            return FxTestSupport.callOnFx(
+                                    () -> fx.ade() != null && fx.ade().isBuilt());
                         } catch (Exception e) {
                             return false;
                         }
                     },
                     "the ADE window built");
             return FxTestSupport.callOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 StackPane sceneRoot = (StackPane) ade.stage().getScene().getRoot();
                 BorderPane root = (BorderPane) sceneRoot.getChildren().getFirst();
                 MenuBar bar = (MenuBar) ade.stage().getScene().lookup(".ade-menu-bar");

@@ -66,7 +66,7 @@ class AdeCardCommandsFxTest {
     void tearDown() throws Exception {
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                AdeController ade = fx.windowManager.ade();
+                AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.saveForQuit();
                     ade.stage().close();
@@ -89,14 +89,14 @@ class AdeCardCommandsFxTest {
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(
                 () -> onFx(() -> {
-                    AdeController ade = fx.windowManager.ade();
+                    AdeController ade = fx.ade();
                     return ade != null
                             && ade.isBuilt()
                             && ade.content() instanceof AdeSessions s
                             && s.catalog() != null;
                 }),
                 "the ADE window built and its session list read");
-        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.windowManager.ade().content());
+        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
     }
 
     private static boolean onFx(Callable<Boolean> check) {
@@ -117,13 +117,13 @@ class AdeCardCommandsFxTest {
     }
 
     private CommandRegistry registry() {
-        return fx.windowManager.ade().registry();
+        return fx.ade().registry();
     }
 
     /** Why the menu bar's row for {@code id} cannot run now; null when it can. */
     private @Nullable String menuReason(String id) {
         try {
-            AdeChrome.Menus menus = FxTestSupport.field(fx.windowManager.ade(), "menus");
+            AdeChrome.Menus menus = FxTestSupport.field(fx.ade(), "menus");
             return menus.unavailableSentence(id);
         } catch (Exception e) {
             throw new IllegalStateException(e);
@@ -197,7 +197,7 @@ class AdeCardCommandsFxTest {
         FxTestSupport.runOnFx(() -> {
             assertEquals(tr("ade.cards.why.noPlan"), menuReason(AdeSessions.IMPLEMENT_PLAN), "no plan waits now");
             registry().run(AdeSessions.IMPLEMENT_PLAN);
-            assertEquals(tr("ade.cards.why.noPlan"), fx.windowManager.ade().echoText(), "and it says so when run");
+            assertEquals(tr("ade.cards.why.noPlan"), fx.ade().echoText(), "and it says so when run");
         });
     }
 
@@ -227,7 +227,7 @@ class AdeCardCommandsFxTest {
                 "the plan request waits on the task list");
         FxTestSupport.runOnFx(() -> {
             registry().run(AdeSessions.OPEN_PLAN);
-            assertEquals("plan", fx.windowManager.ade().paneShown(), "Open plan shows the Plan pane");
+            assertEquals("plan", fx.ade().paneShown(), "Open plan shows the Plan pane");
 
             AdeTurnCards cards = sessions.view().turnCards();
             registry().run(AdeSessions.REJECT_PLAN);
@@ -259,7 +259,7 @@ class AdeCardCommandsFxTest {
             }
             assertEquals(tr("ade.cards.why.noPlan"), menuReason(AdeSessions.IMPLEMENT_PLAN));
             registry().run(AdeSessions.REVIEW_TURN);
-            assertEquals("diff", fx.windowManager.ade().paneShown(), "Review opens the Diff pane on the turn");
+            assertEquals("diff", fx.ade().paneShown(), "Review opens the Diff pane on the turn");
         });
     }
 

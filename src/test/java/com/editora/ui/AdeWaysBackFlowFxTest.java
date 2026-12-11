@@ -12,7 +12,6 @@ import java.util.function.Predicate;
 
 import javafx.stage.Window;
 
-import com.editora.ade.AdeController;
 import com.editora.process.ProcessRunner;
 import com.editora.session.SessionRecord;
 import com.editora.testkit.Await;
@@ -54,7 +53,7 @@ class AdeWaysBackFlowFxTest {
     }
 
     private AdeWaysBackFlow flow(AdeWorktrees.Git git, @Nullable Optional<SessionRecord.WayBack> answer) {
-        AdeController.Echo echo = new AdeController.Echo() {
+        AdeWindow.Echo echo = new AdeWindow.Echo() {
             @Override
             public void say(@Nullable String text) {
                 said.add("say:" + text);
@@ -72,7 +71,7 @@ class AdeWaysBackFlowFxTest {
         };
         AdeWaysBackFlow flow = new AdeWaysBackFlow(new AdeWaysBackFlow.Host() {
             @Override
-            public AdeController.Echo echo() {
+            public AdeWindow.Echo echo() {
                 return echo;
             }
 

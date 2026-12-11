@@ -23,9 +23,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * every class that loaded.
  *
  * <p>The check is on the class-load log rather than on a stub because the risk is the verifier: a method that
- * hands an {@code AdeController.Host} to {@code AdeController.open} makes HotSpot load both while it verifies the
+ * hands an {@code AdeWindows.Host} to {@code AdeWindowOpener.open} makes HotSpot load both while it verifies the
  * caller, even if the method never runs. {@code ui/AdeWindows} keeps every such reference out of the classes an
- * IDE launch loads.
+ * IDE launch loads. {@code ui.AdeWindow} and {@code ui.AdeWindowOpener}, the types {@code ui} holds the window
+ * through instead of naming {@code com.editora.ade}, are held to the same rule; so is the session catalog's holder,
+ * which nothing on an IDE-only start asks for.
  */
 @Tag("fx")
 class AdeClassesNotLoadedTest {
@@ -68,7 +70,9 @@ class AdeClassesNotLoadedTest {
                 loaded.stream().anyMatch(line -> line.contains(" com.editora.ui.MainController ")),
                 "the IDE window was built");
         List<String> ade = loaded.stream()
-                .filter(line -> line.contains(" com.editora.ade.") || line.contains(" com.editora.ui.AdeWindows"))
+                .filter(line -> line.contains(" com.editora.ade.")
+                        || line.contains(" com.editora.ui.AdeWindow") // AdeWindow, AdeWindowOpener, AdeWindows
+                        || line.contains(" com.editora.session.SessionCatalogs"))
                 .toList();
         assertTrue(ade.isEmpty(), () -> "ADE classes loaded on an IDE-only launch:\n" + String.join("\n", ade));
         // The Run pane's Running section scans the process table: nothing of it loads, so nothing of it scans.
