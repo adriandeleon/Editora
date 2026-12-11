@@ -193,6 +193,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ADE: a chat started while the session list was being written is kept.** A change to another chat still
+  being written when a new chat started listed the chats without it, and the window took the new chat for
+  deleted: its agent stopped as it started and the chat showed Idle. A chat being started now waits for its own
+  listing.
 - **ADE: the first run works with AI off.** AI and the AI Agent are off in a fresh config, and the ADE used to make a
   session that could not run and point at a Settings window it does not have. Its empty state and the New session
   dialog now show **Turn on AI**, which turns both on as their Settings switches do, with a line on what the agent

@@ -170,6 +170,12 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     private @Nullable Runnable unlistenProjects;
 
     private List<SessionRecord> records = List.of();
+    /**
+     * The chats started here whose add is still queued on the catalog's write chain: a listing made by a change queued
+     * before it does not have them yet, and is no sign they vanished.
+     */
+    private final Set<String> unlisted = new HashSet<>();
+
     private final Map<String, AdeChat> chats = new LinkedHashMap<>();
     /**
      * Plan comments that waited for a turn their chat could no longer take, by record id: put in its composer when it
@@ -404,7 +410,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         }
         listedOnce = true;
         List<SessionRecord> before = records;
-        records = List.copyOf(all);
+        records = List.copyOf(withUnlisted(all, before));
         letGoVanished(before);
         list.setRecords(records);
         readyToMerge.update(records);
@@ -1863,7 +1869,13 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         if (open == null) {
             return;
         }
-        shared.sessionCatalog(c -> c.add(record));
+        unlisted.add(record.id()); // before the add is queued: its listing comes back on the FX thread, after this
+        shared.sessionCatalog(c -> c.add(record))
+                .exceptionally(
+                        failed -> { // not added: no listing will have it
+                            Platform.runLater(() -> unlisted.remove(record.id()));
+                            return null;
+                        });
         records = withRecord(records, record);
         selectWhenListed = record.id();
         AdeChat chat = chat(record.id(), folder, request.agent(), request.model(), request.mode());
@@ -1882,6 +1894,28 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         } else {
             sides.focused.composer.focusInput();
         }
+    }
+
+    /**
+     * {@code all}, as the catalog listed it, with the chats started here that a change queued before their add listed
+     * without them (kept from {@code before}): a chat being started is never let go as vanished, nor dropped from the
+     * sidebar for a moment. Once a listing has one, it is the catalog's.
+     */
+    private List<SessionRecord> withUnlisted(List<SessionRecord> all, List<SessionRecord> before) {
+        if (unlisted.isEmpty()) {
+            return all;
+        }
+        for (SessionRecord r : all) {
+            unlisted.remove(r.id());
+        }
+        List<SessionRecord> out = new ArrayList<>(all);
+        for (SessionRecord r : before) {
+            if (unlisted.contains(r.id())) {
+                out.add(r);
+            }
+        }
+        out.sort(SessionCatalog.RECENT_FIRST);
+        return out;
     }
 
     private static List<SessionRecord> withRecord(List<SessionRecord> all, SessionRecord added) {

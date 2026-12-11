@@ -129,8 +129,10 @@ class AdeIdleReleaseFxTest {
             throws InterruptedException {
         Await.until(
                 () -> {
-                    SessionRecord r = recordOf(sessions, id);
-                    return r.status() == status && r.acpSessionId() != null;
+                    // Its add may still be queued on the catalog's write chain: not there yet is not yet.
+                    SessionCatalog catalog = sessions.catalog();
+                    SessionRecord r = catalog == null ? null : catalog.find(id).orElse(null);
+                    return r != null && r.status() == status && r.acpSessionId() != null;
                 },
                 "the chat is " + status + " in the catalog");
     }
@@ -185,6 +187,36 @@ class AdeIdleReleaseFxTest {
                 .anyMatch(row -> row instanceof AdeSessionList.Item item
                         && item.record().id().equals(first)
                         && item.record().status() == SessionRecord.Status.DONE)));
+    }
+
+    /**
+     * The root of this class's flake (a second chat let go as it started, its record Idle): a catalog write queued
+     * before the new chat's add lists the catalog without it, and that listing reached the window after the chat
+     * was shown, so the chat looked deleted and was let go. A chat being started waits for its own listing.
+     */
+    @Test
+    void aListingQueuedBeforeAChatsAddDoesNotLetTheChatGo() throws Exception {
+        AdeSessions sessions = openAde(6);
+        String first = startDone(sessions, "first #echo");
+        java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+        fx.shared.sessionCatalog(c -> {
+            try {
+                gate.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            c.update(first, r -> r.withUpdatedAt(r.updatedAt() + 1)); // listed without the chat started below
+        });
+        String second = startChat(sessions, "second #echo");
+        gate.countDown();
+        SessionCatalog catalog = sessions.catalog();
+        assertNotNull(catalog);
+        Await.until(() -> catalog.find(second).isPresent(), "the chat's add ran");
+        awaitStatus(sessions, second, SessionRecord.Status.DONE);
+        FxTestSupport.runOnFx(() -> {
+            assertNotNull(sessions.chat(second), "the chat started is kept");
+            assertEquals(second, sessions.shownId());
+        });
     }
 
     @Test
