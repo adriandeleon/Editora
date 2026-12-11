@@ -42,7 +42,7 @@ public class AdeWindowState {
 
     /** The side panes, in stripe order (ade-ui-design.md); {@link #pane} is one of them. */
     public static final List<String> PANES =
-            List.of("diff", "plan", "tasks", "terminal", "files", "runTest", "problems", "pr");
+            List.of("diff", "plan", "tasks", "terminal", "files", "runTest", "preview", "problems", "pr");
 
     /** Where the split view's divider sits, as a share of the middle column (docs/ade-sessions.md), and its bounds. */
     public static final double DEFAULT_SPLIT_DIVIDER = 0.5;

@@ -262,6 +262,7 @@ final class AdePanes implements AdeWindow.Panes {
         this.registry = registry;
         AdeDiffPane.register(registry, () -> shownPane() instanceof AdeDiffPane diff ? diff : null);
         AdeRunTestPane.register(registry, () -> shownPane() instanceof AdeRunTestPane run ? run : null);
+        AdePreviewPane.register(registry, () -> shownPane() instanceof AdePreviewPane preview ? preview : null);
         registry.register(Command.of(COPY_TASK, () -> {
             if (shownPane() instanceof AdePlanPane plan) {
                 plan.copySelected();
@@ -484,6 +485,7 @@ final class AdePanes implements AdeWindow.Panes {
             case "terminal" -> new AdeTerminalPane(host);
             case "files" -> new AdeFilesPane(host);
             case "runTest" -> new AdeRunTestPane(host);
+            case "preview" -> new AdePreviewPane(host);
             case "problems" -> new AdeProblemsPane(host);
             default -> new Later(pane);
         };
@@ -497,6 +499,7 @@ final class AdePanes implements AdeWindow.Panes {
             case "terminal" -> Icons.terminal();
             case "files" -> Icons.project();
             case "runTest" -> Icons.run();
+            case "preview" -> Icons.htmlPreview();
             case "problems" -> Icons.problems();
             default -> Icons.merge();
         };

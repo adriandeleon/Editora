@@ -1,6 +1,7 @@
 # ADE: a browser pane the agent can use (plan, 2026-12-10)
 
-Status: B1 (the engine and the process) built on 2026-12-10, see [As built (B1)](#as-built-b1); B2–B6 to come. adl took
+Status: B1 (the engine and the process) built on 2026-12-10, see [As built (B1)](#as-built-b1); B2 (the Preview pane)
+built on 2026-12-11, see [As built (B2)](#as-built-b2); B3–B6 to come. adl took
 all six recommended decisions on 2026-12-10 (see [Decisions](#decisions)).
 
 ## Problem
@@ -245,7 +246,7 @@ DevTools port listens on loopback, headless Chrome's default.
 | A chat is archived or deleted | `AdeChatLifecycle.letGo` and `delete` call `ChatBrowsers.chatEnded(id)`. |
 | A chat's agent is released while idle | `AdeIdleRelease.release` calls `chatEnded(id)`. The page comes back on the chat's next use. |
 | The ADE window closes | `WindowManager.adeClosed` calls `ChatBrowsers.endAll()`. There is one ADE window per app. |
-| 10 minutes with no use | `ChatBrowsers`' own timer, on one daemon thread (`ade-browser`). B2 calls `touch()` while the pane shows frames. |
+| 10 minutes with no use | `ChatBrowsers`' own timer, on one daemon thread (`ade-browser`). The Preview pane calls `touch()` once a minute while it asks for frames (B2). |
 | The app quits, however it ends | `ProcessRegistry`'s shutdown hook ends the tree. The ledger reaps it after a crash of Editora. |
 | The browser crashed or was killed | `CdpEngine` notices the exit or the closed socket and ends the helpers left. `ChatBrowsers.lastExit()` keeps the reason for the pane, and the next `tab` starts a new browser. |
 
@@ -278,7 +279,42 @@ loading, no process of the tree left after the end (checked by PID), the idle en
 test skips with its reason where no Chromium-family browser is installed. CI's Linux runners have Chrome, so it is not
 in `expected-skips-linux.txt`.
 
-**Not in B1:** the setting's row in Settings (B2, with the Clear profile button), and an MCP caller (B3).
+**Not in B1:** the setting's row in Settings (with the Clear profile button; moved out of B2, see
+[As built (B2)](#as-built-b2)), and an MCP caller (B3).
+
+## As built (B2)
+
+B2 adds the Preview pane, the browser's first caller. Following a chat starts nothing: the browser starts when the
+user opens an address. What was built, and where it differs from the design above:
+
+| Piece | As built |
+| --- | --- |
+| The pane | `ui.AdePreviewPane`, the stripe's ninth pane, after Run (`AdeWindowState.PANES`: `"preview"`, the `htmlPreview` icon), `tool.adePreview` on Ctrl+Alt+9 (⌘⌥9, `C-M-9`) in every keymap. It follows the shown chat by record id; `AdePaneHost.browsers()` gives it the app's `ChatBrowsers` (`AdePaneServices`: `ChatBrowsers.app(configDir, adeBrowserProgram)`), which makes the object but starts no process. |
+| The address row | Back, Forward and Reload (icon buttons, out of the Tab order, named for screen readers), the address (Enter opens), and the size. What was typed is read by `normalize`: a bare port, `:port`, a loopback host or `host:port` as `http://`; any other host as `https://`; `http`, `https` and `file` addresses and `about:blank` as they are. `chrome:`, `javascript:`, `data:` and other schemes are refused, with a line under the row. The address follows the page's own navigations (`Page.frameNavigated` of the main frame, `Page.navigatedWithinDocument`), except while the user is typing another there. Commands `ade.preview.back`, `.forward`, `.reload` and `.address` act on the pane when it shows; they have no default keys. Pop out is B5's. |
+| The page | `Page.startScreencast` (JPEG, quality 80, at most the page area's size in device pixels) drawn in an `ImageView` that keeps the ratio. A new size restarts the screencast once the area has stayed put for 150 ms. Fit lays the page out at the pane's size (`Emulation.setDeviceMetricsOverride`); Mobile (375 × 812), Tablet (768 × 1024) and Desktop (1280 × 800) at theirs, the first two as mobile. The cursor shape does not follow the page yet. |
+| Frames | `AdePreviewFrames`: decoded on one virtual thread, never on the FX thread; at most one frame waiting to decode and one waiting to draw, a newer one replacing it (the replaced one acknowledged at once); the FX thread only sets the image. A frame is acknowledged after it was drawn. A frame from a screencast that was stopped since is acknowledged and not drawn (a generation count). |
+| Acknowledgements | Found while testing against Chrome: the browser counts unacknowledged frames across a stop and a start, and ignores an acknowledgement sent after the start. One frame left unacknowledged stops the tab's frames for good. So `CdpTab` keeps the frames it handed out, acknowledges them all before each stop and each start (queued on the socket, ahead of it), acknowledges a frame that comes while no screencast takes them, and a start always stops the screencast first. `frameShown` returns at once and does nothing for a frame already acknowledged. |
+| Input | The mouse (moves coalesced, the latest wins; presses and releases in order, with the click count and the buttons held), the wheel (JavaFX's up is the page's down), keys and input-method text, on one virtual thread per pane in order. A key that types nothing (Enter, Tab, arrows, F-keys, shortcuts with Ctrl, Alt or ⌘) goes raw with its DOM `key`, `code` and key code (`AdePreviewKeys.raw`); a character goes as its own key down with text and key up (`typed`); input-method text goes as `Input.imeSetComposition` and the committed text as `Input.insertText`. Ctrl+C, Ctrl+X and Ctrl+V (⌘ on macOS) use the system clipboard: the page's selection (`Runtime.evaluate` of `getSelection()`, which includes a text field's), and `insertText`. |
+| Keys and focus | The page takes the keyboard, as the terminal pane does (`KeyDispatcher.SHELL_KEYS`): Tab, arrows and Enter are the page's. The ADE's own commands still reach the window (`tool.ade*`, `ade.*`, the palette, region cycling, the permission answers), and Shift+Esc leaves the page for the address (KBD-15). A click on the page gives it the keys. |
+| Empty states | No chat; no page yet, with a button for each port of the chat's running apps (`AdeRunningApps.probe`, off the FX thread, as the Running section finds them); no browser found or blocked by policy, with Open in Your Browser (`AdePaneHost.openUrl`); the browser exited, with Open Again. A page that fails says why on the line under the row. Each state's text can take the focus, so a screen reader reads it. |
+| No frames while hidden | `AdePanes` hiding the pane (`follow(null)`), another chat, no chat, or a minimised or hidden window stop the screencast; the tab runs on. Shown again, the pane asks for frames again and the address shows where the page went meanwhile. While it asks for frames the pane calls `ChatBrowsers.touch()` once a minute, so a page being watched is not ended as idle. |
+| Busy | `busy()` is true while an address the user opened loads (up to 30 s). |
+
+**Tests.** `AdePreviewKeysTest` (the key mapping, the address rules, which chords reach the window);
+`AdePreviewFramesFxTest` (acknowledged after drawing, a newer frame replacing a waiting one, a stopped screencast's
+frames never drawn, a frame that does not decode, a frame after the pane closed); `AdePreviewPaneFxTest` on the fake
+engine (no browser until an address is opened, the running apps offered, input mapped to page points, hidden and
+minimised, sizes, the commands, no browser, an exit, a failing page, two chats, the clipboard, focus); and against a
+real headless Chromium, skipped without one: `AdePreviewPaneChromeFxTest`, B2's "done when" (an app found as running
+opens from the empty state, a click and typing reach it, and a page that changes every frame sends none while the
+pane is hidden), and `ChatBrowsersChromeTest`'s screencast, input and history test and its test that a frame never
+acknowledged does not stop the next screencast. `ChatBrowsersTest` gains a regression test for B1's idle timer, which
+ran on real time over a test's clock and could end the browser a second time behind the test.
+
+**Not in B2:** the browser program's row in Settings and a Clear profile button (they touch the shared Settings page;
+a small follow-up, with B5's Pop out or on their own), the cursor's shape, the console strip (B4), "the agent is
+driving" (B3), and the site rule (B5). The user guide's ADE page gets the pane with the next guide re-sync, so the
+ten translations change together.
 
 ## Risks
 

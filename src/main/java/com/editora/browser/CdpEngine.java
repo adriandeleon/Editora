@@ -204,6 +204,18 @@ public final class CdpEngine implements BrowserEngine {
         return await(r.cdp().call(sessionId, method, params, within), method, within);
     }
 
+    /**
+     * Sends {@code method} and does not wait for the reply, which is dropped with any failure: for an event listener,
+     * which runs on the connection's thread and must not block it. Nothing when no browser runs.
+     */
+    void send(@Nullable String sessionId, String method, @Nullable ObjectNode params) {
+        try {
+            need().cdp().call(sessionId, method, params).exceptionally(failed -> null);
+        } catch (BrowserException gone) {
+            // no browser: nothing waits for this
+        }
+    }
+
     /** A new params object. */
     ObjectNode params() throws BrowserException {
         return need().cdp().params();
