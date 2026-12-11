@@ -354,11 +354,65 @@ in the list:
 | Archive: the agent stops and the chat leaves the list | **Session: Archive** | Delete or Backspace |
 | Bring an archived chat back | **Session: Archive**, or **Bring back** on its menu | |
 | Delete from the list, after asking | **Session: Delete…** | Delete or Backspace on an archived chat |
+| Start a [side session](#side-sessions) from it | **Session: New Side Session…** | |
 
 Archiving offers **Undo** in the status bar. Deleting cannot be undone; the
 agent's own session files stay where the agent keeps them. If the chat has a
 worktree, archiving or deleting it also asks about the worktree (see
 [Removing a worktree](#removing-a-worktree)).
+
+### Side sessions
+
+A side session is a chat started from another chat, for a piece of work that
+should run beside it: a test to port, a question to check, a fix to try in
+its own branch. It is an ordinary chat with its own agent and worktree. When
+its turn ends, the chat that started it (its parent) hears about it.
+
+**Starting one.** Use **Session: New Side Session…** in the Session menu or
+the palette, or **New Side Session…** on a chat's row menu. The New session
+dialog opens filled from the parent: its project, agent, model and mode, and
+a new worktree cut from the parent's branch. A line names the parent. When
+the parent's worktree has uncommitted files, a line says so: they stay
+there, and the side session starts from the parent's last commit. A chat
+that is archived, or that is itself a side session of a side session,
+starts none, and the status bar says why.
+
+**In the sidebar**, side sessions are listed one step in under their
+parent. The parent shows **⑂** and how many it has. Click its arrow, or
+press Left and Right, to fold and unfold them. **Hide Side Sessions** and
+**Show Side Sessions** on its menu do the same. A folded parent's dot shows
+the family's most urgent state. A side session that waits on you always
+shows in **Needs you**, as "Parent › Side session", even when its parent is
+folded. A side session whose parent is archived is listed on its own, with
+"from <parent>" on its second line.
+
+**The note.** When a side session's turn ends, or it waits on you, its
+parent's transcript gets a note. The note shows its title and state, the
+start of its last message, its branch and the lines it changed. **Open**
+shows the side session. **Open Beside** shows it in the split view's other
+side. **Review Changes** opens its changes in the Diff pane. A parent you are
+not looking at is marked unread.
+
+**What the parent's agent hears.** The notes go to the parent's agent with
+your next prompt to the parent, in front of it, marked as reports from side
+sessions and not your words. A line in the transcript says how many went.
+Each note goes once. Nothing is sent until you write to the parent.
+
+**Headers.** A parent's [header](#the-session-header) has a **Side
+sessions** menu that says how many work, wait, are done or failed, and opens
+any of them. A side session's header has a **⑂ Side session of …** link back
+to its parent.
+
+**Archiving and deleting.** Archiving a parent asks whether its side
+sessions go too: **Archive All** or **Only This Chat**. Side sessions still
+working are named, and archived ones are stopped. Bringing the parent back
+asks the same about the side sessions archived with it. Deleting a parent
+deletes only the parent unless you tick **Also delete its side sessions**;
+the side sessions kept become chats of their own. Each worktree is offered
+for removal as usual.
+
+In the IDE's AI Agent panel, the **Chats** list stays flat: a side session's
+second line says which chat started it.
 
 ## Worktrees
 
@@ -602,7 +656,7 @@ Point at one of your prompts in the transcript and press its **↶** button, or
 right-click it and choose **Rewind to Here…**, to undo what the agent did from
 that prompt on. From the keyboard, press the Menu key or Shift+F10 in the
 transcript: it opens that menu for the newest prompt on screen, or for the card
-you moved to with `Alt+↑` and `Alt+↓`. **Session ▸ Rewind to Here…** does the same for any
+you moved to with `Alt+↑` and `Alt+↓`. **Session → Plan and Turn → Rewind to Here…** does the same for any
 prompt: it lists the prompts you can still rewind, newest first, for you to
 pick one.
 

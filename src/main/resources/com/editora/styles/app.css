@@ -6490,6 +6490,27 @@
 .ade-transcript .ade-plan-card .ade-box-actions { -fx-padding: 2 0 0 0; }
 /* More is a menu button: sized as the small buttons beside it (.button.small does not reach it). */
 .ade-transcript .ade-plan-card .menu-button.ade-plan-more { -fx-font-size: 0.8em; -fx-padding: 4 6 4 6; }
+/* A side session's note in its parent's transcript (AdeSideNoteCard, docs/ade-side-sessions.md "The note"): quiet once
+   its turn ended, amber while it waits on you; the glyph's shape says the state as well (ACC-05). A failed one's glyph
+   and status use the danger colour; done stays muted, since an ended turn proves nothing (ICON-18). */
+.ade-transcript .ade-side-note {
+    -fx-background-color: -color-bg-subtle;
+    -fx-background-radius: 6;
+    -fx-border-color: -color-border-muted;
+    -fx-border-radius: 6;
+    -fx-padding: 8 12 8 12;
+}
+.ade-transcript .ade-side-note.ade-side-note-needs-you {
+    -fx-background-color: -state-amber-bg;
+    -fx-border-color: -state-amber-emphasis;
+}
+.ade-transcript .ade-side-note-ended .ade-box-glyph { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-side-note-failed .ade-box-glyph,
+.ade-transcript .ade-side-note-failed .ade-side-note-status { -fx-text-fill: -state-red; }
+.ade-transcript .ade-side-note-status { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-side-note-quote { -fx-padding: 2 0 0 20; -fx-text-fill: -color-fg-default; }
+.ade-transcript .ade-side-note-detail { -fx-padding: 0 0 0 20; -fx-text-fill: -color-fg-muted; -fx-font-family: monospace; }
+.ade-transcript .ade-side-note-actions { -fx-padding: 2 0 0 20; }
 /* The permission card in the ADE (U9): Reject as plain as the standing allows, not a solid red bar; an answered card
    is one muted line. */
 .ade-transcript .ade-permission-card .agent-permission-option.ade-permission-reject { -fx-text-fill: -color-fg-default; }
@@ -8075,6 +8096,12 @@
 .ade-group-count { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
 .ade-group-add-project { -fx-font-size: 0.9em; }
 .ade-session-place { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+/* Side sessions (docs/ade-side-sessions.md, "The sidebar"): one indent under the chat that heads their family, whose
+   row has a chevron that folds them and a "⑂ N" badge; a top chat shown only for a matching side session is muted. */
+.ade-sessions .list-cell.ade-session-child { -fx-padding: 4 6 4 24; }
+.ade-family-chevron { -fx-padding: 0 2 0 0; }
+.ade-family-badge { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+.ade-session-muted .ade-session-title, .ade-session-muted .ade-session-detail { -fx-opacity: 0.6; }
 .ade-session-title { -fx-text-fill: -color-fg-default; }
 .ade-session-title.ade-session-unread { -fx-font-weight: bold; }
 .ade-session-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
@@ -8185,6 +8212,10 @@
 .ade-header-base, .ade-header-arrow { -fx-text-fill: -color-fg-muted; }
 .ade-header-branch { -fx-padding: 0; }
 .ade-header-counts { -fx-text-fill: -color-fg-muted; -fx-font-family: monospace; }
+/* The side sessions in a chat's header: the parent's menu and a side session's link back (docs/ade-side-sessions.md). */
+.ade-header-side-sessions { -fx-padding: 0 4 0 4; }
+.ade-header-parent { -fx-text-fill: -color-fg-muted; -fx-padding: 0 4 0 4; }
+.ade-header-parent:hover { -fx-text-fill: -color-accent-fg; }
 /* Gone back into the base: a fact about the branch, not a pass or a find, so not green (ICON-18). */
 .ade-header-went-back { -fx-text-fill: -color-fg-muted; -fx-font-style: italic; }
 /* The side panes (docs/ade-side-panes.md): Plan and Tasks. A task's status is a glyph of its own shape as well as a
@@ -8293,6 +8324,8 @@
     -fx-background-radius: 6;
 }
 .ade-ai-card .ade-ai-card-title { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+/* New Side Session: which chat it starts from, and the parent's uncommitted files it will not see. */
+.ade-new-side-of { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 /* The New session dialog: a typed path that is not a folder (ADE review 2026-12, L5). */
 .ade-new-session-error { -fx-text-fill: -state-red; }
 .ade-composer {

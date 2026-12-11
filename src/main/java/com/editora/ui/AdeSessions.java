@@ -61,6 +61,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     /** Command ids of the window's session commands; titles are {@code command.<id>}. */
     static final String NEW_SESSION = "agent.newSession";
+    /** New Side Session on the chat shown (docs/ade-side-sessions.md, "Starting a side session"); no default chord. */
+    static final String NEW_SIDE_SESSION = "ade.newSideSession";
 
     static final String FOCUS_CHAT = "agent.focusChat";
     static final String PREVIOUS_CHAT = "agent.previousChat";
@@ -161,6 +163,13 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     private final AdeChatOwner owner;
     /** The life of the chats: open, resume, start, send, move, archive, delete, let go; the window's disposed guard. */
     private final AdeChatLifecycle lifecycle;
+
+    /** Side sessions: New Side Session, their notes to the parent, and the questions about families. */
+    final AdeSideSessions sideSessions;
+
+    /** Test seam: answers New Side Session instead of showing it, given what it would be filled with. */
+    @Nullable
+    Function<AdeSideSessions.Offer, Optional<AdeNewSessionDialog.Request>> askSideSession;
 
     /** The session catalog as this window hears it: the records as last listed, and every write to them. */
     private final AdeSessionRecords records;
@@ -314,6 +323,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 () -> echo,
                 () -> window,
                 lifecycleHost());
+        this.sideSessions = new AdeSideSessions(sideSessionsHost());
+        lifecycle.sideSessions(sideSessions);
         // The IDE's projects are the sidebar's tree: read now, and again whenever the list changes (an add, a remove or
         // a rename, here or in an IDE window). Once per change, never per row (docs/ade-projects.md, section 4).
         projectsChanged();
@@ -597,6 +608,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         };
         this.registry = registry;
         registry.register(Command.of(NEW_SESSION, this::newSession));
+        registry.register(Command.of(NEW_SIDE_SESSION, () -> sideSessions.newSideSession(shownOrSelected())));
         registry.register(Command.of(FOCUS_CHAT, attention::focusChat));
         registry.register(Command.of(PREVIOUS_CHAT, () -> step(-1)));
         registry.register(Command.of(NEXT_CHAT, () -> step(1)));
@@ -817,6 +829,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     public List<@Nullable String> menuRows() {
         List<@Nullable String> rows = new ArrayList<>();
         rows.add(NEW_SESSION);
+        rows.add(NEW_SIDE_SESSION);
         rows.add(OPEN_SESSION);
         rows.add(null);
         rows.add(RENAME_SESSION);
@@ -838,7 +851,6 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         rows.add(FOCUS_CHAT);
         rows.add(TOGGLE_SPLIT);
         rows.add(STOP);
-        rows.add(REWIND);
         return rows;
     }
 
@@ -863,7 +875,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         branch.add(SESSION_OPEN_IN_IDE);
         List<@Nullable String> cards = new ArrayList<>(List.of(IMPLEMENT_PLAN, APPROVE_PLAN, REJECT_PLAN, OPEN_PLAN));
         cards.add(null);
-        cards.addAll(List.of(REVIEW_TURN, UNDO_TURN, RETRY_TURN));
+        cards.addAll(List.of(REVIEW_TURN, UNDO_TURN, RETRY_TURN, REWIND)); // Rewind here keeps the menu at 20 rows
         cards.add(null);
         cards.add(FIND_IN_TRANSCRIPT);
         return List.of(
@@ -1056,6 +1068,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public void newSideSession(SessionRecord record) {
+                sideSessions.newSideSession(record);
+            }
+
+            @Override
             public void openInIde(AdeSessionList.Group group) {
                 openGroupInIde(group);
             }
@@ -1238,6 +1255,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         });
         transcript.setOnOpenLink(windows::openUrlFromAde);
         transcript.setPlanHost(chatActions.planHost(chat));
+        transcript.setSideNoteActions(sideNoteActions());
         transcript.setOnRewind(turn -> chatActions.rewind(chat, turn));
         transcript.turnCards().setAsker(new AdeRecapAsker(chatActions.recapHost(chat)));
         transcript.setOnAvailabilityChanged(() -> {
@@ -1695,7 +1713,159 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                     commands.run(id);
                 }
             }
+
+            @Override
+            public AdeSessionHeader.Family family(SessionRecord shown) {
+                return sideSessions.family(shown);
+            }
+
+            @Override
+            public void openChat(String id) {
+                record(id).ifPresent(r -> {
+                    open(r);
+                    list.select(r.id());
+                });
+            }
         };
+    }
+
+    /** What a side session's note card's buttons do: show it, show it beside, or open the Diff pane on it. */
+    AdeSideNoteCard.Actions sideNoteActions() {
+        return new AdeSideNoteCard.Actions() {
+            @Override
+            public void open(String childId) {
+                openSide(childId, false);
+            }
+
+            @Override
+            public void openBeside(String childId) {
+                openSide(childId, true);
+            }
+
+            @Override
+            public void review(String childId) {
+                if (openSide(childId, false)) {
+                    CommandRegistry commands = registry;
+                    if (commands != null) {
+                        commands.run(SESSION_REVIEW); // the Diff pane on the chat now shown
+                    }
+                }
+            }
+        };
+    }
+
+    /**
+     * Shows chat {@code id}, in the split view's other side when {@code beside} (the split opens if it is closed);
+     * false when the catalog no longer has it, which the echo area says.
+     */
+    boolean openSide(String id, boolean beside) {
+        SessionRecord r = record(id).orElse(null);
+        if (r == null) {
+            echo.say(tr("ade.sideNote.gone"));
+            return false;
+        }
+        if (beside && !sides.showing(id)) {
+            if (sides.middle.isOpen()) {
+                focusSide(sides.parked.center);
+            } else {
+                toggleSplit();
+            }
+        }
+        open(r);
+        list.select(id);
+        return true;
+    }
+
+    /** The chat the focused side shows, else the one selected in the sidebar; null for none. */
+    private @Nullable SessionRecord shownOrSelected() {
+        String shown = sides.focused.shownId;
+        SessionRecord r = shown == null ? null : record(shown).orElse(null);
+        return r != null ? r : list.selected();
+    }
+
+    /** What side sessions ask of the window (docs/ade-side-sessions.md). */
+    AdeSideSessions.Host sideSessionsHost() {
+        return new AdeSideSessions.Host() {
+            @Override
+            public Optional<SessionRecord> record(String id) {
+                return AdeSessions.this.record(id);
+            }
+
+            @Override
+            public @Nullable SessionCatalog catalog() {
+                return records.catalog();
+            }
+
+            @Override
+            public void update(String id, UnaryOperator<SessionRecord> change) {
+                AdeSessions.this.update(id, change);
+            }
+
+            @Override
+            public @Nullable TranscriptModel liveTranscript(String id) {
+                AdeChat chat = chats.get(id);
+                return chat == null ? null : chat.transcript();
+            }
+
+            @Override
+            public boolean showing(String id) {
+                return sides.showing(id);
+            }
+
+            @Override
+            public void appendToLog(String id, TranscriptEvent event) {
+                logs.append(id, event);
+            }
+
+            @Override
+            public AdeWindow.Echo echo() {
+                return echo;
+            }
+
+            @Override
+            public Optional<AdeNewSessionDialog.Request> ask(AdeSideSessions.Offer offer) {
+                return askSideSession(offer);
+            }
+
+            @Override
+            public void start(AdeNewSessionDialog.Request request, String parentId) {
+                lifecycle.start(request, parentId);
+            }
+
+            @Override
+            public @Nullable Window window() {
+                return window;
+            }
+        };
+    }
+
+    /**
+     * New Side Session, filled from {@code offer}: the parent's project (fixed), agent, model and mode, and a new
+     * worktree cut from the parent's branch, with the keys in First prompt.
+     */
+    private Optional<AdeNewSessionDialog.Request> askSideSession(AdeSideSessions.Offer offer) {
+        Function<AdeSideSessions.Offer, Optional<AdeNewSessionDialog.Request>> seam = askSideSession;
+        if (seam != null) {
+            return seam.apply(offer);
+        }
+        Path folder = offer.folder();
+        AdeNewSessionDialog.Choice project = folder == null
+                ? AdeNewSessionDialog.Choice.none()
+                : new AdeNewSessionDialog.Choice(AdeSessionHeader.projectName(offer.parent()), folder, true);
+        String base = offer.base();
+        return AdeNewSessionDialog.ask(
+                window,
+                new AdeNewSessionDialog.Places(List.of(project), project, true),
+                offer.agent(),
+                f -> new AdeWorktreeChoice.Remembered(true, base.isBlank() ? null : base),
+                agent -> {
+                    AdeNewSessionDialog.Offer known = AdeAgentChoices.offer(shared.getSettings(), agent);
+                    return agent.id().equals(offer.agent().id())
+                            ? new AdeNewSessionDialog.Offer(known.models(), offer.model(), known.modes(), offer.mode())
+                            : known;
+                },
+                firstRun,
+                new AdeNewSessionDialog.Side(AdeSessionList.titleOf(offer.parent()), offer.parentTree()));
     }
 
     /** What every chat this window runs asks of the window (tests: a chat's place built by hand). */
@@ -1949,6 +2119,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         if (needsYou && !chat.waiting) {
             chat.waiting = true;
             attention.notice(chat, AgentAttention.Notice.NEEDS_YOU);
+            sideSessions.needsYou(chat.id); // its parent's note: only you answer it (D8)
         } else if (!needsYou) {
             chat.waiting = false;
         }

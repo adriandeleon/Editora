@@ -201,6 +201,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   being released as idle, and a reopened Claude Code chat has its subagents again. The card that shows a subagent's
   steps comes next; until then the transcript looks as before
   ([docs/ade-side-sessions.md](docs/ade-side-sessions.md#as-built-a1)).
+- **ADE: side sessions.** **Session: New Side Session…** starts a chat from the chat you are in, filled from it
+  (project, agent, model, mode, and a worktree cut from its branch). The sidebar lists side sessions under their parent,
+  folded or open, with the family's most urgent state on a folded parent and a waiting side session always in Needs
+  you. When a side session's turn ends, its parent's transcript gets a note (state, start of its last message, branch,
+  lines changed; Open, Open Beside, Review Changes), and the parent's agent gets the notes with your next prompt,
+  marked as reports, once. The parent's header lists its side sessions; a side session's links back. Archive and delete
+  ask about the family. Measured: a parent and four Claude Code CLI side sessions hold about 690 MB
+  ([docs/ade-side-sessions.md](docs/ade-side-sessions.md#as-built-s2)).
 
 ### Changed
 
@@ -241,8 +249,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   has heard. The catalog refuses a link that would make a cycle, go a third level deep or hang under an archived
   chat; deleting a chat keeps its side sessions as top-level chats. Every chat in an older index stays, top-level.
   Going back to an older build keeps every chat (the links wait in `index.json.v2.bak`), and coming forward again
-  gives them back. Nothing shows yet: the sidebar's families come next
-  ([docs/ade-side-sessions.md](docs/ade-side-sessions.md#as-built-s1)).
+  gives them back ([docs/ade-side-sessions.md](docs/ade-side-sessions.md#as-built-s1)).
 - **Refactor: the ADE adds no package cycles**, with no behaviour change. `ui` no longer names `com.editora.ade`: it
   holds the ADE window as `ui.AdeWindow` and opens it through the `ui.AdeWindowOpener` service that `ade` provides.
   `SharedConfig` no longer owns the session catalog: `session.SessionCatalogs` keeps it per config and is waited for
