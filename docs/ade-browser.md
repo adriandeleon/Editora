@@ -242,7 +242,7 @@ DevTools port listens on loopback, headless Chrome's default.
 
 | When | How |
 | --- | --- |
-| A chat is archived or deleted | `AdeSessions.letGo` and `delete` call `ChatBrowsers.chatEnded(id)`. B17 moves both into `AdeChatLifecycle`; the line moves with them. |
+| A chat is archived or deleted | `AdeChatLifecycle.letGo` and `delete` call `ChatBrowsers.chatEnded(id)`. |
 | A chat's agent is released while idle | `AdeIdleRelease.release` calls `chatEnded(id)`. The page comes back on the chat's next use. |
 | The ADE window closes | `WindowManager.adeClosed` calls `ChatBrowsers.endAll()`. There is one ADE window per app. |
 | 10 minutes with no use | `ChatBrowsers`' own timer, on one daemon thread (`ade-browser`). B2 calls `touch()` while the pane shows frames. |
