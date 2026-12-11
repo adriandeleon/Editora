@@ -1380,7 +1380,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
     }
 
     /** As {@link #open(SessionRecord)}, then sends {@code thenSend} to it when given (a prompt to a closed chat). */
-    private void open(SessionRecord record, @Nullable String thenSend) {
+    private void open(SessionRecord record, AgentPanel.@Nullable Outgoing thenSend) {
         if (current(record) == null && worktreeRemoved(record) && !openedWithoutWorktree.contains(record.id())) {
             Consumer<SessionRecord> restored = back -> {
                 update(
@@ -1441,7 +1441,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
      * resuming (docs/ade-sessions.md, "Idle release"). False, having said why, when it cannot resume now (the agent
      * is off, or its folder is not trusted). FX thread.
      */
-    private boolean resume(AdeChat made, SessionRecord record, @Nullable String thenSend) {
+    private boolean resume(AdeChat made, SessionRecord record, AgentPanel.@Nullable Outgoing thenSend) {
         String acp = java.util.Objects.requireNonNull(record.acpSessionId());
         AgentSession session = java.util.Objects.requireNonNull(made.session);
         Settings settings = shared.getSettings();
@@ -1757,7 +1757,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         SessionRecord closed = chat == null && id != null ? record(id).orElse(null) : null;
         if (closed != null) {
             sides.focused.composer.setText("");
-            open(closed, text); // a closed chat shown from its log: the prompt resumes it (U17)
+            open(closed, prompt); // a closed chat shown from its log: the prompt resumes it (U17)
             return;
         }
         if (chat == null) {
@@ -1852,7 +1852,7 @@ final class AdeSessions implements AdeController.Content, AdeChatOwner.Events {
         }
         if (known != null && chat.needsResume(known) && idle.isReleased(chat.id)) {
             // Its agent was released while idle: it resumes from the agent's log, then the prompt goes.
-            if (!resume(chat, known, text)) {
+            if (!resume(chat, known, prompt)) { // what it attached goes too
                 giveBack(chat, prompt);
             }
             return;
