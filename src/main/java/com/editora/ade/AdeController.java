@@ -1029,6 +1029,13 @@ public final class AdeController implements AdeWindow {
             }
 
             @Override
+            public void unsay(String text) {
+                if (text.equals(echo.text())) {
+                    AdeController.this.say(null);
+                }
+            }
+
+            @Override
             public void sayWithAction(String text, String action, Runnable run) {
                 AdeController.this.say(text);
                 echoAction.setText(action);

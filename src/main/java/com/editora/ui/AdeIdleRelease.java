@@ -135,6 +135,7 @@ final class AdeIdleRelease {
             if (s != null && s.hasClient()) {
                 released.add(id);
                 s.dispose(); // the record keeps its status: an idle chat is not a failed one
+                com.editora.browser.ChatBrowsers.chatEnded(id); // its browser tab closes too (docs/ade-browser.md)
                 s.transcript().add(new TranscriptEvent.Line(tr("ade.session.released")));
             }
         }

@@ -219,6 +219,45 @@ class AdePrSessionsFxTest {
         assertEquals("hello #echo", host.created.get(0).title(), "drafted from the session's title");
     }
 
+    /**
+     * The sidebar row's pull request icon (docs/ade-sessions.md, "The row's indicators") shows what the window's watch
+     * read, with no read of its own; a click on it shows the PR pane. A state change reaches the row.
+     */
+    @Test
+    void theSidebarRowShowsTheWatchedPullRequestAndItsIconShowsThePrPane() throws Exception {
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "hello #echo");
+        awaitDone(sessions, id);
+        host.status = FakePrHost.open(12, FakePrHost.check("build", "pass"));
+        FxTestSupport.runOnFx(() -> sessions.update(id, r -> r.withPullRequest(12, "github")));
+        Await.until(
+                () -> onFx(() -> {
+                    AdeRowIndicators m = sessions.list().marksOf(id);
+                    return m != null
+                            && m.shownPr() != null
+                            && m.shownPr().state() == AdeRowMarks.PrState.OPEN
+                            && m.shownPr().checks() == AdeRowMarks.Checks.PASSING;
+                }),
+                "the row shows the open pull request and its checks");
+        long calls = host.statusCalls();
+        FxTestSupport.runOnFx(() -> {
+            AdeRowIndicators m = sessions.list().marksOf(id);
+            assertNotNull(m);
+            m.pr.fire();
+            assertEquals("pr", ((AdePanes) sessions.panes()).shown(), "the PR pane shows");
+        });
+        assertEquals(calls, host.statusCalls(), "the row asked the forge nothing");
+
+        host.status = FakePrHost.withState(12, "CLOSED");
+        FxTestSupport.runOnFx(sessions.prWatch::refresh);
+        Await.until(
+                () -> onFx(() -> {
+                    AdeRowIndicators m = sessions.list().marksOf(id);
+                    return m != null && m.shownPr() != null && m.shownPr().state() == AdeRowMarks.PrState.CLOSED;
+                }),
+                "the row follows the watch: closed");
+    }
+
     @Test
     void aMergedPullRequestArchivesItsChatAndLeavesItsWorktree() throws Exception {
         AdeSessions sessions = openAde();

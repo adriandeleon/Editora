@@ -1,6 +1,7 @@
 # ADE: a browser pane the agent can use (plan, 2026-12-10)
 
-Status: plan, nothing built. adl took all six recommended decisions on 2026-12-10 (see [Decisions](#decisions)).
+Status: B1 (the engine and the process) built on 2026-12-10, see [As built (B1)](#as-built-b1); B2–B6 to come. adl took
+all six recommended decisions on 2026-12-10 (see [Decisions](#decisions)).
 
 ## Problem
 
@@ -213,6 +214,103 @@ Each is one PR against `feat/ade`.
 Tests run against a real headless Chromium when one is found (CI's Linux runners have Chrome) and skip with a reason
 when none is. The CDP message layer is pure and tested with recorded messages.
 
+## As built (B1)
+
+B1 landed on 2026-12-10 as `com.editora.browser`: an `@NullMarked` package with no dependency on `ui`. Nothing in it
+runs until a first use, and B1 has no caller yet: B2 (the pane) and B3 (the tools) make the first.
+
+| Class | What it does |
+| --- | --- |
+| `BrowserEngine`, `BrowserTab` | The interface B6's WebDriver BiDi engine will implement. Start, `running`, `pid`, open a tab, list tabs, `onExit`, close; a tab navigates and waits for its load, and gives its title and URL. Every call may block, so none runs on the FX thread. |
+| `CdpConnection` | The pure message layer: ids and pending futures, `result` and `error` replies (`CallFailed`), events with their `sessionId`. Every call has a timeout (15 s by default). A closed socket fails every pending call and every later one (`Closed`). Tested with recorded Chrome 158 traffic, no socket. |
+| `CdpSocket` | The JDK's `HttpClient` WebSocket: one send at a time, and a message that came in several frames put back together. |
+| `ChromiumProcess` | Which program, its flags, the profile and the port. The program named in the `adeBrowserProgram` setting, else the first of Chrome, Edge, Chromium, Brave and Vivaldi that `Browsers.chromiumPrograms()` finds (a Flatpak or Snap install is not one). The profile is `<config>/ade-browser/profile`. The port comes from its `DevToolsActivePort` file, and a stale file is deleted before the start. The process is tracked by `ProcessRegistry`, started with `applyUserEnv`. |
+| `CdpEngine` | Connects to the browser-level WebSocket, denies downloads (`Browser.setDownloadBehavior`), and discovers targets so a page that closes itself marks its tab closed. Each tab is `Target.createTarget`, then `Target.attachToTarget` with `flatten: true`, with `Page` and its lifecycle events on. A navigation waits for the `load` lifecycle event of its own `loaderId`, so an earlier page's load cannot end the wait. A process exit or a lost socket ends what is left of the tree and is reported once to `onExit`. |
+| `ChatBrowsers` | The app's one browser (`ChatBrowsers.app(configDir, setting)`, made on first use) and one tab per chat id. It starts the browser lazily, and again after a crash or the idle end. A tab call that finds the browser gone tries once more on a new one. It ends the browser after `IDLE` (10 minutes) with no `tab` or `touch`, and `endAll` ends it at once. |
+| `BrowserException.Reason` | `NOT_FOUND`, `BLOCKED_BY_POLICY`, `NO_PORT_FILE`, `EXITED`, `TIMEOUT`, `PAGE_FAILED`, `PROTOCOL`. Each has a sentence in all eleven catalogs (`browser.problem.*`, `userMessage()`) for B2's empty states, and a detail for the log: the program tried, or the browser's last 20 lines of output. |
+
+**The command line.** `--headless=new --remote-debugging-port=0 --user-data-dir=<profile> --no-first-run
+--no-default-browser-check --no-service-autorun --disable-background-networking --disable-component-update
+--disable-default-apps --disable-extensions --disable-sync --disable-breakpad --disable-client-side-phishing-detection
+--disable-domain-reliability --disable-search-engine-choice-screen
+--disable-features=Translate,MediaRouter,OptimizationHints,AutofillServerCommunication --metrics-recording-only
+--password-store=basic --use-mock-keychain --mute-audio about:blank`. `--password-store=basic` keeps Linux from asking
+for the keyring, and `--use-mock-keychain` does the same for the macOS keychain. The sandbox stays on, and the
+DevTools port listens on loopback, headless Chrome's default.
+
+**The debugging port** (a review of #2278, 2026-12-11). `--remote-debugging-port` has no password. A program of
+*another account* on the same computer can find the port by scanning loopback and connect to it (a web page cannot:
+Chrome refuses a WebSocket from a page's origin unless `--remote-allow-origins` allows it, and Editora never passes
+that). A process that connects drives the browser as the user: it can open `file:///home/<user>/…` and read what the
+user can, and read the profile's cookies. That matters on a shared machine with several accounts; on a one-person
+computer, a program running as the user can read those files anyway. What B1 does about it:
+
+- The profile folder is the user's alone: `ChromiumProcess.ownerOnly` sets it to `0700` on each start, including a
+  folder made before (`ChromiumProcessTest.theProfileIsTheUsersAlone`). The port file, the cookies and the cache are
+  in it, so other accounts cannot read the port from the file, only find it by scanning.
+- The browser ends with Editora. On Linux and macOS a watchdog (`ChromiumProcess.watchdog`) runs beside it: `/bin/sh`
+  blocked reading a pipe whose only writer is Editora's JVM. When Editora ends in any way (a quit, a crash, a
+  `SIGKILL`), the system closes the pipe. The watchdog then sends the browser `SIGTERM`, and `SIGKILL` two seconds
+  later. It signals the pid only while that pid's command line still names the profile, so a pid that was reused is
+  left alone. A normal end stops the watchdog first. On Windows there is no watchdog yet: the process ledger reaps a
+  browser left by a crash when Editora next starts (`ProcessRegistry`). Tested on stand-in programs and on a real
+  Chrome (`ChromiumProcessTest.theWatchdog…`, `ChatBrowsersChromeTest.theWatchdogEndsARealBrowserWhenEditoraEnds`).
+- What stays open: while Editora runs, the port is reachable by other local accounts. **Decision D7** below asks
+  whether to remove it with `--remote-debugging-pipe`.
+
+`--remote-debugging-pipe` speaks the same protocol over the browser's fds 3 (in) and 4 (out), NUL-separated, and opens
+no port. The browser also ends when the pipe closes, so no watchdog is needed. Java's `ProcessBuilder` passes only
+fds 0–2, so each OS needs something:
+
+| OS | What it would take |
+| --- | --- |
+| Linux, macOS | No native code. Make two FIFOs (`mkfifo`) in a `0700` folder, start the browser through `/bin/sh -c 'exec "$0" "$@" 3<"$in" 4>"$out"'`, and open the FIFOs from Java. Or use a small C launcher, but the FIFOs avoid shipping a binary. |
+| Windows | The browser reads fds 3 and 4 as the C runtime's inherited handles, passed in `STARTUPINFO.lpReserved2`, as Node and Puppeteer do. `ProcessBuilder` cannot set that. It needs a `CreateProcessW` call through FFM (Editora already uses FFM on Windows) that fills `lpReserved2`, with two inheritable anonymous pipes. About a day's work with Windows testing. |
+| All | A `CdpPipe` transport beside `CdpSocket` (`CdpConnection` is already transport-free), about 100 lines with tests. B6's Firefox speaks WebDriver BiDi over a WebSocket only, so its port would stay. |
+
+**Where it ends.**
+
+| When | How |
+| --- | --- |
+| A chat is archived or deleted | `AdeChatLifecycle.letGo` and `delete` call `ChatBrowsers.chatEnded(id)`. |
+| A chat's agent is released while idle | `AdeIdleRelease.release` calls `chatEnded(id)`. The page comes back on the chat's next use. |
+| The ADE window closes | `WindowManager.adeClosed` calls `ChatBrowsers.endAll()`. There is one ADE window per app. |
+| 10 minutes with no use | `ChatBrowsers`' own timer, on one daemon thread (`ade-browser`). B2 calls `touch()` while the pane shows frames. |
+| The app quits, however it ends | `ProcessRegistry`'s shutdown hook ends the tree. After a crash or a kill of Editora, the watchdog ends it at once on Linux and macOS, and the ledger reaps it at the next start on Windows (see "The debugging port"). |
+| The browser crashed or was killed | `CdpEngine` notices the exit or the closed socket and ends the helpers left. `ChatBrowsers.lastExit()` keeps the reason for the pane, and the next `tab` starts a new browser. |
+
+Each of these calls is non-blocking and does nothing when no chat has used the browser: no class beyond
+`ChatBrowsers` loads, and no process starts. An IDE-only launch loads no `com.editora.browser` class
+(`AdeClassesNotLoadedTest`).
+
+**Measured on 2026-12-10** with Chrome 158 on Linux (24 cores, the machine under load from other builds), a page of
+about 1 KB from a local server, three runs:
+
+| | Result |
+| --- | --- |
+| Start to the first page loaded (cold profile, first run) | 1.34 s |
+| Start to the first page loaded (profile exists) | 0.25–0.51 s |
+| The browser's tree with one tab, PSS | 242 MB (13 processes); 273 MB on the very first start, which also builds the profile |
+| The same, RSS summed over the tree | about 1.06 GB, mostly shared pages counted once per process |
+| Each further tab with a simple page, PSS | +10 to +17 MB, about 13 MB on average (one renderer process each) |
+| Profile on disk after a run | 2.6 MB |
+
+B2 adds the screencast's cost on top of a tab's; [ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md#the-ades-browser-measured-2026-12-10)
+counts the browser in the ADE's memory budget.
+
+**Tests.** `CdpConnectionTest` (recorded messages), `ChromiumProcessTest` (the choices, and fake browsers that exit,
+are blocked by policy, never write the port file, or write one), `ChatBrowsersTest` (a fake engine: one tab per chat,
+the idle end on a manual clock, a crash, a retry), `BrowsersTest` (the Chromium-family set and its order),
+`AdeBrowserProgramSettingTest` (schema 215), `AdeBrowserHooksFxTest` (archive, delete, idle release and the window's
+close reach the browser; opening the ADE makes none), and `ChatBrowsersChromeTest` against a real headless browser:
+a local page's title, two chats' separate tabs, a closed chat's tab gone, a page that fails or does not finish
+loading, no process of the tree left after the end (checked by PID), the idle end, a new browser after a kill, a waiting
+navigation ended at once when its tab or the browser goes, and the watchdog ending a real browser. That
+test skips with its reason where no Chromium-family browser is installed. CI's Linux runners have Chrome, so it is not
+in `expected-skips-linux.txt`.
+
+**Not in B1:** the setting's row in Settings (B2, with the Clear profile button), and an MCP caller (B3).
+
 ## Risks
 
 - **CDP changes between Chrome versions.** Use only the stable domains (Page, Runtime, Input, DOM, Accessibility,
@@ -233,3 +331,4 @@ when none is. The CDP message layer is pure and tested with recorded messages.
 | D4 | Downloads in the agent's tab? | Off. A download asks the user, and saves to the chat's folder. |
 | D5 | Also in the IDE's agent panel? | Later. The tools work there once the IDE offers them; the pane is the ADE's first. |
 | D6 | Firefox: when, and which engine wins when both are installed? | B6, after the Chromium version. Chromium by default (smoother pane); a setting picks Firefox. |
+| D7 | Replace the debugging port with `--remote-debugging-pipe` (no port for other accounts to reach; the browser ends with the pipe)? | **For adl, open.** Recommended: yes, before the ADE leaves beta: Linux and macOS through FIFOs and `sh` (no native code), Windows through FFM `CreateProcessW`. Until then: the profile is `0700`, the watchdog (Linux, macOS), the ledger reap (Windows). See "The debugging port" in [As built (B1)](#as-built-b1). |

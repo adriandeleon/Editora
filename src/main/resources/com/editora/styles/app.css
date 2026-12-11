@@ -8076,8 +8076,7 @@
     -fx-border-color: -color-border-default transparent transparent transparent;
     -fx-border-width: 1 0 0 0;
 }
-/* The sessions sidebar, the middle column and the composer (docs/ade-sessions.md). Status glyphs: each state has its
-   own shape and colour (ACC-05); done is grey, not green (ICON-18). */
+/* The sessions sidebar, the middle column and the composer (docs/ade-sessions.md). */
 .ade-sessions { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
 .ade-sessions .list-cell { -fx-background-color: transparent; -fx-padding: 4 6 4 6; }
 .ade-sessions .list-cell:filled:selected { -fx-background-color: -state-sel; }
@@ -8102,20 +8101,86 @@
 .ade-session-title { -fx-text-fill: -color-fg-default; }
 .ade-session-title.ade-session-unread { -fx-font-weight: bold; }
 .ade-session-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
-.ade-session-status { -fx-min-width: 1.4em; -fx-alignment: center; -fx-font-weight: bold; }
-.ade-status-working { -fx-text-fill: -state-accent; }
-.ade-status-needs-you {
-    -fx-text-fill: -state-amber;
-    -fx-border-color: -state-amber;
-    -fx-border-radius: 1em;
-    -fx-border-width: 1.5;
-    -fx-min-width: 1.3em;
-    -fx-pref-width: 1.3em;
-    -fx-max-width: 1.3em;
+/* A chat row's trailing cluster (docs/ade-sessions.md, "The row's indicators"; AdeRowIndicators): the pull request's
+   icon, then a dot, or "…" under the pointer. Each state has its own shape as well as its colour (ACC-05): open is the
+   arrow back into the base, merged the curve into it, closed a cross, draft dots, a pull request not read yet in this
+   window the open one dashed; ready to merge is a check badge. The dot: unread a filled dot, working a ring, waiting on
+   you "!" and failed "×" in a dot. The pull request hues follow GitHub's and the app theme's ground, as the Git olive
+   and violet do (StyleContrastTest: 3:1 on every bundled theme's default and subtle grounds). */
+.root {
+    -ade-pr-open: ladder(-color-bg-default, #56d364 0%, #3fb950 49%, #1a7f37 50%);
+    -ade-pr-merged: ladder(-color-bg-default, #bc8cff 0%, #a371f7 49%, #8250df 50%);
+    -ade-pr-closed: ladder(-color-bg-default, #ff7b72 0%, #f85149 49%, #cf222e 50%);
+    -ade-pr-draft: -color-fg-muted;
+    -ade-dot-unread: ladder(-color-bg-default, #79c0ff 0%, #4493f8 49%, #0969da 50%);
+    -ade-dot-working: -color-fg-muted;
 }
-.ade-status-done { -fx-text-fill: -color-fg-muted; }
-.ade-status-ready-to-merge { -fx-text-fill: -state-violet; }
-.ade-status-failed { -fx-text-fill: -state-red; }
+.ade-row-indicators { -fx-alignment: center-right; }
+.ade-sessions .ade-row-pr, .ade-sessions .ade-row-more {
+    -fx-padding: 0 0.1em 0 0.1em;
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+}
+.ade-sessions .ade-row-more { -fx-text-fill: -color-fg-muted; -fx-font-weight: bold; }
+.ade-sessions .ade-row-more:hover { -fx-text-fill: -color-fg-default; }
+.ade-pr-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -color-fg-muted;
+    -fx-stroke-width: 1.5;
+    -fx-stroke-line-cap: round;
+    -fx-stroke-line-join: round;
+}
+.ade-pr-icon.ade-pr-open { -fx-stroke: -ade-pr-open; }
+.ade-pr-icon.ade-pr-merged { -fx-stroke: -ade-pr-merged; }
+.ade-pr-icon.ade-pr-closed { -fx-stroke: -ade-pr-closed; }
+.ade-pr-icon.ade-pr-draft { -fx-stroke: -ade-pr-draft; }
+.ade-pr-icon.ade-pr-unknown { -fx-stroke: -ade-pr-draft; -fx-stroke-dash-array: 2 2; }
+.ade-pr-icon.ade-pr-none { -fx-stroke: -color-fg-muted; }
+.ade-pr-ready-badge {
+    -fx-background-color: -state-violet;
+    -fx-background-radius: 1em;
+    -fx-text-fill: -color-bg-default;
+    -fx-font-size: 0.55em;
+    -fx-font-weight: bold;
+    -fx-padding: 0 0.2em 0 0.2em;
+    -fx-translate-x: 0.35em;
+    -fx-translate-y: 0.25em;
+}
+.ade-dot {
+    -fx-font-size: 0.7em;
+    -fx-font-weight: bold;
+    -fx-alignment: center;
+    -fx-padding: 0;
+    -fx-background-radius: 1em;
+    -fx-border-radius: 1em;
+    -fx-min-width: 0;
+    -fx-pref-width: 0;
+    -fx-max-width: 0;
+    -fx-min-height: 0;
+    -fx-pref-height: 0;
+    -fx-max-height: 0;
+}
+.ade-dot.ade-dot-unread, .ade-dot.ade-dot-working {
+    -fx-min-width: 0.85em;
+    -fx-pref-width: 0.85em;
+    -fx-max-width: 0.85em;
+    -fx-min-height: 0.85em;
+    -fx-pref-height: 0.85em;
+    -fx-max-height: 0.85em;
+}
+.ade-dot.ade-dot-unread { -fx-background-color: -ade-dot-unread; }
+.ade-dot.ade-dot-working { -fx-border-color: -ade-dot-working; -fx-border-width: 1.5; }
+.ade-dot.ade-dot-needs-you, .ade-dot.ade-dot-failed {
+    -fx-min-width: 1.6em;
+    -fx-pref-width: 1.6em;
+    -fx-max-width: 1.6em;
+    -fx-min-height: 1.6em;
+    -fx-pref-height: 1.6em;
+    -fx-max-height: 1.6em;
+    -fx-text-fill: -color-fg-emphasis;
+}
+.ade-dot.ade-dot-needs-you { -fx-background-color: -state-amber-emphasis; }
+.ade-dot.ade-dot-failed { -fx-background-color: -state-red-emphasis; }
 .ade-center { -fx-background-color: -color-bg-default; }
 /* The split view (docs/ade-sessions.md): a strip over each side; the focused side's has a filled dot, a word, bold
    text and a heavier edge, the other a hollow dot (not colour alone, ACC-05). */
@@ -8222,6 +8287,7 @@
 .ade-run-summary.ade-run-running { -fx-text-fill: -state-accent; }
 .ade-run-summary.ade-run-failed { -fx-text-fill: -state-red; }
 .ade-run-summary.ade-run-passed { -fx-text-fill: -state-green; }
+.ade-run-summary.ade-run-none { -fx-font-weight: normal; -fx-text-fill: -color-fg-muted; }
 .ade-test-glyph,
 .ade-problem-glyph,
 .ade-file-mark { -fx-font-weight: bold; }

@@ -100,6 +100,8 @@ class ChildLocalePolicyTest {
      */
     private static final Map<String, Integer> USER_LOCALE_FILES = Map.ofEntries(
             Map.entry("agent/ProcessAcpTransport.java", 1), // the agent CLI
+            // the ADE's headless browser: pages in the user's language; its log lines, which name a policy, are English
+            Map.entry("browser/ChromiumProcess.java", 1),
             Map.entry("claudecli/ClaudeCodeAgent.java", 1), // the claude program, less its ANTHROPIC_ variables
             Map.entry("build/BuildService.java", 1), // Maven/Gradle/npm/cargo/go builds
             Map.entry("build/BuildTool.java", 1), // `gradle tasks` (a JVM in the project dir)
@@ -138,6 +140,7 @@ class ChildLocalePolicyTest {
 
     /** Build their own {@code ProcessBuilder} and then apply one of the two environments above. */
     private static final Set<String> RAW_SPAWN_FILES = Set.of(
+            "browser/ChromiumProcess.java", // the ADE's browser, with applyUserEnv
             "dap/jvm/JvmDebugAdapter.java", // the debugged program, with applyUserEnv
             "dap/LocalProcesses.java", // powershell.exe for Win32_Process, applyStandardEnv
             "agent/ProcessAcpTransport.java",

@@ -23,6 +23,18 @@ class PrViewParserTest {
         assertEquals(120, d.additions());
         assertEquals(30, d.deletions());
         assertEquals("0123abc", d.headRefOid(), "G7: the head commit a review is pinned to");
+        assertEquals(false, d.draft(), "no isDraft: not a draft");
+        assertEquals(false, d.unpinned().draft());
+    }
+
+    /** The ADE sidebar's draft icon: {@code gh pr view --json isDraft}, an OPEN state with the flag set. */
+    @Test
+    void readsTheDraftFlag() {
+        PrViewParser.PrDetail d = PrViewParser.parse("{\"number\":7,\"state\":\"OPEN\",\"isDraft\":true}");
+        assertEquals(true, d.draft());
+        assertEquals("OPEN", d.state(), "a draft is still open, as the forge says it");
+        assertEquals(true, d.unpinned().draft(), "kept without the head commit");
+        assertEquals(true, GhCli.PR_VIEW_FIELDS.contains("isDraft"), "asked of gh");
     }
 
     @Test

@@ -213,7 +213,10 @@ final class AdeNewSessionDialog {
                 offers,
                 () -> dialog.getDialogPane().getScene().getWindow());
         dialog.getDialogPane().setContent(withAiCard(form.grid, ai));
-        dialog.setOnShown(e -> form.firstFocus().requestFocus());
+        // DIALOG_SHOWN comes before the window is on screen, and the show then gives the keyboard to Start: ask once
+        // it is there (re-check 2026-12-11, F6).
+        dialog.setOnShown(e ->
+                javafx.application.Platform.runLater(() -> form.firstFocus().requestFocus()));
         Node startButton = dialog.getDialogPane().lookupButton(start);
         startButton
                 .disableProperty()
@@ -268,6 +271,11 @@ final class AdeNewSessionDialog {
         final ComboBox<AdeAgentChoices.Option> modes = new ComboBox<>();
 
         final TextArea prompt = new TextArea();
+        /**
+         * Says the agent's models and modes come once it has started; shown while it has offered none, so Model and
+         * Mode hold only its default (Windows smoke 2026-12-11, L4).
+         */
+        final Label choicesHint = new Label(tr("ade.newSession.choicesLater"));
         /** Says the folder chosen is not there any more; shown, it disables Start (ADE review 2026-12, L5). */
         final Label notAFolder = new Label();
         /** Where the chat runs: the worktree switch, its name and base; hidden for a folder with no Git. */
@@ -406,6 +414,9 @@ final class AdeNewSessionDialog {
             treeLabel.managedProperty().bind(tree.row.managedProperty());
             // A project whose folder is gone is said at once and Start waits: it never becomes a private folder
             // without a word (ADE review 2026-12, L5).
+            choicesHint.getStyleClass().add("ade-placeholder");
+            choicesHint.setWrapText(true);
+            choicesHint.managedProperty().bind(choicesHint.visibleProperty());
             notAFolder.getStyleClass().add("ade-new-session-error");
             notAFolder.setWrapText(true);
             notAFolder.managedProperty().bind(notAFolder.visibleProperty());
@@ -441,7 +452,8 @@ final class AdeNewSessionDialog {
             grid.addRow(4, label(tr("ade.newSession.agent"), agents), agents);
             grid.addRow(5, label(tr("ade.newSession.model"), models), models);
             grid.addRow(6, label(tr("ade.newSession.mode"), modes), modes);
-            grid.addRow(7, label(tr("ade.newSession.prompt"), prompt), prompt);
+            grid.add(choicesHint, 1, 7);
+            grid.addRow(8, label(tr("ade.newSession.prompt"), prompt), prompt);
             GridPane.setHgrow(folderRow, Priority.ALWAYS);
             GridPane.setHgrow(agents, Priority.ALWAYS);
             GridPane.setHgrow(models, Priority.ALWAYS);
@@ -457,6 +469,7 @@ final class AdeNewSessionDialog {
             tree.row.visibleProperty().addListener(refit);
             tree.hint.visibleProperty().addListener(refit);
             notAFolder.visibleProperty().addListener(refit);
+            choicesHint.visibleProperty().addListener(refit);
         }
 
         /**
@@ -535,6 +548,7 @@ final class AdeNewSessionDialog {
             Offer o = offers.apply(def);
             fill(models, o.models(), o.model());
             fill(modes, o.modes(), o.mode());
+            choicesHint.setVisible(o.models().isEmpty() && o.modes().isEmpty());
         }
 
         private static void fill(
