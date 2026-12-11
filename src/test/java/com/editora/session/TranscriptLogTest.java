@@ -1,0 +1,208 @@
+package com.editora.session;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.UnaryOperator;
+
+import com.editora.agent.AcpJson;
+import com.editora.agent.DiffPreview;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * A chat's transcript log (ADE review 2026-12-10, U17): what each entry is written as, secrets hidden, read back,
+ * and searched (U16).
+ */
+class TranscriptLogTest {
+
+    @TempDir
+    Path dir;
+
+    private static final UnaryOperator<String> SAME = s -> s;
+
+    private static String line(TranscriptEvent e) {
+        String l = TranscriptLog.line(e, SAME);
+        assertNotNull(l, "written: " + e);
+        return l;
+    }
+
+    private static Object back(TranscriptEvent e) {
+        Object o = TranscriptLog.parse(line(e));
+        assertNotNull(o, "read back: " + e);
+        return o;
+    }
+
+    @Test
+    void everyEntryIsWrittenAndReadBack() {
+        assertEquals(
+                new TranscriptEvent.UserPrompt("fix it", "ctx", true),
+                back(new TranscriptEvent.UserPrompt("fix it", "ctx", false, 3)),
+                "a prompt comes back to recall, numbered again by the model");
+        assertEquals(new TranscriptEvent.AgentText("done"), back(new TranscriptEvent.AgentText("done")));
+        assertEquals(new TranscriptEvent.Thought("hmm"), back(new TranscriptEvent.Thought("hmm")));
+        assertEquals(new TranscriptEvent.ToolLine("ls"), back(new TranscriptEvent.ToolLine("ls")));
+        assertEquals(new TranscriptEvent.Line("note"), back(new TranscriptEvent.Line("note")));
+        assertEquals(new TranscriptEvent.Rewound(2, 3, "rewound"), back(new TranscriptEvent.Rewound(2, 3, "rewound")));
+        TranscriptEvent.Failure f =
+                assertInstanceOf(TranscriptEvent.Failure.class, back(new TranscriptEvent.Failure("boom", () -> {})));
+        assertEquals("boom", f.message());
+        assertNull(f.retry(), "no Retry in a log");
+        assertEquals(
+                new TranscriptLog.Note("permission", "Run ls?"),
+                back(new TranscriptEvent.Permission(1, new AcpJson.PermissionRequest("Run ls?", List.of(), null))));
+        TranscriptEvent.TurnActions none = new TranscriptEvent.TurnActions(() -> {}, () -> {}, () -> {}, () -> {});
+        assertEquals(new TranscriptLog.Note("summary", "2"), back(new TranscriptEvent.TurnSummary(1, 2, none)));
+        assertEquals(
+                new TranscriptLog.Note("files", "A.java, b.txt"),
+                back(new TranscriptEvent.TurnFiles(
+                        1,
+                        List.of(
+                                new TranscriptEvent.FileChange(Path.of("src", "A.java"), false, 1, 2),
+                                new TranscriptEvent.FileChange(Path.of("b.txt"), true, 3, 0)))));
+    }
+
+    @Test
+    void aToolCallKeepsItsStateLocationsAndDiffs() {
+        AcpJson.ToolCall call = new AcpJson.ToolCall(
+                "t1",
+                "Edit A.java",
+                "edit",
+                "completed",
+                List.of(new AcpJson.Location("/p/A.java", 4), new AcpJson.Location("/p/B.java", null)),
+                "out",
+                "sed -i",
+                List.of(new DiffPreview(
+                        "/p/A.java",
+                        false,
+                        1,
+                        1,
+                        List.of(new DiffPreview.Line('-', "old", 4), new DiffPreview.Line('+', "new", 4)),
+                        2)),
+                null);
+        TranscriptEvent.ToolCall read =
+                assertInstanceOf(TranscriptEvent.ToolCall.class, back(new TranscriptEvent.ToolCall(call)));
+        assertEquals(call, read.call());
+        AcpJson.ToolCall bare = new AcpJson.ToolCall("t2", null, null, null, List.of(), "", null);
+        assertEquals(bare, ((TranscriptEvent.ToolCall) back(new TranscriptEvent.ToolCall(bare))).call());
+    }
+
+    @Test
+    void stateAndEmptyChunksAreNotWritten() {
+        UnaryOperator<String> same = SAME;
+        assertNull(TranscriptLog.line(new TranscriptEvent.AgentText(""), same));
+        assertNull(TranscriptLog.line(new TranscriptEvent.Thought(""), same));
+        assertNull(TranscriptLog.line(new TranscriptEvent.Busy(true), same));
+        assertNull(TranscriptLog.line(new TranscriptEvent.Title("t"), same));
+        assertNull(TranscriptLog.line(new TranscriptEvent.Usage("1k"), same));
+        assertNull(TranscriptLog.line(new TranscriptEvent.PermissionSettled(1, "allow"), same));
+        assertNull(TranscriptLog.line(new TranscriptEvent.Cleared(), same));
+    }
+
+    @Test
+    void everyTextGoesThroughTheRedaction() {
+        UnaryOperator<String> hide = s -> s.replace("sk-secret", "[hidden]");
+        List<TranscriptEvent> events = List.of(
+                new TranscriptEvent.UserPrompt("key sk-secret", "ctx sk-secret", false),
+                new TranscriptEvent.AgentText("echo sk-secret"),
+                new TranscriptEvent.Thought("think sk-secret"),
+                new TranscriptEvent.ToolLine("curl -H sk-secret"),
+                new TranscriptEvent.Line("line sk-secret"),
+                new TranscriptEvent.Failure("fail sk-secret", null),
+                new TranscriptEvent.Rewound(1, 1, "note sk-secret"),
+                new TranscriptEvent.Permission(1, new AcpJson.PermissionRequest("Use sk-secret?", List.of(), null)),
+                new TranscriptEvent.ToolCall(new AcpJson.ToolCall(
+                        "t",
+                        "title sk-secret",
+                        "execute",
+                        "completed",
+                        List.of(),
+                        "out sk-secret",
+                        "cmd sk-secret",
+                        List.of(new DiffPreview(
+                                "/p", false, 1, 0, List.of(new DiffPreview.Line('+', "k=sk-secret", 1)), 0)),
+                        null)));
+        for (TranscriptEvent e : events) {
+            String l = TranscriptLog.line(e, hide);
+            assertNotNull(l);
+            assertFalse(l.contains("sk-secret"), "hidden: " + l);
+            assertTrue(l.contains("[hidden]"), l);
+        }
+    }
+
+    @Test
+    void unreadableLinesAreSkipped() throws Exception {
+        assertNull(TranscriptLog.parse("{\"v\":1,\"type\":\"reply\",\"te"), "cut short");
+        assertNull(TranscriptLog.parse("{\"v\":2,\"type\":\"hologram\"}"), "a kind this build does not know");
+        assertNull(TranscriptLog.parse("[1,2]"));
+        assertNull(TranscriptLog.parse("{\"v\":1,\"type\":\"tool\"}"), "a call with no id");
+        Path file = dir.resolve("sessions").resolve("x.jsonl");
+        TranscriptLog.append(
+                file,
+                List.of(
+                        line(new TranscriptEvent.AgentText("one")),
+                        "{\"v\":1,\"type\":\"rep",
+                        "",
+                        line(new TranscriptEvent.AgentText("two"))));
+        assertEquals(
+                List.of(new TranscriptEvent.AgentText("one"), new TranscriptEvent.AgentText("two")),
+                TranscriptLog.read(file));
+    }
+
+    @Test
+    void appendMakesAPrivateFileAndAddsToIt() throws Exception {
+        Path file = dir.resolve("sessions").resolve("x.jsonl");
+        assertFalse(TranscriptLog.hasContent(file));
+        assertEquals(List.of(), TranscriptLog.read(file), "no log yet");
+        TranscriptLog.append(file, List.of());
+        assertFalse(Files.exists(file), "nothing to write makes no file");
+        TranscriptLog.append(file, List.of(line(new TranscriptEvent.Line("a"))));
+        TranscriptLog.append(file, List.of(line(new TranscriptEvent.Line("b"))));
+        assertTrue(TranscriptLog.hasContent(file));
+        assertEquals(List.of(new TranscriptEvent.Line("a"), new TranscriptEvent.Line("b")), TranscriptLog.read(file));
+        if (file.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
+        }
+    }
+
+    @Test
+    void searchFindsWordsInEveryKindOfEntryIgnoringCase() throws Exception {
+        Path file = dir.resolve("s.jsonl");
+        List<String> lines = new ArrayList<>();
+        lines.add(line(new TranscriptEvent.UserPrompt("Find the Needle", null, false)));
+        lines.add(line(new TranscriptEvent.AgentText("no match here")));
+        lines.add(line(new TranscriptEvent.Thought("a needle thought")));
+        lines.add(line(new TranscriptEvent.ToolCall(
+                new AcpJson.ToolCall("t", "grep", "search", "completed", List.of(), "needle.txt:1", null))));
+        lines.add(line(new TranscriptEvent.ToolLine("grep needle")));
+        lines.add(line(new TranscriptEvent.Line("line needle")));
+        lines.add(line(new TranscriptEvent.Failure("failed on needle", null)));
+        lines.add(line(new TranscriptEvent.AgentText("x".repeat(100) + " NEEDLE " + "y".repeat(100))));
+        TranscriptLog.append(file, lines);
+        List<TranscriptLog.Hit> hits = TranscriptLog.search(file, "  needle ", 50);
+        assertEquals(
+                List.of("prompt", "thought", "tool", "tool", "line", "line", "reply"),
+                hits.stream().map(TranscriptLog.Hit::kind).toList());
+        assertEquals("Find the Needle", hits.getFirst().snippet());
+        String cut = hits.getLast().snippet();
+        assertTrue(cut.startsWith("…") && cut.endsWith("…") && cut.contains("NEEDLE"), cut);
+        assertEquals(2, TranscriptLog.search(file, "needle", 2).size(), "at most max");
+        assertEquals(List.of(), TranscriptLog.search(file, " ", 5), "no words, no hits");
+        assertEquals(List.of(), TranscriptLog.search(file, "needle", 0));
+        assertEquals(List.of(), TranscriptLog.search(dir.resolve("none.jsonl"), "needle", 5));
+    }
+
+    @Test
+    void aSnippetIsOneLine() {
+        assertEquals("a b c", TranscriptLog.snippet("a\n  b\tc", 0, 1));
+    }
+}

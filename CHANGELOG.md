@@ -136,6 +136,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   session** picks a **Project** by name. **Window → Open ADE** opens on the window's project, and the IDE's chat list
   says how many of its chats the ADE has. The By status grouping is gone; Ready to merge is a row's ↑
   ([docs/ade-projects.md](docs/ade-projects.md)).
+- **ADE: transcript logs, past chats, Find and Search Sessions.** Each ADE chat writes what its transcript shows to
+  `sessions/<id>.jsonl` in your Editora folder, readable by you alone, with API keys, secret-named environment
+  variables and token formats hidden first. A chat not running is shown read-only from its log, and **Open** or a
+  prompt from the composer under it resumes it with what it showed. **Ctrl+F** (your keymap's find key) in a
+  transcript opens the find bar over it, and **Session → Search Sessions…** finds words in every chat's log and opens the
+  place ([docs/ade-sessions.md](docs/ade-sessions.md#transcript-log)).
 
 ### Changed
 
@@ -167,6 +173,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `AdeEmptyStates`, `AdeIdleRelease`, `AdeChatOwner` (what a chat asks of the window), `AdeAttention` (next
   waiting, Ctrl+1…9, notifications), `AdeChatActions` (Rewind, the recap, the plan actions), `AdeSessionPr` and
   `AdeHeaderActions` (the ways back and Hand off) ([docs/ade-sessions.md](docs/ade-sessions.md)).
+- **ADE: a long reply streams smoothly.** While a reply streams, the ADE transcript renders only its new tail, as the
+  IDE's agent panel does, instead of the whole reply every time: on a 43,000-character reply each update takes about
+  18 ms instead of about 107 ms. A tool call's output now counts toward the transcript's memory bound, and only its
+  latest state is kept ([docs/ade-transcript.md](docs/ade-transcript.md#replies)).
 
 ### Fixed
 
@@ -186,7 +196,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it was offered as a missing folder): the ADE leaves remote projects out. A failed chat leaves **Needs you** once you
   have opened it. The IDE's **N in ADE** counts as the ADE's heading does. The sidebar no longer resolves folders on
   the UI thread, keeps the folds you made last when it trims them, and sees an IDE window open or close at once.
-
+- **ADE: a Claude Code chat resumed after its agent was stopped shows once.** A Claude Code CLI chat reopened after
+  an idle stop showed its earlier turns twice, and Rewind then counted its prompts wrong. The Claude Code processes
+  now show as agents in **View: Activity** ([docs/ade-sessions.md](docs/ade-sessions.md#idle-release)).
 - **ADE: Linux re-check fixes.** A chat squashed or cherry-picked into its base from the session header no longer
   goes back under **Ready to merge** on the next refresh or launch; only work after it makes it ready again. After
   such a squash the Diff pane's Branch scope empties at once, as the header does, with no Refresh. The New session

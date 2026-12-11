@@ -150,10 +150,13 @@ shown kept when it is the project's, else its newest chat selected, else its hea
 after the catalog's first listing). The IDE's Chats column heading says **N in ADE** for the window's project; the
 link does the same.
 
-Selecting a chat never starts an agent. A chat with no live session shows its title and an **Open** button. Open
-(or Enter) resumes it with `AgentSession.resume`. The folder's trust prompt comes first, as in the IDE. An agent
-that offers `session/load` (it says `loadSession` at `initialize`) is asked to load the chat, which replays it, so
-its earlier turns come back. Others are asked to `session/resume`, which only reopens it.
+Selecting a chat never starts an agent. A chat with no live session is shown read-only from its transcript log
+(`AdePastChat`; see "Transcript log"), with its title and an **Open** button over it and the composer under it. Open
+(or Enter), or a prompt sent from the composer, resumes it with `AgentSession.resume`; the prompt is sent once it is
+back. The folder's trust prompt comes first, as in the IDE. An agent that offers `session/load` (it says
+`loadSession` at `initialize`) is asked to load the chat, which replays it, so its earlier turns come back. Others
+are asked to `session/resume`, which only reopens it. The Claude Code CLI wrapper says `loadSession` when it keeps
+chats to replay (ADE review 2026-12-10, L2).
 
 The sidebar's toggle keeps the IDE's command id, `agent.toggleChats`, so one chord serves both windows. In the ADE it
 is titled **Toggle Sessions List**, after the sidebar's heading.
@@ -404,6 +407,42 @@ servers' idle eviction (`SessionTable`) is per server and per window.
   While it resumes, the composer's agent label says "resuming" (`ade.session.resumingAgent`) and so does the echo
   area; once it is back the echo area says so (`ade.session.resumed`, M6 smoke S16). A resume is no turn: a status the replay set to WORKING goes back to what the chat was.
 - Selecting a released chat still starts nothing.
+- An agent that replays a `session/resume` it did not announce (no `loadSession` at `initialize`) would show the chat
+  twice under the kept transcript, with its prompts numbered after the kept ones. The first replayed update of a
+  resume that kept the transcript (`AgentSession.replaceKeptTranscript`) clears it and restarts the turn count, as a
+  `session/load` does (ADE review 2026-12-10, L2). The Claude Code CLI's processes are tracked in `ProcessRegistry`
+  as agents while they run (L5).
+
+## Transcript log
+
+Each chat this window runs writes what its transcript shows to `sessions/<id>.jsonl`
+(`SessionCatalog.transcriptFile`; ADE review 2026-12-10, U17). `AdeChatLogs` holds one window's logs.
+
+- **Writing.** `AdeTranscriptLog` is a view of the chat's `TranscriptModel`, made with the chat (`AdeChatLogs.track`).
+  It keeps entries as they come, a reply's chunks joined and a call's updates merged, and hands them over as lines
+  (`TranscriptLog.line`): at once for the first of a burst, then at most every `FLUSH_MILLIS` (5 s), at a turn's
+  end, and as the window closes (`flushAll`). The lines are appended on the catalog's write chain, off the FX thread,
+  to a file made `rw-------` on POSIX. A chat the catalog no longer has gets nothing: a delete removed its log, and a
+  late write must not bring it back.
+- **What is kept.** Prompts, replies, thoughts, tool calls (title, kind, status, command, output, locations, diffs),
+  tool lines, lines, failures, permission requests (their title), turn summaries and files, rewinds. Not the state:
+  title, agent, model, mode, usage, plan. Every text goes through `SecretRedactor` first: the API keys of every AI
+  provider in the settings, secret-named environment variables, well-known token formats.
+- **Replays.** A clear starts a replay (a resume whose agent plays the chat again). What comes until the resume ends
+  is written only when the log is empty, so a chat resumed after a relaunch is not written twice, and a chat from
+  before the logs gets one from its agent's replay.
+- **A closed chat** (no live session here) is read off the FX thread (`AdeChatLogs.load`, site `AdeChatLogs.read`)
+  and shown read-only in a transcript of its own (`AdePastChat`, style class `ade-read-only`). Until it is read, and
+  for good with no log, it shows the title card (`AdeEmptyStates.closed`). The last `KEPT_READ` (4) logs read are
+  kept.
+- **Opening it** fills the new chat's model from the log read, the writer muted (`AdeChatLogs.fill`), and resumes with
+  `keepShown`. An agent that only reopens the chat keeps what the log showed; one that replays replaces it.
+- **Search Sessions** (`ade.searchSessions`, Session menu) asks for words and searches every listed chat's log, archived
+  ones included, off the FX thread: at most `HITS_PER_CHAT` (5) places per chat and `MAX_HITS` (200) in all, case
+  ignored. A picker lists them with their chat and the words around them (`TranscriptLog.Hit`); choosing one shows the
+  chat with the find bar open on the words (`AdeTranscript.find`, deferred until a closed chat's log is read).
+- **Not here.** The sidebar filter does not search the logs (it filters titles), and the IDE's agent panel writes no
+  log.
 
 ## New session
 
@@ -564,7 +603,7 @@ own model (round 2, A1).
 
 The Session menu keeps the session list's rows, navigation, the split view, Stop and Rewind at its top level. Four
 submenus hold the rest (M6 smoke S13; it was 30 rows): **Branch** (Review, Merge, Cherry-pick, Push, both Hand offs,
-Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh), **Plan and Turn** (the transcript cards' commands) and
+Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh), **Plan and Turn** (the transcript cards' commands, and Find in Transcript) and
 **Mode and Model** (Choose Mode, Next Mode, Choose Model).
 `AdeSessions.menuRows()` places them and `menuSubmenus()` lists their rows.
 
@@ -586,6 +625,7 @@ Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh), **Plan and Turn**
 | `ade.cycleMode` | `Ctrl+Alt+Shift+M` (`⌘⌥⇧M`, Emacs `C-M-S-m`) |
 | `agent.selectModel` | None |
 | `ade.deleteSession`, `ade.showArchived` | None |
+| `ade.searchSessions`, `ade.transcript.find` | None; in the transcript, the keymap's find key opens its find bar |
 | `ade.session.review`, `ade.session.openInIde` | None |
 | `ade.session.merge`, `ade.session.cherryPick`, `ade.session.push` | None |
 | `ade.session.handOffToWorktree`, `ade.session.handOffToProject` | None |

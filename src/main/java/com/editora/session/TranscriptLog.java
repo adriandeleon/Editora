@@ -1,0 +1,370 @@
+package com.editora.session;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.UnaryOperator;
+
+import com.editora.agent.AcpJson;
+import com.editora.agent.DiffPreview;
+import com.fasterxml.jackson.core.JacksonException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * A chat's transcript log, {@code sessions/<id>.jsonl} ({@link SessionCatalog#transcriptFile}): one JSON object per
+ * line, one line per entry the transcript showed, so a closed chat can be read without starting its agent, searched,
+ * and resumed with what it showed (docs/ade-sessions.md, "Transcript log"; ADE review 2026-12-10, U17).
+ *
+ * <p>What is kept: prompts, replies, thoughts, tool calls (their state when written; a later state of the same call
+ * is another line, and a reader merges them), tool lines, lines, failures, permission requests, turn summaries and
+ * rewinds. Not kept: the state (title, agent, model, mode, usage, plan), which the catalog record or the next turn
+ * carries. Every text goes through the writer's redaction first ({@code redact}), so a secret an agent printed is not
+ * kept on disk.
+ *
+ * <p>Appends only, never rewrites: a line that cannot be read back (a write cut short, a newer kind) is skipped. Pure
+ * apart from {@link #append} and {@link #read}, which touch the disk; neither is for the FX thread.
+ */
+public final class TranscriptLog {
+
+    private TranscriptLog() {}
+
+    /** The format's version, written on every line. */
+    static final int VERSION = 1;
+
+    private static final ObjectMapper M = new ObjectMapper();
+
+    /** One entry a reader shows for what has no event of its own: a permission request, a turn's changed files. */
+    public record Note(String kind, String text) {}
+
+    /**
+     * {@code event} as a log line, its texts through {@code redact}; null for what the log does not keep (state, a
+     * settled permission, an empty chunk).
+     */
+    public static @Nullable String line(TranscriptEvent event, UnaryOperator<String> redact) {
+        ObjectNode n = M.createObjectNode().put("v", VERSION);
+        switch (event) {
+            case TranscriptEvent.UserPrompt p -> {
+                n.put("type", "prompt").put("text", redact.apply(p.text()));
+                if (p.context() != null) {
+                    n.put("context", redact.apply(p.context()));
+                }
+            }
+            case TranscriptEvent.AgentText t -> {
+                if (t.text().isEmpty()) {
+                    return null;
+                }
+                n.put("type", "reply").put("text", redact.apply(t.text()));
+            }
+            case TranscriptEvent.Thought t -> {
+                if (t.text().isEmpty()) {
+                    return null;
+                }
+                n.put("type", "thought").put("text", redact.apply(t.text()));
+            }
+            case TranscriptEvent.ToolCall c -> writeCall(n.put("type", "tool"), c.call(), redact);
+            case TranscriptEvent.ToolLine l -> n.put("type", "toolLine").put("text", redact.apply(l.command()));
+            case TranscriptEvent.Line l -> n.put("type", "line").put("text", redact.apply(l.text()));
+            case TranscriptEvent.Failure f -> n.put("type", "failure").put("text", redact.apply(f.message()));
+            case TranscriptEvent.Permission p ->
+                n.put("type", "permission").put("text", redact.apply(p.request().title()));
+            case TranscriptEvent.TurnSummary s -> n.put("type", "summary").put("files", s.fileCount());
+            case TranscriptEvent.TurnFiles f -> {
+                n.put("type", "files");
+                ArrayNode files = n.putArray("files");
+                for (TranscriptEvent.FileChange c : f.files()) {
+                    files.addObject()
+                            .put("path", c.file().toString())
+                            .put("created", c.created())
+                            .put("added", c.added())
+                            .put("removed", c.removed());
+                }
+            }
+            case TranscriptEvent.Rewound r ->
+                n.put("type", "rewound")
+                        .put("from", r.fromTurn())
+                        .put("to", r.toTurn())
+                        .put("text", redact.apply(r.note()));
+            default -> {
+                return null; // state, a settled permission, a clear: not entries of the log
+            }
+        }
+        return n.toString();
+    }
+
+    private static void writeCall(ObjectNode n, AcpJson.ToolCall call, UnaryOperator<String> redact) {
+        n.put("id", call.id());
+        putIf(n, "title", call.title(), redact);
+        putIf(n, "kind", call.kind(), s -> s);
+        putIf(n, "status", call.status(), s -> s);
+        putIf(n, "command", call.command(), redact);
+        if (!call.output().isEmpty()) {
+            n.put("output", redact.apply(call.output()));
+        }
+        if (!call.locations().isEmpty()) {
+            ArrayNode locations = n.putArray("locations");
+            for (AcpJson.Location l : call.locations()) {
+                ObjectNode o = locations.addObject().put("path", l.path());
+                if (l.line() != null) {
+                    o.put("line", l.line());
+                }
+            }
+        }
+        if (!call.diffs().isEmpty()) {
+            ArrayNode diffs = n.putArray("diffs");
+            for (DiffPreview d : call.diffs()) {
+                ObjectNode o = diffs.addObject()
+                        .put("path", d.path())
+                        .put("created", d.created())
+                        .put("added", d.added())
+                        .put("removed", d.removed())
+                        .put("more", d.more());
+                ArrayNode lines = o.putArray("lines");
+                for (DiffPreview.Line l : d.lines()) {
+                    lines.addObject()
+                            .put("k", String.valueOf(l.kind()))
+                            .put("t", redact.apply(l.text()))
+                            .put("n", l.number());
+                }
+            }
+        }
+    }
+
+    private static void putIf(ObjectNode n, String key, @Nullable String value, UnaryOperator<String> redact) {
+        if (value != null && !value.isEmpty()) {
+            n.put(key, redact.apply(value));
+        }
+    }
+
+    /**
+     * What line {@code text} of a log shows: an event, a {@link Note} for a permission request or a turn's files, or
+     * null for a line that cannot be read (cut short, of a kind this build does not know).
+     */
+    public static @Nullable Object parse(String text) {
+        JsonNode n;
+        try {
+            n = M.readTree(text);
+        } catch (JacksonException e) {
+            return null;
+        }
+        if (n == null || !n.isObject()) {
+            return null;
+        }
+        String s = n.path("text").asText("");
+        return switch (n.path("type").asText("")) {
+            case "prompt" ->
+                new TranscriptEvent.UserPrompt(
+                        s, n.hasNonNull("context") ? n.get("context").asText() : null, true);
+            case "reply" -> new TranscriptEvent.AgentText(s);
+            case "thought" -> new TranscriptEvent.Thought(s);
+            case "tool" -> n.hasNonNull("id") ? new TranscriptEvent.ToolCall(readCall(n)) : null;
+            case "toolLine" -> new TranscriptEvent.ToolLine(s);
+            case "line" -> new TranscriptEvent.Line(s);
+            case "failure" -> new TranscriptEvent.Failure(s, null);
+            case "permission" -> new Note("permission", s);
+            case "summary" ->
+                new Note("summary", Integer.toString(n.path("files").asInt()));
+            case "files" -> new Note("files", fileNames(n.path("files")));
+            case "rewound" ->
+                new TranscriptEvent.Rewound(n.path("from").asInt(), n.path("to").asInt(), s);
+            default -> null;
+        };
+    }
+
+    private static String fileNames(JsonNode files) {
+        StringBuilder sb = new StringBuilder();
+        for (JsonNode f : files) {
+            if (!sb.isEmpty()) {
+                sb.append(", ");
+            }
+            Path p = Path.of(f.path("path").asText(""));
+            sb.append(p.getFileName() == null ? p.toString() : p.getFileName().toString());
+        }
+        return sb.toString();
+    }
+
+    private static AcpJson.ToolCall readCall(JsonNode n) {
+        List<AcpJson.Location> locations = new ArrayList<>();
+        for (JsonNode l : n.path("locations")) {
+            locations.add(new AcpJson.Location(
+                    l.path("path").asText(""),
+                    l.hasNonNull("line") ? l.get("line").asInt() : null));
+        }
+        List<DiffPreview> diffs = new ArrayList<>();
+        for (JsonNode d : n.path("diffs")) {
+            List<DiffPreview.Line> lines = new ArrayList<>();
+            for (JsonNode l : d.path("lines")) {
+                String k = l.path("k").asText(" ");
+                lines.add(new DiffPreview.Line(
+                        k.isEmpty() ? ' ' : k.charAt(0),
+                        l.path("t").asText(""),
+                        l.path("n").asInt()));
+            }
+            diffs.add(new DiffPreview(
+                    d.path("path").asText(""),
+                    d.path("created").asBoolean(),
+                    d.path("added").asInt(),
+                    d.path("removed").asInt(),
+                    lines,
+                    d.path("more").asInt()));
+        }
+        return new AcpJson.ToolCall(
+                n.path("id").asText(),
+                text(n, "title"),
+                text(n, "kind"),
+                text(n, "status"),
+                locations,
+                n.path("output").asText(""),
+                text(n, "command"),
+                diffs,
+                null);
+    }
+
+    private static @Nullable String text(JsonNode n, String key) {
+        return n.hasNonNull(key) ? n.get(key).asText() : null;
+    }
+
+    /**
+     * Appends {@code lines} to {@code file}, made readable and writable by the owner alone on a POSIX file system when
+     * it is new (a chat holds what its agent read). Off the FX thread.
+     */
+    public static void append(Path file, List<String> lines) throws IOException {
+        if (lines.isEmpty()) {
+            return;
+        }
+        Files.createDirectories(file.getParent());
+        if (!Files.exists(file)) {
+            try {
+                if (file.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+                    Files.createFile(
+                            file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+                } else {
+                    Files.createFile(file);
+                }
+            } catch (java.nio.file.FileAlreadyExistsException e) {
+                // made meanwhile: appended to below
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String l : lines) {
+            sb.append(l).append('\n');
+        }
+        Files.writeString(file, sb, StandardCharsets.UTF_8, StandardOpenOption.APPEND);
+    }
+
+    /** Whether {@code file} holds anything: a log was written for its chat. Off the FX thread. */
+    public static boolean hasContent(Path file) {
+        try {
+            return Files.size(file) > 0;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /**
+     * What {@code file} shows, oldest first: events and {@link Note}s, unreadable lines skipped; empty when there is no
+     * log. Off the FX thread.
+     */
+    public static List<Object> read(Path file) throws IOException {
+        List<Object> out = new ArrayList<>();
+        try (BufferedReader r = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            for (String l; (l = r.readLine()) != null; ) {
+                if (!l.isBlank()) {
+                    Object shown = parse(l);
+                    if (shown != null) {
+                        out.add(shown);
+                    }
+                }
+            }
+        } catch (NoSuchFileException e) {
+            return List.of();
+        }
+        return out;
+    }
+
+    /** One place a search found its words: the entry's kind and a short piece of its text around them. */
+    public record Hit(String kind, String snippet) {}
+
+    /** Characters of text shown either side of a hit. */
+    static final int SNIPPET_SIDE = 40;
+
+    /**
+     * The entries of {@code file} whose text holds {@code query}, ignoring case, oldest first, at most {@code max}.
+     * Reads the file line by line; off the FX thread.
+     */
+    public static List<Hit> search(Path file, String query, int max) throws IOException {
+        List<Hit> hits = new ArrayList<>();
+        String q = query.strip().toLowerCase(Locale.ROOT);
+        if (q.isEmpty() || max <= 0) {
+            return hits;
+        }
+        for (Object shown : read(file)) {
+            String kind;
+            String text;
+            switch (shown) {
+                case TranscriptEvent.UserPrompt p -> {
+                    kind = "prompt";
+                    text = p.text();
+                }
+                case TranscriptEvent.AgentText t -> {
+                    kind = "reply";
+                    text = t.text();
+                }
+                case TranscriptEvent.Thought t -> {
+                    kind = "thought";
+                    text = t.text();
+                }
+                case TranscriptEvent.ToolCall c -> {
+                    kind = "tool";
+                    text = String.valueOf(c.call().title()) + "\n" + c.call().output();
+                }
+                case TranscriptEvent.ToolLine l -> {
+                    kind = "tool";
+                    text = l.command();
+                }
+                case TranscriptEvent.Line l -> {
+                    kind = "line";
+                    text = l.text();
+                }
+                case TranscriptEvent.Failure f -> {
+                    kind = "line";
+                    text = f.message();
+                }
+                case Note note -> {
+                    kind = note.kind();
+                    text = note.text();
+                }
+                default -> {
+                    continue;
+                }
+            }
+            int at = text.toLowerCase(Locale.ROOT).indexOf(q);
+            if (at >= 0) {
+                hits.add(new Hit(kind, snippet(text, at, q.length())));
+                if (hits.size() >= max) {
+                    break;
+                }
+            }
+        }
+        return hits;
+    }
+
+    /** The text around {@code [at, at + length)} on one line, with "…" where it was cut. Pure. */
+    static String snippet(String text, int at, int length) {
+        int from = Math.max(0, at - SNIPPET_SIDE);
+        int to = Math.min(text.length(), at + length + SNIPPET_SIDE);
+        String piece = text.substring(from, to).replaceAll("\\s+", " ").strip();
+        return (from > 0 ? "…" : "") + piece + (to < text.length() ? "…" : "");
+    }
+}

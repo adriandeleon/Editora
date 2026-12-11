@@ -245,4 +245,63 @@ class TranscriptModelTest {
         model.attach(late);
         assertTrue(late.seen.contains(new TranscriptEvent.Rewound(1, 1, "Rewound turn 1")));
     }
+    /**
+     * ADE review 2026-12-10, T4: a tool call's output (up to 20 KB) did not count toward the bound, and every update
+     * of a call was kept: a day-long chat of build output kept tens of MB past the documented million characters.
+     * Output counts, and a call is kept once, as its updates merged.
+     */
+    @Test
+    void toolOutputCountsTowardTheBoundAndACallIsKeptAsItsUpdatesMerged() {
+        TranscriptModel model = new TranscriptModel();
+        String output = "o".repeat(20_000);
+        for (int i = 0; i < 80; i++) { // 1.6 million characters of output
+            String id = "call-" + i;
+            model.add(new TranscriptEvent.ToolCall(
+                    new AcpJson.ToolCall(id, "mvn test " + i, "execute", "pending", List.of(), "", null)));
+            model.add(new TranscriptEvent.ToolCall(
+                    new AcpJson.ToolCall(id, null, null, "in_progress", List.of(), output, null)));
+            model.add(new TranscriptEvent.ToolCall(
+                    new AcpJson.ToolCall(id, null, null, "completed", List.of(), "", null)));
+        }
+        assertTrue(model.entryChars() <= TranscriptModel.MAX_CHARS, "within the bound: " + model.entryChars());
+        List<TranscriptEvent> kept = model.entries();
+        assertTrue(kept.size() < 80, "the oldest calls went: " + kept.size());
+        assertEquals(
+                kept.size(),
+                kept.stream()
+                        .map(e -> ((TranscriptEvent.ToolCall) e).call().id())
+                        .distinct()
+                        .count(),
+                "one entry per call, not one per update");
+
+        Recorder late = new Recorder();
+        model.attach(late);
+        TranscriptEvent.ToolCall last = (TranscriptEvent.ToolCall) late.seen.stream()
+                .filter(e -> e instanceof TranscriptEvent.ToolCall)
+                .reduce((a, b) -> b)
+                .orElseThrow();
+        assertEquals("call-79", last.call().id());
+        assertEquals("mvn test 79", last.call().title(), "the first update's title stays");
+        assertEquals("completed", last.call().status(), "the last update's status");
+        assertEquals(output, last.call().output(), "the output an update gave stays");
+        assertEquals("execute", last.call().kind());
+    }
+
+    @Test
+    void aToolCallCountsItsCommandAndDiffLines() {
+        AcpJson.ToolCall call = new AcpJson.ToolCall(
+                "c",
+                "Edit",
+                "edit",
+                "completed",
+                List.of(),
+                "out",
+                "sed",
+                List.of(new com.editora.agent.DiffPreview(
+                        "A.java", false, 1, 1, List.of(new com.editora.agent.DiffPreview.Line('+', "abc", 1)), 0)),
+                null);
+        assertEquals(
+                "Edit".length() + "out".length() + "sed".length() + "A.java".length() + 4,
+                new TranscriptEvent.ToolCall(call).chars());
+    }
 }

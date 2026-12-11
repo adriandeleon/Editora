@@ -188,6 +188,14 @@ final class AgentSession implements AcpClient.Host {
     private boolean replaying;
 
     /**
+     * The title of a chat resumed with its transcript kept ({@code keepShown}) whose agent did not say it replays
+     * ({@code loadSession}), until the first replayed entry arrives: an agent that replays a {@code session/resume}
+     * all the same then replaces what was kept, as a load does, instead of showing the chat twice (ADE review
+     * 2026-12-10, L2). Null otherwise. FX thread.
+     */
+    private @Nullable String keptUntilReplay;
+
+    /**
      * A chat with change sets of its own: what its agent changed, turn by turn, its Keep/Undo state and its turn
      * summaries are this chat's alone (docs/subsystems/ai.md, "Change sets per chat").
      */
@@ -643,6 +651,7 @@ final class AgentSession implements AcpClient.Host {
         }
         busy(true);
         replaying = true;
+        keptUntilReplay = keepShown ? entry.label() : null;
         List<AcpJson.McpServer> tools = ops.editoraTools();
         // A session that ran in a private folder resumes in a new one: that folder went with it. The catalog keeps
         // such a chat with no folder (""), which is not the current directory.
@@ -651,16 +660,13 @@ final class AgentSession implements AcpClient.Host {
                     if (keepShown && fresh.loadsSessions()) {
                         // The replay that follows is the chat: it replaces what was kept, in inbox order. Its prompts
                         // take the turn numbers they had, which this session's rewind book knows them by.
-                        post((Runnable) () -> {
-                            transcript.clear();
-                            transcript.restartTurns();
-                            transcript.add(new TranscriptEvent.Title(entry.label()));
-                        });
+                        post((Runnable) () -> replaceKeptTranscript(entry.label()));
                     }
                     return fresh.resumeSession(entry.sessionId(), folder, tools);
                 })
                 .whenComplete((sid, error) -> post((Runnable) () -> {
                     replaying = false; // after the replayed updates, which the inbox applies first
+                    keptUntilReplay = null; // nothing was replayed: what was kept is the chat
                     boolean abandoned = error != null && rootCause(error) instanceof AgentCoordinator.Abandoned;
                     if (!abandoned) {
                         resuming = null; // live now, or failed (an abandoned one's dispose already cleared it)
@@ -674,6 +680,17 @@ final class AgentSession implements AcpClient.Host {
                     }
                     done.accept(error);
                 }));
+    }
+
+    /**
+     * Clears a kept transcript for the replay that follows, which is the chat: its prompts take the turn numbers they
+     * had, which this session's rewind book knows them by. FX thread (in inbox order, before the replayed updates).
+     */
+    private void replaceKeptTranscript(String title) {
+        keptUntilReplay = null;
+        transcript.clear();
+        transcript.restartTurns();
+        transcript.add(new TranscriptEvent.Title(title));
     }
 
     // --- the agent's lifecycle ----------------------------------------------------------------------
@@ -1119,6 +1136,10 @@ final class AgentSession implements AcpClient.Host {
     }
 
     private void applyUpdate(AcpJson.Update update) {
+        String kept = keptUntilReplay;
+        if (kept != null && replaying && replays(update)) {
+            replaceKeptTranscript(kept); // the agent replays a resume it did not promise to: the replay is the chat
+        }
         switch (update.kind()) {
             case AGENT_MESSAGE -> transcript.add(new TranscriptEvent.AgentText(update.text()));
             case TOOL_CALL -> {
@@ -1164,6 +1185,18 @@ final class AgentSession implements AcpClient.Host {
                 // unknown updates are ignored (forward-compatible)
             }
         }
+    }
+
+    /**
+     * Whether {@code update}, arriving while a chat is resumed, is part of a replay of that chat: a prompt, a reply, a
+     * thought, a tool call or a plan. Selector and command updates come with a plain resume too.
+     */
+    private static boolean replays(AcpJson.Update update) {
+        return switch (update.kind()) {
+            case AGENT_MESSAGE, AGENT_THOUGHT, TOOL_CALL, TOOL_CALL_UPDATE, PLAN -> true;
+            case USER_MESSAGE -> !update.text().isBlank();
+            case MODE_CHANGED, OTHER -> false;
+        };
     }
 
     @Override

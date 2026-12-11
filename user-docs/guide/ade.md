@@ -235,9 +235,31 @@ your archived chats.
 ### Opening and resuming
 
 Selecting a chat shows its transcript but never starts its agent. A chat whose
-agent is not running shows its title and an **Open** button: **Open** (or
-Enter) resumes it, which starts the agent's process again. How much of the
-earlier conversation comes back depends on the agent.
+agent is not running here is shown read-only from its transcript log, under a
+line with its title and an **Open** button. **Open** (or Enter) resumes it,
+which starts the agent's process again; so does sending it a prompt from the
+composer under it, and the prompt is sent once the agent is back. The resumed
+chat starts with what its log showed. An agent that sends the old conversation
+back as it resumes shows that instead.
+
+Each chat started in the ADE writes what its transcript shows to a log in your
+Editora folder, `sessions/<id>.jsonl`, readable by you alone. API keys,
+secret-named environment variables and well-known token formats are hidden
+before anything is written. Deleting the chat deletes its log. A chat from
+before Editora kept logs shows its title and **Open** only.
+
+### Finding in chats
+
+**Find in Transcript** (`Ctrl+F` in the transcript, your keymap's find key, or
+**Session → Plan and Turn → Find in Transcript…**)
+opens the find bar over the transcript shown, a closed chat's too: Enter and
+Shift+Enter step through the matches, and the entry that holds one is
+scrolled into view and marked.
+
+**Search Sessions** (**Session → Search Sessions…**) asks for words and finds them in
+the log of every chat, archived ones included, without starting an agent. The
+places it found are listed with their chat and the words around them; choosing
+one shows that chat with the find bar open on the words.
 
 **Agent: Next Chat** and **Agent: Previous Chat** (`Ctrl+Shift+]` and
 `Ctrl+Shift+[`) move through the list.
@@ -779,7 +801,7 @@ Keys inside a focused list or field:
 | Sessions list | Enter opens, F2 renames, Delete or Backspace archives (deletes an archived chat), ↑ ↓ skip the headings, typing goes to the filter, Shift+F10 or the Menu key opens the row menu |
 | Composer | Enter sends (queues while a turn runs), Shift+Enter adds a line, Esc stops, `@` mentions, `/` commands, ↑ ↓ earlier prompts |
 | Diff pane | K keeps, U undoes, Alt+↓ / Alt+↑ next / previous hunk, Enter opens in the IDE |
-| Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter or Space opens a tool call |
+| Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter or Space opens a tool call; Ctrl+F (your keymap's find) finds in it |
 | Permission card | ↑ ↓ choose, Enter answers, Esc denies |
 | New session dialog | Space or Enter flips the **Own worktree** switch |
 
@@ -824,9 +846,10 @@ question. Open the chat again and trust the folder, or trust it in
 IDE window) runs that chat, and Editora brought it forward instead of starting
 a second agent. Use it there, or stop it there first.
 
-**A resumed chat shows no earlier turns.** Some agents do not send the old
-conversation back when a chat resumes. New prompts still work, and the agent
-still has its context.
+**A resumed chat shows no earlier turns.** The chat was started before
+Editora kept transcript logs, and its agent does not send the old conversation
+back when a chat resumes. New prompts still work, and the agent still has its
+context.
 
 **The worktree could not be made.** Read the red message in the status bar or
 **View → Message Log**: a base that names no branch, a repository with no

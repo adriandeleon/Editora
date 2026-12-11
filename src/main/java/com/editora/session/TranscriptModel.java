@@ -62,6 +62,24 @@ public final class TranscriptModel {
 
     private final Deque<TranscriptEvent> entries = new ArrayDeque<>();
     private long entryChars;
+    /**
+     * Each kept tool call's state, by call id: its updates merged ({@link TranscriptEvent.ToolCall#merged}), kept
+     * once rather than as every update in turn, with its output counted toward the bound (ADE review 2026-12-10, T4).
+     * The entries hold the call's first event, where it was shown; a replay gives this merged state in its place.
+     */
+    private final Map<String, Call> calls = new java.util.HashMap<>();
+
+    /** A kept tool call: the event that holds its place in the entries, and its state now. */
+    private static final class Call {
+        final TranscriptEvent.ToolCall first;
+        TranscriptEvent.ToolCall now;
+
+        Call(TranscriptEvent.ToolCall first) {
+            this.first = first;
+            this.now = first;
+        }
+    }
+
     private final Map<Class<? extends TranscriptEvent>, TranscriptEvent> state = new LinkedHashMap<>();
     private final List<TranscriptView> views = new ArrayList<>();
     /** Permission requests not answered yet, oldest first, with who waits for the answer. */
@@ -98,7 +116,7 @@ public final class TranscriptModel {
     public void attach(TranscriptView view) {
         settleTail();
         for (TranscriptEvent e : entries) {
-            view.apply(e);
+            view.apply(resolved(e));
         }
         for (TranscriptEvent e : state.values()) {
             view.apply(e);
@@ -212,6 +230,7 @@ public final class TranscriptModel {
     public void clear() {
         cancelPermissions();
         entries.clear();
+        calls.clear();
         plans.clear();
         tail = null;
         entryChars = 0;
@@ -275,7 +294,22 @@ public final class TranscriptModel {
     /** The entries kept for replay, oldest first (tests). */
     public List<TranscriptEvent> entries() {
         settleTail();
-        return List.copyOf(entries);
+        List<TranscriptEvent> out = new ArrayList<>(entries.size());
+        for (TranscriptEvent e : entries) {
+            out.add(resolved(e));
+        }
+        return List.copyOf(out);
+    }
+
+    /** What {@code kept} shows now: a tool call's merged state in place of its first event. */
+    private TranscriptEvent resolved(TranscriptEvent kept) {
+        if (kept instanceof TranscriptEvent.ToolCall t) {
+            Call c = calls.get(t.call().id());
+            if (c != null && c.first == t) {
+                return c.now;
+            }
+        }
+        return kept;
     }
 
     /** The current state, one event per kind (tests). */
@@ -299,6 +333,18 @@ public final class TranscriptModel {
     }
 
     private void keep(TranscriptEvent event) {
+        if (event instanceof TranscriptEvent.ToolCall t) {
+            Call kept = calls.get(t.call().id());
+            if (kept != null) {
+                // An update of a kept call: merged into its state, which a replay gives in the call's place.
+                int before = kept.now.chars();
+                kept.now = new TranscriptEvent.ToolCall(TranscriptEvent.ToolCall.merged(kept.now.call(), t.call()));
+                entryChars += kept.now.chars() - before;
+                bound();
+                return;
+            }
+            calls.put(t.call().id(), new Call(t));
+        }
         TranscriptEvent last = entries.peekLast();
         String chunk = textOf(event);
         if (chunk != null && last != null && last.getClass() == event.getClass()) {
@@ -311,9 +357,28 @@ public final class TranscriptModel {
             entries.addLast(event);
         }
         entryChars += event.chars();
+        bound();
+    }
+
+    /** Drops the oldest entries past {@link #MAX_ENTRIES} or {@link #MAX_CHARS}, the last one always kept. */
+    private void bound() {
         while (entries.size() > 1 && (entries.size() > MAX_ENTRIES || entryChars > MAX_CHARS)) {
-            entryChars -= entries.pollFirst().chars();
+            TranscriptEvent gone = entries.pollFirst();
+            if (gone instanceof TranscriptEvent.ToolCall t) {
+                Call c = calls.get(t.call().id());
+                if (c != null && c.first == t) {
+                    calls.remove(t.call().id());
+                    entryChars -= c.now.chars();
+                    continue;
+                }
+            }
+            entryChars -= gone.chars();
         }
+    }
+
+    /** Characters the kept entries hold, as the bound counts them (tests). */
+    long entryChars() {
+        return entryChars;
     }
 
     /** Writes the joined text back into the last entry. */
