@@ -12,7 +12,7 @@ Reviewed: `origin/feat/ade` at `6e61f2b9a` (after #2287, #2289, #2290), merged w
 
 | Area | Verdict | Where |
 | --- | --- | --- |
-| Master merged in | Done, CHANGELOG only conflicted; guards, `ArchitectureTest`, `StackedJavadocTest` and the 679-test ADE set pass | [Merge](#1-master-merged-into-feat-ade) |
+| Master merged in | Done (#2297), CHANGELOG only conflicted; guards, `ArchitectureTest`, `StackedJavadocTest` and the 679-test ADE set pass | [Merge](#1-master-merged-into-feat-ade) |
 | Gating | Visible to everyone, labelled Alpha; no switch. **Decision for adl** (D1) | [Gating](#2-how-the-ade-is-gated) |
 | IDE-only start loads no ADE classes | Holds (`AdeClassesNotLoadedTest`) | [Classes](#3-an-ide-only-start-loads-no-ade-classes) |
 | Settings and stores | All migrations additive (settings 208 → 215, `ade-state.json` 1 → 4, the session catalog 1 → 2). **One gap fixed**: chats made in 0.31.0 after a downgrade never came back | [Migrations](#4-settings-and-store-migrations-and-a-downgrade-to-0310) |
@@ -21,10 +21,10 @@ Reviewed: `origin/feat/ade` at `6e61f2b9a` (after #2287, #2289, #2290), merged w
 | Docs and user guide | Complete in English; the guide's ADE page is not translated yet (in flight) | [Docs](#7-docs-and-the-user-guide) |
 | CHANGELOG | **Rewritten**: 32 ADE entries became one "ADE window (alpha)" entry and one IDE entry | [CHANGELOG](#8-the-changelog) |
 | Licences and NOTICE | No new dependency, no bundled third-party file | [Licences](#9-licences-and-notice) |
-| Platforms | Linux and Windows checked by hand and in CI; **macOS not checked** (the Mac is unreachable) | [Platforms](#10-test-lanes-linux-windows-macos) |
+| Platforms | Linux and Windows checked by hand; macOS by CI only (the Mac is unreachable). The first Windows and macOS suite runs on the ADE failed (section 13) | [Platforms](#10-test-lanes-linux-windows-macos) |
 | Correctness skim | 22 findings in code no reviewer had read (0 High, 8 Medium, 14 Low). **2 Medium fixed** (Stop could end the wrong process) | [Skim](#11-correctness-skim-of-the-unreviewed-areas) |
 | Performance vs master | See the table | [Performance](#12-performance-feat-ade-vs-master) |
-| Full CI | See the run | [Full CI](#13-full-ci) |
+| Full CI | The first Windows and macOS run on the ADE: 7 failure groups and 3 flakes, plus a keymap clash that fails every feat/ade PR (fixed in the open #2293) | [Full CI](#13-full-ci) |
 
 ## 1. Master merged into feat/ade
 
@@ -212,11 +212,134 @@ The full reports are in the session notes (`ade-master-readiness/review-*.md`).
 
 ## 12. Performance: feat/ade vs master
 
-TBD
+adl's rule: anything more than 10 % worse is fixed or justified. Both sides are the same commit pair: `master` at
+`2966b8a7e` against `master` + `feat/ade` (the merge in #2297).
+
+### Method
+
+- **Primary signal: CI.** `perf-nightly.yml`, dispatched with `baseline=origin/master`, runs `scripts/perf-ab.sh` on a
+  GitHub runner of its own: both trees built there, 3 reps a side, interleaved, `-Xms2g` for `find` and a settle
+  before each idle measure (the #1860 lessons). Run 48822662639 on the readiness branch covers every default mode;
+  run 48823209589 on `perf/ade-probe-agent-heap` covers the two modes added for this review. A mode flagged there is
+  re-run alone before it counts.
+- **Second signal: this machine.** The same script, 5 reps a side, interleaved new/base, 4 cores pinned. The machine
+  is shared (load 25–36 from about eight sessions' builds) and the exclusive measure lock never got a gap, so these
+  ran under the shared lock: **noisy**. Where the two signals disagree, CI wins.
+- **New probe modes** (`src/perf/java/com/editora/ui/PerfProbe.java`, branch `perf/ade-probe-agent-heap`):
+  - `agent N` opens the IDE's AI Agent panel (`agent.open_ms`), then streams one turn of N chunks, 5 ms apart, from a
+    scripted ACP agent run as a child JVM. It reports FX time, CPU and allocation per 100 chunks, frames, the longest
+    stall, and the overrun past the paced 1 s.
+  - `heap` reports the live heap 8 s after the window shows.
+- **Startup.** The packaged app images of both sides (`mvn clean -Pdist -Djpackage.type=APP_IMAGE package`, AOT cache
+  trained as in a release), `scripts/measure-startup.sh` on a private Xvfb display, 9 rounds interleaved, opening one
+  file with `--no-session`. "Cold" is a fresh config directory (a first launch); "warm" reuses the config the earlier
+  runs wrote. The OS page cache is not dropped (that needs root).
+- **Package size.** The same two app images.
+
+### Results
+
+Medians; lower is better; "spread" is the larger side's (max − min) / median. ▲ = worse by more than 10 % and more
+than the spread.
+
+**CI (primary).** Run 48822662639 (every default mode) and run 48823209589 (agent, heap), 3 reps a side:
+
+| Area | Metric | master | master + ADE | Change | Spread |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Typing (2,000 keys) | FX ms per key | 12.6 | 12.5 | −1 % | 4 % |
+| | dispatch µs | 5,309 | 5,493 | +3 % | 10 % |
+| | newline FX ms | 10.7 | 9.42 | −12 % | 31 % |
+| Scrolling (20,000 lines) | FX ms per step | 13.2 | 13.1 | −1 % | 4 % |
+| | jump FX ms | 57.8 | 57.1 | −1 % | 7 % |
+| Big file (20 MB) | loaded ms | 3,481 | 3,278 | −6 % | 13 % |
+| | FX busy ms | 1,824 | 1,986 | +9 % | 9 % |
+| | **peak heap MB** | 611 | 772 | **+26 % ▲** | 21 % |
+| | retained heap MB | 243 | 243 | 0 % | 0 % |
+| Highlighting (79,000 lines) | load settle ms | 8,069 | 8,141 | +1 % | 7 % |
+| | edit in the middle, CPU ms | 810 | 1,120 | +38 % (in spread) | 53 % |
+| | top edits, FX ms per edit | 11.0 | 11.3 | +3 % | 4 % |
+| Agent panel | open ms | 223 | 215 | −4 % | 39 % |
+| | FX ms per 100 chunks | 219 | 224 | +2 % | 20 % |
+| | CPU ms per 100 chunks | 1,225 | 1,300 | +6 % | 23 % |
+| | turn overrun ms | 90.0 | 97.7 | +9 % | 33 % |
+| | longest stall ms | 55.4 | 45.4 | −18 % | 66 % |
+| Heap | live after start MB | 82.4 | 83.0 | +1 % | 0 % |
+| Idle | CPU % of a core | 6.00 | 5.95 | −1 % | 3 % |
+| Memory | heap after 3 open/close cycles MB | 98.3 | 99.0 | +1 % | 1 % |
+| Find, save, window build | all metrics | | | −3 … +8 % | |
+
+The run's other metrics are within +3 % or better, except save CPU (+8 %, spread 32 %) and
+`bare-2000.control_scroll_fx_ms_per_step` (0.01 → 0.03 ms: +0.02 ms absolute, in spread).
+
+PEAK-HEAP-TBD
+
+**This machine (second signal, noisy).** 5 reps a side under the shared lock, load 25–36:
+
+| Area | Metric | master | master + ADE | Change | Spread |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Typing | FX ms per key | 18.7 | 19.8 | +6 % | 55 % |
+| | dispatch µs | 5,729 | 7,657 | +34 % (in spread) | 54 % |
+| | newline FX ms | 12.2 | 16.9 | +39 % (in spread) | 167 % |
+| Scrolling | FX ms per step | 12.7 | 12.8 | +1 % | 32 % |
+| | jump FX ms | 38.1 | 45.1 | +18 % (in spread) | 42 % |
+| Big file | loaded ms | 5,314 | 5,106 | −4 % | 53 % |
+| | peak heap MB | 748 | 724 | −3 % | 16 % |
+| Highlighting | edit in the middle, CPU ms | 760 | 570 | −25 % | 133 % |
+| Agent panel | open ms | 180 | 190 | +6 % | 126 % |
+| | FX ms per 100 chunks | 286 | 245 | −14 % | 58 % |
+| Heap | live after start MB | 83.3 | 83.9 | +1 % | 0 % |
+
+Where they disagree (typing dispatch and newline worse here, better on CI; peak heap worse on CI, better here), CI
+wins, and the typing differences are inside this machine's spread.
+
+**Startup (this machine, too noisy to judge).** Packaged app images, 9 interleaved rounds, ms from launch:
+
+| | master median | master + ADE median | master min | master + ADE min |
+| --- | ---: | ---: | ---: | ---: |
+| Cold (fresh config): first paint | 8,459 | 7,776 | 5,029 | 5,786 |
+| Cold: window shown | 5,844 | 5,265 | 3,508 | 4,007 |
+| Warm: first paint | 9,669 | 7,945 | 5,462 | 5,191 |
+| Warm: window shown | 6,093 | 5,233 | 3,832 | 3,883 |
+
+Runs spread from 5 to 13 s, against about 0.7 s for first paint on an idle machine, so this measures the load, not
+Editora. The medians favour feat/ade and the cold minimums favour master; neither is a finding. What does hold: an
+IDE-only start of the packaged build loads no ADE class, and 16,455 classes in all against master's 16,533 (57 more
+of Editora's own: the LSP slots, keep-awake's lazy inhibitor, the agent panel's transcript model; fewer JDK ones).
+**Gap:** startup needs a quiet machine or the Mac (`scripts/measure-startup.sh -n 7`) before the master merge.
+
+**Package size.** The app image is 271.7 MB against 271.2 MB (+0.5 MB, +0.18 %); gzipped, 154.9 MB against
+153.7 MB (+0.75 %). The jar is 32.3 MB against 30.8 MB (+5 %); the AOT cache is 0.8 MB smaller.
+
 
 ## 13. Full CI
 
-TBD
+`full-tests.yml` dispatched on the readiness branch (master + `feat/ade` + this PR): run 48822603368. It is the first
+time the Windows and macOS suites ran on the ADE.
+
+| Job | Result |
+| --- | --- |
+| FX tests, windows-fx subset | Pass |
+| FX tests, macOS shard 1 of 3 | Pass |
+| Packaged app smoke (Linux), terminal probe, Node.js integration, compact Java integration | Pass |
+| Pure tests, Windows | **Fail**: 9 tests in 5 classes |
+| Pure tests, macOS | **Fail**: 3 tests in 3 classes |
+| FX tests, macOS shards 2 and 3 | **Fail**: 5 tests in 4 classes, and 3 flakes |
+
+The Linux shards of `ci.yml` on the readiness PR and the fix PRs fail on the same two keymap tests (C1 below).
+
+| Id | Test | Where | Kind | Owner |
+| --- | --- | --- | --- | --- |
+| C1 | `SettingsResetFlowTest.aResetCarriesAMacrosKeyToTheDefaultKeymapAsAKeymapSwitchDoes`, `SettingsListEditorsFxTest.anExternalToolKeepsOneCommandPerRowAndItsKeyBindingFollowsARenameOrRemoval` | All three OSes | The Preview pane (#2289) bound Ctrl+Alt+9, the chord both tests use as a free one: every PR into `feat/ade` fails shards 2 and 6 | Fixed by the open #2293 |
+| C2 | `AdeWorktreesTest.aProjectInASubfolderWorksInTheSameSubfolderOfItsWorktree`, `AgentPermissionGrantsTest.aWorktreeOfTheProjectStillGetsItsRules` | macOS, Windows | Every rerun. Two product bugs: git names the top by its real path (`/private/var` on macOS) and the folder was compared by its plain one, so a subfolder project's worktree chat ran at the top; a folder not made yet lost the project's Always rules | #2310 |
+| C3 | `AdeWaysBackGitFailureTest` (6 tests) | Windows | Every rerun. Test bug: the copies' worktree links were fixed by replacing the template's path, but git writes the real (long) path and the runner's temp is an 8.3 short name, so every copy stayed linked to the template | #2313 |
+| C4 | `McpStdioTest.aRelayWithARootHasTheCallsThatNameNoFileAnsweredAboutItsFolder` | Windows | Every rerun. Test bug: `--root /w` is not absolute on Windows | #2313 |
+| C5 | `AdePautaChromeFxTest.everyMenuBarRowIsACommandRowWithItsChord` | macOS | Every rerun. Test bug: the system menu bar rightly draws plain rows; the test now checks each OS's bar | #2314 |
+| C6 | `AdePreviewPaneFxTest.theClipboardKeysOtherButtonsAndTheInputMethodWork` | macOS | Every rerun. Test bug: the pane copies with ⌘C on a Mac, the test pressed Ctrl+C | #2314 |
+| C7 | `MarkdownStreamCodeFxTest` (2 tests) | macOS | Every rerun. Exceptions leaked from two other FX tests (a scene built off the FX thread; an SFTP server closed under a running commit) | #2314 |
+| F1 | `DapManagerSessionFxTest.restartWaitsForTheOldAdapterToExit` | macOS | Flake, 5 macOS runs since b4168af60, never Linux. **Not root-caused**: what was ruled out is in the PR; it now reports the old adapter's state, so the next failure names the cause | #2315 (diagnostics) |
+| F2 | `LoginPromptFxTest.aDeclinedHostKeyIsTheUsersOwnChoiceAndAChangedOneIsSaidToBe` | macOS | Flake with a product cause: MINA clears a closed session's attributes, so a **changed** host key could be reported as **declined** | #2315 (Risk path) |
+| F3 | `MarkdownPreviewFxTest.aReflowAtTheEndStaysAtTheEnd` | macOS | Flake with a product cause: a pulse before the reflow ran made the reader look short of the end | #2315 |
+
+The logs are in the session notes (`ade-master-readiness/ci-full-48822603368/`).
 
 ## 14. Decisions for adl
 
