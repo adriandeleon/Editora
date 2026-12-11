@@ -13,6 +13,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -36,12 +38,13 @@ class ChromiumProcessTest {
     }
 
     @Test
-    void theCommandLineIsHeadlessOnAPortTheBrowserPicksAndShowsNoFirstRunUi() {
+    void theCommandLineIsHeadlessOnThePipeAndShowsNoFirstRunUi() {
         Path profile = Path.of("/cfg/ade-browser/profile");
-        List<String> argv = ChromiumProcess.argv("/usr/bin/google-chrome", profile);
+        List<String> argv = ChromiumProcess.argv("/usr/bin/google-chrome", profile, ChromiumProcess.Transport.PIPE);
         assertEquals("/usr/bin/google-chrome", argv.get(0));
         assertTrue(argv.contains("--headless=new"));
-        assertTrue(argv.contains("--remote-debugging-port=0"), "the browser picks a free port");
+        assertTrue(argv.contains("--remote-debugging-pipe"), "the protocol on fds 3 and 4");
+        assertFalse(argv.stream().anyMatch(a -> a.startsWith("--remote-debugging-port")), "no port");
         assertTrue(argv.contains("--user-data-dir=" + profile), "never the user's own profile");
         assertTrue(argv.contains("--no-first-run"));
         assertTrue(argv.contains("--no-default-browser-check"));
@@ -49,8 +52,12 @@ class ChromiumProcessTest {
         assertTrue(argv.contains("--disable-background-networking"));
         assertTrue(argv.contains("--disable-sync"));
         assertEquals("about:blank", argv.get(argv.size() - 1));
-        assertFalse(argv.stream().anyMatch(a -> a.startsWith("--remote-debugging-address")), "loopback, the default");
         assertFalse(argv.contains("--no-sandbox"), "the sandbox stays on");
+
+        List<String> onPort = ChromiumProcess.argv("/usr/bin/google-chrome", profile, ChromiumProcess.Transport.PORT);
+        assertTrue(onPort.contains("--remote-debugging-port=0"), "the browser picks a free port");
+        assertFalse(onPort.contains("--remote-debugging-pipe"));
+        assertFalse(onPort.stream().anyMatch(a -> a.startsWith("--remote-debugging-address")), "loopback, the default");
     }
 
     @Test
@@ -106,25 +113,31 @@ class ChromiumProcessTest {
         assertEquals(BrowserException.Reason.NOT_FOUND, bad.reason());
     }
 
-    @Test
-    void aProgramThatDoesNotStartIsNotFound() {
+    @ParameterizedTest
+    @EnumSource(ChromiumProcess.Transport.class)
+    void aProgramThatDoesNotStartIsNotFound(ChromiumProcess.Transport transport) {
         BrowserException e = assertThrows(
                 BrowserException.class,
                 () -> ChromiumProcess.start(
-                        dir.resolve("no-such-browser").toString(), dir.resolve("profile"), Duration.ofSeconds(5)));
+                        dir.resolve("no-such-browser").toString(),
+                        dir.resolve("profile"),
+                        Duration.ofSeconds(5),
+                        transport));
         assertEquals(BrowserException.Reason.NOT_FOUND, e.reason());
     }
 
-    @Test
+    @ParameterizedTest
+    @EnumSource(ChromiumProcess.Transport.class)
     @DisabledOnOs(value = OS.WINDOWS, disabledReason = "the fake browsers are shell scripts")
-    void aBrowserThatExitsAtStartSaysSoWithItsLastWords() throws Exception {
+    void aBrowserThatExitsAtStartSaysSoWithItsLastWords(ChromiumProcess.Transport transport) throws Exception {
         Path fake = script(
                 "exits",
                 "i=0; while [ $i -lt 30 ]; do echo \"noise $i\"; i=$((i+1)); done\n"
                         + "echo 'cannot open display'\necho 'second line'\nexit 3\n");
         BrowserException e = assertThrows(
                 BrowserException.class,
-                () -> ChromiumProcess.start(fake.toString(), dir.resolve("profile"), Duration.ofSeconds(30)));
+                () -> ChromiumProcess.start(
+                        fake.toString(), dir.resolve("profile"), Duration.ofSeconds(30), transport));
         assertEquals(BrowserException.Reason.EXITED, e.reason());
         assertTrue(e.detail().contains("exited with 3"), e.detail());
         assertTrue(e.detail().contains("cannot open display\nsecond line"), e.detail());
@@ -132,29 +145,39 @@ class ChromiumProcessTest {
         assertTrue(e.detail().contains("noise 29"), e.detail());
     }
 
-    @Test
+    @ParameterizedTest
+    @EnumSource(ChromiumProcess.Transport.class)
     @DisabledOnOs(value = OS.WINDOWS, disabledReason = "the fake browsers are shell scripts")
-    void aBrowserWhoseDebuggingIsOffByPolicySaysSo() throws Exception {
+    void aBrowserWhoseDebuggingIsOffByPolicySaysSo(ChromiumProcess.Transport transport) throws Exception {
         Path fake = script(
                 "policy",
                 "echo '[ERROR:devtools_http_handler.cc] DevTools remote debugging is disallowed by the system admin.'\n"
                         + "exec sleep 30\n");
         BrowserException e = assertThrows(
                 BrowserException.class,
-                () -> ChromiumProcess.start(fake.toString(), dir.resolve("profile"), Duration.ofSeconds(30)));
+                () -> ChromiumProcess.start(
+                        fake.toString(), dir.resolve("profile"), Duration.ofSeconds(30), transport));
         assertEquals(BrowserException.Reason.BLOCKED_BY_POLICY, e.reason());
     }
 
-    @Test
+    @ParameterizedTest
+    @EnumSource(ChromiumProcess.Transport.class)
     @DisabledOnOs(value = OS.WINDOWS, disabledReason = "the fake browsers are shell scripts")
-    void aBrowserThatNeverWritesItsPortFileIsEnded() throws Exception {
+    void aBrowserThatNeverAnswersIsEnded(ChromiumProcess.Transport transport) throws Exception {
         Path pidFile = dir.resolve("pid");
         Path fake = script("silent", "echo $$ > '" + pidFile + "'\nexec sleep 30\n");
         BrowserException e = assertThrows(
                 BrowserException.class,
-                () -> ChromiumProcess.start(fake.toString(), dir.resolve("profile"), Duration.ofMillis(300)));
-        assertEquals(BrowserException.Reason.NO_PORT_FILE, e.reason());
-        assertTrue(e.detail().contains(ChromiumProcess.PORT_FILE), e.detail());
+                () -> ChromiumProcess.start(
+                        fake.toString(), dir.resolve("profile"), Duration.ofMillis(300), transport));
+        assertEquals(BrowserException.Reason.NO_ANSWER, e.reason());
+        assertTrue(
+                e.detail()
+                        .contains(
+                                transport == ChromiumProcess.Transport.PIPE
+                                        ? "did not answer on its pipe"
+                                        : ChromiumProcess.PORT_FILE + " did not appear"),
+                e.detail());
         long pid = Long.parseLong(Files.readString(pidFile).strip());
         ProcessHandle.of(pid).ifPresent(h -> h.onExit().join()); // ended, not left running
         assertFalse(ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false));
@@ -171,15 +194,58 @@ class ChromiumProcessTest {
                 "for a in \"$@\"; do case $a in --user-data-dir=*) d=${a#--user-data-dir=};; esac; done\n"
                         + "printf '40915\\n/devtools/browser/fresh\\n' > \"$d/DevToolsActivePort\"\n"
                         + "exec sleep 30\n");
-        ChromiumProcess started = ChromiumProcess.start(fake.toString(), profile, Duration.ofSeconds(30));
+        ChromiumProcess started =
+                ChromiumProcess.start(fake.toString(), profile, Duration.ofSeconds(30), ChromiumProcess.Transport.PORT);
         try {
-            assertEquals(
-                    "ws://127.0.0.1:40915/devtools/browser/fresh",
-                    started.browserSocket().toString());
+            assertEquals(ChromiumProcess.Transport.PORT, started.transport());
+            assertEquals("ws://127.0.0.1:40915/devtools/browser/fresh", String.valueOf(started.browserSocket()));
             assertTrue(started.process().isAlive());
         } finally {
             started.kill();
             started.process().onExit().join();
+        }
+    }
+
+    /**
+     * D7: a piped browser answers on its fds 3 and 4, has no watchdog (its pipe is the watchdog), and ends on its own when
+     * Editora's end of the pipe closes, as the system closes it when Editora ends. The fake answers the first call, then
+     * reads its input to the end, as Chrome does.
+     */
+    @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "the fake browsers are shell scripts")
+    void aPipedBrowserAnswersOnItsPipeAndEndsWithIt() throws Exception {
+        Path fake = script(
+                "answers-on-the-pipe",
+                "printf '{\"id\":1,\"result\":{\"product\":\"Fake/1\"}}\\000' >&4\n"
+                        + "cat <&3 >/dev/null\n"
+                        + "exit 0\n");
+        ChromiumProcess started = ChromiumProcess.start(
+                fake.toString(), dir.resolve("profile"), Duration.ofSeconds(30), ChromiumProcess.Transport.PIPE);
+        assertEquals(ChromiumProcess.Transport.PIPE, started.transport());
+        assertNull(started.browserSocket(), "no port");
+        assertNull(started.watchdog(), "no watchdog: the pipe ends it");
+        assertTrue(started.process().isAlive());
+
+        started.connect(Duration.ofSeconds(5)).close(); // what the system does when Editora's JVM ends
+        assertTrue(started.process().waitFor(10, TimeUnit.SECONDS), "it ended with its pipe");
+        assertEquals(0, started.process().exitValue(), "on its own: not killed");
+    }
+
+    /** {@value ChromiumProcess#PORT_PROPERTY} picks the port; the pipe is the default. */
+    @Test
+    void thePipeIsTheDefaultAndThePortIsADevelopersChoice() {
+        String before = System.getProperty(ChromiumProcess.PORT_PROPERTY);
+        try {
+            System.clearProperty(ChromiumProcess.PORT_PROPERTY);
+            assertEquals(ChromiumProcess.Transport.PIPE, ChromiumProcess.Transport.current());
+            System.setProperty(ChromiumProcess.PORT_PROPERTY, "true");
+            assertEquals(ChromiumProcess.Transport.PORT, ChromiumProcess.Transport.current());
+        } finally {
+            if (before == null) {
+                System.clearProperty(ChromiumProcess.PORT_PROPERTY);
+            } else {
+                System.setProperty(ChromiumProcess.PORT_PROPERTY, before);
+            }
         }
     }
 
@@ -221,14 +287,16 @@ class ChromiumProcessTest {
                 "for a in \"$@\"; do case $a in --user-data-dir=*) d=${a#--user-data-dir=};; esac; done\n"
                         + "printf '40915\\n/devtools/browser/x\\n' > \"$d/DevToolsActivePort\"\n"
                         + "while :; do sleep 1; done\n");
-        ChromiumProcess left = ChromiumProcess.start(fake.toString(), dir.resolve("p1"), Duration.ofSeconds(30));
+        ChromiumProcess left = ChromiumProcess.start(
+                fake.toString(), dir.resolve("p1"), Duration.ofSeconds(30), ChromiumProcess.Transport.PORT);
         Process watchdog = left.watchdog();
         assertTrue(watchdog != null && watchdog.isAlive(), "a watchdog per browser");
         watchdog.getOutputStream().close(); // Editora's JVM ended: the OS closes the pipe's writing end
         assertTrue(left.process().waitFor(10, TimeUnit.SECONDS), "the browser ended with Editora");
         assertTrue(watchdog.waitFor(10, TimeUnit.SECONDS), "and the watchdog with it");
 
-        ChromiumProcess ended = ChromiumProcess.start(fake.toString(), dir.resolve("p2"), Duration.ofSeconds(30));
+        ChromiumProcess ended = ChromiumProcess.start(
+                fake.toString(), dir.resolve("p2"), Duration.ofSeconds(30), ChromiumProcess.Transport.PORT);
         Process second = ended.watchdog();
         assertTrue(second != null);
         ended.kill();

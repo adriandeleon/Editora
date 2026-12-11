@@ -56,6 +56,11 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
 
         /** {@code session}'s agent refused mode {@code modeId}. */
         default void modeRefused(AgentSession session, String modeId) {}
+
+        /** Chat {@code chatId}'s side-session tools ({@link AdeChatPlace.Owner#sessionTools}); null: none. */
+        default com.editora.mcp.McpChats.@Nullable Sessions sessionTools(String chatId) {
+            return null;
+        }
     }
 
     private final WindowManager windows;
@@ -112,6 +117,11 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
             home.close();
             lease.close();
         });
+    }
+
+    @Override
+    public com.editora.mcp.McpChats.@Nullable Sessions sessionTools(String chatId) {
+        return events.sessionTools(chatId);
     }
 
     @Override

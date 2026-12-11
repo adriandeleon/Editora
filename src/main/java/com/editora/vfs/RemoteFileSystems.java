@@ -205,7 +205,7 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
         // are looked up lower-cased, as ssh does, so ssh's hashed entries are found (OpenSshKnownHostsVerifier).
         KnownHostsServerKeyVerifier verifier = new OpenSshKnownHostsVerifier(unknownHostVerifier(prompt), knownHosts);
         verifier.setModifiedServerKeyAcceptor((session, address, entry, expected, actual) -> {
-            session.setAttribute(HOST_KEY_REFUSED, ConnectFailure.Kind.HOST_KEY_CHANGED);
+            refused(session, ConnectFailure.Kind.HOST_KEY_CHANGED);
             return false; // the man-in-the-middle case: never accepted, never asked about
         });
         serverKeyVerifier = verifier;
@@ -245,9 +245,31 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
     /** Unanswered keep-alives before a connection is taken as dead: about a minute and a half at 30 s. */
     static final int HEARTBEAT_MISSES = 3;
 
-    /** Why this connect's host key was refused, read when the login then fails. */
-    private static final AttributeRepository.AttributeKey<ConnectFailure.Kind> HOST_KEY_REFUSED =
+    /**
+     * Why a session's host key was refused, read when its login then fails. On the connect's context, not on the
+     * session: MINA closes a session whose key it refused on its own I/O thread and clears the session's attributes
+     * as it does, so the failed login found the reason only when it read it first. On the macOS runner it often came
+     * second, and a changed key was reported as one the user declined. Per session: a ProxyJump hop shares the
+     * context.
+     */
+    private static final AttributeRepository.AttributeKey<Map<ClientSession, ConnectFailure.Kind>> HOST_KEY_REFUSED =
             new AttributeRepository.AttributeKey<>();
+
+    /** Records why {@code session}'s host key was refused, where its connect reads it ({@link #HOST_KEY_REFUSED}). */
+    private static void refused(ClientSession session, ConnectFailure.Kind kind) {
+        AttributeRepository context = session.getConnectionContext();
+        Map<ClientSession, ConnectFailure.Kind> refusals =
+                context == null ? null : context.getAttribute(HOST_KEY_REFUSED);
+        if (refusals != null) {
+            refusals.put(session, kind);
+        }
+    }
+
+    /**
+     * TEST SEAM — run with the session of a login that failed, before the reason is read: a test closes the session
+     * there, as MINA's I/O thread does when it gets there first.
+     */
+    static volatile @Nullable Consumer<ClientSession> beforeRefusalReadForTest;
 
     /** How this engine's logins ask their questions (see {@link LoginQuestions#of}). */
     LoginQuestions loginQuestions() {
@@ -319,7 +341,7 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
     private ServerKeyVerifier unknownHostVerifier(@Nullable HostKeyPrompt prompt) {
         return (session, address, key) -> {
             if (prompt == null) {
-                session.setAttribute(HOST_KEY_REFUSED, ConnectFailure.Kind.HOST_KEY_DECLINED);
+                refused(session, ConnectFailure.Kind.HOST_KEY_DECLINED);
                 return false; // nothing to ask with — refuse rather than trust silently
             }
             String host = address instanceof InetSocketAddress a ? a.getHostString() : String.valueOf(address);
@@ -329,7 +351,7 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
             boolean accepted = promptClock.timed(() ->
                     prompt.confirmUnknownHost(host, port, KeyUtils.getKeyType(key), KeyUtils.getFingerPrint(key)));
             if (!accepted) {
-                session.setAttribute(HOST_KEY_REFUSED, ConnectFailure.Kind.HOST_KEY_DECLINED);
+                refused(session, ConnectFailure.Kind.HOST_KEY_DECLINED);
             }
             return accepted;
         };
@@ -517,12 +539,14 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
         // the login's own questions.
         promptClock.reset();
         loginQuestions.reset();
+        Map<ClientSession, ConnectFailure.Kind> refusals = new ConcurrentHashMap<>();
         ClientSession session = client.connect(
                         conn.user(),
                         conn.host(),
                         conn.port(),
                         // Also on the context, so a ProxyJump hop (its own session, the same context) knows them too.
-                        AttributeRepository.ofAttributesMap(Map.of(SshClients.ENGINE, this, AUTH, conn.auth())),
+                        AttributeRepository.ofAttributesMap(
+                                Map.of(SshClients.ENGINE, this, AUTH, conn.auth(), HOST_KEY_REFUSED, refusals)),
                         null)
                 .verify(connectTimeout)
                 .getSession();
@@ -531,7 +555,11 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
             // On success the SftpFileSystem owns the session (closing the FS closes it).
             return SharedPathSftpProvider.open(session); // one path read on several threads at once
         } catch (IOException | RuntimeException e) {
-            ConnectFailure.Kind refused = session.getAttribute(HOST_KEY_REFUSED); // read first: close clears it
+            Consumer<ClientSession> hook = beforeRefusalReadForTest;
+            if (hook != null) {
+                hook.accept(session);
+            }
+            ConnectFailure.Kind refused = refusals.get(session);
             session.close(true); // failed auth / FS creation: close the session so it isn't leaked
             if (refused != null) {
                 throw new ConnectFailure.Signal(refused, message(e), e);

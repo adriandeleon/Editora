@@ -17,14 +17,14 @@ Reviewed: `origin/feat/ade` at `6e61f2b9a` (after #2287, #2289, #2290), merged w
 | IDE-only start loads no ADE classes | Holds (`AdeClassesNotLoadedTest`) | [Classes](#3-an-ide-only-start-loads-no-ade-classes) |
 | Settings and stores | All migrations additive (settings 208 → 215, `ade-state.json` 1 → 4, the session catalog 1 → 2). **One gap fixed**: chats made in 0.31.0 after a downgrade never came back | [Migrations](#4-settings-and-store-migrations-and-a-downgrade-to-0310) |
 | Plugin API | Unchanged | [Plugin API](#5-plugin-api) |
-| Catalogs | All 982 new keys in all 11 catalogs. **Fixed**: 5 strings off the master register (German "du", European Portuguese) | [Catalogs](#6-message-catalogs) |
+| Catalogs | All 1,074 new keys in all 11 catalogs. **Fixed**: 9 strings off the master register (German "du", European Portuguese) | [Catalogs](#6-message-catalogs) |
 | Docs and user guide | Complete; the guide's ADE page is in all eleven languages (#2296) | [Docs](#7-docs-and-the-user-guide) |
 | CHANGELOG | **Rewritten**: 32 ADE entries became one "ADE window (alpha)" entry and one IDE entry | [CHANGELOG](#8-the-changelog) |
 | Licences and NOTICE | No new dependency, no bundled third-party file | [Licences](#9-licences-and-notice) |
-| Platforms | Linux and Windows checked by hand; macOS by CI only (the Mac is unreachable). The first Windows and macOS suite runs on the ADE failed (section 13) | [Platforms](#10-test-lanes-linux-windows-macos) |
+| Platforms | Linux and Windows checked by hand; macOS by CI only (the Mac is unreachable). With the section 13 fixes, the Windows suites pass; macOS has F1 and the #2324 leak left | [Platforms](#10-test-lanes-linux-windows-macos) |
 | Correctness skim | 22 findings in code no reviewer had read (0 High, 8 Medium, 14 Low). **2 Medium fixed** (Stop could end the wrong process) | [Skim](#11-correctness-skim-of-the-unreviewed-areas) |
 | Performance vs master | No user-visible regression on CI. One metric over 10 % pooled: peak heap *used* while a 20 MB file opens, +14 %, from G1's timing (same allocation, same retained heap); justified, for adl to accept. Startup unmeasurable here (load ~30) | [Performance](#12-performance-feat-ade-vs-master) |
-| Full CI | The first Windows and macOS run on the ADE: 7 failure groups and 3 flakes, plus a keymap clash that fails every feat/ade PR (fixed in the open #2293) | [Full CI](#13-full-ci) |
+| Full CI | First run: 7 failure groups and 3 flakes, all fixed and merged except F1. Second run, with the fixes: Windows and macOS pure tests pass. It found a js-debug regression (no frames at any JavaScript stop, #2322) and one more test leak (#2324). F1 is still open | [Full CI](#13-full-ci) |
 
 ## 1. Master merged into feat/ade
 
@@ -110,7 +110,7 @@ every installed plugin keeps working (adl's "plugins survive releases" rule). `m
 
 ## 6. Message catalogs
 
-- 982 keys are new against master. Every one is in all 11 catalogs (`MessagesTest`, a guard, checks the key sets;
+- 1,074 keys are new against master (982 at the first count; S3, A2 and the palette switches added the rest). Every one is in all 11 catalogs (`MessagesTest`, a guard, checks the key sets;
   a script compared them again). The values identical to English are proper nouns and loanwords (`Diff`, `Plan`,
   `Terminal`, `ms`, the window title pattern).
 - **Fixed in the readiness PR:** master moved German to "Sie" and Portuguese to Brazilian before most ADE strings were
@@ -364,6 +364,25 @@ The Linux shards of `ci.yml` on the readiness PR and the fix PRs fail on the sam
 
 The logs are in the session notes (`ade-master-readiness/ci-full-48822603368/`).
 
+**Second run, with every fix.** `ci/ade-readiness-all-fixes` merged this branch with #2310, #2313, #2314, #2315 and
+#2293 on top of `feat/ade` as of #2302, and `full-tests.yml` ran on it (run 48835589392). The branch was for CI only
+and was never proposed.
+
+| Job | Result |
+| --- | --- |
+| Pure tests, Windows and macOS; windows-fx; macOS FX shards 1 and 2; packaged smoke; terminal probe; compact Java | Pass: C1 to C6, F2 and F3 hold |
+| Node.js integration | **Fail**, then the job's 20-minute timeout: N1 |
+| FX tests, macOS shard 3 | **Fail**: C7 again (C7b), F1 again, and R1 |
+
+| Id | Test | Kind | Owner |
+| --- | --- | --- | --- |
+| N1 | `SourcelessFramesProbeFxTest` (3), `ServerReadyProbeFxTest` | **Product regression from #2300**: its js-debug watchdog, loaded with `node --require`, also ran in js-debug's worker threads, where stdin ends at once, and ended them. js-debug hashes scripts in one, so every JavaScript stop came back with no frames. Reproduced locally with js-debug v1.117.0 | #2322 |
+| C7b | `MarkdownStreamCodeFxTest` (2) | Same leak as C7, from four more tool-window test rigs built off the FX thread | #2324 |
+| F1 | `DapManagerSessionFxTest.restartWaitsForTheOldAdapterToExit` | #2315's diagnostics now say the old adapter was still running when Restart started the new one | Being root-caused |
+| R1 | `AdeRunningSectionFxTest.theCommandsActOnTheRowTheKeyboardIsInElseTheFirst` | Not macOS-only: it failed 4 times in 6 on Linux. A focus asked before the Running list's scroller had its skin (#2300) | Fixed on `feat/ade` by #2318 while this ran |
+
+D6 (below) is why N1 and R1 reached `feat/ade`: no `feat/ade` PR runs the Node.js lane or the macOS shards.
+
 ## 14. Decisions for adl
 
 - **D1** Ship the ADE in the next release as Alpha (recommended), or hide it behind a setting first (section 2).
@@ -377,19 +396,19 @@ The logs are in the session notes (`ade-master-readiness/ci-full-48822603368/`).
 
 ## In flight on feat/ade (not duplicated here)
 
-Open PRs against `feat/ade` from other sessions when this was written:
+Open PRs against `feat/ade` when this was last updated:
 
-- #2301 A2: a card for each subagent.
-- #2311 S3: agents start side sessions (`start_session`). S2 (#2298) merged during the review.
-- #2305 Editora's tools and the themes with only the ADE open (the palette switches).
-- #2295 the chat chords reach the window from the Terminal pane (F4).
-- #2293 a chat shown from its log shows its chips. **It also fixes C1**, the keymap clash every feat/ade PR fails on.
-- #2316 a window fixture waits for the agents its windows started.
-- #2294 the Auto-fix plan.
-- The browser's agent tools (B3) and `--remote-debugging-pipe` (D7), not yet opened.
+- #2321 B3: browser tools for the chat's agent.
+- #2323 two tests stop leaking exceptions into later FX tests (CI shard 5).
+- From this review: #2322 (N1) and #2324 (C7b). F1's fix is still being written.
 
-Merged during the review: #2297 (master merged in), #2302 (Stop), #2298 (S2), #2307 (Stop while starting says so),
-#2292 (the worktree-test flake), #2296 (the ADE guide page in ten languages), #2300 (the Running list).
+Merged during the review:
+
+- From this review: #2297 (master merged in), #2299 (downgrade), #2302 (Stop), #2310, #2313, #2314 and #2315 (full-CI
+  fixes).
+- From other sessions: #2293 (C1), #2298 (S2), #2311 (S3), #2301 (A2), #2305 (palette switches), #2295 (Terminal
+  chords), #2300 (Running list), #2307 and #2318 (Stop and Running focus), #2292 and #2316 (test teardown), #2317
+  (`--remote-debugging-pipe`), #2320, #2296 (guide in ten languages) and #2294 (Auto-fix plan).
 
 ## Draft: the feat/ade → master pull request
 
@@ -415,7 +434,8 @@ labelled Alpha. ADR 0023, docs/subsystems/ade.md, the user guide's ADE page.
 ## What it costs someone who never opens it
 
 - The Window menu row. An IDE-only start loads none of the ADE (`AdeClassesNotLoadedTest`, a guard).
-- Performance against master: see the table in docs/ade-master-readiness-2026-12-11.md, section 12.
+- Performance against master on CI's perf job: nothing user-visible over 10 %. Peak heap *used* while a 20 MB file
+  opens is +14 % pooled, with the same allocation and retained heap (G1 timing; readiness doc, section 12).
 
 ## Compatibility
 
@@ -423,11 +443,12 @@ labelled Alpha. ADR 0023, docs/subsystems/ade.md, the user guide's ADE page.
 - A downgrade to 0.31.0 keeps every chat: the IDE's `agent-sessions.json` stays written, and chats 0.31.0 makes or
   uses come back on the return (#2299).
 - Plugin API unchanged (`plugin-api.txt` has no diff); no new dependency; nothing for NOTICE.
-- 982 new strings, in all 11 catalogs. ru/zh/hi/nl/pl are machine translations awaiting native review.
+- 1,074 new strings, in all 11 catalogs. ru/zh/hi/nl/pl are machine translations awaiting native review.
 
 ## Tested
 
-- ci.yml on every PR into feat/ade; full-tests.yml (Windows and macOS suites) on the readiness branch, run <id>.
+- ci.yml on every PR into feat/ade; full-tests.yml (Windows and macOS suites) twice during the readiness review, runs
+  48822603368 and 48835589392, and every failure fixed (readiness doc, section 13).
 - By hand: Linux re-check 2026-12-11, Windows smoke 2026-12-11. **Not on macOS** (see the readiness doc, section 10).
 
 ## At merge

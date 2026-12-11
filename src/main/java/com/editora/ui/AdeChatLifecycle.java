@@ -487,7 +487,7 @@ final class AdeChatLifecycle {
             AcpAgentRegistry.AgentDef agent,
             @Nullable String model,
             @Nullable String mode) {
-        AdeChatPlace place = new AdeChatPlace(owner, folder);
+        AdeChatPlace place = new AdeChatPlace(owner, folder, id);
         AgentSession session = place.bind(new AgentSession(place, AtomicFileWrite.systemFileOperations()));
         session.setAgent(agent);
         session.startWith(model, mode);
@@ -569,8 +569,8 @@ final class AdeChatLifecycle {
                             request.prompt(),
                             request.branchName(),
                             request.baseBranch(),
-                            made -> startIn(request, made, parentId),
-                            () -> startIn(request, null, parentId));
+                            made -> startIn(request, made, parentId, null, SessionRecord.StartedBy.USER, false),
+                            () -> startIn(request, null, parentId, null, SessionRecord.StartedBy.USER, false));
                 }
             };
             AdeWorktreeCap.Over over = AdeWorktreeCap.over(records.all(), folder, liveIds(), AdeWorktreeCap.CAP);
@@ -581,7 +581,49 @@ final class AdeChatLifecycle {
             }
             return;
         }
-        startIn(request, null, parentId);
+        startIn(request, null, parentId, null, SessionRecord.StartedBy.USER, false);
+    }
+
+    /**
+     * Starts the side session chat {@code parentId}'s agent asked for with {@code start_session}, once the user said
+     * Start (docs/ade-side-sessions.md, S3): titled {@code title}, started by the agent, in a new worktree when
+     * {@code request} asks for one, sent its brief, and not shown (the user stays on what they look at; the sidebar
+     * lists it under its parent). {@code done} gets its record, or why it did not start: unlike New session, a
+     * worktree that cannot be made starts nothing, and nothing is offered instead.
+     */
+    void startForAgent(
+            AdeNewSessionDialog.Request request,
+            String parentId,
+            String title,
+            Consumer<AdeSessionTools.Outcome> done) {
+        if (disposed) {
+            done.accept(new AdeSessionTools.Outcome(null, "the ADE window closed"));
+            return;
+        }
+        firstRun.refresh();
+        if (!firstRun.isOn()) {
+            done.accept(new AdeSessionTools.Outcome(null, "AI is turned off in Editora"));
+            return;
+        }
+        Path folder = request.folder();
+        if (request.worktree() && folder != null) {
+            worktrees.create(
+                    folder,
+                    title,
+                    request.branchName(),
+                    request.baseBranch(),
+                    made -> done.accept(
+                            started(startIn(request, made, parentId, title, SessionRecord.StartedBy.AGENT, true))),
+                    why -> done.accept(new AdeSessionTools.Outcome(null, why)));
+            return;
+        }
+        done.accept(started(startIn(request, null, parentId, title, SessionRecord.StartedBy.AGENT, true)));
+    }
+
+    private static AdeSessionTools.Outcome started(@Nullable SessionRecord record) {
+        return record == null
+                ? new AdeSessionTools.Outcome(null, "the ADE window closed, or its chats are not read")
+                : new AdeSessionTools.Outcome(record, null);
     }
 
     /**
@@ -593,6 +635,14 @@ final class AdeChatLifecycle {
             firstRun.turnOn();
             echo.get().say(tr("ade.ai.turnedOn"));
         });
+    }
+
+    /**
+     * Whether a new worktree in {@code project} would pass its cap, every worktree a live chat holds counted (a side
+     * session an agent asked for is refused then, never asked about). FX thread.
+     */
+    boolean worktreeCapReached(Path project) {
+        return AdeWorktreeCap.over(records.all(), project, liveIds(), AdeWorktreeCap.CAP) != null;
     }
 
     /** The ids of the chats whose agent runs in a window (here, or an IDE window's): never offered by the cap. */
@@ -618,10 +668,17 @@ final class AdeChatLifecycle {
 
     /**
      * {@link #start}, in {@code tree} when it was made for the chat (null: in the request's folder itself), as a side
-     * session of {@code parentId} when set.
+     * session of {@code parentId} when set, started {@code by} the user or the parent's agent. {@code title} names it
+     * (null: its first prompt does). A {@code quiet} start is not shown: its first prompt goes to it where it is.
+     * Returns its record, or null when nothing started.
      */
-    private void startIn(
-            AdeNewSessionDialog.Request request, AdeWorktrees.@Nullable Made tree, @Nullable String parentId) {
+    private @Nullable SessionRecord startIn(
+            AdeNewSessionDialog.Request request,
+            AdeWorktrees.@Nullable Made tree,
+            @Nullable String parentId,
+            @Nullable String title,
+            SessionRecord.StartedBy by,
+            boolean quiet) {
         if (disposed) {
             // The window closed while the worktree was made: no chat starts, as its agent would run with no window
             // and its record stay Working (ADE full review 2026-12-10, L4). The worktree is left, named in the log.
@@ -629,7 +686,7 @@ final class AdeChatLifecycle {
                 LOG.info(() -> "The ADE window closed while a worktree was made; left at " + tree.folder()
                         + " on branch " + tree.branch());
             }
-            return;
+            return null;
         }
         Path folder = tree != null ? tree.folder() : request.folder();
         String prompt = request.prompt();
@@ -638,28 +695,30 @@ final class AdeChatLifecycle {
                 request.folder() == null ? "" : request.folder().toString(),
                 // Blank, not the current language's "Untitled": shown as untitled in any language, and retitled by
                 // the first prompt whatever the language then (ADE review 2026-12, L4).
-                prompt.isBlank() ? "" : AgentCoordinator.sessionLabel(prompt),
+                title != null ? title : prompt.isBlank() ? "" : AgentCoordinator.sessionLabel(prompt),
                 System.currentTimeMillis());
         SessionRecord record = (tree == null
                         ? created
                         : created.withWorktree(tree.folder().toString(), tree.branch(), tree.base())
                                 .withBaseTyped(!request.baseBranch().isBlank()))
                 .withModelAndMode(request.model(), request.mode())
-                .withParent(parentId, SessionRecord.StartedBy.USER);
+                .withParent(parentId, by);
         if (!records.isOpen()) {
-            return;
+            return null;
         }
         SessionCatalogs.of(shared).run(c -> {
             try {
                 c.add(record);
             } catch (SessionCatalog.FamilyRefused e) {
                 // The parent went (archived or deleted) while the worktree was made: the chat starts on its own.
-                c.add(record.withParent(null, SessionRecord.StartedBy.USER));
+                c.add(record.withParent(null, by));
                 Platform.runLater(() -> echo.get().say(tr("ade.newSideSession.startedAlone")));
             }
         });
         records.added(record); // kept until the catalog lists it
-        host.selectWhenListed(record.id());
+        if (!quiet) {
+            host.selectWhenListed(record.id());
+        }
         AdeChat chat = chat(record.id(), folder, request.agent(), request.model(), request.mode());
         if (tree != null && tree.baseChanges() > 0 && chat.session != null) {
             // Not a failure: the worktree starts from the base's last commit, without the project's uncommitted work.
@@ -667,6 +726,13 @@ final class AdeChatLifecycle {
                     .transcript()
                     .add(new TranscriptEvent.Line(
                             tr("ade.worktree.baseChanges", tree.baseChanges(), tree.base(), tree.branch())));
+        }
+        if (quiet) {
+            list.setRecords(records.all()); // listed under its parent; what the user looks at stays
+            if (!prompt.isBlank()) {
+                sendTo(chat, prompt);
+            }
+            return record;
         }
         host.showChat(chat, record);
         list.setRecords(records.all());
@@ -676,6 +742,7 @@ final class AdeChatLifecycle {
         } else {
             sides.focused.composer.focusInput();
         }
+        return record;
     }
 
     /**
@@ -767,7 +834,16 @@ final class AdeChatLifecycle {
             return;
         }
         String text = prompt.text();
+        boolean woken = prompt == chat.wake; // a side session's note started it (D7): not the user's prompt
+        if (woken) {
+            chat.wake = null;
+        } else if (side != null) {
+            side.userPrompted(chat.id); // the user is back: notes may start turns again
+        }
         String held = headerActions.holdsPrompts(chat.id);
+        if (woken && (held != null || chat.ide != null)) {
+            return; // the notes wait for the next prompt; nothing goes back to the composer
+        }
         if (held != null) {
             // Every prompt comes here, a recap reply and a plan card action too: none reaches the agent a hand off
             // is about to end (merge rehearsal 2026-12-09), nor one whose worktree a way back is committing (W1);
@@ -796,10 +872,16 @@ final class AdeChatLifecycle {
         }
         if (known != null && chat.needsResume(known) && idle.isReleased(chat.id)) {
             // Its agent was released while idle: it resumes from the agent's log, then the prompt goes.
-            if (!resume(chat, known, prompt)) { // what it attached goes too
+            if (woken) {
+                chat.wake = prompt; // still the notes' turn once resumed
+            }
+            if (!resume(chat, known, prompt) && !woken) { // what it attached goes too
                 giveBack(chat, prompt);
             }
             return;
+        }
+        if (woken && known != null && chat.needsResume(known)) {
+            return; // shown closed, not released: the notes wait for the user's prompt
         }
         if (known != null && chat.needsResume(known)) {
             // Its agent session is resumed rather than replaced by a new one; the prompt waits in the composer (H2).
@@ -812,20 +894,31 @@ final class AdeChatLifecycle {
         AgentSession session = java.util.Objects.requireNonNull(chat.session);
         Settings settings = shared.getSettings();
         if (!settings.isAiEnabled() || !settings.isAgentSupport()) {
-            aiOff();
-            giveBack(chat, prompt);
+            if (!woken) {
+                aiOff();
+                giveBack(chat, prompt);
+            }
             return;
         }
         Path folder = chat.place == null ? null : chat.place.folder();
+        if (woken
+                && !session.isLive()
+                && folder != null
+                && !shared.getTrustStore().isTrusted(folder)) {
+            return; // a note never asks the trust question: the user's next prompt does
+        }
         if (!session.isLive() && folder != null && !trustFor(chat.id, folder)) {
             echo.get().say(tr("status.agent.untrusted", folder.toString()));
             giveBack(chat, prompt);
             return;
         }
         TranscriptModel transcript = session.transcript();
+        AdeSideSessions.Notes notes = side == null ? null : side.notesFor(chat.id);
+        if (woken && notes == null) {
+            return; // heard meanwhile: nothing to start a turn for
+        }
         String rewound = chat.rewindNote; // what a rewind put back: shown under the prompt, sent before it
         chat.rewindNote = null;
-        AdeSideSessions.Notes notes = side == null ? null : side.notesFor(chat.id);
         String note = withSideNotes(rewound, notes);
         String attachedNote = AgentCoordinator.attachedLine(prompt.mentions()).strip(); // "Attached: Foo.java"
         if (notes != null) { // the reports are the note cards above: under the prompt, only how many went with it
@@ -834,15 +927,25 @@ final class AdeChatLifecycle {
         }
         String shownNote =
                 attachedNote.isEmpty() ? rewound : rewound == null ? attachedNote : rewound + "\n" + attachedNote;
-        transcript.add(new TranscriptEvent.UserPrompt(text, shownNote, false));
-        String label = AgentCoordinator.sessionLabel(text);
-        if (transcript.title().isEmpty()) {
-            transcript.add(new TranscriptEvent.Title(label));
+        String label = woken && known != null && !known.title().isBlank()
+                ? known.title() // the chat keeps its name: the notes' turn has none
+                : AgentCoordinator.sessionLabel(text);
+        if (woken) {
+            // No prompt of the user's: the turn is the notes' (D7), said as a line where a prompt would be.
+            transcript.add(new TranscriptEvent.Line(tr("ade.sideNotes.woke", notes == null ? 0 : notes.count())));
+            records.update(
+                    chat.id, r -> r.withStatus(SessionRecord.Status.WORKING).withUpdatedAt(System.currentTimeMillis()));
+        } else {
+            transcript.add(new TranscriptEvent.UserPrompt(text, shownNote, false));
+            if (transcript.title().isEmpty()) {
+                transcript.add(new TranscriptEvent.Title(label));
+            }
+            records.update(chat.id, r -> {
+                SessionRecord next =
+                        r.withStatus(SessionRecord.Status.WORKING).withUpdatedAt(System.currentTimeMillis());
+                return r.title().isBlank() ? next.withTitle(label) : next;
+            });
         }
-        records.update(chat.id, r -> {
-            SessionRecord next = r.withStatus(SessionRecord.Status.WORKING).withUpdatedAt(System.currentTimeMillis());
-            return r.title().isBlank() ? next.withTitle(label) : next;
-        });
         session.beginTurn(); // what the agent writes from here on is this turn's, in this chat's own change sets
         session.busy(true);
         if (notes != null && side != null) {
@@ -883,6 +986,9 @@ final class AdeChatLifecycle {
                     AdeSideSessions sides = side;
                     if (sides != null) {
                         sides.turnEnded(chat.id, ended, transcript.lastReply()); // its parent's note, if it has one
+                        // Notes that came while it worked start a turn of their own (D7), once the end's own work
+                        // (a queued prompt) is done.
+                        Platform.runLater(() -> sides.mayWake(chat.id));
                     }
                     if (ended != SessionRecord.Status.IDLE) {
                         attention.notice(
@@ -892,6 +998,40 @@ final class AdeChatLifecycle {
                                         : AgentAttention.Notice.DONE);
                     }
                 }));
+    }
+
+    /** What a turn started by side sessions' notes alone says after them (D7): no message from the user. */
+    static final String WAKE_TEXT = "(No message from the user: this turn was started because side sessions this chat"
+            + " started reported, above. Carry on with your task in their light, or end the turn if nothing is left"
+            + " to do.)";
+
+    /**
+     * Starts a turn on chat {@code parentId} with its side sessions' notes alone (docs/ade-side-sessions.md, D7): when
+     * this window runs it, its turn has ended, nothing waits on you, and it has notes its agent has not heard. A chat
+     * whose agent was released while idle is resumed for it. True when the turn was started. FX thread.
+     */
+    boolean wake(String parentId) {
+        AdeChat chat = chats.get(parentId);
+        AgentSession session = chat == null ? null : chat.session;
+        if (disposed || side == null || chat == null || session == null || chat.ide != null) {
+            return false;
+        }
+        TranscriptModel t = session.transcript();
+        if (t.busy()
+                || t.pendingPermissions() > 0
+                || chat.waiting
+                || headerActions.holdsPrompts(parentId) != null
+                || side.notesFor(parentId) == null) {
+            return false;
+        }
+        SessionRecord known = records.record(parentId).orElse(null);
+        if (known == null || known.archived() || (chat.needsResume(known) && !idle.isReleased(parentId))) {
+            return false; // shown from its log, not resumed: the notes wait for the user's prompt
+        }
+        AgentPanel.Outgoing wake = new AgentPanel.Outgoing(WAKE_TEXT, List.of(), false);
+        chat.wake = wake;
+        sendTo(chat, wake);
+        return true;
     }
 
     /**
@@ -1215,6 +1355,13 @@ final class AdeChatLifecycle {
         panes.chatsChanged();
         // One write: the side sessions kept are top chats in it (SessionCatalog#deleteAll).
         SessionCatalogs.of(shared).run(c -> c.deleteAll(ids));
+        // And from the mirror an older build reads after a downgrade (docs/ade-sessions.md).
+        for (SessionRecord r : going) {
+            String acpId = r.acpSessionId();
+            if (acpId != null) {
+                shared.agentSessions(h -> h.remove(acpId));
+            }
+        }
         // The chat is gone: only its worktree is left to decide. Its snapshot stays in the repository, named in the
         // echo area, for work you want back by hand.
         for (SessionRecord r : going) {

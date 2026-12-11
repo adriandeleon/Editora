@@ -401,8 +401,10 @@ A terminal in the shown chat's folder. It is the IDE's own Terminal tool window 
 - **The keyboard.** A focused terminal keeps every key but the commands it lets through (`TerminalKeys`). The ADE adds
   `window.other` and `window.otherReverse` to that list, so the region cycle (Alt+PgDn / Alt+PgUp) leaves a terminal.
   It also passes the window's own commands on any chord, shell chords included (U8, `AdeTerminalPane.PASS_THROUGH`,
-  `TerminalPanel.setPassThrough`): `tool.ade*` (the side panes), `ade.*` (sessions, Toggle Split View, the cards) and
-  the three permission answers. A `-` entry in Settings → Terminal → Commands that reach Editora keeps a command id,
+  `TerminalPanel.setPassThrough`): `tool.ade*` (the side panes), `ade.*` (Go to Session, Toggle Split View, the cards),
+  the three permission answers, and the chat commands the ADE shares with the IDE's agent panel: `agent.newSession`,
+  `agent.focusChat`, `agent.toggleChats`, `agent.previousChat`, `agent.nextChat` and `agent.selectMode` (adl's
+  decision on F4 of the 2026-12-11 re-check). A `-` entry in Settings → Terminal → Commands that reach Editora keeps a command id,
   a prefix ending in `*`, or a chord with the shell (`-ade.*`, `-C-M-x`); it never keeps the terminal's own commands,
   the way out. No new setting: a second list would have needed a config schema bump. The IDE's Terminal keeps its
   rule, since none of these are its commands.
@@ -770,7 +772,8 @@ way is not archived again for the rest of the window's life.
 
 ## Not done here
 
-- The PR pane: merge, review submission, replies to comments and Auto-fix are the IDE's (Open in IDE). A merge is seen
+- The PR pane: merge, review submission and replies to comments are the IDE's (Open in IDE). Auto-fix is planned in
+  [ade-autofix.md](ade-autofix.md). A merge is seen
   only while the chat is shown. An Undo of the archive-on-merge is kept for the window's life only, not in the record.
 - With an IDE window open on the folder, the Run pane's test run and Problems show only the windowless runs and diagnostics, and say
   where the rest is. Showing the window's own results here is a follow-up.

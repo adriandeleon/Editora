@@ -22,6 +22,7 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
 import javafx.stage.Stage;
 
+import com.editora.base.Os;
 import com.editora.browser.BrowserException;
 import com.editora.browser.BrowserTab;
 import com.editora.browser.ChatBrowsers;
@@ -41,6 +42,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -89,6 +92,7 @@ class AdePreviewPaneFxTest {
 
     @AfterEach
     void tearDown() throws Exception {
+        Os.override(null);
         FxTestSupport.runOnFx(() -> {
             if (pane != null) {
                 pane.dispose();
@@ -207,11 +211,14 @@ class AdePreviewPaneFxTest {
 
     /** The scene point of the page point ({@code x}, {@code y}) as the frame shows it. */
     private Point2D at(double x, double y) throws Exception {
-        return FxTestSupport.callOnFx(() -> {
-            double w = pane.image().getLayoutBounds().getWidth();
-            double h = pane.image().getLayoutBounds().getHeight();
-            return pane.page().localToScene(x / 800 * w, y / 600 * h);
-        });
+        return FxTestSupport.callOnFx(() -> sceneAt(x, y));
+    }
+
+    /** As {@link #at}, on the FX thread: the point as the frame shows it in this turn. */
+    private Point2D sceneAt(double x, double y) {
+        double w = pane.image().getLayoutBounds().getWidth();
+        double h = pane.image().getLayoutBounds().getHeight();
+        return pane.page().localToScene(x / 800 * w, y / 600 * h);
     }
 
     private void mouse(javafx.event.EventType<MouseEvent> type, Point2D p, int clicks) throws Exception {
@@ -242,6 +249,13 @@ class AdePreviewPaneFxTest {
             throws Exception {
         FxTestSupport.runOnFx(
                 () -> Event.fireEvent(pane.page(), new KeyEvent(type, character, "", code, shift, ctrl, false, false)));
+    }
+
+    /** Presses {@code code} with the platform's shortcut key held: Command on macOS, Control elsewhere. */
+    private void shortcutKey(KeyCode code) throws Exception {
+        boolean mac = Os.isMac();
+        FxTestSupport.runOnFx(() -> Event.fireEvent(
+                pane.page(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, !mac, false, mac)));
     }
 
     @Test
@@ -341,9 +355,10 @@ class AdePreviewPaneFxTest {
             Event.fireEvent(
                     pane.page(), new InputMethodEvent(InputMethodEvent.INPUT_METHOD_TEXT_CHANGED, List.of(), "日本", 0));
         });
-        Await.until(() -> tab.calls.contains("insert 日本"), "the committed text");
+        // The commit and the end of the composition go in one call to the page, the insert first: wait for the last.
+        Await.until(() -> tab.calls.contains("compose  0-0"), "the composition ended");
+        assertTrue(tab.calls.contains("insert 日本"), "the committed text");
         assertTrue(tab.calls.contains("compose か 1-1"), tab.calls.toString());
-        assertTrue(tab.calls.contains("compose  0-0"), "the composition ended");
         assertEquals(
                 1,
                 tab.calls.stream().filter(c -> c.startsWith("key down a ")).count(),
@@ -511,52 +526,64 @@ class AdePreviewPaneFxTest {
         assertSame(tab, engine.opened.getFirst());
     }
 
-    @Test
-    void theClipboardKeysOtherButtonsAndTheInputMethodWork() throws Exception {
+    /**
+     * The clipboard keys are the platform's: Command-C/X/V on macOS, Control elsewhere. Run as each OS (through
+     * {@link Os#override}), so a test that pressed Control-C everywhere cannot pass on Linux and time out on a Mac.
+     */
+    @ParameterizedTest
+    @EnumSource(Os.Kind.class)
+    void theClipboardKeysOtherButtonsAndTheInputMethodWork(Os.Kind os) throws Exception {
+        Os.override(os);
         FakeBrowserEngine.Tab tab = openAndShow(chat(folder), "localhost:4000");
         tab.selected = "picked";
-        key(KeyEvent.KEY_PRESSED, "", KeyCode.C, false, true);
+        shortcutKey(KeyCode.C);
         FxTestSupport.awaitFxCondition(
                 () -> "picked"
                         .equals(javafx.scene.input.Clipboard.getSystemClipboard()
                                 .getString()),
-                "Ctrl+C copied the page's selection");
-        key(KeyEvent.KEY_PRESSED, "", KeyCode.X, false, true);
-        Await.until(() -> tab.calls.contains("key up Backspace Backspace 8 [] 0"), "Ctrl+X deleted it");
+                "the shortcut key and C copied the page's selection");
+        shortcutKey(KeyCode.X);
+        Await.until(() -> tab.calls.contains("key up Backspace Backspace 8 [] 0"), "the shortcut key and X deleted it");
         FxTestSupport.runOnFx(() -> {
             javafx.scene.input.ClipboardContent content = new javafx.scene.input.ClipboardContent();
             content.putString("pasted");
             javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
         });
-        key(KeyEvent.KEY_PRESSED, "", KeyCode.V, false, true);
-        Await.until(() -> tab.calls.contains("insert pasted"), "Ctrl+V");
+        shortcutKey(KeyCode.V);
+        Await.until(() -> tab.calls.contains("insert pasted"), "the shortcut key and V");
         assertFalse(tab.calls.stream().anyMatch(c -> c.startsWith("key down c ")), "the copy is not also sent");
 
-        Point2D p = at(10, 20);
         for (MouseButton b : List.of(MouseButton.SECONDARY, MouseButton.MIDDLE)) {
-            FxTestSupport.runOnFx(() -> Event.fireEvent(
-                    pane.page(),
-                    new MouseEvent(
-                            MouseEvent.MOUSE_PRESSED,
-                            p.getX(),
-                            p.getY(),
-                            0,
-                            0,
-                            b,
-                            1,
-                            false,
-                            false,
-                            false,
-                            false,
-                            false,
-                            b == MouseButton.MIDDLE,
-                            b == MouseButton.SECONDARY,
-                            false,
-                            false,
-                            false,
-                            null)));
+            // The point is found in the turn that presses it: a layout between the two would move the frame under it.
+            FxTestSupport.runOnFx(() -> {
+                Point2D p = sceneAt(10, 20);
+                Event.fireEvent(
+                        pane.page(),
+                        new MouseEvent(
+                                MouseEvent.MOUSE_PRESSED,
+                                p.getX(),
+                                p.getY(),
+                                0,
+                                0,
+                                b,
+                                1,
+                                false,
+                                false,
+                                false,
+                                false,
+                                false,
+                                b == MouseButton.MIDDLE,
+                                b == MouseButton.SECONDARY,
+                                false,
+                                false,
+                                false,
+                                null));
+            });
         }
-        Await.until(() -> tab.calls.contains("mouse PRESSED 10,20 MIDDLE 1 0"), "the middle button");
+        // Waited for with the calls in the message: a press that went missing or landed elsewhere says which.
+        assertTrue(
+                Await.holdsWithin(() -> tab.calls.contains("mouse PRESSED 10,20 MIDDLE 1 0"), Await.DEFAULT_TIMEOUT),
+                () -> "the middle button: " + tab.calls);
         assertTrue(tab.calls.contains("mouse PRESSED 10,20 RIGHT 1 0"), tab.calls.toString());
 
         FxTestSupport.runOnFx(() -> {

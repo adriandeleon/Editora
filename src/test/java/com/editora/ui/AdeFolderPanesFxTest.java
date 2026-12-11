@@ -424,9 +424,20 @@ class AdeFolderPanesFxTest {
                     com.editora.terminal.TerminalKeys.reachesEditora("C-M-k", command, ide, false),
                     command + " stays with the IDE terminal's shell");
         }
+        for (String command : List.of(
+                AdeSessions.NEW_SESSION,
+                AdeSessions.FOCUS_CHAT,
+                "agent.toggleChats",
+                AdeSessions.PREVIOUS_CHAT,
+                AdeSessions.NEXT_CHAT,
+                AdeSessions.SELECT_MODE)) {
+            assertTrue(
+                    com.editora.terminal.TerminalKeys.reachesEditora("C-S-n", command, ide, ade, false),
+                    command + " passes: the chat chords are in the decided set (F4, 2026-12-11)");
+        }
         assertFalse(
-                com.editora.terminal.TerminalKeys.reachesEditora("C-M-k", AdeSessions.NEW_SESSION, ide, ade, false),
-                "not in the decided set");
+                com.editora.terminal.TerminalKeys.reachesEditora("C-S-n", AdeSessions.SELECT_MODEL, ide, ade, false),
+                "a chat command outside the set stays with the shell");
         List<String> kept = new ArrayList<>(ide);
         kept.add("-ade.*");
         assertFalse(com.editora.terminal.TerminalKeys.reachesEditora("C-M-k", AdeSessions.REWIND, kept, ade, false));

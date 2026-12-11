@@ -234,10 +234,17 @@ of a turn (`setTurnBusy(false)`) and `clear()` end requests still waiting, unans
 An agent's subagents (ACP child sessions, opted in by `AgentSession`) are the model's `SubagentRun`s:
 `subagent(patch)` makes or patches one, `linkSubagent` ties it to the parent's tool call, and `subagentStep` adds a
 child call or child text to it; the events are `TranscriptEvent.Subagent` and `TranscriptEvent.SubagentStep`, which
-views that draw no subagent card ignore. A run's steps count toward the model's bounds, and a run that ends settles
+views that draw no subagent card would ignore. A run's steps count toward the model's bounds, and a run that ends settles
 its own pending requests. `AgentSession` routes an update or permission request whose `sessionId` is a run to it.
 Tests: `TranscriptModelSubagentTest`, `AdeSubagentRunsFxTest`
 ([ade-side-sessions.md](../ade-side-sessions.md#as-built-a1)).
+
+A run is drawn by `AgentSubagentCard`. In `AdeTranscript` it is the entry `AdeTranscriptEntry.Run`, which takes the
+place of its call's `Tool` entry; the call's later updates are its report. Opened, its steps are entries of their own
+(`RunCall`, one `RunMessages`) read from `runCalls`/`runTexts` and kept up to date while open; folding takes them
+out. `AgentPanel.subagent` shows the same card folded only, with Show steps in the ADE. Stop calls
+`AgentSession.cancelSubagent`. Tests: `AdeSubagentCardFxTest`, `AdeTranscriptCostFxTest`
+([ade-side-sessions.md](../ade-side-sessions.md#as-built-a2)).
 
 ## Permissions: the approval card's scopes
 

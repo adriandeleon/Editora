@@ -434,6 +434,25 @@ class AdeRunningSectionFxTest {
         return name.getScene() != null && name.getScene().getFocusOwner() == name;
     }
 
+    /**
+     * CI, 2026-12-11: the rows are the scroller's content (#2300), which joins the scene only once the scroller has its
+     * skin, at the pulse after it first shows. A focus asked before that pulse (the Run pane's focus right after the
+     * first scan drew) went nowhere, and {@link #theCommandsActOnTheRowTheKeyboardIsInElseTheFirst} timed out on every
+     * CI try. Taking the skin away puts the scroller back in that state.
+     */
+    @Test
+    void theFirstRowTakesTheKeyboardBeforeItsScrollerHasItsSkin() throws Exception {
+        host.found = List.of(new ListeningProcess(1, List.of(3000), List.of("node", "a.js"), folder));
+        AdePanes panes = FxTestSupport.callOnFx(this::panes);
+        AdeRunningSection section = shown(panes, new TranscriptModel());
+        FxTestSupport.runOnFx(() -> {
+            section.scroller().setSkin(null); // as before the scroller's first pulse: its rows are not in the scene
+            assertNull(Objects.requireNonNull(section.rowName(1)).getScene(), "the row is out of the scene");
+            assertTrue(section.focus());
+            assertTrue(owns(section, 1), "the first row has the keyboard at once");
+        });
+    }
+
     @Test
     void theCommandsActOnTheRowTheKeyboardIsInElseTheFirst() throws Exception {
         host.found = List.of(

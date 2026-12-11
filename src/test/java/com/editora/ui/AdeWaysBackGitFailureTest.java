@@ -140,7 +140,12 @@ class AdeWaysBackGitFailureTest {
 
     /**
      * A copy of the {@link #setup} made in {@code template}, at {@code to}: copying files is much cheaper than the git
-     * commands that made them. The worktree's two links to its repository hold absolute paths, so they are rewritten.
+     * commands that made them. The worktree's two links to its repository hold absolute paths, so they are written anew
+     * for the copy. Not by replacing the template's path in them: git writes its own spelling of that path, with
+     * symbolic links resolved and, on Windows, forward slashes and the long names of 8.3 short ones (the runner's temp
+     * folder is {@code C:\Users\RUNNER~1\…}, the link says {@code C:/Users/runneradmin/…}). A replace that missed left the
+     * copy linked to the template's repository: each run changed the template, and even the run with no failure
+     * failed.
      */
     private static Setup copy(Path template, Path to) throws Exception {
         try (var files = Files.walk(template)) {
@@ -153,16 +158,39 @@ class AdeWaysBackGitFailureTest {
                 }
             }
         }
-        String was = template.toString();
-        String now = to.toString();
-        for (Path link : List.of(to.resolve("tree/.git"), to.resolve("repo/.git/worktrees/tree/gitdir"))) {
-            // Git for Windows writes these links with forward slashes (C:/…/template), which C:\…\template misses:
-            // the copy then stayed linked to the template's repository.
-            Files.writeString(
-                    link,
-                    Files.readString(link).replace(was, now).replace(was.replace('\\', '/'), now.replace('\\', '/')));
+        Path repo = to.resolve("repo");
+        Path tree = to.resolve("tree");
+        Files.writeString(tree.resolve(".git"), "gitdir: " + gitPath(repo.resolve(".git/worktrees/tree")) + "\n");
+        Files.writeString(repo.resolve(".git/worktrees/tree/gitdir"), gitPath(tree.resolve(".git")) + "\n");
+        return new Setup(repo, tree);
+    }
+
+    /** {@code p} absolute, with the forward slashes git writes on every system. */
+    private static String gitPath(Path p) {
+        return p.toAbsolutePath().toString().replace('\\', '/');
+    }
+
+    @Test
+    void aCopyIsLinkedToItsOwnRepositoryWhateverPathTheTemplateWasMadeBy(@TempDir Path dir) throws Exception {
+        // The template made through a second name for its folder, as C:\Users\RUNNER~1 is one for
+        // C:\Users\runneradmin: git writes the folder's real name in the links, not the one it was given.
+        Path real = Files.createDirectories(dir.resolve("real"));
+        Path alias = dir.resolve("alias");
+        try {
+            Files.createSymbolicLink(alias, real);
+        } catch (UnsupportedOperationException | java.io.IOException e) {
+            org.junit.jupiter.api.Assumptions.abort("no symbolic links here: " + e);
         }
-        return new Setup(to.resolve("repo"), to.resolve("tree"));
+        setup(alias.resolve("template"), true);
+        Setup s = copy(alias.resolve("template"), alias.resolve("copy"));
+        Path common =
+                s.tree().resolve(git(s.tree(), "rev-parse", "--git-common-dir").strip());
+        assertEquals(
+                real.resolve("copy/repo/.git").toRealPath(),
+                common.toRealPath(),
+                "the copy's worktree uses the copy's repository");
+        String trees = git(s.repo(), "worktree", "list", "--porcelain");
+        assertFalse(trees.contains("template"), "the copy's repository lists no template worktree: " + trees);
     }
 
     /** The base's commit, its checkout's status, and whether a merge or pick is in progress, in one string. */

@@ -15,6 +15,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
 import com.editora.ade.AdeController;
+import com.editora.base.Os;
 import com.editora.command.KeymapManager;
 import com.editora.config.AdeWindowState;
 import com.editora.config.Settings;
@@ -25,6 +26,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -62,6 +65,7 @@ class AdePautaChromeFxTest {
             });
             fx.dispose();
         }
+        Os.override(null);
     }
 
     private AdeController openAde() throws Exception {
@@ -216,12 +220,21 @@ class AdePautaChromeFxTest {
         FxTestSupport.runOnFx(() -> assertFalse(fx.ade().statusBarShown()));
     }
 
-    @Test
-    void everyMenuBarRowIsACommandRowWithItsChord() throws Exception {
+    /**
+     * Run as each OS (through {@link Os#override}): in-window (Windows, Linux) a row is a {@link CustomMenuItem} that
+     * lays out its chord; on the macOS system menu bar AppKit draws text only, so a row is a plain {@link MenuItem}
+     * with the chord in its text. Neither carries an accelerator (MENU-02).
+     */
+    @ParameterizedTest
+    @EnumSource(Os.Kind.class)
+    void everyMenuBarRowIsACommandRowWithItsChord(Os.Kind os) throws Exception {
+        Os.override(os);
         AdeController ade = openAde();
         FxTestSupport.runOnFx(() -> {
             MenuBar bar = (MenuBar) ade.stage().getScene().lookup(".ade-menu-bar");
             assertNotNull(bar, "the window has a menu bar");
+            boolean system = bar.isUseSystemMenuBar();
+            assertEquals(os == Os.Kind.MAC, system, "the menus are the system menu bar only on macOS");
             List<String> ids = new ArrayList<>();
             for (Menu menu : bar.getMenus()) {
                 if (menu.getOnShowing() != null) {
@@ -233,13 +246,19 @@ class AdePautaChromeFxTest {
                     }
                     if (item instanceof Menu submenu) { // Window's Side Panes: its rows are command rows too
                         for (MenuItem row : submenu.getItems()) {
-                            assertTrue(row instanceof CustomMenuItem, "a submenu row lays out its chord (MENU-02)");
+                            if (row instanceof SeparatorMenuItem) {
+                                continue; // a CustomMenuItem too, so it would pass for a command row in-window
+                            }
+                            assertCommandRow(
+                                    row,
+                                    system,
+                                    menu.getText() + " > " + submenu.getText() + " > "
+                                            + MainMenuBar.displayTextOf(row));
                             ids.add(MainMenuBar.displayTextOf(row));
                         }
                         continue;
                     }
-                    assertTrue(item instanceof CustomMenuItem, "an in-window row lays out its chord (MENU-02)");
-                    assertEquals(null, item.getAccelerator(), "no accelerator on a menu-bar row (MENU-02)");
+                    assertCommandRow(item, system, menu.getText() + " > " + MainMenuBar.displayTextOf(item));
                     ids.add(MainMenuBar.displayTextOf(item));
                 }
             }
@@ -394,6 +413,19 @@ class AdePautaChromeFxTest {
             assertEquals(
                     3, subs.get(com.editora.i18n.Messages.tr("ade.menu.agent")).size(), subs.toString());
         });
+    }
+
+    /**
+     * A menu-bar row as its bar draws it: in-window a {@link CustomMenuItem} that lays out its chord, on the macOS
+     * system menu bar a plain item whose text carries it; never with an accelerator (MENU-02).
+     */
+    private static void assertCommandRow(MenuItem row, boolean systemMenuBar, String what) {
+        if (systemMenuBar) {
+            assertFalse(row instanceof CustomMenuItem, what + " on the system menu bar is text AppKit can draw");
+        } else {
+            assertTrue(row instanceof CustomMenuItem, what + " in the window lays out its chord (MENU-02)");
+        }
+        assertEquals(null, row.getAccelerator(), "no accelerator on a menu-bar row (MENU-02)");
     }
 
     private static MenuItem rowTitled(MenuBar bar, String title) {

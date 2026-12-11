@@ -60,8 +60,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Side sessions.** **Session → New Side Session…** starts a chat from the one you are in (its project, agent,
     model, mode, and a worktree cut from its branch), listed under its parent. When a side session's turn ends, the
     parent's transcript gets a note (its state, branch and lines changed; Open, Open Beside, Review Changes), and the
-    parent's agent gets the notes with your next prompt, marked as reports. Archive and delete ask about the family
-    ([docs/ade-side-sessions.md](docs/ade-side-sessions.md)).
+    parent's agent gets the notes with your next prompt, marked as reports. Archive and delete ask about the family.
+    The agent can start one too, with Editora's `start_session` tool, after a card asks you (**Start**, **Start, and
+    allow for this chat**, **Not now**): in the parent's mode or a less permissive one, at most four working or waiting
+    and one level deep, and it can message them with `send_to_session` and list them with `list_sessions`. These tools
+    are offered only to the chats the ADE runs ([docs/ade-side-sessions.md](docs/ade-side-sessions.md)).
   - **The transcript.** Prompts, replies, tool calls with their code coloured by language, permission cards (Allow
     once, for this session or always in this project; Reject, or Reject with a reason) and one plan card (Implement,
     Approve only, Reject, Open plan). The agent's task list is pinned over the transcript while it works, and a recap
@@ -77,7 +80,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     so until then ([docs/ade-sessions.md](docs/ade-sessions.md#mode-and-model)).
   - **Side panes.** One at a time, from a stripe or **Window → Side Panes**, each following the chat shown: **Diff**
     (the Branch, Uncommitted, Since review or Last turn; **Mark as reviewed**; **Send all review comments**), **Plan**,
-    **Tasks**, a **Terminal** in the chat's folder, **Files** (the agent's changes marked ✎), **Run** (the apps running
+    **Tasks**, a **Terminal** in the chat's folder (the chat chords such as New Session still reach the window from
+    it), **Files** (the agent's changes marked ✎), **Run** (the apps running
     from the folder, whoever started them, with Open, Log and Stop, which asks first and ends only the process it
     listed; and the last test run),
     **Problems**, **Preview** (the chat's own tab of your Chrome, Edge, Chromium, Brave or Vivaldi, on a profile of
@@ -94,9 +98,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Agents and tools.** Every ADE chat's agent (Claude Code, Gemini, Codex and the other ACP agents) is offered
     Editora's MCP tools, which work with no IDE window open; **Settings → AI Agent → Ask the agent to prefer Editora's
     tools** (on) asks the Claude Code CLI to use them where they do better than its own grep and compiler runs. An
-    agent's subagents keep their own steps apart from the agent's, and a permission card a subagent asks for names it.
+    agent's subagents are each a card in the transcript (name, role, steps, time, latest step, then its report; open
+    it for its own steps, Stop to end a running one), and a permission card a subagent asks for names it.
     While any ADE session or IDE agent works, Editora keeps the machine from sleeping
-    ([docs/ade-sessions.md](docs/ade-sessions.md#editoras-tools)).
+    The ADE's Command Palette has **View: Toggle MCP Server**, the prefer-tools switch and the **Theme** commands, so
+    a launch with no IDE window reaches them ([docs/ade-sessions.md](docs/ade-sessions.md#editoras-tools)).
   - **The chrome is the IDE's:** the menu bar (in the title bar on Windows and Linux, the system menu bar on macOS),
     the Command Palette, the echo area and its Message Log, interface zoom, Ctrl+/ for every key the window has, and a
     right-click menu on every session row.

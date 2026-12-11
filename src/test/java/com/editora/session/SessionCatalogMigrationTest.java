@@ -175,6 +175,51 @@ class SessionCatalogMigrationTest {
         assertEquals(1, SessionCatalog.open(config).list().size());
     }
 
+    @Test
+    void aChatAnOlderBuildMadeAfterTheImportComesInWhenThisBuildRunsAgain() throws IOException {
+        legacy(SCHEMA_2);
+        SessionCatalog catalog = SessionCatalog.open(config);
+        catalog.delete(catalog.findByAcpSessionId("s-old").orElseThrow().id());
+        long indexAt = 1_700_000_500_000L;
+        Files.setLastModifiedTime(index(), java.nio.file.attribute.FileTime.fromMillis(indexAt));
+        // A downgrade: the older build knows only agent-sessions.json. It starts a chat, after the index was written.
+        Path old = legacy("""
+                { "schemaVersion": 2, "sessions": [
+                  { "sessionId": "s-0310", "cwd": "/home/u/c", "label": "Made in 0.31.0", "updatedAt": 1700000600,
+                    "agentId": "claude" },
+                  { "sessionId": "s-new", "cwd": "/home/u/a", "label": "Newest chat", "updatedAt": 1700000200,
+                    "agentId": "gemini" },
+                  { "sessionId": "s-old", "cwd": "/home/u/b", "label": "Older chat", "updatedAt": 1700000100,
+                    "agentId": "claude" }
+                ] }
+                """);
+        Files.setLastModifiedTime(old, java.nio.file.attribute.FileTime.fromMillis(1_700_000_600_000L));
+
+        SessionCatalog back = SessionCatalog.open(config);
+
+        assertTrue(back.findByAcpSessionId("s-0310").isPresent(), "the older build's chat is listed again");
+        assertEquals(
+                "Made in 0.31.0",
+                back.findByAcpSessionId("s-0310").orElseThrow().title());
+        assertTrue(back.findByAcpSessionId("s-old").isEmpty(), "a chat deleted here, not used since, stays deleted");
+        assertEquals(2, back.list().size());
+        assertEquals(0, SessionCatalog.open(config).importLegacy(), "and only once");
+    }
+
+    @Test
+    void aMirrorWrittenAfterTheIndexAddsNothingAndRewritesNothing() throws IOException {
+        legacy(SCHEMA_2);
+        SessionCatalog.open(config);
+        Files.setLastModifiedTime(index(), java.nio.file.attribute.FileTime.fromMillis(1_700_000_500_000L));
+        byte[] before = Files.readAllBytes(index());
+        // This build wrote the mirror after the index (a prompt's remember): every entry is known here.
+        Files.setLastModifiedTime(
+                config.resolve("agent-sessions.json"), java.nio.file.attribute.FileTime.fromMillis(1_700_000_900_000L));
+
+        assertEquals(0, SessionCatalog.open(config).importLegacy());
+        assertTrue(java.util.Arrays.equals(before, Files.readAllBytes(index())), "not rewritten");
+    }
+
     // ---- the catalog's own schema: 1 → 2 ----
 
     private static final String CATALOG_SCHEMA_1 = """
