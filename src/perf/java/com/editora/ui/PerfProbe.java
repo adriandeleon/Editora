@@ -44,7 +44,8 @@ import org.fxmisc.richtext.CodeArea;
  *     -cp PROBE_CLASSES:target/classes:target/test-classes:DEPS com.editora.ui.PerfProbe typing 2000
  * </pre>
  *
- * Modes: {@code typing LINES | scroll LINES | idle | hl LINES | open MB | memory TABS | find MB | save | bare LINES}
+ * Modes: {@code typing LINES | scroll LINES | idle | hl LINES | open MB | memory TABS | find MB | save | bare LINES
+ * | agent CHUNKS | heap}
  * and the diagnostics {@code histo TABS | canvases TABS | console}. {@code -Dprobe.jfr=FILE} dumps a running JFR
  * recording (start one with {@code -XX:StartFlightRecording}) before the JVM halts.
  */
@@ -68,7 +69,9 @@ public final class PerfProbe {
         fixture = Path.of(System.getProperty("probe.fixture", "src/perf/fixtures/EditorBuffer-v0.29.0.java.txt"));
         FxTestSupport.bootToolkit();
         Path cfg = Files.createTempDirectory("editora-probe-cfg");
-        Files.writeString(cfg.resolve("settings.json"), System.getProperty("probe.settings", defaultSettings()));
+        Files.writeString(
+                cfg.resolve("settings.json"),
+                System.getProperty("probe.settings", mode.equals("agent") ? agentSettings() : defaultSettings()));
         long t0 = System.nanoTime();
         fx = createFixture(cfg);
         long buildMs = (System.nanoTime() - t0) / 1_000_000;
@@ -98,6 +101,8 @@ public final class PerfProbe {
                 case "bare" -> bare(Integer.parseInt(args[1]));
                 case "memory" -> memory(Integer.parseInt(args[1]));
                 case "open" -> open(Double.parseDouble(args[1]));
+                case "agent" -> agent(Integer.parseInt(args[1]));
+                case "heap" -> heap();
                 default -> throw new IllegalArgumentException(mode);
             }
             out("done");
@@ -132,6 +137,28 @@ public final class PerfProbe {
         } catch (ReflectiveOperationException e) {
             return "{}";
         }
+    }
+
+    /**
+     * {@link #defaultSettings} with AI and the AI Agent on and the agent command set to {@link StreamAgent}, a child JVM
+     * on this probe's own class path that streams a reply without a model.
+     */
+    static String agentSettings() {
+        String d = defaultSettings();
+        List<String> argv = List.of(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-Xshare:auto",
+                "-XX:TieredStopAtLevel=1",
+                "-cp",
+                System.getProperty("java.class.path"),
+                StreamAgent.class.getName());
+        StringBuilder cmd = new StringBuilder();
+        for (String a : argv) {
+            cmd.append(cmd.length() > 0 ? " " : "").append('"').append(a).append('"');
+        }
+        String json = cmd.toString().replace("\\", "\\\\").replace("\"", "\\\"");
+        return d.substring(0, d.length() - 1) + (d.length() > 2 ? "," : "")
+                + "\"aiEnabled\":true,\"agentSupport\":true,\"agentCommand\":\"" + json + "\"}";
     }
 
     /** {@code FxWindowFixture.create(dir, zen, expert, simple, targets[, noSession], onBuilt)}, whichever exists. */
@@ -501,6 +528,79 @@ public final class PerfProbe {
         metric("idle.frames_per_20s", frames.get());
         s.report("[idle]", 1);
         threads("[idle]");
+    }
+
+    /**
+     * The IDE's agent panel: opening it (the tool window's first build and show), then one reply of {@code chunks}
+     * pieces streamed by {@link StreamAgent} at about 200 a second, as a fast model does. A first, short turn starts
+     * the agent process, so the measured turn is the panel's own work.
+     */
+    static void agent(int chunks) throws Exception {
+        Object coordinator = FxTestSupport.field(fx.controller, "agentCoordinator");
+        AtomicInteger frames0 = frameCounter();
+        long t0 = System.nanoTime();
+        if (!runCommand("tool.agent")) {
+            throw new IllegalStateException("tool.agent did not run (is the agent on?)");
+        }
+        FxTestSupport.runOnFx(() -> {}); // the pulse that lays the panel out
+        settle(0);
+        double openMs = (System.nanoTime() - t0) / 1e6;
+        out("[agent] panel open %.1f ms, frames %d", openMs, frames0.get());
+        metric("agent.open_ms", openMs);
+        settle(1500);
+        agentTurn(coordinator, "warm 20", 120_000);
+        settle(2000);
+        AtomicInteger frames = frameCounter();
+        AtomicInteger pulses = pulseCounter();
+        Sampler s = new Sampler();
+        long cpu0 = cpu();
+        long alloc0 = fxAllocated();
+        s.start();
+        long turn0 = System.nanoTime();
+        agentTurn(coordinator, "stream " + chunks, 120_000);
+        double turnMs = (System.nanoTime() - turn0) / 1e6;
+        Thread.sleep(500);
+        s.stop();
+        double paced = chunks * 5.0; // the agent's own pacing
+        out("[agent %d] turn %.0f ms (paced %.0f), FX busy %.1f ms (%.3f ms/chunk), CPU %.0f ms, FX alloc %.1f KB/chunk, frames %d, pulses %d, chars %d",
+                chunks, turnMs, paced, s.busyMs(), s.busyMs() / chunks, (cpu() - cpu0) / 1e6,
+                (fxAllocated() - alloc0) / 1024.0 / chunks, frames.get(), pulses.get(),
+                FxTestSupport.callOnFx(() -> (Long) FxTestSupport.call(
+                        FxTestSupport.call(coordinator, "panel", new Class<?>[] {}), "transcriptChars", new Class<?>[] {})));
+        metric("agent.turn_overrun_ms", Math.max(0, turnMs - paced));
+        metric("agent.fx_ms_per_100_chunks", s.busyMs() / chunks * 100);
+        metric("agent.cpu_ms_per_100_chunks", (cpu() - cpu0) / 1e6 / chunks * 100);
+        metric("agent.fx_alloc_kb_per_chunk", (fxAllocated() - alloc0) / 1024.0 / chunks);
+        metric("agent.frames_per_100_chunks", frames.get() * 100.0 / chunks);
+        metric("agent.longest_stall_ms", s.longestMs());
+        s.report("[agent " + chunks + "]", chunks);
+    }
+
+    /** Sends {@code prompt} through the coordinator and waits for its turn to end. */
+    static void agentTurn(Object coordinator, String prompt, long timeoutMs) throws Exception {
+        FxTestSupport.runOnFx(() -> FxTestSupport.call(coordinator, "sendPrompt", new Class<?>[] {String.class}, prompt));
+        long end = System.currentTimeMillis() + timeoutMs;
+        boolean started = false;
+        while (System.currentTimeMillis() < end) {
+            boolean running = FxTestSupport.callOnFx(
+                    () -> (Boolean) FxTestSupport.call(coordinator, "turnRunning", new Class<?>[] {}));
+            if (running) {
+                started = true;
+            } else if (started) {
+                return;
+            }
+            Thread.sleep(started ? 5 : 20);
+        }
+        throw new IllegalStateException("the agent's turn '" + prompt + "' did not end (started=" + started + ")");
+    }
+
+    /** The live heap of a window that has just started, with nothing open: what the IDE holds at rest. */
+    static void heap() throws Exception {
+        settle(8000); // the startup work queued behind the first paint
+        double mb = liveMb();
+        out("[heap] live heap after start %.1f MB, %d threads", mb, Thread.activeCount());
+        metric("heap.live_after_start_mb", mb);
+        threads("[heap]");
     }
 
     static void memory(int tabs) throws Exception {
@@ -1232,6 +1332,70 @@ public final class PerfProbe {
                     .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
                     .limit(limit)
                     .forEach(e -> out("    %8.1f | %7.3f  %s", e.getValue() / 1000.0, e.getValue() / 1000.0 / ops, e.getKey()));
+        }
+    }
+
+    /**
+     * A stand-in ACP agent for {@link #agent}: newline-delimited JSON-RPC on stdin/stdout, no model. A prompt
+     * {@code stream N} (or {@code warm N}) answers with N message chunks, one every 5 ms, then ends the turn.
+     */
+    public static final class StreamAgent {
+        private static final com.fasterxml.jackson.databind.ObjectMapper M =
+                new com.fasterxml.jackson.databind.ObjectMapper();
+        private static final String[] WORDS = {
+            "The", "parser", "reads", "each", "token", "once,", "and", "`EditorBuffer`", "keeps", "the", "line", "map;",
+            "a", "change", "to", "**one**", "paragraph", "re-highlights", "only", "that", "range", "of", "text."
+        };
+
+        public static void main(String[] args) throws Exception {
+            java.io.PrintStream out = new java.io.PrintStream(
+                    new java.io.FileOutputStream(java.io.FileDescriptor.out), true, StandardCharsets.UTF_8);
+            var in = new java.io.BufferedReader(new java.io.InputStreamReader(System.in, StandardCharsets.UTF_8));
+            String line;
+            while ((line = in.readLine()) != null) {
+                if (line.isBlank()) {
+                    continue;
+                }
+                var msg = (com.fasterxml.jackson.databind.node.ObjectNode) M.readTree(line);
+                if (!msg.has("method") || !msg.has("id")) {
+                    continue; // a notification, or an answer to us
+                }
+                var id = msg.get("id");
+                var result = M.createObjectNode();
+                switch (msg.get("method").asText()) {
+                    case "initialize" -> result.put("protocolVersion", 1);
+                    case "session/new" -> result.put("sessionId", "probe-session");
+                    case "session/prompt" -> {
+                        String text = msg.path("params").path("prompt").path(0).path("text").asText();
+                        String[] w = text.strip().split("\\s+");
+                        int n = w.length > 1 ? Integer.parseInt(w[w.length - 1]) : 10;
+                        for (int i = 0; i < n; i++) {
+                            StringBuilder chunk = new StringBuilder();
+                            for (int k = 0; k < 6; k++) {
+                                chunk.append(WORDS[(i * 6 + k) % WORDS.length]).append(' ');
+                            }
+                            if (i % 25 == 24) {
+                                chunk.append("\n\n");
+                            }
+                            var u = M.createObjectNode().put("jsonrpc", "2.0").put("method", "session/update");
+                            var p = u.putObject("params").put("sessionId", "probe-session");
+                            p.putObject("update")
+                                    .put("sessionUpdate", "agent_message_chunk")
+                                    .putObject("content")
+                                    .put("type", "text")
+                                    .put("text", chunk.toString());
+                            out.println(u);
+                            java.util.concurrent.locks.LockSupport.parkNanos(5_000_000);
+                        }
+                        result.put("stopReason", "end_turn");
+                    }
+                    default -> {}
+                }
+                var reply = M.createObjectNode().put("jsonrpc", "2.0");
+                reply.set("id", id);
+                reply.set("result", result);
+                out.println(reply);
+            }
         }
     }
 }
