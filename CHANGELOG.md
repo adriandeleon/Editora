@@ -30,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Go to Symbol in Workspace asks the language server once.** Opened with a selection, it sent the same
+  `workspace/symbol` request twice, the second 150 ms later even when the picker had already closed; text typed just
+  before closing it was also still searched.
 - **A click on a terminal gives it the keyboard.** The terminal's tab bar took the focus back from every press inside
   it, so after a click the cursor stayed hollow and what you typed went nowhere. Only the keyboard (the Terminal toggle,
   or cycling the regions) focused it.
