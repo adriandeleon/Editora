@@ -69,6 +69,46 @@ class JsAdapterWatchdogProcessTest {
     }
 
     @Test
+    void theServersWorkerThreadsKeepRunning() throws Exception {
+        // js-debug hashes scripts in a worker thread, and node loads the watchdog there too, where stdin ends at once.
+        // When that ended the thread, no breakpoint stop showed a frame (Node.js integration lane, 2026-12-11).
+        Path server = Files.writeString(tmp.resolve("dapDebugServer.js"), """
+                const { Worker } = require('worker_threads');
+                const w = new Worker(`
+                  const { parentPort } = require('worker_threads');
+                  process.stdin.on('end', () => parentPort.postMessage('the worker outlived its stdin'));
+                  process.stdin.resume();`, { eval: true });
+                w.on('message', m => { console.log(m); process.exit(0); });
+                w.on('exit', c => { console.log('the worker ended'); process.exit(0); });
+                """);
+        Process p = new ProcessBuilder(JsAdapterWatchdog.command(node(), server))
+                .redirectErrorStream(true)
+                .start();
+        try { // stdin stays open: Editora is still running
+            String line =
+                    new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8)).readLine();
+            assertEquals("the worker outlived its stdin", line);
+        } finally {
+            p.destroyForcibly();
+            p.waitFor(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void aNodeChildOfTheServerIsLeftAlone() throws Exception {
+        // A node child js-debug starts with its own arguments loads the watchdog too; its stdin is not Editora's.
+        Path child = Files.writeString(tmp.resolve("child.js"), SERVER);
+        Process p = started(JsAdapterWatchdog.command(node(), child));
+        try {
+            p.getOutputStream().close();
+            assertFalse(p.waitFor(1500, TimeUnit.MILLISECONDS), "only the server ends with its stdin");
+        } finally {
+            p.destroyForcibly();
+            p.waitFor(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
     void withoutTheWatchdogTheSameServerOutlivesItsStdin() throws Exception {
         // The leak itself: what Editora started before the watchdog.
         Path server = Files.writeString(tmp.resolve("dapDebugServer.js"), SERVER);
