@@ -77,7 +77,7 @@ final class CdpTab implements BrowserTab {
     private record Guard(Predicate<String> allowed, Consumer<String> blocked) {}
 
     /** The {@link #watch}es open now: a navigation the guard stops ends their wait. */
-    private final List<CompletableFuture<Void>> settling = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final List<CompletableFuture<Void>> settling = new CopyOnWriteArrayList<>();
 
     CdpTab(CdpEngine engine, String targetId) {
         this.engine = engine;
@@ -209,11 +209,15 @@ final class CdpTab implements BrowserTab {
         }
     }
 
-    /** Ends the navigations waiting now: their load will never be heard. */
+    /**
+     * Ends the navigations waiting now: their load will never be heard. A {@link #watch} settling after an action ends
+     * too (normally: the tool's next read finds the tab gone and says so).
+     */
     private void ended(String why) {
         for (CompletableFuture<Void> w : waits) {
             w.completeExceptionally(new BrowserException(BrowserException.Reason.EXITED, why));
         }
+        settling.forEach(done -> done.complete(null));
     }
 
     /** The tab's session, attached (with {@code Page} and its lifecycle events on) when it has none. */

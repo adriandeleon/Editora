@@ -274,6 +274,33 @@ class ChatBrowsersChromeTest {
         assertExitedSoon(lost, () -> ProcessHandle.of(pid).ifPresent(ProcessHandle::destroyForcibly));
     }
 
+    /**
+     * As a navigation's wait: a click's wait for the page it started (B3's {@code watch}) ends at once when the browser
+     * goes, not after its 30 s load limit.
+     */
+    @Test
+    void anActionsWaitForItsPageEndsAtOnceWhenTheBrowserGoes() throws Exception {
+        CdpTab tab = (CdpTab) browsers.tab("chat-a");
+        tab.navigate(base, LOAD);
+        try (BrowserTab.Watch watch = tab.watch()) {
+            ObjectNode go = new ObjectMapper().createObjectNode().put("url", base + "slowpage");
+            ((CdpEngine) browsers.engine()).call(tab.session(), "Page.navigate", go); // as a click on a link would
+            CompletableFuture<Boolean> settled = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return watch.settle(Duration.ofSeconds(5), Duration.ofSeconds(60));
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            Await.until(() -> titleOf(tab).equals("Page slowpage"), "the page is there, its image still coming");
+            long pid = browsers.engine().pid().orElseThrow();
+            long t0 = System.nanoTime();
+            ProcessHandle.of(pid).ifPresent(ProcessHandle::destroyForcibly);
+            assertTrue(settled.get(10, TimeUnit.SECONDS), "it had started");
+            assertTrue(Duration.ofNanos(System.nanoTime() - t0).toSeconds() < 5, "at once, not at the load limit");
+        }
+    }
+
     private String load(BrowserTab tab) throws BrowserException {
         tab.navigate(base, LOAD);
         return tab.title();
