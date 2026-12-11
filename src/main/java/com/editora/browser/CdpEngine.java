@@ -65,7 +65,12 @@ public final class CdpEngine implements BrowserEngine {
     private final Duration callTimeout;
     private final List<ExitListener> exitListeners = new CopyOnWriteArrayList<>();
 
-    private @Nullable Running running; // guarded by this
+    /**
+     * The browser that runs, written under this engine's lock and read without it ({@link #need}): a tab's frame work
+     * holds its own lock while it acknowledges a frame, and {@link #close} holds this one while it marks the tabs closed.
+     */
+    private volatile @Nullable Running running;
+
     private long runs; // guarded by this
 
     /**
@@ -258,7 +263,7 @@ public final class CdpEngine implements BrowserEngine {
         return await(r.cdp().call(sessionId, method, params, callTimeout), method, callTimeout);
     }
 
-    private synchronized Running need() throws BrowserException {
+    private Running need() throws BrowserException {
         Running r = running;
         if (r == null || !alive(r)) {
             throw new BrowserException(BrowserException.Reason.EXITED, "the browser is not running");
