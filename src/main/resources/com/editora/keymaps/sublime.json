@@ -106,6 +106,7 @@
   "C-M-6": "tool.adeRunTest",
   "C-M-7": "tool.adeProblems",
   "C-M-8": "tool.adePr",
+  "C-M-9": "tool.adePreview",
   "C-M-w": "ade.nextWaiting",
   "C-M-y": "agent.permission.allow",
   "C-M-S-y": "agent.permission.allowAlways",

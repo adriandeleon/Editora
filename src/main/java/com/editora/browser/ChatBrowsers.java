@@ -91,6 +91,9 @@ public final class ChatBrowsers {
     private final BrowserEngine engine;
     private final Duration idle;
     private final LongSupplier clock;
+
+    /** Whether the idle check runs by itself; not with a test's clock. */
+    private final boolean timer;
     /** One thread for the idle timer and the closes that must not block the caller. Daemon: it never holds the app. */
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "ade-browser");
@@ -106,14 +109,23 @@ public final class ChatBrowsers {
     private volatile @Nullable BrowserException lastExit;
 
     ChatBrowsers(BrowserEngine engine, Duration idle) {
-        this(engine, idle, System::nanoTime);
+        this(engine, idle, System::nanoTime, true);
     }
 
-    /** {@code clock} in nanoseconds (tests). */
+    /**
+     * {@code clock} in nanoseconds (tests), with no idle timer: the test calls {@link #idleCheck} itself. A timer on
+     * real time over a clock that does not move would fire again and again 1 ns apart, and end the browser behind the
+     * test's back.
+     */
     ChatBrowsers(BrowserEngine engine, Duration idle, LongSupplier clock) {
+        this(engine, idle, clock, false);
+    }
+
+    private ChatBrowsers(BrowserEngine engine, Duration idle, LongSupplier clock, boolean timer) {
         this.engine = engine;
         this.idle = idle;
         this.clock = clock;
+        this.timer = timer;
         engine.onExit(this::exited);
     }
 
@@ -168,9 +180,18 @@ public final class ChatBrowsers {
         return lastExit;
     }
 
-    /** {@code listener} hears each exit the app did not ask for, on the engine's thread. */
-    public void onExit(Consumer<BrowserException> listener) {
+    /**
+     * {@code listener} hears each exit the app did not ask for, on the engine's thread, until the returned stop runs.
+     * The browser lives as long as the app: a listener of a window or a pane must be stopped when that closes.
+     */
+    public Runnable onExit(Consumer<BrowserException> listener) {
         exitListeners.add(listener);
+        return () -> exitListeners.remove(listener);
+    }
+
+    /** How many listeners hear the exits (tests). */
+    int exitListenerCount() {
+        return exitListeners.size();
     }
 
     /** Closes chat {@code chatId}'s tab, off the caller's thread. */
@@ -242,11 +263,19 @@ public final class ChatBrowsers {
     }
 
     private @Nullable ScheduledFuture<?> schedule(long nanos) {
+        if (!timer) {
+            return null;
+        }
         try {
             return worker.schedule(this::idleCheck, Math.max(1, nanos), TimeUnit.NANOSECONDS);
         } catch (RejectedExecutionException shuttingDown) {
             return null;
         }
+    }
+
+    /** Whether an idle check is set to run (tests). */
+    synchronized boolean timerSet() {
+        return idleCheck != null;
     }
 
     private void cancelIdle() {
