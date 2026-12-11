@@ -204,6 +204,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ADE: a worktree opened in the IDE stays out of your Projects list.** Open in IDE, a side pane's open in the IDE and
+  Show IDE window opened a session's worktree as a project that stayed in the Projects list after the ADE removed the
+  worktree. A worktree now opens as a temporary project: not listed, not restored at the next launch, and forgotten
+  with its IDE window. A project you had for the folder is used and kept (ADE review round 2, K5).
 - **ADE: the first run works with AI off.** AI and the AI Agent are off in a fresh config, and the ADE used to make a
   session that could not run and point at a Settings window it does not have. Its empty state and the New session
   dialog now show **Turn on AI**, which turns both on as their Settings switches do, with a line on what the agent

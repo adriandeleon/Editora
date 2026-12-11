@@ -2032,6 +2032,13 @@ public class WindowManager {
         controller.disposePlugins(); // stop() the window's plugins
         windows.remove(holder);
         transientWindows.remove(holder.key);
+        ProjectManager pm = projects();
+        Project temporary = pm.isTemporary(holder.key) ? pm.byId(holder.key) : null;
+        if (temporary != null) {
+            // An ADE worktree's project lives as long as its window (K5): its session, just written, goes with it.
+            shared.cancelPendingWrite(pm.stateFile(temporary));
+            pm.delete(temporary.id());
+        }
         AdeWindows ade = adeWindows;
         if (ade != null) {
             ade.ideWindowClosed(controller.agentCoordinator); // the ADE keeps no closed window reachable (L13)
@@ -2115,13 +2122,7 @@ public class WindowManager {
      */
     void showIde(@Nullable Path project) {
         if (project != null && shared.getSettings().isProjectSupport()) {
-            Path root = project.toAbsolutePath().normalize();
-            String name = root.getFileName() == null
-                    ? root.toString()
-                    : root.getFileName().toString();
-            Project p = projects().createOrGet(name, root);
-            shared.saveProjectsQueued();
-            openOrFocus(p);
+            openOrFocus(projectForIde(project));
             return;
         }
         Holder last = lastFocused != null ? findHolderOf(lastFocused) : focusedHolder();
@@ -2139,27 +2140,8 @@ public class WindowManager {
      * when no window could be built. FX thread.
      */
     void inIdeOn(@Nullable Path folder, Consumer<MainController> then) {
-        inIdeOn(folder, false, then);
-    }
-
-    /**
-     * {@link #inIdeOn(Path, Consumer)}; {@code worktree}: {@code folder} is an ADE session's worktree, so a project
-     * entry made for it here goes again when the ADE removes that worktree ({@link #adeWorktreeGone}), as Open in New
-     * Window's entries for a Git worktree do. One you had already is never touched (ADE review round 2, K5). FX thread.
-     */
-    void inIdeOn(@Nullable Path folder, boolean worktree, Consumer<MainController> then) {
         if (folder != null && shared.getSettings().isProjectSupport()) {
-            Path root = folder.toAbsolutePath().normalize();
-            String name = root.getFileName() == null
-                    ? root.toString()
-                    : root.getFileName().toString();
-            boolean known = projects().find(root) != null;
-            Project p = projects().createOrGet(name, root);
-            if (worktree && !known) {
-                adeWorktreeProjects.add(p.id());
-            }
-            shared.saveProjectsQueued();
-            openOrFocus(p, holder -> {
+            openOrFocus(projectForIde(folder), holder -> {
                 if (holder != null) {
                     then.accept(holder.controller());
                 }
@@ -2179,24 +2161,30 @@ public class WindowManager {
         });
     }
 
-    /** The ids of the project entries {@link #inIdeOn(Path, boolean, Consumer)} made for ADE worktrees. FX thread. */
-    private final Set<String> adeWorktreeProjects = new HashSet<>();
-
     /**
-     * The ADE removed the worktree at {@code folder}: the project entry opening it in an IDE window made goes with it,
-     * unless a window is open on it now (K5; not {@code isOpen}, the restore set, which a closed window leaves for a
-     * moment). An entry you made, or one from an earlier run, stays. FX thread.
+     * The project an ADE window's "in the IDE" opens on {@code folder}: the project you have for it, else, for a folder
+     * in an ADE session's worktree, a {@linkplain ProjectManager#createTemporary temporary} one, which your Projects
+     * list never shows and which goes when its window closes ({@link #onWindowClosed}); else a new listed project, as
+     * Open Folder makes. A worktree is the ADE's, made and removed with its chat: listing it kept a folder the ADE then
+     * removed in your Projects list for good (ADE review round 2, K5). FX thread.
      */
-    void adeWorktreeGone(Path folder) {
+    Project projectForIde(Path folder) {
+        Path root = folder.toAbsolutePath().normalize();
+        String name = root.getFileName() == null
+                ? root.toString()
+                : root.getFileName().toString();
         ProjectManager pm = projects();
-        Project p = pm.find(folder.toAbsolutePath().normalize());
-        if (p == null || !adeWorktreeProjects.contains(p.id()) || findHolder(p.id()) != null) {
-            return;
+        Project have = pm.find(root);
+        if (have != null) {
+            return have; // yours, or the temporary one its open window is on: opening it again does not list it
         }
-        adeWorktreeProjects.remove(p.id());
-        shared.cancelPendingWrite(pm.stateFile(p));
-        pm.delete(p.id());
+        AdeWindows ade = adeWindows;
+        if (ade != null && ade.inSessionWorktree(root)) {
+            return pm.createTemporary(name, root);
+        }
+        Project p = pm.createOrGet(name, root);
         shared.saveProjectsQueued();
+        return p;
     }
 
     /**
@@ -3378,12 +3366,7 @@ public class WindowManager {
     }
 
     private @Nullable Project findProject(String id) {
-        for (Project p : projects().list()) {
-            if (p.id().equals(id)) {
-                return p;
-            }
-        }
-        return null;
+        return projects().byId(id); // a temporary project's window is found too (K5)
     }
 
     private @Nullable Holder findHolder(@Nullable String key) {
