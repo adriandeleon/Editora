@@ -329,6 +329,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         this.pr = new AdeSessionPr(
                 prHost, shared, keymap, chats, sides, panes, () -> attention.windowFocused.getAsBoolean(), prHost());
         this.prWatch = pr.watch;
+        prWatch.listen(list::prSeen); // the sidebar row's pull request icon: what the watch read, no read of its own
         this.openPr = pr.open;
         focused.top.getChildren().add(pr.banner); // under the header: the pull request and its checks
         this.worktrees.uses = lifecycle.worktreeUses();
@@ -1057,6 +1058,16 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             @Override
             public void addAsProject(AdeSessionList.Group group) {
                 AdeSessions.this.addAsProject(group);
+            }
+
+            @Override
+            public void showPr(SessionRecord record) {
+                // The row was selected, so the chat is shown and the watch follows it: the PR pane shows its pull
+                // request.
+                CommandRegistry r = registry;
+                if (r != null && !"pr".equals(panes.shown())) {
+                    r.run(AdeWindow.paneCommand("pr"));
+                }
             }
         };
     }

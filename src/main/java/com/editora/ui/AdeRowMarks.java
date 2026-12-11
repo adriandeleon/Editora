@@ -1,0 +1,161 @@
+package com.editora.ui;
+
+import java.util.Locale;
+
+import com.editora.github.ChecksParser;
+import com.editora.github.Forge;
+import com.editora.github.PrViewParser;
+import com.editora.session.SessionRecord;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * What a chat row's trailing cluster says (docs/ade-sessions.md, "The row's indicators"): its pull request's state,
+ * as the window last read it, and one dot for what the chat is doing or whether it is unread. Each state has a shape of
+ * its own as well as a colour, a tooltip and words in the row's accessible text (ACC-05). Pure.
+ */
+final class AdeRowMarks {
+
+    private AdeRowMarks() {}
+
+    /** A pull request's state as the row draws it; {@link #UNKNOWN}: the record names one this window has not read. */
+    enum PrState {
+        OPEN,
+        DRAFT,
+        MERGED,
+        CLOSED,
+        UNKNOWN;
+
+        /** The style class that colours the icon. */
+        String styleClass() {
+            return "ade-pr-" + name().toLowerCase(Locale.ROOT);
+        }
+
+        /** The state as the tooltip says it: "open", "merged". */
+        String word() {
+            return tr("ade.sessions.pr." + name().toLowerCase(Locale.ROOT));
+        }
+    }
+
+    /** The pull request's checks, rolled up: failing wins over pending, pending over passing. */
+    enum Checks {
+        NONE,
+        PASSING,
+        FAILING,
+        PENDING;
+
+        static Checks of(ChecksParser.ChecksSummary s) {
+            if (s.fail() > 0) {
+                return FAILING;
+            }
+            if (s.pending() > 0) {
+                return PENDING;
+            }
+            return s.pass() > 0 ? PASSING : NONE;
+        }
+    }
+
+    /**
+     * A chat's pull request as its row shows it: {@code state}, {@code number}, the {@code forge} it is on (for "#12"
+     * or "!12") and its {@code checks} when read.
+     */
+    record Pr(PrState state, int number, @Nullable Forge forge, Checks checks) {
+
+        /** "PR #12 · open · checks passing". */
+        String tooltip() {
+            String head = tr("ade.sessions.pr.tooltip", AdePr.mark(forge, number), state.word());
+            return checks == Checks.NONE
+                    ? head
+                    : tr(
+                            "ade.pr.banner.checks",
+                            head,
+                            tr("ade.sessions.pr.checks." + checks.name().toLowerCase(Locale.ROOT)));
+        }
+    }
+
+    /** The state of {@code pr} as its icon draws it. */
+    static PrState stateOf(PrViewParser.PrDetail pr) {
+        String s = pr.state() == null ? "" : pr.state().strip().toUpperCase(Locale.ROOT);
+        return switch (s) {
+            case "MERGED" -> PrState.MERGED;
+            case "CLOSED" -> PrState.CLOSED;
+            case "DRAFT" -> PrState.DRAFT;
+            default -> pr.draft() ? PrState.DRAFT : PrState.OPEN;
+        };
+    }
+
+    /**
+     * The row's pull request for what the window's watch read ({@link AdePrWatch}): null when the chat's branch has
+     * none.
+     */
+    static @Nullable Pr of(AdePrWatch.Snapshot s) {
+        PrViewParser.PrDetail pr = s.status().pr();
+        if (pr == null || pr.number() <= 0) {
+            return null;
+        }
+        return new Pr(stateOf(pr), pr.number(), s.forge(), Checks.of(s.status().summary()));
+    }
+
+    /** A pull request the record names but no watch of this window has read: its state is not known. */
+    static Pr unread(SessionRecord r) {
+        return new Pr(PrState.UNKNOWN, r.prNumber(), forge(r.forge()), Checks.NONE);
+    }
+
+    /** The forge {@code id} names ({@code github}, {@code gitlab}); null for none or an unknown one. */
+    static @Nullable Forge forge(@Nullable String id) {
+        if (id != null) {
+            for (Forge f : Forge.values()) {
+                if (f.id().equals(id)) {
+                    return f;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The dot at the row's end: what the chat is doing, else whether it is unread. */
+    enum Dot {
+        NONE,
+        /** A turn ended that you have not looked at: a filled dot. */
+        UNREAD,
+        /** A turn runs: a ring. */
+        WORKING,
+        /** The chat waits on your answer: "!" in a dot. */
+        NEEDS_YOU,
+        /** The turn failed: "×" in a dot. */
+        FAILED;
+
+        /** The style class that draws it. */
+        String styleClass() {
+            return "ade-dot-" + name().toLowerCase(Locale.ROOT).replace('_', '-');
+        }
+
+        /** The glyph inside the dot: its shape, so the state is not colour alone (ACC-05). */
+        String glyph() {
+            return switch (this) {
+                case NEEDS_YOU -> "!";
+                case FAILED -> "×";
+                default -> "";
+            };
+        }
+
+        /** What its tooltip says; {@code ""} for none. */
+        String tooltip() {
+            return this == NONE ? "" : tr("ade.sessions.dot." + name().toLowerCase(Locale.ROOT));
+        }
+    }
+
+    /**
+     * The dot for a chat in {@code status} ({@code unread}: a turn ended you have not seen): waiting on you first, then
+     * failed, working, and unread last, which the bold title says too.
+     */
+    static Dot dotOf(SessionRecord.Status status, boolean unread) {
+        return switch (status) {
+            case NEEDS_YOU -> Dot.NEEDS_YOU;
+            case FAILED -> Dot.FAILED;
+            case WORKING -> Dot.WORKING;
+            case DONE, IDLE -> unread ? Dot.UNREAD : Dot.NONE;
+        };
+    }
+}

@@ -129,8 +129,10 @@ class AdeIdleReleaseFxTest {
             throws InterruptedException {
         Await.until(
                 () -> {
-                    SessionRecord r = recordOf(sessions, id);
-                    return r.status() == status && r.acpSessionId() != null;
+                    // Its add may still be queued on the catalog's write chain: not there yet is not yet.
+                    SessionCatalog catalog = sessions.catalog();
+                    SessionRecord r = catalog == null ? null : catalog.find(id).orElse(null);
+                    return r != null && r.status() == status && r.acpSessionId() != null;
                 },
                 "the chat is " + status + " in the catalog");
     }
