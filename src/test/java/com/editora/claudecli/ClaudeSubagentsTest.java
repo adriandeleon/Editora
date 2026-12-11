@@ -219,6 +219,9 @@ class ClaudeSubagentsTest {
         assertNull(u.childSession("nope"));
         assertNull(u.childSession(null));
         assertEquals("a2", u.runningAgent("chat/a2"));
+        assertTrue(u.background("chat/a2"));
+        assertFalse(u.background("chat/a1"));
+        assertFalse(u.background("chat/nope"));
         assertEquals(
                 "requires_action",
                 u.state("chat/a1", "requires_action")
@@ -272,6 +275,10 @@ class ClaudeSubagentsTest {
                         .isEmpty(),
                 "an ended subagent's late text is let go, not announced again");
         assertTrue(u.leftOut(new ClaudeStream.ToolResults(List.of(), "toolu_x", gamma, false)));
+        assertTrue(
+                u.route(new ClaudeStream.TaskStarted(gamma, "toolu_y", "Gamma", "Explore", true))
+                        .isEmpty(),
+                "a start the CLI repeats announces nothing");
         assertEquals(0, u.tracked());
 
         // Killed with the process: its call never has a result, what it streamed never comes whole.

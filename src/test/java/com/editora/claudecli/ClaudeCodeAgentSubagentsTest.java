@@ -22,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -302,6 +303,83 @@ class ClaudeCodeAgentSubagentsTest {
                     .thenApply(stop -> betaChunks(sid))
                     .get(60, TimeUnit.SECONDS);
             assertEquals(2, beta, "the prompt ended with its own result, after the CLI's own turn's");
+        } finally {
+            client.dispose();
+        }
+    }
+
+    /**
+     * {@code subagents.jsonl} with the CLI's own turn (after Gamma ended) changed by {@code edit}: its lines from the
+     * whole "Gamma is done too" message to the end.
+     */
+    private Path ownTurn(java.util.function.UnaryOperator<List<String>> edit) throws IOException {
+        List<String> lines = Files.readAllLines(FakeClaudeCli.fixturePath("subagents.jsonl"), StandardCharsets.UTF_8);
+        int done = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).contains("\"type\":\"assistant\"") && lines.get(i).contains("Gamma is done too")) {
+                done = i;
+            }
+        }
+        assertTrue(done > 0, "the CLI's own turn's reply is in the recording");
+        List<String> out = new ArrayList<>(lines.subList(0, done));
+        out.addAll(edit.apply(new ArrayList<>(lines.subList(done, lines.size()))));
+        Path fixture = dir.resolve("own-turn.jsonl");
+        Files.write(fixture, out, StandardCharsets.UTF_8);
+        return fixture;
+    }
+
+    /** Review of #2288: Stop while the CLI runs a turn of its own (no prompt's) interrupts it. */
+    @Test
+    void stopWhileTheCliRunsATurnOfItsOwnInterruptsIt() throws Exception {
+        AcpClient client = start(true, ownTurn(rest -> {
+            // The CLI waits, in its own turn, for what the wrapper writes next.
+            rest.add(1, "{\"dir\":\"in\",\"line\":{\"type\":\"control_request\"}}");
+            return rest;
+        }));
+        try {
+            String sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            client.prompt(sid, "go").get(60, TimeUnit.SECONDS);
+            Await.until(() -> text(host.of(sid)).contains("Gamma is done too"), "the CLI's own turn runs");
+            client.cancel(sid);
+            Await.until(
+                    () -> {
+                        try {
+                            return received().stream()
+                                    .anyMatch(n -> n.path("request")
+                                            .path("subtype")
+                                            .asText()
+                                            .equals("interrupt"));
+                        } catch (IOException e) {
+                            return false;
+                        }
+                    },
+                    "the CLI is asked to interrupt its own turn");
+        } finally {
+            client.dispose();
+        }
+    }
+
+    /** A turn of the CLI's own that fails says so on the chat, as a prompt's does; it ends no prompt's turn. */
+    @Test
+    void aTurnOfTheCliItsOwnThatFailsSaysWhy() throws Exception {
+        AcpClient client = start(true, ownTurn(rest -> {
+            int last = rest.size() - 1;
+            rest.set(
+                    last,
+                    rest.get(last)
+                            .replace(
+                                    "\"subtype\":\"success\",\"is_error\":false",
+                                    "\"subtype\":\"error_during_execution\",\"is_error\":true")
+                            .replace(
+                                    "\"result\":\"Gamma is done too: it found note.txt.\"",
+                                    "\"result\":\"Model overloaded\""));
+            return rest;
+        }));
+        try {
+            String sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            client.prompt(sid, "go").get(60, TimeUnit.SECONDS);
+            String failed = tr("agent.claudeCli.turnFailed", "Model overloaded");
+            Await.until(() -> text(host.of(sid)).contains(failed), "the failure is said");
         } finally {
             client.dispose();
         }

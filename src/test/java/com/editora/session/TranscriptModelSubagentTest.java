@@ -259,4 +259,20 @@ class TranscriptModelSubagentTest {
         assertEquals("end_turn", model.run("s/b").stopReason(), "an ended run is left as it ended");
         assertNull(answer[0], "its request settled unanswered");
     }
+
+    @Test
+    void aRunTheBoundsDroppedIsKnownAsDroppedAndNotLinkedAgain() {
+        TranscriptModel model = new TranscriptModel();
+        model.subagent(new AcpJson.SubagentPatch("s/a", "A", "", true, "running", null, null, true, null));
+        for (int i = 0; i < TranscriptModel.MAX_ENTRIES; i++) {
+            model.add(new TranscriptEvent.Line("line " + i));
+        }
+        assertFalse(model.hasRun("s/a"));
+        assertTrue(model.droppedRun("s/a"));
+        assertFalse(model.droppedRun("s/b"));
+        model.linkSubagent("s/a", "call-1");
+        assertFalse(model.hasRun("s/a"), "its link did not bring it back");
+        model.clear();
+        assertFalse(model.droppedRun("s/a"), "a cleared chat forgets it");
+    }
 }
