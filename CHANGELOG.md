@@ -268,6 +268,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reason…** tells the agent what to do instead, and an answered card folds to one line. A prompt card has a ↶ button
   for Rewind, whose question names files from the chat's folder. Alt+↑ / Alt+↓ move between the transcript's cards,
   and the Menu key opens the one reached ([docs/ade-transcript.md](docs/ade-transcript.md#the-plan-card)).
+- **ADE: the chat chords work from the Terminal pane.** With the keyboard in the ADE's Terminal pane, New Session
+  (`Ctrl+Shift+N`), Go to the Chat, Toggle Chats, Previous and Next Chat, and Select Mode now reach the window instead
+  of the shell. A `-agent.newSession` (or any of them) in Settings → Terminal → **Commands that reach Editora** keeps
+  one with the shell.
 - **ADE: fixes from the 2026-12-11 re-check.** The composer's **Stop** stays whole while a turn runs (at the default
   size it read "…"). **Quit** from the ADE with an IDE window open asks from the ADE window, not from the IDE window
   behind it. **Stop** on an app the chat's agent started no longer asks as if it came from outside Editora. The Run pane's "No test run in this folder yet." is plain text,

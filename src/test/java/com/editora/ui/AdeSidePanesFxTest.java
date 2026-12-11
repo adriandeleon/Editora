@@ -73,9 +73,14 @@ class AdeSidePanesFxTest {
     }
 
     private AdeSessions openAde() throws Exception {
+        return openAde(s -> {});
+    }
+
+    private AdeSessions openAde(java.util.function.Consumer<com.editora.config.Settings> more) throws Exception {
         project = Files.createDirectories(dir.resolve("project"));
         fx = FxWindowFixture.create(dir.resolve("config"), shared -> {
             var s = shared.getSettings();
+            more.accept(s);
             s.setKeymap("cua");
             s.setAiEnabled(true);
             s.setAgentSupport(true);
@@ -412,6 +417,60 @@ class AdeSidePanesFxTest {
         });
         Await.until(() -> sessions.catalog().find(id).orElseThrow().archived(), "archived once agreed");
         Await.until(program::wasClosed, "the program ends with its folder's last chat");
+    }
+
+    /**
+     * F4 of the 2026-12-11 re-check, adl's decision: the chat chords reach the window from the Terminal pane, so
+     * Ctrl+Shift+N (New session in the CUA keymap) opens New Session there instead of going to the shell.
+     */
+    @Test
+    void ctrlShiftNInTheTerminalPaneOpensNewSession() throws Exception {
+        AdeSessions sessions = openAde();
+        assertEquals(1, newSessionsAskedFromTheTerminal(sessions), "Ctrl+Shift+N opened New Session");
+    }
+
+    /** F4: a {@code -agent.newSession} entry in Settings → Terminal → Commands that reach Editora keeps it with the shell. */
+    @Test
+    void aMinusEntryKeepsCtrlShiftNWithTheShell() throws Exception {
+        AdeSessions sessions = openAde(s -> {
+            List<String> commands = new java.util.ArrayList<>(s.getTerminalIdeCommands());
+            commands.add("-" + AdeSessions.NEW_SESSION);
+            s.setTerminalIdeCommands(commands);
+        });
+        assertEquals(0, newSessionsAskedFromTheTerminal(sessions), "the chord stayed with the shell");
+    }
+
+    /** Starts a chat, shows its Terminal pane, presses Ctrl+Shift+N in the shell and counts New Session's dialogs. */
+    private int newSessionsAskedFromTheTerminal(AdeSessions sessions) throws Exception {
+        startChat(sessions, "look");
+        FxTestSupport.runOnFx(() -> ade().registry().run("tool.adeTerminal"));
+        AdeTerminalPane terminal = FxTestSupport.callOnFx(
+                () -> (AdeTerminalPane) sessions.sidePanes().pane("terminal"));
+        Await.until(
+                () -> onFx(() -> terminal.shownTerminal() != null
+                        && terminal.shownTerminal().activeView() != null),
+                "a shell starts in the chat's folder");
+        java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
+        FxTestSupport.runOnFx(() -> {
+            sessions.askNewSession = folders -> {
+                asked.incrementAndGet();
+                return Optional.empty();
+            };
+            Node shell = terminal.shownTerminal().activeView();
+            Event.fireEvent(
+                    shell,
+                    new javafx.scene.input.KeyEvent(
+                            javafx.scene.input.KeyEvent.KEY_PRESSED,
+                            "",
+                            "",
+                            javafx.scene.input.KeyCode.N,
+                            true,
+                            true,
+                            false,
+                            false));
+        });
+        FxTestSupport.drainFx();
+        return asked.get();
     }
 
     /** Starts a chat in the project through the New session command; returns its record id. */

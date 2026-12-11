@@ -33,12 +33,24 @@ final class AdeTerminalPane extends AdeFolderPane {
 
     /**
      * The ADE's own commands, which pass from the shell to the window on any chord (decision 6, ADE review
-     * 2026-12-10, U8): the side panes ({@code tool.ade*}), every {@code ade.*} command (sessions, Toggle Split View,
-     * the cards), and the three permission answers. Shift+Esc still leaves the pane. A {@code -} entry in Settings →
-     * Terminal → Commands that reach Editora keeps one with the shell ({@code -ade.goToSession*}).
+     * 2026-12-10, U8): the side panes ({@code tool.ade*}), every {@code ade.*} command (Toggle Split View, Go to
+     * Session, the cards), the three permission answers, and the chat commands the ADE shares with the IDE's agent
+     * panel: New Session, Go to the Chat, Toggle Chats, Previous and Next Chat, and Select Mode (adl's decision on F4 of
+     * the 2026-12-11 re-check). Shift+Esc still leaves the pane. A {@code -} entry in Settings → Terminal → Commands
+     * that reach Editora keeps one with the shell ({@code -ade.goToSession*}, {@code -agent.newSession}).
      */
     static final List<String> PASS_THROUGH = List.of(
-            "tool.ade*", "ade.*", "agent.permission.allow", "agent.permission.allowAlways", "agent.permission.reject");
+            "tool.ade*",
+            "ade.*",
+            "agent.permission.allow",
+            "agent.permission.allowAlways",
+            "agent.permission.reject",
+            "agent.newSession",
+            "agent.focusChat",
+            "agent.toggleChats",
+            "agent.previousChat",
+            "agent.nextChat",
+            "agent.selectMode");
 
     /** Each folder's terminal, by its normalized absolute path. */
     private final Map<Path, TerminalPanel> terminals = new LinkedHashMap<>();
