@@ -141,6 +141,10 @@ final class AdeFilesPane extends AdeFolderPane {
                 tree,
                 () -> tree.getSelectionModel().getSelectedItem() != null,
                 RowMenus.row(AdePanes.OPEN_SELECTED, Icons.project(), this::openSelected),
+                ListRowCommands.enabledWhen(
+                        RowMenus.row(AdePanes.OPEN_IN_PREVIEW, Icons.open(), this::openInPreview),
+                        () -> selectedHtml() != null,
+                        "row.unavailable.notHtml"),
                 RowMenus.row(AdePanes.COPY_SELECTED, "edit.copy", Icons.copy(), this::copySelected),
                 RowMenus.row(AdePanes.REFRESH_FILES, null, this::refresh));
         RowMenus.onCopyKey(tree, this::copySelected);
@@ -479,6 +483,40 @@ final class AdeFilesPane extends AdeFolderPane {
             openSelected();
         } else {
             host.showInIde(f, AdePaneHost.PROJECT);
+        }
+    }
+
+    /** What shows an HTML file of the folder in the Preview pane ({@link #openInPreview}); null: nothing does. */
+    private java.util.function.@Nullable BiConsumer<Path, Path> preview;
+
+    /** Sets what shows an HTML file of the folder (its folder, the file) in the ADE's Preview pane (B5). */
+    void setPreview(java.util.function.@Nullable BiConsumer<Path, Path> preview) {
+        this.preview = preview;
+    }
+
+    /** The selected file when it is an HTML page ({@code .html}, {@code .htm}); else null. */
+    @Nullable
+    Path selectedHtml() {
+        if (folder == null
+                || preview == null
+                || !(tree.getSelectionModel().getSelectedItem() instanceof Entry entry)
+                || entry.dir) {
+            return null;
+        }
+        String name = String.valueOf(entry.getValue().getFileName()).toLowerCase(java.util.Locale.ROOT);
+        return name.endsWith(".html") || name.endsWith(".htm") ? entry.getValue() : null;
+    }
+
+    /**
+     * Open in Preview: the selected HTML page in the ADE's Preview pane, served from the folder on this computer, so it
+     * reloads as the agent changes it (docs/ade-browser.md, "Links to the rest of Editora").
+     */
+    void openInPreview() {
+        Path f = folder;
+        Path file = selectedHtml();
+        java.util.function.BiConsumer<Path, Path> p = preview;
+        if (f != null && file != null && p != null) {
+            p.accept(f, file);
         }
     }
 

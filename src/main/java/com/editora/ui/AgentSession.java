@@ -1841,11 +1841,24 @@ final class AgentSession implements AcpClient.Host {
      * withdraw it. The chat waits on you meanwhile, as for any permission request. FX thread.
      */
     long askToStart(AcpJson.PermissionRequest card, Consumer<@Nullable String> answered) {
-        place.show(this, true); // the chat waits on you: said where it is not shown
-        long id = transcript.askPermission(card, chosen -> {
+        return askOnCard(card, chosen -> {
             if (START_ALLOW_OPTION.equals(chosen)) {
                 grants.keep(START_RULE);
             }
+            answered.accept(chosen);
+        });
+    }
+
+    /**
+     * Asks the user a question of Editora's own (not the agent's), on {@code card} in this chat's transcript: a side
+     * session's start, or a site for the chat's browser tab (docs/ade-browser.md, "Which sites the agent may open").
+     * No permission rule answers it unasked, whatever the chat's mode. {@code answered} gets the option chosen, or null
+     * when the card ended unanswered. The chat waits on you meanwhile, as for any permission request. Returns the
+     * card's id, to withdraw it. FX thread.
+     */
+    long askOnCard(AcpJson.PermissionRequest card, Consumer<@Nullable String> answered) {
+        place.show(this, true); // the chat waits on you: said where it is not shown
+        long id = transcript.askPermission(card, chosen -> {
             answered.accept(chosen);
             if (transcript.busy()) {
                 place.activity(this, tr("statusbar.agent.working"), false);
