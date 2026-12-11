@@ -670,6 +670,11 @@ own model (round 2, A1).
   try/finally in `AdeController`): the agents and terminals stop and the window manager hears the window closed
   (round 2, K4). A worktree made or restored after the window closed starts no chat (L4); the worktree is left and
   named in the log.
+- `AdeChatLifecycle` holds the window's one `disposed` flag, set first as it closes. A call that comes after that (a
+  New session dialog answered late, a Retry, a plan card's action or a queued prompt, an archive, a delete, a hand
+  off or a way back that lets its chat go) does nothing: no prompt reaches an agent, an IDE window's included, the
+  catalog is not written, nothing is asked, and no IDE window's chat is taken on (ADE full review 2026-12-10, L11).
+  Stop and `showLive` need no check: the close empties the window's chats, and nothing puts one back.
 - The catalog's load turns a chat stored as Working or Needs you into Idle: no agent runs before it is read (round 2,
   S2). A failed write is said once in the echo area (`SessionCatalog.watchSaveFailures`), and a failed open is tried
   again by the next New session (L8).
