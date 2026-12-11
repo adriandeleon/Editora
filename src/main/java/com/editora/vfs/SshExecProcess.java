@@ -98,7 +98,15 @@ final class SshExecProcess extends RemoteProcess {
 
     private static SshExecProcess startOnce(
             ClientSession session, String targetId, String commandLine, Duration timeout) throws IOException {
-        ChannelExec channel = session.createExecChannel(commandLine);
+        ChannelExec channel;
+        try {
+            channel = session.createExecChannel(commandLine);
+        } catch (IllegalStateException closing) {
+            // MINA's answer for a session that is closing ("not registered because session is being closed"): the
+            // command could not start, which callers learn from an IOException (ProcessRunner: exit -1), not from an
+            // unchecked exception that ends their thread.
+            throw new IOException("the connection to the host is closing", closing);
+        }
         AtomicBoolean started = new AtomicBoolean();
         AtomicBoolean timedOut = new AtomicBoolean();
         try {
