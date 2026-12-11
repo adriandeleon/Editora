@@ -6147,9 +6147,15 @@
 .agent-panel .agent-message .markdown-preview-wrap { -fx-padding: 6 8 4 8; -fx-background-color: transparent; }
 .agent-panel .agent-message .markdown-preview { -fx-padding: 0; -fx-spacing: 10; -fx-background-color: transparent; }
 
-/* AI Agent: a reply's Copy button, over its top right corner while the pointer is over the reply. */
-.agent-panel .agent-copy-button { -fx-padding: 2 4 2 4; -fx-opacity: 0.75; }
-.agent-panel .agent-copy-button:hover { -fx-opacity: 1; }
+/* A chat message's hover row, in the AI Agent panel and the ADE (docs/agent-message-hover.md): when it was sent and
+   its buttons, under the message, shown while the pointer is over it. Muted until a button is pointed at. */
+.chat-message-bar { -fx-padding: 0 4 0 4; -fx-min-height: 22; }
+.chat-message-bar .chat-message-time { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; -fx-padding: 0 4 0 4; }
+.chat-message-bar .chat-message-action { -fx-padding: 2 4 2 4; -fx-opacity: 0.75; }
+.chat-message-bar .chat-message-action:hover,
+.chat-message-bar .chat-message-action:focused { -fx-opacity: 1; }
+/* The ADE's prompt card sits 4 px low (its translate); its row goes with it. */
+.ade-transcript .ade-prompt-entry > .chat-message-bar { -fx-translate-y: 4; }
 
 /* AI Agent tool calls: a one-line card (chevron, kind icon, title, status) over a body that opens on demand.
    The status colours are the state colours: green done, red failed, accent running, muted stopped. */
@@ -6558,12 +6564,10 @@
 .ade-transcript .ade-permission-card .agent-permission-option.ade-permission-reject { -fx-text-fill: -color-fg-default; }
 .ade-transcript .ade-permission-card.answered { -fx-padding: 2 8 2 8; }
 .ade-transcript .ade-permission-folded { -fx-font-size: 0.95em; }
-/* The ↶ on a prompt card (U10): it floats in the card's corner, shown on hover and while it has the keyboard. */
-.ade-transcript .ade-prompt-rewind { -fx-padding: 0 4 0 4; -fx-font-size: 1.1em; }
 /* The card the keyboard is on (Alt+↑ / Alt+↓, T11): its menu opens with the Menu key. */
-.ade-transcript .ade-prompt:cursor,
+.ade-transcript .ade-prompt-entry:cursor > .ade-prompt,
 .ade-transcript .ade-tool:cursor,
-.ade-transcript .ade-reply:cursor,
+.ade-transcript .ade-reply-card:cursor > .ade-reply,
 .ade-transcript .ade-line:cursor,
 .ade-transcript .ade-failure:cursor,
 .ade-transcript .ade-plan-card:cursor {

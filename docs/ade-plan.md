@@ -246,6 +246,8 @@ The [UX comparison](ade-ux-comparison-2026-12.md) reversed none of 1–7 and sha
   JetBrains Air compared with this plan.
 - [subsystems/ai.md](subsystems/ai.md#the-transcript-model) — the transcript model as built.
 - [ade-transcript.md](ade-transcript.md) — the ADE window's transcript component (`AdeTranscript`) as built.
+- [agent-message-hover.md](agent-message-hover.md) — the hover row under each prompt and reply (time, Copy, Edit,
+  Rewind, New Tab), in the ADE and the AI Agent panel, and the message times behind it.
 - [ade-side-panes.md](ade-side-panes.md) — M4: the side pane host, the stripe, the `tool.ade*` commands, and the
   Plan, Tasks, Diff, Terminal, Files, Run / Test and Problems panes.
 - [ade-worktrees.md](ade-worktrees.md) — M5: a worktree per session (making, failure paths, removal) and each chat's

@@ -1280,6 +1280,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         transcript.setPlanHost(chatActions.planHost(chat));
         transcript.setSideNoteActions(sideNoteActions());
         transcript.setOnRewind(turn -> chatActions.rewind(chat, turn));
+        AdeComposer composer = sides.focused.composer; // the side this transcript shows in
+        transcript.setOnEditPrompt(
+                text -> { // Edit on a prompt's hover row (docs/agent-message-hover.md)
+                    composer.draft(text);
+                    composer.focusInput();
+                });
         transcript.setOnStopSubagent(run -> chat.agentSession().cancelSubagent(run)); // Stop on a subagent's card
         transcript.turnCards().setAsker(new AdeRecapAsker(chatActions.recapHost(chat)));
         transcript.setOnAvailabilityChanged(() -> {

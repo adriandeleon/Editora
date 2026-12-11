@@ -32,20 +32,50 @@ public sealed interface TranscriptEvent {
     // --- entries ------------------------------------------------------------------------------------
 
     /**
+     * When an entry was shown first, as {@link UserPrompt#at} and {@link AgentText#at} hold it: not known (a chat its
+     * agent played again, or a log written before times were kept). The hover row then shows no time.
+     */
+    long UNKNOWN_TIME = -1;
+
+    /** When an entry was shown first: now, which {@link TranscriptModel#add} fills in from its clock. */
+    long NOW = 0;
+
+    /**
      * The user's prompt, starting a turn. {@code context} is what the editor sent along with it (null for none);
      * {@code recall}: the view's Up key should offer it again (a reopened chat replaying its prompts). {@code turn}
      * is the turn it starts, counted by the model from 1 ({@link TranscriptModel#turn()}); 0 until the model numbers
-     * it. Rewind to here names a prompt by it (docs/ade-transcript.md).
+     * it. Rewind to here names a prompt by it (docs/ade-transcript.md). {@code at} is when it was sent, in epoch
+     * milliseconds: {@link #NOW} until the model stamps it, {@link #UNKNOWN_TIME} when not known (the hover row of a
+     * message, docs/agent-message-hover.md).
      */
-    record UserPrompt(String text, @Nullable String context, boolean recall, int turn) implements TranscriptEvent {
-        /** A prompt the model has not numbered yet: {@link TranscriptModel#add} numbers it. */
+    record UserPrompt(String text, @Nullable String context, boolean recall, int turn, long at)
+            implements TranscriptEvent {
+        /** A prompt the model has not numbered or stamped yet: {@link TranscriptModel#add} does both. */
         public UserPrompt(String text, @Nullable String context, boolean recall) {
-            this(text, context, recall, 0);
+            this(text, context, recall, 0, NOW);
+        }
+
+        /**
+         * A prompt sent at {@code at} (a log read back, a replay), not numbered yet. A factory, not a constructor: a
+         * fourth number would read as the turn, which the record's constructors took fourth before.
+         */
+        public static UserPrompt sentAt(String text, @Nullable String context, boolean recall, long at) {
+            return new UserPrompt(text, context, recall, 0, at);
+        }
+
+        /** A prompt numbered {@code turn}, not stamped yet (tests, a replay that knows its turns). */
+        public UserPrompt(String text, @Nullable String context, boolean recall, int turn) {
+            this(text, context, recall, turn, NOW);
         }
 
         /** This prompt as turn {@code number}. */
         public UserPrompt numbered(int number) {
-            return new UserPrompt(text, context, recall, number);
+            return new UserPrompt(text, context, recall, number, at);
+        }
+
+        /** This prompt as sent at {@code millis}. */
+        public UserPrompt stamped(long millis) {
+            return new UserPrompt(text, context, recall, turn, millis);
         }
 
         @Override
@@ -66,8 +96,22 @@ public sealed interface TranscriptEvent {
         }
     }
 
-    /** A chunk of the agent's reply. The model joins neighbouring chunks into one entry. */
-    record AgentText(String text) implements TranscriptEvent {
+    /**
+     * A chunk of the agent's reply. The model joins neighbouring chunks into one entry, which keeps the first chunk's
+     * {@code at}: when the reply began, in epoch milliseconds ({@link #NOW} until the model stamps it,
+     * {@link #UNKNOWN_TIME} when not known).
+     */
+    record AgentText(String text, long at) implements TranscriptEvent {
+        /** A chunk arriving now: the model stamps it. */
+        public AgentText(String text) {
+            this(text, NOW);
+        }
+
+        /** This chunk as begun at {@code millis}. */
+        public AgentText stamped(long millis) {
+            return new AgentText(text, millis);
+        }
+
         @Override
         public int chars() {
             return text.length();

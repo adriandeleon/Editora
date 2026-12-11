@@ -36,12 +36,12 @@ final class AgentPanelView implements TranscriptView {
     public void apply(TranscriptEvent event) {
         switch (event) {
             case TranscriptEvent.UserPrompt p -> {
-                panel.appendUserPrompt(p.text(), p.context());
+                panel.appendUserPrompt(p.text(), p.context(), p.at());
                 if (p.recall()) {
                     panel.rememberPrompt(p.text());
                 }
             }
-            case TranscriptEvent.AgentText t -> panel.appendChunk(t.text());
+            case TranscriptEvent.AgentText t -> panel.appendChunk(t.text(), t.at());
             case TranscriptEvent.Thought t -> panel.appendThought(t.text());
             case TranscriptEvent.ToolCall c -> panel.toolCall(c.call());
             case TranscriptEvent.ToolLine l -> panel.appendToolLine(l.command());

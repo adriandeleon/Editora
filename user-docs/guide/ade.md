@@ -676,6 +676,13 @@ tag only when it is plainly JSON, XML or HTML), and a tool's output when it is
 JSON, XML or HTML. Anything else stays plain, and so does a very long block
 until it is complete.
 
+Point at a prompt or a reply (or Tab to it) to show the row under it: when it
+was sent (point at the time for the full date), **Copy**, and on a prompt
+**Edit in the prompt box** (puts its text in the composer, after what you have
+written) and **↶** (see [Rewinding to a prompt](#rewinding-to-a-prompt)). A
+chat opened again keeps its times; one its agent played again shows them for
+the prompts it can match.
+
 While a turn runs, the agent's current task list is pinned over the transcript
 (*Tasks · 2 of 4*), and it folds to one line when the turn ends.
 
@@ -698,8 +705,8 @@ window has open with unsaved changes.
 
 ### Rewinding to a prompt
 
-Point at one of your prompts in the transcript and press its **↶** button, or
-right-click it and choose **Rewind to Here…**, to undo what the agent did from
+Point at one of your prompts in the transcript and press the **↶** button on
+the row under it, or right-click it and choose **Rewind to Here…**, to undo what the agent did from
 that prompt on. From the keyboard, press the Menu key or Shift+F10 in the
 transcript: it opens that menu for the newest prompt on screen, or for the card
 you moved to with `Alt+↑` and `Alt+↓`. **Session → Plan and Turn → Rewind to Here…** does the same for any

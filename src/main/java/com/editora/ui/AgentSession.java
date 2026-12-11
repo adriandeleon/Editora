@@ -235,6 +235,13 @@ final class AgentSession implements AcpClient.Host {
     private @Nullable String keptUntilReplay;
 
     /**
+     * The prompts a replay replaced ({@link #replaceKeptTranscript}) that knew when they were sent, oldest first: a
+     * replayed prompt with the same text takes its time back, so the hover row still says when it was sent. An agent's
+     * replay carries no times (docs/agent-message-hover.md). FX thread.
+     */
+    private final java.util.ArrayDeque<TranscriptEvent.UserPrompt> keptPromptTimes = new java.util.ArrayDeque<>();
+
+    /**
      * A chat with change sets of its own: what its agent changed, turn by turn, its Keep/Undo state and its turn
      * summaries are this chat's alone (docs/subsystems/ai.md, "Change sets per chat").
      */
@@ -788,6 +795,7 @@ final class AgentSession implements AcpClient.Host {
                 .whenComplete((sid, error) -> post((Runnable) () -> {
                     replaying = false; // after the replayed updates, which the inbox applies first
                     keptUntilReplay = null; // nothing was replayed: what was kept is the chat
+                    keptPromptTimes.clear();
                     boolean abandoned = error != null && rootCause(error) instanceof AgentCoordinator.Abandoned;
                     if (!abandoned) {
                         resuming = null; // live now, or failed (an abandoned one's dispose already cleared it)
@@ -809,9 +817,39 @@ final class AgentSession implements AcpClient.Host {
      */
     private void replaceKeptTranscript(String title) {
         keptUntilReplay = null;
+        keptPromptTimes.clear();
+        for (TranscriptEvent e : transcript.entries()) {
+            if (e instanceof TranscriptEvent.UserPrompt p && p.at() > 0) {
+                keptPromptTimes.add(p);
+            }
+        }
         transcript.clear();
         transcript.restartTurns();
         transcript.add(new TranscriptEvent.Title(title));
+    }
+
+    /**
+     * When the replayed prompt {@code text} was sent: the time of the first kept prompt with that text, which is
+     * used up with the ones before it; {@link TranscriptEvent#UNKNOWN_TIME} when none matches.
+     */
+    static long replayedPromptTime(java.util.Deque<TranscriptEvent.UserPrompt> kept, String text) {
+        String wanted = text.strip();
+        for (TranscriptEvent.UserPrompt p : kept) {
+            if (p.text().strip().equals(wanted)) {
+                while (kept.pollFirst() != p) {
+                    // the ones before it were not replayed: their times are not this prompt's
+                }
+                return p.at();
+            }
+        }
+        return TranscriptEvent.UNKNOWN_TIME;
+    }
+
+    /** A reply's chunk as this session adds it: of unknown time while a replay shows the chat again. */
+    private TranscriptEvent.AgentText replyChunk(String text) {
+        return replaying
+                ? new TranscriptEvent.AgentText(text, TranscriptEvent.UNKNOWN_TIME)
+                : new TranscriptEvent.AgentText(text);
     }
 
     // --- the agent's lifecycle ----------------------------------------------------------------------
@@ -1253,7 +1291,7 @@ final class AgentSession implements AcpClient.Host {
     private void flushText(AcpJson.@Nullable UpdateKind kind, @Nullable String run, StringBuilder text) {
         TranscriptEvent chunk = kind == AcpJson.UpdateKind.AGENT_THOUGHT
                 ? new TranscriptEvent.Thought(text.toString())
-                : new TranscriptEvent.AgentText(text.toString());
+                : replyChunk(text.toString());
         if (run == null || !transcript.subagentStep(run, chunk)) {
             transcript.add(chunk);
         }
@@ -1352,7 +1390,7 @@ final class AgentSession implements AcpClient.Host {
             transcript.linkSubagent(update.childSession(), update.toolCall().id());
         }
         switch (update.kind()) {
-            case AGENT_MESSAGE -> transcript.add(new TranscriptEvent.AgentText(update.text()));
+            case AGENT_MESSAGE -> transcript.add(replyChunk(update.text()));
             case SUBAGENT -> {
                 if (update.subagent() != null) {
                     transcript.subagent(update.subagent());
@@ -1388,7 +1426,8 @@ final class AgentSession implements AcpClient.Host {
                 // twice.
                 if (replaying && !update.text().isBlank()) {
                     // Up recalls a reopened chat's prompts too.
-                    transcript.add(new TranscriptEvent.UserPrompt(update.text(), null, true));
+                    transcript.add(TranscriptEvent.UserPrompt.sentAt(
+                            update.text(), null, true, replayedPromptTime(keptPromptTimes, update.text())));
                 }
             }
             case PLAN -> transcript.add(new TranscriptEvent.Plan(update.planEntries()));

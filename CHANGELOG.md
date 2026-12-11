@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A row under each chat message.** As in Claude Code Desktop, pointing at a prompt or a reply in the AI Agent panel
+  or the ADE shows a row under it: when it was sent (the full date on the time's tooltip), **Copy**, and **Edit in the
+  prompt box** on a prompt or **Open in a new tab** on a reply. In the ADE the prompt's **↶ Rewind to here** moved onto
+  the row. The ADE's chat log keeps the times, so a chat opened again still says when each message was sent. The two
+  new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **Russian, Simplified Chinese and Hindi.** The interface, the HTTP Client and the command palette now come in
   eleven languages: pick one in Settings → Appearance → Language (it takes effect on the next launch). Russian counts
   use the right form for 1, 2–4 and 5+ (21 файл, 22 файла, 25 файлов), as Polish already did. The Hindi interface uses

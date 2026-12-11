@@ -317,9 +317,15 @@ the ninth, the [Editora Agent](#editora-agent), is built in.
   instead, which opens its Settings page.
 - A turn that fails ends with the error and **Retry**, which sends the same
   prompt and attachments again.
-- Point at a reply (or Tab to it) to show its **Copy** button, or right-click a reply or a
-  prompt and choose **Copy**. A reply is copied as Markdown. **Agent: Copy Last
-  Answer** (`agent.copyLastAnswer`) copies the latest reply from the keyboard.
+- Point at a prompt or a reply (or Tab to it) to show the row under it: when it
+  was sent (point at the time for the full date), **Copy**, and **Edit in the
+  prompt box** on a prompt (puts its text in the prompt, after what you have
+  written, to change and send again) or **Open in a new tab** on a reply (its
+  Markdown in a new unsaved tab). A message sent today shows the time only; an
+  older one shows the date too, and a chat its agent played again shows no
+  times. You can also right-click a reply or a prompt and choose **Copy**. A
+  reply is copied as Markdown. **Agent: Copy Last Answer**
+  (`agent.copyLastAnswer`) copies the latest reply from the keyboard.
 - The transcript is bounded: one entry holds up to 200,000 characters (a longer
   tool result keeps its start and says how much was cut), and the whole
   transcript up to 1,000,000 characters or 2,000 entries, the oldest going
