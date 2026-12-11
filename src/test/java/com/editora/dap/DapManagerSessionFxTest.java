@@ -1356,12 +1356,15 @@ class DapManagerSessionFxTest {
         // Every way out takes a second and is logged: SIGTERM (the trap), and the end of stdin. Stop closes the
         // adapter's stdin before it sends SIGTERM, so `cat >&3` may end first; the script used to end there at once,
         // logging nothing, and on the macOS runner (a slower walk of the process table before the SIGTERM) that
-        // read as the new adapter starting before the old one had exited.
+        // read as the new adapter starting before the old one had exited. And it says goodbye on stderr as it goes,
+        // as an adapter logging its shutdown does: Process.destroy() closed the adapter's pipes with the SIGTERM, so
+        // its first word on the way out (on the macOS runner, bash reporting its killed `cat`) killed it with SIGPIPE
+        // before the trap had logged anything, and Restart rightly went on (ProcessRegistry.destroyRoot).
         Files.writeString(
                 python,
                 "#!/bin/bash\nif [ \"$1\" = \"-c\" ]; then exit 0; fi\n"
                         + "echo start $$ >> '" + log + "'\n"
-                        + "finish() { sleep 1; echo exit $$ $1 >> '" + log + "'; exit 0; }\n"
+                        + "finish() { sleep 1; echo stopping >&2; echo exit $$ $1 >> '" + log + "'; exit 0; }\n"
                         + "trap 'finish TERM' TERM\n"
                         + "exec 3<>/dev/tcp/127.0.0.1/" + adapter.port() + "\ncat <&3 &\ncat >&3\nfinish EOF\n");
         Files.setPosixFilePermissions(python, PosixFilePermissions.fromString("rwxr-xr-x"));
