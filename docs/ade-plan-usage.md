@@ -64,10 +64,12 @@ run of Editora.
 - **Colours.** Past a window's warning threshold its bar and the folded line's figures turn amber, at the limit red
   (`-state-amber`, `-state-red`; ICON-18). Colour is never the only signal (ACC-05): the words say it, and the toggle's
   accessible text reads every window's figure.
-- **The composer's warning.** When the window nearest its limit is past a warning threshold, both composers (the
-  focused side and the split view's other side) show a line over the field: "⚠ Current week (all models): 91% of your
-  plan used · resets Thu 10:00", or, at the limit, "⚠ Plan limit reached: Current session · resets in 1 h 5 min" in
-  red. It goes once the window has reset or a newer event says it is under the threshold.
+- **The composer's warning.** When the window nearest its limit is past a warning threshold, the composer of each side
+  that shows a Claude Code session (ACP or CLI, `AdePlanUsage.billsClaudePlan`) shows a line over the field: "⚠ Claude
+  plan: 91% of the weekly limit used · resets Thu 10:00", or, at the limit, "⚠ Claude plan: 5-hour limit reached ·
+  resets in 1 h 5 min" in red. It names Claude's limit rather than the window's `/usage` title, since "Current
+  session" beside an ADE session read as that session's (UI/UX review 2026-12-11, C16), and a Codex or Gemini session
+  shows no line. It goes once the window has reset or a newer event says it is under the threshold.
 
 Ranking the window to name first: a refused window, then one past a warning, then the most used; windows already
 reset come last.
@@ -78,7 +80,8 @@ reset come last.
   action has answered. Keeping the last snapshot in `ade-state.json` (schema 5) would show it at once, marked with
   its age; left out of this first cut to keep a schema change out of it.
 - **Claude Code only.** Other ACP agents (Codex, Gemini, …) send no plan limits, and the footer says nothing about
-  them; it shows whenever any Claude Code CLI has answered, whichever agent the chat shown runs.
+  them; it shows whenever any Claude Code CLI has answered, whichever agent the chat shown runs. The composer's line
+  shows only over a Claude Code session's composer.
 - **The IDE's AI Agent panel** feeds the same store but shows nothing yet; a status bar item there could read it too.
 - **Per-model weekly windows** other than the overage-included bucket (Opus, Sonnet only) are named if the CLI ever
   lists them in `unifiedWindows`; 2.1.332 lists only `five_hour`, `seven_day` and `seven_day_overage_included`.

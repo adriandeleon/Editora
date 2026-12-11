@@ -88,6 +88,23 @@ final class AdeMentions {
         }
     }
 
+    /**
+     * The row said under the {@code @} list for {@code folder} (C18): that the session has no folder, so files are
+     * attached instead; or, while the folder's first walk runs, that its files are being found. Null otherwise.
+     */
+    @Nullable
+    String note(@Nullable Path folder) {
+        if (folder == null) {
+            return tr("ade.mention.noFolder");
+        }
+        Walk walk = walks.get(folder);
+        if (walk != null && walk.walking && walk.corpus == null) {
+            Path name = folder.getFileName();
+            return tr("ade.mention.finding", name == null ? folder.toString() : name.toString());
+        }
+        return null;
+    }
+
     /** The rows that need no walk: the folder's Git changes, when the folder is a Git checkout and the name matches. */
     static List<AgentMention> fixedRows(Path folder, String query) {
         List<AgentMention> out = new ArrayList<>();

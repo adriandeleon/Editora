@@ -203,7 +203,7 @@ class AdeComposerFxTest {
             assertEquals("", composer.text());
 
             List<String> acted = new ArrayList<>();
-            composer.showQueue(queued, new AdeComposer.QueueActions() {
+            composer.showQueue(queued, false, new AdeComposer.QueueActions() {
                 @Override
                 public void sendNow(AgentPanel.Outgoing prompt) {
                     acted.add("now " + prompt.text());
@@ -333,28 +333,209 @@ class AdeComposerFxTest {
             HBox bar = (HBox) attach.getParent();
 
             layOut(composer, 2000);
-            assertEquals(tr("agent.attachFiles"), attach.getText(), "room for all: the words");
+            assertEquals(tr("ade.composer.attach"), attach.getText(), "room for all: the words");
+            assertEquals(javafx.scene.control.ContentDisplay.LEFT, attach.getContentDisplay(), "after the clip");
             assertTrue(agent.isVisible());
             assertEquals(List.of(), cut(bar));
             double whole = bar.prefWidth(-1);
 
             layOut(composer, whole - 20);
-            assertEquals("📎", attach.getText(), "a little short: the clip alone");
+            assertEquals(
+                    javafx.scene.control.ContentDisplay.GRAPHIC_ONLY,
+                    attach.getContentDisplay(),
+                    "a little short: the clip alone");
             assertEquals(tr("agent.attachFilesTip"), attach.getAccessibleText(), "still named");
             assertTrue(agent.isVisible(), "the agent's name stays");
             assertEquals(List.of(), cut(bar), "nothing cut short");
             double clip = bar.prefWidth(-1);
 
             layOut(composer, clip - 20);
-            assertEquals("📎", attach.getText());
+            assertEquals(javafx.scene.control.ContentDisplay.GRAPHIC_ONLY, attach.getContentDisplay());
             assertFalse(agent.isVisible(), "shorter: the agent's name goes");
             assertEquals(List.of(), cut(bar), "nothing cut short");
 
             layOut(composer, whole + 1);
-            assertEquals(tr("agent.attachFiles"), attach.getText(), "room again: the words come back");
+            assertEquals(
+                    javafx.scene.control.ContentDisplay.LEFT,
+                    attach.getContentDisplay(),
+                    "room again: the words come back");
             assertTrue(agent.isVisible(), "and the agent's name");
             assertEquals(List.of(), cut(bar));
         });
+    }
+
+    /**
+     * UI/UX review 2026-12-11, C21: Attach files opened a chooser with no ellipsis, and on a short bar shrank to the
+     * 📎 emoji. It says "Attach files…", and its clip is an icon of the kit's, not an emoji.
+     */
+    @Test
+    void attachFilesHasAnEllipsisAndAnIconNotAnEmoji() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeComposer composer = new AdeComposer(p -> {}, () -> {});
+            Button attach = FxTestSupport.field(composer, "attach");
+            assertTrue(attach.getText().endsWith("…"), attach.getText());
+            assertFalse(attach.getText().contains("📎"), attach.getText());
+            assertTrue(attach.getGraphic() != null, "an icon");
+            assertFalse(attach.getGraphic().lookupAll(".icon-line").isEmpty(), "the kit's line icon");
+        });
+    }
+
+    /**
+     * UI/UX review 2026-12-11, V3: a queued prompt longer than its row cut its own Send now, Edit and Remove to "…".
+     * The prompt gives way; the buttons stay whole.
+     */
+    @Test
+    void aLongQueuedPromptKeepsItsButtonsWhole() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeComposer composer = new AdeComposer(p -> {}, () -> {});
+            new Scene(composer, 360, 400);
+            AgentPanel.Outgoing longOne = new AgentPanel.Outgoing("x ".repeat(200), List.of(), false);
+            composer.showQueue(List.of(longOne), false, noQueueActions());
+            composer.applyCss();
+            composer.layout();
+            HBox row = composer.queueRows().getFirst();
+            row.layout();
+            List<Button> buttons = row.getChildren().stream()
+                    .filter(Button.class::isInstance)
+                    .map(Button.class::cast)
+                    .toList();
+            assertEquals(3, buttons.size());
+            for (Button b : buttons) {
+                assertFalse(b.isTextTruncated(), b.getText() + " stays whole");
+            }
+        });
+    }
+
+    /**
+     * UI/UX review 2026-12-11, C14 (decision 1): a paused queue says so over its rows, and Stop's tooltip says while
+     * prompts wait that it pauses them. A prompt sent (not queued) runs what the window set to go on with the queue.
+     */
+    @Test
+    void aPausedQueueSaysSoAndASentPromptGoesOnWithIt() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            List<AgentPanel.Outgoing> sent = new ArrayList<>();
+            List<String> resumed = new ArrayList<>();
+            AdeComposer composer = new AdeComposer(sent::add, () -> {});
+            composer.setAfterSend(() -> resumed.add("on"));
+            Button stop = FxTestSupport.field(composer, "stopButton");
+            assertEquals(tr("ade.composer.stop.tooltip"), stop.getAccessibleText());
+            AgentPanel.Outgoing a = new AgentPanel.Outgoing("a", List.of(), false);
+            composer.showQueue(List.of(a), false, noQueueActions());
+            assertEquals("", composer.queuePausedText());
+            assertEquals(tr("ade.composer.stop.queuedTooltip"), stop.getAccessibleText(), "Stop says the queue waits");
+            composer.showQueue(List.of(a), true, noQueueActions());
+            assertEquals(tr("ade.queue.paused"), composer.queuePausedText());
+            assertEquals(1, composer.queueRows().size(), "the row stays");
+            composer.setText("go on");
+            composer.submit();
+            assertEquals(1, sent.size());
+            assertEquals(List.of("on"), resumed, "sent: the queue goes on");
+            composer.showQueue(List.of(), true, noQueueActions());
+            assertEquals("", composer.queuePausedText(), "nothing waits: nothing paused");
+            assertEquals(tr("ade.composer.stop.tooltip"), stop.getAccessibleText());
+        });
+    }
+
+    /**
+     * UI/UX review 2026-12-11, C17: the field stayed three rows tall and a long prompt scrolled inside them. It grows
+     * with its text, up to about 40 % of its column, and shrinks back.
+     */
+    @Test
+    void theFieldGrowsWithItsTextUpToAShareOfItsColumn() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeComposer composer = new AdeComposer(p -> {}, () -> {});
+            javafx.scene.layout.BorderPane column = new javafx.scene.layout.BorderPane();
+            column.setBottom(composer);
+            new Scene(column, 600, 800);
+            column.applyCss();
+            column.layout();
+            assertEquals(AdeComposer.MIN_ROWS, composer.rows(), "short: three rows");
+            composer.setText("1\n2\n3\n4\n5\n6\n7");
+            column.applyCss();
+            column.layout();
+            assertEquals(7, composer.rows(), "seven lines: seven rows");
+            composer.setText("line\n".repeat(200).strip());
+            column.applyCss();
+            column.layout();
+            int most = composer.rows();
+            assertTrue(most > 7 && most < 200, "capped: " + most);
+            assertTrue(input(composer).getHeight() <= 800 * AdeComposer.MAX_COLUMN_SHARE, "within 40 % of the column");
+            composer.setText("");
+            column.applyCss();
+            column.layout();
+            assertEquals(AdeComposer.MIN_ROWS, composer.rows(), "and back");
+        });
+    }
+
+    /** The rows for a text's height: its lines, from three up to 40 % of the column less a row. */
+    @Test
+    void rowsForCountsLinesBetweenThreeAndTheColumnsShare() {
+        assertEquals(3, AdeComposer.rowsFor(16, 16, 800), "one line: the three rows");
+        assertEquals(10, AdeComposer.rowsFor(160, 16, 800));
+        assertEquals(19, AdeComposer.rowsFor(16_000, 16, 800), "800 × 0.4 / 16 = 20 rows, less one");
+        assertEquals(AdeComposer.MAX_ROWS_UNSIZED, AdeComposer.rowsFor(16_000, 16, 0), "a column not laid out yet");
+        assertEquals(3, AdeComposer.rowsFor(16_000, 16, 60), "a tiny column: never under three");
+        assertEquals(3, AdeComposer.rowsFor(100, 0, 800), "no line height yet");
+    }
+
+    /**
+     * UI/UX review 2026-12-11, C18 and C15: a list with nothing to offer yet says why, in a last row that closes the
+     * list when chosen rather than attaching or running anything.
+     */
+    @Test
+    void theAtAndSlashListsSayWhyTheyOfferNothingYet() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeComposer composer = new AdeComposer(p -> {}, () -> {});
+            composer.setMentionSource((q, then) -> then.accept(List.of()));
+            composer.setMentionNote(() -> "Finding files in demo…");
+            type(composer, "@");
+            assertEquals(
+                    List.of("Finding files in demo…"),
+                    composer.suggestions().items().stream()
+                            .map(AgentSuggestions.Suggestion::title)
+                            .toList());
+            key(composer, KeyCode.ENTER);
+            assertFalse(composer.suggestions().showing(), "chosen: the list closes");
+            assertTrue(composer.mentions().isEmpty(), "nothing attached");
+            input(composer).clear();
+
+            composer.setSlashSource(() -> List.of(new AgentPanel.SlashCommand("new", "New", null)));
+            composer.setSlashNote(() -> "not yet");
+            type(composer, "/");
+            assertEquals(
+                    List.of("/new", "not yet"),
+                    composer.suggestions().items().stream()
+                            .map(AgentSuggestions.Suggestion::title)
+                            .toList(),
+                    "the note last");
+        });
+    }
+
+    /** Plan usage warning, C16: it shows only over a session that bills the Claude plan. */
+    @Test
+    void thePlanLimitLineShowsOnlyForAClaudePlanSession() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeComposer composer = new AdeComposer(p -> {}, () -> {});
+            composer.setLimitWarning("Claude plan: 5-hour limit reached", true);
+            assertEquals("", composer.limitWarning(), "a session of another agent: no line");
+            composer.setPlanLimited(true);
+            assertEquals("⚠ Claude plan: 5-hour limit reached", composer.limitWarning());
+            composer.unfollow();
+            assertEquals("", composer.limitWarning(), "no session followed: no line");
+        });
+    }
+
+    private static AdeComposer.QueueActions noQueueActions() {
+        return new AdeComposer.QueueActions() {
+            @Override
+            public void sendNow(AgentPanel.Outgoing prompt) {}
+
+            @Override
+            public void edit(AgentPanel.Outgoing prompt) {}
+
+            @Override
+            public void remove(AgentPanel.Outgoing prompt) {}
+        };
     }
 
     /** Lays {@code composer} out with its bar {@code barWidth} wide. */

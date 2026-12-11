@@ -22,6 +22,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import com.editora.agent.AcpAgentRegistry;
 import com.editora.claudecli.ClaudePlanUsage;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
@@ -35,8 +36,8 @@ import static com.editora.i18n.Messages.tr;
  * Folded, a line under its name gives the session's and the week's share, over a bar for the window nearest its limit;
  * unfolded, a
  * row per window with its bar, share and reset, then when the figures were read and the account's extra usage. Past a
- * window's warning threshold the line turns amber, at the limit red, and the composers say it over the field
- * ({@link #warning}). Hidden until a Claude Code CLI has answered once in this run ({@link ClaudePlanUsage}).
+ * window's warning threshold the line turns amber, at the limit red, and the composers of Claude Code sessions say it
+ * over the field ({@link #warning}). Hidden until a Claude Code CLI has answered once in this run ({@link ClaudePlanUsage}).
  *
  * <p>Folded or not is kept for the window's life only. A minute's tick keeps "resets in" and "updated" true while
  * figures are shown. FX thread, but for the store's listener, which hands each snapshot to the FX thread.
@@ -376,8 +377,9 @@ final class AdePlanUsage {
     }
 
     /**
-     * The composers' line, or null: at the limit "Plan limit reached: Current session · resets in 1 h 5 min"; past a
-     * warning threshold "Current week (all models): 91% of your plan used · resets Thu 10:00". Pure.
+     * The composers' line, or null. It names whose limit it is, as Claude's own words do, so it does not read as the
+     * ADE session's (C16): at the limit "Claude plan: 5-hour limit reached · resets in 1 h 5 min"; past a warning
+     * threshold "Claude plan: 91% of the weekly limit used · resets Thu 10:00". Pure.
      */
     static @Nullable String warning(ClaudePlanUsage.Snapshot s, Instant now, ZoneId zone, Locale locale) {
         ClaudePlanUsage.Window w = s.headline(now);
@@ -387,9 +389,32 @@ final class AdePlanUsage {
         Instant at = w.resetsAt();
         String when = at == null ? "" : " · " + resets(at, now, zone, locale);
         if (w.rejected() || s.refused()) {
-            return tr("ade.planUsage.warn.reached", title(w.id())) + when;
+            return tr("ade.planUsage.warn.reached", limitName(w.id())) + when;
         }
-        return tr("ade.planUsage.warn.near", title(w.id()), percent(w.used())) + when;
+        return tr("ade.planUsage.warn.near", limitName(w.id()), percent(w.used())) + when;
+    }
+
+    /**
+     * A window as a limit, for the composers' line: "5-hour limit", "weekly limit", "weekly Opus limit"; another
+     * window by its {@link #title}. Pure.
+     */
+    static String limitName(String id) {
+        return switch (id) {
+            case ClaudePlanUsage.FIVE_HOUR -> tr("ade.planUsage.limit.fiveHour");
+            case ClaudePlanUsage.SEVEN_DAY -> tr("ade.planUsage.limit.week");
+            case "seven_day_opus" -> tr("ade.planUsage.limit.weekModel", "Opus");
+            case "seven_day_sonnet" -> tr("ade.planUsage.limit.weekModel", "Sonnet");
+            case "seven_day_overage_included" -> tr("ade.planUsage.limit.weekModel", "Fable");
+            default -> title(id);
+        };
+    }
+
+    /**
+     * Whether {@code agent} bills the Claude plan, so the plan's limits concern a session that runs it (C16): Claude
+     * Code, over ACP or as the CLI. Pure.
+     */
+    static boolean billsClaudePlan(AcpAgentRegistry.AgentDef agent) {
+        return agent == AcpAgentRegistry.AgentDef.CLAUDE || agent == AcpAgentRegistry.AgentDef.CLAUDE_CLI;
     }
 
     /** What a screen reader says for the toggle: each window's name and figure, and whether the rows show. */
