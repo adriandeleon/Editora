@@ -8199,6 +8199,7 @@
 .ade-run-summary.ade-run-running { -fx-text-fill: -state-accent; }
 .ade-run-summary.ade-run-failed { -fx-text-fill: -state-red; }
 .ade-run-summary.ade-run-passed { -fx-text-fill: -state-green; }
+.ade-run-summary.ade-run-none { -fx-font-weight: normal; -fx-text-fill: -color-fg-muted; }
 .ade-test-glyph,
 .ade-problem-glyph,
 .ade-file-mark { -fx-font-weight: bold; }
