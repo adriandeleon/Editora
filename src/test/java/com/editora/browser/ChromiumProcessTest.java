@@ -1,12 +1,18 @@
 package com.editora.browser;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.editora.web.Browsers;
 import org.junit.jupiter.api.Test;
@@ -317,6 +323,104 @@ class ChromiumProcessTest {
             assertTrue(other.isAlive(), "not the browser: left alone");
         } finally {
             other.destroyForcibly();
+        }
+    }
+
+    /**
+     * The flake of {@code ChatBrowsersChromeTest} in a whole suite on a loaded machine: a start failed with "did not
+     * answer on its pipe in 20000 ms" a fraction of a second after it began. The browser had answered just after a look
+     * timed out, and the check that followed ({@code version.isDone()}) took the answer for the call's end. Here the
+     * answer comes exactly then, every time: the next look takes it.
+     */
+    @Test
+    void anAnswerThatComesJustAfterALookTimedOutIsTaken() throws Exception {
+        AtomicInteger looks = new AtomicInteger();
+        CompletableFuture<String> version = new CompletableFuture<>() {
+            @Override
+            public String get(long timeout, TimeUnit unit)
+                    throws InterruptedException, ExecutionException, TimeoutException {
+                if (looks.incrementAndGet() == 1) {
+                    complete("{\"product\":\"Chrome\"}"); // the answer comes as the first look gives up
+                    throw new TimeoutException();
+                }
+                return super.get(timeout, unit);
+            }
+        };
+        ChromiumProcess.awaitAnswer(
+                "chrome", version, new Running(), Thread.currentThread(), new ChromiumProcess.Output(), WAIT);
+        assertEquals(2, looks.get(), "taken by the second look");
+    }
+
+    /** The call's own ends: its timeout, and its pipe closed while the process runs on. */
+    @Test
+    void aCallThatEndsWithoutAnAnswerSaysHow() {
+        BrowserException timedOut = assertThrows(
+                BrowserException.class,
+                () -> ChromiumProcess.awaitAnswer(
+                        "chrome",
+                        CompletableFuture.failedFuture(new TimeoutException()),
+                        new Running(),
+                        Thread.currentThread(),
+                        new ChromiumProcess.Output(),
+                        WAIT));
+        assertEquals(BrowserException.Reason.NO_ANSWER, timedOut.reason());
+        assertTrue(timedOut.detail().contains("did not answer on its pipe in 20000 ms"), timedOut.detail());
+
+        BrowserException closed = assertThrows(
+                BrowserException.class,
+                () -> ChromiumProcess.awaitAnswer(
+                        "chrome",
+                        CompletableFuture.failedFuture(new CdpConnection.Closed("the DevTools pipe closed")),
+                        new Running(),
+                        Thread.currentThread(),
+                        new ChromiumProcess.Output(),
+                        WAIT));
+        assertEquals(BrowserException.Reason.NO_ANSWER, closed.reason());
+        assertTrue(closed.detail().contains("closed its pipe before it answered"), closed.detail());
+    }
+
+    private static final Duration WAIT = Duration.ofSeconds(20);
+
+    /** A browser process that runs on, and never ends while it is waited for. */
+    private static final class Running extends Process {
+        @Override
+        public OutputStream getOutputStream() {
+            return OutputStream.nullOutputStream();
+        }
+
+        @Override
+        public InputStream getInputStream() {
+            return InputStream.nullInputStream();
+        }
+
+        @Override
+        public InputStream getErrorStream() {
+            return InputStream.nullInputStream();
+        }
+
+        @Override
+        public int waitFor() {
+            throw new UnsupportedOperationException("it never ends");
+        }
+
+        @Override
+        public boolean waitFor(long timeout, TimeUnit unit) {
+            return false;
+        }
+
+        @Override
+        public int exitValue() {
+            throw new IllegalThreadStateException("running");
+        }
+
+        @Override
+        public void destroy() {
+            // nothing to end
+        }
+
+        @Override
+        public boolean isAlive() {
+            return true;
         }
     }
 

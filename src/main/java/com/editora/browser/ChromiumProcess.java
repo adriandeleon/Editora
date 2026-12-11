@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
@@ -350,41 +351,65 @@ final class ChromiumProcess {
         Output output = new Output();
         Thread reader = output.drainOf(process);
         CdpConnection cdp = CdpPipe.connect(piped.toBrowser(), piped.fromBrowser(), CdpEngine.CALL_TIMEOUT);
-        long deadline = System.nanoTime() + wait.toNanos();
         CompletableFuture<JsonNode> version = cdp.call(null, "Browser.getVersion", null, wait);
         try {
-            while (true) {
-                try {
-                    version.get(LOOK_MS, TimeUnit.MILLISECONDS);
-                    return new ChromiumProcess(process, output, null, cdp, null);
-                } catch (TimeoutException stillStarting) {
-                    // look again
-                } catch (ExecutionException e) {
-                    if (e.getCause() instanceof CdpConnection.Closed) {
-                        process.waitFor(2, TimeUnit.SECONDS); // its pipe closed: it is ending
-                    } else if (!(e.getCause() instanceof TimeoutException)) { // the wait's end: below
-                        throw new BrowserException(
-                                BrowserException.Reason.NO_ANSWER,
-                                program + " did not answer: " + e.getCause() + tailOf(output),
-                                e.getCause());
-                    }
-                }
-                if (blockedByPolicy(output.tail())) {
-                    throw new BrowserException(BrowserException.Reason.BLOCKED_BY_POLICY, output.tail());
-                }
-                if (!process.isAlive()) {
-                    throw exited(program, process, reader, output, !Os.isWindows());
-                }
-                if (version.isDone() || System.nanoTime() - deadline > 0) {
-                    throw new BrowserException(
-                            BrowserException.Reason.NO_ANSWER,
-                            program + " did not answer on its pipe in " + wait.toMillis() + " ms" + tailOf(output));
-                }
-            }
+            awaitAnswer(program, version, process, reader, output, wait);
+            return new ChromiumProcess(process, output, null, cdp, null);
         } catch (BrowserException | InterruptedException | RuntimeException e) {
             cdp.close();
             ProcessRegistry.killTree(process);
             throw e;
+        }
+    }
+
+    /**
+     * Waits for {@code version}, the browser's answer to its first call on the pipe, looking every {@link #LOOK_MS} at
+     * whether it said remote debugging is off or ended. Returns once it answered. Only the call itself ends the wait
+     * without an answer: its own timeout ({@code wait}, {@link CdpConnection#call}), or its pipe closing.
+     *
+     * <p>An answer that comes just after a look timed out is taken by the next look. Before, a look's timeout was
+     * followed by {@code version.isDone()}, which an answer that came in between made true: a browser that answered
+     * was ended with "did not answer in 20000 ms" a moment after it started, mostly on a loaded machine, where the
+     * thread is held longer between the two.
+     */
+    static void awaitAnswer(
+            String program, Future<?> version, Process process, Thread reader, Output output, Duration wait)
+            throws BrowserException, InterruptedException {
+        while (true) {
+            @Nullable Throwable failed = null; // the call's own end: it will never answer now
+            try {
+                version.get(LOOK_MS, TimeUnit.MILLISECONDS);
+                return;
+            } catch (TimeoutException stillStarting) {
+                // look again; an answer that comes now is the next look's
+            } catch (ExecutionException e) {
+                failed = e.getCause();
+                if (failed instanceof CdpConnection.Closed) {
+                    process.waitFor(2, TimeUnit.SECONDS); // its pipe closed: it is ending
+                } else if (!(failed instanceof TimeoutException)) { // the wait's end: below
+                    throw new BrowserException(
+                            BrowserException.Reason.NO_ANSWER,
+                            program + " did not answer: " + failed + tailOf(output),
+                            failed);
+                }
+            }
+            if (blockedByPolicy(output.tail())) {
+                throw new BrowserException(BrowserException.Reason.BLOCKED_BY_POLICY, output.tail());
+            }
+            if (!process.isAlive()) {
+                throw exited(program, process, reader, output, !Os.isWindows());
+            }
+            if (failed instanceof CdpConnection.Closed) {
+                throw new BrowserException(
+                        BrowserException.Reason.NO_ANSWER,
+                        program + " closed its pipe before it answered: " + failed.getMessage() + tailOf(output),
+                        failed);
+            }
+            if (failed != null) {
+                throw new BrowserException(
+                        BrowserException.Reason.NO_ANSWER,
+                        program + " did not answer on its pipe in " + wait.toMillis() + " ms" + tailOf(output));
+            }
         }
     }
 
@@ -518,7 +543,7 @@ final class ChromiumProcess {
     }
 
     /** The browser's output, read to the end so it never blocks on a full pipe, keeping its last lines. */
-    private static final class Output {
+    static final class Output {
         private final ArrayDeque<String> lines = new ArrayDeque<>();
 
         /** Starts reading {@code process}'s output on a thread of its own, which it returns. */
