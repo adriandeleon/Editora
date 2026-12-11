@@ -987,6 +987,7 @@ final class AdeChatLifecycle {
         if (chat != null && chat.session != null) {
             chat.session.dispose();
         }
+        com.editora.browser.ChatBrowsers.chatEnded(record.id()); // its browser tab closes (docs/ade-browser.md)
         host.unshow(record.id()); // whichever side shows it
         panes.chatsChanged();
     }
@@ -1012,6 +1013,7 @@ final class AdeChatLifecycle {
         if (chat != null && chat.session != null) {
             chat.session.dispose(); // a live chat's agent ends with it
         }
+        com.editora.browser.ChatBrowsers.chatEnded(record.id()); // and its browser tab
         host.unshow(record.id());
         panes.chatsChanged();
         SessionCatalogs.of(shared).run(c -> c.delete(record.id()));

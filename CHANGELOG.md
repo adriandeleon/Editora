@@ -113,6 +113,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the base is never left half merged; the chat is then marked merged and the worktree's removal offered.
   **Hand Off to Worktree** and **Hand Off to Project Folder** move a chat and its uncommitted changes between the two, and its agent carries on
   in the new folder; going back needs a clean project folder ([docs/ade-worktrees.md](docs/ade-worktrees.md)).
+- **ADE browser engine (no UI yet).** The groundwork for the ADE's Preview pane: Editora can start your own Chrome,
+  Edge, Chromium, Brave or Vivaldi headless, on a profile of its own (`ade-browser/profile` in the config folder,
+  never yours), with downloads off, and drive it over the DevTools protocol, one tab per chat. Nothing starts until a
+  chat first uses it; a chat's tab closes when the chat is archived, deleted or released, and the browser ends with
+  the ADE window, after 10 minutes unused, or when it crashes (the next use starts it again). The new
+  `adeBrowserProgram` setting names the browser's program; blank finds one
+  ([docs/ade-browser.md](docs/ade-browser.md#as-built-b1)).
 - **ADE mode and model pickers.** The ADE composer shows the session's model and permission mode (Ask, Edit, Plan,
   Auto, or whatever the agent offers) as two chips beside Send; pick from them, with **Choose Mode** (`Ctrl+Alt+.`,
   `⌘⌥.` on macOS), **Choose Model**, or **Next Mode** (`Ctrl+Alt+Shift+M`, `⌘⌥⇧M`), in the Session menu's **Mode and
