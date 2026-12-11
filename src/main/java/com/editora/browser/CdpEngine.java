@@ -1,6 +1,5 @@
 package com.editora.browser;
 
-import java.net.http.HttpClient;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -12,6 +11,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -26,8 +26,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A {@link BrowserEngine} over the Chrome DevTools protocol: the user's Chrome, Edge, Chromium, Brave or Vivaldi
- * ({@link ChromiumProcess}), driven through the browser-level WebSocket ({@link CdpSocket}, {@link CdpConnection}).
- * Each tab is a target with its own flattened session on that one socket. Downloads are denied
+ * ({@link ChromiumProcess}), driven through its DevTools pipe ({@link CdpPipe}; a WebSocket, {@link CdpSocket}, when a
+ * developer asks for the port) and one {@link CdpConnection}. Each tab is a target with its own flattened session on
+ * that one connection. Downloads are denied
  * ({@code Browser.setDownloadBehavior}, decision D4). A crash, a kill or a lost socket is noticed, ends what is left of
  * the process tree, and is reported to {@link #onExit}; the next {@link #start()} starts a new browser.
  */
@@ -38,8 +39,15 @@ public final class CdpEngine implements BrowserEngine {
     /** How long a protocol call waits for its answer. */
     static final Duration CALL_TIMEOUT = Duration.ofSeconds(15);
 
-    /** How long a start waits for the browser's port file. */
-    static final Duration PORT_WAIT = Duration.ofSeconds(20);
+    /** How long a start waits for the browser to answer. */
+    static final Duration START_WAIT = Duration.ofSeconds(20);
+
+    /**
+     * How long a start waits for the last run's processes to be gone. The profile is the last run's until they are:
+     * Edge and Chrome on Windows refuse a second browser on it ({@code ProcessSingleton}, exit 21), and a browser
+     * ended a moment ago is often still ending.
+     */
+    static final Duration END_WAIT = Duration.ofSeconds(10);
 
     /** Finds the program to start, or says why there is none. */
     @FunctionalInterface
@@ -48,17 +56,12 @@ public final class CdpEngine implements BrowserEngine {
     }
 
     /**
-     * One run of the browser: its process, the socket's client, the connection, its number ({@link #run()}) and the tabs
-     * it opened, by target id, so a tab the browser closes is marked closed. A run's tabs are its own: a run that ends
-     * late marks only its tabs closed, never a newer run's.
+     * One run of the browser: its process, the connection, its number ({@link #run()}) and the tabs it opened, by target
+     * id, so a tab the browser closes is marked closed. A run's tabs are its own: a run that ends late marks only its
+     * tabs closed, never a newer run's.
      */
     private record Running(
-            ChromiumProcess process,
-            HttpClient http,
-            CdpConnection cdp,
-            AtomicBoolean ended,
-            long number,
-            Map<String, CdpTab> tabs) {}
+            ChromiumProcess process, CdpConnection cdp, AtomicBoolean ended, long number, Map<String, CdpTab> tabs) {}
 
     private final ProgramFinder finder;
     private final Path profile;
@@ -67,6 +70,8 @@ public final class CdpEngine implements BrowserEngine {
 
     private @Nullable Running running; // guarded by this
     private long runs; // guarded by this
+    /** The last run's processes, the browser and its helpers, until a start has seen them gone. Guarded by this. */
+    private List<ProcessHandle> ending = List.of();
 
     /**
      * The engine of the app: the program named in Settings ({@code programSetting}, blank to find one) on the profile
@@ -96,29 +101,22 @@ public final class CdpEngine implements BrowserEngine {
             running = null;
         }
         String program = finder.find();
+        awaitEnded();
         ChromiumProcess process;
         try {
-            process = ChromiumProcess.start(program, profile, PORT_WAIT);
+            process = ChromiumProcess.start(program, profile, START_WAIT);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new BrowserException(BrowserException.Reason.TIMEOUT, "interrupted while the browser started", e);
         }
-        HttpClient http = HttpClient.newBuilder().connectTimeout(callTimeout).build();
         CdpConnection cdp;
         try {
-            cdp = CdpSocket.connect(http, process.browserSocket(), callTimeout);
-        } catch (InterruptedException | ExecutionException | TimeoutException | RuntimeException e) {
-            if (e instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
+            cdp = process.connect(callTimeout);
+        } catch (BrowserException e) {
             process.kill();
-            http.shutdownNow();
-            throw new BrowserException(
-                    BrowserException.Reason.EXITED,
-                    "could not connect to " + process.browserSocket() + ": " + e + "\n" + process.outputTail(),
-                    e);
+            throw e;
         }
-        Running r = new Running(process, http, cdp, new AtomicBoolean(), ++runs, new ConcurrentHashMap<>());
+        Running r = new Running(process, cdp, new AtomicBoolean(), ++runs, new ConcurrentHashMap<>());
         running = r;
         cdp.onEvent(e -> event(r, e));
         cdp.onClose(why -> lost(r, why));
@@ -335,13 +333,37 @@ public final class CdpEngine implements BrowserEngine {
     }
 
     private void stop(Running r) {
+        List<ProcessHandle> tree = r.process().tree(); // before the kill: then the helpers are still its children
+        synchronized (this) {
+            ending = tree;
+        }
         r.cdp().close();
         r.process().kill();
-        r.http().shutdownNow();
         for (CdpTab tab : List.copyOf(r.tabs().values())) {
             tab.markClosed();
         }
         r.tabs().clear();
+    }
+
+    /** Waits, up to {@link #END_WAIT}, for the last run's processes to be gone, so the profile is free again. */
+    private synchronized void awaitEnded() throws BrowserException {
+        long deadline = System.nanoTime() + END_WAIT.toNanos();
+        for (ProcessHandle p : ending) {
+            long left = deadline - System.nanoTime();
+            if (left <= 0) {
+                LOG.log(Level.INFO, "ADE browser: the last run had not ended in {0} s", END_WAIT.toSeconds());
+                break;
+            }
+            try {
+                p.onExit().get(left, TimeUnit.NANOSECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new BrowserException(BrowserException.Reason.TIMEOUT, "interrupted while the last run ended", e);
+            } catch (ExecutionException | TimeoutException stillThere) {
+                // the start says why, if it cannot use the profile
+            }
+        }
+        ending = List.of();
     }
 
     private static String exitCode(ChromiumProcess process) {
