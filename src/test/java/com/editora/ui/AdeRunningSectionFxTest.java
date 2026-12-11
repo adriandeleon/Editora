@@ -308,6 +308,52 @@ class AdeRunningSectionFxTest {
     }
 
     @Test
+    void manyAppsScrollInsideThePaneAndLeaveTheTestsOnScreen() throws Exception {
+        // 2026-12-11: fifty listening processes made the section taller than the window: the pane drew over the title
+        // bar and the tests went off the bottom. The rows now scroll, capped at a share of the pane.
+        List<ListeningProcess> many = new ArrayList<>();
+        for (int i = 0; i < 50; i++) {
+            many.add(new ListeningProcess(
+                    1000 + i, List.of(30000 + i), List.of("node", "/x/server" + i + ".js"), folder));
+        }
+        host.found = many;
+        AdePanes panes = FxTestSupport.callOnFx(this::panes);
+        AdeRunningSection section = shown(panes, new TranscriptModel());
+        FxTestSupport.runOnFx(() -> {
+            Scene scene = section.view.getScene();
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+        });
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(50, Objects.requireNonNull(section.apps()).size());
+            Scene scene = section.view.getScene();
+            AdeRunTestPane pane = (AdeRunTestPane) panes.pane("runTest");
+            double paneHeight = pane.root.getHeight();
+            javafx.scene.control.ScrollPane scroller = section.scroller();
+            assertTrue(scroller.isVisible(), "the rows show");
+            assertTrue(
+                    scroller.getHeight() <= paneHeight * AdeRunningSection.SHARE + 1,
+                    "the rows take at most their share: " + scroller.getHeight() + " of " + paneHeight);
+            javafx.scene.Node list = pane.root.lookup(".ade-run-list");
+            assertNotNull(list);
+            javafx.geometry.Bounds tests = list.localToScene(list.getBoundsInLocal());
+            assertTrue(tests.getMaxY() <= scene.getHeight() + 1, "the tests stay in the window: " + tests);
+            javafx.geometry.Bounds column =
+                    panes.view().localToScene(panes.view().getBoundsInLocal());
+            assertTrue(column.getMinY() >= -1, "nothing draws above the window: " + column);
+            assertNotNull(panes.view().getClip(), "the column clips a pane taller than itself");
+        });
+        // The keyboard reaching the last row scrolls it into sight.
+        FxTestSupport.runOnFx(() -> {
+            javafx.scene.Node last = section.view.lookupAll(".ade-running-name").stream()
+                    .reduce((a, b) -> b)
+                    .orElseThrow();
+            last.requestFocus();
+        });
+        FxTestSupport.awaitFxCondition(() -> section.scroller().getVvalue() > 0.9, "the focused last row scrolled in");
+    }
+
+    @Test
     void stopAsksFirstForAProcessEditoraDidNotStartAndNeverForAnIdeRun() throws Exception {
         int[] ideStops = {0};
         int[] ideLogs = {0};

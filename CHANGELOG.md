@@ -242,6 +242,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **JavaScript debugging leaves no js-debug server behind.** When Editora or a test run was killed, its js-debug
+  servers kept running and listening on a port, for days. js-debug now ends when Editora's end of its input closes,
+  however Editora ended.
+- **ADE: the Run pane's Running list stays in the window.** With many listening processes the list grew past the
+  window, over its title bar, and pushed the test run out of sight. The list now scrolls within 40 % of the pane. It
+  also leaves out agent programs (each Claude Code session listens on a port), another Editora's language servers and
+  debug adapters, and what runs in another Git worktree below the folder.
 - **ADE: a worktree opened in the IDE stays out of your Projects list.** Open in IDE, a side pane's open in the IDE and
   Show IDE window opened a session's worktree as a project that stayed in the Projects list after the ADE removed the
   worktree. A worktree now opens as a temporary project: not listed, not restored at the next launch, and forgotten

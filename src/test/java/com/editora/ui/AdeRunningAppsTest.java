@@ -150,6 +150,62 @@ class AdeRunningAppsTest {
     }
 
     @Test
+    void agentProgramsAndEditorasHelpersAreNotApps() {
+        // 2026-12-11: Claude Code sessions and another Editora's js-debug servers filled the section as "outside".
+        List<AdeRunningApps.App> apps = merge(
+                List.of(
+                        listening(1, List.of(41131), "/home/u/.config/Claude/claude-code/2.1.335/x/claude", "-p"),
+                        listening(2, List.of(41132), "node", "/usr/lib/node_modules/@anthropic-ai/claude-code/cli.js"),
+                        listening(
+                                3,
+                                List.of(34535),
+                                "/home/u/.nvm/versions/node/v24/bin/node",
+                                "/home/u/.editora/plugins/dap/javascript/js-debug/src/dapDebugServer.js",
+                                "0",
+                                "127.0.0.1"),
+                        listening(
+                                4,
+                                List.of(5036),
+                                "java",
+                                "-jar",
+                                "C:\\Users\\u\\.editora-dev\\plugins\\lsp\\java\\x.jar"),
+                        listening(5, List.of(3000), "node", "/x/claude-server.js"),
+                        listening(6, List.of(3001), "node", "/x/.editora-notes/server.js")),
+                Map.of(),
+                List.of(),
+                Set.of(),
+                List.of());
+        assertEquals(List.of(5L, 6L), apps.stream().map(AdeRunningApps.App::pid).toList(), "only the apps");
+        assertTrue(AdeRunningApps.agentCli(List.of("C:\\tools\\codex.exe")));
+        assertFalse(AdeRunningApps.agentCli(List.of()));
+        assertFalse(AdeRunningApps.editoraHelper(List.of("node", "/x/plugins/dap/server.js")));
+    }
+
+    @Test
+    void theProbeLeavesOutWhatRunsInAnotherWorktreeBelowTheFolder() throws IOException {
+        Path worktree = Files.createDirectories(folder.resolve(".claude/worktrees/x"));
+        Files.writeString(worktree.resolve(".git"), "gitdir: " + folder + "/.git/worktrees/x\n");
+        Path web = Files.createDirectories(worktree.resolve("web"));
+        Path module = Files.createDirectories(folder.resolve("sub"));
+        Files.writeString(module.resolve(".git"), "gitdir: ../.git/modules/sub\n");
+        ListeningScan scan = where -> List.of(
+                new ListeningProcess(1, List.of(3000), List.of("node", "a.js"), folder),
+                new ListeningProcess(2, List.of(3001), List.of("node", "b.js"), web),
+                new ListeningProcess(3, List.of(3002), List.of("node", "c.js"), worktree),
+                new ListeningProcess(4, List.of(3003), List.of("node", "d.js"), module),
+                new ListeningProcess(5, List.of(3004), List.of("node", "e.js"), null));
+        List<AdeRunningApps.App> apps =
+                AdeRunningApps.probe(new Host(scan), new AdeRunningApps.Ask(folder, List.of(), List.of()));
+        assertEquals(
+                List.of(1L, 4L, 5L),
+                apps.stream().map(AdeRunningApps.App::pid).toList(),
+                "the folder's own and a submodule's, not another worktree's");
+        assertFalse(AdeRunningApps.inOtherWorktree(worktree, worktree), "a worktree chat's own folder is its own");
+        assertTrue(AdeRunningApps.worktreeGitFile("gitdir: C:\\r\\.git\\worktrees\\x"));
+        assertFalse(AdeRunningApps.worktreeGitFile(null));
+    }
+
+    @Test
     void theRealAncestryOfThisJvmIsReadable() {
         long self = ProcessHandle.current().pid();
         List<AdeRunningApps.Parent> parents = AdeRunningApps.parentsOf(self);

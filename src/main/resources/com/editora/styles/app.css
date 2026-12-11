@@ -8258,6 +8258,8 @@
 /* The Run pane's Running section: one row per app, its glyph in the accent colour; where it came from is a word too. */
 .ade-running-heading { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
 .ade-running-row { -fx-padding: 2 0 2 0; }
+.ade-running-scroll, .ade-running-scroll > .viewport { -fx-background-color: transparent; }
+.ade-running-scroll { -fx-padding: 0; -fx-background-insets: 0; -fx-border-width: 0; }
 .ade-running-glyph { -fx-text-fill: -state-accent; }
 .ade-running-name { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-run-summary { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
