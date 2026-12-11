@@ -75,7 +75,10 @@ class ClaudeSubagentsTest {
 
     /** Every update the fixture makes, routed, in order, the chat's own as session "". */
     private List<ClaudeUpdates.Routed> routed(boolean subagents) throws Exception {
-        ClaudeUpdates u = new ClaudeUpdates(m, "chat", subagents);
+        return routed(new ClaudeUpdates(m, "chat", subagents));
+    }
+
+    private List<ClaudeUpdates.Routed> routed(ClaudeUpdates u) throws Exception {
         List<ClaudeUpdates.Routed> out = new ArrayList<>();
         for (ClaudeStream.Event e : ClaudeStreamTest.events(m, "subagents.jsonl")) {
             if (e instanceof ClaudeStream.ToolResults r) {
@@ -246,6 +249,43 @@ class ClaudeSubagentsTest {
         assertTrue(u.endAll().isEmpty());
         assertTrue(
                 u.route(new ClaudeStream.TaskEnded("zz", "t", "completed", "")).isEmpty());
+    }
+
+    /**
+     * Review of #2288: what was kept of each subagent (its child, its call's description and link, the ids of what it
+     * streamed) stayed for the chat's whole life. It goes once the subagent ended and its call has its result, or
+     * when the process ends; an ended subagent is still never announced again.
+     */
+    @Test
+    void anEndedSubagentLeavesNothingKeptAndIsNotAnnouncedAgain() throws Exception {
+        ClaudeUpdates u = new ClaudeUpdates(m, "chat", true);
+        List<ClaudeUpdates.Routed> all = routed(u);
+        assertEquals(
+                3,
+                announcements(all).stream()
+                        .filter(a -> a.path("state").path("state").asText().equals("running"))
+                        .count());
+        assertEquals(0, u.tracked(), "the three subagents ended and their calls have their results");
+        String gamma = "a6d3cb28c9adbd4e4";
+        assertTrue(
+                u.route(new ClaudeStream.Delta("late", "after its end", false, "toolu_x", gamma))
+                        .isEmpty(),
+                "an ended subagent's late text is let go, not announced again");
+        assertTrue(u.leftOut(new ClaudeStream.ToolResults(List.of(), "toolu_x", gamma, false)));
+        assertEquals(0, u.tracked());
+
+        // Killed with the process: its call never has a result, what it streamed never comes whole.
+        ClaudeUpdates k = new ClaudeUpdates(m, "chat", true);
+        k.route(new ClaudeStream.Assistant(
+                "m0",
+                "claude",
+                List.of(new ClaudeStream.ToolUse(
+                        "toolu_k", "Agent", m.createObjectNode().put("description", "K"))),
+                null));
+        k.route(new ClaudeStream.TaskStarted("ak", "toolu_k", "K", "Explore", false));
+        k.route(new ClaudeStream.Delta("mk", "half", false, "toolu_k", "ak"));
+        assertEquals(1, k.endAll().size());
+        assertEquals(0, k.tracked(), "nothing kept of a killed subagent");
     }
 
     @Test
