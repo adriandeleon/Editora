@@ -47,6 +47,9 @@ final class AdePlanPane implements AdePane, TranscriptView {
     private final HBox head;
     private final ListView<AcpJson.PlanEntry> list = new ListView<>();
     private final Label placeholder = new Label();
+    /** Whether the chat followed is an unopened chat's preview: the placeholder says to open it. */
+    private boolean previewing;
+
     private @Nullable TranscriptModel model;
     private List<AcpJson.PlanEntry> plan = List.of();
     /** While attaching: the replay's last plan, shown once at its end instead of per replayed event. */
@@ -151,10 +154,22 @@ final class AdePlanPane implements AdePane, TranscriptView {
         return root;
     }
 
-    /** An unopened chat's preview has no run to show: no session is open (M6 Windows smoke W4). */
+    /**
+     * An unopened chat's preview has no run to show (M6 Windows smoke W4): it says to open the session, not that none
+     * is open while the chat shows (ADE review 2026-12-10, U14), as the Tasks pane does.
+     */
     @Override
     public void followChat(@Nullable Context chat) {
-        follow(chat == null || chat.preview() ? null : chat.transcript());
+        previewing = chat != null && chat.preview();
+        follow(previewing || chat == null ? null : chat.transcript());
+        if (model == null) {
+            placeholder.setText(tr(emptyKey())); // follow does nothing when it already followed nothing
+        }
+    }
+
+    /** The placeholder's key while no transcript is followed: a preview's, else no session's. */
+    private String emptyKey() {
+        return previewing ? "ade.pane.preview" : "ade.pane.noSession";
     }
 
     @Override
@@ -282,7 +297,7 @@ final class AdePlanPane implements AdePane, TranscriptView {
         progress.setAccessibleText(progressText.getText());
         head.setVisible(total > 0);
         head.setManaged(total > 0);
-        placeholder.setText(tr(model == null ? "ade.pane.noSession" : "ade.planPane.empty"));
+        placeholder.setText(tr(model == null ? emptyKey() : "ade.planPane.empty"));
     }
 
     /** The plan {@code id} waits with {@code text} (-1: none waits). Shown at once unless replaying. */

@@ -65,9 +65,9 @@ is loaded only when an ADE window opens (`AdeClassesNotLoadedTest`).
   no longer shown cannot update a pane.
 - **An unopened chat's preview** (the card with Open) gives the panes its folder and record, with an empty transcript
   and no session (`AdePane.Context.preview()`). Files, Run / Test, Problems and the Diff pane's Git scopes show that
-  folder. Tasks and Terminal say to open the session to see its task lists or use a terminal (`ade.pane.preview`,
-  `ade.terminalPane.preview`; they said "No session is open" over a preview that shows, ADE review 2026-12-10 U14), and
-  the Diff pane's agent scopes say so too (`ade.diff.preview`). Plan still says no session is open. A preview has no
+  folder. Plan, Tasks and Terminal say to open the session to see its plan and task lists or use a terminal
+  (`ade.pane.preview`, `ade.terminalPane.preview`; they said "No session is open" over a preview that shows, ADE review
+  2026-12-10 U14), and the Diff pane's agent scopes say so too (`ade.diff.preview`). A preview has no
   run, and a terminal started there would end once another chat shows, since the pane keeps only the live chats'
   folders' terminals (M6 Windows smoke W4).
 - **No chat shown** (first launch, or every chat archived): each pane shows its one empty-state sentence and nothing

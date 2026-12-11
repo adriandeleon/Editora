@@ -241,7 +241,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - After Rewind to here, a file only the rewound turns changed loses its ✎, its folder's • and its place in the Files
     and Problems panes; the Files pane's head wraps instead of being cut off.
   - The Problems pane says "No problems" once, the Diff pane says when a chat has no project folder, and an unopened
-    chat's Terminal and Tasks panes say to open the session instead of "No session is open".
+    chat's Plan, Terminal and Tasks panes say to open the session instead of "No session is open".
   - With no chat shown, each side pane shows its one sentence, without an empty scope switch, buttons or lists.
 - **ADE: sessions open, close and quit safely.** Showing a session that once answered a permission no longer jumps to
   another session waiting on you, and no longer reads Git for the session you left. Deleting a chat in an IDE window's
