@@ -1215,7 +1215,8 @@ final class AdeChatLifecycle {
         panes.chatsChanged();
         // One write: the side sessions kept are top chats in it (SessionCatalog#deleteAll).
         SessionCatalogs.of(shared).run(c -> c.deleteAll(ids));
-        for (SessionRecord r : going) { // and from the mirror an older build reads after a downgrade (docs/ade-sessions.md)
+        for (SessionRecord r :
+                going) { // and from the mirror an older build reads after a downgrade (docs/ade-sessions.md)
             String acpId = r.acpSessionId();
             if (acpId != null) {
                 shared.agentSessions(h -> h.remove(acpId));
