@@ -430,7 +430,35 @@ and where it differs from the design above:
 
 **Measured (2026-12-11, Chrome 158, this machine, shared and loaded).**
 
-MEASUREMENTS
+The page is a chatty one: 20,000 `console.log` lines with an object each, then 600 fetches that get 404. It loads
+six times per run in a tab of B3 and of B4, and the first load is not counted. All values are medians. Each run is a
+separate `mvn test`, and B3 and B4 runs were interleaved. B3 is `origin/feat/ade-browser-b3` at 78ba7f566.
+
+| What | B3 | B4 | |
+| --- | ---: | ---: | --- |
+| A tab nobody asked about: events heard for it per load | 9 | 9 | no Runtime, Log or Network event |
+| the same: time to the page's "done" | 701 ms | 707 ms | +0.8 %, four rounds, order alternated |
+| the same: the browser's CPU per load | 1,670 ms | 1,625 ms | −3 % |
+| the same: Editora's CPU per load | 495 ms | 485 ms | −2 % |
+| ADE open (`AdeOpenBenchFxTest`, 7 opens × 3 rounds) | 141 ms | 132 ms | noise; classes loaded by the first open: 1,196 vs 1,197–1,198 |
+| The tab asked (B4 only, same runs as its unasked case at 405 ms): time to "done" | – | 874 ms | 23,626 events recorded per load |
+| the same: Editora's CPU per load | – | 1,050 ms | vs 320 ms unasked |
+| the same: the browser's CPU per load | – | 2,810 ms | vs 1,220 ms unasked |
+| A full log's heap, typical text (a chatty page's lines, a browser's request headers) | – | 194 KB | 500 messages, 300 requests |
+| A full log's heap, every text at its cap | – | 15.5 MB | the most one tab can hold |
+
+The first interleaved rounds always ran B4 right after B3. In those rounds B4's unasked load read 405 ms against
+B3's 323 ms, although both heard the same nine events and no line of B4 runs for a tab nobody asked about. With the
+order alternated, the gap went away (the table's numbers), so it was the order, not B4. The machine was busier during
+those rounds, so all times are higher than in the first ones.
+
+Asking costs what recording costs. Each of the page's 23,626 events is read and parsed, and the log keeps only the
+last 500 and 300. That costs about 0.7 s of Editora's CPU and 1.6 s of the browser's on this deliberately extreme page.
+It is paid only for a tab someone asked about. A log that has filled stays the same size: across the six loads the
+log held 500 messages and 300 requests and its character count did not change (`PageLogChromeTest`). The 15.5 MB
+worst case is a page whose every message is 2,000 characters long and whose every request carries 4 KB of headers
+each way. The caps bound it; nothing else does.
+
 
 **Tests.** `PageLogTest` (bounded however much is logged or fetched, secret headers, the cut, redirects, failures and
 cancels, a dropped request's late answer, the current page and Clear, the listeners, a replay after a new session),

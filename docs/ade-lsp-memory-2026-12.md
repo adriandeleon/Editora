@@ -438,6 +438,10 @@ number to budget. A real app's page costs more than the test page, as it would i
 It is not counted against the heavy-server cap: it is one process for the whole app, it is never started on a project's
 behalf, and it ends after 10 minutes with no use. On an 8 GB machine it is the size of one idle pyright.
 
+In Editora's own heap, a tab's console and network log ([As built (B4)](ade-browser.md#as-built-b4)) is kept only for
+a tab the user or the agent asked about. A full log of typical text is about **194 KB**. Its caps hold it to at most
+15.5 MB even when every text is at its limit.
+
 ## Recommendations
 
 ### What counts against the cap
