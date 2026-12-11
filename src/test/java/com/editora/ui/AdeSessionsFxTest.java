@@ -429,7 +429,12 @@ class AdeSessionsFxTest {
                 "the turn running");
         FxTestSupport.runOnFx(() -> {
             sessions.list().select(id);
-            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+            Confirm.answerWith(q -> true); // archiving a working chat asks first (L6)
+            try {
+                fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+            } finally {
+                Confirm.answerWith(null);
+            }
         });
         Await.until(
                 () -> {

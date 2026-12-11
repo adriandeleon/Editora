@@ -229,6 +229,48 @@ class AdeAttentionFxTest {
         assertTrue(said(tr("ade.session.noneWaiting")));
     }
 
+    /**
+     * ADE full review 2026-12-10, T1: showing a chat replays its kept history, answered requests too; a replayed
+     * answer moved on to the chat that waits now, so a chat with an answered request could not be read.
+     */
+    @Test
+    void showingAChatWithAnAnsweredRequestWhileAnotherWaitsStaysOnIt() throws Exception {
+        AdeSessions sessions = openAde(s -> {});
+        String answered = startChat(sessions, "Answered #planask");
+        awaitStatus(sessions, answered, SessionRecord.Status.NEEDS_YOU);
+        answerShown(sessions);
+        awaitStatus(sessions, answered, SessionRecord.Status.DONE);
+        String waiting = startChat(sessions, "Waiting #planask");
+        awaitStatus(sessions, waiting, SessionRecord.Status.NEEDS_YOU);
+        assertEquals(waiting, FxTestSupport.callOnFx(sessions::shownId));
+
+        FxTestSupport.runOnFx(() -> assertTrue(sessions.list().select(answered)));
+        FxTestSupport.drainFx();
+        FxTestSupport.drainFx();
+        assertEquals(answered, FxTestSupport.callOnFx(sessions::shownId), "no jump to the waiting chat");
+        assertFalse(said(tr("ade.session.advanced", "Waiting #planask")));
+    }
+
+    /**
+     * ADE full review 2026-12-10, T2: the replayed end of a turn read git for the chat being left; a switch now reads
+     * once, for the chat shown.
+     */
+    @Test
+    void aSwitchReadsTheHeaderOnceForTheChatShown() throws Exception {
+        AdeSessions sessions = openAde(s -> {});
+        String first = startChat(sessions, "First #echo");
+        awaitStatus(sessions, first, SessionRecord.Status.DONE);
+        String second = startChat(sessions, "Second #echo");
+        awaitStatus(sessions, second, SessionRecord.Status.DONE);
+        Await.until(() -> onFx(() -> sessions.header().idle()), "the header read");
+        int before = FxTestSupport.callOnFx(() -> sessions.header().reads());
+
+        FxTestSupport.runOnFx(() -> assertTrue(sessions.list().select(first)));
+        Await.until(() -> onFx(() -> sessions.header().idle()), "the header read again");
+        FxTestSupport.drainFx();
+        assertEquals(1, FxTestSupport.callOnFx(() -> sessions.header().reads()) - before, "one read, for the first");
+    }
+
     @Test
     void withAutoAdvanceOffAnAnswerStaysOnTheSession() throws Exception {
         AdeSessions sessions = openAde(s -> s.setAdeAutoAdvance(false));

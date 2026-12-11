@@ -377,7 +377,8 @@ class AdeSidePanesFxTest {
         List<Confirm.Question> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
         Confirm.answerWith(q -> {
             asked.add(q);
-            return !q.title().equals(tr("terminal.close.title"));
+            // No to ending the terminal, and to the quit that names it (L7: one quit question, as the IDE's).
+            return !q.title().equals(tr("terminal.close.title")) && !q.title().equals(tr("dialog.quit.title"));
         });
         FxTestSupport.runOnFx(() -> {
             assertEquals(List.of("Build (Build)"), sessions.busyTerminals());

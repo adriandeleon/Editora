@@ -86,7 +86,11 @@ final class AdeWorktreeChoice {
      * that project's last session left it. The same folder again changes nothing (what was typed stays).
      */
     void folder(@Nullable Path next) {
-        boolean git = AdeWorktrees.inGitRepo(next);
+        folder(next, AdeWorktrees.inGitRepo(next));
+    }
+
+    /** {@link #folder(Path)} with whether {@code next} is in a Git repository known: read off the FX thread (L9). */
+    void folder(@Nullable Path next, boolean git) {
         row.setVisible(git);
         row.setManaged(git);
         if (next == null || next.equals(folder)) {
@@ -102,7 +106,12 @@ final class AdeWorktreeChoice {
 
     /** Whether the session gets a worktree: a folder in a Git repository, with the switch on. */
     boolean wanted(@Nullable Path in) {
-        return in != null && AdeWorktrees.inGitRepo(in) && worktree.isSelected();
+        return wanted(in, in != null && AdeWorktrees.inGitRepo(in));
+    }
+
+    /** {@link #wanted(Path)} with whether {@code in} is in a Git repository known (L9). */
+    boolean wanted(@Nullable Path in, boolean git) {
+        return in != null && git && worktree.isSelected();
     }
 
     /** The branch name typed, stripped; "" for one from the first prompt. */
