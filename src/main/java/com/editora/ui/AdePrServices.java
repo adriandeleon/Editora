@@ -184,6 +184,17 @@ final class AdePrServices implements AdePrHost {
     }
 
     @Override
+    public void watch(
+            Path folder,
+            Forge forge,
+            @Nullable String url,
+            int number,
+            com.editora.github.PrWatchMemo memo,
+            Consumer<com.editora.github.PrWatchAnswer> done) {
+        service(forge).prWatch(folder, url, number, memo, done);
+    }
+
+    @Override
     public void where(Path folder, Consumer<AdePr.Where> done) {
         off(
                 () -> {

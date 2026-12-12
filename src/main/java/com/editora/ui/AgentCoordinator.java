@@ -122,6 +122,15 @@ final class AgentCoordinator implements AcpClient.Host {
         }
 
         /**
+         * What the Editora Agent's chat may do with side sessions (docs/ade-side-sessions.md, S4): an ADE chat's, the
+         * service its other agents reach over MCP through {@link #editoraTools}; null (the AI Agent panel, D11): the
+         * agent offers no session tools. FX thread, as the agent starts.
+         */
+        default com.editora.mcp.McpChats.@Nullable Sessions sideSessions() {
+            return null;
+        }
+
+        /**
          * The window as MCP sees it, for the Editora Agent's editor state (active file, caret, selection, open files,
          * debugger); null for a host without a window (a test's), which then sends no editor state.
          */

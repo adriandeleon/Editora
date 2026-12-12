@@ -8,8 +8,11 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import javafx.geometry.Bounds;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.TextArea;
@@ -22,6 +25,8 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.Font;
+import javafx.scene.text.Text;
 
 import com.editora.editor.ControlNames;
 import com.editora.editor.LazyTooltip;
@@ -40,10 +45,11 @@ import static com.editora.i18n.Messages.tr;
  * ({@link AdeChoiceChip}, docs/ade-sessions.md, "Mode and model").
  *
  * <p>As the IDE's AI Agent panel, and with its code ({@link AgentPromptAssist}): {@code @} attaches a file or a symbol
- * of the chat's folder, {@code /} offers the agent's own commands, a file picked, pasted or dropped is attached, and
- * Up and Down at the ends of the field walk the chat's prompts. While a turn runs, Send queues the prompt for after it
- * (decision 3 of the ADE review of 2026-12-10): each waiting prompt is a row over the field with Send now, Edit and
- * Remove, and Stop stands beside Send. FX thread.
+ * of the chat's folder, {@code /} offers Editora's own rows and then the agent's commands, a file picked, pasted or
+ * dropped is attached, and Up and Down at the ends of the field walk the chat's prompts. While a turn runs, Send queues
+ * the prompt for after it (decision 3 of the ADE review of 2026-12-10): each waiting prompt is a row over the field
+ * with Send now, Edit and Remove, and Stop stands beside Send; Stop pauses the queue (decision 1 of the UI/UX review of
+ * 2026-12-11). The field grows with its text up to {@link #MAX_COLUMN_SHARE} of its column. FX thread.
  */
 final class AdeComposer extends VBox {
 
@@ -68,6 +74,15 @@ final class AdeComposer extends VBox {
     /** Most characters of a queued prompt its row shows. */
     static final int QUEUED_PREVIEW = 80;
 
+    /** The rows the field shows when it holds little: it grows from here with its text (C17). */
+    static final int MIN_ROWS = 3;
+
+    /** The share of its column the field grows to, at most, before its text scrolls (C17). */
+    static final double MAX_COLUMN_SHARE = 0.4;
+
+    /** The most rows the field grows to while its column's height is not known yet. */
+    static final int MAX_ROWS_UNSIZED = 12;
+
     private final TextArea input = new TextArea();
     private final Button action = new Button();
     private final Button stopButton = new Button();
@@ -82,6 +97,9 @@ final class AdeComposer extends VBox {
     /** The plan usage warning over the field ({@link AdePlanUsage#warning}); hidden when there is none. */
     private final Label limitLine = new Label();
 
+    /** "Queue paused" over the queued prompts' rows, while Stop or a failed turn holds them (C14). */
+    private final Label queuePaused = new Label();
+
     private final AgentPromptAssist assist;
     private final Consumer<AgentPanel.Outgoing> send;
     private final Runnable stop;
@@ -90,6 +108,34 @@ final class AdeComposer extends VBox {
     private BiConsumer<AdeAgentChoices.Kind, String> onPick = (kind, id) -> {};
     /** Where Send puts a prompt while a turn runs: the shown chat's queue. */
     private Consumer<AgentPanel.Outgoing> queue = out -> {};
+
+    /** What runs once a prompt was sent (not queued): the shown chat's paused queue goes on. */
+    private Runnable afterSend = () -> {};
+
+    /** The plan usage warning as told ({@link #setLimitWarning}), shown only when {@link #planLimited}. */
+    private @Nullable String limitText;
+
+    private boolean limitRefused;
+
+    /** Whether the chat followed bills the Claude plan, so its plan's limits concern it (C16). */
+    private boolean planLimited;
+
+    /** Stop's tooltip and accessible text: it says the queue pauses while prompts wait. */
+    private String stopTip = tr("ade.composer.stop.tooltip");
+
+    /** The height of the field's text, and of its column, when its rows were last fitted to them (C17). */
+    private double fittedText = -1;
+
+    private double fittedColumn = -1;
+    /** The font a line was measured in, and its height. */
+    private @Nullable Font lineFont;
+
+    private double lineHeight;
+    /** The group of the field's paragraphs, once found ({@link #layoutChildren}). */
+    private @Nullable Node paragraphs;
+
+    /** Hears the column's height, while the composer is in one. */
+    private final javafx.beans.value.ChangeListener<Bounds> columnSize = (obs, was, now) -> fitRows();
 
     private final AdeChoiceChip model = new AdeChoiceChip(AdeAgentChoices.Kind.MODEL, this::picked);
     private final AdeChoiceChip mode = new AdeChoiceChip(AdeAgentChoices.Kind.MODE, this::picked);
@@ -114,7 +160,16 @@ final class AdeComposer extends VBox {
         getStyleClass().add("ade-composer");
         input.getStyleClass().add("ade-composer-input");
         input.setWrapText(true);
-        input.setPrefRowCount(3);
+        input.setPrefRowCount(MIN_ROWS);
+        // The field grows with its text up to a share of its column (C17): see layoutChildren and fitRows.
+        parentProperty().addListener((obs, was, now) -> {
+            if (was != null) {
+                was.layoutBoundsProperty().removeListener(columnSize);
+            }
+            if (now != null) {
+                now.layoutBoundsProperty().addListener(columnSize);
+            }
+        });
         input.setPromptText(tr("ade.composer.prompt"));
         input.setAccessibleText(tr("ade.composer.accessible"));
         assist = new AgentPromptAssist(input, this::refreshChips);
@@ -140,12 +195,13 @@ final class AdeComposer extends VBox {
         }
         stopButton.getStyleClass().add("ade-composer-stop");
         stopButton.setText(tr("ade.composer.stop"));
-        ControlNames.tip(stopButton, tr("ade.composer.stop.tooltip"));
-        stopButton.setAccessibleText(tr("ade.composer.stop.tooltip"));
+        ControlNames.tip(stopButton, stopTip);
+        stopButton.setAccessibleText(stopTip);
         stopButton.setOnAction(e -> stop.run());
         stopButton.managedProperty().bind(stopButton.visibleProperty());
         attach.getStyleClass().addAll("flat", "small", "ade-composer-attach");
-        attach.setText(tr("agent.attachFiles"));
+        attach.setText(tr("ade.composer.attach"));
+        attach.setGraphic(Icons.attach()); // the clip alone when the bar is short (C21)
         Icons.name(attach, tr("agent.attachFilesTip"));
         attach.setOnAction(
                 e -> assist.chooseFiles(getScene() == null ? null : getScene().getWindow()));
@@ -155,6 +211,9 @@ final class AdeComposer extends VBox {
         chips.managedProperty().bind(chips.visibleProperty());
         chips.setVisible(false);
         queueRows.getStyleClass().add("ade-composer-queue");
+        queuePaused.getStyleClass().add("ade-queue-paused");
+        queuePaused.setText(tr("ade.queue.paused"));
+        queuePaused.setWrapText(true);
         UiZoom.spacing(queueRows, 4);
         queueRows.managedProperty().bind(queueRows.visibleProperty());
         queueRows.setVisible(false);
@@ -202,8 +261,8 @@ final class AdeComposer extends VBox {
     }
 
     /**
-     * The row under the field. Where it is short (a side pane open, a split view side), Attach files first shows its
-     * clip alone, named by its tooltip and accessible text, and then the agent's name goes (the chat's row in the
+     * The row under the field. Where it is short (a side pane open, a split view side), Attach files… first shows its
+     * clip icon alone, named by its tooltip and accessible text, and then the agent's name goes (the chat's row in the
      * sidebar names it too). Neither is cut short to "Claude C…" or "Attach f…" (Windows smoke 2026-12-11, L3, as the
      * M6 smoke's S4). Decided as the row is laid out, so each comes back once there is room.
      */
@@ -273,14 +332,94 @@ final class AdeComposer extends VBox {
 
         private void step(int to) {
             step = to;
-            String words = tr("agent.attachFiles");
-            attach.setText(to == 0 ? words : words.substring(0, words.offsetByCodePoints(0, 1)));
+            attach.setContentDisplay(to == 0 ? ContentDisplay.LEFT : ContentDisplay.GRAPHIC_ONLY);
             if (to > 0) {
                 clipAttach = attach.prefWidth(-1);
             }
             agent.setVisible(to < 2);
             agent.setManaged(to < 2);
         }
+    }
+
+    /**
+     * The group of the field's paragraphs, once its skin made them: its height is the text's. Not the placeholder's
+     * text, which sits in the field's content region and would follow the field's own height.
+     */
+    private @Nullable Node paragraphs() {
+        for (Node text : input.lookupAll(".text")) {
+            if (text.getParent() instanceof javafx.scene.Group group) {
+                return group;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Fits the field's rows to its text before laying it out (C17). Its paragraphs are found once the skin has made
+     * them; from then on this reads their height, which the skin measures for its own layout anyway, and returns at
+     * once unless a line was gained or lost. No listener on that height: it would make the text be measured again at
+     * each of the several changes a key makes, rather than once in the pass (measured: about a third slower typing).
+     */
+    @Override
+    protected void layoutChildren() {
+        if (paragraphs == null) {
+            paragraphs = paragraphs();
+        }
+        fitRows();
+        super.layoutChildren();
+    }
+
+    /** Fits the field's rows to its text, from {@link #MIN_ROWS} to {@link #MAX_COLUMN_SHARE} of its column (C17). */
+    private void fitRows() {
+        Node text = paragraphs;
+        if (text == null) {
+            return;
+        }
+        double height = text.getLayoutBounds().getHeight();
+        double column = getParent() instanceof Region r ? r.getHeight() : 0;
+        if (height == fittedText && column == fittedColumn) {
+            return;
+        }
+        fittedText = height;
+        fittedColumn = column;
+        int rows = rowsFor(height, lineHeight(), column);
+        if (rows != input.getPrefRowCount()) {
+            input.setPrefRowCount(rows);
+        }
+    }
+
+    /** The height of a line of the field's text, measured once per font as the field's own text is measured. */
+    private double lineHeight() {
+        Font font = input.getFont();
+        if (!font.equals(lineFont)) {
+            Text one = new Text("X");
+            one.setFont(font);
+            one.setBoundsType(javafx.scene.text.TextBoundsType.LOGICAL_VERTICAL_CENTER); // as TextAreaSkin's
+            lineHeight = one.getLayoutBounds().getHeight();
+            lineFont = font;
+        }
+        return lineHeight;
+    }
+
+    /**
+     * The rows the field shows for text {@code textHeight} high in lines {@code lineHeight} high, in a column
+     * {@code columnHeight} high (0: not known yet): its lines, from {@link #MIN_ROWS} up to {@link #MAX_COLUMN_SHARE}
+     * of the column, less a row for the field's own padding. Pure.
+     */
+    static int rowsFor(double textHeight, double lineHeight, double columnHeight) {
+        if (lineHeight <= 0) {
+            return MIN_ROWS;
+        }
+        int lines = (int) Math.round(textHeight / lineHeight);
+        int most = columnHeight <= 0
+                ? MAX_ROWS_UNSIZED
+                : (int) Math.floor(columnHeight * MAX_COLUMN_SHARE / lineHeight) - 1;
+        return Math.clamp(lines, MIN_ROWS, Math.max(MIN_ROWS, most));
+    }
+
+    /** The rows the field shows now (tests). */
+    int rows() {
+        return input.getPrefRowCount();
     }
 
     /** Sets what a pick from the model, mode or effort chip runs. */
@@ -343,7 +482,7 @@ final class AdeComposer extends VBox {
     void setStopping(boolean on) {
         stopButton.setDisable(on);
         stopButton.setText(tr(on ? "ade.composer.stopping" : "ade.composer.stop"));
-        stopButton.setAccessibleText(tr(on ? "ade.session.stoppingOnceStarted" : "ade.composer.stop.tooltip"));
+        stopButton.setAccessibleText(on ? tr("ade.session.stoppingOnceStarted") : stopTip);
     }
 
     /** Whether a turn runs, as the composer shows it. */
@@ -414,6 +553,7 @@ final class AdeComposer extends VBox {
             queue.accept(out);
         } else {
             send.accept(out);
+            afterSend.run();
         }
     }
 
@@ -445,9 +585,19 @@ final class AdeComposer extends VBox {
         assist.setMentionSource(source);
     }
 
-    /** Sets what the {@code /} list offers: the agent's own commands. */
+    /** Sets what the {@code /} list offers: Editora's own rows, then the agent's commands. */
     void setSlashSource(Supplier<List<AgentPanel.SlashCommand>> source) {
         assist.setSlashSource(source);
+    }
+
+    /** Sets the row under the {@code @} list (null: none): the folder being read, or that there is none (C18). */
+    void setMentionNote(Supplier<@Nullable String> note) {
+        assist.setMentionNote(note);
+    }
+
+    /** Sets the muted row under the {@code /} list (null: none), while the agent has offered no commands (C15). */
+    void setSlashNote(Supplier<@Nullable String> note) {
+        assist.setSlashNote(note);
     }
 
     /** Attaches {@code mention} to the prompt being written. */
@@ -487,15 +637,37 @@ final class AdeComposer extends VBox {
         this.queue = onQueue;
     }
 
-    /** Shows {@code waiting}, the chat's queued prompts in the order they go, each a row with its buttons. */
-    void showQueue(List<AgentPanel.Outgoing> waiting, QueueActions actions) {
-        List<HBox> rows = new ArrayList<>();
+    /** Sets what runs once Send has sent a prompt (not queued it). */
+    void setAfterSend(Runnable then) {
+        this.afterSend = then;
+    }
+
+    /**
+     * Shows {@code waiting}, the chat's queued prompts in the order they go, each a row with its buttons; under
+     * "Queue paused" when {@code paused} (Stop, or a failed turn, holds them). While prompts wait, Stop's tooltip says
+     * that it pauses them.
+     */
+    void showQueue(List<AgentPanel.Outgoing> waiting, boolean paused, QueueActions actions) {
+        List<Node> rows = new ArrayList<>();
+        if (paused && !waiting.isEmpty()) {
+            rows.add(queuePaused);
+        }
         int n = 0;
         for (AgentPanel.Outgoing prompt : waiting) {
             rows.add(queueRow(prompt, ++n, actions));
         }
         queueRows.getChildren().setAll(rows);
         queueRows.setVisible(!rows.isEmpty());
+        stopTip = tr(waiting.isEmpty() ? "ade.composer.stop.tooltip" : "ade.composer.stop.queuedTooltip");
+        ControlNames.tip(stopButton, stopTip);
+        if (!stopButton.isDisabled()) {
+            stopButton.setAccessibleText(stopTip);
+        }
+    }
+
+    /** "Queue paused" as shown over the rows, or "" (tests). */
+    String queuePausedText() {
+        return queuePaused.getParent() == queueRows && queueRows.isVisible() ? queuePaused.getText() : "";
     }
 
     /** The queued prompts' rows (tests). */
@@ -533,6 +705,7 @@ final class AdeComposer extends VBox {
     private static Button queueButton(String label, String tip, String prompt, Runnable run) {
         Button b = new Button(tr(label));
         b.getStyleClass().addAll("flat", "small", "ade-queue-button");
+        b.setMinWidth(USE_PREF_SIZE); // a long prompt gives way, never its buttons (V3)
         ControlNames.tip(b, tr(tip));
         b.setAccessibleText(tr(label) + ": " + prompt);
         b.setOnAction(e -> run.run());
@@ -581,6 +754,8 @@ final class AdeComposer extends VBox {
         clearUsage();
         queueRows.getChildren().clear();
         queueRows.setVisible(false);
+        afterSend = () -> {};
+        setPlanLimited(false);
     }
 
     /** The chat followed, or null (tests). */
@@ -618,11 +793,25 @@ final class AdeComposer extends VBox {
 
     /**
      * Says {@code text} over the field, marked ⚠ so it does not rest on colour (ACC-05): the Claude plan is near or at
-     * a limit ({@link AdePlanUsage}); {@code refused} makes it red. Null hides it.
+     * a limit ({@link AdePlanUsage}); {@code refused} makes it red. Null hides it. Shown only while the chat followed
+     * bills the Claude plan ({@link #setPlanLimited}): a Codex or Gemini session has no such limit (C16).
      */
     void setLimitWarning(@Nullable String text, boolean refused) {
+        limitText = text;
+        limitRefused = refused;
+        showLimit();
+    }
+
+    /** Whether the chat followed bills the Claude plan: only then does the plan usage warning show over its field. */
+    void setPlanLimited(boolean on) {
+        planLimited = on;
+        showLimit();
+    }
+
+    private void showLimit() {
+        String text = planLimited ? limitText : null;
         limitLine.getStyleClass().remove("ade-composer-limit-danger");
-        if (refused) {
+        if (limitRefused && text != null) {
             limitLine.getStyleClass().add("ade-composer-limit-danger");
         }
         limitLine.setText(text == null ? "" : "⚠ " + text);
