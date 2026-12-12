@@ -684,7 +684,13 @@ final class SettingCommands {
                         Settings::getAdeNotifyFailed,
                         Settings::setAdeNotifyFailed),
                 flag("settings.adeAutoAdvance", Settings::isAdeAutoAdvance, Settings::setAdeAutoAdvance),
-                flag("settings.adeKeepAwake", Settings::isAdeKeepAwake, Settings::setAdeKeepAwake));
+                flag("settings.adeKeepAwake", Settings::isAdeKeepAwake, Settings::setAdeKeepAwake),
+                choice(
+                        key("settings.adeEnterDuringTurn"),
+                        Settings.ADE_ENTER_CHOICES,
+                        "settings.adeEnterDuringTurn.",
+                        Settings::getAdeEnterDuringTurn,
+                        Settings::setAdeEnterDuringTurn));
     }
 
     private static List<Item> collab() {

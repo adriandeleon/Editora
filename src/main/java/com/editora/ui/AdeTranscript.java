@@ -613,13 +613,17 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         switch (event) {
             case TranscriptEvent.UserPrompt p -> {
                 closeOpen();
-                add(new AdeTranscriptEntry.Prompt(p.text(), p.context(), p.turn(), p.at()));
+                add(new AdeTranscriptEntry.Prompt(p.text(), p.context(), p.turn(), p.at(), p.duringTurn()));
                 retryable = null;
-                cards.turnStarted(); // a plan, and a wrap-up, are their turn's
-                turnStartedAt = p.at() > 0 ? p.at() : 0;
+                if (!p.duringTurn()) { // one sent during the turn joins it: its plan and clock go on
+                    cards.turnStarted(); // a plan, and a wrap-up, are their turn's
+                    turnStartedAt = p.at() > 0 ? p.at() : 0;
+                }
                 setFollowing(true);
                 scrollToEnd();
             }
+            // The agent's message ended: what it writes next is a reply of its own, as the model keeps it.
+            case TranscriptEvent.MessageMark m -> closeOpen();
             case TranscriptEvent.AgentText t -> {
                 if (!t.text().isEmpty()) {
                     appendReply(t.text(), t.at());

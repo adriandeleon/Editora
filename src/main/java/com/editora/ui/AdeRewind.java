@@ -10,6 +10,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+import javafx.application.Platform;
+
 import com.editora.config.HistoryRevision;
 import com.editora.editops.LineEndings;
 import com.editora.perf.OffFx;
@@ -138,9 +140,36 @@ final class AdeRewind {
 
         /**
          * The rewind was done: {@code prompt} goes back to the composer (null when the transcript no longer holds
-         * it), and {@code agentNote} goes with the chat's next prompt.
+         * it), and {@code agentNote} goes with the chat's next prompt (null: none, the agent was rewound too).
          */
-        void rewound(@Nullable String prompt, String agentNote);
+        void rewound(@Nullable String prompt, @Nullable String agentNote);
+
+        /**
+         * Whether the chat's agent can be rewound too (G6, the Claude Code CLI): the question then offers Files and
+         * conversation, the default, besides Files only.
+         */
+        default boolean rewindsConversation() {
+            return false;
+        }
+
+        /** Asks {@code question}, whose answers are {@link Scope}'s in order; null when cancelled. */
+        default @Nullable Scope askScope(Confirm.Choice question) {
+            return null;
+        }
+
+        /**
+         * Rewinds the agent's conversation to before prompt turn {@code turn}: true once done, false once it waits
+         * for the session to resume (its agent was let go while idle). Fails when it cannot.
+         */
+        default CompletableFuture<Boolean> rewindConversation(int turn) {
+            return CompletableFuture.failedFuture(new UnsupportedOperationException());
+        }
+    }
+
+    /** What a rewind takes back: the files only, or the agent's conversation too (G6). In the question's order. */
+    enum Scope {
+        FILES_AND_CONVERSATION,
+        FILES
     }
 
     /** One file as the rewound turns left it, before the plan decides. */
@@ -293,7 +322,15 @@ final class AdeRewind {
 
     /** Shows the plan; on yes, and while no turn runs, puts the files back. FX thread. */
     private static void confirmAndApply(Host host, Plan plan, List<AgentRewindBook.Mark> marks) {
-        if (!host.confirm(question(plan, host.root()))) {
+        Scope scope;
+        if (host.rewindsConversation()) {
+            scope = host.askScope(scopeQuestion(plan, host.root()));
+            if (scope == null) {
+                return;
+            }
+        } else if (host.confirm(question(plan, host.root()))) {
+            scope = Scope.FILES;
+        } else {
             return;
         }
         if (host.transcript().busy()) { // a turn began while the question was up
@@ -312,7 +349,7 @@ final class AdeRewind {
                 host.say(tr("ade.rewind.failed", failures.isEmpty() ? "" : failures.get(0)));
                 return;
             }
-            finish(host, plan, marks, put, failures);
+            finish(host, plan, marks, put, failures, scope);
         };
         for (Step s : changing) {
             pending[0]++;
@@ -336,10 +373,19 @@ final class AdeRewind {
      * what was put back (ADE full review 2026-12-10, W9). FX thread.
      */
     private static void finish(
-            Host host, Plan plan, List<AgentRewindBook.Mark> marks, List<Path> put, List<String> failures) {
+            Host host,
+            Plan plan,
+            List<AgentRewindBook.Mark> marks,
+            List<Path> put,
+            List<String> failures,
+            Scope scope) {
         if (!failures.isEmpty()) {
             String partial = tr("ade.rewind.partial", put.size(), failures.size(), failures.get(0));
             host.transcript().add(new TranscriptEvent.Line(partial));
+            if (scope == Scope.FILES_AND_CONVERSATION) {
+                // Its turns are not marked: the conversation goes back with them, on the next Rewind to Here.
+                host.transcript().add(new TranscriptEvent.Line(tr("ade.rewind.conversation.notYet")));
+            }
             host.rewound(null, agentNote(plan, put, List.of()));
             host.say(partial);
             return;
@@ -353,8 +399,32 @@ final class AdeRewind {
                 .filter(s -> s.source() == Source.CREATED)
                 .map(Step::file)
                 .toList();
-        host.rewound(promptText(host.transcript(), plan.fromTurn()), agentNote(plan, put, created));
+        String prompt = promptText(host.transcript(), plan.fromTurn());
+        String note = agentNote(plan, put, created);
+        if (scope == Scope.FILES) {
+            host.rewound(prompt, note);
+            host.say(line);
+            return;
+        }
+        host.rewound(prompt, null); // the agent forgets those turns: no note of what was put back
         host.say(line);
+        host.rewindConversation(plan.fromTurn()).whenComplete((done, error) -> Platform.runLater(() -> {
+            if (error == null) {
+                String said = tr(
+                        Boolean.TRUE.equals(done) ? "ade.rewind.conversation.done" : "ade.rewind.conversation.pending");
+                host.transcript().add(new TranscriptEvent.Line(said));
+                host.say(said);
+                return;
+            }
+            // The agent keeps the turns after all: it is told what was put back, as Files only tells it.
+            Throwable cause = error instanceof java.util.concurrent.CompletionException c && c.getCause() != null
+                    ? c.getCause()
+                    : error;
+            String failed = tr("ade.rewind.conversation.failed", String.valueOf(cause.getMessage()));
+            host.transcript().add(new TranscriptEvent.Line(failed));
+            host.rewound(null, note);
+            host.say(failed);
+        }));
     }
 
     /** The text of prompt turn {@code turn}, or null once the transcript dropped it. */
@@ -425,6 +495,27 @@ final class AdeRewind {
         message.append('\n').append(tr("ade.rewind.context"));
         return new Confirm.Question(
                 tr("ade.rewind.title"), header, message.toString().strip(), tr("ade.rewind.action"));
+    }
+
+    /**
+     * The question before a rewind whose agent can be rewound too (G6): {@link #question}'s list of files, then what
+     * each answer does. Its answers, in {@link Scope}'s order: Files and Conversation (the default), Files Only. Pure.
+     */
+    static Confirm.Choice scopeQuestion(Plan plan, @Nullable Path root) {
+        Confirm.Question files = question(plan, root);
+        String message = files.message();
+        String context = tr("ade.rewind.context");
+        int at = message.lastIndexOf(context);
+        if (at >= 0) {
+            message = (message.substring(0, at) + message.substring(at + context.length())).strip();
+        }
+        message = (message + "\n\n" + tr("ade.rewind.scope.explain")).strip();
+        return Confirm.choice(
+                files.title(),
+                files.header(),
+                message,
+                tr("ade.rewind.scope.conversation"),
+                tr("ade.rewind.scope.files"));
     }
 
     /** {@code file} as the question names it: from {@code root} when inside it, else whole. Pure. */

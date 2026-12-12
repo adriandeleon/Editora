@@ -52,20 +52,39 @@ public final class ClaudeStream {
 
     /**
      * A whole assistant message: its blocks, in order. {@code model} is {@code <synthetic>} for the CLI's own. A
-     * subagent's has {@code parentToolUseId} and {@code agentId}, as a {@link Delta}'s.
+     * subagent's has {@code parentToolUseId} and {@code agentId}, as a {@link Delta}'s. {@code uuid} is the message's
+     * entry in the CLI's session (what {@code --resume-session-at} names); "" when the line has none.
      */
     public record Assistant(
             String messageId,
             String model,
             List<Block> blocks,
             @Nullable String parentToolUseId,
-            @Nullable String agentId)
+            @Nullable String agentId,
+            String uuid)
             implements Event {
+
+        public Assistant(
+                String messageId,
+                String model,
+                List<Block> blocks,
+                @Nullable String parentToolUseId,
+                @Nullable String agentId) {
+            this(messageId, model, blocks, parentToolUseId, agentId, "");
+        }
 
         public Assistant(String messageId, String model, List<Block> blocks, @Nullable String parentToolUseId) {
             this(messageId, model, blocks, parentToolUseId, null);
         }
     }
+
+    /**
+     * The CLI's echo of a user message it took ({@code --replay-user-messages}: a {@code user} line with
+     * {@code isReplay}): the prompt of a turn, or one written while the turn ran, which the CLI folds into it at its
+     * next step or runs as a turn of its own after it (checked with CLI 2.1.332, recorded in steer.jsonl). {@code uuid}
+     * is the one Editora gave the message; a subagent's ({@code parentToolUseId}) is never Editora's.
+     */
+    public record UserEcho(String uuid, @Nullable String parentToolUseId) implements Event {}
 
     /** A block of an assistant message. */
     public sealed interface Block {}
@@ -86,7 +105,13 @@ public final class ClaudeStream {
             List<ToolResult> results,
             @Nullable String parentToolUseId,
             @Nullable String agentId,
-            boolean launched) implements Event {
+            boolean launched,
+            String uuid) implements Event {
+
+        public ToolResults(
+                List<ToolResult> results, @Nullable String parentToolUseId, @Nullable String agentId, boolean launched) {
+            this(results, parentToolUseId, agentId, launched, "");
+        }
 
         public ToolResults(List<ToolResult> results, @Nullable String parentToolUseId) {
             this(results, parentToolUseId, null, false);
@@ -108,8 +133,26 @@ public final class ClaudeStream {
             int apiErrorStatus,
             Usage usage,
             List<String> errors,
-            String origin)
+            String origin,
+            List<String> userMessageUuids)
             implements Event {
+
+        /**
+         * A result with its {@code origin}, naming none of the user messages it answers ({@code user_message_uuids}:
+         * the uuids Editora gave the prompt and every message written during the turn that the turn took in).
+         */
+        public Result(
+                String subtype,
+                boolean isError,
+                String text,
+                String sessionId,
+                String terminalReason,
+                int apiErrorStatus,
+                Usage usage,
+                List<String> errors,
+                String origin) {
+            this(subtype, isError, text, sessionId, terminalReason, apiErrorStatus, usage, errors, origin, List.of());
+        }
 
         /** A prompt's result: no {@code origin}. */
         public Result(
@@ -257,14 +300,17 @@ public final class ClaudeStream {
             case "system" -> system(n);
             case "stream_event" ->
                 streamEvent(n.path("event"), n.path("api_message_id").asText(""), parent, agent);
-            case "assistant" -> assistant(n.path("message"), parent, agent);
+            case "assistant" -> assistant(n.path("message"), parent, agent, n.path("uuid").asText(""));
             case "user" ->
-                toolResults(
-                        n.path("message"),
-                        parent,
-                        agent,
-                        "async_launched"
-                                .equals(n.path("tool_use_result").path("status").asText("")));
+                n.path("isReplay").asBoolean(false) && !hasToolResult(n.path("message"))
+                        ? new UserEcho(n.path("uuid").asText(""), parent)
+                        : toolResults(
+                                n.path("message"),
+                                parent,
+                                agent,
+                                "async_launched"
+                                        .equals(n.path("tool_use_result").path("status").asText("")),
+                                n.path("uuid").asText(""));
             case "result" -> result(n);
             case "rate_limit_event" -> rateLimit(n.path("rate_limit_info"));
             case "control_request" ->
@@ -380,7 +426,7 @@ public final class ClaudeStream {
         return new Ignored("stream_event/" + kind);
     }
 
-    private static Event assistant(JsonNode msg, @Nullable String parent, @Nullable String agent) {
+    private static Event assistant(JsonNode msg, @Nullable String parent, @Nullable String agent, String uuid) {
         List<Block> blocks = new ArrayList<>();
         for (JsonNode b : msg.path("content")) {
             switch (b.path("type").asText("")) {
@@ -393,10 +439,21 @@ public final class ClaudeStream {
             }
         }
         return new Assistant(
-                msg.path("id").asText(""), msg.path("model").asText(""), List.copyOf(blocks), parent, agent);
+                msg.path("id").asText(""), msg.path("model").asText(""), List.copyOf(blocks), parent, agent, uuid);
     }
 
-    private static Event toolResults(JsonNode msg, @Nullable String parent, @Nullable String agent, boolean launched) {
+    /** Whether a user message carries a tool's result: the CLI's own line, never an echoed prompt. */
+    private static boolean hasToolResult(JsonNode msg) {
+        for (JsonNode b : msg.path("content")) {
+            if ("tool_result".equals(b.path("type").asText())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Event toolResults(
+            JsonNode msg, @Nullable String parent, @Nullable String agent, boolean launched, String uuid) {
         JsonNode content = msg.path("content");
         if (!content.isArray()) {
             return new Ignored("user"); // a replayed prompt
@@ -410,7 +467,9 @@ public final class ClaudeStream {
                         b.path("is_error").asBoolean(false)));
             }
         }
-        return results.isEmpty() ? new Ignored("user") : new ToolResults(List.copyOf(results), parent, agent, launched);
+        return results.isEmpty()
+                ? new Ignored("user")
+                : new ToolResults(List.copyOf(results), parent, agent, launched, uuid);
     }
 
     /** A tool result's text: a string, or the text blocks of a block list joined (images are left out). */
@@ -444,7 +503,26 @@ public final class ClaudeStream {
                 n.path("api_error_status").asInt(0),
                 usage(n.path("usage")),
                 List.copyOf(errors),
-                n.path("origin").path("kind").asText(""));
+                n.path("origin").path("kind").asText(""),
+                userMessageUuids(n));
+    }
+
+    /**
+     * The user messages a {@code result} answers: its {@code user_message_uuids}, else its {@code user_message_uuid};
+     * none when it names none (a CLI that was given no uuids, or an older one).
+     */
+    private static List<String> userMessageUuids(JsonNode n) {
+        List<String> out = new ArrayList<>();
+        for (JsonNode u : n.path("user_message_uuids")) {
+            if (u.isTextual() && !u.asText().isBlank()) {
+                out.add(u.asText());
+            }
+        }
+        String one = n.path("user_message_uuid").asText("");
+        if (out.isEmpty() && !one.isBlank()) {
+            out.add(one);
+        }
+        return List.copyOf(out);
     }
 
     private static Usage usage(JsonNode u) {
@@ -487,7 +565,18 @@ public final class ClaudeStream {
 
     /** A user message of content blocks ({@code text} and {@code image}, as the Messages API takes them). */
     public static String userMessage(ObjectMapper m, ArrayNode content) {
+        return userMessage(m, content, null);
+    }
+
+    /**
+     * A user message of content blocks, named {@code uuid} (null: the CLI names it): the CLI keeps the message under
+     * that uuid in its session, echoes it with it, and lists it in the {@code result} of the turn that answers it.
+     */
+    public static String userMessage(ObjectMapper m, ArrayNode content, @Nullable String uuid) {
         ObjectNode n = m.createObjectNode().put("type", "user");
+        if (uuid != null) {
+            n.put("uuid", uuid);
+        }
         n.putObject("message").put("role", "user").set("content", content);
         return n.toString();
     }

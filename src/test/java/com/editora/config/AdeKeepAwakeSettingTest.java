@@ -47,7 +47,7 @@ class AdeKeepAwakeSettingTest {
             assertTrue(read.isAdeKeepAwake());
             assertFalse(read.isAdeAutoAdvance(), "the user's other choices are kept");
             assertEquals("emacs", read.getKeymap());
-            assertEquals(216, Settings.SCHEMA_VERSION);
+            assertTrue(Settings.SCHEMA_VERSION >= 216, "a later version adds to it");
         } finally {
             manager.shared().shutdown();
         }

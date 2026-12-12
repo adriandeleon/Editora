@@ -1684,6 +1684,19 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public boolean steer(
+                    AdeChat chat,
+                    AgentPanel.Outgoing prompt,
+                    java.util.function.Consumer<AgentPanel.Outgoing> notTaken) {
+                return lifecycle.steer(chat, prompt, notTaken);
+            }
+
+            @Override
+            public boolean enterSteers() {
+                return Settings.ADE_ENTER_STEER.equals(shared.getSettings().getAdeEnterDuringTurn());
+            }
+
+            @Override
             public void giveBack(AdeChat chat, String prompt) {
                 lifecycle.giveBack(chat, prompt);
             }

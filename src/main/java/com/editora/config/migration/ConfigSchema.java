@@ -560,7 +560,15 @@ public enum ConfigSchema {
                     Map.entry(214, (Migration) ConfigMigrations::identity),
                     // v215→216: + adeKeepAwake (on) — the ADE keeps the computer awake while a session works, as it
                     // always did; off lets it sleep (ADE UI/UX review 2026-12-11, W4). Additive: absent is the default.
-                    Map.entry(215, (Migration) ConfigMigrations::identity)),
+                    Map.entry(215, (Migration) ConfigMigrations::identity),
+                    // v216→217, v217→218: taken by other open ADE batches (ade-ccd-gaps-2026-12-11); identity here,
+                    // and renumbered at merge if they land first.
+                    Map.entry(216, (Migration) ConfigMigrations::identity),
+                    Map.entry(217, (Migration) ConfigMigrations::identity),
+                    // v218→219: + adeEnterDuringTurn ("queue") — what Enter does in a Claude Code session of the ADE
+                    // while a turn runs: queue the prompt, or send it into the turn (G4). Additive: absent is the
+                    // default.
+                    Map.entry(218, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without

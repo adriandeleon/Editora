@@ -127,6 +127,8 @@ abstract sealed class AdeTranscriptEntry {
         final int turn;
         /** When it was sent, epoch milliseconds; not known when not above 0. */
         final long at;
+        /** Sent while the turn ran, into it (G4): marked so, and never a turn of its own to rewind to. */
+        final boolean duringTurn;
 
         boolean rewound;
         /** Whether a long prompt was shown whole (C1): a node built again shows it as it was left. */
@@ -143,10 +145,15 @@ abstract sealed class AdeTranscriptEntry {
         }
 
         Prompt(String text, @Nullable String context, int turn, long at) {
+            this(text, context, turn, at, false);
+        }
+
+        Prompt(String text, @Nullable String context, int turn, long at, boolean duringTurn) {
             this.text = capped(text);
             this.context = context;
             this.turn = turn;
             this.at = at;
+            this.duringTurn = duringTurn;
         }
 
         @Override
@@ -194,6 +201,12 @@ abstract sealed class AdeTranscriptEntry {
                 ctx.setWrapText(true);
                 turnCard.getChildren().add(ctx);
             }
+            if (duringTurn) {
+                Label during = new Label(tr("ade.prompt.duringTurn"));
+                during.getStyleClass().addAll("agent-user-context", "ade-prompt-during");
+                com.editora.editor.ControlNames.tip(during, tr("ade.prompt.duringTurn.tip"));
+                turnCard.getChildren().add(during);
+            }
             // Its hover row (docs/agent-message-hover.md): when it was sent, Copy, Edit and Rewind to here.
             List<Button> actions = new ArrayList<>();
             actions.add(ChatMessageBar.action(Icons.copy(), tr("agent.copyMessage"), () -> RowMenus.copy(text)));
@@ -203,7 +216,7 @@ abstract sealed class AdeTranscriptEntry {
             }
             java.util.function.IntConsumer rewind = transcript.onRewind();
             Button rewindButton = null;
-            if (rewind != null && turn > 0 && !rewound) {
+            if (rewind != null && turn > 0 && !rewound && !duringTurn) {
                 rewindButton = rewindButton(() -> rewind.accept(turn));
                 actions.add(rewindButton);
             }
@@ -291,10 +304,12 @@ abstract sealed class AdeTranscriptEntry {
                     item,
                     rewound
                             ? "ade.rewind.why.rewound"
-                            : rewind == null || !transcript.rewindable(turn)
+                            : duringTurn
+                                    ? "ade.rewind.why.duringTurn"
+                                    : rewind == null || !transcript.rewindable(turn)
                                     ? "ade.rewind.why.unknown"
                                     : transcript.busy() ? "ade.rewind.why.busy" : null);
-            if (rewind != null) {
+            if (rewind != null && !duringTurn) {
                 item.setOnAction(e -> rewind.accept(turn));
             }
             return new ContextMenu(item, copyRow());

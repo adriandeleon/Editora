@@ -46,10 +46,25 @@ public sealed interface TranscriptEvent {
      * is the turn it starts, counted by the model from 1 ({@link TranscriptModel#turn()}); 0 until the model numbers
      * it. Rewind to here names a prompt by it (docs/ade-transcript.md). {@code at} is when it was sent, in epoch
      * milliseconds: {@link #NOW} until the model stamps it, {@link #UNKNOWN_TIME} when not known (the hover row of a
-     * message, docs/agent-message-hover.md).
+     * message, docs/agent-message-hover.md). {@code messageId} is the uuid the message was sent under, for an agent
+     * that keeps it (the Claude Code CLI), else null; {@code duringTurn}: it was sent while a turn ran, into that turn
+     * (G4), so it starts no turn of its own and takes the number of the turn it joined.
      */
-    record UserPrompt(String text, @Nullable String context, boolean recall, int turn, long at)
+    record UserPrompt(
+            String text,
+            @Nullable String context,
+            boolean recall,
+            int turn,
+            long at,
+            @Nullable String messageId,
+            boolean duringTurn)
             implements TranscriptEvent {
+
+        /** A prompt with no message id, sent between turns. */
+        public UserPrompt(String text, @Nullable String context, boolean recall, int turn, long at) {
+            this(text, context, recall, turn, at, null, false);
+        }
+
         /** A prompt the model has not numbered or stamped yet: {@link TranscriptModel#add} does both. */
         public UserPrompt(String text, @Nullable String context, boolean recall) {
             this(text, context, recall, 0, NOW);
@@ -70,12 +85,17 @@ public sealed interface TranscriptEvent {
 
         /** This prompt as turn {@code number}. */
         public UserPrompt numbered(int number) {
-            return new UserPrompt(text, context, recall, number, at);
+            return new UserPrompt(text, context, recall, number, at, messageId, duringTurn);
         }
 
         /** This prompt as sent at {@code millis}. */
         public UserPrompt stamped(long millis) {
-            return new UserPrompt(text, context, recall, turn, millis);
+            return new UserPrompt(text, context, recall, turn, millis, messageId, duringTurn);
+        }
+
+        /** This prompt sent under uuid {@code id} (null: none), during a turn when {@code during}. */
+        public UserPrompt sentAs(@Nullable String id, boolean during) {
+            return new UserPrompt(text, context, recall, turn, at, id, during);
         }
 
         @Override
@@ -95,6 +115,13 @@ public sealed interface TranscriptEvent {
             return note.length();
         }
     }
+
+    /**
+     * The uuid of a message of the agent's conversation, shown just before (a reply, a tool's result), for an agent
+     * that names them (the Claude Code CLI): Rewind to here resumes the conversation at the last one before the prompt
+     * it rewinds to (docs/ade-sessions.md, "Rewinding the conversation"). An entry nothing draws; the log keeps it.
+     */
+    record MessageMark(String id) implements TranscriptEvent {}
 
     /**
      * A chunk of the agent's reply. The model joins neighbouring chunks into one entry, which keeps the first chunk's

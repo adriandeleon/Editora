@@ -225,7 +225,9 @@ public final class TranscriptModel {
                     "use the model's own method for " + event.getClass().getSimpleName());
         }
         TranscriptEvent shown = stamped(event);
-        if (shown instanceof TranscriptEvent.UserPrompt prompt) {
+        if (shown instanceof TranscriptEvent.UserPrompt prompt && prompt.duringTurn() && turn > 0) {
+            shown = prompt.numbered(turn); // sent into the turn that runs (G4): that turn's, starting none
+        } else if (shown instanceof TranscriptEvent.UserPrompt prompt) {
             // A plan is its turn's: views drop the last one as a prompt starts the next turn, and so does the replay.
             state.remove(TranscriptEvent.Plan.class);
             turn++;
@@ -1020,6 +1022,46 @@ public final class TranscriptModel {
             }
         }
         return false;
+    }
+
+    /**
+     * Where the agent's conversation resumes for a rewind to prompt turn {@code turn} (docs/ade-sessions.md, "Rewinding
+     * the conversation"): the last {@link TranscriptEvent.MessageMark} before that turn's prompt, or {@link
+     * #CONVERSATION_START} when nothing came before that prompt (the chat's first, with its whole start kept). Null when
+     * it is not known: the prompt is no longer kept, or an earlier prompt has no mark after it (shown from a log
+     * written before marks were kept).
+     */
+    public @Nullable String resumePoint(int turn) {
+        String mark = null;
+        boolean earlierPrompt = false;
+        for (TranscriptEvent e : entries) {
+            if (e instanceof TranscriptEvent.UserPrompt p && !p.duringTurn() && p.turn() == turn) {
+                if (mark != null) {
+                    return mark;
+                }
+                return earlierPrompt || dropped ? null : CONVERSATION_START;
+            }
+            if (e instanceof TranscriptEvent.MessageMark m) {
+                mark = m.id();
+            } else if (e instanceof TranscriptEvent.UserPrompt) {
+                earlierPrompt = true;
+                mark = null; // a mark from before this prompt is not where its turn ended
+            }
+        }
+        return null;
+    }
+
+    /** {@link #resumePoint}'s answer for a rewind to before the conversation's first prompt. */
+    public static final String CONVERSATION_START = "";
+
+    /** The uuid prompt turn {@code turn} was sent under, or null when it has none or is no longer kept. */
+    public @Nullable String promptMessageId(int turn) {
+        for (TranscriptEvent e : entries) {
+            if (e instanceof TranscriptEvent.UserPrompt p && !p.duringTurn() && p.turn() == turn) {
+                return p.messageId();
+            }
+        }
+        return null;
     }
 
     /** Characters the kept entries hold, as the bound counts them (tests). */

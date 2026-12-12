@@ -165,6 +165,30 @@ public final class AcpJson {
         return p;
     }
 
+    /** The key of Editora's own facts in an ACP {@code _meta} (a message's uuid, a fork, a rewind). */
+    public static final String EDITORA = "editora";
+
+    /** The {@code sessionUpdate} of Editora's message mark ({@link UpdateKind#MESSAGE_MARK}). */
+    public static final String MESSAGE_UPDATE = "_editora_message";
+
+    /** Editora's method that writes a message to a running turn (the Claude Code CLI agent's). */
+    public static final String STEER = "_editora/session/steer";
+
+    /** Editora's method that rewinds a session's conversation (the Claude Code CLI agent's). */
+    public static final String REWIND = "_editora/session/rewind";
+
+    /** {@code params} with {@code _meta.editora.<key>} set to {@code value}: {@code params} itself. */
+    public static ObjectNode withEditora(ObjectNode params, String key, JsonNode value) {
+        ObjectNode meta = params.has("_meta") && params.get("_meta").isObject()
+                ? (ObjectNode) params.get("_meta")
+                : params.putObject("_meta");
+        ObjectNode editora = meta.has(EDITORA) && meta.get(EDITORA).isObject()
+                ? (ObjectNode) meta.get(EDITORA)
+                : meta.putObject(EDITORA);
+        editora.set(key, value);
+        return params;
+    }
+
     /** {@code session/prompt}: one text content block. */
     public static ObjectNode promptParams(ObjectMapper m, String sessionId, String text) {
         return promptParams(m, sessionId, text, List.of(), false);
@@ -305,6 +329,11 @@ public final class AcpJson {
          * patch, {@code text} the child's id.
          */
         SUBAGENT,
+        /**
+         * Editora's own ({@code _editora_message}): the uuid ({@code text}) of a message of the agent's conversation
+         * just shown, where a rewind of the conversation may resume (docs/ade-sessions.md, "Rewinding the conversation").
+         */
+        MESSAGE_MARK,
         /** Anything unrecognized (forward-compatible: ignored by the UI). */
         OTHER
     }
@@ -335,7 +364,24 @@ public final class AcpJson {
             List<PlanEntry> planEntries,
             @Nullable ToolCall toolCall,
             @Nullable SubagentPatch subagent,
-            @Nullable String childSession) {
+            @Nullable String childSession,
+            @Nullable String messageId,
+            boolean duringTurn) {
+
+        /**
+         * An update with no message id: {@code messageId} is the uuid Editora gave a replayed prompt
+         * ({@code _meta.editora.messageId}), and {@code duringTurn} says it was sent while a turn ran.
+         */
+        public Update(
+                @Nullable String sessionId,
+                UpdateKind kind,
+                String text,
+                List<PlanEntry> planEntries,
+                @Nullable ToolCall toolCall,
+                @Nullable SubagentPatch subagent,
+                @Nullable String childSession) {
+            this(sessionId, kind, text, planEntries, toolCall, subagent, childSession, null, false);
+        }
 
         public Update(@Nullable String sessionId, UpdateKind kind, String text, List<PlanEntry> planEntries) {
             this(sessionId, kind, text, planEntries, null);
@@ -593,7 +639,25 @@ public final class AcpJson {
                 new Update(sessionId, UpdateKind.AGENT_MESSAGE, contentText(update), List.of());
             case "agent_thought_chunk" ->
                 new Update(sessionId, UpdateKind.AGENT_THOUGHT, contentText(update), List.of());
-            case "user_message_chunk" -> new Update(sessionId, UpdateKind.USER_MESSAGE, contentText(update), List.of());
+            case "user_message_chunk" -> {
+                JsonNode editora = update.path("_meta").path(EDITORA);
+                yield new Update(
+                        sessionId,
+                        UpdateKind.USER_MESSAGE,
+                        contentText(update),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        textOf(editora, "messageId"),
+                        editora.path("duringTurn").asBoolean(false));
+            }
+            case MESSAGE_UPDATE -> {
+                String id = textOf(update, "messageId");
+                yield id == null || id.isBlank()
+                        ? new Update(sessionId, UpdateKind.OTHER, "", List.of())
+                        : new Update(sessionId, UpdateKind.MESSAGE_MARK, id, List.of());
+            }
             case "tool_call" ->
                 new Update(
                         sessionId,

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 import javafx.application.Platform;
@@ -58,6 +59,19 @@ final class AdeChatActions {
         /** Sends {@code prompt} to {@code chat} with what it attached, shown or not. */
         default void sendTo(AdeChat chat, AgentPanel.Outgoing prompt) {
             sendTo(chat, prompt.text());
+        }
+
+        /**
+         * Sends {@code prompt} into {@code chat}'s running turn (G4); false when the chat cannot take it now (no turn,
+         * an agent that takes no message during one). A turn that ended first hands it to {@code notTaken}.
+         */
+        default boolean steer(AdeChat chat, AgentPanel.Outgoing prompt, Consumer<AgentPanel.Outgoing> notTaken) {
+            return false;
+        }
+
+        /** Whether Enter, while a turn runs, sends the prompt into the turn rather than queueing it (a setting). */
+        default boolean enterSteers() {
+            return false;
         }
 
         /** Puts {@code prompt} back in {@code chat}'s composer, when a side shows it. */
@@ -209,8 +223,25 @@ final class AdeChatActions {
                     }
 
                     @Override
-                    public void rewound(@Nullable String prompt, String agentNote) {
-                        chat.rewindNote = agentNote;
+                    public boolean rewindsConversation() {
+                        return session.rewindsConversation();
+                    }
+
+                    @Override
+                    public AdeRewind.@Nullable Scope askScope(Confirm.Choice question) {
+                        return AdeChatActions.askScope(host.window(), question);
+                    }
+
+                    @Override
+                    public java.util.concurrent.CompletableFuture<Boolean> rewindConversation(int fromTurn) {
+                        return session.rewindConversation(fromTurn);
+                    }
+
+                    @Override
+                    public void rewound(@Nullable String prompt, @Nullable String agentNote) {
+                        if (agentNote != null) { // none: the agent's conversation goes back too, it needs no note
+                            chat.rewindNote = agentNote;
+                        }
                         if (prompt != null) {
                             if (sides.showing(chat.id)) {
                                 host.giveBack(chat, prompt); // the composer of the side showing it
@@ -221,6 +252,34 @@ final class AdeChatActions {
                     }
                 },
                 turn);
+    }
+
+    /**
+     * Asks {@code question} (G6), whose answers are {@link AdeRewind.Scope}'s in order: Files and Conversation, the
+     * default, and Files Only. Null when cancelled.
+     */
+    static AdeRewind.@Nullable Scope askScope(@Nullable Window owner, Confirm.Choice question) {
+        javafx.scene.control.Alert alert =
+                Dialogs.styled(new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.CONFIRMATION));
+        if (owner != null) {
+            alert.initOwner(owner);
+        }
+        alert.setTitle(question.title());
+        alert.setHeaderText(question.header());
+        alert.setContentText(question.message());
+        javafx.scene.control.ButtonType both = new javafx.scene.control.ButtonType(
+                question.answer(0), javafx.scene.control.ButtonBar.ButtonData.YES);
+        javafx.scene.control.ButtonType files = new javafx.scene.control.ButtonType(
+                question.answer(1), javafx.scene.control.ButtonBar.ButtonData.NO);
+        javafx.scene.control.ButtonType cancel = Dialogs.cancel();
+        alert.getButtonTypes().setAll(both, files, cancel);
+        Dialogs.defaultTo(alert, both);
+        com.editora.editor.UiZoom.minWidth(alert.getDialogPane(), 560);
+        Optional<javafx.scene.control.ButtonType> answer = Dialogs.showAndWait(alert);
+        if (answer.isEmpty() || answer.get() == cancel) {
+            return null;
+        }
+        return answer.get() == both ? AdeRewind.Scope.FILES_AND_CONVERSATION : AdeRewind.Scope.FILES;
     }
 
     /** What {@code chat}'s recap buttons act on. */
@@ -431,9 +490,12 @@ final class AdeChatActions {
     void follow(AdeChat chat, AdeComposer composer) {
         composer.follow(chat.id, chat.transcript());
         composer.setOnQueue(prompt -> {
-            queue(chat, prompt);
+            if (!(host.enterSteers() && steer(chat, prompt))) {
+                queue(chat, prompt);
+            }
             resume(chat);
         });
+        composer.setSteersOnEnter(() -> host.enterSteers() && chat.agentSession().canSteer());
         composer.setAfterSend(() -> resume(chat));
         composer.setMentionSource((query, then) -> mentions.search(folderOf(chat), query, then));
         composer.setMentionNote(() -> mentions.note(folderOf(chat)));
@@ -565,6 +627,36 @@ final class AdeChatActions {
         }
     }
 
+    /**
+     * Sends {@code prompt} into {@code chat}'s running turn (G4); false when the chat cannot take it now. A turn that
+     * ended before the agent got it puts the prompt first in the queue, which sends it as its own turn.
+     */
+    private boolean steer(AdeChat chat, AgentPanel.Outgoing prompt) {
+        return host.steer(chat, prompt, notTaken -> {
+            queues.computeIfAbsent(chat.id, k -> new ArrayDeque<>()).addFirst(notTaken);
+            refreshQueue(chat);
+            drainLater(chat);
+        });
+    }
+
+    /**
+     * Send during turn on a queued row (G4): {@code prompt} leaves the queue into the turn that runs, which goes on
+     * with it. A chat that cannot take it now (the turn ended, its agent takes none) keeps it queued and says why.
+     */
+    void sendDuringTurn(AdeChat chat, AgentPanel.Outgoing prompt) {
+        Deque<AgentPanel.Outgoing> q = queues.get(chat.id);
+        if (q == null || !q.removeIf(o -> o == prompt)) {
+            return; // gone meanwhile
+        }
+        refreshQueue(chat);
+        if (!steer(chat, prompt)) {
+            q = queues.computeIfAbsent(chat.id, k -> new ArrayDeque<>());
+            q.addFirst(prompt);
+            refreshQueue(chat);
+            host.echo().say(tr("ade.queue.cannotSteer"));
+        }
+    }
+
     /** Send now on a queued row: the turn that runs stops, and {@code prompt} goes first as it ends. */
     void sendNow(AdeChat chat, AgentPanel.Outgoing prompt) {
         Deque<AgentPanel.Outgoing> q = queues.get(chat.id);
@@ -623,6 +715,16 @@ final class AdeChatActions {
             @Override
             public void edit(AgentPanel.Outgoing prompt) {
                 AdeChatActions.this.edit(chat, prompt);
+            }
+
+            @Override
+            public void sendDuringTurn(AgentPanel.Outgoing prompt) {
+                AdeChatActions.this.sendDuringTurn(chat, prompt);
+            }
+
+            @Override
+            public boolean steers() {
+                return chat.agentSession().agent().claudeCli();
             }
 
             @Override

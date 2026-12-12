@@ -28,7 +28,8 @@ import org.jspecify.annotations.Nullable;
  * line, one line per entry the transcript showed, so a closed chat can be read without starting its agent, searched,
  * and resumed with what it showed (docs/ade-sessions.md, "Transcript log"; ADE review 2026-12-10, U17).
  *
- * <p>What is kept: prompts, replies, thoughts, tool calls (their state when written; a later state of the same call
+ * <p>What is kept: prompts (with the uuid an agent keeps each under, and whether it was sent during a turn), the
+ * uuids of the agent's own messages ({@code mark}, where a rewind of the conversation resumes), replies, thoughts, tool calls (their state when written; a later state of the same call
  * is another line, and a reader merges them), tool lines, lines, failures, permission requests, plans asked for
  * and how they were answered, the agent's questions and how they were answered, turn summaries and rewinds; a prompt and a reply keep when they were shown ({@code "at"}). Not kept: the state (title, agent, model, mode, usage, plan), which the catalog record or the next turn
  * carries. Every text goes through the writer's redaction first ({@code redact}), so a secret an agent printed is not
@@ -85,6 +86,12 @@ public final class TranscriptLog {
                     n.put("context", redact.apply(p.context()));
                 }
                 putAt(n, p.at());
+                if (p.messageId() != null) {
+                    n.put("id", p.messageId()); // the uuid the agent keeps the message under (G6)
+                }
+                if (p.duringTurn()) {
+                    n.put("during", true); // sent into the turn that ran (G4)
+                }
             }
             case TranscriptEvent.AgentText t -> {
                 if (t.text().isEmpty()) {
@@ -99,6 +106,7 @@ public final class TranscriptLog {
                 }
                 n.put("type", "thought").put("text", redact.apply(t.text()));
             }
+            case TranscriptEvent.MessageMark mark -> n.put("type", "mark").put("id", mark.id());
             case TranscriptEvent.ToolCall c -> writeCall(n.put("type", "tool"), c.call(), redact);
             case TranscriptEvent.ToolLine l -> n.put("type", "toolLine").put("text", redact.apply(l.command()));
             case TranscriptEvent.Line l -> n.put("type", "line").put("text", redact.apply(l.text()));
@@ -272,7 +280,11 @@ public final class TranscriptLog {
         return switch (n.path("type").asText("")) {
             case "prompt" ->
                 TranscriptEvent.UserPrompt.sentAt(
-                        s, n.hasNonNull("context") ? n.get("context").asText() : null, true, at(n));
+                                s, n.hasNonNull("context") ? n.get("context").asText() : null, true, at(n))
+                        .sentAs(
+                                n.hasNonNull("id") ? n.get("id").asText() : null,
+                                n.path("during").asBoolean(false));
+            case "mark" -> n.hasNonNull("id") ? new TranscriptEvent.MessageMark(n.get("id").asText()) : null;
             case "reply" -> new TranscriptEvent.AgentText(s, at(n));
             case "thought" -> new TranscriptEvent.Thought(s);
             case "tool" -> n.hasNonNull("id") ? new TranscriptEvent.ToolCall(readCall(n)) : null;

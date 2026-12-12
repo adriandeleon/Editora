@@ -65,6 +65,15 @@ import static com.editora.i18n.Messages.tr;
  *       {@link Config#beforeWrite} keeps a Local History copy of it, or refuses the change.
  *   <li>{@code session/cancel} sends {@code interrupt}; a CLI that does not stop in time is killed, and the next prompt
  *       starts it again with {@code --resume}.
+ *   <li>A message sent while a turn runs ({@value #STEER}, Editora's own method) is written to the CLI at once: the CLI
+ *       takes it in at its next step, or runs it as a turn of its own right after, and the prompt's turn ends only
+ *       once every message written for it is answered ({@code result}'s {@code user_message_uuids}). Each user
+ *       message is given a uuid ({@code _meta.editora.messageId}), and each message of the CLI's session is named to
+ *       the client as it comes ({@link ClaudeTranscript#MESSAGE_UPDATE}).
+ *   <li>{@value #REWIND} rewinds the conversation: the CLI starts again at a message of its session
+ *       ({@code --resume-session-at}), or in a new session when the rewind goes back to before the first prompt.
+ *       {@code session/new} with {@code _meta.editora.forkFrom} starts the chat as a copy of another chat's
+ *       conversation ({@code --resume <its session> --fork-session}), in its own folder.
  *   <li>When the client opts in to ACP's subagent sessions ({@code clientCapabilities.subagents}), each of the CLI's
  *       subagents (its {@code Agent} calls, background ones included) is a child session ({@link ClaudeUpdates}): its
  *       text (asked for with {@code forwardSubagentText}) and tool calls are the child's updates, a permission it asks
@@ -90,6 +99,20 @@ public final class ClaudeCodeAgent {
 
     /** The effort selector's value for the CLI's own default level (no {@code --effort}). */
     static final String DEFAULT_EFFORT = "default";
+
+    /**
+     * Editora's method that writes a message to the CLI while a turn runs ({@code sessionId}, {@code prompt}: content
+     * blocks as {@code session/prompt} takes them, {@code _meta.editora.messageId}). Answered once it is written; refused
+     * when no turn runs (the client then sends it as a prompt of its own).
+     */
+    public static final String STEER = "_editora/session/steer";
+
+    /**
+     * Editora's method that rewinds the conversation ({@code sessionId}; {@code resumeAt}: the message of the CLI's
+     * session to resume at, null for before the first prompt; {@code prompt}: the uuid of the first prompt left out).
+     * Refused while a turn runs. Answered once the CLI is running again from there.
+     */
+    public static final String REWIND = "_editora/session/rewind";
 
     /** Claude Code's tool that asks the user multiple-choice questions. */
     static final String ASK_TOOL = "AskUserQuestion";
@@ -243,6 +266,24 @@ public final class ClaudeCodeAgent {
         /** Whether the CLI has kept this chat (a turn ended), so a new process takes {@code --resume}. */
         volatile boolean kept;
 
+        /** The CLI session this chat runs in: its id, unless a rewind to before its first prompt started another. */
+        volatile String cliSession;
+
+        /** The message of the CLI's session to resume at while a rewind waits for a prompt; null for all of it. */
+        volatile @Nullable String resumeAt;
+
+        /** The CLI session this chat starts as a copy of, until the copy is made (its first prompt); or null. */
+        volatile @Nullable String forkFrom;
+
+        /** The copy this chat started as: a rewind to before its first prompt copies it again. Null: none. */
+        volatile ClaudeTranscript.@Nullable Fork origin;
+
+        /**
+         * The user messages written for the turn in flight that the CLI has not answered yet: the prompt's, and each
+         * written during the turn ({@value #STEER}). Changed under {@link #turnLock}.
+         */
+        final java.util.Set<String> awaiting = ConcurrentHashMap.newKeySet();
+
         volatile @Nullable Process process;
         volatile @Nullable Writer stdin;
         final StringBuilder stderrTail = new StringBuilder();
@@ -275,6 +316,7 @@ public final class ClaudeCodeAgent {
             this.promptFile = promptFile;
             this.model = model;
             this.kept = kept;
+            this.cliSession = id;
         }
     }
 
@@ -374,6 +416,8 @@ public final class ClaudeCodeAgent {
                 case "session/resume", "session/load" ->
                     open(id, params, params.path("sessionId").asText(""));
                 case "session/prompt" -> prompt(id, params);
+                case STEER -> steer(id, params);
+                case REWIND -> rewindConversation(id, params);
                 case "session/set_config_option" -> {
                     CompletableFuture<Void> answered = new CompletableFuture<>();
                     try {
@@ -416,11 +460,15 @@ public final class ClaudeCodeAgent {
         // A resumed chat is replayed from what was kept of it (replay): that is what loadSession promises, and the
         // panel and the ADE take the replay as the chat instead of showing it below what they kept (ADE review
         // 2026-12-10, L2). Without a place to keep chats nothing is replayed, and nothing is promised.
-        r.putObject("agentCapabilities")
-                .put("loadSession", config.transcripts() != null)
-                .putObject("promptCapabilities")
-                .put("embeddedContext", true)
-                .put("image", true);
+        ObjectNode capabilities = r.putObject("agentCapabilities").put("loadSession", config.transcripts() != null);
+        capabilities.putObject("promptCapabilities").put("embeddedContext", true).put("image", true);
+        // Editora's own: a message written during a turn, a rewind of the conversation, a fork (docs/ade-sessions.md).
+        capabilities
+                .putObject(ClaudeTranscript.META)
+                .putObject(ClaudeTranscript.EDITORA)
+                .put("steer", true)
+                .put("rewind", true)
+                .put("fork", true);
         r.putObject("agentInfo").put("name", "claude-code-cli").put("title", "Claude Code");
         r.putArray("authMethods");
         return r;
@@ -442,6 +490,12 @@ public final class ClaudeCodeAgent {
         Path folder =
                 cwd.isBlank() ? connectionFolder : Path.of(cwd).toAbsolutePath().normalize();
         JsonNode servers = params.path("mcpServers");
+        JsonNode editora = params.path(ClaudeTranscript.META).path(ClaudeTranscript.EDITORA);
+        String forkParent = resumeId == null ? textOrNull(editora, "forkFrom") : null;
+        if (forkParent != null && !ClaudeTranscript.validId(forkParent)) {
+            throw new IllegalArgumentException("Not a session id: " + forkParent);
+        }
+        JsonNode rewind = resumeId != null ? editora.path("rewind") : m.missingNode();
         work.submit(() -> {
             String sid = resumeId != null ? resumeId : UUID.randomUUID().toString();
             Path mcp = null;
@@ -453,12 +507,21 @@ public final class ClaudeCodeAgent {
                         : null;
                 Chat c = new Chat(sid, folder, mcp, prompt, config.model(), resumeId != null);
                 ClaudeTranscript t = config.transcripts();
-                List<ObjectNode> kept = resumeId != null && t != null ? t.read(sid) : List.of();
+                List<ObjectNode> kept = new ArrayList<>(resumeId != null && t != null ? t.read(sid) : List.of());
                 c.effort = ClaudeTranscript.effortOf(kept); // a reopened chat starts in the level it was left in
+                if (resumeId != null) {
+                    resumeAs(c, ClaudeTranscript.resumeOf(sid, kept));
+                    if (rewind.isObject()) {
+                        // Rewound while its agent was let go: the rewind is the resume's (docs/ade-sessions.md).
+                        kept.add(rewound(c, textOrNull(rewind, "resumeAt"), textOrNull(rewind, "prompt")));
+                    }
+                } else if (forkParent != null) {
+                    forkOf(c, forkParent);
+                }
                 start(c);
                 chats.put(sid, c);
                 if (resumeId != null) {
-                    replay(c, kept);
+                    replay(c, ClaudeTranscript.shown(kept));
                 }
                 respond(id, configResult(c));
                 advertiseCommands(c);
@@ -473,6 +536,82 @@ public final class ClaudeCodeAgent {
                 error(id, -32603, tr("agent.claudeCli.startFailed", String.valueOf(e.getMessage())));
             }
         });
+    }
+
+    /** Puts a reopened chat {@code c} where what was kept of it leaves its CLI: the session, a rewind's, a fork's. */
+    private static void resumeAs(Chat c, ClaudeTranscript.Resume state) {
+        c.cliSession = state.cliSession();
+        c.kept = state.kept();
+        c.resumeAt = state.resumeAt();
+        c.forkFrom = state.forkFrom();
+        c.origin = state.origin();
+    }
+
+    /**
+     * New chat {@code c} starts as a copy of chat {@code parent}'s conversation as the CLI has it now: its CLI session,
+     * at the message a rewind of it waits to resume at. A parent with no conversation yet (rewound to before its first
+     * prompt, nothing sent since) gives none: {@code c} starts fresh. The copy is made as {@code c}'s first prompt is
+     * sent; until then a restart copies again (the {@link ClaudeTranscript#FORK_UPDATE} kept).
+     */
+    private void forkOf(Chat c, String parent) {
+        ClaudeTranscript t = config.transcripts();
+        ClaudeTranscript.Resume p = t == null
+                ? new ClaudeTranscript.Resume(parent, true, null, null, null)
+                : ClaudeTranscript.resumeOf(parent, t.read(parent));
+        String from = p.forkFrom() != null ? p.forkFrom() : p.kept() ? p.cliSession() : null;
+        if (from == null) {
+            return;
+        }
+        c.forkFrom = from;
+        c.resumeAt = p.resumeAt();
+        c.origin = new ClaudeTranscript.Fork(from, p.resumeAt());
+        c.kept = false;
+        ObjectNode u = m.createObjectNode()
+                .put("sessionUpdate", ClaudeTranscript.FORK_UPDATE)
+                .put("from", from);
+        if (p.resumeAt() != null) {
+            u.put("resumeAt", p.resumeAt());
+        }
+        keep(c, u);
+    }
+
+    /**
+     * Rewinds {@code c}'s conversation: its CLI resumes at {@code resumeAt} from its next start; with none, it starts
+     * in a new CLI session (a new copy of the fork it started as, if it did). {@code prompt} is the first prompt left
+     * out, which a reopened chat no longer shows. Returns the {@link ClaudeTranscript#REWIND_UPDATE} it kept.
+     */
+    private ObjectNode rewound(Chat c, @Nullable String resumeAt, @Nullable String prompt) {
+        ObjectNode u = m.createObjectNode().put("sessionUpdate", ClaudeTranscript.REWIND_UPDATE);
+        if (prompt != null) {
+            u.put("prompt", prompt);
+        }
+        if (resumeAt != null) {
+            c.resumeAt = resumeAt;
+            u.put("resumeAt", resumeAt);
+        } else {
+            ClaudeTranscript.Fork origin = c.origin;
+            c.cliSession = UUID.randomUUID().toString();
+            c.kept = false;
+            c.forkFrom = origin == null ? null : origin.from();
+            c.resumeAt = origin == null ? null : origin.at();
+            u.put("cliSession", c.cliSession);
+            if (c.forkFrom != null) {
+                u.put("forkFrom", c.forkFrom);
+            }
+            if (c.resumeAt != null) {
+                u.put("resumeAt", c.resumeAt);
+            }
+        }
+        keep(c, u);
+        return u;
+    }
+
+    /** Keeps {@code update}, one of the chat's own facts, with its transcript at once; nothing is sent. */
+    private static void keep(Chat c, ObjectNode update) {
+        if (c.transcript != null) {
+            c.transcript.record(update);
+            c.transcript.flush();
+        }
     }
 
     /** A chat could not start, with the message the panel shows. */
@@ -499,14 +638,16 @@ public final class ClaudeCodeAgent {
                 binary,
                 config.extraArgs(),
                 new ClaudeCli.Launch(
-                        c.id,
+                        c.cliSession,
                         c.kept,
                         c.mode,
                         c.model,
                         c.mcpConfig == null ? null : c.mcpConfig.toString(),
                         c.promptFile == null ? null : c.promptFile.toString(),
                         guarded,
-                        c.effort),
+                        c.effort,
+                        c.resumeAt,
+                        c.forkFrom),
                 config.windows());
         com.editora.agent.AgentGuards.started(c.id, guarded);
         Process p = config.starter().start(argv, c.folder);
@@ -718,8 +859,13 @@ public final class ClaudeCodeAgent {
             c.turn = id;
         }
         ArrayNode content = promptContent(m, params.path("prompt"));
+        String uuid = messageId(params);
+        synchronized (c.turnLock) {
+            c.awaiting.clear();
+            c.awaiting.add(uuid);
+        }
         if (c.transcript != null) {
-            c.transcript.record(c.updates.chunk("user_message_chunk", shownPrompt(params.path("prompt"))));
+            c.transcript.record(shownMessage(c, params, uuid, false));
         }
         c.cancelRequested = false;
         work.submit(() -> {
@@ -729,7 +875,7 @@ public final class ClaudeCodeAgent {
                     start(c); // stopped, or ended: --resume when the CLI kept the chat
                     advertiseCommands(c);
                 }
-                writeCli(c, ClaudeStream.userMessage(m, content));
+                writeCli(c, ClaudeStream.userMessage(m, content, uuid));
             } catch (StartFailure e) {
                 endTurn(c, c.cancelRequested ? null : String.valueOf(e.getMessage()), turnEnd(c));
             } catch (IOException | RuntimeException e) {
@@ -739,6 +885,95 @@ public final class ClaudeCodeAgent {
                         turnEnd(c));
             }
         });
+    }
+
+    /**
+     * {@value #STEER}: {@code params.prompt} goes to the CLI now, into the turn that runs. Refused when no turn runs, or
+     * Stop was asked: the client sends it as a prompt of its own then. Answered once written; the turn ends once the
+     * CLI has answered it too ({@link #finish}). Written on the start thread, after the turn's own prompt.
+     */
+    private void steer(JsonNode id, JsonNode params) {
+        Chat c = chat(params);
+        ArrayNode content = promptContent(m, params.path("prompt"));
+        String uuid = messageId(params);
+        synchronized (c.turnLock) {
+            if (c.turn == null || c.cancelRequested) {
+                error(id, -32002, "No turn is running in this chat.");
+                return;
+            }
+            c.awaiting.add(uuid); // before the write: a result that comes first still waits for it
+        }
+        if (c.transcript != null) {
+            c.transcript.record(shownMessage(c, params, uuid, true));
+        }
+        work.submit(() -> {
+            try {
+                writeCli(c, ClaudeStream.userMessage(m, content, uuid));
+                respond(id, m.createObjectNode());
+            } catch (IOException | RuntimeException e) {
+                synchronized (c.turnLock) {
+                    c.awaiting.remove(uuid);
+                }
+                error(id, -32002, String.valueOf(e.getMessage()));
+            }
+        });
+    }
+
+    /**
+     * {@value #REWIND}: the CLI is stopped, and started again at {@code resumeAt} (or in a new session, for a rewind
+     * to before the first prompt), so the agent no longer has the turns from {@code prompt} on. Refused while a turn
+     * runs. Answered once the CLI runs again; a CLI that does not start is the error.
+     */
+    private void rewindConversation(JsonNode id, JsonNode params) {
+        Chat c = chat(params);
+        String resumeAt = textOrNull(params, "resumeAt");
+        if (resumeAt != null && !uuid(resumeAt)) {
+            throw new IllegalArgumentException("Not a message id: " + resumeAt);
+        }
+        String prompt = textOrNull(params, "prompt");
+        if (c.turn != null || c.cliTurn) {
+            error(id, -32602, "A turn is running in this chat: stop it first.");
+            return;
+        }
+        work.submit(() -> {
+            stop(c); // what it runs with is the conversation it has: started again, it has the rewound one
+            rewound(c, resumeAt, prompt);
+            try {
+                start(c);
+                advertiseCommands(c);
+                respond(id, m.createObjectNode());
+            } catch (StartFailure e) {
+                error(id, -32603, String.valueOf(e.getMessage()));
+            } catch (IOException | RuntimeException e) {
+                LOG.log(Level.WARNING, "Claude Code CLI: the rewound chat could not start", e);
+                error(id, -32603, tr("agent.claudeCli.startFailed", String.valueOf(e.getMessage())));
+            }
+        });
+    }
+
+    /** The uuid the client gave the message ({@code _meta.editora.messageId}), or a new one. */
+    private static String messageId(JsonNode params) {
+        String given = textOrNull(params.path(ClaudeTranscript.META).path(ClaudeTranscript.EDITORA), "messageId");
+        return given != null && uuid(given) ? given : UUID.randomUUID().toString();
+    }
+
+    private static boolean uuid(String text) {
+        try {
+            return UUID.fromString(text).toString().equalsIgnoreCase(text);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    /** The prompt as its transcript keeps it: what was typed, its uuid, and whether it was sent during the turn. */
+    private ObjectNode shownMessage(Chat c, JsonNode params, String uuid, boolean duringTurn) {
+        ObjectNode u = c.updates.chunk("user_message_chunk", shownPrompt(params.path("prompt")));
+        ObjectNode meta = u.putObject(ClaudeTranscript.META).putObject(ClaudeTranscript.EDITORA);
+        meta.put("messageId", uuid);
+        if (duringTurn) {
+            meta.put("duringTurn", true);
+        }
+        return u;
     }
 
     /**
@@ -796,9 +1031,6 @@ public final class ClaudeCodeAgent {
             String child = ClaudeTranscript.sessionOf(u);
             String sid = child == null ? c.id : child;
             String kind = u.path("sessionUpdate").asText();
-            if (kind.equals(ClaudeTranscript.EFFORT_UPDATE)) {
-                continue; // the chat's level, read before it started: not something it showed
-            }
             if (!subagents && (child != null || kind.equals("subagent_update"))) {
                 continue; // a client that shows no subagents is not sent theirs
             }
@@ -1172,11 +1404,11 @@ public final class ClaudeCodeAgent {
 
     /** The process {@code p} ended: a turn still in flight ends with it (cancelled after a Stop). */
     private void ended(Chat c, Process p) {
+        if (c.process != p) {
+            return; // replaced by a new start (a rewind): the requests waiting now are the new process's
+        }
         c.controls.values().forEach(f -> f.completeExceptionally(new IOException("The Claude Code CLI ended.")));
         c.controls.clear();
-        if (c.process != p) {
-            return; // replaced by a new start
-        }
         c.process = null;
         c.stdin = null;
         c.cliTurn = false;
@@ -1226,6 +1458,14 @@ public final class ClaudeCodeAgent {
                 follow(c, i.permissionMode());
             }
             case ClaudeStream.ModeChanged mc -> follow(c, mc.permissionMode());
+            case ClaudeStream.UserEcho echo -> {
+                if (echo.parentToolUseId() == null) {
+                    // Taken in: the CLI keeps the session with it, past a rewind's resume point and a fork's copy.
+                    c.kept = true;
+                    c.resumeAt = null;
+                    c.forkFrom = null;
+                }
+            }
             case ClaudeStream.RateLimit r -> planUsage.observe(r);
             case ClaudeStream.Result r -> finish(c, r);
             case ClaudeStream.Assistant a
@@ -1261,6 +1501,17 @@ public final class ClaudeCodeAgent {
                         afterWrite(edited); // a subagent's edits too: they changed the user's files
                     }
                 }
+                if (r.parentToolUseId() == null) {
+                    named(c, r.uuid());
+                }
+            }
+            case ClaudeStream.Assistant a when a.parentToolUseId() == null && !a.uuid().isBlank() -> {
+                List<ClaudeUpdates.Routed> updates;
+                synchronized (c.updates) {
+                    updates = c.updates.route(e);
+                }
+                updates.forEach(u -> send(c, u));
+                named(c, a.uuid());
             }
             default -> {
                 List<ClaudeUpdates.Routed> updates;
@@ -1272,10 +1523,22 @@ public final class ClaudeCodeAgent {
         }
     }
 
+    /**
+     * Tells the client the uuid of the chat's message just shown ({@link ClaudeTranscript#MESSAGE_UPDATE}), kept with
+     * the transcript: where a rewind of the conversation may resume. Nothing for a line with none.
+     */
+    private void named(Chat c, String uuid) {
+        if (!uuid.isBlank()) {
+            update(c, ClaudeTranscript.MESSAGE_UPDATE, u -> u.put("messageId", uuid));
+        }
+    }
+
     /** The turn's {@code result}: says why it failed, if it did, and answers the prompt. */
     private void finish(Chat c, ClaudeStream.Result r) {
         if (!r.sessionId().isBlank() && !r.signedOut()) {
             c.kept = true;
+            c.resumeAt = null; // an answered prompt: the CLI keeps the session with it (an echo says so first)
+            c.forkFrom = null;
         }
         if (r.ownTurn()) {
             // The end of a turn the CLI started itself, never a prompt's: a prompt written meanwhile has its own
@@ -1303,6 +1566,22 @@ public final class ClaudeCodeAgent {
             message = tr("agent.claudeCli.turnFailed", detail.isBlank() ? r.subtype() : detail);
         }
         String stop = r.subtype().equals("error_max_turns") ? "max_turn_requests" : "end_turn";
+        boolean goesOn;
+        synchronized (c.turnLock) {
+            // A message written during the turn that it did not take in runs as a turn of its own next (CLI 2.1.332,
+            // steer.jsonl): this turn ends with that one's result. A CLI that names no message ends it here.
+            r.userMessageUuids().forEach(c.awaiting::remove);
+            goesOn = c.turn != null && !r.userMessageUuids().isEmpty() && !c.awaiting.isEmpty();
+            if (!goesOn) {
+                c.awaiting.clear();
+            }
+        }
+        if (goesOn) {
+            if (message != null) {
+                send(c, c.updates.chunk("agent_message_chunk", message));
+            }
+            return;
+        }
         endTurn(c, message, stop);
     }
 
@@ -1311,6 +1590,7 @@ public final class ClaudeCodeAgent {
         synchronized (c.turnLock) { // the result, the process's end and a failed start may all try
             id = c.turn;
             c.turn = null;
+            c.awaiting.clear();
         }
         if (id == null) {
             return;
