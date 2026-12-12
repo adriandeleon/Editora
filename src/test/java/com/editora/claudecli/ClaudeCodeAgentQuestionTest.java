@@ -16,6 +16,7 @@ import com.editora.agent.AcpClient;
 import com.editora.agent.AcpJson;
 import com.editora.agent.AcpQuestions;
 import com.editora.agent.InProcessAcpTransport;
+import com.editora.testkit.Await;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
@@ -126,28 +127,25 @@ class ClaudeCodeAgentQuestionTest {
     }
 
     /**
-     * The first line the fake CLI received that {@code wanted} matches, waiting for it up to 10 s: a control request sent
+     * The first line the fake CLI received that {@code wanted} matches, once it has come: a control request sent
      * without waiting for its answer ({@code apply_flag_settings}) reaches the fake's file after the call returns.
      */
     private JsonNode receivedWhen(java.util.function.Predicate<JsonNode> wanted) throws Exception {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (true) {
-            for (String line : receivedLines()) {
-                JsonNode n;
-                try {
-                    n = m.readTree(line);
-                } catch (IOException halfWritten) {
-                    continue; // the fake is still writing it
-                }
-                if (wanted.test(n)) {
-                    return n;
-                }
-            }
-            if (System.nanoTime() > deadline) {
-                throw new AssertionError("never received; got " + receivedLines());
-            }
-            Thread.sleep(20);
-        }
+        return Await.value(
+                () -> {
+                    try {
+                        for (String line : receivedLines()) {
+                            JsonNode n = m.readTree(line);
+                            if (wanted.test(n)) {
+                                return n;
+                            }
+                        }
+                    } catch (IOException halfWritten) {
+                        // the fake is still writing its last line
+                    }
+                    return null;
+                },
+                "the line the fake CLI received");
     }
 
     /** The {@code in} line of {@code fixture} the real CLI read as the answer to its {@code can_use_tool}. */

@@ -6306,7 +6306,7 @@
    mean under them, a preview in monospace, then Answer and Decline. */
 .agent-panel .agent-question-chip {
     -fx-background-color: -color-bg-subtle;
-    -fx-border-color: -state-amber-emphasis;
+    -fx-border-color: -color-accent-emphasis;
     -fx-border-radius: 8;
     -fx-background-radius: 8;
     -fx-padding: 0 6 0 6;
