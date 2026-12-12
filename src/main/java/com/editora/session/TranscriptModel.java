@@ -224,6 +224,13 @@ public final class TranscriptModel {
             throw new IllegalArgumentException(
                     "use the model's own method for " + event.getClass().getSimpleName());
         }
+        if (event instanceof TranscriptEvent.MessageMark mark) {
+            // Not an entry: only where each prompt's turn would resume is kept (resumePoint), so a long chat's marks
+            // take no room from what it shows.
+            lastMark = mark.id();
+            broadcast(mark);
+            return;
+        }
         TranscriptEvent shown = stamped(event);
         if (shown instanceof TranscriptEvent.UserPrompt prompt && prompt.duringTurn() && turn > 0) {
             shown = prompt.numbered(turn); // sent into the turn that runs (G4): that turn's, starting none
@@ -232,6 +239,11 @@ public final class TranscriptModel {
             state.remove(TranscriptEvent.Plan.class);
             turn++;
             shown = prompt.numbered(turn); // the turn it starts names it to Rewind to here
+            if (lastMark != null) {
+                resumePoints.put(turn, lastMark);
+            } else if (turn == 1) {
+                resumePoints.put(turn, CONVERSATION_START);
+            } // else not known: the turns before left no mark (a log from before marks were kept)
             waitingPlan = -1; // a prompt answers a waiting plan in its own words
         } else if (event instanceof TranscriptEvent.Failure) {
             waitingPlan = -1; // a failed turn has no plan to approve (review round 2, A3)
@@ -439,6 +451,8 @@ public final class TranscriptModel {
     public void clear() {
         cancelPermissions();
         entries.clear();
+        resumePoints.clear();
+        lastMark = null;
         dropped = false;
         calls.clear();
         runs.clear();
@@ -483,6 +497,8 @@ public final class TranscriptModel {
      */
     public void restartTurns() {
         turn = 0;
+        resumePoints.clear();
+        lastMark = null;
     }
 
     /**
@@ -1027,29 +1043,19 @@ public final class TranscriptModel {
     /**
      * Where the agent's conversation resumes for a rewind to prompt turn {@code turn} (docs/ade-sessions.md, "Rewinding
      * the conversation"): the last {@link TranscriptEvent.MessageMark} before that turn's prompt, or {@link
-     * #CONVERSATION_START} when nothing came before that prompt (the chat's first, with its whole start kept). Null when
-     * it is not known: the prompt is no longer kept, or an earlier prompt has no mark after it (shown from a log
-     * written before marks were kept).
+     * #CONVERSATION_START} for the chat's first prompt. Null when it is not known: no such turn, or the turns before it
+     * named no message (shown from a log written before marks were kept). Marks are not entries: a view hears them as
+     * they come, and the model keeps only these points.
      */
     public @Nullable String resumePoint(int turn) {
-        String mark = null;
-        boolean earlierPrompt = false;
-        for (TranscriptEvent e : entries) {
-            if (e instanceof TranscriptEvent.UserPrompt p && !p.duringTurn() && p.turn() == turn) {
-                if (mark != null) {
-                    return mark;
-                }
-                return earlierPrompt || dropped ? null : CONVERSATION_START;
-            }
-            if (e instanceof TranscriptEvent.MessageMark m) {
-                mark = m.id();
-            } else if (e instanceof TranscriptEvent.UserPrompt) {
-                earlierPrompt = true;
-                mark = null; // a mark from before this prompt is not where its turn ended
-            }
-        }
-        return null;
+        return resumePoints.get(turn);
     }
+
+    /** {@link #resumePoint} by prompt turn: the last message named before each prompt (G6). */
+    private final java.util.Map<Integer, String> resumePoints = new java.util.HashMap<>();
+
+    /** The last message the agent named ({@link TranscriptEvent.MessageMark}); null before any. */
+    private @Nullable String lastMark;
 
     /** {@link #resumePoint}'s answer for a rewind to before the conversation's first prompt. */
     public static final String CONVERSATION_START = "";

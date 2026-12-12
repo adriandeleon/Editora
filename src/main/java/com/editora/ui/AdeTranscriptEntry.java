@@ -307,8 +307,8 @@ abstract sealed class AdeTranscriptEntry {
                             : duringTurn
                                     ? "ade.rewind.why.duringTurn"
                                     : rewind == null || !transcript.rewindable(turn)
-                                    ? "ade.rewind.why.unknown"
-                                    : transcript.busy() ? "ade.rewind.why.busy" : null);
+                                            ? "ade.rewind.why.unknown"
+                                            : transcript.busy() ? "ade.rewind.why.busy" : null);
             if (rewind != null && !duringTurn) {
                 item.setOnAction(e -> rewind.accept(turn));
             }

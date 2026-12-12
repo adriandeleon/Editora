@@ -408,23 +408,27 @@ final class AdeRewind {
         }
         host.rewound(prompt, null); // the agent forgets those turns: no note of what was put back
         host.say(line);
-        host.rewindConversation(plan.fromTurn()).whenComplete((done, error) -> Platform.runLater(() -> {
-            if (error == null) {
-                String said = tr(
-                        Boolean.TRUE.equals(done) ? "ade.rewind.conversation.done" : "ade.rewind.conversation.pending");
-                host.transcript().add(new TranscriptEvent.Line(said));
-                host.say(said);
-                return;
-            }
-            // The agent keeps the turns after all: it is told what was put back, as Files only tells it.
-            Throwable cause = error instanceof java.util.concurrent.CompletionException c && c.getCause() != null
-                    ? c.getCause()
-                    : error;
-            String failed = tr("ade.rewind.conversation.failed", String.valueOf(cause.getMessage()));
-            host.transcript().add(new TranscriptEvent.Line(failed));
-            host.rewound(null, note);
-            host.say(failed);
-        }));
+        host.rewindConversation(plan.fromTurn())
+                .whenComplete((done, error) -> Platform.runLater(() -> {
+                    if (error == null) {
+                        String said = tr(
+                                Boolean.TRUE.equals(done)
+                                        ? "ade.rewind.conversation.done"
+                                        : "ade.rewind.conversation.pending");
+                        host.transcript().add(new TranscriptEvent.Line(said));
+                        host.say(said);
+                        return;
+                    }
+                    // The agent keeps the turns after all: it is told what was put back, as Files only tells it.
+                    Throwable cause =
+                            error instanceof java.util.concurrent.CompletionException c && c.getCause() != null
+                                    ? c.getCause()
+                                    : error;
+                    String failed = tr("ade.rewind.conversation.failed", String.valueOf(cause.getMessage()));
+                    host.transcript().add(new TranscriptEvent.Line(failed));
+                    host.rewound(null, note);
+                    host.say(failed);
+                }));
     }
 
     /** The text of prompt turn {@code turn}, or null once the transcript dropped it. */

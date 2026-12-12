@@ -155,17 +155,25 @@ final class AdeTranscriptLog implements TranscriptView {
         switch (event) {
             case TranscriptEvent.Cleared _ -> {
                 // What was kept before the clear is still to be written; what follows is a replay.
+                keepMark();
                 handOver();
                 replaying = true;
                 return;
             }
             case TranscriptEvent.Busy b -> {
                 if (!b.busy()) {
+                    keepMark();
                     replaying = false;
                     flush();
                 }
                 return;
             }
+            case TranscriptEvent.MessageMark mark -> {
+                // Only the last before a prompt is where a rewind resumes: one line a turn, not one a message.
+                pendingMark = mark;
+                return;
+            }
+            case TranscriptEvent.UserPrompt _ -> keepMark();
             default -> {}
         }
         List<Pending> into = replaying ? replay : live;
@@ -229,6 +237,18 @@ final class AdeTranscriptLog implements TranscriptView {
             }
         }
         flushSoon.request();
+    }
+
+    /** The agent's last message named since the last kept: written before the next prompt, or as the turn ends. */
+    private TranscriptEvent.@Nullable MessageMark pendingMark;
+
+    /** Keeps {@link #pendingMark}, if any, as the next line. */
+    private void keepMark() {
+        TranscriptEvent.MessageMark mark = pendingMark;
+        if (mark != null) {
+            pendingMark = null;
+            (replaying ? replay : live).add(new Pending(mark));
+        }
     }
 
     /** Hands what is kept to the sink now. */

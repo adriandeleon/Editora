@@ -323,18 +323,17 @@ public final class AcpClient {
         if (rewind != null) {
             AcpJson.withEditora(params, "rewind", rewind.toJson(mapper));
         }
-        return request(method, params)
-                .thenApply(result -> {
-                    AcpJson.SessionInfo parsed = rememberSessionConfig(result);
-                    return new AcpJson.SessionInfo(
-                            sessionId,
-                            parsed.models(),
-                            parsed.currentModelId(),
-                            parsed.modes(),
-                            parsed.currentModeId(),
-                            parsed.efforts(),
-                            parsed.currentEffortId());
-                });
+        return request(method, params).thenApply(result -> {
+            AcpJson.SessionInfo parsed = rememberSessionConfig(result);
+            return new AcpJson.SessionInfo(
+                    sessionId,
+                    parsed.models(),
+                    parsed.currentModelId(),
+                    parsed.modes(),
+                    parsed.currentModeId(),
+                    parsed.efforts(),
+                    parsed.currentEffortId());
+        });
     }
 
     /** {@code session/prompt} → the turn's stop reason (e.g. {@code end_turn}/{@code cancelled}). */
@@ -382,7 +381,8 @@ public final class AcpClient {
      * What a rewind of the conversation asks: the message of the agent's conversation to resume at ({@code resumeAt},
      * null: before its first prompt) and the first prompt left out ({@code prompt}, null when not known).
      */
-    public record ConversationRewind(@Nullable String resumeAt, @Nullable String prompt) {
+    public record ConversationRewind(
+            @Nullable String resumeAt, @Nullable String prompt) {
         ObjectNode toJson(com.fasterxml.jackson.databind.ObjectMapper m) {
             ObjectNode n = m.createObjectNode();
             if (resumeAt != null) {

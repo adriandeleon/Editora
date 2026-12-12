@@ -106,10 +106,14 @@ public final class ClaudeStream {
             @Nullable String parentToolUseId,
             @Nullable String agentId,
             boolean launched,
-            String uuid) implements Event {
+            String uuid)
+            implements Event {
 
         public ToolResults(
-                List<ToolResult> results, @Nullable String parentToolUseId, @Nullable String agentId, boolean launched) {
+                List<ToolResult> results,
+                @Nullable String parentToolUseId,
+                @Nullable String agentId,
+                boolean launched) {
             this(results, parentToolUseId, agentId, launched, "");
         }
 
@@ -300,7 +304,8 @@ public final class ClaudeStream {
             case "system" -> system(n);
             case "stream_event" ->
                 streamEvent(n.path("event"), n.path("api_message_id").asText(""), parent, agent);
-            case "assistant" -> assistant(n.path("message"), parent, agent, n.path("uuid").asText(""));
+            case "assistant" ->
+                assistant(n.path("message"), parent, agent, n.path("uuid").asText(""));
             case "user" ->
                 n.path("isReplay").asBoolean(false) && !hasToolResult(n.path("message"))
                         ? new UserEcho(n.path("uuid").asText(""), parent)
@@ -309,7 +314,9 @@ public final class ClaudeStream {
                                 parent,
                                 agent,
                                 "async_launched"
-                                        .equals(n.path("tool_use_result").path("status").asText("")),
+                                        .equals(n.path("tool_use_result")
+                                                .path("status")
+                                                .asText("")),
                                 n.path("uuid").asText(""));
             case "result" -> result(n);
             case "rate_limit_event" -> rateLimit(n.path("rate_limit_info"));

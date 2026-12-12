@@ -305,4 +305,46 @@ class ClaudeCliTest {
 
         assertEquals(List.of("cmd.exe", "/c", "claude.cmd", "-p"), argv.subList(0, 4));
     }
+
+    @Test
+    void aRewindResumesAtAMessageAndAForkCopiesAnotherSession() {
+        Path bin = Path.of("claude");
+        String fresh = String.join(
+                " ",
+                ClaudeCli.command(
+                        bin,
+                        List.of(),
+                        new ClaudeCli.Launch("s", false, ClaudeCli.Mode.ASK, "", null, null, false, null, null, null),
+                        false));
+        assertTrue(fresh.contains("--replay-user-messages"), "each prompt comes back with its uuid: " + fresh);
+        assertFalse(fresh.contains("--resume"), fresh);
+
+        String rewound = String.join(
+                " ",
+                ClaudeCli.command(
+                        bin,
+                        List.of(),
+                        new ClaudeCli.Launch("s", true, ClaudeCli.Mode.ASK, "", null, null, false, null, "m-1", null),
+                        false));
+        assertTrue(rewound.contains("--resume s --resume-session-at m-1"), rewound);
+        assertFalse(rewound.contains("--resume-drops-turn"), "a rewind may drop several turns: " + rewound);
+
+        String fork = String.join(
+                " ",
+                ClaudeCli.command(
+                        bin,
+                        List.of(),
+                        new ClaudeCli.Launch("c", false, ClaudeCli.Mode.ASK, "", null, null, false, null, null, "p"),
+                        false));
+        assertTrue(fork.contains("--resume p --fork-session --session-id c"), fork);
+
+        String forkAt = String.join(
+                " ",
+                ClaudeCli.command(
+                        bin,
+                        List.of(),
+                        new ClaudeCli.Launch("c", false, ClaudeCli.Mode.ASK, "", null, null, false, null, "m-2", "p"),
+                        false));
+        assertTrue(forkAt.contains("--resume p --resume-session-at m-2 --fork-session --session-id c"), forkAt);
+    }
 }

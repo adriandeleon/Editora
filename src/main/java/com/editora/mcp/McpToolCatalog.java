@@ -421,8 +421,9 @@ final class McpToolCatalog {
                         + " the brief must stand on its own (the files and area, what done looks like)."));
         start.set(
                 "context",
-                strProp("\"fresh\" (the default): the brief alone. \"fork\" (this chat so far) is not offered"
-                        + " yet."));
+                strProp(
+                        "\"fresh\" (the default): the brief alone. \"fork\": this chat's conversation so far, then"
+                                + " the brief; only in a Claude Code (claude-cli) session, refused with the reason in any other."));
         start.set("worktree", boolProp("Run it in a new Git worktree of its own (the default, true)."));
         start.set("base", strProp("The branch its worktree starts from; omit for this chat's branch (or its base)."));
         start.set(

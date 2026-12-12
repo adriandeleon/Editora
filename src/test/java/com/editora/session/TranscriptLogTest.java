@@ -223,4 +223,23 @@ class TranscriptLogTest {
     void aSnippetIsOneLine() {
         assertEquals("a b c", TranscriptLog.snippet("a\n  b\tc", 0, 1));
     }
+
+    @Test
+    void aPromptKeepsItsUuidAndWhetherItWasSentDuringTheTurnAndAMessageMarkIsKept() {
+        String prompt =
+                TranscriptLog.line(new TranscriptEvent.UserPrompt("also", null, false).sentAs("p-1", true), s -> s);
+        org.junit.jupiter.api.Assertions.assertNotNull(prompt);
+        TranscriptEvent.UserPrompt back = (TranscriptEvent.UserPrompt) TranscriptLog.parse(prompt);
+        org.junit.jupiter.api.Assertions.assertNotNull(back);
+        org.junit.jupiter.api.Assertions.assertEquals("p-1", back.messageId());
+        org.junit.jupiter.api.Assertions.assertTrue(back.duringTurn());
+        String plain = TranscriptLog.line(new TranscriptEvent.UserPrompt("one", null, false), s -> s);
+        org.junit.jupiter.api.Assertions.assertNotNull(plain);
+        org.junit.jupiter.api.Assertions.assertFalse(plain.contains("\"during\""), plain);
+
+        String mark = TranscriptLog.line(new TranscriptEvent.MessageMark("m-1"), s -> s);
+        org.junit.jupiter.api.Assertions.assertNotNull(mark);
+        org.junit.jupiter.api.Assertions.assertEquals(
+                new TranscriptEvent.MessageMark("m-1"), TranscriptLog.parse(mark));
+    }
 }

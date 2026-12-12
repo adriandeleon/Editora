@@ -11,6 +11,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
@@ -72,7 +73,24 @@ final class AdeNewSessionDialog {
             String branchName,
             String baseBranch,
             @Nullable String model,
-            @Nullable String mode) {
+            @Nullable String mode,
+            @Nullable String forkFrom) {
+
+        /**
+         * A chat that starts fresh, its agent's conversation empty; {@code forkFrom}, when set, is the agent session
+         * whose conversation a side session starts with (G6, the Claude Code CLI only).
+         */
+        Request(
+                @Nullable Path folder,
+                AcpAgentRegistry.AgentDef agent,
+                String prompt,
+                boolean worktree,
+                String branchName,
+                String baseBranch,
+                @Nullable String model,
+                @Nullable String mode) {
+            this(folder, agent, prompt, worktree, branchName, baseBranch, model, mode, null);
+        }
 
         /** A chat that starts in the agent's own model and mode. */
         Request(
@@ -209,7 +227,16 @@ final class AdeNewSessionDialog {
      * New Side Session's parent (docs/ade-side-sessions.md, "Starting a side session"): its title, said over the
      * fields, and its worktree (null: none), whose uncommitted work stays there: the dialog says so when it has any.
      */
-    record Side(String parentTitle, @Nullable Path parentTree) {}
+    record Side(
+            String parentTitle,
+            @Nullable Path parentTree,
+            @Nullable String forkFrom) {
+
+        /** A parent whose conversation a side session cannot start with. */
+        Side(String parentTitle, @Nullable Path parentTree) {
+            this(parentTitle, parentTree, null);
+        }
+    }
 
     /** How many files are uncommitted in a parent's worktree, read off the FX thread (-1: not known). */
     static volatile java.util.function.Function<Path, Integer> uncommitted =
@@ -336,6 +363,13 @@ final class AdeNewSessionDialog {
         final Label sideOf = new Label();
         /** New Side Session: the parent's uncommitted work stays in its worktree, said when it has any. */
         final Label sideUncommitted = new Label();
+        /**
+         * New Side Session (G6): Start with this session's conversation, off by default; shown for a Claude Code parent
+         * only, and off while another agent is picked.
+         */
+        final CheckBox fork = new CheckBox(tr("ade.newSideSession.fork"));
+        /** The parent's agent session the fork copies, or null when it cannot be forked. */
+        private @Nullable String forkFrom;
 
         /** Start, as Enter in First prompt runs it: the dialog's Start button. */
         Runnable onStart = () -> {};
@@ -564,6 +598,24 @@ final class AdeNewSessionDialog {
             sideUncommitted.setVisible(false);
             sideUncommitted.managedProperty().bind(sideUncommitted.visibleProperty());
             sideUncommitted.visibleProperty().addListener((o, was, now) -> refit());
+            forkFrom = side.forkFrom();
+            fork.setId("ade-new-side-fork");
+            fork.setSelected(false); // the brief alone, as before, unless asked (G6)
+            fork.setWrapText(true);
+            fork.setVisible(forkFrom != null);
+            fork.managedProperty().bind(fork.visibleProperty());
+            ControlNames.tip(fork, tr("ade.newSideSession.fork.tip"));
+            fork.setAccessibleHelp(tr("ade.newSideSession.fork.tip"));
+            Runnable forkable = () -> {
+                AcpAgentRegistry.AgentDef picked = agents.getValue() == null ? agent : agents.getValue();
+                boolean can = picked.claudeCli();
+                fork.setDisable(!can); // the fork copies the Claude Code CLI's own conversation
+                if (!can) {
+                    fork.setSelected(false);
+                }
+            };
+            agents.valueProperty().addListener((o, was, now) -> forkable.run());
+            forkable.run();
             Path tree = side.parentTree();
             if (tree != null) {
                 java.util.function.Function<Path, Integer> count = uncommitted;
@@ -587,7 +639,7 @@ final class AdeNewSessionDialog {
             if (!sided) {
                 return grid;
             }
-            javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(sideOf, sideUncommitted, grid);
+            javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(sideOf, sideUncommitted, grid, fork);
             UiZoom.spacing(box, 6);
             UiZoom.padding(box, 4, 0, 0, 0);
             return box;
@@ -699,7 +751,8 @@ final class AdeNewSessionDialog {
                     tree.branchName(),
                     tree.baseBranch(),
                     chosen(models),
-                    chosen(modes));
+                    chosen(modes),
+                    fork.isVisible() && fork.isSelected() && !fork.isDisabled() ? forkFrom : null);
         }
 
         /** The box's choice, or null for the agent's default. */

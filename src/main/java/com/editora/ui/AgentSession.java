@@ -584,7 +584,7 @@ final class AgentSession implements AcpClient.Host {
 
     /**
      * As {@link #send(String, String, List)}, the prompt sent under uuid {@code messageId} to an agent that keeps its
-     * messages under one (the Claude Code CLI; {@link #namesMessages}), null for none.
+     * messages under one (the Claude Code CLI: {@link AcpClient#steers}; others are sent none), null for none.
      */
     CompletableFuture<String> send(
             String label, String composed, List<AgentMention> attached, @Nullable String messageId) {
@@ -639,11 +639,12 @@ final class AgentSession implements AcpClient.Host {
     }
 
     /**
-     * Whether this session's agent keeps each message under a uuid Editora gives it, and names its own: the Claude
-     * Code CLI (docs/ade-sessions.md, "Rewinding the conversation"). A prompt is then sent under one.
+     * Whether this session's agent takes a prompt during a turn at all (the Claude Code CLI; known from the agent once
+     * it runs): its queued prompts offer Send during turn while one runs. {@link #canSteer} says whether one can go now.
      */
-    boolean namesMessages() {
-        return agent().claudeCli();
+    boolean takesPromptsDuringTurn() {
+        AcpClient c = client;
+        return c != null && sessionId != null ? c.steers() : agent().claudeCli();
     }
 
     /**
@@ -678,8 +679,13 @@ final class AgentSession implements AcpClient.Host {
      */
     boolean rewindsConversation() {
         AcpClient c = client;
-        return c != null && sessionId != null ? c.rewindsConversation() : agent().claudeCli();
+        return c != null && sessionId != null && c.isAlive()
+                ? c.rewindsConversation()
+                : agentRewinds || agent().claudeCli();
     }
+
+    /** Whether the agent this session last ran said it rewinds its conversation; kept once it is let go. */
+    private volatile boolean agentRewinds;
 
     /** A rewind of the conversation that waits for the session to resume ({@link #rewindConversation}); or null. */
     private AcpClient.@Nullable ConversationRewind pendingRewind;
@@ -1342,6 +1348,7 @@ final class AgentSession implements AcpClient.Host {
         sessionFolder = folder;
         sessionProject = project;
         client = fresh;
+        agentRewinds = fresh.rewindsConversation(); // known still once its agent is let go (G6)
         sessionId = info.sessionId();
         models = info.models();
         modes = info.modes();

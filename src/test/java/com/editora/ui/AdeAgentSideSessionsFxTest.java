@@ -334,7 +334,10 @@ class AdeAgentSideSessionsFxTest {
         assertTrue(lines(sessions, parent)
                 .contains(tr("ade.sideStart.refused", tr("ade.sideStart.refused.mode", "bypassPermissions"))));
         send(sessions, parent, startCall("Fork", "x", ",\"context\":\"fork\""));
-        assertTrue(awaitAnswer(sessions, parent, "MCPCALL", 2).contains("\"fork\" is not offered yet"));
+        // A fork copies the parent's conversation: only the Claude Code CLI can (G6); this agent is told why.
+        String fork = awaitAnswer(sessions, parent, "MCPCALL", 2);
+        assertTrue(fork.contains("\"fork\" is offered only in a Claude Code session"), fork);
+        assertTrue(lines(sessions, parent).contains(tr("ade.sideStart.refused", tr("ade.sideStart.refused.fork"))));
     }
 
     @Test

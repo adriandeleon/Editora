@@ -117,6 +117,25 @@ final class AdeChatActions {
     Function<List<Integer>, @Nullable Integer> chooseRewind;
 
     /** The Rewind to here command: rewinds the chat shown to the prompt picked. */
+    /**
+     * Session: Send First Queued Prompt During the Turn (G4): Send during turn on the shown session's first queued
+     * prompt, or a word on why nothing went.
+     */
+    void sendDuringTurnShown() {
+        String id = sides.focused.shownId;
+        AdeChat chat = id == null ? null : chats.get(id);
+        if (chat == null) {
+            host.echo().say(tr("ade.session.noneOpen"));
+            return;
+        }
+        List<AgentPanel.Outgoing> waiting = queued(chat.id);
+        if (waiting.isEmpty()) {
+            host.echo().say(tr("ade.queue.empty"));
+            return;
+        }
+        sendDuringTurn(chat, waiting.getFirst());
+    }
+
     void rewindShown() {
         String id = sides.focused.shownId;
         AdeChat chat = id == null ? null : chats.get(id);
@@ -267,10 +286,10 @@ final class AdeChatActions {
         alert.setTitle(question.title());
         alert.setHeaderText(question.header());
         alert.setContentText(question.message());
-        javafx.scene.control.ButtonType both = new javafx.scene.control.ButtonType(
-                question.answer(0), javafx.scene.control.ButtonBar.ButtonData.YES);
-        javafx.scene.control.ButtonType files = new javafx.scene.control.ButtonType(
-                question.answer(1), javafx.scene.control.ButtonBar.ButtonData.NO);
+        javafx.scene.control.ButtonType both =
+                new javafx.scene.control.ButtonType(question.answer(0), javafx.scene.control.ButtonBar.ButtonData.YES);
+        javafx.scene.control.ButtonType files =
+                new javafx.scene.control.ButtonType(question.answer(1), javafx.scene.control.ButtonBar.ButtonData.NO);
         javafx.scene.control.ButtonType cancel = Dialogs.cancel();
         alert.getButtonTypes().setAll(both, files, cancel);
         Dialogs.defaultTo(alert, both);
@@ -495,7 +514,8 @@ final class AdeChatActions {
             }
             resume(chat);
         });
-        composer.setSteersOnEnter(() -> host.enterSteers() && chat.agentSession().canSteer());
+        composer.setSteersOnEnter(
+                () -> host.enterSteers() && chat.agentSession().canSteer());
         composer.setAfterSend(() -> resume(chat));
         composer.setMentionSource((query, then) -> mentions.search(folderOf(chat), query, then));
         composer.setMentionNote(() -> mentions.note(folderOf(chat)));
@@ -724,7 +744,7 @@ final class AdeChatActions {
 
             @Override
             public boolean steers() {
-                return chat.agentSession().agent().claudeCli();
+                return chat.agentSession().takesPromptsDuringTurn();
             }
 
             @Override

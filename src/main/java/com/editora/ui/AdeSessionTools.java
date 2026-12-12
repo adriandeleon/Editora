@@ -77,7 +77,8 @@ final class AdeSessionTools {
         NOT_LIVE("This chat does not run in the ADE window any more.", null),
         UNKNOWN("No such session in this chat's family. Use list_sessions for the ids.", null),
         FORK(
-                "context \"fork\" is not offered yet: start the side session \"fresh\", with a brief that stands on its own.",
+                "context \"fork\" is offered only in a Claude Code session (agent claude-cli), whose conversation can be"
+                        + " copied: start the side session \"fresh\", with a brief that stands on its own.",
                 "ade.sideStart.refused.fork"),
         TOO_DEEP(
                 "A side session of a side session cannot start its own (at most two levels).",
@@ -323,7 +324,8 @@ final class AdeSessionTools {
             return new Plan(null, caller.agentWords, "");
         }
         SessionRecord parent = host.record(callerId).orElseThrow();
-        if (!"fresh".equalsIgnoreCase(request.context())) {
+        String forkFrom = forkSource(parent, request.context());
+        if (!"fresh".equalsIgnoreCase(request.context()) && forkFrom == null) {
             return refusedPlan(callerId, Why.FORK, Why.FORK.agentWords, "");
         }
         SessionCatalog catalog = host.catalog();
@@ -358,12 +360,21 @@ final class AdeSessionTools {
         }
         String base = request.base() != null ? request.base() : offer.base();
         AdeNewSessionDialog.Request made = new AdeNewSessionDialog.Request(
-                folder, offer.agent(), request.prompt(), worktree, "", base, parent.model(), clamp.mode());
+                folder, offer.agent(), request.prompt(), worktree, "", base, parent.model(), clamp.mode(), forkFrom);
         String where = worktree
                 ? tr("ade.sideStart.inWorktree", base.isBlank() ? tr("ade.sideStart.checkedOut") : base)
                 : tr("ade.sideStart.inFolder");
         String mode = clamp.mode() == null ? "" : " · " + clamp.mode();
         return new Plan(made, null, where + " · " + offer.agent().displayName() + mode);
+    }
+
+    /**
+     * The agent session a side session of {@code parent} started with {@code context} copies (G6): the parent's own,
+     * for {@code "fork"} in a Claude Code session that has one; null for {@code "fresh"}, and for a fork no other agent
+     * can make (refused then, with the reason). Pure.
+     */
+    static @Nullable String forkSource(SessionRecord parent, @Nullable String context) {
+        return "fork".equalsIgnoreCase(context) && "claude-cli".equals(parent.agentId()) ? parent.acpSessionId() : null;
     }
 
     /** A refused plan whose reason the user also reads, in the caller's transcript. */

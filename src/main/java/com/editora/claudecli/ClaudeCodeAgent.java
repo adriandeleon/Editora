@@ -461,7 +461,10 @@ public final class ClaudeCodeAgent {
         // panel and the ADE take the replay as the chat instead of showing it below what they kept (ADE review
         // 2026-12-10, L2). Without a place to keep chats nothing is replayed, and nothing is promised.
         ObjectNode capabilities = r.putObject("agentCapabilities").put("loadSession", config.transcripts() != null);
-        capabilities.putObject("promptCapabilities").put("embeddedContext", true).put("image", true);
+        capabilities
+                .putObject("promptCapabilities")
+                .put("embeddedContext", true)
+                .put("image", true);
         // Editora's own: a message written during a turn, a rewind of the conversation, a fork (docs/ade-sessions.md).
         capabilities
                 .putObject(ClaudeTranscript.META)
@@ -1505,7 +1508,8 @@ public final class ClaudeCodeAgent {
                     named(c, r.uuid());
                 }
             }
-            case ClaudeStream.Assistant a when a.parentToolUseId() == null && !a.uuid().isBlank() -> {
+            case ClaudeStream.Assistant a
+            when a.parentToolUseId() == null && !a.uuid().isBlank() -> {
                 List<ClaudeUpdates.Routed> updates;
                 synchronized (c.updates) {
                     updates = c.updates.route(e);

@@ -305,4 +305,39 @@ class ClaudeStreamTest {
                 ClaudeStream.parse(m, "{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"utilization\":0.5}}"),
                 "no status: the CLI itself drops such an event");
     }
+
+    @Test
+    void theCliNamesEachMessageAndWhichMessagesAResultAnswers() throws IOException {
+        List<ClaudeStream.Event> events = events(m, "steer.jsonl");
+        List<ClaudeStream.UserEcho> echoes = only(events, ClaudeStream.UserEcho.class);
+        assertEquals(
+                List.of("aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002"),
+                echoes.stream().map(ClaudeStream.UserEcho::uuid).toList(),
+                "each prompt comes back under the uuid it was sent with");
+        assertEquals(
+                List.of("dc4c6361-095b-454a-b571-dc1b15b7438c", "ea493301-8b09-4db4-b0d0-11fe35584104"),
+                only(events, ClaudeStream.Assistant.class).stream()
+                        .map(ClaudeStream.Assistant::uuid)
+                        .toList());
+        ClaudeStream.ToolResults result =
+                only(events, ClaudeStream.ToolResults.class).get(0);
+        assertEquals("fb4f8c3d-bd4a-4560-82b9-138512fce92d", result.uuid(), "a tool result is a message too");
+        ClaudeStream.Result end = only(events, ClaudeStream.Result.class).get(0);
+        assertEquals(
+                List.of("aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002"),
+                end.userMessageUuids(),
+                "one result answers both: the second was taken into the turn");
+    }
+
+    @Test
+    void aUserMessageIsWrittenUnderItsUuid() throws IOException {
+        com.fasterxml.jackson.databind.node.ArrayNode content = m.createArrayNode();
+        content.addObject().put("type", "text").put("text", "Hi");
+        assertEquals(
+                "u-1",
+                m.readTree(ClaudeStream.userMessage(m, content, "u-1"))
+                        .path("uuid")
+                        .asText());
+        assertFalse(m.readTree(ClaudeStream.userMessage(m, content, null)).has("uuid"));
+    }
 }

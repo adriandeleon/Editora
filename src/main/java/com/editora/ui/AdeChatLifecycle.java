@@ -720,6 +720,15 @@ final class AdeChatLifecycle {
             host.selectWhenListed(record.id());
         }
         AdeChat chat = chat(record.id(), folder, request.agent(), request.model(), request.mode());
+        String fork = request.forkFrom();
+        if (fork != null && chat.session != null) {
+            // Its agent starts as a copy of the parent's conversation, in its own folder (G6).
+            chat.session.forkFrom(fork);
+            String parentTitle = parentId == null
+                    ? ""
+                    : records.record(parentId).map(AdeSessionList::titleOf).orElse("");
+            chat.session.transcript().add(new TranscriptEvent.Line(tr("ade.newSideSession.forked", parentTitle)));
+        }
         if (tree != null && tree.baseChanges() > 0 && chat.session != null) {
             // Not a failure: the worktree starts from the base's last commit, without the project's uncommitted work.
             chat.session
@@ -986,9 +995,9 @@ final class AdeChatLifecycle {
         }
         String shownNote =
                 attachedNote.isEmpty() ? rewound : rewound == null ? attachedNote : rewound + "\n" + attachedNote;
-        // An agent that keeps its messages under a uuid of Editora's (the Claude Code CLI) gets the prompt's, which
-        // Rewind to here names the prompt by (G6).
-        String messageId = session.namesMessages() ? java.util.UUID.randomUUID().toString() : null;
+        // The prompt's uuid: an agent that keeps its messages under one of Editora's (the Claude Code CLI) gets it,
+        // and Rewind to here names the prompt by it (G6). Sent only to such an agent (AcpClient.prompt).
+        String messageId = java.util.UUID.randomUUID().toString();
         String label = woken && known != null && !known.title().isBlank()
                 ? known.title() // the chat keeps its name: the notes' turn has none
                 : AgentCoordinator.sessionLabel(text);

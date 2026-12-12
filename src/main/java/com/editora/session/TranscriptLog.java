@@ -28,9 +28,9 @@ import org.jspecify.annotations.Nullable;
  * line, one line per entry the transcript showed, so a closed chat can be read without starting its agent, searched,
  * and resumed with what it showed (docs/ade-sessions.md, "Transcript log"; ADE review 2026-12-10, U17).
  *
- * <p>What is kept: prompts (with the uuid an agent keeps each under, and whether it was sent during a turn), the
- * uuids of the agent's own messages ({@code mark}, where a rewind of the conversation resumes), replies, thoughts, tool calls (their state when written; a later state of the same call
- * is another line, and a reader merges them), tool lines, lines, failures, permission requests, plans asked for
+ * <p>What is kept: prompts (with the uuid each was sent under, and whether it was sent during a turn), the
+ * uuids of the agent's own messages ({@code mark}, where a rewind of the conversation resumes), replies, thoughts,
+ * tool calls (their state when written; a later state of the same call is another line, and a reader merges them), tool lines, lines, failures, permission requests, plans asked for
  * and how they were answered, the agent's questions and how they were answered, turn summaries and rewinds; a prompt and a reply keep when they were shown ({@code "at"}). Not kept: the state (title, agent, model, mode, usage, plan), which the catalog record or the next turn
  * carries. Every text goes through the writer's redaction first ({@code redact}), so a secret an agent printed is not
  * kept on disk.
@@ -284,7 +284,8 @@ public final class TranscriptLog {
                         .sentAs(
                                 n.hasNonNull("id") ? n.get("id").asText() : null,
                                 n.path("during").asBoolean(false));
-            case "mark" -> n.hasNonNull("id") ? new TranscriptEvent.MessageMark(n.get("id").asText()) : null;
+            case "mark" ->
+                n.hasNonNull("id") ? new TranscriptEvent.MessageMark(n.get("id").asText()) : null;
             case "reply" -> new TranscriptEvent.AgentText(s, at(n));
             case "thought" -> new TranscriptEvent.Thought(s);
             case "tool" -> n.hasNonNull("id") ? new TranscriptEvent.ToolCall(readCall(n)) : null;

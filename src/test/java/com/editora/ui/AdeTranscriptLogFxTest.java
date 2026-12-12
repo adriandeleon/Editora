@@ -466,4 +466,35 @@ class AdeTranscriptLogFxTest {
         String out = AdeChatLogs.redactor(settings).apply("key zz-known-key-123456 here");
         assertFalse(out.contains("zz-known-key-123456"), out);
     }
+
+    /** G6: of the agent's named messages only the last of a turn is written: where a rewind of the next prompt resumes. */
+    @Test
+    void onlyTheLastMessageMarkOfATurnIsWritten() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            TranscriptModel model = new TranscriptModel(InstantSource.fixed(Instant.ofEpochMilli(T0)));
+            writer(model);
+            model.add(new TranscriptEvent.Busy(true));
+            model.add(new TranscriptEvent.UserPrompt("go", null, false).sentAs("p-1", false));
+            model.add(new TranscriptEvent.AgentText("a"));
+            model.add(new TranscriptEvent.MessageMark("m-1"));
+            model.add(new TranscriptEvent.AgentText("b"));
+            model.add(new TranscriptEvent.MessageMark("m-2"));
+            model.add(new TranscriptEvent.UserPrompt("also", null, false).sentAs("p-1b", true));
+            model.add(new TranscriptEvent.MessageMark("m-3"));
+            model.add(new TranscriptEvent.MessageMark("m-4"));
+            model.add(new TranscriptEvent.Busy(false));
+            List<Object> written = parsed(lives.getLast());
+            assertEquals(
+                    List.of(new TranscriptEvent.MessageMark("m-2"), new TranscriptEvent.MessageMark("m-4")),
+                    written.stream()
+                            .filter(e -> e instanceof TranscriptEvent.MessageMark)
+                            .toList(),
+                    "the last before the prompt sent during the turn, and the turn's last: " + written);
+            TranscriptEvent.UserPrompt during = (TranscriptEvent.UserPrompt) written.stream()
+                    .filter(e -> e instanceof TranscriptEvent.UserPrompt p && p.duringTurn())
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals("p-1b", during.messageId());
+        });
+    }
 }
