@@ -221,11 +221,13 @@ class AdeAutofixScenarioFxTest {
         autofixOn(sessions, id);
         assertTrue(AgentGuards.guarded(recordOf(sessions, id).acpSessionId()), "the agent is guarded (D5)");
         Await.until(() -> woke(sessions, id) == 1, "the failed check started a turn");
+        // Counted while the turn runs: the read after it comes within a pulse of its end, before awaitIdle returns,
+        // and the next one is a minute away.
+        long polls = host.watchCalls();
         awaitIdle(sessions, id);
         String reply = replies(sessions, id);
         assertTrue(reply.contains("[Editora Auto-fix] Pull request #12"), reply);
         assertTrue(reply.contains("FooTest.parses"), "the log went in: " + reply);
-        long polls = host.watchCalls();
         Await.until(() -> host.watchCalls() > polls, "the pull request was read after the turn");
         FxTestSupport.runOnFx(() -> {}); // that answer's work has run
         assertEquals(1, woke(sessions, id), "once: the same head's failure is handled");
