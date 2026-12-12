@@ -559,6 +559,15 @@ commands.
 | Settings | Schema 217 (216 → 217 is an identity step: the new keys read their defaults). The Auto-fix card in Settings ▸ AI Agent, after ADE sessions, with the eight settings of [Settings](#settings), each with its command (`SettingCommands`) and search keywords. `AdeAutofixSwitch.rulesOf` and `capsOf` read them for every poll; with no settings, the defaults. `adeAutofixNewPrs`: a pull request opened (Open PR) or adopted from the ADE turns its switch on when the watch first reads it, unless the switch may not be on, which the pane then says. |
 | Strings | 62 new keys in all 11 catalogs; `ade.autofix.woke` removed. The non-English ones await a native read, as the nl and pl catalogs do. |
 
+**Pauta sweep** (6.2.0, the rules [ade-pauta-audit-2026-12.md](ade-pauta-audit-2026-12.md) judges, for what AF4
+adds): every new menu row is its command's (MENU-05: the row menu's Auto-fix item is `ade.autofix.toggle`'s, the
+check row's is `ade.autofix.ignoreCheckRow`'s, the Pull Request submenu's two are `fixAnyway` and `turnOffAll`), and
+every command is in the palette (PAL-01); the wrench is said in the tooltip and the row's accessible text, not shown
+in colour alone (ACC-05, `AdeSessionListFxTest`); the token meets contrast in every theme (`StyleContrastTest`); the
+card's fold is a Tab stop with the button role, Enter and Space, and says whether it is folded (ACC-01/02,
+`AdeAutofixCardFxTest`); the pane’s buttons have words, and their tooltip and accessible name are one string (TBAR-01); each setting has its
+command and keywords (`EverySettingHasACommandFxTest`). No ADE row the audit passed fails with AF4.
+
 **Not built: an auto-merge switch.** One of the 2026-12-11 gap reviews asked for an opt-in auto-merge switch on the PR
 pane (`gh pr merge --auto`). It is left out here: the plan's non-goals and every decision since say Editora never turns on
 auto-merge, and D14 stops Auto-fix when a turn arms it. Building it is adl's call, as a change to that rule.
