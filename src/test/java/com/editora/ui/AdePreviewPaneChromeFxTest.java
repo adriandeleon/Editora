@@ -147,6 +147,32 @@ class AdePreviewPaneChromeFxTest {
         }
     }
 
+    /**
+     * Waits for the pane's first frame. One full build on a loaded machine timed out here with nothing more said; the
+     * same build's {@code ChatBrowsersChromeTest} had a browser start fail with "did not answer on its pipe" (fixed in
+     * {@code ChromiumProcess.givesUp}), which would leave this pane with no frame and its reason in the status line. A
+     * timeout now says what the pane shows, so the next one names its cause.
+     */
+    private void firstFrame(String what) throws Exception {
+        try {
+            FxTestSupport.awaitFxCondition(() -> pane.frames().drawn() > 0, what, java.time.Duration.ofSeconds(60));
+        } catch (AssertionError timedOut) {
+            String state = FxTestSupport.callOnFx(() -> {
+                BrowserTab t = pane.tab();
+                return "status \"" + pane.statusText() + "\", empty state " + pane.emptyState() + ", busy "
+                        + pane.busy().get() + ", casting " + pane.casting() + ", frames received "
+                        + pane.frames().received() + ", drawn " + pane.frames().drawn() + ", tab "
+                        + (t == null ? "none" : t.id()) + ", address "
+                        + pane.address().getText();
+            });
+            ChatBrowsers made = ChatBrowsers.ifMade();
+            throw new AssertionError(
+                    timedOut.getMessage() + "; the pane: " + state + "; the browser "
+                            + (made == null ? "not made" : made.running() ? "running" : "not running"),
+                    timedOut);
+        }
+    }
+
     /** The scene point at ({@code fx}, {@code fy}) of the frame as drawn, each a fraction of its size. */
     private Point2D at(double fx, double fy) throws Exception {
         return FxTestSupport.callOnFx(() -> {
@@ -224,8 +250,7 @@ class AdePreviewPaneChromeFxTest {
         FxTestSupport.runOnFx(() -> pane.emptyButtons().getFirst().fire());
 
         long started = System.nanoTime();
-        FxTestSupport.awaitFxCondition(
-                () -> pane.frames().drawn() > 0, "the app's first frame", java.time.Duration.ofSeconds(60));
+        firstFrame("the app's first frame");
         System.out.println(
                 "ADE preview: open to the first frame drawn " + (System.nanoTime() - started) / 1_000_000 + " ms");
         BrowserTab tab = FxTestSupport.callOnFx(pane::tab);
@@ -289,8 +314,7 @@ class AdePreviewPaneChromeFxTest {
             pane.followChat(chat);
             pane.open("localhost:" + port + "/throws");
         });
-        FxTestSupport.awaitFxCondition(
-                () -> pane.frames().drawn() > 0, "the page's first frame", java.time.Duration.ofSeconds(60));
+        firstFrame("the page's first frame");
         BrowserTab tab = FxTestSupport.callOnFx(pane::tab);
         assertNotNull(tab);
         Await.until(() -> title(tab).equals("done"), "the page's script ran");
