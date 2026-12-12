@@ -402,8 +402,13 @@ class AdePautaChromeFxTest {
                             com.editora.i18n.Messages.tr("ade.menu.cards"),
                             com.editora.i18n.Messages.tr("ade.menu.agent")),
                     java.util.List.copyOf(subs.keySet()));
+            // Review, Commit… (G3), Merge, Cherry-pick, Push, both hand-offs and Open in IDE.
             assertEquals(
-                    7, subs.get(com.editora.i18n.Messages.tr("ade.menu.branch")).size(), subs.toString());
+                    8, subs.get(com.editora.i18n.Messages.tr("ade.menu.branch")).size(), subs.toString());
+            assertTrue(
+                    subs.get(com.editora.i18n.Messages.tr("ade.menu.branch"))
+                            .contains(com.editora.i18n.Messages.tr("ade.menutitle.ade.commit")),
+                    "Commit… is titled as the menu's other rows, without its \"Session:\" prefix");
             // Open PR, Fix Checks, Refresh PR, and Auto-fix's switch (docs/ade-autofix.md, AF2).
             assertEquals(
                     4, subs.get(com.editora.i18n.Messages.tr("ade.menu.pr")).size(), subs.toString());
