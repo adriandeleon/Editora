@@ -179,8 +179,8 @@ final class AdeWorktrees {
         for (int attempt = 0; ; attempt++) {
             Set<String> branches = takenBranches(git, repo);
             if (asked != null) {
-                String clean = AgentWorktrees.name(asked);
-                AgentWorktrees.Place wanted = AgentWorktrees.place(repo, clean, p -> false);
+                String clean = AgentWorktrees.typed(asked);
+                AgentWorktrees.Place wanted = AgentWorktrees.placeNamed(repo, clean, p -> false);
                 if (branches.contains(wanted.branch()) || Files.exists(wanted.folder())) {
                     return Outcome.failed(Problem.BRANCH_EXISTS, tr("ade.worktree.branchExists", wanted.branch()));
                 }

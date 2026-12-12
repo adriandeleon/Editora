@@ -158,7 +158,8 @@ method takes it for typing a Unicode character. The dialog asks for:
   the other folders your chats use, then **None** for a private, empty folder
   that only this chat uses. **Other folder…** picks another. The dialog opens
   on the project of the row you are on in the sidebar, or of the chat you have
-  open.
+  open. With neither, it opens on the project the IDE has active, else on the
+  one you used last.
 - **Own worktree**: whether the chat gets a Git worktree of its own (see
   [Worktrees](#worktrees)). It shows only for a folder in a Git repository.
 - **Agent**: one of the agents set up in **Settings → AI Agent**.
@@ -171,7 +172,8 @@ method takes it for typing a Unicode character. The dialog asks for:
   longer offers the choice, the session starts in the agent's default and the
   status bar says so. Before an agent has run in the ADE, a line under the two
   rows says its models and modes show there once it has started a session.
-- **First prompt** (optional): sent as the session starts.
+- **First prompt** (optional): sent as the session starts. **Enter** starts
+  the session; **Shift+Enter** adds a line.
 
 ![The New session dialog: Project folder /home/ada/workspace/Editora, Own worktree switched on with the branch name readme-badges cut from master, Agent Claude Code, a first prompt, and the Cancel and Start buttons](/screenshots/docs/ade-new-session.png "A new chat in its own worktree, on agent/readme-badges.")
 
@@ -467,10 +469,17 @@ In the New session dialog:
   that it starts as the project's last session left it.
 - **Branch name** follows a fixed `agent/` prefix. Leave it empty and the
   branch is named from the first prompt (`agent/fix-login`, then
-  `agent/fix-login-2` if that is taken). A name you type that a branch already
+  `agent/fix-login-2` if that is taken): its first words up to about 30
+  letters, without a short word such as "the" or "in" at the end, and without
+  the prompt's own `#word` markers. A prompt with no Latin letters, in Russian,
+  Chinese or Hindi for example, is named by the date and a short code
+  (`agent/2026-12-11-a3f0`). The line under the row says the name the branch
+  will get before you press **Start**. A name you type that a branch already
   has is refused.
-- **Base branch** (after **from**) is where the branch starts. Empty means the
-  branch your project has checked out; you can type another branch or a commit.
+- **Base branch** (after **from**) is where the branch starts: a list of the
+  project's branches, the one it has checked out first, as "main (checked
+  out)". Leave that one to start from whatever branch the project has checked
+  out when the session starts; pick another, or type a branch or a commit.
 
 The worktree's folder is made **beside the repository**, named
 `<repository>-agent-<name>`, the same place the IDE's
@@ -524,10 +533,12 @@ A line over the transcript says where the chat works:
   included. The numbers follow the agent's edits, a moment after they settle.
 - **In the project folder**: the project and its branch.
 
-Click the branch to open that folder in an IDE window. **Review** shows the
+Click the branch to copy its name; the status bar says so. **Review** shows the
 chat's changes in the [Diff pane](#diff). The **Branch** menu holds the ways
-back and Hand off, below. When the chat has a pull request, its
-[banner](#pr) sits just under this line.
+back, **Open PR…** (and **Fix Checks** while a check of its pull request
+fails), Hand off, and **Open Worktree in IDE**, which opens that folder in an
+IDE window. When the chat has a pull request, its [banner](#pr) sits just
+under this line.
 
 After a squash or cherry-pick, the numbers count only what changed since: the
 squashed work is in the base already. A command that cannot act right now is
@@ -551,7 +562,10 @@ Each one asks first, and the question lists the commits, the files that
 change, and where the base branch is checked out: nowhere, in a clean folder,
 or in a folder with uncommitted changes to other files, which stay as they
 are. Uncommitted changes in the worktree are committed on its branch first;
-the question says so, and **Push Branch…** names them. None of these runs
+the question says so, and **Push Branch…** names them. Their commit message is
+a field in the question, filled in with the session's title: change it there.
+A squash's commit starts with the same message (with a merge commit and
+nothing uncommitted, the field waits until you pick the squash). None of these runs
 while the agent's turn runs, and if the worktree changes while the question is
 up, nothing lands: look again and run it again.
 

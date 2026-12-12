@@ -205,10 +205,12 @@ One line over the shown chat's transcript (`AdeSessionHeader`):
   text the base's tip already has is left out: `+0 −0` until there is new work (M6 smoke S12).
 - **A project-folder session**: the project's name and its current branch, nothing more.
 
-The branch is a link: it opens the folder in an IDE window (`ade.session.openInIde`). **Review**
-(`ade.session.review`) shows the Diff pane. The **Branch** menu holds Merge into Base, Cherry-pick onto Base, Push,
-Hand Off to Project Folder and Open in IDE on a worktree session, and Hand Off to Worktree and Open in IDE on a
-project-folder session. Each row is tagged with its command (MENU-05). The ways back and Hand off are in
+The branch is a link: it copies the branch's name, and the echo area says so (`Host.copy`). It opened the folder in an
+IDE window, as the Branch menu's Open in IDE beside it does, so two "branch" controls did one thing (UI/UX review
+2026-12-11, W17). **Review** (`ade.session.review`) shows the Diff pane. The **Branch** menu holds Merge into Base,
+Cherry-pick onto Base, Push, **Open PR…** (`ade.openPr`), **Fix Checks** (`ade.pr.fixChecks`, shown only while a check of
+the session's pull request fails: `Host.checksFailing`, read as the menu opens), Hand Off to Project Folder and Open in
+IDE on a worktree session, and Hand Off to Worktree and Open in IDE on a project-folder session. Each row is tagged with its command (MENU-05). The ways back and Hand off are in
 [ade-worktrees.md](ade-worktrees.md). After a merge, squash or cherry-pick, the header adds a muted note (not green: it
 is not a pass, ICON-18): "Merged into main", "Squashed into main" or "Cherry-picked onto main".
 

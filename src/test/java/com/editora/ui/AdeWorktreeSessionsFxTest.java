@@ -163,7 +163,7 @@ class AdeWorktreeSessionsFxTest {
             assertEquals("", asked.branchName());
             assertEquals("", asked.baseBranch(), "the branch checked out");
             tree.branch.setText("my-fix");
-            tree.base.setText(" release ");
+            tree.base.getEditor().setText(" release ");
             assertEquals("my-fix", form.request().branchName());
             assertEquals("release", form.request().baseBranch());
 
@@ -195,10 +195,10 @@ class AdeWorktreeSessionsFxTest {
                             : new AdeWorktreeChoice.Remembered(false, null),
                     () -> null);
             assertTrue(form.tree.worktree.isSelected());
-            assertEquals("develop", form.tree.base.getText(), "the base the project's last session used");
+            assertEquals("develop", form.tree.base.getEditor().getText(), "the base the project's last session used");
             form.pick(other);
             assertFalse(form.tree.worktree.isSelected(), "that project's last session ran in the folder");
-            assertEquals("", form.tree.base.getText());
+            assertEquals("", form.tree.base.getEditor().getText());
         });
     }
 
@@ -206,9 +206,9 @@ class AdeWorktreeSessionsFxTest {
     void aChatWithAWorktreeWorksInItsOwnBranchAndIsRecorded() throws Exception {
         AdeSessions sessions = openAde();
         SessionRecord r = startInWorktree(sessions, "Fix the parser #echo", "");
-        Path tree = dir.resolve("project-agent-fix-the-parser-echo");
+        Path tree = dir.resolve("project-agent-fix-the-parser");
         assertEquals(project.toString(), r.projectFolder());
-        assertEquals("agent/fix-the-parser-echo", r.branch());
+        assertEquals("agent/fix-the-parser", r.branch());
         assertEquals("main", r.baseBranch());
         // Regression (ADE review round 2, W5): the base left blank resolves to the branch checked out, which the
         // record keeps; the next dialog pre-filled it, so a session cut after a branch switch came from the old one.
@@ -231,8 +231,7 @@ class AdeWorktreeSessionsFxTest {
         assertNotNull(r.worktreeFolder());
         assertEquals(tree.toRealPath(), Path.of(r.worktreeFolder()).toRealPath());
         assertEquals(
-                "agent/fix-the-parser-echo",
-                git(tree, "branch", "--show-current").strip());
+                "agent/fix-the-parser", git(tree, "branch", "--show-current").strip());
         FxTestSupport.runOnFx(() -> {
             AdeChat chat = sessions.chat(r.id());
             assertNotNull(chat);
