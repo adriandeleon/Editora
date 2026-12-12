@@ -50,7 +50,7 @@ final class AdeCommit {
     /** The two letters of {@code git status --porcelain} that mean a conflict still to resolve. */
     private static final Set<String> UNMERGED = Set.of("DD", "AU", "UD", "UA", "DU", "AA", "UU");
 
-    private static final PseudoClass OVER = PseudoClass.getPseudoClass("over");
+    private static final PseudoClass WARN = PseudoClass.getPseudoClass("warn");
 
     private AdeCommit() {}
 
@@ -361,7 +361,7 @@ final class AdeCommit {
         Runnable counted = () -> {
             int n = subject(message.getText()).length();
             count.setText(tr("ade.commit.subjectLength", n, SUBJECT));
-            count.pseudoClassStateChanged(OVER, n > SUBJECT);
+            count.pseudoClassStateChanged(WARN, n > SUBJECT);
         };
         counted.run();
         message.textProperty().addListener((o, a, b) -> counted.run());

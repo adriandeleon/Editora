@@ -6521,7 +6521,7 @@
 .ade-transcript .ade-box-ask .button:blocked { -fx-opacity: 0.45; }
 /* Commit…'s question: the first line's length, warned past 72 characters. */
 .ade-commit-count { -fx-text-fill: -color-fg-muted; }
-.ade-commit-count:over { -fx-text-fill: -color-warning-fg; }
+.ade-commit-count:warn { -fx-text-fill: -state-amber; }
 .ade-commit-note { -fx-text-fill: -color-fg-muted; }
 /* The plan card (AdePlanCard): one card in the transcript for a plan that waits for approval, in the app's "needs
    you" amber while it waits; once answered it stays, quiet, so the approved plan can be read again (U2). */

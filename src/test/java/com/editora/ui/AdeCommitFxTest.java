@@ -76,6 +76,14 @@ class AdeCommitFxTest {
     @AfterEach
     void tearDown() throws Exception {
         Dialogs.answerWith(null);
+        Confirm.answerWith(null);
+        List<String> left = FxTestSupport.callOnFx(() -> javafx.stage.Window.getWindows().stream()
+                .filter(w -> w.isShowing()
+                        && w.getScene() != null
+                        && w.getScene().getRoot() instanceof javafx.scene.control.DialogPane)
+                .map(w -> String.valueOf(
+                        ((javafx.scene.control.DialogPane) w.getScene().getRoot()).getHeaderText()))
+                .toList());
         FxWindowFixture f = fx;
         if (f != null) {
             FxTestSupport.runOnFx(() -> {
@@ -87,6 +95,7 @@ class AdeCommitFxTest {
             });
             f.dispose();
         }
+        assertEquals(List.of(), left, "no dialog left showing for the next test to find");
     }
 
     // --- the flow ---------------------------------------------------------------------------------------------------
@@ -447,7 +456,9 @@ class AdeCommitFxTest {
                     .findFirst()
                     .orElseThrow();
             session.getOnShowing().handle(new Event(Menu.ON_SHOWING));
-            String title = com.editora.editor.MenuTitles.forCommand(command, tr("command." + command));
+            String own = AdeChrome.ownTitle(command); // the ADE's own title wins, as in the menu
+            String title =
+                    own != null ? own : com.editora.editor.MenuTitles.forCommand(command, tr("command." + command));
             List<MenuItem> rows = new ArrayList<>(session.getItems());
             for (MenuItem item : session.getItems()) {
                 if (item instanceof Menu sub) {
@@ -580,9 +591,18 @@ class AdeCommitFxTest {
         });
         assertEquals(noPr, echo(), "Fix Checks with no pull request says why");
 
+        // Archive then asks, after counting the worktree off the FX thread, whether to remove it: kept here, and
+        // waited for, so its question never opens as a real dialog after this test (one the next test would find).
+        List<Confirm.Question> removal = new CopyOnWriteArrayList<>();
+        Confirm.answerWith(q -> {
+            removal.add(q);
+            return false;
+        });
         List<Button> last = offer(sessions, r.id(), AdeSessions.ARCHIVE_SESSION, AdeSessions.OPEN_PR);
         FxTestSupport.runOnFx(() -> last.get(0).fire());
         Await.until(() -> onFx(() -> recordOf(sessions, r.id()).archived()), "archived, as the menu's Archive");
+        Await.until(() -> !removal.isEmpty(), "the worktree's removal asked, as the menu's Archive asks");
+        assertEquals(tr("ade.worktree.remove.title"), removal.get(0).title());
     }
 
     @Test
