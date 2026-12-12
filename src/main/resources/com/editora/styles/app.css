@@ -6302,6 +6302,25 @@
 /* The answers, one under another (the scope menu): left-aligned, full width, ↑ ↓ move between them. */
 .agent-panel .agent-permission-option { -fx-alignment: center-left; }
 .agent-panel .agent-permission-rule { -fx-text-fill: -color-fg-muted; }
+/* The question card (the agent's AskUserQuestion): each question under its header chip, its options with what they
+   mean under them, a preview in monospace, then Answer and Decline. */
+.agent-panel .agent-question-chip {
+    -fx-background-color: -color-bg-subtle;
+    -fx-border-color: -state-amber-emphasis;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 0 6 0 6;
+    -fx-font-size: 0.85em;
+    -fx-text-fill: -color-fg-default;
+}
+.agent-panel .agent-question-text { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-question-option { -fx-padding: 0 0 0 4; }
+.agent-panel .agent-question-description { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; -fx-padding: 0 0 0 24; }
+.agent-panel .agent-question-preview {
+    -fx-background-color: -color-bg-default;
+    -fx-border-color: -color-border-muted;
+    -fx-padding: 6;
+}
 
 /* AI Agent: the bar that ends a turn that changed files. */
 .agent-panel .agent-turn-summary {

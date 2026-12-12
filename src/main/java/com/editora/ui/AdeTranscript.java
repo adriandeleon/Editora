@@ -518,6 +518,10 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 markCursor(e);
                 flow.show(i);
                 following = false;
+                if (e instanceof AdeTranscriptEntry.Permission asked && asked.request.isQuestion()) {
+                    flow.layout();
+                    asked.focusQuestion(); // a waiting question: ↑ ↓ Space Enter answer it from here
+                }
                 return true;
             }
         }
@@ -1915,8 +1919,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
      */
     public boolean answerPermission(String kind) {
         for (AdeTranscriptEntry.Permission entry : permissions.values()) {
-            if (entry.settled) {
-                continue;
+            if (entry.settled || (entry.request.isQuestion() && !"reject_once".equals(kind))) {
+                continue; // a question is answered on its card; a reject declines it
             }
             if (entry.node instanceof AgentPermissionCard card) {
                 return card.answer(kind);

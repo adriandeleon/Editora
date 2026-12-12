@@ -2153,11 +2153,17 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     /**
      * Answers the oldest request waiting, with its first option of {@code kind} ({@code allow_once},
-     * {@code allow_always} or {@code reject_once}). False when none waits, it offers no such answer, or it appeared
-     * too recently to answer.
+     * {@code allow_always} or {@code reject_once}). An allow passes over a question card, which only its own form
+     * answers; a reject declines it. False when none waits, it offers no such answer, or it appeared too recently to
+     * answer.
      */
     boolean answerPermission(String kind) {
-        return !pendingPermissions.isEmpty() && pendingPermissions.get(0).answer(kind);
+        for (AgentPermissionCard card : pendingPermissions) {
+            if (card.answersTo(kind)) {
+                return card.answer(kind);
+            }
+        }
+        return false;
     }
 
     /** Whether a permission request waits for an answer. */

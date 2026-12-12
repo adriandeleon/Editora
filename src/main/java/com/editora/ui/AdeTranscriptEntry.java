@@ -1087,11 +1087,44 @@ abstract sealed class AdeTranscriptEntry {
             return null;
         }
 
-        /** A plan's card copies the plan (MENU-05); a permission card holds buttons of its own. */
+        /**
+         * A plan's card copies the plan (MENU-05), a question card its questions and the answers given; a permission
+         * card holds buttons of its own. Text to copy also puts a card on the keyboard's way (Alt+↑ / Alt+↓, T11).
+         */
         @Override
         @Nullable
         String copyText() {
+            if (request.isQuestion()) {
+                return questionText();
+            }
             return plan ? AdePlanApproval.planText(request) : null;
+        }
+
+        /** The questions, each with its answer once answered. */
+        private String questionText() {
+            java.util.Map<String, String> answers = com.editora.agent.AcpQuestions.answersOf(optionId);
+            StringBuilder sb = new StringBuilder();
+            for (com.editora.agent.AcpQuestions.Question q : request.questions()) {
+                if (sb.length() > 0) {
+                    sb.append('\n');
+                }
+                sb.append(q.question());
+                String a = answers == null ? null : answers.get(q.question());
+                if (a != null) {
+                    sb.append(" → ").append(a);
+                }
+            }
+            return sb.toString();
+        }
+
+        /** Puts the keyboard on a waiting question's first option (Alt+↑ / Alt+↓ came to it). */
+        void focusQuestion() {
+            if (!settled
+                    && node instanceof AgentPermissionCard card
+                    && card.questionForm() instanceof AgentQuestionForm form
+                    && form.firstStop() instanceof Node first) {
+                first.requestFocus();
+            }
         }
 
         void settle(@Nullable String option) {
