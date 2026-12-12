@@ -264,14 +264,17 @@ public final class AcpJson {
         return p;
     }
 
-    /** {@code session/request_permission} response: the user picked {@code optionId}, or cancelled (null). */
+    /**
+     * {@code session/request_permission} response: the user picked {@code optionId}, or cancelled (null). An answered
+     * question ({@link AcpQuestions#answered}) is its option with the answers in {@code _meta}.
+     */
     public static ObjectNode permissionOutcome(ObjectMapper m, @Nullable String optionId) {
         ObjectNode outcome = m.createObjectNode();
         if (optionId == null) {
             outcome.put("outcome", "cancelled");
         } else {
             outcome.put("outcome", "selected");
-            outcome.put("optionId", optionId);
+            AcpQuestions.putOption(m, outcome, optionId);
         }
         ObjectNode r = m.createObjectNode();
         r.set("outcome", outcome);
@@ -471,7 +474,17 @@ public final class AcpJson {
             String title,
             List<PermissionOption> options,
             @Nullable ToolCall toolCall,
-            @Nullable String sessionId) {
+            @Nullable String sessionId,
+            List<AcpQuestions.Question> questions) {
+
+        public PermissionRequest {
+            questions = List.copyOf(questions);
+        }
+
+        public PermissionRequest(
+                String title, List<PermissionOption> options, @Nullable ToolCall toolCall, @Nullable String sessionId) {
+            this(title, options, toolCall, sessionId, List.of());
+        }
 
         public PermissionRequest(String title, List<PermissionOption> options, @Nullable ToolCall toolCall) {
             this(title, options, toolCall, null);
@@ -479,7 +492,15 @@ public final class AcpJson {
 
         /** This request with another {@code title}, shown on its card. */
         public PermissionRequest titled(String shown) {
-            return new PermissionRequest(shown, options, toolCall, sessionId);
+            return new PermissionRequest(shown, options, toolCall, sessionId, questions);
+        }
+
+        /**
+         * Whether it asks the user questions ({@link AcpQuestions}) rather than for a permission: its card is the
+         * question card, and no permission rule ever answers it.
+         */
+        public boolean isQuestion() {
+            return !questions.isEmpty();
         }
     }
 
@@ -493,7 +514,8 @@ public final class AcpJson {
                 permissionTitle(params),
                 parsePermissionOptions(params),
                 call == null ? null : toolCall(call),
-                textOf(params, "sessionId"));
+                textOf(params, "sessionId"),
+                AcpQuestions.ofRequest(params));
     }
 
     /** A command the agent offers ({@code available_commands_update}): typed as {@code /name}. */

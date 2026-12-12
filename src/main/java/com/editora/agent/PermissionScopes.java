@@ -318,8 +318,8 @@ public final class PermissionScopes {
     public static AcpJson.PermissionRequest withScopes(
             AcpJson.PermissionRequest request, @Nullable Rule rule, boolean always) {
         AcpJson.PermissionOption once = optionOf(request.options(), "allow_once");
-        if (once == null) {
-            return request;
+        if (once == null || request.isQuestion()) {
+            return request; // a question is answered on its own card, never with a scope
         }
         if (rule == null) {
             // A change outside the project (or into the editor's own configuration) is allowed one at a time: the

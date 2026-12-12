@@ -172,8 +172,21 @@ public final class ClaudeCli {
     }
 
     /**
+     * The effort levels Claude Code takes ({@code --effort}, and {@code effortLevel} in its settings), lowest first, as
+     * {@code claude --help} lists them (CLI 2.1.332). A model offers its own subset (its {@code supportedEffortLevels}
+     * in {@code initialize}); this list orders them and names them.
+     */
+    public static final List<String> EFFORTS = List.of("low", "medium", "high", "xhigh", "max");
+
+    /** An effort level's name in the user's language ("Extra high" for {@code xhigh}); the level itself if unknown. */
+    public static String effortTitle(String level) {
+        return EFFORTS.contains(level) ? tr("agent.claudeCli.effort." + level) : level;
+    }
+
+    /**
      * What a chat's CLI process is started with. {@code appendPromptFile} is a file whose text is added to the end of
-     * Claude Code's system prompt ({@code --append-system-prompt-file}), or null for none.
+     * Claude Code's system prompt ({@code --append-system-prompt-file}), or null for none. {@code effort} is the effort
+     * level ({@code --effort}, one of {@link #EFFORTS}), or null for the CLI's own default.
      */
     public record Launch(
             String sessionId,
@@ -181,7 +194,18 @@ public final class ClaudeCli {
             Mode mode,
             String model,
             @Nullable String mcpConfig,
-            @Nullable String appendPromptFile) {
+            @Nullable String appendPromptFile,
+            @Nullable String effort) {
+
+        public Launch(
+                String sessionId,
+                boolean resume,
+                Mode mode,
+                String model,
+                @Nullable String mcpConfig,
+                @Nullable String appendPromptFile) {
+            this(sessionId, resume, mode, model, mcpConfig, appendPromptFile, null);
+        }
 
         public Launch(String sessionId, boolean resume, Mode mode, String model, @Nullable String mcpConfig) {
             this(sessionId, resume, mode, model, mcpConfig, null);
@@ -208,8 +232,10 @@ public final class ClaudeCli {
      * The argv that runs {@code binary} as the agent of one chat: print mode over stream-json both ways, partial
      * messages, permission prompts and the before-write hook answered by Editora ({@code --permission-prompt-tool
      * stdio}), the chat's id (a new one, or {@code --resume}), its mode and model, and Editora's tools as an MCP
-     * server. {@code AskUserQuestion} is left out: the panel has no way to answer it. {@code extra} (the rest of the
-     * user's command setting) goes right after the program. A Windows {@code .cmd} runs through {@code cmd /c}.
+     * server, and its effort level when one was picked ({@code --effort}). {@code AskUserQuestion} comes as a
+     * {@code can_use_tool} like any permission, and the transcript's question card answers it (docs/ade-transcript.md,
+     * "Questions"). {@code extra} (the rest of the user's command setting) goes right after the program. A Windows
+     * {@code .cmd} runs through {@code cmd /c}.
      */
     public static List<String> command(Path binary, List<String> extra, Launch launch, boolean windows) {
         List<String> argv = new ArrayList<>();
@@ -232,14 +258,16 @@ public final class ClaudeCli {
                 "--permission-prompt-tool",
                 "stdio",
                 "--permission-mode",
-                launch.mode().cliMode,
-                "--disallowed-tools",
-                "AskUserQuestion"));
+                launch.mode().cliMode));
         argv.add(launch.resume() ? "--resume" : "--session-id");
         argv.add(launch.sessionId());
         if (!launch.model().isBlank()) {
             argv.add("--model");
             argv.add(launch.model());
+        }
+        if (launch.effort() != null && EFFORTS.contains(launch.effort())) {
+            argv.add("--effort");
+            argv.add(launch.effort());
         }
         if (launch.mcpConfig() != null) {
             argv.add("--mcp-config");
@@ -256,7 +284,8 @@ public final class ClaudeCli {
     /**
      * The argv that runs {@code binary} once for an AI action: print mode, the prompt on stdin, streamed text out
      * (stream-json with partial messages), and nothing the CLI could act with: no built-in tool ({@code --tools=}),
-     * no MCP server ({@code --strict-mcp-config} without a config), plan mode, and no session saved to resume.
+     * no MCP server ({@code --strict-mcp-config} without a config), plan mode, and no session saved to resume. With
+     * no tool at all, {@code AskUserQuestion} is out too: an AI action has no transcript to show a question card in.
      * {@code systemPromptFile} replaces Claude Code's own system prompt; it is a file, not an argument, because a
      * multi-line argument does not survive {@code cmd /c} quoting on Windows, and it should be a name relative to
      * the working folder, so it has no space. {@code extra} (the rest of the user's command setting) goes right
