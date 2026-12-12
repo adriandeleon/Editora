@@ -185,7 +185,12 @@ class AdeSidePanesFxTest {
         FxTestSupport.runOnFx(() -> {
             MenuBar bar = (MenuBar) ade().stage().getScene().getRoot().lookup(".ade-menu-bar");
             assertNotNull(bar);
-            Menu window = bar.getMenus().getLast();
+            Menu window = bar.getMenus().stream() // Help comes after it
+                    .filter(m -> m.getText()
+                            .replace("_", "")
+                            .equals(tr("menubar.window").replace("_", "")))
+                    .findFirst()
+                    .orElseThrow();
             if (window.getOnShowing() != null) {
                 window.getOnShowing().handle(new Event(Menu.ON_SHOWING)); // what opening it does: rows built
             }
