@@ -194,6 +194,15 @@ final class AdeSideSessions {
      * its parent gets a note, once its diff is read. Nothing for a top chat, or a parent archived or gone.
      */
     void turnEnded(String childId, SessionRecord.Status ended, @Nullable String lastReply) {
+        turnEnded(childId, ended, lastReply, true);
+    }
+
+    /**
+     * As {@link #turnEnded(String, SessionRecord.Status, String)}; {@code wakeParent} false for a turn Auto-fix started:
+     * its note goes, but waits for the user's next prompt there (docs/ade-autofix.md, D13), so a child fixing CI and its
+     * parent replying cannot run a loop with nobody looking.
+     */
+    void turnEnded(String childId, SessionRecord.Status ended, @Nullable String lastReply, boolean wakeParent) {
         SessionRecord child = host.record(childId).orElse(null);
         SessionRecord parent = child == null ? null : parentOf(child);
         if (child == null || parent == null) {
@@ -206,6 +215,7 @@ final class AdeSideSessions {
         CompletableFuture.supplyAsync(() -> stat.apply(child), BlockingTasks.named("ade-side-note"))
                 .exceptionally(failure -> null)
                 .thenAccept(lines -> Platform.runLater(() -> deliver(
+                        wakeParent,
                         parent.id(),
                         new TranscriptEvent.SideNote(
                                 child.id(),
@@ -227,6 +237,7 @@ final class AdeSideSessions {
         }
         seenHere.add(childId);
         deliver(
+                true,
                 parent.id(),
                 new TranscriptEvent.SideNote(
                         child.id(),
@@ -250,6 +261,7 @@ final class AdeSideSessions {
             return;
         }
         deliver(
+                true,
                 parent.id(),
                 new TranscriptEvent.SideNote(
                         child.id(),
@@ -327,7 +339,7 @@ final class AdeSideSessions {
      * Puts {@code note} in chat {@code parentId}'s transcript, or its log when the chat is not live here, and keeps it
      * for its agent; a parent not shown is marked unread.
      */
-    private void deliver(String parentId, TranscriptEvent.SideNote note) {
+    private void deliver(boolean wakeParent, String parentId, TranscriptEvent.SideNote note) {
         if (host.record(parentId).isEmpty()) {
             return; // deleted while the diff was read
         }
@@ -341,7 +353,7 @@ final class AdeSideSessions {
         if (!host.showing(parentId)) {
             host.update(parentId, r -> r.unread() ? r : r.withUnread(true));
         }
-        if (wakes(note)) {
+        if (wakeParent && wakes(note)) {
             mayWake(parentId); // a side session's turn ended: its parent may take the note at once (D7)
         }
     }
