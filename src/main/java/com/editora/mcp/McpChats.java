@@ -107,7 +107,7 @@ public final class McpChats {
     }
 
     /** The window tools' refusal for a chat with no ADE window to act on. */
-    static final String NO_WINDOW = "This chat has no ADE window to act on.";
+    static final String NO_WINDOW = "This session has no ADE window to act on.";
 
     /** What {@code propose_session} asks for: a title, the brief (its first prompt), and whether in a new worktree. */
     public record Proposal(String title, String brief, boolean worktree) {}

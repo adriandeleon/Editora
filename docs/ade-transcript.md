@@ -537,6 +537,56 @@ markdown, a thought, a tool row's last title, a line and a failure. Copy is unav
 with no text yet. Copy Last Reply (`ade.transcript.copyLastReply`, in the command registry) copies the chat's
 last reply from anywhere in the window.
 
+## Chapters
+
+An agent marks a new phase of its work with the `mark_chapter` tool (docs/ade-side-sessions.md, "Window tools";
+G7 in docs/ade-ccd-gaps-2026-12-11.md). It becomes a `TranscriptEvent.Chapter`, drawn as a divider
+(`AdeTranscriptEntry.Chapter`, `.ade-chapter`): a rule each side of its title and the time it was marked, which a
+screen reader reads as "Chapter …". Chapters are written to the transcript log (`"type":"chapter"`), so a closed
+session shows them and Search Sessions finds their titles.
+
+The session header gets a **Chapters** button (`AdeChaptersButton`) once the transcript holds two chapters or more.
+It lists them, numbered, oldest first; a row scrolls its divider to the top, and the transcript stops following its
+end. The button follows the transcript it is given (`follow`): the focused side's header follows the live chat's
+transcript, and a closed session's line over its transcript has its own button. The find bar is not affected.
+
+## How much shows
+
+Three views (`SessionExtras.NORMAL`, `EVERY_STEP`, `SUMMARY`), chosen per session and kept in its record
+(`transcriptView` in `sessions/index.json`): Session ▸ View ▸ **Normal**, **Every Step** or **Summary**
+(`ade.transcript.viewNormal`, `…viewEveryStep`, `…viewSummary`, toggles with a check mark), or **Next Transcript
+View** in the palette (`ade.transcript.view`), which goes Normal → Every step → Summary → Normal.
+
+- **Normal** is the transcript as it always was: each call a folded row that opens on a click.
+- **Every step** opens every tool call (`AgentToolCard.setDetail`, as the IDE panel's Show Every Step does). Only the
+  cards built now are touched; a card built later opens as it is built.
+- **Summary** folds each run of tool steps between two messages (tool calls, and an agent's tool lines) into one
+  line, "▸ N steps" (`AdeTranscriptEntry.Steps`, `.ade-steps`). A click, Enter or Space opens the run under its line
+  ("▾ N steps"), and again folds it. Find opens a folded run to show a match in it.
+
+**How a switch stays cheap.** The flow is fed from a JavaFX `FilteredList` over the entries. Each step knows its run
+(`AdeTranscriptEntry.steps`) as it is added, so the runs are plain data, kept whatever the view; their lines exist in
+the entries in every view but only Summary shows them. A switch into or out of Summary sets the filter's predicate
+once (one change to the flow), keeping the entry at the top where it was, or the end when the transcript follows it;
+Normal ↔ Every step changes no entry at all. Nothing off screen is built. `AdeTranscriptViewFxTest` times five
+switches on a 2,000-entry chat and counts the nodes they build (see the PR for the numbers).
+
+## Export
+
+Session ▸ **Export Transcript…** (`ade.exportTranscript`) saves the shown session's transcript as a Markdown file
+where the user picks (the file name is the title's words, `fix-the-parser.md`); **Copy Transcript as Markdown**
+(`ade.copyTranscriptMarkdown`) puts the same text on the clipboard. Both read the session's transcript log
+(`sessions/<id>.jsonl`), so they work for a closed session without starting its agent, and an export holds only what
+the log holds: texts redacted as they were written. A live session's log is flushed first. The log is read and the
+file written off the FX thread (`AdeTranscriptExport.SITE`).
+
+`TranscriptMarkdown` makes the text: the title, a line saying when it was exported and that secrets were redacted;
+each prompt ("### You") and reply ("### Agent") with its time; thoughts, tool calls (title, status, command, files,
+output in a fence longer than any backtick run in it) and a plan's text as folded `<details>` blocks; a permission
+asked, how a plan was answered, a turn's files, a side session's note and a plain line as one line each; chapters as
+`##` headings; a proposal as a line with its brief folded. A tool call's later states are merged into its first
+place. The log keeps no pictures, so the export has no picture links.
+
 ## Not done here
 
 - **Header and composer.** The title, agent, model, mode, usage and context meter are window chrome, outside the
@@ -549,4 +599,8 @@ last reply from anywhere in the window.
 - **Rewinding the agent's own context.** No ACP agent can. The in-process Editora Agent could, because Editora holds
   its history.
 - **The IDE panel** keeps its own plan checklist and wrap-up card (see above).
-- **Step groups.** The panel folds quiet calls into one `AgentStepGroup` line. Here each call is its own row.
+- **Step groups.** The panel folds quiet calls into one `AgentStepGroup` line. Here each call is its own row in the
+  Normal view; the Summary view folds every run of steps (above), quiet or not.
+- **Chapters after a resume.** A resumed agent replays its own history, which holds no chapters or proposal cards:
+  the view shows them again only from the log (a closed session, or the next time the log is shown). The log keeps
+  them either way.

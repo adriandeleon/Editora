@@ -327,6 +327,32 @@ one shows that chat with the find bar open on the words.
 **Agent: Next Chat** and **Agent: Previous Chat** (`Ctrl+Shift+]` and
 `Ctrl+Shift+[`) move through the list.
 
+### Chapters, views and export
+
+**Chapters.** An agent can mark a new phase of its work (exploring,
+building, testing) as a chapter: a divider in the transcript with its title
+and time. Once a session has two chapters or more, its header has a
+**Chapters** button that lists them; choose one to jump to it. A closed
+session shows its chapters too.
+
+**How much the transcript shows.** **Session → View** has three choices,
+remembered for each session; **Session: Next Transcript View** in the
+palette goes from one to the next:
+
+- **Normal**: each tool call is a folded row that opens on a click.
+- **Every Step**: every tool call is open.
+- **Summary**: each run of tool calls between two messages is folded into
+  one line, **▸ N steps**. Click it, or press Enter or Space on it, to open
+  the steps under it.
+
+**Export.** **Session → Export Transcript…** saves the shown session's
+transcript as a Markdown file where you choose: your prompts and the
+replies, tool calls as folded blocks, plan and permission answers as one
+line each, chapters as headings. **Session → Copy Transcript as Markdown**
+puts the same text on the clipboard. Both work for a closed session
+without starting its agent. They are made from the session's transcript
+log, in which secrets were already hidden when it was written.
+
 While any chat works, Editora keeps the computer from going to sleep, so a
 long turn is not cut short. To let it sleep, turn off **Keep the computer
 awake while a session works** in **Settings → AI Agent → ADE sessions**.
@@ -397,6 +423,10 @@ in the list:
 | Delete from the list, after asking | **Session: Delete…** | Delete (`⌘⌫` on a Mac) on an archived chat |
 | Start a [side session](#side-sessions) from it | **Session: New Side Session…** | |
 
+A session's agent can name the session itself once its task is clear, and
+the transcript says "Renamed to …". A name you gave it with Rename is never
+changed by the agent.
+
 Archiving offers **Undo** in the status bar. Deleting cannot be undone; the
 agent's own session files stay where the agent keeps them. If the chat has a
 worktree, archiving or deleting it also asks about the worktree (see
@@ -435,6 +465,16 @@ sessions messages (marked as from the parent's agent, not from you), and list
 them. A side session's agent can send its parent a message, which arrives as
 a note. Only you answer a side session's permission cards, stop, archive,
 delete or merge it.
+
+**Proposed by the agent.** An agent can also propose a follow-up without
+starting anything: a card in its transcript, **Proposed: …**, says where
+the side session would work and shows the brief folded (**Show the whole
+brief** opens it). **Start** starts it as if you chose New Side Session on
+that chat, with the brief as its first prompt and the proposal's title;
+**Dismiss** drops it. Until you answer, the proposal is listed dim under its
+chat in the sidebar as **Proposed: …**; selecting the row shows the card,
+and its menu has Start and Dismiss. A chat has at most three proposals
+open, and a proposal goes after seven days.
 
 **In the sidebar**, side sessions are listed one step in under their
 parent. The parent shows **⑂** and how many it has. Click its arrow, or
@@ -930,6 +970,12 @@ in it. **Window → Side Panes** and the command palette (**Side Pane: Diff**,
 **Side Pane: Plan**, …) do the same. The panes follow the chat open in the
 transcript; the folder panes follow the folder it works in (its worktree, else
 its project).
+
+The agent of the session you are looking at can show you a pane when you
+should look at it, such as the Diff after a change, or a file at a line in
+Files. It never moves the keyboard, so what you are typing in the composer
+stays there, and it cannot show the panes of a session you are not looking
+at.
 
 A pane that is hidden does no work, so having many chats costs nothing extra
 in the panes you are not looking at. Shift+F10 or the Menu key opens a row's

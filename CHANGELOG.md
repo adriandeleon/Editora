@@ -211,6 +211,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     (Ctrl+Alt+Shift+I and X, ⌘⌥⇧I and X), the mode and model chips' tooltips and Send's name their keys, and the
     chips' menus open upward. The new strings in the ten other languages are machine-made and wait for a native
     speaker's review.
+  - **The agent shows, names, proposes and marks (Claude Code Desktop gaps G7 and G9).** A session's agent has four
+    more tools, built into the Editora Agent and offered to the others through Editora's MCP server: `show_pane`
+    shows you a side pane of the session you are looking at (Files at a line), never moving the keyboard out of the
+    composer; `set_title` names the session, but never one you renamed by hand, and the transcript says "Renamed to
+    …"; `propose_session` puts a **Proposed: …** card in the transcript, with **Start** and **Dismiss** and a dim row
+    under the session in the sidebar, and starts nothing until you press Start (then it is a side session with the
+    brief as its first prompt; at most three open per session, gone after seven days); `mark_chapter` adds a chapter
+    divider, and a session with two or more has a **Chapters** list in its header. **Session → View** shows a
+    transcript **Normal**, with **Every Step** open, or as a **Summary** that folds each run of tool calls into one "N
+    steps" line, remembered per session. **Session → Export Transcript…** saves a session's transcript as Markdown
+    from its (redacted) log, and **Copy Transcript as Markdown** copies it; both work for a closed session
+    ([docs/ade-transcript.md](docs/ade-transcript.md#chapters),
+    [docs/ade-side-sessions.md](docs/ade-side-sessions.md#as-built-g7-window-tools-and-proposals)). The new strings in
+    the ten other languages are machine-made and wait for a native speaker's review.
 - **The agent panel colours code.** In the IDE's AI Agent panel, the lines a Write, Edit or patch card shows are
   coloured by the file's language, and so is a reply's fenced code block, also while it streams, in the editor
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).

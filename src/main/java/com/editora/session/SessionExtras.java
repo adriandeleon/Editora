@@ -106,6 +106,9 @@ public record SessionExtras(boolean titleSetByUser, String transcriptView, List<
 
     /** These without the proposals expired at {@code now} (the same when none is). */
     public SessionExtras withoutExpired(long now) {
+        if (proposals.isEmpty()) {
+            return this; // the common case, once per chat per listing: no copy
+        }
         List<Proposal> next = new ArrayList<>(proposals);
         next.removeIf(p -> p.expired(now));
         return next.size() == proposals.size() ? this : new SessionExtras(titleSetByUser, transcriptView, next);
