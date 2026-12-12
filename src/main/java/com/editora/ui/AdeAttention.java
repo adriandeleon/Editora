@@ -300,6 +300,10 @@ final class AdeAttention {
                 .map(SessionRecord::title)
                 .filter(t -> !t.isBlank())
                 .orElse(tr("ade.session.untitled"));
-        AgentOpsHost.poster.accept(tr("ade.notify.title", title), body);
+        poster.post(
+                tr("ade.notify.title", title),
+                body,
+                tr("ade.notify.open"),
+                () -> Platform.runLater(() -> openFromNotification(id))); // a click opens the chat, as for a turn's
     }
 }

@@ -54,7 +54,9 @@ class AdeAutofixScenarioFxTest {
     /** Desktop notifications posted, as "title | body", once a test swaps the poster. */
     private final List<String> posted = new java.util.concurrent.CopyOnWriteArrayList<>();
 
-    private java.util.function.@org.jspecify.annotations.Nullable BiConsumer<String, String> realPoster;
+    private AdeAttention.@org.jspecify.annotations.Nullable Poster realPoster;
+    /** What a click on each posted notification runs. */
+    private final List<Runnable> clicks = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     @BeforeAll
     static void boot() throws Exception {
@@ -65,7 +67,7 @@ class AdeAutofixScenarioFxTest {
     void tearDown() throws Exception {
         AdeSessions.prHostForTest = null;
         if (realPoster != null) {
-            AgentOpsHost.poster = realPoster;
+            AdeAttention.poster = realPoster;
         }
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
@@ -432,14 +434,18 @@ class AdeAutofixScenarioFxTest {
             s.setAdeNotifyAutofix(com.editora.config.Settings.ADE_NOTIFY_ALWAYS);
             s.setAdeNotifyAutofixStarted(com.editora.config.Settings.ADE_NOTIFY_ALWAYS);
         };
-        realPoster = AgentOpsHost.poster;
-        AgentOpsHost.poster = (title, body) -> posted.add(title + " | " + body);
+        realPoster = AdeAttention.poster;
+        AdeAttention.poster = (title, body, action, clicked) -> {
+            posted.add(title + " | " + body);
+            clicks.add(clicked);
+        };
         AdeSessions sessions = openAde();
         String id = startChat(sessions, "fix the parser");
         awaitIdle(sessions, id);
         Await.until(() -> posted.size() == 1, "the user's own turn posted its end");
         assertTrue(posted.getFirst().endsWith(tr("agent.notify.done")), posted.toString());
         posted.clear();
+        clicks.clear();
 
         host.watchAnswer = failing("h1");
         autofixOn(sessions, id);
@@ -460,6 +466,7 @@ class AdeAutofixScenarioFxTest {
                 "the result line follows the card");
 
         posted.clear();
+        clicks.clear();
         FxTestSupport.runOnFx(() -> {
             sessions.attention.windowFocused = () -> false; // you look elsewhere
             sessions.autofixNotice(id, AdeAutofix.Notice.PAUSED, "paused for an hour");
@@ -467,6 +474,7 @@ class AdeAutofixScenarioFxTest {
         });
         assertEquals(2, posted.size(), posted.toString());
         assertTrue(posted.get(0).endsWith("paused for an hour"));
+        assertEquals(2, clicks.size(), "each Auto-fix notice can be clicked through to its chat");
         assertTrue(
                 posted.get(1).endsWith(tr("ade.autofix.status.stopped", "the same check failed")), posted.toString());
         Await.until(() -> recordOf(sessions, id).unread(), "a stop you did not see waits for you");
