@@ -1095,6 +1095,21 @@ On Windows, Editora cannot read another program's working folder, so it lists
 a program only when its command line names the folder
 (`java -jar C:\work\app\target\app.jar`); one started with a relative path is missed.
 
+**Run configurations**, under it, lists the run configurations the IDE saved
+for the chat's project (they belong to projects, so a folder that is no IDE
+project has none, and the section hides). **Start** starts one in the chat's
+folder, its worktree when it has one, with no IDE window: its arguments,
+environment and working folder are the configuration's. It then shows under
+Running *started from the ADE*; **Log** opens its output, both streams, in the
+IDE (a file of its own, replaced by its next start), and **Stop** ends it and
+what it started without asking, as you started it here. Shell scripts, Make,
+npm scripts, Node.js and Python start here. A configuration that needs an IDE
+window says why on its row and offers **Open in IDE** instead: Java and Spring
+Boot (the language server resolves them), the other compiled and JVM languages,
+one that runs on a deployment, in a terminal, or with a before-launch step.
+**Run: Start Configuration** in the command palette starts the configuration
+the keyboard is on, else the first one the ADE can start.
+
 Under it, the last test run in the folder, live: ◐ Running, ✔ Passed or ✖ Failed with
 the counts, then one row per test, failures first, and the selected test's
 failure under the list. These are the runs the agent starts with no IDE window
@@ -1349,6 +1364,9 @@ The ADE is for running and reviewing agents. For these, use an IDE window
 - **Program runs and test results for a folder an IDE window has open.** The
   Run pane's test results and the Problems pane show only what runs without
   a window; the Run pane's Running section lists the window's own runs too.
+- **Java, Spring Boot and compiled-language run configurations**, and any run
+  configuration on a deployment, in a terminal or with a before-launch step.
+  The Run pane's **Start** runs shell, Make, npm, Node.js and Python ones.
 
 Editora's own tools need no IDE window: while the [MCP server](/docs/mcp) is
 on, a chat's agent gets them (diagnostics, definitions and references, test

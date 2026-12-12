@@ -385,6 +385,7 @@ final class AdeRunningSection {
             case AGENT -> tr("ade.running.byAgent");
             case IDE -> tr("ade.running.byIde");
             case OUTSIDE -> tr("ade.running.outside");
+            case ADE -> tr("ade.running.byAde");
         };
     }
 

@@ -573,6 +573,30 @@ one ended (`AdeRunningSection.EVERY`), and 0.6 s after a Stop. Hiding the pane, 
 loop, detaches from the transcript and drops a scan still under way. Nothing of it loads on an IDE-only start
 (`AdeClassesNotLoadedTest`).
 
+#### Run configurations
+
+Between Running and the last test run (G13, `AdeConfigSection`): the run configurations the IDE saved for the chat's
+project, read from its windows' store (`<config>/projects/<id>.json`, `WorkspaceState.runConfigurations`, through
+`ProjectManager.find`; `AdePaneHost.runConfigurations`) off the FX thread each time the pane shows the folder. A folder
+that is no IDE project has none (run configurations belong to projects, adl 2026-10-16), and the section hides.
+
+**Start** (`ade.run.startConfig`) starts one in the chat's folder with no IDE window (`AdeConfigRuns`): the command line
+the IDE's script runner builds for it (`ShellCommand` for a shell script's shebang or interpreter, `make <target>`, the
+folder's package manager's `run <script>` from its lock file, `node <file>`, the folder's `.venv`/`venv` Python, else
+`python3`, for a script or `-m` module), its arguments, environment over the user's, and working folder. A path in the
+project is taken to the same path in the worktree, so a worktree session runs its own copy. Both streams go to
+`<config>/ade-runs/<folder hash>-<name>.log`, replaced by the next start, after the command line. The process is a Run
+process of `ProcessRegistry` (the Activity view lists it, quitting ends it) and closing the window ends it.
+
+It shows under Running with the source *started from the ADE* (`Source.ADE`, an `IdeRun` named after the
+configuration): **Log** opens the log file in the IDE, and **Stop** ends it and its descendants without asking (the user
+started it here), forcibly after the registry's grace period.
+
+A configuration the ADE does not start says why on its row, and its button is **Open in IDE** (the IDE window's Run on
+the folder): Java and Spring Boot (the language server resolves the class path and main class), the JVM script
+languages and compiled languages (C, C++, Go, Rust, Dart: they build first), one on a deployment, one run in a
+terminal, one with a before-launch step, and one that names nothing to run.
+
 #### Last test run
 
 The last test run in the folder, from the folder's windowless runs (`TestRunTracker`, M2 step 3). These are the runs
@@ -832,6 +856,8 @@ way is not archived again for the rest of the window's life.
   Run console's only (a configuration run in a Terminal tab is not listed, unless it listens on a port from the folder).
 - On Windows the Running section places a process by its command line, so one started with a relative path is missed.
 - The Files viewer has no syntax colouring.
+- The Run pane's Start starts shell, Make, npm, Node.js and Python configurations only; the others need an IDE window
+  (G13). A configuration's run is not kept past the window: a new window does not list what an earlier one started.
 - In the Diff pane: adding a review comment from a hunk (comments are added in the IDE). Kept branch hunks, and
   which comments were sent, are not stored: a new window counts every open comment again.
 - Default chords for `tool.ade*`, with the other ADE-only commands (see The stripe and the menu).

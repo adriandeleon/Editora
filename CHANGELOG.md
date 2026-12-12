@@ -216,6 +216,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     into the composer as a *Terminal: …* chip sent with the prompt. The session's agent can read the terminal of its
     folder with Editora's read-only `terminal_read` tool (the tab names and up to 400 last lines, secrets hidden); no
     tool types into your terminal ([docs/ade-side-panes.md](docs/ade-side-panes.md#terminal)).
+  - **Run configurations in the Run pane.** The project's run configurations are listed with **Start**, which runs a
+    shell, Make, npm, Node.js or Python configuration in the session's folder with no IDE window; it shows under
+    Running *started from the ADE* with its **Log** and **Stop**. A configuration that needs an IDE window (Java,
+    Spring Boot, compiled languages, deployments) says why and offers **Open in IDE**
+    ([docs/ade-side-panes.md](docs/ade-side-panes.md#run-configurations)).
   - **Preview colour scheme.** The Preview pane's size list also sets the page's colour scheme, **Light**, **Dark** or
     **System** (CSS `prefers-color-scheme`), kept per tab ([docs/ade-browser.md](docs/ade-browser.md)).
 - **The agent panel colours code.** In the IDE's AI Agent panel, the lines a Write, Edit or patch card shows are

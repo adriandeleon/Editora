@@ -48,6 +48,9 @@ final class AdePaneServices implements AdePaneHost {
     private @Nullable Path integration;
     private boolean integrationTried;
 
+    /** The runs the Run pane's Start began (G13): ended with the window. */
+    private final AdeConfigRuns configRuns;
+
     AdePaneServices(
             WindowManager windows,
             SharedConfig shared,
@@ -57,6 +60,8 @@ final class AdePaneServices implements AdePaneHost {
         this.shared = shared;
         this.liveFolders = liveFolders;
         this.window = window;
+        this.configRuns = new AdeConfigRuns(
+                shared.getConfigDir().resolve("ade-runs"), (folder, log) -> openInIde(folder, log, 0));
     }
 
     @Override
@@ -82,6 +87,7 @@ final class AdePaneServices implements AdePaneHost {
                 case TERMINAL -> c.terminalToolWindow;
                 case TEST_RESULTS -> c.testResultsToolWindow;
                 case PROBLEMS -> c.problemsToolWindow;
+                case RUN -> c.runToolWindow;
                 default -> c.projectToolWindow;
             };
             if (tw != null) {
@@ -216,7 +222,41 @@ final class AdePaneServices implements AdePaneHost {
                 out.add(new AdeRunningApps.IdeRun(p.pid(), dir, c.runCoordinator::stopRun, () -> showRun(c)));
             }
         }
+        out.addAll(configRuns.runs(key)); // started from the ADE (G13)
         return out;
+    }
+
+    @Override
+    public List<com.editora.config.RunConfiguration> runConfigurations(Path project) {
+        com.editora.config.Project p = shared.projects().find(project);
+        if (p == null) {
+            return List.of(); // run configurations belong to projects (adl, 2026-10-16)
+        }
+        com.editora.config.WorkspaceState state = com.editora.config.migration.ConfigMigrations.readVersioned(
+                shared.projects().stateFile(p),
+                new com.fasterxml.jackson.databind.ObjectMapper(),
+                new com.editora.config.WorkspaceState(),
+                com.editora.config.migration.ConfigSchema.WORKSPACE);
+        return List.copyOf(state.getRunConfigurations());
+    }
+
+    @Override
+    public void startConfiguration(
+            com.editora.config.RunConfiguration config,
+            Path project,
+            Path folder,
+            java.util.function.Consumer<@Nullable String> done) {
+        io().execute(() -> {
+            String failed;
+            try {
+                configRuns.start(config, project, folder);
+                failed = null;
+            } catch (IOException | RuntimeException e) {
+                failed = tr("ade.configs.startFailed", config.name(), String.valueOf(e.getMessage()));
+            }
+            String why = failed;
+            javafx.application.Platform.runLater(() -> done.accept(why));
+        });
     }
 
     /** The window's Run tool window, its run's live output, in front. */
@@ -322,6 +362,7 @@ final class AdePaneServices implements AdePaneHost {
 
     /** The window closed: the reader thread and the HTML preview's server end. */
     synchronized void dispose() {
+        configRuns.stopAll(); // as the window's terminals end with it
         ExecutorService pool = io;
         io = null;
         if (pool != null) {

@@ -35,6 +35,7 @@ import com.editora.editor.UiZoom;
 import com.editora.project.ProjectServices;
 import com.editora.project.ProjectServicesRegistry;
 import com.editora.project.TestRunTracker;
+import com.editora.session.TranscriptModel;
 import com.editora.test.TestCounts;
 import com.editora.test.TestNode;
 import com.editora.test.TestNodeKind;
@@ -82,6 +83,12 @@ final class AdeRunTestPane extends AdeFolderPane {
     /** The apps that run from the folder, above the test run. */
     private final AdeRunningSection apps;
 
+    /** The project's run configurations with Start (G13), between the apps and the test run. */
+    private final AdeConfigSection configs;
+
+    /** The project the shown chat belongs to (its folder may be a worktree of it); null: the folder itself. */
+    private @Nullable Path project;
+
     /** The test run's heading, under the apps. */
     private final Label testsHeading = new Label();
 
@@ -128,6 +135,8 @@ final class AdeRunTestPane extends AdeFolderPane {
         super(host, tr("ade.runTestPane.openTip"));
         apps = new AdeRunningSection(host);
         apps.limitTo(root.heightProperty());
+        configs = new AdeConfigSection(host);
+        configs.setOnStarted(apps::tick); // the app shows under Running at once
         testsHeading.setText(tr("ade.runTestPane.testsHeading"));
         testsHeading.getStyleClass().add("ade-running-heading");
         testsHeading.setMaxWidth(Double.MAX_VALUE);
@@ -187,7 +196,7 @@ final class AdeRunTestPane extends AdeFolderPane {
         detail.setPrefRowCount(6);
         detail.getStyleClass().add("ade-run-detail");
         VBox.setVgrow(list, Priority.ALWAYS);
-        root.getChildren().addAll(apps.view, testsRow, runNote, summary, task, list, detail, askButton);
+        root.getChildren().addAll(apps.view, configs.view, testsRow, runNote, summary, task, list, detail, askButton);
         throttle.setOnFinished(e -> drawNow());
         enter();
     }
@@ -195,6 +204,7 @@ final class AdeRunTestPane extends AdeFolderPane {
     @Override
     void leave() {
         apps.stop();
+        configs.stop();
         throttle.stop();
         Runnable stop = unwatch;
         unwatch = null;
@@ -219,6 +229,8 @@ final class AdeRunTestPane extends AdeFolderPane {
             }
             showNote(host.ideWindowOn(f) ? tr("ade.runTestPane.ideNote") : "");
             apps.start(model, f);
+            Path p = project;
+            configs.start(p == null ? f : p, f);
         } else {
             showNote("");
         }
@@ -549,7 +561,32 @@ final class AdeRunTestPane extends AdeFolderPane {
      * Registers the Running section's commands: each acts on the app the keyboard is in, else the first one, in the Run
      * pane on screen ({@code shown}).
      */
+    /**
+     * Follows {@code chat}, knowing its project too: the run configurations are the project's, run in the chat's folder
+     * (its worktree, or the project).
+     */
+    @Override
+    public void followChat(@Nullable Context chat) {
+        com.editora.session.SessionRecord r = chat == null ? null : chat.record();
+        Path next =
+                r == null ? null : Path.of(r.projectFolder()).toAbsolutePath().normalize();
+        boolean moved = !java.util.Objects.equals(next, project);
+        project = next;
+        Path f = chat == null ? null : chat.folder();
+        TranscriptModel m = chat == null ? null : chat.transcript();
+        if (moved && m == model && java.util.Objects.equals(f, folder) && f != null) {
+            configs.start(next == null ? f : next, f); // the same folder of another project: its configurations
+        }
+        follow(m, f);
+    }
+
     static void register(CommandRegistry registry, Supplier<@Nullable AdeRunTestPane> shown) {
+        registry.register(Command.of(AdeConfigSection.START, () -> {
+            AdeRunTestPane pane = shown.get();
+            if (pane != null) {
+                pane.configs.startConfig(pane.configs.target());
+            }
+        }));
         registry.register(Command.of(AdeRunningSection.OPEN, () -> on(shown, s -> s.open(s.target()))));
         registry.register(Command.of(
                 AdeRunningSection.OPEN_IN_BROWSER, () -> on(shown, s -> s.openInBrowser(s.target()))));
@@ -574,6 +611,11 @@ final class AdeRunTestPane extends AdeFolderPane {
     /** The Running section. */
     AdeRunningSection apps() {
         return apps;
+    }
+
+    /** The run configurations section. */
+    AdeConfigSection configs() {
+        return configs;
     }
 
     String summaryText() {
