@@ -2050,9 +2050,11 @@ final class AdeSessionList extends VBox {
         menu.getItems().clear();
         if (list.getSelectionModel().getSelectedItem() instanceof Proposed p) {
             MenuItem start = new MenuItem(tr("ade.proposal.start"));
-            start.setOnAction(e -> actions.startProposal(p.parent(), p.proposal().id()));
+            start.setOnAction(
+                    e -> actions.startProposal(p.parent(), p.proposal().id()));
             MenuItem dismiss = new MenuItem(tr("ade.proposal.dismiss"));
-            dismiss.setOnAction(e -> actions.dismissProposal(p.parent(), p.proposal().id()));
+            dismiss.setOnAction(
+                    e -> actions.dismissProposal(p.parent(), p.proposal().id()));
             menu.getItems().addAll(start, dismiss);
             return;
         }

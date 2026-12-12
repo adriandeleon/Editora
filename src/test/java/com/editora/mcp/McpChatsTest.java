@@ -129,7 +129,8 @@ class McpChatsTest {
 
         @Override
         public McpChats.Reply<String> propose(McpChats.Proposal proposal) {
-            calls.add("propose " + proposal.title() + " " + proposal.worktree() + " " + proposal.brief().length());
+            calls.add("propose " + proposal.title() + " " + proposal.worktree() + " "
+                    + proposal.brief().length());
             String refused = windowRefused;
             return refused == null ? McpChats.Reply.ok("p-0001") : McpChats.Reply.refused(refused);
         }
@@ -270,7 +271,8 @@ class McpChatsTest {
         Map<String, List<String>> params = new java.util.LinkedHashMap<>();
         for (JsonNode t : listed.path("result").path("tools")) {
             String name = t.path("name").asText();
-            if (List.of("show_pane", "set_title", "propose_session", "mark_chapter").contains(name)) {
+            if (List.of("show_pane", "set_title", "propose_session", "mark_chapter")
+                    .contains(name)) {
                 List<String> p = new ArrayList<>();
                 t.path("inputSchema").path("properties").fieldNames().forEachRemaining(p::add);
                 params.put(name, p);
@@ -286,7 +288,11 @@ class McpChatsTest {
                 params,
                 "the Editora Agent's tools take the same (EditoraAgentSessionToolsTest)");
 
-        assertEquals("ok", M.readTree(text(call("show_pane", "{\"pane\":\"DIFF\"}", headers))).path("done").asText());
+        assertEquals(
+                "ok",
+                M.readTree(text(call("show_pane", "{\"pane\":\"DIFF\"}", headers)))
+                        .path("done")
+                        .asText());
         call("show_pane", "{\"pane\":\"files\",\"path\":\"src/A.java\",\"line\":12}", headers);
         call("set_title", "{\"title\":\"  Fix   the\\nflaky   test  \"}", headers);
         call("mark_chapter", "{\"title\":\"Tests\"}", headers);

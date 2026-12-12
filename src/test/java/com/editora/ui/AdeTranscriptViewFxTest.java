@@ -126,15 +126,20 @@ class AdeTranscriptViewFxTest {
         }
         assertEquals(List.of(tr("ade.steps.folded", 3), tr("ade.steps.folded", 1)), lines);
 
-        AdeTranscriptEntry.Steps first = (AdeTranscriptEntry.Steps)
-                summary.stream().filter(AdeTranscriptEntry.Steps.class::isInstance).findFirst().orElseThrow();
+        AdeTranscriptEntry.Steps first = (AdeTranscriptEntry.Steps) summary.stream()
+                .filter(AdeTranscriptEntry.Steps.class::isInstance)
+                .findFirst()
+                .orElseThrow();
         FxTestSupport.runOnFx(() -> view.toggleSteps(first));
         List<AdeTranscriptEntry> opened = FxTestSupport.callOnFx(view::shownEntries);
         assertEquals(3, kinds(opened, AdeTranscriptEntry.Tool.class), "a click opens its run, not the others");
-        assertEquals(opened.indexOf(first) + 1, opened.indexOf(opened.stream()
-                .filter(AdeTranscriptEntry.Tool.class::isInstance)
-                .findFirst()
-                .orElseThrow()), "its steps show under its line");
+        assertEquals(
+                opened.indexOf(first) + 1,
+                opened.indexOf(opened.stream()
+                        .filter(AdeTranscriptEntry.Tool.class::isInstance)
+                        .findFirst()
+                        .orElseThrow()),
+                "its steps show under its line");
         assertEquals(tr("ade.steps.open", 3), first.text());
 
         FxTestSupport.runOnFx(() -> view.setView(SessionExtras.EVERY_STEP));
@@ -184,14 +189,17 @@ class AdeTranscriptViewFxTest {
         int before = FxTestSupport.callOnFx(view::nodesBuilt);
         List<String> printed = new ArrayList<>();
         for (String v : List.of(
-                SessionExtras.EVERY_STEP, SessionExtras.SUMMARY, SessionExtras.NORMAL, SessionExtras.SUMMARY,
+                SessionExtras.EVERY_STEP,
+                SessionExtras.SUMMARY,
+                SessionExtras.NORMAL,
+                SessionExtras.SUMMARY,
                 SessionExtras.EVERY_STEP)) {
             long[] nanos = new long[1];
             FxTestSupport.runOnFx(() -> {
                 long start = System.nanoTime();
                 view.setView(v);
+                view.applyCss(); // the switch and the layout it needs, as the next pulse would do them
                 view.layout();
-                view.flow().layout();
                 nanos[0] = System.nanoTime() - start;
             });
             OnFx.pulses(1);
@@ -222,7 +230,8 @@ class AdeTranscriptViewFxTest {
         assertTrue(FxTestSupport.callOnFx(button::isVisible), "two: the list shows");
         assertEquals(
                 List.of("1. Exploring", "2. Building"),
-                FxTestSupport.callOnFx(() -> button.getItems().stream().map(m -> m.getText()).toList()));
+                FxTestSupport.callOnFx(
+                        () -> button.getItems().stream().map(m -> m.getText()).toList()));
         assertEquals(tr("ade.chapters.accessible", 2), FxTestSupport.callOnFx(button::getAccessibleText));
         assertTrue(FxTestSupport.callOnFx(view::atEnd));
 
@@ -283,8 +292,8 @@ class AdeTranscriptViewFxTest {
         FakeActions actions = new FakeActions();
         AdeTranscript view = show(model, t -> t.setProposalActions(actions));
         OnFx.pulses(1);
-        AdeTranscriptEntry.ProposalCard first = (AdeTranscriptEntry.ProposalCard) FxTestSupport.callOnFx(
-                () -> view.shownEntries().getFirst());
+        AdeTranscriptEntry.ProposalCard first = (AdeTranscriptEntry.ProposalCard)
+                FxTestSupport.callOnFx(() -> view.shownEntries().getFirst());
         Node card = FxTestSupport.callOnFx(() -> first.node);
         assertNotNull(card);
         List<Labeled> parts = FxTestSupport.callOnFx(() -> labeled(card));
@@ -302,7 +311,8 @@ class AdeTranscriptViewFxTest {
         assertEquals(List.of("start p-1"), actions.calls);
 
         FxTestSupport.runOnFx(() -> view.settleProposal("p-1", AdeProposalCard.Outcome.STARTED));
-        List<String> after = FxTestSupport.callOnFx(() -> labeled(card).stream().map(Labeled::getText).toList());
+        List<String> after = FxTestSupport.callOnFx(
+                () -> labeled(card).stream().map(Labeled::getText).toList());
         assertEquals(List.of(tr("ade.proposal.ended.started", "Docs")), after, "one muted line");
         assertTrue(FxTestSupport.callOnFx(() -> card.getStyleClass().contains("ade-proposal-ended")));
 
@@ -329,7 +339,8 @@ class AdeTranscriptViewFxTest {
         assertNotNull(card);
         assertEquals(
                 List.of(tr("ade.proposal.ended.closed", "Docs")),
-                FxTestSupport.callOnFx(() -> labeled(card).stream().map(Labeled::getText).toList()));
+                FxTestSupport.callOnFx(
+                        () -> labeled(card).stream().map(Labeled::getText).toList()));
         assertTrue(FxTestSupport.callOnFx(() -> card instanceof VBox));
     }
 
@@ -399,7 +410,9 @@ class AdeTranscriptViewFxTest {
         assertEquals(tr("ade.export.done", to.toString()), said.getLast());
 
         FxTestSupport.runOnFx(() -> export.copy(r));
-        assertEquals(md.substring(md.indexOf("\n### You")), copied.get().substring(copied.get().indexOf("\n### You")));
+        assertEquals(
+                md.substring(md.indexOf("\n### You")),
+                copied.get().substring(copied.get().indexOf("\n### You")));
         assertEquals(tr("ade.export.copied"), said.getLast());
 
         export.chooser = name -> null; // cancelled

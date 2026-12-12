@@ -139,7 +139,9 @@ public final class McpSessionTools {
             return error("show_pane requires a 'pane': one of " + String.join(", ", McpChats.PANES) + ".");
         }
         String path = blankless(text(args, "path"));
-        int line = args != null && args.hasNonNull("line") ? Math.max(0, args.get("line").asInt(0)) : 0;
+        int line = args != null && args.hasNonNull("line")
+                ? Math.max(0, args.get("line").asInt(0))
+                : 0;
         if ((path != null || line > 0) && !"files".equals(name)) {
             return error("show_pane: 'path' and 'line' are for the files pane only.");
         }
@@ -167,7 +169,9 @@ public final class McpSessionTools {
         if (kept.length() > MAX_BRIEF) {
             return error("propose_session: the brief is longer than " + MAX_BRIEF + " characters; shorten it.");
         }
-        boolean worktree = args == null || !args.hasNonNull("worktree") || args.get("worktree").asBoolean(true);
+        boolean worktree = args == null
+                || !args.hasNonNull("worktree")
+                || args.get("worktree").asBoolean(true);
         McpChats.Reply<String> reply = sessions.propose(new McpChats.Proposal(title, kept, worktree));
         String id = reply.value();
         if (id == null) {

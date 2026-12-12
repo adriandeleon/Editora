@@ -319,7 +319,10 @@ class EditoraAgentSessionToolsTest {
             params.put(t.name(), t.params().stream().map(Tool.Param::name).toList());
             required.put(
                     t.name(),
-                    t.params().stream().filter(Tool.Param::required).map(Tool.Param::name).toList());
+                    t.params().stream()
+                            .filter(Tool.Param::required)
+                            .map(Tool.Param::name)
+                            .toList());
         }
         assertEquals(WINDOW_PARAMS, params, "the same names as the MCP tools (McpChatsTest pins them too)");
         assertEquals(

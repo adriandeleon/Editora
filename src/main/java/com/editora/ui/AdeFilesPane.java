@@ -656,7 +656,8 @@ final class AdeFilesPane extends AdeFolderPane {
         }
         if (file.equals(revealing)) {
             revealing = null; // the agent's show_pane: the file at its line
-            int paragraph = Math.max(0, Math.min(revealLine - 1, viewer.getParagraphs().size() - 1));
+            int paragraph =
+                    Math.max(0, Math.min(revealLine - 1, viewer.getParagraphs().size() - 1));
             viewer.moveTo(paragraph, 0);
             viewer.requestFollowCaret();
         } else if (same) {

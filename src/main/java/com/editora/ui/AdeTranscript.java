@@ -103,6 +103,9 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     /** The proposal cards, by proposal id: Start and Dismiss fold them in place. */
     private final Map<String, AdeTranscriptEntry.ProposalCard> proposals = new HashMap<>();
 
+    /** The Summary view's "N steps" lines in {@link #entries}, which the bound on entries does not count. */
+    private int stepsLines;
+
     /** What a proposal card's buttons do (null: none, as in a transcript with no window). */
     private AdeProposalCard.@Nullable Actions proposalActions;
 
@@ -1300,6 +1303,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         AdeTranscriptEntry.Steps run = last == null ? null : last.steps;
         if (run == null || run.dropped) {
             run = new AdeTranscriptEntry.Steps();
+            stepsLines++;
             place(shown, run);
         }
         entry.steps = run;
@@ -1366,6 +1370,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         }
         if (refilter) {
             refilter(null);
+        } else if (following && every != wasEvery) {
+            scrollToEnd(); // the calls on screen opened or folded: a transcript that follows its end still does
         }
         textChanged();
     }
@@ -1513,9 +1519,15 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         int first = !entries.isEmpty() && entries.getFirst() == earlier ? 1 : 0;
         int drop = 0;
         int size = entries.size() - first;
+        // The bound counts the model's entries: a run's "N steps" line is the view's bookkeeping, not one of them.
+        int left = size - stepsLines;
         long kept = chars;
-        while (size - drop > 1 && (size - drop > TranscriptModel.MAX_ENTRIES || kept > TranscriptModel.MAX_CHARS)) {
-            kept -= entries.get(first + drop).chars();
+        while (size - drop > 1 && (left > TranscriptModel.MAX_ENTRIES || kept > TranscriptModel.MAX_CHARS)) {
+            AdeTranscriptEntry gone = entries.get(first + drop);
+            kept -= gone.chars();
+            if (!(gone instanceof AdeTranscriptEntry.Steps)) {
+                left--;
+            }
             drop++;
         }
         // An open subagent card's rows go with it: never a step under no card.
@@ -1557,7 +1569,10 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             case AdeTranscriptEntry.Summary s -> summaries.remove(s.id, s);
             case AdeTranscriptEntry.PlanWait w -> planWaits.remove(w.id, w);
             case AdeTranscriptEntry.SideNote n -> waitingNotes.remove(n.note.childId(), n);
-            case AdeTranscriptEntry.Steps run -> run.dropped = true; // its steps left behind show as in other views
+            case AdeTranscriptEntry.Steps run -> {
+                run.dropped = true; // its steps left behind show as in other views
+                stepsLines--;
+            }
             case AdeTranscriptEntry.Chapter c -> {
                 if (chapters.remove(c)) {
                     onChapters.run();
@@ -1601,6 +1616,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         proposals.clear();
         boolean hadChapters = !chapters.isEmpty();
         chapters.clear();
+        stepsLines = 0;
         cursor = null;
         chars = 0;
         title = "";
@@ -2220,9 +2236,14 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         return busy;
     }
 
-    /** The entries it shows, oldest first (tests). */
+    /**
+     * The entries it shows, oldest first, without the Summary view's "N steps" lines, which are bookkeeping in the
+     * other views (tests; {@link #shownEntries} is what the flow shows).
+     */
     List<AdeTranscriptEntry> entries() {
-        return List.copyOf(entries);
+        return entries.stream()
+                .filter(e -> !(e instanceof AdeTranscriptEntry.Steps))
+                .toList();
     }
 
     /** The node showing {@code entry}, built if none is (tests). */

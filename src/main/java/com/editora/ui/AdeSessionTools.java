@@ -641,7 +641,9 @@ final class AdeSessionTools {
         try {
             Path folder = Path.of(root).toAbsolutePath().normalize();
             Path asked = Path.of(path);
-            Path file = (asked.isAbsolute() ? asked : folder.resolve(asked)).toAbsolutePath().normalize();
+            Path file = (asked.isAbsolute() ? asked : folder.resolve(asked))
+                    .toAbsolutePath()
+                    .normalize();
             return file.startsWith(folder) && java.nio.file.Files.isRegularFile(file) ? file : null;
         } catch (java.nio.file.InvalidPathException e) {
             return null;
@@ -656,8 +658,8 @@ final class AdeSessionTools {
         }
         SessionRecord r = host.record(callerId).orElseThrow();
         if (r.titleSetByUser()) {
-            return McpChats.Reply.refused("The user named this session \"" + AdeSessionList.titleOf(r)
-                    + "\" by hand, so its title stays.");
+            return McpChats.Reply.refused(
+                    "The user named this session \"" + AdeSessionList.titleOf(r) + "\" by hand, so its title stays.");
         }
         if (title.equals(r.title())) {
             return McpChats.Reply.ok("unchanged");

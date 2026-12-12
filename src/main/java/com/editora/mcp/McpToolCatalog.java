@@ -509,7 +509,8 @@ final class McpToolCatalog {
                 "title"));
         ObjectNode propose = obj();
         propose.set("title", strProp("A short title for the proposed side session."));
-        propose.set("brief", strProp("Its first prompt, standing on its own: the files, the task, what done looks like."));
+        propose.set(
+                "brief", strProp("Its first prompt, standing on its own: the files, the task, what done looks like."));
         propose.set("worktree", boolProp("Run it in a new Git worktree of its own (the default, true)."));
         tools.add(toolReq(
                 "propose_session",

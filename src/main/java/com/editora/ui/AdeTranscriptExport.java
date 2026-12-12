@@ -97,7 +97,9 @@ final class AdeTranscriptExport {
                     },
                     written -> {
                         if (written.failure() != null) {
-                            host.error(tr("ade.export.failed", String.valueOf(written.failure().getMessage())));
+                            host.error(tr(
+                                    "ade.export.failed",
+                                    String.valueOf(written.failure().getMessage())));
                         } else {
                             host.say(tr("ade.export.done", to.toString()));
                         }
@@ -146,7 +148,8 @@ final class AdeTranscriptExport {
                         List<Object> shown = TranscriptLog.read(log);
                         return shown.isEmpty()
                                 ? ""
-                                : TranscriptMarkdown.of(title, shown, System.currentTimeMillis(), ZoneId.systemDefault());
+                                : TranscriptMarkdown.of(
+                                        title, shown, System.currentTimeMillis(), ZoneId.systemDefault());
                     },
                     made -> {
                         String md = made.value();

@@ -63,7 +63,9 @@ final class AdeProposalCard {
     /** The head of {@code brief}: its first {@link #BRIEF_FOLDED} characters on one line, "…" when cut. Pure. */
     static String foldedBrief(String brief) {
         String one = brief.strip().replaceAll("\\s+", " ");
-        return one.length() <= BRIEF_FOLDED ? one : one.substring(0, BRIEF_FOLDED).stripTrailing() + "…";
+        return one.length() <= BRIEF_FOLDED
+                ? one
+                : one.substring(0, BRIEF_FOLDED).stripTrailing() + "…";
     }
 
     /**

@@ -37,7 +37,9 @@ public final class TranscriptMarkdown {
      */
     public static String of(String title, List<Object> shown, long exportedAt, ZoneId zone) {
         StringBuilder md = new StringBuilder();
-        md.append("# ").append(oneLine(title.isBlank() ? "Untitled session" : title)).append("\n\n");
+        md.append("# ")
+                .append(oneLine(title.isBlank() ? "Untitled session" : title))
+                .append("\n\n");
         md.append("_Exported from Editora on ")
                 .append(time(exportedAt, zone, true))
                 .append(". Secrets were redacted when the transcript was written._\n");
@@ -81,7 +83,8 @@ public final class TranscriptMarkdown {
             }
             case TranscriptEvent.Thought t -> details(md, "Thought", t.text().strip());
             case TranscriptEvent.ToolCall c -> tool(md, c.call());
-            case TranscriptEvent.ToolLine l -> line(md, "⚙ `" + l.command().strip().replace("`", "'") + "`");
+            case TranscriptEvent.ToolLine l ->
+                line(md, "⚙ `" + l.command().strip().replace("`", "'") + "`");
             case TranscriptEvent.Line l -> line(md, "_" + oneLine(l.text()) + "_");
             case TranscriptEvent.Failure f -> line(md, "**The turn failed:** " + oneLine(f.message()));
             case TranscriptEvent.Rewound r -> line(md, "↶ " + oneLine(r.note()));

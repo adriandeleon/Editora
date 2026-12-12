@@ -104,14 +104,16 @@ class AdeWindowToolsFxTest {
         String id = FxTestSupport.callOnFx(sessions::shownId);
         assertNotNull(id);
         Await.until(
-                () -> onFx(() -> sessions.record(id).map(r -> r.status() != SessionRecord.Status.WORKING)
+                () -> onFx(() -> sessions.catalog()
+                        .find(id)
+                        .map(r -> r.status() != SessionRecord.Status.WORKING)
                         .orElse(false)),
                 "the first turn ended");
         return id;
     }
 
     private static SessionRecord record(AdeSessions sessions, String id) throws Exception {
-        return FxTestSupport.callOnFx(() -> sessions.record(id).orElseThrow());
+        return FxTestSupport.callOnFx(() -> sessions.catalog().find(id).orElseThrow());
     }
 
     private static boolean hasLine(AdeSessions sessions, String id, String text) throws Exception {
@@ -127,18 +129,22 @@ class AdeWindowToolsFxTest {
 
         McpChats.Reply<String> renamed = tools.setTitle("Fix the parser");
         assertEquals("renamed", renamed.value(), String.valueOf(renamed.refusal()));
-        Await.until(() -> onFx(() -> sessions.record(id).orElseThrow().title().equals("Fix the parser")), "renamed");
+        Await.until(
+                () -> onFx(
+                        () -> sessions.catalog().find(id).orElseThrow().title().equals("Fix the parser")),
+                "renamed");
         assertTrue(hasLine(sessions, id, tr("ade.title.renamed", "Fix the parser")), "the transcript says so");
         assertFalse(record(sessions, id).titleSetByUser(), "the agent's name is not the user's");
         assertEquals("unchanged", tools.setTitle("Fix the parser").value());
 
-        FxTestSupport.runOnFx(() -> sessions.retitle(record(sessions, id), "Mine", true)); // Rename's path
+        FxTestSupport.runOnFx(
+                () -> sessions.retitle(sessions.catalog().find(id).orElseThrow(), "Mine", true)); // Rename's path
         Await.until(() -> onFx(() -> record(sessions, id).titleSetByUser()), "named by hand");
         McpChats.Reply<String> kept = tools.setTitle("Something else");
         assertNull(kept.value());
         assertTrue(String.valueOf(kept.refusal()).contains("by hand"), kept.refusal());
         assertEquals("Mine", record(sessions, id).title());
-        FxTestSupport.runOnFx(() -> sessions.retitle(record(sessions, id), "Agent's", false));
+        FxTestSupport.runOnFx(() -> sessions.retitle(sessions.catalog().find(id).orElseThrow(), "Agent's", false));
         assertEquals("Mine", record(sessions, id).title(), "the window's own agent path checks too");
     }
 
@@ -149,16 +155,21 @@ class AdeWindowToolsFxTest {
         McpChats.Sessions firstTools = FxTestSupport.callOnFx(() -> sessions.sessionTools.forChat(first));
         FxTestSupport.runOnFx(() -> sessions.composer().focusInput());
         OnFx.pulses(1);
-        Node keys = FxTestSupport.callOnFx(() -> sessions.getScene().getFocusOwner());
+        Node keys = FxTestSupport.callOnFx(() -> sessions.composer().getScene().getFocusOwner());
         assertNotNull(keys);
 
         McpChats.Reply<String> shown = firstTools.showPane("files", "A.java", 3);
         assertNotNull(shown.value(), String.valueOf(shown.refusal()));
         AdePanes panes = FxTestSupport.callOnFx(() -> (AdePanes) sessions.panes());
         assertEquals("files", FxTestSupport.callOnFx(panes::shown));
-        assertEquals(keys, FxTestSupport.callOnFx(() -> sessions.getScene().getFocusOwner()), "the keyboard stays");
+        assertEquals(
+                keys,
+                FxTestSupport.callOnFx(() -> sessions.composer().getScene().getFocusOwner()),
+                "the keyboard stays");
 
-        assertTrue(String.valueOf(firstTools.showPane("files", "../outside.txt", 0).refusal()).contains("No such file"));
+        assertTrue(
+                String.valueOf(firstTools.showPane("files", "../outside.txt", 0).refusal())
+                        .contains("No such file"));
         assertNotNull(firstTools.showPane("run", null, 0).value());
         assertEquals("runTest", FxTestSupport.callOnFx(panes::shown), "run is the Run pane");
 
@@ -175,13 +186,17 @@ class AdeWindowToolsFxTest {
         AdeSessions sessions = openAde();
         String id = startChat(sessions, "hello");
         McpChats.Sessions tools = FxTestSupport.callOnFx(() -> sessions.sessionTools.forChat(id));
-        AdeChaptersButton chapters = FxTestSupport.callOnFx(() -> sessions.header().chapters());
+        AdeChaptersButton chapters =
+                FxTestSupport.callOnFx(() -> sessions.header().chapters());
         assertNotNull(tools.markChapter("Exploring").value());
         assertFalse(FxTestSupport.callOnFx(chapters::isVisible), "one chapter: no list");
         assertNotNull(tools.markChapter("Building").value());
         Await.until(() -> onFx(chapters::isVisible), "two chapters: the list shows");
         assertEquals(2, FxTestSupport.callOnFx(() -> chapters.getItems().size()));
-        assertEquals(2, FxTestSupport.callOnFx(() -> sessions.shownTranscript().chapters().size()));
+        assertEquals(
+                2,
+                FxTestSupport.callOnFx(
+                        () -> sessions.shownTranscript().chapters().size()));
     }
 
     @Test
@@ -196,7 +211,8 @@ class AdeWindowToolsFxTest {
         assertTrue(FxTestSupport.callOnFx(() -> sessions.catalog().children(id).isEmpty()), "nothing started");
         Await.until(
                 () -> onFx(() -> sessions.list().rows().stream()
-                        .anyMatch(r -> r instanceof AdeSessionList.Proposed p && p.proposal().id().equals(pid))),
+                        .anyMatch(r -> r instanceof AdeSessionList.Proposed p
+                                && p.proposal().id().equals(pid))),
                 "a Proposed row under the session");
         assertTrue(FxTestSupport.callOnFx(() -> sessions.shownTranscript().jumpToProposal(pid)), "the card is shown");
 
@@ -223,7 +239,9 @@ class AdeWindowToolsFxTest {
         AdeSessions sessions = openAde();
         String id = startChat(sessions, "hello");
         FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.VIEW_SUMMARY));
-        assertEquals(SessionExtras.SUMMARY, FxTestSupport.callOnFx(() -> sessions.shownTranscript().view()));
+        assertEquals(
+                SessionExtras.SUMMARY,
+                FxTestSupport.callOnFx(() -> sessions.shownTranscript().view()));
         Await.until(
                 () -> onFx(() -> record(sessions, id).extras().transcriptView().equals(SessionExtras.SUMMARY)),
                 "kept for the session");
@@ -231,15 +249,18 @@ class AdeWindowToolsFxTest {
         assertEquals(SessionExtras.NORMAL, FxTestSupport.callOnFx(sessions::shownView), "Summary → Normal");
         FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.TRANSCRIPT_VIEW));
         assertEquals(SessionExtras.EVERY_STEP, FxTestSupport.callOnFx(sessions::shownView));
-        assertTrue(FxTestSupport.callOnFx(() -> fx.ade().registry().get(AdeSessions.EXPORT_TRANSCRIPT).isPresent()));
-        assertTrue(FxTestSupport.callOnFx(() -> fx.ade().registry().get(AdeSessions.COPY_TRANSCRIPT_MARKDOWN).isPresent()));
+        assertTrue(FxTestSupport.callOnFx(
+                () -> fx.ade().registry().get(AdeSessions.EXPORT_TRANSCRIPT).isPresent()));
+        assertTrue(FxTestSupport.callOnFx(() ->
+                fx.ade().registry().get(AdeSessions.COPY_TRANSCRIPT_MARKDOWN).isPresent()));
         assertTrue(
                 FxTestSupport.callOnFx(() -> sessions.menuSubmenus().stream()
                         .anyMatch(m -> m.titleKey().equals(AdeSessions.VIEW_MENU)
-                                && m.rows().containsAll(List.of(
-                                        AdeSessions.VIEW_NORMAL,
-                                        AdeSessions.VIEW_EVERY_STEP,
-                                        AdeSessions.VIEW_SUMMARY)))),
+                                && m.rows()
+                                        .containsAll(List.of(
+                                                AdeSessions.VIEW_NORMAL,
+                                                AdeSessions.VIEW_EVERY_STEP,
+                                                AdeSessions.VIEW_SUMMARY)))),
                 "Session ▸ View");
     }
 }

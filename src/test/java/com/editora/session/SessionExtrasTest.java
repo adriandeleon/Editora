@@ -65,7 +65,12 @@ class SessionExtrasTest {
         assertEquals(SessionExtras.EVERY_STEP, SessionExtras.view("everyStep"));
         SessionExtras extras = SessionExtras.NONE.withTitleSetByUser(true).withProposal(proposal("p-1", 1));
         SessionRecord r = chat().withExtras(extras);
-        assertEquals(extras, r.withTitle("t").withPinned(true).withStatus(SessionRecord.Status.DONE).extras());
+        assertEquals(
+                extras,
+                r.withTitle("t")
+                        .withPinned(true)
+                        .withStatus(SessionRecord.Status.DONE)
+                        .extras());
         assertTrue(SessionExtras.NONE.isEmpty());
         assertFalse(extras.isEmpty());
     }
@@ -78,7 +83,11 @@ class SessionExtrasTest {
                 .withProposal(proposal("new", now - DAY));
         assertEquals(7, SessionExtras.PROPOSAL_DAYS);
         assertEquals(3, SessionExtras.MAX_PROPOSALS);
-        assertEquals(List.of("new"), extras.withoutExpired(now).proposals().stream().map(SessionExtras.Proposal::id).toList());
+        assertEquals(
+                List.of("new"),
+                extras.withoutExpired(now).proposals().stream()
+                        .map(SessionExtras.Proposal::id)
+                        .toList());
         assertSame(SessionExtras.NONE, SessionExtras.NONE.withoutExpired(now), "nothing to drop: no copy");
         SessionExtras fresh = extras.withoutExpired(now);
         assertSame(fresh, fresh.withoutExpired(now));

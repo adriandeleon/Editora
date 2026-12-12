@@ -125,9 +125,10 @@ class AdeProposalsTest {
         proposals.propose(parent.id(), "over", "the cap", false);
         assertEquals(3, host.records.get(parent.id()).extras().proposals().size(), "the cap is checked as it is kept");
 
-        now.addAndGet(5 * DAY); // the first is eight days old
+        now.addAndGet(4 * DAY + DAY / 2); // the first is seven and a half days old, the second six and a half
         assertNull(proposals.refusal(host.records.get(parent.id())), "an expired one no longer counts");
-        String firstId = host.records.get(parent.id()).extras().proposals().getFirst().id();
+        String firstId =
+                host.records.get(parent.id()).extras().proposals().getFirst().id();
         assertFalse(proposals.actionsFor(parent.id()).open(firstId), "an expired card no longer opens");
         proposals.start(parent.id(), firstId);
         assertEquals(List.of(), host.started, "an expired proposal never starts");
@@ -164,7 +165,9 @@ class AdeProposalsTest {
         Files.writeString(dir.resolve("secret.txt"), "x");
         SessionRecord r = SessionRecord.create("claude-cli", folder.toString(), "t", 1);
         assertEquals(folder.resolve("A.java"), AdeSessionTools.fileIn(r, "A.java"));
-        assertEquals(folder.resolve("A.java"), AdeSessionTools.fileIn(r, folder.resolve("A.java").toString()));
+        assertEquals(
+                folder.resolve("A.java"),
+                AdeSessionTools.fileIn(r, folder.resolve("A.java").toString()));
         assertNull(AdeSessionTools.fileIn(r, "../secret.txt"), "outside the folder");
         assertNull(AdeSessionTools.fileIn(r, dir.resolve("secret.txt").toString()));
         assertNull(AdeSessionTools.fileIn(r, "B.java"), "no such file");

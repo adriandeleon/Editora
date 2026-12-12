@@ -975,8 +975,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         cards.add(null);
         cards.add(FIND_IN_TRANSCRIPT);
         return List.of(
-                new AdeChrome.MenuDef(
-                        VIEW_MENU, new ArrayList<>(List.of(VIEW_NORMAL, VIEW_EVERY_STEP, VIEW_SUMMARY))),
+                new AdeChrome.MenuDef(VIEW_MENU, new ArrayList<>(List.of(VIEW_NORMAL, VIEW_EVERY_STEP, VIEW_SUMMARY))),
                 new AdeChrome.MenuDef(BRANCH_MENU, branch),
                 new AdeChrome.MenuDef(
                         PR_MENU, new ArrayList<>(List.of(OPEN_PR, FIX_CHECKS, REFRESH_PR, AUTOFIX_TOGGLE))),
@@ -1469,10 +1468,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         // Shown read-only from its transcript log; Open, or a first prompt, resumes it (U17).
         // Open reads the record again: a pick on the chips since it showed is in it.
         sides.focused.header.chapters().follow(null); // the closed view's own line has its Chapters list
-        AdePastChat past = logs.closedView(record, () -> open(record(record.id()).orElse(record)), view -> {
-            view.setView(record.extras().transcriptView());
-            view.setProposalActions(proposals.actionsFor(record.id()));
-        });
+        AdePastChat past =
+                logs.closedView(record, () -> open(record(record.id()).orElse(record)), view -> {
+                    view.setView(record.extras().transcriptView());
+                    view.setProposalActions(proposals.actionsFor(record.id()));
+                });
         VBox.setVgrow(past, Priority.ALWAYS);
         sides.focused.center.setTop(null);
         sides.focused.center.setCenter(past);
@@ -2213,13 +2213,14 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         if (!records.isOpen()) {
             return;
         }
-        SessionCatalogs.of(shared).run(c -> c.update(record.id(), r -> {
-            if (!byUser && r.titleSetByUser()) {
-                return r; // named by hand meanwhile: it stays
-            }
-            SessionRecord named = r.withTitle(title);
-            return byUser ? named.withExtras(named.extras().withTitleSetByUser(true)) : named;
-        }));
+        SessionCatalogs.of(shared)
+                .run(c -> c.update(record.id(), r -> {
+                    if (!byUser && r.titleSetByUser()) {
+                        return r; // named by hand meanwhile: it stays
+                    }
+                    SessionRecord named = r.withTitle(title);
+                    return byUser ? named.withExtras(named.extras().withTitleSetByUser(true)) : named;
+                }));
         String acpId = record.acpSessionId();
         if (acpId != null) {
             shared.agentSessions(h -> h.rename(acpId, title));

@@ -1229,7 +1229,8 @@ final class McpTools {
             if (!typed) {
                 return tool + ": argument '" + name + "' must be a JSON " + type + ".";
             }
-            if ("path".equals(name)) {
+            // A session's show_pane takes a path relative to the session's folder, and confines it there itself.
+            if ("path".equals(name) && !McpChats.TOOLS.contains(tool)) {
                 String problem = pathProblem(value.asText());
                 if (problem != null) {
                     return tool + ": " + problem;
