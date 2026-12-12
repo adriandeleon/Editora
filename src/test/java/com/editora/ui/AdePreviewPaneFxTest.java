@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 
@@ -199,7 +200,20 @@ class AdePreviewPaneFxTest {
         Await.until(() -> tab.calls.contains("navigate " + AdePreviewPane.normalize(url)), "the page opened");
         Await.until(tab::casting, "frames asked for");
         frame(tab, 1);
+        settled();
         return tab;
+    }
+
+    /**
+     * Waits until the page's load has ended and the pane was laid out after it. The frame shows before the load's end
+     * reaches the FX thread; until it does, the "Loading" line above the page takes room, and once it goes the page
+     * area grows and the frame with it. A point worked out before then is another page point after: on a loaded
+     * machine, the move, the click or the wheel of {@link #theMouseWheelKeysAndInputMethodGoToThePageWhereTheyHappened}
+     * never reached the page point it waited for (a flake; {@link #aPointWorkedOutWhileThePageLoadsMovesOnceItLoaded}).
+     */
+    private void settled() throws InterruptedException {
+        FxTestSupport.awaitFxCondition(
+                () -> !pane.busy().get() && !pane.view().isNeedsLayout(), "the load ended and the pane laid out");
     }
 
     private void frame(FakeBrowserEngine.Tab tab, int ack) throws Exception {
@@ -892,6 +906,44 @@ class AdePreviewPaneFxTest {
                     () -> badge.isVisible() && badge.getText().equals("2"), "back");
         } finally {
             FxTestSupport.runOnFx(panes::dispose);
+        }
+    }
+
+    /**
+     * Why {@link #openAndShow} waits for the load's end ({@link #settled}): the first frame shows while the "Loading"
+     * line is still above the page, as on a loaded machine whose load thread runs late; when the line goes, the page
+     * area grows, so a scene point worked out before is another page point. Held here, so it happens every time.
+     */
+    @Test
+    void aPointWorkedOutWhileThePageLoadsMovesOnceItLoaded() throws Exception {
+        CountDownLatch loadEnd = new CountDownLatch(1);
+        engine.holdLoadEnds = loadEnd;
+        try {
+            FxTestSupport.runOnFx(() -> {
+                pane.followChat(chat(folder));
+                pane.open("5173");
+            });
+            Await.until(() -> engine.opened.size() == 1, "the chat's tab made");
+            FakeBrowserEngine.Tab tab = engine.opened.getFirst();
+            Await.until(tab::casting, "frames asked for");
+            frame(tab, 1);
+            FxTestSupport.awaitFxCondition(() -> !pane.view().isNeedsLayout(), "the frame laid out");
+            FxTestSupport.runOnFx(() -> {
+                assertTrue(pane.busy().get(), "the page shows before its load has ended");
+                assertFalse(pane.statusText().isEmpty(), "the Loading line shows");
+            });
+            Point2D early = at(100, 100);
+
+            loadEnd.countDown();
+            settled();
+            mouse(MouseEvent.MOUSE_MOVED, early, 0);
+            Await.until(() -> tab.calls.stream().anyMatch(c -> c.startsWith("mouse MOVED")), "the early move");
+            assertFalse(tab.calls.contains("mouse MOVED 100,100 NONE 0 0"), "the page grew: " + tab.calls);
+
+            mouse(MouseEvent.MOUSE_MOVED, at(100, 100), 0);
+            Await.until(() -> tab.calls.contains("mouse MOVED 100,100 NONE 0 0"), "a point worked out once settled");
+        } finally {
+            loadEnd.countDown();
         }
     }
 }
