@@ -491,26 +491,6 @@ final class AdePanes implements AdeWindow.Panes {
         }
     }
 
-    /**
-     * Opens {@code url} in the Preview pane, shown through the window's own command (the Run pane's Open on an app,
-     * W28); in the system browser where the app has no browser for the pane, or no window runs the command (tests).
-     */
-    void openInPreview(String url) {
-        CommandRegistry commands = registry;
-        if (host.browsers() == null || commands == null) {
-            host.openUrl(url);
-            return;
-        }
-        if (!"preview".equals(shown)) {
-            commands.run(AdeWindow.paneCommand("preview"));
-        }
-        if (shownPane() instanceof AdePreviewPane preview) {
-            preview.open(url);
-        } else {
-            host.openUrl(url);
-        }
-    }
-
     /** The chat shown changed, with no folder (tests of the Plan and Tasks panes). */
     void follow(@Nullable TranscriptModel next) {
         AdePane.Context was = chat;
@@ -705,7 +685,7 @@ final class AdePanes implements AdeWindow.Panes {
             case "runTest" -> {
                 AdeRunTestPane run = new AdeRunTestPane(host);
                 run.setAsk(this::ask);
-                run.setPreview(this::openInPreview);
+                run.setPreview(this::preview);
                 yield run;
             }
             case "preview" -> new AdePreviewPane(host);
