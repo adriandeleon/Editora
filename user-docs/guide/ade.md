@@ -445,6 +445,14 @@ shows in **Needs you**, as "Parent › Side session", even when its parent is
 folded. A side session whose parent is archived is listed on its own, with
 "from <parent>" on its second line.
 
+**Where it started.** When a side session starts, by you or by the agent,
+its parent's transcript gets a card at that point: the side session's
+title, its state as it is now (working, needs you, done, failed, idle,
+archived or deleted) and its branch, with **Open** and **Open Beside**. The
+card follows the side session: its state changes while you watch, as in
+the sidebar. It tells the parent's agent nothing and does not mark the
+parent unread.
+
 **The note.** When a side session's turn ends, or it waits on you, its
 parent's transcript gets a note. The note shows its title and state, the
 start of its last message, its branch, the lines it changed and the time it

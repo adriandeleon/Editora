@@ -42,6 +42,11 @@ final class AdeSideNoteCard {
 
         /** Opens the Diff pane on the side session's worktree. */
         void review(String childId);
+
+        /** The side session's record now, for a card that shows its state (empty: deleted). */
+        default java.util.Optional<SessionRecord> record(String childId) {
+            return java.util.Optional.empty();
+        }
     }
 
     private AdeSideNoteCard() {}

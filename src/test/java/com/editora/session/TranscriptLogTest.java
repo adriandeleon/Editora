@@ -223,4 +223,20 @@ class TranscriptLogTest {
     void aSnippetIsOneLine() {
         assertEquals("a b c", TranscriptLog.snippet("a\n  b\tc", 0, 1));
     }
+
+    /**
+     * A side session started from a chat keeps its card in the chat's log: its id, title and when, but never its
+     * state, which the catalog holds. A line without a chat is dropped, and a title is redacted as the rest.
+     */
+    @Test
+    void aSideSessionStartedKeepsItsCardButNotItsState() {
+        TranscriptEvent.SideStarted started =
+                new TranscriptEvent.SideStarted("c-1", "Port the test", 1_797_000_000_000L);
+        assertEquals(started, back(started));
+        assertFalse(line(started).contains("status"), "the state is the catalog's: " + line(started));
+        assertNull(TranscriptLog.parse("{\"v\":1,\"type\":\"sideStarted\",\"title\":\"t\"}"), "no chat named");
+        String hidden = TranscriptLog.line(started, x -> x.replace("Port", "****"));
+        assertNotNull(hidden);
+        assertTrue(hidden.contains("**** the test"), hidden);
+    }
 }
