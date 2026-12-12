@@ -16,6 +16,7 @@ import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.value.ObservableBooleanValue;
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -24,10 +25,12 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
+import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.project.ProjectServices;
 import com.editora.project.ProjectServicesRegistry;
@@ -51,7 +54,12 @@ import static com.editora.i18n.Messages.tr;
  *
  * <p>The agent's runs show live: the pane watches the folder's runs ({@link ProjectServices#watchTests}) while it is
  * on screen and redraws once per pulse. Hidden, it holds no watcher and no lease. Enter opens the selected test's
- * source in the IDE when the run named it; Open in IDE shows the IDE window's Test Results. FX thread.
+ * source in the IDE when the run named it; Open in IDE shows the IDE window's Test Results.
+ *
+ * <p><b>Run Tests</b> starts the folder's tests windowlessly, as the agent's {@code run_tests} does, and <b>Ask the
+ * Agent</b> drafts a prompt about the selected failure, with its message and stack, in the session's composer (ADE
+ * UI/UX review 2026-12-11, W24). With no run yet the pane says so in one line, with no empty list under it (V9). FX
+ * thread.
  */
 final class AdeRunTestPane extends AdeFolderPane {
 
@@ -76,6 +84,18 @@ final class AdeRunTestPane extends AdeFolderPane {
 
     /** The test run's heading, under the apps. */
     private final Label testsHeading = new Label();
+
+    /** The heading's row: the heading, then Run Tests. */
+    private final HBox testsRow;
+
+    /** Run Tests: the folder's tests, windowlessly, as the agent's {@code run_tests} runs them (W24). */
+    private final Button runTests = new Button();
+
+    /** Why Run Tests did not start a run (the test runner is off, no build…), until the next run is drawn. */
+    private final Label runNote = new Label();
+
+    /** Ask the Agent about the selected failure (W24), under its detail. */
+    private final Button askButton = new Button();
 
     private final Label summary = new Label();
     private final Label task = new Label();
@@ -110,6 +130,27 @@ final class AdeRunTestPane extends AdeFolderPane {
         apps.limitTo(root.heightProperty());
         testsHeading.setText(tr("ade.runTestPane.testsHeading"));
         testsHeading.getStyleClass().add("ade-running-heading");
+        testsHeading.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(testsHeading, Priority.ALWAYS);
+        runTests.setText(tr("ade.runTestPane.runTests"));
+        runTests.getStyleClass().addAll("flat", "small");
+        runTests.setMinWidth(Region.USE_PREF_SIZE);
+        ControlNames.tip(runTests, tr("ade.runTestPane.runTests.tip"));
+        runTests.setOnAction(e -> runTests());
+        runTests.disableProperty().bind(running);
+        testsRow = UiZoom.spacing(new HBox(testsHeading, runTests), 8);
+        testsRow.setAlignment(Pos.CENTER_LEFT);
+        runNote.getStyleClass().add("ade-placeholder");
+        runNote.setWrapText(true);
+        runNote.setFocusTraversable(true); // reachable, so a screen reader reads why nothing ran
+        runNote.setAccessibleRole(AccessibleRole.TEXT);
+        shown(runNote, false);
+        askButton.setText(tr("ade.ask.button"));
+        askButton.getStyleClass().add("small");
+        askButton.setMinWidth(Region.USE_PREF_SIZE);
+        ControlNames.tip(askButton, tr("ade.ask.test.tip"));
+        askButton.setOnAction(e -> askAgent());
+        shown(askButton, false);
         summary.getStyleClass().add("ade-run-summary");
         summary.setWrapText(true);
         summary.setFocusTraversable(true); // reachable, so a screen reader reads how the run went
@@ -138,14 +179,15 @@ final class AdeRunTestPane extends AdeFolderPane {
                 list,
                 () -> list.getSelectionModel().getSelectedItem() != null,
                 RowMenus.row(AdePanes.OPEN_SELECTED, Icons.run(), this::openSelected),
-                RowMenus.row(AdePanes.COPY_SELECTED, "edit.copy", Icons.copy(), this::copySelected));
+                RowMenus.row(AdePanes.COPY_SELECTED, "edit.copy", Icons.copy(), this::copySelected),
+                RowMenus.row(AdePanes.ASK_AGENT, Icons.agent(), this::askAgent));
         RowMenus.onCopyKey(list, this::copySelected);
         detail.setEditable(false);
         detail.setWrapText(true);
         detail.setPrefRowCount(6);
         detail.getStyleClass().add("ade-run-detail");
         VBox.setVgrow(list, Priority.ALWAYS);
-        root.getChildren().addAll(apps.view, testsHeading, summary, task, list, detail);
+        root.getChildren().addAll(apps.view, testsRow, runNote, summary, task, list, detail, askButton);
         throttle.setOnFinished(e -> drawNow());
         enter();
     }
@@ -181,8 +223,8 @@ final class AdeRunTestPane extends AdeFolderPane {
             showNote("");
         }
         shown(apps.view, f != null);
-        shown(testsHeading, f != null);
-        shown(list, f != null);
+        shown(testsRow, f != null);
+        shown(runNote, false);
         drawNow();
     }
 
@@ -284,6 +326,7 @@ final class AdeRunTestPane extends AdeFolderPane {
         draws++;
         shown = run;
         running.set(run != null && run.running());
+        shown(list, run != null); // no run: the summary's one line, no empty list under it (V9)
         summary.getStyleClass().removeAll("ade-run-running", "ade-run-passed", "ade-run-failed", "ade-run-none");
         if (run == null) {
             summary.getStyleClass().add("ade-run-none"); // plain text, not a run's bold result line (re-check F5)
@@ -351,6 +394,64 @@ final class AdeRunTestPane extends AdeFolderPane {
         detail.setVisible(!text.isEmpty());
         detail.setManaged(!text.isEmpty());
         detail.setAccessibleText(row == null ? "" : tr("ade.runTestPane.detail", row.name()));
+        shown(askButton, row != null && failed(row.status()));
+    }
+
+    private static boolean failed(TestStatus status) {
+        return status == TestStatus.FAILED || status == TestStatus.ERROR;
+    }
+
+    /**
+     * Ask the Agent (W24): the selected test, else the first that failed, with its message, its stack and where its
+     * source is, drafted in the session's composer. False when no test failed.
+     */
+    @Override
+    public boolean askAgent() {
+        Row row = list.getSelectionModel().getSelectedItem();
+        if (row == null || !failed(row.status())) {
+            row = list.getItems().stream()
+                    .filter(r -> failed(r.status()))
+                    .findFirst()
+                    .orElse(null);
+        }
+        Path f = folder;
+        if (row == null || f == null) {
+            return false;
+        }
+        Path source = sourceOf(row, f);
+        String where = source == null ? null : relative(source) + (row.line() > 0 ? ":" + row.line() : "");
+        ask.accept(AdeAskAgent.test(row.name(), where, row.message(), row.stack()));
+        return true;
+    }
+
+    /**
+     * Run Tests (W24): every test of the folder, through its windowless runs, off the FX thread (the run reads the
+     * build files). The run shows here as it goes; a run that did not start says why under the heading.
+     */
+    void runTests() {
+        Path f = folder;
+        ProjectServicesRegistry.Lease held = lease;
+        if (f == null || held == null) {
+            return;
+        }
+        ProjectServices services = held.services();
+        shown(runNote, false);
+        host.io().execute(() -> {
+            String why;
+            try {
+                why = services.tests().run(null, 0, false);
+            } catch (RuntimeException e) {
+                why = String.valueOf(e.getMessage());
+            }
+            String said = why;
+            javafx.application.Platform.runLater(() -> {
+                if (said != null && f.equals(folder)) {
+                    runNote.setText(said);
+                    shown(runNote, true);
+                }
+                refreshSoon(); // a run that started was heard; one built just now had no watcher yet
+            });
+        });
     }
 
     private static String detailText(Row row) {
@@ -450,6 +551,8 @@ final class AdeRunTestPane extends AdeFolderPane {
      */
     static void register(CommandRegistry registry, Supplier<@Nullable AdeRunTestPane> shown) {
         registry.register(Command.of(AdeRunningSection.OPEN, () -> on(shown, s -> s.open(s.target()))));
+        registry.register(Command.of(
+                AdeRunningSection.OPEN_IN_BROWSER, () -> on(shown, s -> s.openInBrowser(s.target()))));
         registry.register(Command.of(AdeRunningSection.SHOW_LOG, () -> on(shown, s -> s.showLog(s.target()))));
         registry.register(Command.of(AdeRunningSection.STOP, () -> on(shown, s -> s.stopApp(s.target()))));
     }
@@ -459,6 +562,11 @@ final class AdeRunTestPane extends AdeFolderPane {
         if (pane != null) {
             action.accept(pane.apps);
         }
+    }
+
+    /** Sets what shows an address in the ADE's Preview pane, for the Running section's Open. */
+    void setPreview(@Nullable Consumer<String> preview) {
+        apps.setPreview(preview);
     }
 
     // --- for tests ---------------------------------------------------------------------------------------------------
@@ -486,6 +594,19 @@ final class AdeRunTestPane extends AdeFolderPane {
 
     String noteText() {
         return note.getText();
+    }
+
+    /** Why Run Tests started nothing, or "" (tests). */
+    String runNoteText() {
+        return runNote.isVisible() ? runNote.getText() : "";
+    }
+
+    Button runTestsButton() {
+        return runTests;
+    }
+
+    Button askButton() {
+        return askButton;
     }
 
     /** What the empty list says (tests). */

@@ -77,9 +77,21 @@ final class AdeRecapAsker implements AdeTurnCards.Asker {
     }
 
     private final Host host;
+    /** Puts a text in the chat's composer, for Enter to send (decision 7 of the 2026-12-11 UI/UX review). */
+    private final java.util.function.Consumer<String> draft;
 
+    /** Buttons whose text is not their label send it as they did before decision 7 (tests of the sending path). */
     AdeRecapAsker(Host host) {
+        this(host, host::reply);
+    }
+
+    /**
+     * Buttons of {@code host}'s chat; a reply that differs from its button's label goes to {@code draft} (the composer,
+     * for Enter) instead of being sent (ADE UI/UX review 2026-12-11, C22, decision 7).
+     */
+    AdeRecapAsker(Host host, java.util.function.Consumer<String> draft) {
         this.host = host;
+        this.draft = draft;
     }
 
     @Override
@@ -96,19 +108,33 @@ final class AdeRecapAsker implements AdeTurnCards.Asker {
         return new AdeTurnCards.Ask(offer.question(), actions);
     }
 
-    /** The button as the wrap-up card draws it: a reply, an allowed command, or text. */
+    /**
+     * The button as the wrap-up card draws it: a reply, an allowed command, or text. Its tooltip says what it sends; a
+     * reply that is its label is sent at once, one that differs (up to {@link #MAX_REPLY} characters the agent wrote)
+     * goes into the composer, where it is read before Enter sends it (C22, decision 7).
+     */
     AdeTurnCards.Action action(Button b) {
         String command = b.command();
         if (command == null) {
             String given = b.reply();
             String reply = given == null ? b.label() : given;
-            return new AdeTurnCards.Action(b.label(), () -> host.reply(reply), tr("ade.recap.replyHelp", reply));
+            if (sendsLabel(b.label(), reply)) {
+                return new AdeTurnCards.Action(b.label(), () -> host.reply(reply), tr("ade.recap.replyHelp", reply));
+            }
+            return new AdeTurnCards.Action(b.label(), () -> draft.accept(reply), tr("ade.recap.draftHelp", reply));
         }
         if (!ALLOWED.contains(command)) {
             return AdeTurnCards.Action.text(b.label(), tr("ade.recap.notRun", command));
         }
         return new AdeTurnCards.Action(
                 b.label(), () -> host.run(command), tr("ade.recap.commandHelp", tr("command." + command)));
+    }
+
+    /** Whether a reply button sends what its label says: its text is the label, but for case and spaces. Pure. */
+    static boolean sendsLabel(String label, String reply) {
+        return label.strip()
+                .replaceAll("\\s+", " ")
+                .equalsIgnoreCase(reply.strip().replaceAll("\\s+", " "));
     }
 
     /**

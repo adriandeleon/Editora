@@ -37,6 +37,10 @@ import static com.editora.i18n.Messages.tr;
  * behind, whether it is pushed) and Open PR; with one, its title, state, checks and review comments. Enter on a comment
  * opens its file at its line in the IDE; Open in IDE opens the pull request in the IDE's review view.
  *
+ * <p>A check's Enter opens its log in the browser, Open in Browser opens the pull request there, and Ask the Agent
+ * drafts a prompt about a failed check, with its log, in the session's composer (ADE UI/UX review 2026-12-11, W24,
+ * W27). Open in IDE shows only with a pull request to open.
+ *
  * <p>With a pull request, an Auto-fix switch sits in the head beside Refresh, and a status line under the checks says
  * what Auto-fix found, why it waits, or why it stopped (docs/ade-autofix.md, "The UI"). When the switch cannot be
  * turned on, that line says why.
@@ -49,12 +53,18 @@ final class AdePrPane implements AdePane {
     private final AdePrWatch watch;
     private final AdePrHost host;
     private final Consumer<AdePrWatch.Snapshot> openPr;
+    /** Opens an address in the system browser: a check's log, the pull request (W27). */
+    private final Consumer<String> openUrl;
+    /** Where Ask the Agent puts the prompt it drafts (W24). */
+    private Consumer<String> ask = AdeAskAgent.NOWHERE;
+
     private final @Nullable AdeAutofixSwitch autofix;
 
     private final VBox root;
     private final Label where = new Label();
     private final Button refresh = new Button();
     private final Button openInIde = new Button();
+    private final Button openInBrowser = new Button();
     private final Button open = new Button();
     private final Label title = new Label();
     private final Label state = new Label();
@@ -74,9 +84,14 @@ final class AdePrPane implements AdePane {
     private @Nullable Runnable unlistenFix;
     private AdePrWatch.Snapshot shown = AdePrWatch.Snapshot.NONE;
 
-    /** {@code openPr} runs Open PR for the chat a snapshot shows; no Auto-fix switch. */
+    /** {@code openPr} runs Open PR for the chat a snapshot shows; no browser, no Auto-fix switch (tests). */
     AdePrPane(AdePrWatch watch, AdePrHost host, Consumer<AdePrWatch.Snapshot> openPr) {
-        this(watch, host, openPr, null);
+        this(watch, host, openPr, url -> {}, null);
+    }
+
+    /** {@code openPr} runs Open PR for the chat a snapshot shows; {@code openUrl} opens an address in the browser. */
+    AdePrPane(AdePrWatch watch, AdePrHost host, Consumer<AdePrWatch.Snapshot> openPr, Consumer<String> openUrl) {
+        this(watch, host, openPr, openUrl, null);
     }
 
     /** {@code openPr} runs Open PR for the chat a snapshot shows; {@code autofix}: the window's Auto-fix switches. */
@@ -85,9 +100,23 @@ final class AdePrPane implements AdePane {
             AdePrHost host,
             Consumer<AdePrWatch.Snapshot> openPr,
             @Nullable AdeAutofixSwitch autofix) {
+        this(watch, host, openPr, url -> {}, autofix);
+    }
+
+    /**
+     * {@code openPr} runs Open PR for the chat a snapshot shows; {@code openUrl} opens an address in the browser;
+     * {@code autofix}: the window's Auto-fix switches, or null for none.
+     */
+    AdePrPane(
+            AdePrWatch watch,
+            AdePrHost host,
+            Consumer<AdePrWatch.Snapshot> openPr,
+            Consumer<String> openUrl,
+            @Nullable AdeAutofixSwitch autofix) {
         this.watch = watch;
         this.host = host;
         this.openPr = openPr;
+        this.openUrl = openUrl;
         this.autofix = autofix;
         where.getStyleClass().add("ade-folder-pane-where");
         where.setMaxWidth(Double.MAX_VALUE);
@@ -96,9 +125,11 @@ final class AdePrPane implements AdePane {
         button(refresh, "ade.pr.refresh", "ade.pr.refresh.tip", watch::refresh);
         button(openInIde, "ade.folderPane.openInIde", "ade.pr.openInIde.tip", this::openInIde);
         button(open, "ade.pr.openPr", "ade.pr.openPr.tip", () -> openPr.accept(shown));
+        button(openInBrowser, "ade.pr.openInBrowser", "ade.pr.openInBrowser.tip", this::openInBrowser);
         // The head's buttons keep their words; the folder or PR name gives up the room (M6 Windows smoke W4).
         refresh.setMinWidth(Region.USE_PREF_SIZE);
         openInIde.setMinWidth(Region.USE_PREF_SIZE);
+        openInBrowser.setMinWidth(Region.USE_PREF_SIZE);
         open.getStyleClass().add("accent");
         fixSwitch.setText(tr("ade.autofix.switch"));
         fixSwitch.setAccessibleText(tr("ade.autofix.switch"));
@@ -110,7 +141,7 @@ final class AdePrPane implements AdePane {
             }
         });
         fixStatus.getStyleClass().add("ade-autofix-status");
-        HBox head = UiZoom.spacing(new HBox(where, fixSwitch, refresh, openInIde), 8);
+        HBox head = UiZoom.spacing(new HBox(where, fixSwitch, refresh, openInBrowser, openInIde), 8);
         head.setAlignment(Pos.CENTER_LEFT);
         head.getStyleClass().add("ade-folder-pane-head");
         title.getStyleClass().add("ade-pr-title");
@@ -151,8 +182,21 @@ final class AdePrPane implements AdePane {
         RowMenus.install(
                 checks,
                 () -> checks.getSelectionModel().getSelectedItem() != null,
-                RowMenus.row(AdePanes.COPY_SELECTED, "edit.copy", Icons.copy(), this::copyCheck));
+                RowMenus.row(AdePanes.OPEN_SELECTED, Icons.problems(), this::openCheck),
+                RowMenus.row(AdePanes.COPY_SELECTED, "edit.copy", Icons.copy(), this::copyCheck),
+                RowMenus.row(AdePanes.ASK_AGENT, Icons.agent(), this::askAgent));
         RowMenus.onCopyKey(checks, this::copyCheck);
+        checks.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ENTER && checks.getSelectionModel().getSelectedItem() != null) {
+                openCheck(); // its log, where the forge keeps it (W27)
+                e.consume();
+            }
+        });
+        checks.setOnMouseClicked(e -> {
+            if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2) {
+                openCheck();
+            }
+        });
         VBox.setVgrow(comments, Priority.ALWAYS);
         root = UiZoom.spacing(
                 UiZoom.padding(
@@ -244,6 +288,57 @@ final class AdePrPane implements AdePane {
         }
     }
 
+    /** Sets where Ask the Agent puts its prompt (W24). */
+    void setAsk(Consumer<String> draft) {
+        this.ask = draft;
+    }
+
+    /** Opens the pull request in the system browser (W27). */
+    void openInBrowser() {
+        PrViewParser.PrDetail pr = shown.status().pr();
+        if (pr != null && !pr.url().isBlank()) {
+            openUrl.accept(pr.url());
+        }
+    }
+
+    /** Opens the selected check's log, where the forge keeps it, in the system browser (Enter on a check, W27). */
+    boolean openCheck() {
+        ChecksParser.CheckRun r = checks.getSelectionModel().getSelectedItem();
+        if (r == null || r.link().isBlank()) {
+            return false;
+        }
+        openUrl.accept(r.link());
+        return true;
+    }
+
+    /**
+     * Ask the Agent (W24): the selected check when it failed, else the first that failed, with the end of its log as
+     * the forge gives it, drafted in the session's composer as Fix checks drafts the banner's. False with none failed.
+     */
+    @Override
+    public boolean askAgent() {
+        AdePrWatch.Snapshot s = shown;
+        PrViewParser.PrDetail pr = s.status().pr();
+        Forge forge = s.forge();
+        Path folder = s.folder();
+        ChecksParser.CheckRun r = checks.getSelectionModel().getSelectedItem();
+        List<ChecksParser.CheckRun> failing = s.status().failing();
+        if (r == null || !failing.contains(r)) {
+            r = failing.isEmpty() ? null : failing.getFirst();
+        }
+        if (pr == null || forge == null || folder == null || r == null) {
+            return false;
+        }
+        List<ChecksParser.CheckRun> one = List.of(r);
+        host.failedLog(folder, forge, one, log -> {
+            if (java.util.Objects.equals(
+                    shown.folder(), folder)) { // a log that comes back after another session showed is dropped
+                ask.accept(AdePr.fixChecksPrompt(forge, pr.number(), one, log));
+            }
+        });
+        return true;
+    }
+
     /** Opens the selected comment's file at its line in the IDE (Enter). */
     void openSelected() {
         PrThreads.Thread t = comments.getSelectionModel().getSelectedItem();
@@ -255,6 +350,15 @@ final class AdePrPane implements AdePane {
         Path top = b != null && b.top() != null ? b.top() : folder;
         int line = t.line() > 0 ? t.line() : Math.max(1, t.originalLine());
         host.openInIde(folder, top.resolve(t.path()).normalize(), line);
+    }
+
+    /** Opens the selected row of the list that has the focus: a check's log, else a comment's line. */
+    void openFocused() {
+        if (checks.isFocused()) {
+            openCheck();
+        } else {
+            openSelected();
+        }
     }
 
     /** Copies the selected row of the list that has the focus, else the selected comment (Copy). */
@@ -284,7 +388,8 @@ final class AdePrPane implements AdePane {
         where.setText(
                 record == null ? "" : pr != null ? tr("ade.pr.where", AdePr.mark(forge, pr.number())) : branchName(b));
         where.setAccessibleText(record == null ? tr("ade.folderPane.noSession") : null);
-        openInIde.setDisable(!has);
+        visible(openInIde, has); // nothing to open with no pull request (W27)
+        visible(openInBrowser, pr != null && !pr.url().isBlank());
         refresh.setDisable(record == null || s.folder() == null);
         show(title, pr != null ? pr.title() : "");
         show(state, pr != null ? stateLine(s, pr) : "");

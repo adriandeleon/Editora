@@ -156,10 +156,11 @@ class AdeProjectsFxTest {
             Project quiet = ideProject("quiet");
             AdeSessionList.Group all = allProjects(sessions);
             assertNotNull(all, "decision 1: a project with no chat and no window waits under All projects");
-            assertTrue(all.collapsed(), "folded at first");
-            sessions.list().toggle(all);
+            // No project has a session yet: All projects is open, so the projects show (UI/UX review 2026-12-11, V5).
+            assertFalse(all.collapsed(), "open while no project has a session");
             AdeSessionList.Group heading = heading(sessions, "quiet");
             assertNotNull(heading, "All projects opened lists it");
+            assertTrue(heading.nested(), "under All projects, not among those in use");
             assertEquals(quiet.id(), heading.projectId());
 
             List<List<Path>> asked = cancelNewSession(sessions);
@@ -478,7 +479,8 @@ class AdeProjectsFxTest {
         start();
         AdeSessions sessions = openAde();
         Project quiet = FxTestSupport.callOnFx(() -> ideProject("quiet"));
-        FxTestSupport.runOnFx(() -> assertEquals(null, heading(sessions, "quiet"), "under the folded All projects"));
+        // Under All projects, which is open while no project has a session (V5).
+        FxTestSupport.runOnFx(() -> assertTrue(heading(sessions, "quiet").nested(), "under All projects"));
         FxTestSupport.runOnFx(() -> fx.windowManager.openOrFocus(quiet));
         Await.until(
                 () -> onFx(() -> {
@@ -487,6 +489,11 @@ class AdeProjectsFxTest {
                 }),
                 "in use once an IDE window shows it");
         FxTestSupport.runOnFx(() -> assertTrue(fx.windowManager.closeWindowForKey(quiet.id())));
-        Await.until(() -> onFx(() -> heading(sessions, "quiet") == null), "back under All projects once it closed");
+        Await.until(
+                () -> onFx(() -> {
+                    AdeSessionList.Group g = heading(sessions, "quiet");
+                    return g == null || g.nested();
+                }),
+                "back under All projects once it closed");
     }
 }

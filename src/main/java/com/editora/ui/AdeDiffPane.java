@@ -45,6 +45,7 @@ import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
 import com.editora.config.ReviewThread;
 import com.editora.editops.LineEndings;
+import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.git.GitChanges;
 import com.editora.git.GitService;
@@ -133,6 +134,14 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     static final String REFRESH = "ade.diff.refresh";
     static final String MARK_REVIEWED = "ade.diff.markReviewed";
     static final String SEND_COMMENTS = "ade.diff.sendComments";
+    /**
+     * Keeps every file's changes listed (ADE UI/UX review 2026-12-11, W23): each agent file's hunks taken into what
+     * you reviewed, each branch hunk folded as kept.
+     */
+    static final String KEEP_ALL = "ade.diff.keepAll";
+
+    /** The row buttons' tooltips, by their text key, shared by every row (FX thread). */
+    private final Map<String, javafx.scene.control.Tooltip> keyTips = new HashMap<>();
 
     /** Where the pane reads files and works out hunks, off the FX thread. */
     static final String READ_SITE = "AdeDiffPane.read";
@@ -349,10 +358,12 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         list.getProperties().put(KeyDispatcher.CLAIMED_KEYS, CLAIMED_KEYS);
         RowMenus.install(
                 list,
-                () -> selectedHunk() != null,
+                () -> list.getSelectionModel().getSelectedItem() instanceof HunkRow
+                        || list.getSelectionModel().getSelectedItem() instanceof FileRow,
                 RowMenus.row(KEEP_HUNK, Icons.check(), this::keepSelected),
                 ListRowCommands.danger(RowMenus.row(UNDO_HUNK, Icons.undo(), this::undoSelected)),
                 RowMenus.row(MARK_REVIEWED, Icons.check(), this::toggleReviewed),
+                RowMenus.row(KEEP_ALL, Icons.check(), this::keepAll),
                 RowMenus.row(SEND_COMMENTS, null, this::sendComments),
                 RowMenus.row(OPEN_IN_IDE, Icons.openInTab(), this::openSelected));
         VBox.setVgrow(list, Priority.ALWAYS);
@@ -385,6 +396,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         registry.register(Command.of(REFRESH, () -> on(shown, AdeDiffPane::load)));
         registry.register(Command.of(MARK_REVIEWED, () -> on(shown, AdeDiffPane::toggleReviewed)));
         registry.register(Command.of(SEND_COMMENTS, () -> on(shown, AdeDiffPane::sendComments)));
+        registry.register(Command.of(KEEP_ALL, () -> on(shown, AdeDiffPane::keepAll)));
     }
 
     private static void on(Supplier<@Nullable AdeDiffPane> shown, Consumer<AdeDiffPane> action) {
@@ -488,6 +500,18 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         scopes(turn == null ? Kind.AGENT : Kind.TURN, turn == null ? 0 : turn);
         list.requestFocus();
     }
+
+    /**
+     * Shows the chat's agent changes with {@code file}'s row selected once they are read: a file link in the transcript
+     * (ADE UI/UX review 2026-12-11, C4).
+     */
+    void reviewFile(Path file) {
+        wantedFile = file;
+        review(null);
+    }
+
+    /** The file whose row the next reading selects (a transcript's file link), or null. */
+    private @Nullable Path wantedFile;
 
     // --- scopes and readings --------------------------------------------------------------------------------------
 
@@ -785,7 +809,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             boolean done = AdeReviewed.reviewed(marks, key, fingerprint);
             rows.add(new FileRow(
                     e.getKey(),
-                    String.valueOf(e.getKey().getFileName()),
+                    key, // its path in the session's folder, as the Branch scope names it, not its name alone (W22)
                     added,
                     removed,
                     detail,
@@ -960,6 +984,17 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         if (rows.isEmpty()) {
             return;
         }
+        Path wanted = wantedFile;
+        if (wanted != null) {
+            wantedFile = null;
+            for (int i = 0; i < rows.size(); i++) {
+                if (rows.get(i) instanceof FileRow f && f.file().equals(wanted)) {
+                    list.getSelectionModel().select(i);
+                    list.scrollTo(i);
+                    return;
+                }
+            }
+        }
         // The same hunk stays selected after a reading; else the row where the selection was.
         int again = selected == null ? -1 : rows.indexOf(selected);
         if (again < 0 && at >= 0) {
@@ -1042,8 +1077,12 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         }
     }
 
-    /** K: keeps the selected hunk (a kept branch hunk is unfolded again). */
+    /** K: keeps the selected hunk (a kept branch hunk is unfolded again), or, on a file row, the file's hunks (W23). */
     void keepSelected() {
+        if (list.getSelectionModel().getSelectedItem() instanceof FileRow f) {
+            keepFile(f);
+            return;
+        }
         HunkRow row = selectedHunk();
         Context c = chat;
         if (row == null || c == null) {
@@ -1085,8 +1124,15 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         load();
     }
 
-    /** U: puts the selected hunk's lines back, offering that back in the echo area (CONF-01). */
+    /**
+     * U: puts the selected hunk's lines back, or, on a file row, every hunk of the file listed (W23), offering that back
+     * in the echo area (CONF-01).
+     */
     void undoSelected() {
+        if (list.getSelectionModel().getSelectedItem() instanceof FileRow f) {
+            undoFile(f);
+            return;
+        }
         HunkRow row = selectedHunk();
         Context c = chat;
         AgentSession session = c == null ? null : c.session();
@@ -1122,6 +1168,129 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 }
                 if (asked == generation) {
                     moveAfterAction(row);
+                }
+                load();
+            });
+        });
+    }
+
+    // --- a whole file, every file (W23) -------------------------------------------------------------------------
+
+    /** The hunks listed for {@code file}, in the list's order. */
+    private List<HunkRow> hunksOf(Path file) {
+        List<HunkRow> out = new ArrayList<>();
+        for (Row r : list.getItems()) {
+            if (r instanceof HunkRow h && h.file().equals(file)) {
+                out.add(h);
+            }
+        }
+        return out;
+    }
+
+    /** K on a file row: its hunks kept (a branch file's folded; all folded already, unfolded). */
+    void keepFile(FileRow f) {
+        if (keepFileQuietly(f, true)) {
+            host.echo().say(tr("ade.diff.keptFile", f.name()));
+        }
+        load();
+    }
+
+    /** Keep all: every file's hunks listed, kept as K on each file row keeps them; one reading after. */
+    void keepAll() {
+        int files = 0;
+        for (Row r : List.copyOf(list.getItems())) {
+            if (r instanceof FileRow f && !f.reviewed() && keepFileQuietly(f, false)) {
+                files++;
+            }
+        }
+        host.echo().say(files == 0 ? tr("ade.diff.noHunk") : tr("ade.diff.keptFiles", files));
+        load();
+    }
+
+    /**
+     * Keeps {@code f}'s hunks, saying nothing on success; false (said) when it kept nothing. With {@code toggle} a branch
+     * file whose hunks are all folded as kept is unfolded, as K on a kept hunk does.
+     */
+    private boolean keepFileQuietly(FileRow f, boolean toggle) {
+        List<HunkRow> hunks = hunksOf(f.file());
+        Context c = chat;
+        if (hunks.isEmpty() || c == null) {
+            host.echo().say(tr("ade.diff.noHunk"));
+            return false;
+        }
+        if (hunks.getFirst().git()) {
+            Set<String> kept = keptBranch.computeIfAbsent(chatKey(c), id -> new HashSet<>());
+            boolean all = toggle && hunks.stream().allMatch(HunkRow::kept);
+            for (HunkRow h : hunks) {
+                String key = key(h.file(), h.hunk());
+                if (all) {
+                    kept.remove(key);
+                } else {
+                    kept.add(key);
+                }
+                int at = list.getItems().indexOf(h);
+                if (at >= 0) {
+                    list.getItems().set(at, new HunkRow(h.file(), h.hunk(), true, !all));
+                }
+            }
+            summary.setText(summaryOf(list.getItems()));
+            return true;
+        }
+        AgentSession session = c.session();
+        AgentChangeSets changes = session == null ? null : session.changes();
+        if (changes == null) {
+            return false;
+        }
+        Map<Path, @Nullable String> since = changes.sinceReview();
+        if (!since.containsKey(f.file())) {
+            return false;
+        }
+        String base = since.get(f.file());
+        String next = AdeHunks.applyAll(
+                base == null ? null : LineEndings.toLf(base),
+                hunks.stream().map(HunkRow::hunk).toList());
+        if (next == null) {
+            host.echo().say(tr("ade.diff.changedSince", f.name()));
+            return false;
+        }
+        changes.keep(f.file(), next);
+        return true;
+    }
+
+    /** U on a file row: every hunk of the file listed put back, read off the FX thread first, with Undo (CONF-01). */
+    void undoFile(FileRow f) {
+        List<HunkRow> hunks = hunksOf(f.file());
+        Context c = chat;
+        AgentSession session = c == null ? null : c.session();
+        if (hunks.isEmpty() || session == null) {
+            host.echo().say(tr("ade.diff.noHunk"));
+            return;
+        }
+        Path file = f.file();
+        List<AdeHunks.Hunk> listed = hunks.stream().map(HunkRow::hunk).toList();
+        OffFx.then(READ_SITE, () -> session.textNow(file), answer -> {
+            String now = answer.failure() == null ? answer.value() : null;
+            String text = now == null ? "" : now;
+            String reverted = AdeHunks.revertAll(text, listed);
+            if (reverted == null || answer.failure() != null) {
+                host.echo().say(tr("ade.diff.changedSince", f.name()));
+                load();
+                return;
+            }
+            session.putBack(file, text, reverted).thenAccept(failure -> {
+                if (failure != null) {
+                    host.echo().error(failure);
+                } else {
+                    host.echo()
+                            .sayWithAction(
+                                    tr("ade.diff.undoneFile", f.name()),
+                                    tr("ade.undo"),
+                                    () -> session.putBack(file, reverted, text).thenAccept(again -> {
+                                        if (again != null) {
+                                            host.echo().error(again);
+                                        }
+                                        load();
+                                    }));
                 }
                 load();
             });
@@ -1408,6 +1577,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             Label name = new Label(f.name());
             name.getStyleClass().add("ade-diff-file");
             name.setMinWidth(0);
+            // A deep path gives up its folders first, never its name; the whole path is the tooltip (W22).
+            name.setTextOverrun(javafx.scene.control.OverrunStyle.LEADING_ELLIPSIS);
+            ControlNames.tip(name, f.file().toString());
             HBox head = UiZoom.spacing(new HBox(name), 6);
             head.getChildren().addAll(AgentDiffView.counts(f.added(), f.removed()));
             if (!f.detail().isEmpty()) {
@@ -1424,9 +1596,22 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 done.getStyleClass().add("ade-diff-reviewed");
                 head.getChildren().add(done);
             }
-            Button mark = new Button(tr(f.reviewed() ? "ade.diff.unmarkReviewed" : "ade.diff.markReviewed"));
-            mark.getStyleClass().addAll("flat", "small");
-            mark.setFocusTraversable(false); // R in the list does it
+            if (!f.reviewed()) {
+                // The file's own Keep and Undo (W23): K and U on the file row, said in their tooltips.
+                Button keep = keyButton("ade.diff.keep", "ade.diff.keepFile.tip");
+                keep.setOnAction(e -> {
+                    list.getSelectionModel().select(f);
+                    keepSelected();
+                });
+                Button undo = keyButton("ade.diff.undo", "ade.diff.undoFile.tip");
+                undo.setOnAction(e -> {
+                    list.getSelectionModel().select(f);
+                    undoSelected();
+                });
+                head.getChildren().addAll(keep, undo);
+            }
+            Button mark = keyButton(
+                    f.reviewed() ? "ade.diff.unmarkReviewed" : "ade.diff.markReviewed", "ade.diff.markReviewed.tip");
             mark.setOnAction(e -> {
                 list.getSelectionModel().select(f);
                 toggleReviewed();
@@ -1444,16 +1629,12 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             where.getStyleClass().add("ade-diff-hunk-line");
             Region gap = new Region();
             HBox.setHgrow(gap, Priority.ALWAYS);
-            Button keep = new Button(tr(h.kept() ? "ade.diff.unkeep" : "ade.diff.keep"));
-            keep.getStyleClass().addAll("flat", "small");
-            keep.setFocusTraversable(false); // K in the list does it
+            Button keep = keyButton(h.kept() ? "ade.diff.unkeep" : "ade.diff.keep", "ade.diff.keepHunk.tip");
             keep.setOnAction(e -> {
                 list.getSelectionModel().select(h);
                 keepSelected();
             });
-            Button undo = new Button(tr("ade.diff.undo"));
-            undo.getStyleClass().addAll("flat", "small");
-            undo.setFocusTraversable(false); // U in the list does it
+            Button undo = keyButton("ade.diff.undo", "ade.diff.undoHunk.tip");
             undo.setOnAction(e -> {
                 list.getSelectionModel().select(h);
                 undoSelected();
@@ -1473,6 +1654,20 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 addLines(box, h.file(), h.hunk());
             }
             return box;
+        }
+
+        /**
+         * A row's small flat button, out of Tab (its key in the list does what it does), with a tooltip that names the
+         * key (W23).
+         */
+        private Button keyButton(String text, String tip) {
+            Button b = new Button(tr(text));
+            b.getStyleClass().addAll("flat", "small");
+            b.setFocusTraversable(false);
+            // One tooltip per text, shared by every row's button: a cell redraws its buttons on each update, and a
+            // Tooltip (a popup window) made per button per redraw would cost the list's scrolling.
+            b.setTooltip(keyTips.computeIfAbsent(tip, t -> ControlNames.tooltip(tr(t))));
+            return b;
         }
 
         private void addLines(VBox box, Path file, AdeHunks.Hunk h) {

@@ -39,6 +39,9 @@ import static com.editora.i18n.Messages.tr;
  */
 final class AdePreviewConsole {
 
+    /** The command that opens the selected error's source in the IDE. */
+    static final String OPEN_SOURCE = "ade.preview.console.openSource";
+
     /** The command that copies the selected rows. */
     static final String COPY = "ade.preview.console.copy";
 
@@ -54,7 +57,14 @@ final class AdePreviewConsole {
     private final ReadOnlyIntegerWrapper count = new ReadOnlyIntegerWrapper(0);
 
     /** A row of the list: an error or a failed request, and how a screen reader says it. */
-    record Line(String text, String spoken, boolean request) {}
+    record Line(String text, String spoken, boolean request, String where) {
+        Line(String text, String spoken, boolean request) {
+            this(text, spoken, request, "");
+        }
+    }
+
+    /** What opens a line's source in the IDE ({@link #openSource}); null: nothing does. */
+    private @Nullable Consumer<Line> sourceOpener;
 
     private @Nullable PageLog log;
     private @Nullable Runnable stop;
@@ -109,8 +119,23 @@ final class AdePreviewConsole {
         RowMenus.install(
                 list,
                 () -> !list.getSelectionModel().getSelectedItems().isEmpty(),
-                RowMenus.row(COPY, "edit.copy", Icons.copy(), this::copySelected));
+                RowMenus.row(COPY, "edit.copy", Icons.copy(), this::copySelected),
+                ListRowCommands.enabledWhen(
+                        RowMenus.row(OPEN_SOURCE, Icons.open(), this::openSource),
+                        () -> selectedSource() != null,
+                        "row.unavailable.noConsoleSource"));
         RowMenus.onCopyKey(list, this::copySelected);
+        // Enter or a double-click on an error opens where it was thrown, as a stack line opens in a terminal.
+        list.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == javafx.scene.input.KeyCode.ENTER && !e.isShortcutDown() && openSource()) {
+                e.consume();
+            }
+        });
+        list.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_CLICKED, e -> {
+            if (e.getButton() == javafx.scene.input.MouseButton.PRIMARY && e.getClickCount() == 2) {
+                openSource();
+            }
+        });
         UiZoom.prefSize(list, -1, 140);
         list.setMinHeight(0);
         list.setVisible(false);
@@ -202,7 +227,7 @@ final class AdePreviewConsole {
                 PageLog.Message m = errors.get(e++);
                 String where = m.where().isEmpty() ? "" : "  " + shortWhere(m.where());
                 String text = oneLine(m.text()) + where;
-                out.add(new Line(text, tr("ade.previewPane.console.error", text), false));
+                out.add(new Line(text, tr("ade.previewPane.console.error", text), false, m.where()));
             } else {
                 PageLog.Request q = failed.get(r++);
                 String text = q.method() + " " + outcome(q) + " " + oneLine(q.url());
@@ -253,6 +278,31 @@ final class AdePreviewConsole {
             texts.add(l.text());
         }
         return RowMenus.copy(String.join("\n", texts));
+    }
+
+    /** Sets what opens a line's source in the IDE: the pane, which knows the chat's folder. */
+    void setSourceOpener(@Nullable Consumer<Line> opener) {
+        sourceOpener = opener;
+    }
+
+    /** The selected row when it is an error with a place in the page's code; else null. */
+    private @Nullable Line selectedSource() {
+        Line l = list.getSelectionModel().getSelectedItem();
+        return l != null && !l.request() && !l.where().isEmpty() && sourceOpener != null ? l : null;
+    }
+
+    /**
+     * Open Source in IDE: the selected error's file of the chat's folder, at its line ({@link AdePreviewSources});
+     * false, and nothing done, when the row has no place in the page's code.
+     */
+    boolean openSource() {
+        Line l = selectedSource();
+        Consumer<Line> opener = sourceOpener;
+        if (l == null || opener == null) {
+            return false;
+        }
+        opener.accept(l);
+        return true;
     }
 
     /** Clear: the strip starts again from now. */

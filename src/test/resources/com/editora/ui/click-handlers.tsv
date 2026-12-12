@@ -42,13 +42,18 @@ com/editora/editor/structured/PomPreview.java	node	setOnMouseClicked	a pom previ
 com/editora/editor/todo/TodoStripe.java	this	addEventHandler	a canvas stripe: a click jumps to a TODO; todo.next does it from the keyboard
 com/editora/terminal/TerminalView.java	this	addEventFilter	the terminal grid: mouse reporting and selection for the program inside; the keyboard is the terminal's own input
 com/editora/ui/AdeFilesPane.java	tree	setOnMouseClicked	a Control: its own role and keys (Enter on a file, or ade.pane.openSelected, does what the double-click does)
+com/editora/ui/AdeFilesPane.java	matches	setOnMouseClicked	a Control: its own role and keys (Enter on a matching file, or ade.pane.openSelected, does what the double-click does)
+com/editora/ui/AdePreviewConsole.java	list	addEventHandler	a Control (the console strip's ListView): a double-click on an error opens its source; Enter on the row and the row menu's Open Error Source in IDE (ade.preview.console.openSource) do the same
 com/editora/ui/AdePreviewPane.java	page	addEventHandler	the Preview pane's page (a remote browser page, drawn as frames): every press goes to the page, which reaches its own controls with Tab and Enter once it has the keys: tool.adePreview (Ctrl+Alt+9) or Tab focuses the page, Shift+Esc leaves it
+com/editora/ui/AdeRunningSection.java	open	addEventFilter	a Control (Open, a Button): it only notes whether Shift was held, so Shift+Open picks the system browser; the row menu and ade.run.openAppInBrowser do that from the keyboard
 com/editora/ui/AdeProblemsPane.java	list	setOnMouseClicked	a Control: its own role and keys (Enter on a problem, or ade.pane.openSelected, does what the double-click does)
+com/editora/ui/AdePrPane.java	checks	setOnMouseClicked	a Control: its own role and keys (Enter on a check, or ade.pane.openSelected, opens its log as the double-click does)
 com/editora/ui/AdePrPane.java	comments	setOnMouseClicked	a Control: its own role and keys (Enter on a comment, or ade.pane.openSelected, does what the double-click does)
 com/editora/ui/AdeRunTestPane.java	list	setOnMouseClicked	a Control: its own role and keys (Enter on a test, or ade.pane.openSelected, does what the double-click does)
 com/editora/ui/AdeSessionList.java	list	setOnMouseClicked	a Control: its own role and keys (Enter on a chat row, or ade.openSession, does what the double-click does)
 com/editora/ui/AdeSplitView.java	box	addEventFilter	a split-view side: a press only makes its side the focused one and goes on to what was pressed; the keyboard does the same by moving the focus into the side (window.other)
 com/editora/ui/AdeTranscript.java	scroll	addEventFilter	the ADE transcript's scroll bar: a release ends the user's own scroll, which decides whether the end is followed; not an action (Page Up/Down, Ctrl+End and the wheel do the same)
+com/editora/ui/AdeTranscript.java	this	addEventFilter	the ADE transcript notes whether a click held Shift, so the file link it presses opens in the IDE (UI/UX review C4); the link itself is a PressableLabel, and Shift+Enter on it does the same
 com/editora/terminal/TerminalView.java	this	addEventHandler	the terminal grid: keeps its own press from reaching the tab pane around it, which would take the keyboard; no action of its own
 com/editora/ui/AgentPanel.java	transcriptScroll	addEventFilter	the transcript's scroll bar: a release ends the user's own scroll, which decides whether the end is followed; not an action (Page Up/Down and the wheel do the same)
 com/editora/ui/AgentPanel.java	this	addEventFilter	a press in the chat panel closes a Copy menu left showing; not an action of its own (Escape closes the menu from the keyboard)

@@ -40,9 +40,18 @@ public class AdeWindowState {
     public static final double MIN_PANE_WIDTH = 280;
     public static final double MAX_PANE_WIDTH = 900;
 
-    /** The side panes, in stripe order (ade-ui-design.md); {@link #pane} is one of them. */
+    /**
+     * The side panes, in stripe order, which is also their {@code Ctrl+Alt+1…8} order (ade-ui-design.md; ADE UI/UX
+     * review 2026-12-11, W20); {@link #pane} is one of them.
+     */
     public static final List<String> PANES =
-            List.of("diff", "plan", "tasks", "terminal", "files", "runTest", "preview", "problems", "pr");
+            List.of("diff", "plan", "terminal", "files", "runTest", "problems", "pr", "preview");
+
+    /**
+     * The Tasks pane, merged into the Plan pane (ADE UI/UX review 2026-12-11, W19): a saved {@link #pane} naming it
+     * shows the Plan pane.
+     */
+    public static final String OLD_TASKS_PANE = "tasks";
 
     /** Where the split view's divider sits, as a share of the middle column (docs/ade-sessions.md), and its bounds. */
     public static final double DEFAULT_SPLIT_DIVIDER = 0.5;
@@ -72,7 +81,11 @@ public class AdeWindowState {
     public double sidebarWidth = DEFAULT_SIDEBAR_WIDTH;
     public boolean sidebarVisible = true;
     public double paneWidth = DEFAULT_PANE_WIDTH;
-    public boolean paneVisible = true;
+    /**
+     * Whether the side pane column shows. Closed on a first launch, as nothing is in it until a session shows; the
+     * first session shown opens it (ADE UI/UX review 2026-12-11, V5). A saved file keeps the user's choice.
+     */
+    public boolean paneVisible;
     /** Whether the status bar, and its echo area, shows (WIN-01: on by default, the user may hide it). */
     public boolean statusBarVisible = true;
     /** The side pane last shown: one of {@link #PANES}. */
@@ -103,8 +116,8 @@ public class AdeWindowState {
 
     /**
      * Brings every value into the range the window can use: a size or width outside its bounds is clamped, a
-     * position that is not a finite number is dropped (the window is centred), an unknown pane is the first.
-     * Called after every read.
+     * position that is not a finite number is dropped (the window is centred), the merged Tasks pane is the Plan pane,
+     * an unknown pane is the first. Called after every read.
      */
     public AdeWindowState sanitize() {
         schemaVersion = SCHEMA_VERSION;
@@ -118,7 +131,9 @@ public class AdeWindowState {
         height = clamp(height, MIN_HEIGHT, MAX_SIZE, DEFAULT_HEIGHT);
         sidebarWidth = clamp(sidebarWidth, MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH, DEFAULT_SIDEBAR_WIDTH);
         paneWidth = clamp(paneWidth, MIN_PANE_WIDTH, MAX_PANE_WIDTH, DEFAULT_PANE_WIDTH);
-        if (pane == null || !PANES.contains(pane)) {
+        if (OLD_TASKS_PANE.equals(pane)) {
+            pane = "plan"; // its task lists are the Plan pane's now (W19)
+        } else if (pane == null || !PANES.contains(pane)) {
             pane = PANES.get(0);
         }
         splitDivider = clamp(splitDivider, MIN_SPLIT_DIVIDER, MAX_SPLIT_DIVIDER, DEFAULT_SPLIT_DIVIDER);

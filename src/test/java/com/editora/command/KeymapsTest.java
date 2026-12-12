@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -528,7 +529,6 @@ class KeymapsTest {
         List<String> ids = new ArrayList<>(List.of(
                 "tool.adeDiff",
                 "tool.adePlan",
-                "tool.adeTasks",
                 "tool.adeTerminal",
                 "tool.adeFiles",
                 "tool.adeRunTest",
@@ -607,9 +607,26 @@ class KeymapsTest {
     @Test
     void theAdeChordsAreTheDesignsOnEachPlatform() {
         Map<String, String> cua = load("/com/editora/keymaps/cua.json");
-        assertEquals("tool.adeDiff", cua.get("C-M-1"));
-        assertEquals("tool.adePr", cua.get("C-M-8"));
-        assertEquals("tool.adePreview", cua.get("C-M-9"), "the Preview pane (docs/ade-browser.md)");
+        // ADE UI/UX review 2026-12-11, W19/W20: Diff 1, Plan 2, Terminal 3, Files 4, Run 5, Problems 6, PR 7,
+        // Preview 8, the stripe's order; Tasks is the Plan pane's now and has no key of its own.
+        List<String> panes = List.of(
+                "tool.adeDiff",
+                "tool.adePlan",
+                "tool.adeTerminal",
+                "tool.adeFiles",
+                "tool.adeRunTest",
+                "tool.adeProblems",
+                "tool.adePr",
+                "tool.adePreview");
+        Map<String, String> cuaMac = load("/com/editora/keymaps/cua.mac.json");
+        for (int n = 1; n <= panes.size(); n++) {
+            assertEquals(panes.get(n - 1), cua.get("C-M-" + n), "C-M-" + n);
+            assertEquals(panes.get(n - 1), cuaMac.get("M-Cmd-" + n), "M-Cmd-" + n);
+        }
+        assertNull(cua.get("C-M-9"), "no ninth pane");
+        for (String resource : allKeymapResources()) {
+            assertFalse(load(resource).containsValue("tool.adeTasks"), resource + ": Tasks is no pane of its own");
+        }
         assertEquals("ade.nextWaiting", cua.get("C-M-w"));
         assertEquals("agent.permission.allow", cua.get("C-M-y"));
         assertEquals("agent.permission.allowAlways", cua.get("C-M-S-y"));

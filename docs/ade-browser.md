@@ -3,7 +3,8 @@
 Status: B1 (the engine and the process) built on 2026-12-10, see [As built (B1)](#as-built-b1); B2 (the Preview pane)
 built on 2026-12-11, see [As built (B2)](#as-built-b2); B3 (the agent's tools) built on 2026-12-11, see
 [As built (B3)](#as-built-b3), with the sites held to loopback and the chat's folder until B5; B4 (console and network)
-built on 2026-12-11, see [As built (B4)](#as-built-b4); B5 and B6 to come. adl took all six recommended decisions on
+built on 2026-12-11, see [As built (B4)](#as-built-b4); B5 (the site rule, links and Pop out) built on 2026-12-11, see
+[As built (B5)](#as-built-b5); B6 to come. adl took all six recommended decisions on
 2026-12-10 (see [Decisions](#decisions)).
 
 ## Problem
@@ -323,7 +324,7 @@ user opens an address. What was built, and where it differs from the design abov
 
 | Piece | As built |
 | --- | --- |
-| The pane | `ui.AdePreviewPane`, the stripe's ninth pane, after Run (`AdeWindowState.PANES`: `"preview"`, the `htmlPreview` icon), `tool.adePreview` on Ctrl+Alt+9 (⌘⌥9, `C-M-9`) in every keymap. It follows the shown chat by record id; `AdePaneHost.browsers()` gives it the app's `ChatBrowsers` (`AdePaneServices`: `ChatBrowsers.app(configDir, adeBrowserProgram)`), which makes the object but starts no process. |
+| The pane | `ui.AdePreviewPane`, the stripe's ninth pane, after Run (`AdeWindowState.PANES`: `"preview"`, the `htmlPreview` icon), `tool.adePreview` on Ctrl+Alt+9 (⌘⌥9, `C-M-9`) in every keymap (Ctrl+Alt+8 since the ADE UI/UX review 2026-12-11 merged Tasks into Plan, W20). It follows the shown chat by record id; `AdePaneHost.browsers()` gives it the app's `ChatBrowsers` (`AdePaneServices`: `ChatBrowsers.app(configDir, adeBrowserProgram)`), which makes the object but starts no process. |
 | The address row | Back, Forward and Reload (icon buttons, out of the Tab order, named for screen readers), the address (Enter opens), and the size. What was typed is read by `normalize`: a bare port, `:port`, a loopback host or `host:port` as `http://`; any other host as `https://`; `http`, `https` and `file` addresses and `about:blank` as they are. `chrome:`, `javascript:`, `data:` and other schemes are refused, with a line under the row. The address follows the page's own navigations (`Page.frameNavigated` of the main frame, `Page.navigatedWithinDocument`), except while the user is typing another there. Commands `ade.preview.back`, `.forward`, `.reload` and `.address` act on the pane when it shows; they have no default keys. Pop out is B5's. |
 | The page | `Page.startScreencast` (JPEG, quality 80, at most the page area's size in device pixels) drawn in an `ImageView` that keeps the ratio. A new size restarts the screencast once the area has stayed put for 150 ms. Fit lays the page out at the pane's size (`Emulation.setDeviceMetricsOverride`); Mobile (375 × 812), Tablet (768 × 1024) and Desktop (1280 × 800) at theirs, the first two as mobile. The cursor shape does not follow the page yet. |
 | Frames | `AdePreviewFrames`: decoded on one virtual thread, never on the FX thread; at most one frame waiting to decode and one waiting to draw, a newer one replacing it (the replaced one acknowledged at once); the FX thread only sets the image. A frame is acknowledged after it was drawn, on the decoder's thread (writing and
@@ -537,6 +538,64 @@ the log, and the two tools on a page that throws and fails a request) and `AdePr
 B5 or on its own: it must move the pane's size list with it), response bodies, opening a console error's `file.js:42`
 in the IDE ("Links to the rest of Editora", with B5's links), warnings in the strip, and the guide's translations (the
 English ADE page has the Preview section; the ten others get it at the next re-sync).
+
+## As built (B5)
+
+B5 gives the agent the rest of the web, one host at a time and only as the user allows, and links the Preview pane
+to the rest of Editora. B5's "done when" holds against a real browser in a real ADE window
+(`AdeSiteRuleChromeFxTest`): the agent opens two pages of a host on this computer's network address (one card,
+answered Allow for this chat), then two of another host (one card, answered Deny). All four calls are answered, the
+second page of each host asks nothing, and the denied host's server never sees a request. What was built, and where it
+differs from the design above:
+
+| Piece | As built |
+| --- | --- |
+| The rule | `com.editora.browser.SiteRule.check(url, folder, known)`, pure apart from the folder's real path: **allow** a loopback host (`localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]`), a site the user opened in the pane, a host the user allowed, and an app of the chat's folder on this computer's own network address; `file:` inside the chat's folder (by real path, so a link that leads out is refused); `about:blank`. **Refuse** a host the user denied, `file:` outside the folder (or any, for a chat with no folder), `chrome:`, `devtools:`, `javascript:`, `data:` and every other scheme. **Ask** about any other http or https host. Hosts are compared without the port, lowercased, with no brackets and no trailing dot. |
+| The folder's running apps | The design's "the ports the Running section lists" is read as: this computer's own non-loopback address (its host name, `<name>.local`, or an address of one of its network interfaces; never a DNS lookup), at a port that a process of the chat's folder listens on (`ListeningScan`, the Running section's scan). The scan runs only when the rule would otherwise ask, never in the guard. Loopback needs no scan. |
+| Asking | `browser_open` asks through the chat's MCP tools (`McpChats.Sessions.askSite`, as a side session's start does in S2) and waits. The ADE puts a card in the chat's transcript (`AdeSessionTools.siteCard`, through `AgentSession.askOnCard`, which `askToStart` now uses too): *Let the agent open example.com?*, the address, and **Allow once**, **Allow for this chat**, **Deny**. One lock per chat: two calls about one host make one card. No answer within the card's wait, a chat that is not live, or a caller that is not the chat's own agent is a refusal that says so; with no one to ask (the tools outside the ADE), the agent is told the user can open the site in the Preview pane. |
+| The answers | Kept per chat in `ChatBrowsers`, outside its lock (a start holds it for seconds, and the guard reads the answers on the browser's event thread): **Allow once** is for the page opened, until the agent's next `browser_open`; **Allow for this chat** and **Deny** last until the chat's tab closes (the chat archived, released or deleted). The tool's answer to a denial tells the agent not to ask again, and a denied host is refused unasked after that. The user typing a denied host in the address row allows it again. |
+| The guard never asks | A main-frame navigation the page makes itself (a link, a redirect, a form) is checked against the same rule, but it never asks: anything not allowed is stopped, as in B3, and the agent's next read says so and that `browser_open` asks. A page the user took the tab to is asked about before the agent may read it. |
+| Running's Open | Shows `http://localhost:<port>` in the Preview pane (`AdePanes.preview`), as an address the user opened. Shift+Open, the row menu's new **Open App in System Browser** and **Run: Open App in System Browser** (`ade.run.openAppInBrowser`) open the system browser as before. `ade.run.openApp` is now **Run: Open App in Preview**. |
+| Transcript links | A link to this computer (`http`/`https` on a loopback host, `BrowserTools.thisComputer`) opens in the Preview pane on the chat shown (`AdeSessions.openLink`); any other address opens the system browser, as before. |
+| HTML preview | The ADE has no IDE editor, so the entry point is the Files pane: **Open in Preview** in an HTML file's row menu, and **Files: Open in Preview** (`ade.files.openInPreview`). The page is served by the IDE's live-reload server (`LivePreviewServer`, one per ADE window, made on the first page and stopped with the window), which refuses a home, temporary or root folder; the pane then says so. While the Preview pane shows a chat, every file the chat's agent finishes writing (an edit, delete or move tool call, a turn's file summary) is passed to the server (`AdeHtmlReloads`), so a page it serves reloads, or swaps its stylesheets for a `.css`, as the IDE's live preview does. |
+| A console error's file | Enter, a double-click, the row menu's **Open Error Source in IDE** and **Preview: Open Error Source in IDE** (`ade.preview.console.openSource`) open the file and line an error was thrown at in the IDE window on the chat's folder (`AdePreviewSources`): a `file:` address is the file; an `http` address's path is read against the folder (`/src/app.js` is `src/app.js`; Vite's `/@fs/<absolute path>` is that file), and failing that, the one file of the folder whose path ends with the address's last two segments (dependencies, builds and `.git` left out; at most 20,000 files looked at; two candidates and nothing is guessed). Only files inside the folder are opened. Source maps are not read, so bundled code opens at the bundle's line. A row with no such file says so under the address row. |
+| Pop out | **Not** a visible browser window, as the design had it. One headless browser serves every chat on one profile, and a visible browser on that profile would have to replace it for all of them; a second browser on a copy would lose the chat's page and its state. Pop out (`ade.preview.popOut`, the address row's last button) moves the pane's page, the same frames and input, into a window of its own, owned by the ADE window and centred on it, in the window's theme, titled with the address. The pane shows *The page is shown in its own window* and **Bring Back**; closing the window brings the page back too, and closing the ADE window closes it. The popped-out page keeps its frames while the pane is hidden (it still stops while its own window is minimised). The address row and the console stay in the pane. DevTools are not offered. |
+
+**Measured (2026-12-11, Chrome 158, this machine, shared and loaded).** B4 is `origin/feat/ade` at 133b4c41e (B4
+merged). Each run is a separate `mvn test`, with B4 and B5 runs alternating which goes first.
+
+| What | B4 | B5 | |
+| --- | ---: | ---: | --- |
+| The agent's `browser_open` of a page of this computer, 40 calls after 5 to warm up | 11.6 ms | 11.6 ms | median of the four runs' medians (B4 9.5–15.4, B5 10.1–13.1); the site rule is a few string checks |
+| Showing the Preview pane on a chat of 6,000 transcript events, then hiding it (200 times) | 0 µs | 17–19 µs | per show, warm; 90–105 µs the first time |
+| ADE open (`AdeOpenBenchFxTest`), warm (opens 2–8) | 83 ms | 75 ms | median of the runs' medians: noise |
+| the same, cold | 400 ms | 335 ms | noise; classes loaded by the first open: 1,194–1,195 vs 1,198–1,204 |
+
+The one cost B5 adds is the Preview pane's show: it follows the chat's transcript for the HTML preview's reloads
+(`AdeHtmlReloads`), and following a transcript replays it. 17 µs per show of a long chat is about a thousandth of
+one frame, paid when the pane is shown or the chat shown changes, never per frame or per event; it is above the 10 %
+rule only because B4's show cost close to nothing, so it stays. The site rule's scan of the folder's running apps
+runs only before a card would be asked, never for this computer's own pages.
+
+**Tests.** `SiteRuleTest` (each kind of address, hosts in their spellings, the folder by real path, this computer's
+own addresses), `BrowserToolsTest` (no one to ask, a host asked about once and allowed for the chat until its tab
+closes, Allow once until the next open, a denied host refused unasked, no answer, a page the user took the tab to,
+two calls at once asking once), `AdePreviewSourcesTest`, `AdeHtmlReloadsTest`, `AdePreviewLinksFxTest` (through the
+side panes as the ADE builds them: Running's Open and its system-browser twin, a link to this computer, an HTML file
+served and refused, the agent's writes heard only while the pane shows, a console error opened at its line and one
+with no file, Pop out with its frames while hidden, Bring back, closing and disposing), `AdeRunningSectionFxTest` (the
+menu's new row; Open now records the Preview pane). Against a real headless Chromium in a real ADE window, skipped
+without one: `AdeSiteRuleChromeFxTest` (the done-when above, then a transcript link opening in the chat's tab, and an
+HTML file served in the pane and reloaded when the agent's tool call writes it). A flake found on the way:
+`CdpPipeChromeTest` failed once with "did not answer on its pipe in 20000 ms" after 0.16 s. The browser's first answer
+had come between a 25 ms look that timed out and the check after it, which took the finished call for a failed one;
+only a failed call or the time running out ends the wait now (`ChromiumProcessTest`,
+`anAnswerThatCameJustAfterALookIsNotTakenForNone`).
+
+**Not in B5:** DevTools for a page (see Pop out), `browser_resize` (still on its own, with the pane's size list),
+source maps, the site rule's line in the pane for a navigation the guard stopped (the agent's next read says it), a
+per-site list in Settings, and the guide's translations (the English ADE page has B5; the ten others get it at the
+next re-sync).
 
 ## Risks
 

@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -112,6 +113,28 @@ class AdeRecapAskerFxTest {
         assertTrue(AdeRecapAsker.ALLOWED.containsAll(List.of("tool.adeDiff", "tool.adePr", "tool.adeRunTest")));
     }
 
+    /** C22, decision 7: a reply that is not its label is put in the composer, read before Enter sends it. */
+    @Test
+    void aReplyThatDiffersFromItsLabelGoesToTheComposerAndOneThatIsItsLabelSends() {
+        Host host = new Host();
+        List<String> drafted = new ArrayList<>();
+        host.reply = OFFER;
+        AdeTurnCards.Ask ask = new AdeRecapAsker(host, drafted::add).ask(recap(null));
+        AdeTurnCards.Action yes = ask.actions().get(0);
+        assertEquals(tr("ade.recap.draftHelp", "Yes, run the tests."), yes.help(), "its tooltip says what it sends");
+        yes.run().run();
+        assertEquals(List.of("Yes, run the tests."), drafted);
+        assertTrue(host.sent.isEmpty(), "not sent unseen");
+
+        host.reply = "<!-- editora:ask {\"buttons\": [{\"label\": \"Go on\", \"reply\": \"go ON\"}]} -->";
+        AdeTurnCards.Action same =
+                new AdeRecapAsker(host, drafted::add).ask(recap(null)).actions().get(0);
+        same.run().run();
+        assertEquals(List.of("go ON"), host.sent, "the label is what it sends (but for case and spaces): sent");
+        assertTrue(AdeRecapAsker.sendsLabel("Yes", " yes "));
+        assertFalse(AdeRecapAsker.sendsLabel("Yes", "Yes, and run the tests"));
+    }
+
     @Test
     void anUnknownCommandIsShownAsTextAndNeverRun() {
         Host host = new Host();
@@ -186,6 +209,10 @@ class AdeRecapAskerFxTest {
             assertEquals(
                     List.of("Yes, push"), buttons.stream().map(Button::getText).toList());
             assertEquals(List.of("Open Settings"), box.askOffered(), "shown as text, not a button");
+            assertEquals(
+                    tr("ade.recap.replyHelp", "Yes, push"),
+                    com.editora.editor.ControlNames.tipText(buttons.get(0)),
+                    "what it sends shows on hover (C22)");
             buttons.get(0).fire();
             assertEquals(List.of("Yes, push"), host.sent, "a reply with no text sends its label");
             assertTrue(host.ran.isEmpty());

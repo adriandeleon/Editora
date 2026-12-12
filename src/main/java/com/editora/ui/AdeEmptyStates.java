@@ -64,15 +64,31 @@ final class AdeEmptyStates {
             Runnable newSession,
             @Nullable Region keymapCard,
             @Nullable Region aiCard,
-            @Nullable Label agents) {
+            @Nullable Region agents) {
         Label heading = new Label(tr("ade.empty.title"));
         heading.getStyleClass().add("ade-empty-title");
         Label body = new Label(tr("ade.empty.body"));
         body.getStyleClass().add("ade-placeholder");
         body.setWrapText(true);
         Button add = new Button(tr("ade.session.new.button"));
-        add.getStyleClass().add("accent");
+        add.getStyleClass().add("ade-new-session");
         add.setOnAction(e -> newSession.run());
+        // Only the first step still needed is the main button (ADE UI/UX review 2026-12-11, C30): Turn on AI while AI
+        // is off, none while no agent is found (installing one is the step), else New session.
+        Runnable accent = () -> {
+            boolean main = aiCard == null && !(agents instanceof AdeFirstRun.AgentsLine line && line.noneFound());
+            if (main != add.getStyleClass().contains("accent")) {
+                if (main) {
+                    add.getStyleClass().add("accent");
+                } else {
+                    add.getStyleClass().remove("accent");
+                }
+            }
+        };
+        accent.run();
+        if (agents instanceof AdeFirstRun.AgentsLine line) {
+            line.noneFoundProperty().addListener((o, was, now) -> accent.run());
+        }
         Label hint = new Label(chord == null ? "" : tr("ade.empty.chord", chord));
         hint.getStyleClass().add("ade-placeholder");
         VBox box = UiZoom.spacing(new VBox(heading, body), 10);
@@ -89,7 +105,35 @@ final class AdeEmptyStates {
         box.setAlignment(Pos.CENTER);
         box.getStyleClass().add("ade-empty");
         UiZoom.padding(box, 24);
-        return box;
+        return scrolling(box);
+    }
+
+    /**
+     * {@code column} in a scroll pane, centred while it fits (C30: on a short window the Turn on AI card and the keymap
+     * question went off the bottom with no way to them). The column keeps its style; the box returned holds the pane.
+     */
+    static VBox scrolling(VBox column) {
+        javafx.scene.control.ScrollPane scroll = new javafx.scene.control.ScrollPane(column);
+        scroll.setFitToWidth(true);
+        scroll.getStyleClass().addAll("ade-empty-scroll", "edge-to-edge");
+        scroll.setHbarPolicy(javafx.scene.control.ScrollPane.ScrollBarPolicy.NEVER);
+        // As tall as the view at least, so a column that fits is centred in it, as before.
+        column.minHeightProperty()
+                .bind(javafx.beans.binding.Bindings.createDoubleBinding(
+                        () -> scroll.getViewportBounds().getHeight(), scroll.viewportBoundsProperty()));
+        VBox outer = new VBox(scroll);
+        VBox.setVgrow(scroll, javafx.scene.layout.Priority.ALWAYS);
+        outer.getStyleClass().add("ade-empty-column");
+        return outer;
+    }
+
+    /** The column inside a box {@link #empty} made (tests). */
+    static @Nullable VBox column(VBox empty) {
+        return !empty.getChildren().isEmpty()
+                        && empty.getChildren().getFirst() instanceof javafx.scene.control.ScrollPane scroll
+                        && scroll.getContent() instanceof VBox column
+                ? column
+                : null;
     }
 
     /**

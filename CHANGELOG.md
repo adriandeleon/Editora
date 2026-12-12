@@ -62,6 +62,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     notifications (by default only for a session you are not looking at) and **Toggle Split View** (`Ctrl+Alt+\`, two
     sessions side by side) move you between them ([docs/ade-sessions.md](docs/ade-sessions.md),
     [docs/ade-projects.md](docs/ade-projects.md)).
+  - **Sidebar, focus and split view (UI/UX review of 2026-12-11, F1).** After **Start** with a first prompt the
+    keyboard is in the composer, also once a worktree is made; it stayed on the sidebar's New session button, so the
+    next space opened the dialog again and Enter started a second session. Backspace in the sidebar edits the filter
+    and never archives (Delete does, ⌘⌫ on macOS). **Show archived** is now an **Active / Archived** switch at the
+    top of the sidebar, and Needs you stays in both. Closing the split view keeps the side that shows a session when
+    the focused one is empty, and each side's strip names its session. A session started while the filter hid it is
+    listed and selected. Holding Ctrl (⌘ on macOS) shows 1–9 on the rows Ctrl+1…9 go to. A row's second line starts
+    with its age, cuts a long branch in the middle (whole in the tooltip) and names the agent only when it is not
+    the default one. A first launch lists the IDE's projects open, not folded under All projects, and starts with
+    the side pane closed until a session shows. The new strings in the ten other languages are machine-made and wait
+    for a native speaker's review.
   - **Side sessions.** **Session → New Side Session…** starts a chat from the one you are in (its project, agent,
     model, mode, and a worktree cut from its branch), listed under its parent. When a side session's turn ends, the
     parent's transcript gets a note (its state, branch and lines changed; Open, Open Beside, Review Changes), and the
@@ -69,28 +80,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     The agent can start one too, with Editora's `start_session` tool, after a card asks you (**Start**, **Start, and
     allow for this chat**, **Not now**): in the parent's mode or a less permissive one, at most four working or waiting
     and one level deep, and it can message them with `send_to_session` and list them with `list_sessions`. These tools
-    are offered only to the chats the ADE runs ([docs/ade-side-sessions.md](docs/ade-side-sessions.md)).
+    are offered only to the chats the ADE runs; the Editora Agent has them built in, with the same card and limits
+    ([docs/ade-side-sessions.md](docs/ade-side-sessions.md)).
   - **The transcript.** Prompts, replies, tool calls with their code coloured by language, permission cards (Allow
     once, for this session or always in this project; Reject, or Reject with a reason) and one plan card (Implement,
     Approve only, Reject, Open plan). The agent's task list is pinned over the transcript while it works, and a recap
     card ends each turn, with up to two buttons the agent offers. **Rewind to Here** on a prompt puts back the files it
     and every later prompt changed, from Local History for a file edited since, and tells the agent. Ctrl+F finds in
     a transcript, Alt+↑ / Alt+↓ move between cards, and every card has a right-click **Copy**
-    ([docs/ade-transcript.md](docs/ade-transcript.md)).
-  - **The composer.** `@` mentions of the folder's files, symbols and Git changes, attachments, the agent's `/`
-    commands, prompt history and a draft per session. While a turn runs, Send queues the prompt (**Send now**, **Edit**,
-    **Remove**). Chips beside Send pick the model, the permission mode (**Choose Mode**, `Ctrl+Alt+.`; **Next Mode**,
+    ([docs/ade-transcript.md](docs/ade-transcript.md)). A long prompt, plan, subagent message or report folds, with
+    **Show the whole…** and **Fold…** links, cut where a block ends. While you read further up, **↓ Latest** shows
+    that more arrived, amber **↓ Waiting on you** when a card waits, and the view stays put. The working row says how
+    long the turn has worked, or *Waiting on you*. A file link shows the Diff pane on that file (Shift+click opens it
+    in the IDE); a turn shows its first eight files, then **+N more**. **↶** shows only on prompts Editora can rewind,
+    grayed while a turn runs. A recap reply that says more than its label goes into the composer to read first. An
+    ended subagent's open card ends with its **Report**, and Copy copies it. A closed session's preview shows its
+    plans as answered plan cards and its files as links. Past 20,000 entries the first line says earlier turns are
+    not shown (UI/UX review 2026-12-11, F4).
+  - **The composer.** `@` mentions of the folder's files, symbols and Git changes (a "Finding files in …" row while a
+    folder is first read), attachments (**Attach files…**), `/` with Editora's own rows (`/new`, `/side`, `/model`,
+    `/mode`, `/review`, `/undo`, `/rewind`, `/copy`) before the agent's commands, prompt history and a draft per
+    session. The field grows with the prompt, up to about 40 % of the column. While a turn runs, Send queues the prompt
+    (**Send now**, **Edit**, **Remove**, which keep their width whatever the prompt's length). **Stop** or Esc pauses
+    the queue ("Queue paused") instead of sending the next prompt, and so does a failed turn; **Send now** on a row,
+    or a new prompt, goes on. Chips beside Send pick the model, the permission mode (**Choose Mode**, `Ctrl+Alt+.`; **Next Mode**,
     `Ctrl+Alt+Shift+M`; Auto and bypass modes in amber) and the reasoning effort, and a meter shows the context window
     in use and the session's cost. **Stop** while the agent is still starting ends the turn once it is up, and says
     so until then ([docs/ade-sessions.md](docs/ade-sessions.md#mode-and-model)).
   - **Plan usage limits.** As in Claude Code Desktop, the foot of the sidebar shows how much of your Claude plan's
     current session and week is used and when each resets; click it for a row per window, the extra usage and when
-    the figures were read. Past a warning threshold it turns amber, at the limit red, and the composer says so over
-    the field. The figures come from Claude Code's own answers (its `rate_limit_event`), so Editora sends no request
+    the figures were read. Past a warning threshold it turns amber, at the limit red, and the composer of a Claude Code
+    session says so over the field ("Claude plan: 5-hour limit reached"). The figures come from Claude Code's own answers (its `rate_limit_event`), so Editora sends no request
     for them, and they show once a Claude Code chat or AI action has answered ([docs/ade-plan-usage.md](docs/ade-plan-usage.md)).
   - **Side panes.** One at a time, from a stripe or **Window → Side Panes**, each following the chat shown: **Diff**
-    (the Branch, Uncommitted, Since review or Last turn; **Mark as reviewed**; **Send all review comments**), **Plan**,
-    **Tasks**, a **Terminal** in the chat's folder (the chat chords such as New Session still reach the window from
+    (the Branch, Uncommitted, Since review or Last turn; **Mark as reviewed**; **Send all review comments**), **Plan**
+    (with the earlier task lists folded under the current one), a **Terminal** in the chat's folder (the chat chords such as New Session still reach the window from
     it), **Files** (the agent's changes marked ✎), **Run** (the apps running
     from the folder, whoever started them, with Open, Log and Stop, which asks first and ends only the process it
     listed; and the last test run),
@@ -98,6 +122,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     its own: type an address or a port, or pick a running app) and **PR** (the pull request's state, checks and review
     comments, through `gh` or `glab`; **Open PR…** pushes only once you confirm; **Fix checks** drafts a prompt with the
     failed checks' logs) ([docs/ade-side-panes.md](docs/ade-side-panes.md), [docs/ade-browser.md](docs/ade-browser.md)).
+  - **Side panes, after the UI/UX review.** The stripe and the keys share one order, Diff to Preview on Ctrl+Alt+1 … 8
+    (⌘⌥ on macOS); a pane's key moves into the pane shown and hides it only from inside, and the column has a hide
+    button. **Ask the Agent** on a failed test, a problem or a failed check drafts a prompt about it in the composer,
+    never sending it; Run has **Run Tests**. Problems names the language servers that checked the files, or says none
+    did. The Diff pane names files by their path, keeps or undoes a whole file with K and U on its row, and has **Keep
+    All**. Files has a filter and **Changed only**. PR opens a check's log with Enter, opens the pull request in the
+    browser, and can open one as a draft. Preview has **Open in Your Browser**, and Run's Open shows an app there.
+    Enter sends a comment on the plan. A pane with nothing to show has no empty list.
   - **The Preview console.** A **Console** strip under the Preview pane's page lists the page's errors and failed
     requests (uncaught exceptions, `console.error`, requests that got no answer or an error status). It is folded by
     default; its header counts them, and so does a red number on the Preview stripe button, also while the pane is
@@ -106,6 +138,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     errors and failed requests first, headers only when it asks, with `Authorization`, `Cookie` and `Set-Cookie`
     never kept. Nothing is recorded until the pane shows the tab or the agent first asks, and each tab keeps the last
     500 console lines and 300 requests however busy the page ([docs/ade-browser.md](docs/ade-browser.md#as-built-b4)).
+  - **Which sites the agent opens, and links to the Preview pane.** The agent opens this computer's pages, its
+    folder's files and the sites you opened unasked; any other host asks once per chat, on a card in the transcript
+    (**Allow once**, **Allow for this chat**, **Deny**), and a denied host never loads in that chat. Running's **Open**,
+    a transcript's `localhost` link and **Files: Open in Preview** (an HTML file, served from the folder and reloaded as
+    the agent writes it) show in the Preview pane; Shift+Open and the row menu keep the system browser. Enter or a
+    double-click on a console error opens its file at its line in the IDE, and **Pop Out** moves the page to a window
+    of its own ([docs/ade-browser.md](docs/ade-browser.md#as-built-b5)).
   - **Worktrees and the ways back.** A line over the transcript shows where the chat works: base → branch and
     **+N −M**. Its **Branch** menu merges into the base (a merge commit or a squash), cherry-picks or pushes, each asked
     first, and refused while the agent works, while the base has uncommitted changes, or when it would conflict.
@@ -113,6 +152,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     at most 15 session worktrees; a worktree is saved as a snapshot before it is removed
     (`refs/editora/snapshots/<session>`, uncommitted and new files included) and made again from it when the session
     opens. A chat whose pull request is merged is archived, with Undo ([docs/ade-worktrees.md](docs/ade-worktrees.md)).
+  - **Ways back, branches and the New session dialog (UI/UX review of 2026-12-11, F8).** Merge, squash and Push ask
+    for the commit message of the worktree's uncommitted files (and a squash's), filled in with the session's title;
+    what lands is still only what the question showed. The header's branch copies its name (Open Worktree in IDE is in
+    the **Branch** menu), and that menu has **Open PR…**, and **Fix Checks** while a check fails. A branch named from
+    the first prompt is cut at a length, not five words, ends on no "the" or "in", leaves out `#word` markers, and a
+    prompt with no Latin letters (Russian, Chinese, Hindi) is named by the date and a short code, not `agent/chat`;
+    the dialog says the name before **Start**. First prompt says Enter starts and Shift+Enter adds a line; the base is
+    a list of the project's branches with "main (checked out)" first. With nothing selected the dialog opens on the
+    IDE's active project, then the one used last. The new strings in the ten other languages are machine-made and wait
+    for a native speaker's review.
   - **Agents and tools.** Every ADE chat's agent (Claude Code, Gemini, Codex and the other ACP agents) is offered
     Editora's MCP tools, which work with no IDE window open; **Settings → AI Agent → Ask the agent to prefer Editora's
     tools** (on) asks the Claude Code CLI to use them where they do better than its own grep and compiler runs. An

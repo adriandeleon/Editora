@@ -49,6 +49,25 @@ class AdeHunksTest {
         assertEquals(9, left.get(0).firstLine());
     }
 
+    /**
+     * ADE UI/UX review 2026-12-11, W23: K and U on a file row keep or put back all its hunks. The first hunk here adds a
+     * line, which moves the second: taken last first, in any order given, each lands where it was.
+     */
+    @Test
+    void keepAndUndoOfAWholeFileTakeEveryHunkInAnyOrder() {
+        String now = "one\nTWO\nextra\nthree\nfour\nfive\nsix\nseven\neight\nnine\n";
+        List<AdeHunks.Hunk> hunks = AdeHunks.hunks(BEFORE, now);
+        assertEquals(2, hunks.size());
+        assertEquals(now, AdeHunks.applyAll(BEFORE, hunks));
+        assertEquals(now, AdeHunks.applyAll(BEFORE, hunks.reversed()));
+        assertEquals(BEFORE, AdeHunks.revertAll(now, hunks));
+        assertEquals(BEFORE, AdeHunks.revertAll(now, hunks.reversed()));
+        assertEquals(BEFORE, AdeHunks.applyAll(BEFORE, List.of()), "no hunk: the base as it is");
+        assertNull(AdeHunks.revertAll("something else\n", hunks), "the file changed since: nothing put back");
+        assertNull(AdeHunks.applyAll("something else\n", hunks), "the base changed since: nothing kept");
+        assertEquals("a\nb", AdeHunks.applyAll(null, AdeHunks.hunks(null, "a\nb")), "a new file");
+    }
+
     @Test
     void aNewFileIsOneHunkFromNothing() {
         List<AdeHunks.Hunk> hunks = AdeHunks.hunks(null, "a\nb");

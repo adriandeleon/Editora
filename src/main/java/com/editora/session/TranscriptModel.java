@@ -267,6 +267,7 @@ public final class TranscriptModel {
         pending.put(id, onAnswer);
         if (request.sessionId() != null) {
             pendingFrom.put(id, request.sessionId());
+            rewait(request.sessionId()); // a subagent that asks waits on the user: not time it worked (V8)
         }
         TranscriptEvent.Permission event = new TranscriptEvent.Permission(id, request);
         keep(event);
@@ -280,7 +281,10 @@ public final class TranscriptModel {
      */
     public boolean settlePermission(long id, @Nullable String optionId) {
         Consumer<@Nullable String> waiting = pending.remove(id);
-        pendingFrom.remove(id);
+        String from = pendingFrom.remove(id);
+        if (from != null) {
+            rewait(from);
+        }
         if (waiting == null) {
             return false;
         }
@@ -289,6 +293,41 @@ public final class TranscriptModel {
         waiting.accept(optionId);
         broadcast(event);
         return true;
+    }
+
+    /**
+     * {@code next} with its waits on the user brought up to now (ADE UI/UX review 2026-12-11, V8), from those of
+     * {@code was}: a wait begins as the run asks the user something (a permission, or {@link
+     * SubagentRun#REQUIRES_ACTION}) and ends as nothing is asked any more or the run stops.
+     */
+    private SubagentRun waited(SubagentRun next, SubagentRun was) {
+        boolean waiting = next.active()
+                && (SubagentRun.REQUIRES_ACTION.equals(next.state()) || pendingFrom.containsValue(next.id()));
+        Instant since = was.waitingSince();
+        java.time.Duration waited = was.waited();
+        if (waiting && since == null) {
+            since = clock.instant();
+        } else if (!waiting && since != null) {
+            Instant now = clock.instant();
+            waited = waited.plus(java.time.Duration.between(since, now.isBefore(since) ? since : now));
+            since = null;
+        }
+        return next.withWaits(waited, since);
+    }
+
+    /**
+     * Run {@code runId}'s waits brought up to now: a wait that began or ended is told to the views, so a card's time
+     * stops while the run waits on the user and goes on after.
+     */
+    private void rewait(String runId) {
+        Run r = runs.get(runId);
+        if (r != null) {
+            SubagentRun next = waited(r.now, r.now);
+            if (!java.util.Objects.equals(next.waitingSince(), r.now.waitingSince())
+                    || !next.waited().equals(r.now.waited())) {
+                changed(r, next);
+            }
+        }
     }
 
     /** How many permission requests wait for an answer. */
@@ -398,6 +437,7 @@ public final class TranscriptModel {
     public void clear() {
         cancelPermissions();
         entries.clear();
+        dropped = false;
         calls.clear();
         runs.clear();
         pendingLinks.clear();
@@ -572,7 +612,7 @@ public final class TranscriptModel {
                 was.latestStep(),
                 was.messages(),
                 was.textChars());
-        return changed(r, next);
+        return changed(r, waited(next, r.now));
     }
 
     /**
@@ -595,22 +635,23 @@ public final class TranscriptModel {
         changed(
                 r,
                 new SubagentRun(
-                        was.id(),
-                        toolCallId,
-                        was.title(),
-                        was.description(),
-                        was.state(),
-                        was.stopReason(),
-                        was.error(),
-                        was.cancellable(),
-                        was.started(),
-                        was.ended(),
-                        was.calls(),
-                        was.running(),
-                        was.failed(),
-                        was.latestStep(),
-                        was.messages(),
-                        was.textChars()));
+                                was.id(),
+                                toolCallId,
+                                was.title(),
+                                was.description(),
+                                was.state(),
+                                was.stopReason(),
+                                was.error(),
+                                was.cancellable(),
+                                was.started(),
+                                was.ended(),
+                                was.calls(),
+                                was.running(),
+                                was.failed(),
+                                was.latestStep(),
+                                was.messages(),
+                                was.textChars())
+                        .waitsOf(was));
     }
 
     /**
@@ -671,22 +712,23 @@ public final class TranscriptModel {
             }
         }
         SubagentRun next = new SubagentRun(
-                was.id(),
-                was.toolCallId(),
-                was.title(),
-                was.description(),
-                was.state(),
-                was.stopReason(),
-                was.error(),
-                was.cancellable(),
-                was.started(),
-                was.ended(),
-                calls,
-                Math.max(0, running),
-                Math.max(0, failed),
-                latest,
-                messages,
-                textChars);
+                        was.id(),
+                        was.toolCallId(),
+                        was.title(),
+                        was.description(),
+                        was.state(),
+                        was.stopReason(),
+                        was.error(),
+                        was.cancellable(),
+                        was.started(),
+                        was.ended(),
+                        calls,
+                        Math.max(0, running),
+                        Math.max(0, failed),
+                        latest,
+                        messages,
+                        textChars)
+                .waitsOf(was);
         r.now = next;
         bound();
         if (runs.get(runId) == r) {
@@ -771,22 +813,23 @@ public final class TranscriptModel {
                 e.setValue(ended);
                 SubagentRun was = r.now;
                 r.now = new SubagentRun(
-                        was.id(),
-                        was.toolCallId(),
-                        was.title(),
-                        was.description(),
-                        was.state(),
-                        was.stopReason(),
-                        was.error(),
-                        was.cancellable(),
-                        was.started(),
-                        was.ended(),
-                        was.calls(),
-                        Math.max(0, was.running() - 1),
-                        was.failed() + 1,
-                        was.latestStep(),
-                        was.messages(),
-                        was.textChars());
+                                was.id(),
+                                was.toolCallId(),
+                                was.title(),
+                                was.description(),
+                                was.state(),
+                                was.stopReason(),
+                                was.error(),
+                                was.cancellable(),
+                                was.started(),
+                                was.ended(),
+                                was.calls(),
+                                Math.max(0, was.running() - 1),
+                                was.failed() + 1,
+                                was.latestStep(),
+                                was.messages(),
+                                was.textChars())
+                        .waitsOf(was);
                 broadcast(new TranscriptEvent.SubagentStep(r.now, new TranscriptEvent.ToolCall(ended)));
             }
         }
@@ -910,11 +953,23 @@ public final class TranscriptModel {
         }
     }
 
+    /** Whether its bounds dropped entries since it was made or last cleared. */
+    private boolean dropped;
+
+    /**
+     * Whether its bounds ({@link #MAX_ENTRIES}, {@link #MAX_CHARS}) dropped its oldest entries since it was made or last
+     * cleared: a view that attaches now does not get the chat from its start (ADE UI/UX review 2026-12-11, C11).
+     */
+    public boolean droppedEarlier() {
+        return dropped;
+    }
+
     private boolean over() {
         return entries.size() + runEntries > MAX_ENTRIES || entryChars > MAX_CHARS;
     }
 
     private void dropOldest() {
+        dropped = true;
         TranscriptEvent gone = entries.pollFirst();
         if (gone instanceof TranscriptEvent.ToolCall t) {
             Call c = calls.get(t.call().id());

@@ -178,6 +178,12 @@ public interface AdeWindow {
         /** Moves the keyboard focus into the pane shown. */
         void focus();
 
+        /**
+         * Sets what hides the column: the column's hide button and a press of the open pane's stripe button run it, as
+         * the IDE's tool window header and stripe do (ADE UI/UX review 2026-12-11, W21).
+         */
+        default void setOnHide(Runnable hide) {}
+
         /** The keymap or the language changed: the stripe's names and chords follow (TBAR-03, TBAR-12). */
         default void settingsApplied() {}
     }

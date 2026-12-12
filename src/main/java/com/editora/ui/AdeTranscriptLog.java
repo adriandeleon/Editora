@@ -95,6 +95,27 @@ final class AdeTranscriptLog implements TranscriptView {
 
     private boolean closed;
 
+    /** Plan requests not answered yet, by id: their answer is written as how the plan was answered (C12). */
+    private final Map<Long, AcpJson.PermissionRequest> plans = new HashMap<>();
+    /** Plans whose answer was written, the last few: a settled request then writes nothing more. */
+    private final java.util.Set<Long> answered = java.util.Collections.newSetFromMap(new java.util.LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, Boolean> eldest) {
+            return size() > 32;
+        }
+    });
+
+    /** How a plan request answered with {@code optionId} was answered; null when it ended unanswered. */
+    private static TranscriptEvent.@Nullable PlanOutcome outcomeOf(
+            AcpJson.PermissionRequest plan, @Nullable String optionId) {
+        for (AcpJson.PermissionOption o : plan.options()) {
+            if (o.optionId().equals(optionId)) {
+                return AdePlanApproval.outcomeOf(o);
+            }
+        }
+        return null;
+    }
+
     AdeTranscriptLog(TranscriptModel model, UnaryOperator<String> redact, Sink sink) {
         this.model = new java.lang.ref.WeakReference<>(model);
         this.redact = redact;
@@ -173,9 +194,23 @@ final class AdeTranscriptLog implements TranscriptView {
                     into.add(p);
                 }
             }
+            case TranscriptEvent.PermissionSettled settled -> {
+                // A plan request answered: how, as a line of its own, so its card shows answered again (C12).
+                AcpJson.PermissionRequest plan = plans.remove(settled.id());
+                TranscriptEvent.PlanOutcome outcome = plan == null ? null : outcomeOf(plan, settled.optionId());
+                if (outcome == null || !answered.add(settled.id())) {
+                    return; // not a plan, ended unanswered, or its answer was written already
+                }
+                into.add(new Pending(new TranscriptEvent.PlanAnswered(settled.id(), outcome)));
+            }
             default -> {
                 if (TranscriptLog.line(event, s -> s) == null) {
                     return; // state and settled requests: not the log's
+                }
+                if (event instanceof TranscriptEvent.Permission p && AdePlanApproval.isPlanRequest(p.request())) {
+                    plans.put(p.id(), p.request());
+                } else if (event instanceof TranscriptEvent.PlanAnswered a) {
+                    answered.add(a.id()); // said exactly (Approve only, Implement): later than one read from an option
                 }
                 into.add(new Pending(event));
             }
