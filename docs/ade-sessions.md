@@ -268,7 +268,7 @@ A session's **extra folders** (gap G16; `AdeSessionFolders`): absolute paths the
 kept in the record's optional `extraFolders` (no schema bump, as `autofix`, D10: an older build drops them on its next
 write). New session's **Extra folders** row adds them (`AdeNewSessionDialog.Request.extraFolders`); the header's Branch
 menu and the Session menu's Agent submenu have **Add Folder…** (`ade.session.addFolder`, a directory chooser) and
-**Remove Folder…** (`ade.session.removeFolder`). The header's project tooltip lists them
+**Remove Folder…** (`ade.session.removeFolder`, a QuickOpen picker of the extra folders). The header's project tooltip lists them
 (`AdeSessionFolders.projectTip`).
 
 - **Trust.** Add Folder… asks to trust the folder at once, with the same question as for a session's folder
