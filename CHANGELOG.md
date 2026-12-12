@@ -113,8 +113,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     session says so over the field ("Claude plan: 5-hour limit reached"). The figures come from Claude Code's own answers (its `rate_limit_event`), so Editora sends no request
     for them, and they show once a Claude Code chat or AI action has answered ([docs/ade-plan-usage.md](docs/ade-plan-usage.md)).
   - **Side panes.** One at a time, from a stripe or **Window → Side Panes**, each following the chat shown: **Diff**
-    (the Branch, Uncommitted, Since review or Last turn; **Mark as reviewed**; **Send all review comments**), **Plan**,
-    **Tasks**, a **Terminal** in the chat's folder (the chat chords such as New Session still reach the window from
+    (the Branch, Uncommitted, Since review or Last turn; **Mark as reviewed**; **Send all review comments**), **Plan**
+    (with the earlier task lists folded under the current one), a **Terminal** in the chat's folder (the chat chords such as New Session still reach the window from
     it), **Files** (the agent's changes marked ✎), **Run** (the apps running
     from the folder, whoever started them, with Open, Log and Stop, which asks first and ends only the process it
     listed; and the last test run),
@@ -122,6 +122,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     its own: type an address or a port, or pick a running app) and **PR** (the pull request's state, checks and review
     comments, through `gh` or `glab`; **Open PR…** pushes only once you confirm; **Fix checks** drafts a prompt with the
     failed checks' logs) ([docs/ade-side-panes.md](docs/ade-side-panes.md), [docs/ade-browser.md](docs/ade-browser.md)).
+  - **Side panes, after the UI/UX review.** The stripe and the keys share one order, Diff to Preview on Ctrl+Alt+1 … 8
+    (⌘⌥ on macOS); a pane's key moves into the pane shown and hides it only from inside, and the column has a hide
+    button. **Ask the Agent** on a failed test, a problem or a failed check drafts a prompt about it in the composer,
+    never sending it; Run has **Run Tests**. Problems names the language servers that checked the files, or says none
+    did. The Diff pane names files by their path, keeps or undoes a whole file with K and U on its row, and has **Keep
+    All**. Files has a filter and **Changed only**. PR opens a check's log with Enter, opens the pull request in the
+    browser, and can open one as a draft. Preview has **Open in Your Browser**, and Run's Open shows an app there.
+    Enter sends a comment on the plan. A pane with nothing to show has no empty list.
   - **The Preview console.** A **Console** strip under the Preview pane's page lists the page's errors and failed
     requests (uncaught exceptions, `console.error`, requests that got no answer or an error status). It is folded by
     default; its header counts them, and so does a red number on the Preview stripe button, also while the pane is

@@ -3,7 +3,8 @@
 Milestone M4 in [ade-plan.md](ade-plan.md). The ADE window's right-hand column holds one side pane at a time, chosen
 from a stripe of eight pane buttons. All eight work:
 
-- **Plan** and **Tasks** (PR #2177), which follow the shown chat's transcript;
+- **Plan** (PR #2177, with the Tasks pane's lists folded into it since the UI/UX review, W19), which follows the shown
+  chat's transcript;
 - **Diff**, which came with the worktrees of milestone M5 ([ade-worktrees.md](ade-worktrees.md));
 - **Terminal**, **Files**, **Run** (once Run / Test) and **Problems** (the second part of M4), which follow the folder the shown
   chat works in, through the folder's services from M2 ([ade-m2-project-services.md](ade-m2-project-services.md)).
@@ -12,6 +13,26 @@ from a stripe of eight pane buttons. All eight work:
   PR and the PR and checks banner over the transcript (see [The PR pane](#the-pr-pane)).
 
 The visual design is in [ade-ui-design.md](ade-ui-design.md) (Layout, Keyboard).
+
+## ADE UI/UX review 2026-12-11 (batch F6)
+
+What the review's side-pane findings changed; the sections below describe the panes as they were built, with these
+on top.
+
+| Finding | What changed | Where |
+| --- | --- | --- |
+| W19 | Tasks is no pane of its own: its lists are the Plan pane's **Earlier task lists**, folded under the current list (the lists of the turns before the current one). `tool.adeTasks` stays, with no key, and shows the Plan pane; a saved `"pane": "tasks"` opens on Plan (`AdeWindowState.OLD_TASKS_PANE`). The Plan pane forwards its events to `AdeTasksPane`, so one transcript view serves both (viewCount 1). | `AdePlanPane`, `AdeTasksPane`, `AdeWindowState`, `AdeController` |
+| W20 | Stripe and keys in one order: Diff 1, Plan 2, Terminal 3, Files 4, Run 5, Problems 6, PR 7, Preview 8, in all nine keymaps. | `AdeWindowState.PANES`, keymaps |
+| W21 | A hide button (×) on the column's title row, named with the pane's key. A pane's key focuses the pane when it shows but the focus is elsewhere, and hides it only from inside it. The stripe button of the pane shown hides the column. | `AdePanes`, `AdeController.togglePane`/`hidePane` |
+| W22 | The Diff pane names an agent file by its path in the folder (`AdeReviewed.key`), as the Branch scope does; the label cuts at the front and its tooltip is the whole path. | `AdeDiffPane` |
+| W23 | K and U on a file row act on every hunk of the file (`AdeHunks.applyAll`/`revertAll`, last hunk first); the file row has Keep and Undo; each button's tooltip names its key; **Diff: Keep All** (`ade.diff.keepAll`) in the row menu. | `AdeDiffPane`, `AdeHunks` |
+| W24 | One **Ask the Agent** (`ade.pane.askAgent`) on a failed test, a problem and a failed check drafts a prompt (`AdeAskAgent`; a check's goes through `AdePr.fixChecksPrompt` with that check's log) in the shown session's composer and never sends it (`AdeSessions.draftFromPane`). The Run pane has **Run Tests** (`TestRunTracker.run(null, 0, false)` off the FX thread, its refusal shown under the heading). | `AdeAskAgent`, `AdeRunTestPane`, `AdeProblemsPane`, `AdePrPane` |
+| W25 | The Problems summary names the language servers that run for the folder (`LspManager.runningServerIds`, by `LspServerRegistry.displayNameFor`), else the sources the problems name; with neither it says no server checks the files here, instead of "No problems". | `AdeProblemsPane` |
+| W26 | Files has a filter field and **Changed only**: either lists the matching files flat, by path. A filter walks the folder off the FX thread (`ProjectWalk`, gitignore applied, at most 500 matches, a walk for an older filter cancelled); Changed only reads the touched files. | `AdeFilesPane` |
+| W27 | PR: Enter (or a double-click) on a check opens its log; **Open in Browser** opens the pull request; Open in IDE shows only with a pull request; Open PR's question has **Open as a draft**. | `AdePrPane`, `AdeOpenPr` |
+| W28 | Preview: **Open in Your Browser** (`ade.preview.openInBrowser`) in the address row. Run's Open on an app shows it in the Preview pane, through the window's `tool.adePreview`, else the system browser. | `AdePreviewPane`, `AdeRunningSection`, `AdePanes.openInPreview` |
+| V9 | No empty lists: Plan hides its list and comment field with nothing to show; Run hides its list with no run; Problems with no problem. | the panes |
+| C24 | The Plan comment field: Enter sends, Shift+Enter starts a new line, as the composer; the Send button's tooltip says so. | `AdePlanPane` |
 
 | Class | Package | What it is |
 | --- | --- | --- |
@@ -54,11 +75,11 @@ is loaded only when an ADE window opens (`AdeClassesNotLoadedTest`).
 ## Who decides what
 
 - **The window decides which pane shows.** `AdeController` registers one command per pane, `tool.ade<Pane>`:
-  `tool.adeDiff`, `tool.adePlan`, `tool.adeTasks`, `tool.adeTerminal`, `tool.adeFiles`, `tool.adeRunTest`,
-  `tool.adeProblems`, `tool.adePr`, `tool.adePreview` (TABS-13; the Preview pane is
+  `tool.adeDiff`, `tool.adePlan`, `tool.adeTerminal`, `tool.adeFiles`, `tool.adeRunTest`,
+  `tool.adeProblems`, `tool.adePr`, `tool.adePreview`, and `tool.adeTasks`, which shows Plan (TABS-13; the Preview pane is
   [ade-browser.md](ade-browser.md#as-built-b2)'s). Running a pane's command shows that pane and moves the focus into it.
-  Running it again while that pane shows hides the column; if the focus was in the pane, it goes back to the
-  transcript column (TABS-19). The pane and whether the column shows are kept in `ade-state.json` (`pane`,
+  Running it again while that pane shows and has the focus hides the column, and the focus goes back to the
+  transcript column (TABS-19); while it shows without the focus, it moves the focus into it (W21). The pane and whether the column shows are kept in `ade-state.json` (`pane`,
   `paneVisible`, already in schema 1), so the window opens the way it was left (TABS-15).
 - **The sessions decide which chat the panes follow.** `AdeSessions` calls `AdePanes.followChat(context)` with the shown
   chat when it shows one, and `follow(null)` when it shows a closed chat, the empty state, or the window closes. An
@@ -116,7 +137,7 @@ is a command that `AdePanes.register` adds to the window's registry. A command a
 | --- | --- | --- |
 | `ade.plan.copyTask` | Plan | The selected task, as a Markdown checklist line. The keymap's Copy chord does the same. |
 | `ade.plan.copyPlan` | Plan | The whole plan, as a Markdown checklist |
-| `ade.tasks.copyList` | Tasks | The selected task list's head line, then its tasks as a checklist. The keymap's Copy chord does the same. |
+| `ade.tasks.copyList` | Plan (Earlier task lists) | The selected task list's head line, then its tasks as a checklist. The keymap's Copy chord does the same. |
 
 A done task is `- [x]`, any other `- [ ]`. "In progress" and the priority follow in parentheses. With no row
 selected, a row is grayed with the reason (KBD-04).

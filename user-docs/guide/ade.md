@@ -843,7 +843,7 @@ is its label sends it as your next prompt. One whose text says more than its
 label puts the text in the composer instead, for you to read it and press
 Enter. A **command** button
 only shows one of the side panes: Diff (`tool.adeDiff`), PR (`tool.adePr`),
-Run (`tool.adeRunTest`), Plan, Tasks, Terminal, Files or Problems. The
+Run (`tool.adeRunTest`), Plan, Terminal, Files or Problems. The
 box shows any other command as plain text and never runs it. To get these
 buttons, ask your agent for them in the project's `AGENTS.md` or `CLAUDE.md`.
 
@@ -905,16 +905,28 @@ requests** (from an IDE window) and **Remove** it; the agent asks again.
 
 ## Side panes
 
-The stripe at the window's right edge has a button per pane. Press one to show
-that pane and move into it; press it again to hide the column and go back to
-the transcript. **Window → Side Panes** and the command palette (**Side Pane:
-Diff**, **Side Pane: Plan**, …) do the same. The panes follow the chat open in
-the transcript; the folder panes follow the folder it works in (its worktree,
-else its project).
+The stripe at the window's right edge has a button per pane, in the order of
+their keys: Diff, Plan, Terminal, Files, Run, Problems, PR and Preview
+(`Ctrl+Alt+1` … `8`). Press one to show that pane and move into it; press the
+button of the pane shown to hide the column and go back to the transcript. The
+**×** in the pane's title row hides it too. A pane's key moves into it when it
+shows but the keyboard is elsewhere, and hides it when the keyboard is already
+in it. **Window → Side Panes** and the command palette (**Side Pane: Diff**,
+**Side Pane: Plan**, …) do the same. The panes follow the chat open in the
+transcript; the folder panes follow the folder it works in (its worktree, else
+its project).
 
 A pane that is hidden does no work, so having many chats costs nothing extra
 in the panes you are not looking at. Shift+F10 or the Menu key opens a row's
-menu in every pane.
+menu in every pane. A pane with nothing to show is its one sentence, with no
+empty list under it.
+
+**Ask the Agent**, on a failed test in Run, a problem in Problems and a failed
+check in PR (a button and a row-menu entry; **Side Pane: Ask the Agent** in the
+command palette), puts a prompt about that row in the composer: the test with
+its failure and stack, the problem with its file and line, the check with the
+end of its log. Read it, change it if you like, and send it; Editora never
+sends it for you.
 
 ### Plan
 
@@ -928,14 +940,15 @@ Over the tasks it shows the plan that waits for your answer, and after you
 approve it, the approved plan (*Approved plan, turn 3*) while the agent
 carries it out. A task you selected stays selected as the agent updates the
 plan, and a comment you started writing waits for you when you come back to
-that chat.
+that chat. In the comment field under the tasks, **Enter** sends the comment
+to the agent (about the selected task, when one is selected) and
+**Shift+Enter** starts a new line, as in the composer.
 
-### Tasks
-
-Every task list the agent has sent in this session, newest first: when it
-arrived, how far it got (◐ **Working**, ☑ **Finished**, ◌ **Stopped** with tasks
-left), *N of M done*, and its first tasks. **Tasks: Copy Task List** copies the
-selected one.
+Under it all, folded, **Earlier task lists** keeps every task list the agent
+sent in this session's earlier turns, newest first: when it arrived, how far
+it got (☑ **Finished**, or ◌ **Stopped** with tasks left), *N of M done*, and
+its first tasks. **Tasks: Copy Task List** copies the selected one. (This was
+the Tasks pane; **Side Pane: Task Lists** now shows the Plan pane.)
 
 ### Diff
 
@@ -948,8 +961,9 @@ picks what to compare:
 - **Agent changes not kept yet**: what the agent wrote that you have not kept;
 - **a turn**: what that turn wrote. A turn summary's **Review** opens this.
 
-Each file shows its `+N −M` counts and which turns wrote it; each hunk shows
-its lines, in the file's syntax colours.
+Each file shows its path in the chat's folder (a long one gives up its folders
+first; hover for the whole path), its `+N −M` counts and which turns wrote it;
+each hunk shows its lines, in the file's syntax colours.
 
 ![The Diff pane beside a finished chat: agent/shelf-trim against master, 2 files, 3 hunks, 1 kept; the kept hunk at line 23 of Shelf.java is folded to its heading, and the hunks at line 64 of Shelf.java and line 43 of ShelfTest.java show their removed and added lines](/screenshots/docs/ade-diff-pane.png "A worktree chat's branch against its base, with one hunk kept.")
 
@@ -964,7 +978,10 @@ its lines, in the file's syntax colours.
   file. The status bar offers **Undo** to bring the hunk back. If the file has
   changed since the pane read it, nothing changes and the status bar says so.
 
-After Keep or Undo the next hunk is selected, so `K K K` walks the list.
+After Keep or Undo the next hunk is selected, so `K K K` walks the list. On a
+file row, **Keep** and **Undo** (and `K` and `U`) act on every hunk of that
+file. **Keep All** in the row menu (**Diff: Keep All**) keeps every file
+listed. Each button's tooltip names its key.
 
 **Mark as reviewed** (`R`) on a file folds its hunks away in every scope until
 its text changes again; the chat remembers it. **Send comments** (`S`) sends
@@ -973,8 +990,8 @@ grouped by file and line.
 
 | Key | Does |
 | --- | --- |
-| K | Keep the hunk (a kept branch hunk: unkeep it) |
-| U | Undo the hunk |
+| K | Keep the hunk (a kept branch hunk: unkeep it); on a file row, the whole file |
+| U | Undo the hunk; on a file row, the whole file |
 | Alt+↓ / Alt+↑ | Next / previous hunk, wrapping at the ends |
 | Enter | Open the hunk's first changed line in the IDE (on a file row: the file) |
 
@@ -1012,6 +1029,11 @@ Preview** shows the page in the Preview pane, served from the folder on this
 computer, and it reloads each time the agent changes a file of the folder.
 **Files: Refresh** reads the tree and viewer again. `.git` is left out.
 
+Type in the filter field over the tree to list the folder's files whose path
+contains what you typed, wherever they are (ignored folders such as `build/`
+are left out). **Changed only** lists just the files the agent changed. Clear
+both to see the tree again.
+
 ### Run
 
 **Running**, at the top, lists the apps that run from the chat's folder: a
@@ -1022,9 +1044,10 @@ Boot · DemoApplication*, *node server.js*), its ports, and where it came from:
 *started by the agent*, *from the IDE* or *outside the ADE*. The list updates
 every few seconds while the pane shows, and stops when you hide it.
 
-- **Open** shows `http://localhost:<port>` in the [Preview](#preview) pane.
-  Shift+Open, or **Open App in System Browser** in the row's menu, opens it in
-  your own browser instead.
+- **Open** shows `http://localhost:<port>` in the [Preview](#preview) pane (in
+  your own browser when Editora has no browser for the pane). Shift+Open, or
+  **Open App in System Browser** in the row's menu, opens it in your own
+  browser instead.
 - **Log** shows the app's output: an IDE run's Run window, or the file the
   agent's command sent it to (`> app.log`, `| tee app.log`). With neither,
   there is no Log button.
@@ -1046,14 +1069,19 @@ the counts, then one row per test, failures first, and the selected test's
 failure under the list. These are the runs the agent starts with no IDE window
 on the folder. When an IDE window has the folder open, the agent's runs go to
 that window's Test Results instead, and the pane says so. Enter opens a test's
-source in the IDE.
+source in the IDE. **Run Tests** runs the folder's tests here, as the IDE's Run
+Tests does, and says why when it cannot. A failed test's detail has **Ask the
+Agent**.
 
 ### Problems
 
 What the language servers report about the files this chat changed, errors
-first: *Errors 0, warnings 1, other 0, in the files this chat changed (1)*.
-Enter or a double-click opens the line in the IDE. When an IDE window has the
-folder open, its own Problems window has the report, and the pane says so.
+first: *Errors 0, warnings 1, other 0, in the files this session changed (1).
+Checked by Eclipse JDT.* The summary names the language servers that checked
+the files; when none checks them here, it says so instead of reporting no
+problems. Enter or a double-click opens the line in the IDE. When an IDE window
+has the folder open, its own Problems window has the report, and the pane says
+so.
 
 ### PR
 
@@ -1064,13 +1092,14 @@ way as the IDE's GitHub and GitLab tool windows.
   main: ahead 3, behind 1*), whether it is pushed, and **Open PR…**.
 - **A pull request:** its title, state and checks, the checks list (✓ passed,
   ✗ failed, ○ pending) and the review comments, unresolved first. Enter or a
-  double-click on a comment opens its file at its line in the IDE. Right-click a
-  comment or a check to open or copy it. **Open in IDE** opens the pull request
-  in the IDE's review view.
+  double-click on a comment opens its file at its line in the IDE; on a check,
+  it opens the check's log in your browser. Right-click a comment or a check to
+  open or copy it. **Open in Browser** opens the pull request on the forge's
+  site, and **Open in IDE** in the IDE's review view.
 
 **Open PR…** (also **Session: Open PR…** in the command palette) drafts
 the title and description from the chat's title and its last recap. You can edit
-both. Nothing is pushed until you confirm. Then it pushes the branch, opens the
+both, and tick **Open as a draft**. Nothing is pushed until you confirm. Then it pushes the branch, opens the
 pull request against the base, and the chat remembers it. When something is
 missing (no remote, `gh` not installed, not signed in, nothing to offer), it
 says what.
@@ -1125,8 +1154,9 @@ browser's cookies and logins are never used. Type an address in the row at the
 top: a full address, a host, `host:port`, or just a port (`5173` opens
 `http://localhost:5173`). While the chat has no page, its running apps are
 offered as buttons. Then click, scroll and type in the page as in a browser.
-Back, Forward and Reload are beside the address, and the size list lays the page
-out at the pane's size (Fit) or a phone's, a tablet's or a desktop's.
+Back, Forward and Reload are beside the address, **Open in Your Browser** after
+it (**Preview: Open in Your Browser**), and the size list lays the page out at
+the pane's size (Fit) or a phone's, a tablet's or a desktop's.
 Shift+Esc leaves the page for the address. Nothing starts until you open an
 address, and a hidden pane draws no frames. A `localhost` link in a chat opens
 here too; other links open in your own browser.
@@ -1189,7 +1219,7 @@ Sublime Text keymaps match CUA except where noted.
 | Every key, in a list | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Next chat waiting on you | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | First to ninth chat in the list | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Diff, Plan, Tasks, Terminal, Files, Run, Problems, PR, Preview pane | `tool.adeDiff` … `tool.adePreview` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
+| Diff, Plan, Terminal, Files, Run, Problems, PR, Preview pane | `tool.adeDiff` … `tool.adePreview` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
 | Allow once | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Allow for this session | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Reject | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |

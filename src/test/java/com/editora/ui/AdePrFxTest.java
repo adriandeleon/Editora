@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -188,6 +189,69 @@ class AdePrFxTest {
         });
     }
 
+    private static List<String> visibleButtons(AdePrPane pane) {
+        List<String> out = new ArrayList<>();
+        pane.view().lookupAll(".button").forEach(n -> {
+            if (n instanceof javafx.scene.control.Button b && b.isVisible() && b.isManaged()) {
+                out.add(b.getText());
+            }
+        });
+        return out;
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W27: Enter on a check opens its log, Open in Browser opens the pull request, and Open
+     * in IDE shows only with a pull request. W24: Ask the Agent on a failed check drafts Fix checks' prompt for that
+     * check, with its log, in the composer; nothing is sent.
+     */
+    @Test
+    void aChecksLogOpensWithEnterAndAskTheAgentDraftsItsFix() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdePrWatch w = watch();
+            List<String> urls = new ArrayList<>();
+            List<String> drafted = new ArrayList<>();
+            AdePrPane pane = new AdePrPane(w, host, s -> {}, urls::add);
+            pane.setAsk(drafted::add);
+            pane.follow(new TranscriptModel());
+            host.branch = new AdePr.Branch(null, "agent/fix", "main", 3, 1, "", 0, "origin", "");
+            w.follow(chat(0), FOLDER);
+            List<String> none = visibleButtons(pane);
+            assertFalse(
+                    none.contains(tr("ade.folderPane.openInIde")),
+                    "no pull request: nothing to open in the IDE " + none);
+            assertFalse(none.contains(tr("ade.pr.openInBrowser")), none.toString());
+            assertFalse(pane.askAgent(), "no pull request: nothing to ask about");
+
+            ChecksParser.CheckRun build = FakePrHost.check("build", "fail");
+            host.status = FakePrHost.open(12, FakePrHost.check("lint", "pass"), build);
+            host.branch =
+                    new AdePr.Branch(Path.of("/work"), "agent/fix", "main", 1, 0, "origin/agent/fix", 0, "origin", "");
+            host.log = "error: expected 3";
+            w.follow(chat(12), FOLDER);
+            List<String> some = visibleButtons(pane);
+            assertTrue(some.contains(tr("ade.folderPane.openInIde")), some.toString());
+            assertTrue(some.contains(tr("ade.pr.openInBrowser")), some.toString());
+            pane.openInBrowser();
+            assertEquals(List.of("https://github.com/o/r/pull/12"), urls);
+
+            @SuppressWarnings("unchecked")
+            ListView<ChecksParser.CheckRun> checks = (ListView<ChecksParser.CheckRun>)
+                    pane.view().lookupAll(".list-view").toArray()[0];
+            int lint = checks.getItems().indexOf(FakePrHost.check("lint", "pass"));
+            checks.getSelectionModel().select(lint);
+            checks.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
+            assertEquals(build.link(), urls.getLast(), "Enter on a check opens its log");
+
+            assertTrue(pane.askAgent(), "a passing check selected: the failed one is asked about");
+            assertEquals(1, drafted.size());
+            assertTrue(drafted.getFirst().startsWith(tr("ade.pr.fix.prompt", "#12", "build")), drafted.getFirst());
+            assertTrue(drafted.getFirst().contains("error: expected 3"), "with its log");
+            assertTrue(host.calls.contains("log 1"), "the log of that one check: " + host.calls);
+            assertTrue(host.created.isEmpty() && host.calls.stream().noneMatch(c -> c.startsWith("comment")));
+            w.dispose();
+        });
+    }
+
     private static com.editora.github.PrThreads.Thread thread(String id, int line, boolean resolved, boolean outdated) {
         return new com.editora.github.PrThreads.Thread(
                 id,
@@ -253,7 +317,12 @@ class AdePrFxTest {
             ListView<ChecksParser.CheckRun> checks = (ListView<ChecksParser.CheckRun>)
                     pane.view().lookupAll(".list-view").toArray()[0];
             checks.getSelectionModel().select(1);
-            checks.getContextMenu().getItems().get(0).fire();
+            checks.getContextMenu().getItems().stream()
+                    .filter(i ->
+                            "edit.copy".equals(com.editora.editor.MenuChords.commandOf(i))) // Copy shows Copy's chord
+                    .findFirst()
+                    .orElseThrow()
+                    .fire();
             assertEquals("lint", Clipboard.getSystemClipboard().getString(), "Copy on a check copies its name");
 
             comments.getSelectionModel().clearSelection();
@@ -573,6 +642,22 @@ class AdePrFxTest {
         });
     }
 
+    /** W27: with the Draft box ticked the pull request opens as a draft. */
+    @Test
+    void theDraftBoxOpensTheRequestAsADraft() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            host.branch = new AdePr.Branch(null, "agent/fix", "main", 2, 0, "origin/agent/fix", 0, "origin", "");
+            Opened o = openPr(new PrDraft.Draft("T", "B"), new AtomicReference<>());
+            var seam = o.flow().askForTest;
+            o.flow().askForTest = ask -> {
+                o.flow().asDraft = true; // what ticking the box does
+                return Objects.requireNonNull(seam).apply(ask);
+            };
+            o.flow().open(chat(0), FOLDER);
+            assertTrue(host.created.get(0).draft(), "opened as a draft");
+        });
+    }
+
     @Test
     void theQuestionShowsTheDraftWhereItGoesAndThePushAndNeedsATitle() throws Exception {
         AtomicReference<String> content = new AtomicReference<>();
@@ -587,6 +672,8 @@ class AdePrFxTest {
             title.setText("");
             blankDisabled.set(go.isDisabled());
             title.setText("  Typed title  ");
+            assertNotNull(
+                    q.dialog().getDialogPane().getContent().lookup(".check-box"), "W27: the question has a Draft box");
             return q.answers().get(0);
         });
         try {
@@ -599,6 +686,7 @@ class AdePrFxTest {
                 assertTrue(content.get().contains(tr("ade.pr.open.willPush", "agent/fix", "origin")), content.get());
                 assertTrue(blankDisabled.get(), "no title: the button is off");
                 assertEquals("Typed title", host.created.get(0).title(), "the title as typed, trimmed");
+                assertFalse(host.created.get(0).draft(), "the Draft box left alone: ready for review");
             });
         } finally {
             Dialogs.answerWith(null);

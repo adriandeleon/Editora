@@ -336,6 +336,9 @@ class AdeWindowFxTest {
         FxTestSupport.awaitFxCondition(() -> columnWidths(ade)[0] > 0, "the columns laid out");
         String pane = FxTestSupport.callOnFx(ade::paneShown);
         assertNotNull(pane);
+        // The pane shows but the focus is elsewhere: its key moves into it, then hides it (ADE UI/UX review, W21).
+        FxTestSupport.runOnFx(() -> ade.registry().run(AdeWindow.paneCommand(pane)));
+        FxTestSupport.runOnFx(() -> assertEquals(pane, ade.paneShown(), "the first press focuses the pane"));
         FxTestSupport.runOnFx(() -> ade.registry().run(AdeWindow.paneCommand(pane)));
         // The transcript reaches the split's right edge: no empty column where the pane was.
         FxTestSupport.awaitFxCondition(

@@ -235,8 +235,17 @@ class AdePreviewPaneFxTest {
         return pane.page().localToScene(x / 800 * w, y / 600 * h);
     }
 
+    /** As {@link #mouse}, at page point ({@code x}, {@code y}) as the frame shows it in the turn the event fires. */
+    private void mouseAt(javafx.event.EventType<MouseEvent> type, double x, double y, int clicks) throws Exception {
+        FxTestSupport.runOnFx(() -> fire(type, sceneAt(x, y), clicks));
+    }
+
     private void mouse(javafx.event.EventType<MouseEvent> type, Point2D p, int clicks) throws Exception {
-        FxTestSupport.runOnFx(() -> Event.fireEvent(
+        FxTestSupport.runOnFx(() -> fire(type, p, clicks));
+    }
+
+    private void fire(javafx.event.EventType<MouseEvent> type, Point2D p, int clicks) {
+        Event.fireEvent(
                 pane.page(),
                 new MouseEvent(
                         type,
@@ -256,7 +265,7 @@ class AdePreviewPaneFxTest {
                         false,
                         false,
                         false,
-                        null)));
+                        null));
     }
 
     private void key(javafx.event.EventType<KeyEvent> type, String character, KeyCode code, boolean shift, boolean ctrl)
@@ -308,12 +317,14 @@ class AdePreviewPaneFxTest {
     void theMouseWheelKeysAndInputMethodGoToThePageWhereTheyHappened() throws Exception {
         FakeBrowserEngine.Tab tab = openAndShow(chat(folder), "5173");
 
-        Point2D middle = at(400, 300);
         mouse(MouseEvent.MOUSE_MOVED, at(100, 100), 0);
         Await.until(() -> tab.calls.contains("mouse MOVED 100,100 NONE 0 0"), "the move");
-        mouse(MouseEvent.MOUSE_PRESSED, middle, 1);
-        mouse(MouseEvent.MOUSE_RELEASED, middle, 1);
-        Await.until(() -> tab.calls.contains("mouse RELEASED 400,300 LEFT 1 0"), "the click");
+        // The point is worked out in the turn the event is fired in: worked out a turn before, a layout between (the
+        // address row's buttons, a frame's size) moved it off 400,300 and the exact call never came (a flake).
+        mouseAt(MouseEvent.MOUSE_PRESSED, 400, 300, 1);
+        mouseAt(MouseEvent.MOUSE_RELEASED, 400, 300, 1);
+        Await.until(() -> tab.calls.stream().anyMatch(c -> c.startsWith("mouse RELEASED")), "the click");
+        assertTrue(tab.calls.contains("mouse RELEASED 400,300 LEFT 1 0"), tab.calls.toString());
         assertTrue(tab.calls.contains("mouse PRESSED 400,300 LEFT 1 0"), tab.calls.toString());
         assertTrue(FxTestSupport.callOnFx(() -> pane.page().isFocused()), "a click gives the page the keys");
 
@@ -336,8 +347,8 @@ class AdePreviewPaneFxTest {
                 pane.page(),
                 new ScrollEvent(
                         ScrollEvent.SCROLL,
-                        middle.getX(),
-                        middle.getY(),
+                        sceneAt(400, 300).getX(),
+                        sceneAt(400, 300).getY(),
                         0,
                         0,
                         false,
@@ -469,6 +480,32 @@ class AdePreviewPaneFxTest {
             system.fire();
         });
         assertEquals(List.of("http://localhost:4000"), opened);
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W28: "Open in Your Browser" is in the address row, for the page shown, not only
+     * once the browser is gone; off until a page was opened.
+     */
+    @Test
+    void theAddressRowOpensThePageInTheUsersOwnBrowser() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            pane.followChat(chat(folder));
+            assertTrue(pane.externalButton().isDisabled(), "no page yet");
+            assertFalse(pane.openExternally());
+        });
+        openAndShow(chat(folder), "localhost:5050");
+        FxTestSupport.runOnFx(() -> {
+            Button external = pane.externalButton();
+            assertFalse(external.isDisabled());
+            assertTrue(external.isVisible() && external.isManaged(), "in the row with the page");
+            assertTrue(external.getTooltip() != null || external.getAccessibleText() != null);
+            external.fire();
+        });
+        assertEquals(List.of("http://localhost:5050"), opened, "the page shown, in the system browser");
+        com.editora.command.CommandRegistry registry = new com.editora.command.CommandRegistry();
+        AdePreviewPane.register(registry, () -> pane);
+        FxTestSupport.runOnFx(() -> registry.run(AdePreviewPane.OPEN_EXTERNAL));
+        assertEquals(2, opened.size(), "its command does the same");
     }
 
     @Test

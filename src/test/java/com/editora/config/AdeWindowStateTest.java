@@ -182,6 +182,24 @@ class AdeWindowStateTest {
         }
     }
 
+    /**
+     * ADE UI/UX review 2026-12-11, W19: the Tasks pane is the Plan pane's now; a saved state that names it opens the Plan
+     * pane, which shows its lists, not the default pane.
+     */
+    @Test
+    void aSavedTasksPaneOpensThePlanPane() {
+        AdeWindowState s = new AdeWindowState();
+        s.pane = AdeWindowState.OLD_TASKS_PANE;
+        s.paneVisible = true;
+        s.sanitize();
+        assertEquals("plan", s.pane);
+        assertTrue(s.paneVisible);
+        assertEquals(
+                java.util.List.of("diff", "plan", "terminal", "files", "runTest", "problems", "pr", "preview"),
+                AdeWindowState.PANES,
+                "W20: the stripe's order, which the chords Ctrl+Alt+1…8 follow");
+    }
+
     @Test
     void handEditedFoldsAreCleanedAndCapped() {
         AdeWindowState s = new AdeWindowState();
