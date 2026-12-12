@@ -28,6 +28,7 @@ Agent panel is the first one, through `AgentPanelView`. Both can show one chat a
 | `ToolCall` | One compact row per call: kind icon, title, diff badge and status glyph. An update changes the row in place. | `AgentToolCard` |
 | `ToolLine`, `Line` | A muted line; a tool line gets the ⚙ glyph. | own |
 | `Failure` | "The turn failed", the message, and Retry when the turn can be sent again. Retry works once. | own (`.agent-error`) |
+| `Permission`, `PermissionSettled` of a question request | The question card ([Questions](#questions)): the agent's questions with their options, folded once answered to what was chosen. It waits on you as a permission does. | `AgentPermissionCard` with `AgentQuestionForm` |
 | `Permission`, `PermissionSettled` | The permission card. The first answer from any view wins. A plan request also makes the task list's plan wait. While the user reads further up, a new card does not scroll the view: "↓ Latest" turns amber, "↓ Waiting on you". | `AgentPermissionCard` |
 | `TurnSummary`, `TurnFiles` | One line of history: "✎ 2 files changed", the lines added and removed, and a link per file: the first `AgentTurnSummary.LINKS` (8), then "+N more", which shows the rest in place. While the wrap-up card shows the turn's files, the line leaves its links out (`AdeTurnCards.wrapUpSummaryId`). The turn's recap and buttons are the wrap-up card's. | own (`.ade-wrapup-line`) |
 | `Plan` | The pinned task list's live plan: "Tasks · 2 of 4", a progress bar, and one row per task (☐ ◐ ☑). | `AdeTurnCards` |
@@ -512,6 +513,55 @@ dropped, so the command shows once, as code. The hint names the window's Allow a
 reason…** opens a field: **Reject and send** denies once and sends the text as the next prompt, through
 `AdeChatActions.sendAfterTurn` ("I rejected your last request. Do this instead: …"); Esc in the field closes it. An
 answered card folds to one line: ✓ or ✗, the answer, what was asked. Tests: `AdePermissionCardFxTest`.
+
+## Questions
+
+G2 of [ade-ccd-gaps-2026-12-11.md](ade-ccd-gaps-2026-12-11.md): the agent can ask the user multiple-choice
+questions, as Claude Code Desktop's `AskUserQuestion` does.
+
+**Wire.** ACP has no request for this, so a question is a `session/request_permission` whose params carry the
+questions in `_meta.questions` (`agent/AcpQuestions`: one to four, each `header`, `question`, two to four `options` of
+`label`, `description` and an optional `preview`, and `multiSelect`). It also has two plain options,
+`editora.question.answer` (`allow_once`) and `editora.question.decline` (`reject_once`), so a client that knows no
+questions can still decline. The answer is `editora.question.answer` with `_meta.answers`, question text to answer
+(a multi-select's labels joined with ", ", an Other answer as typed). Between the card and `AcpClient` the answer
+travels as the option id `editora.question.answer:{json}` (`AcpQuestions.answered`), the only thing a settled request
+carries through `TranscriptModel` and its views; `AcpJson.permissionOutcome` turns it into the option and its
+`_meta`.
+
+**Claude Code.** `ClaudeCli.command` no longer passes `--disallowed-tools AskUserQuestion`. The CLI asks for the tool
+through `--permission-prompt-tool stdio` like any permission (`can_use_tool`, with `requires_user_interaction`);
+`ClaudeCodeAgent.question` asks the client, then allows the tool with `updatedInput` = the input plus `answers`,
+which is what the Agent SDK's `canUseTool` returns and what the CLI took in the recording
+(`src/test/resources/com/editora/claudecli/ask-question.jsonl`, CLI 2.1.332: its tool result reads "Your questions
+have been answered: …"). A decline denies the tool, without interrupting the turn; a card the turn left unanswered
+denies and interrupts, as a permission does. AI actions (`ClaudeCli.actionCommand`) run with `--tools=`, so they have
+no `AskUserQuestion` to ask: there is no transcript to show a card in.
+
+**The card.** `AgentPermissionCard` shows a question request with `AgentQuestionForm` in place of its answers, in the
+ADE and the IDE panel alike: each question under its header chip, radio buttons (one answer) or check boxes (any
+number) with each option's description under it, **Other** with a field (typing picks it), and the preview of the
+option focused or picked under the options, in monospace (`.agent-tool-output`). ↑ ↓ move from option to option
+across the questions, Space picks or ticks, Enter picks and answers once every question has an answer (else goes on
+to the next question without one), Esc declines (in a non-empty Other field it goes back to Other first). **Answer**
+is offered only once every question has an answer. The grace period against a stray key holds as on a permission
+card. An answered card folds to one line, in both views: "✓ Color: Blue · Tests: Unit, FX", "✗ Declined: …" or "·
+Not answered, the turn ended: …".
+
+**Waiting on you.** A question is a pending permission request in `TranscriptModel`, so everything that counts those
+counts it: the sidebar's ! dot, Needs you, notifications, Go to Next Waiting, the working row's "Waiting on you" and
+"↓ Waiting on you". `AgentSession.requestPermission` sends a question straight to the card: no kept rule or mode
+answers it. `agent.permission.allow` and `.allowAlways` pass a question by; `agent.permission.reject` declines it.
+Alt+↑ / Alt+↓ reach the card (its copy text is the questions and answers) and put the focus on a waiting card's first
+option.
+
+**Log.** `TranscriptLog` writes a `question` line (its id, title and questions, redacted) and, when it is answered or
+declined, an `answered` line (the answers, redacted, or `declined`). `AdeChatLogs.feed` pairs each question with the
+next `answered` line of its id and shows the folded card; one with no answer shows "Not answered".
+
+Tests: `AgentQuestionCardFxTest` (render, keys, both views, fold, waiting, Alt+↓, log round trip),
+`ClaudeCodeAgentQuestionTest` (the recorded stream, the exact answer line written back, decline, cancel),
+`ClaudeCliTest` (no ban on the chat path).
 
 ## Keyboard
 

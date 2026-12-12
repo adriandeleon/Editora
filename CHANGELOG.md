@@ -97,6 +97,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     ended subagent's open card ends with its **Report**, and Copy copies it. A closed session's preview shows its
     plans as answered plan cards and its files as links. Past 20,000 entries the first line says earlier turns are
     not shown (UI/UX review 2026-12-11, F4).
+  - **Questions from the agent.** As in Claude Code Desktop, Claude Code may ask you one to four multiple-choice
+    questions before it goes on (its `AskUserQuestion` tool, no longer turned off). A card in the transcript, and in
+    the IDE's AI Agent panel, shows each question under its header with its options and what they mean, several
+    picks where asked, **Other** to type your own, and a preview of the option you are on when the agent sent one.
+    ↑ ↓ move, Space picks, Enter answers, Esc declines; Alt+↑ / Alt+↓ reach the card. The session waits on you as for a
+    permission (! in the sidebar, Needs you, notifications). An answered card folds to what you chose, and a closed
+    session shows it so ([docs/ade-transcript.md](docs/ade-transcript.md#questions)). The new strings in the ten other
+    languages are machine-made and wait for a native speaker's review.
   - **The composer.** `@` mentions of the folder's files, symbols and Git changes (a "Finding files in …" row while a
     folder is first read), attachments (**Attach files…**), `/` with Editora's own rows (`/new`, `/side`, `/model`,
     `/mode`, `/review`, `/undo`, `/rewind`, `/copy`) before the agent's commands, prompt history and a draft per
@@ -104,7 +112,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     (**Send now**, **Edit**, **Remove**, which keep their width whatever the prompt's length). **Stop** or Esc pauses
     the queue ("Queue paused") instead of sending the next prompt, and so does a failed turn; **Send now** on a row,
     or a new prompt, goes on. Chips beside Send pick the model, the permission mode (**Choose Mode**, `Ctrl+Alt+.`; **Next Mode**,
-    `Ctrl+Alt+Shift+M`; Auto and bypass modes in amber) and the reasoning effort, and a meter shows the context window
+    `Ctrl+Alt+Shift+M`; Auto and bypass modes in amber) and the reasoning effort (for Claude Code too: the levels its
+    model supports, kept with the session and applied at once), and a meter shows the context window
     in use and the session's cost. **Stop** while the agent is still starting ends the turn once it is up, and says
     so until then ([docs/ade-sessions.md](docs/ade-sessions.md#mode-and-model)).
   - **Plan usage limits.** As in Claude Code Desktop, the foot of the sidebar shows how much of your Claude plan's

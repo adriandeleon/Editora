@@ -556,6 +556,16 @@ A third chip, **effort**, shows when a live agent offers a reasoning level: an A
 model or level the agent reports but does not list is named as "the agent's", never as its raw id (U13), and a menu
 row carries the option's description when the agent gives one.
 
+The Claude Code CLI offers one (G10 of [ade-ccd-gaps-2026-12-11.md](ade-ccd-gaps-2026-12-11.md)): `ClaudeCodeAgent`'s
+`effort` option lists **Default** (no `--effort`: the CLI's own level for the model), then the levels the current
+model lists as `supportedEffortLevels` in the CLI's `initialize` answer, ordered as `ClaudeCli.EFFORTS` (`low`,
+`medium`, `high`, `xhigh`, `max`, what `claude --help` gives for `--effort` in 2.1.332). A model the CLI did not list
+gets the levels any listed model has; a CLI that lists none (older ones) gets no option, so no chip. A pick switches a
+running CLI at once (`apply_flag_settings` with `effortLevel`; `null` for Default), and every start passes
+`--effort`. The level is not a start choice in the session record (U13 kept it so); the agent keeps it instead, as an
+`_editora_effort` line in the chat's `claude-cli-chats/<id>.jsonl` (`ClaudeTranscript.EFFORT_UPDATE`, never replayed),
+and a resumed chat starts in the last one.
+
 - **Live.** A chip follows the transcript's `ModelLabel` / `ModeLabel` events, so it moves with a pick, with the
   agent's own switch (`current_mode_update`; Implement leaving Plan; the Claude Code CLI falling back from Auto, which
   arrives as a `config_option_update`) and with a session that opens or ends. Each side of the split view has its own
