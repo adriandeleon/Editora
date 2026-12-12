@@ -7,10 +7,10 @@ import java.util.List;
 import java.util.function.UnaryOperator;
 
 import javafx.scene.Node;
-import javafx.scene.control.ChoiceDialog;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Window;
 
+import com.editora.config.PathDisplay;
 import com.editora.config.Settings;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
@@ -74,20 +74,33 @@ final class AdeSessionFoldersHost implements AdeSessionFolders.Host {
     }
 
     @Override
-    public @Nullable String chooseRemoval(List<String> folders) {
+    public void chooseRemoval(List<String> folders, java.util.function.Consumer<String> chosen) {
         var seam = removeForTest;
         if (seam != null) {
-            return seam.apply(folders);
+            String picked = seam.apply(folders);
+            if (picked != null) {
+                chosen.accept(picked);
+            }
+            return;
         }
-        ChoiceDialog<String> dialog = Dialogs.styled(new ChoiceDialog<>(folders.getFirst(), folders));
-        Window w = sessions.ownerWindow();
-        if (w != null) {
-            dialog.initOwner(w);
+        OverlayHost layer = sessions.overlayHost();
+        Window owner = sessions.ownerWindow();
+        if (layer == null || owner == null) {
+            return; // not built into a window yet: nowhere to show the picker
         }
-        dialog.setTitle(tr("command." + AdeSessionFolders.REMOVE));
-        dialog.setHeaderText(null);
-        dialog.setContentText(tr("ade.folders.removeWhich"));
-        return Dialogs.showAndWait(dialog).orElse(null);
+        QuickOpen<String> picker = new QuickOpen<>(
+                tr("command." + AdeSessionFolders.REMOVE),
+                tr("ade.folders.removeWhich"),
+                () -> folders,
+                PathDisplay::collapseHome,
+                f -> "",
+                f -> {
+                    if (f != null) {
+                        chosen.accept(f);
+                    }
+                });
+        picker.setOverlayHost(layer);
+        picker.show(owner);
     }
 
     @Override

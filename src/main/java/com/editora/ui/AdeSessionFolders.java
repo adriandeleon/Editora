@@ -46,9 +46,8 @@ final class AdeSessionFolders {
         @Nullable
         Path chooseFolder(@Nullable Path from);
 
-        /** Asks which of {@code folders} to remove; null when the user cancelled. */
-        @Nullable
-        String chooseRemoval(List<String> folders);
+        /** Asks which of {@code folders} to remove, then gives it to {@code chosen}; nothing when the user cancels. */
+        void chooseRemoval(List<String> folders, java.util.function.Consumer<String> chosen);
 
         /**
          * Starts session {@code id}'s agent again so it takes its folders: at once when it is idle, else after its
@@ -133,15 +132,14 @@ final class AdeSessionFolders {
             host.say(why != null ? why : tr("ade.session.noneOpen"));
             return;
         }
-        String gone = host.chooseRemoval(r.extraFolders());
-        if (gone == null) {
-            return;
-        }
-        List<String> next = new ArrayList<>(r.extraFolders());
-        next.remove(gone);
-        host.update(r.id(), rec -> rec.withExtraFolders(next));
-        boolean later = host.restart(r.id());
-        host.say(tr(later ? "ade.folders.removedAfterTurn" : "ade.folders.removed", PathDisplay.collapseHome(gone)));
+        host.chooseRemoval(r.extraFolders(), gone -> {
+            List<String> next = new ArrayList<>(r.extraFolders());
+            next.remove(gone);
+            host.update(r.id(), rec -> rec.withExtraFolders(next));
+            boolean later = host.restart(r.id());
+            host.say(
+                    tr(later ? "ade.folders.removedAfterTurn" : "ade.folders.removed", PathDisplay.collapseHome(gone)));
+        });
     }
 
     /** The header's project tooltip: the folder, then the extra folders when there are any. Pure. */

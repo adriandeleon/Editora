@@ -497,6 +497,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         return readyToMerge;
     }
 
+    /** The window's overlay layer, for a picker (Remove Folder's, G16); null before the window is built. */
+    @Nullable
+    OverlayHost overlayHost() {
+        return overlay;
+    }
+
     /** The window's overlay layer: the Rewind command's picker is a card in it. */
     void setOverlay(@Nullable OverlayHost host) {
         this.overlay = host;

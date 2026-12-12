@@ -1069,15 +1069,14 @@ final class AdePreviewPane implements AdePane {
         size.getStyleClass().add("ade-preview-size");
         ControlNames.tip(size, tr("ade.previewPane.size"));
         for (Preset p : Preset.values()) {
-            RadioMenuItem row = new RadioMenuItem(p.title());
-            row.setToggleGroup(sizes);
-            row.setSelected(p == preset);
-            row.setOnAction(e -> setPreset(p));
-            sizeRows.put(p, row);
-            size.getItems().add(row);
+            RadioMenuItem sizeRow = new RadioMenuItem(p.title());
+            sizeRow.setToggleGroup(sizes);
+            sizeRow.setSelected(p == preset);
+            sizeRow.setOnAction(e -> setPreset(p));
+            sizeRows.put(p, sizeRow);
+            size.getItems().add(sizeRow);
         }
-        MenuItem heading = new MenuItem(tr("ade.previewPane.scheme"));
-        heading.setDisable(true);
+        MenuItem heading = RowReasons.placeholder(new MenuItem(tr("ade.previewPane.scheme")));
         size.getItems().addAll(new SeparatorMenuItem(), heading);
         for (Scheme sc : Scheme.values()) {
             RadioMenuItem row = new RadioMenuItem(sc.title());

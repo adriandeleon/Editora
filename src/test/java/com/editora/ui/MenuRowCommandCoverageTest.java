@@ -41,6 +41,12 @@ class MenuRowCommandCoverageTest {
                     "AdeSessionList",
                     1,
                     "Show or Hide Side Sessions folds the selected family, as Left and Right on its row and its chevron do"),
+            allow(
+                    "AdePreviewPane",
+                    2,
+                    "the size list's rows pick a size (Fit, Phone, Tablet, Desktop), a value as in the combo box the"
+                            + " menu replaced; its Colour scheme heading is a disabled label. The scheme rows are"
+                            + " tagged (ade.preview.scheme*)"),
             allow("HttpVariableFixes", 1, "a row per fix names the fix; lsp.codeActions offers the same fixes"),
             allow(
                     "ReviewScopeBar",

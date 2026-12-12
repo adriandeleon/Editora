@@ -74,8 +74,11 @@ class AdeSessionFoldersTest {
         }
 
         @Override
-        public @Nullable String chooseRemoval(List<String> folders) {
-            return removal;
+        public void chooseRemoval(List<String> folders, java.util.function.Consumer<String> chosen) {
+            String r = removal;
+            if (r != null) {
+                chosen.accept(r);
+            }
         }
 
         @Override

@@ -127,7 +127,12 @@ class AdeSessionFoldersFxTest {
             AdeSessionFoldersHost.chooseForTest = from -> lib;
             assertEquals(lib, host.chooseFolder(project));
             AdeSessionFoldersHost.removeForTest = List::getFirst;
-            assertEquals("a", host.chooseRemoval(List.of("a", "b")));
+            List<String> removed = new java.util.ArrayList<>();
+            host.chooseRemoval(List.of("a", "b"), removed::add);
+            assertEquals(List.of("a"), removed);
+            AdeSessionFoldersHost.removeForTest = folders -> null;
+            host.chooseRemoval(List.of("a"), removed::add);
+            assertEquals(List.of("a"), removed, "cancelled: nothing removed");
             host.update(id, r -> r.withExtraFolders(List.of(lib.toString())));
             assertTrue(host.trust(project), "a trusted folder asks nothing");
         });

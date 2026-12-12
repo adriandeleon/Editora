@@ -57,6 +57,48 @@ class AdeConfigRunsTest {
                 c.deployment());
     }
 
+    /** A row names each kind as the IDE's run configurations do; an unknown one is its own name, capitalized. */
+    @Test
+    void eachKindHasItsName() {
+        java.util.Map<String, String> names = new java.util.LinkedHashMap<>();
+        for (String type : List.of(
+                "java",
+                "spring-boot",
+                "shell",
+                "make",
+                "npm",
+                "node",
+                "python",
+                "python-module",
+                "c",
+                "cpp",
+                "go",
+                "rust",
+                "dart",
+                "zig",
+                "")) {
+            names.put(type, AdeConfigRuns.kindName(type));
+        }
+        assertEquals(
+                List.of(
+                        "Java",
+                        "Spring Boot",
+                        "Shell",
+                        "Make",
+                        "npm",
+                        "Node.js",
+                        "Python",
+                        "Python",
+                        "C",
+                        "C++",
+                        "Go",
+                        "Rust",
+                        "Dart",
+                        "Zig",
+                        "?"),
+                List.copyOf(names.values()));
+    }
+
     @Test
     void javaAndOtherKindsNeedAnIdeWindowAndSayWhy() {
         assertEquals(tr("ade.configs.ideOnly.java"), AdeConfigRuns.ideOnly(config("App", "java", "")));
