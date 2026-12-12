@@ -8129,6 +8129,17 @@
 .ade-project {
     -fx-text-fill: -color-fg-muted;
 }
+/* "⚠ 2 waiting": the sessions waiting on you, in the header; runs Go to Next Waiting (ADE UI/UX review, W5). */
+.button.ade-needs-you-pill {
+    -fx-background-color: transparent;
+    -fx-border-color: -state-amber;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 1 8 1 8;
+    -fx-text-fill: -state-amber;
+    -fx-cursor: hand;
+}
+.button.ade-needs-you-pill:hover { -fx-background-color: -color-bg-subtle; }
 .ade-sidebar,
 .ade-side-pane {
     -fx-background-color: -color-bg-subtle;

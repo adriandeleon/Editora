@@ -88,4 +88,71 @@ class DesktopNotifierTest {
                 "Desktop notification not shown: osascript exited with 3",
                 DesktopNotifier.failure("osascript", silent));
     }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W5: a notification that reports its click, on Linux, is notify-send's with a default
+     * action, waited for; its text stays its own arguments, the body markup-escaped as the plain one's is.
+     */
+    @Test
+    void linuxClickableIsNotifySendWithADefaultActionWaitedFor() {
+        var command = DesktopNotifier.clickable(
+                Os.parse("Linux"), "-t", "a <b>", "Open session", installed("notify-send", "gdbus"), true);
+        assertEquals(
+                List.of(
+                        bin("notify-send"),
+                        "--app-name=Editora",
+                        "--action=default=Open session",
+                        "--wait",
+                        "--",
+                        "-t",
+                        "a &lt;b&gt;"),
+                command.argv());
+        assertTrue(DesktopNotifier.clicked(Os.Kind.LINUX, "default\n"));
+        assertFalse(DesktopNotifier.clicked(Os.Kind.LINUX, ""), "closed without a click");
+        assertFalse(DesktopNotifier.clicked(Os.Kind.LINUX, null));
+    }
+
+    /** Where no click is reported, there is no clickable command: the notification is posted as a plain one. */
+    @Test
+    void noClickableCommandWhereNoClickIsReported() {
+        assertNull(
+                DesktopNotifier.clickable(Os.parse("Linux"), "t", "b", "Open", installed("notify-send"), false),
+                "notify-send without --action");
+        assertNull(DesktopNotifier.clickable(Os.parse("Linux"), "t", "b", "Open", installed("gdbus"), true), "gdbus");
+        assertNull(DesktopNotifier.clickable(Os.parse("Mac OS X"), "t", "b", "Open", installed(), true), "osascript");
+        assertTrue(DesktopNotifier.takesActions("  -A, --action=[NAME=]Text...   Specifies the actions to display"));
+        assertFalse(DesktopNotifier.takesActions("  -t, --expire-time=TIME"));
+        assertFalse(DesktopNotifier.takesActions(null));
+    }
+
+    /** On Windows the toast waits for its Activated event; the text still travels in the environment only. */
+    @Test
+    void windowsClickableWaitsForTheToastsActivation() {
+        var command = DesktopNotifier.clickable(Os.parse("Windows 11"), HOSTILE, "body", "Open", installed(), false);
+        assertEquals(HOSTILE, command.environment().get(DesktopNotifier.TITLE_VARIABLE));
+        String script = new String(Base64.getDecoder().decode(command.argv().getLast()), UTF_16LE);
+        assertFalse(script.contains("rm -rf"));
+        assertTrue(script.contains("-EventName Activated"));
+        assertTrue(script.contains("Wait-Event"));
+        assertTrue(DesktopNotifier.clicked(Os.Kind.WINDOWS, "activated\r\n"));
+        assertFalse(DesktopNotifier.clicked(Os.Kind.WINDOWS, ""));
+    }
+
+    /** The posting of a clickable one is off with the plain one's switch: a test posts nothing. */
+    @Test
+    void aClickableNotificationIsOffWithTheSwitch() {
+        String before = System.getProperty("editora.desktopNotifications");
+        System.setProperty("editora.desktopNotifications", "off");
+        try {
+            boolean[] ran = {false};
+            DesktopNotifier.post("t", "b", "Open", () -> ran[0] = true);
+            assertFalse(ran[0]);
+        } finally {
+            if (before == null) {
+                System.clearProperty("editora.desktopNotifications");
+            } else {
+                System.setProperty("editora.desktopNotifications", before);
+            }
+        }
+    }
 }

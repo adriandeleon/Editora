@@ -132,15 +132,20 @@ is nothing in it yet; the first session you open opens it.
   side by side, each with its own header.
 - **The side pane** on the right shows one pane at a time, chosen from the
   stripe of buttons at the window's right edge.
-- **The header** carries the menus (File, Session, View, Window), the title,
-  the **Alpha** pill and **Show IDE window**. On a Mac the menus are on the
-  system menu bar. The title names the chat you have open and its project
-  (*hello — calc*, or *hello — No project*).
+- **The header** carries the menus (File, Session, View, Window, Help), the
+  title, the **Alpha** pill and **Show IDE window**. On a Mac the menus are on
+  the system menu bar. The title names the chat you have open and its project
+  (*hello — calc*, or *hello — No project*). While chats wait on you, an amber
+  **⚠ 2 waiting** pill sits beside **Show IDE window** and the window's title
+  starts with *(2 waiting)*, so the taskbar shows it too; click the pill to go
+  to the next one (**Session: Go to Next Waiting on You**).
 - **The status bar** shows messages on its left, in amber when a chat waits on
   you and in red for an error. **View → Message Log** keeps them all.
 
 **View → Command Palette** (`Ctrl+Shift+P`, `⇧⌘P` on a Mac, `M-x` in Emacs)
-lists the ADE's commands. `Alt+PgDn` and `Alt+PgUp` (`C-x o` and `C-x O` in
+lists the ADE's commands, named as the menus name them and with the keys that
+run them here. **Help** has the **ADE User Guide** (this page), **Keyboard
+Shortcuts** and **Report a Problem…**, which work with no IDE window open. `Alt+PgDn` and `Alt+PgUp` (`C-x o` and `C-x O` in
 Emacs) move the focus between the sidebar, the transcript and the side pane.
 
 ## Sessions
@@ -258,7 +263,9 @@ you, the status bar says *“title” is waiting on you*.
 **Session: Go to Next Waiting on You** (`Ctrl+Alt+W`) shows the next chat
 that waits on your answer, after the one selected. When you answer a chat's
 request and it asks nothing more, the next chat waiting on you comes forward by
-itself; turn that off in **Settings → AI Agent → ADE sessions**. `Ctrl+1` to
+itself, and the status bar says where it went, with a **Turn off
+auto-advance** link beside it. The same switch is in **Settings → AI Agent →
+ADE sessions**. `Ctrl+1` to
 `Ctrl+9` show the first to ninth chat in the list as it is shown. Hold `Ctrl`
 (`⌘` on a Mac) for a moment and each of the first nine rows shows its digit.
 
@@ -269,6 +276,10 @@ finishes its turn, or fails. In **Settings → AI Agent → ADE sessions** each 
 the three has its own choice: **Never**, **When I am not looking at it** (the
 default: the ADE window is not in front, or shows another chat; a chat on
 either side of the split view counts as shown) or **Always**.
+Click a notification and the ADE comes to the front on that chat. That works
+on Linux with a `notify-send` that takes actions (libnotify 0.7.10 or later;
+older ones and `gdbus` show the notification without the click) and on
+Windows. On a Mac the click is not reported to Editora, so it does nothing.
 A chat an IDE window runs notifies from that window, as the AI Agent panel
 always has.
 
@@ -301,13 +312,14 @@ before Editora kept logs shows its title and **Open** only.
 
 ### Finding in chats
 
-**Find in Transcript** (`Ctrl+F` in the transcript, your keymap's find key, or
-**Session → Plan and Turn → Find in Transcript…**)
-opens the find bar over the transcript shown, a closed chat's too: Enter and
+**Find in Transcript** (your keymap's find key, `Ctrl+F` or `⌘F`, anywhere in the
+ADE window, the composer included; or **Session → Plan and Turn → Find in
+Transcript…**) opens the find bar over the transcript shown, a closed chat's too: Enter and
 Shift+Enter step through the matches, and the entry that holds one is
 scrolled into view and marked.
 
-**Search Sessions** (**Session → Search Sessions…**) asks for words and finds them in
+**Search Sessions** (your keymap's Find in Files key, `Ctrl+Shift+F` or `⇧⌘F`,
+anywhere in the window; or **Session → Search Sessions…**) asks for words and finds them in
 the log of every chat, archived ones included, without starting an agent. The
 places it found are listed with their chat and the words around them; choosing
 one shows that chat with the find bar open on the words.
@@ -316,7 +328,8 @@ one shows that chat with the find bar open on the words.
 `Ctrl+Shift+[`) move through the list.
 
 While any chat works, Editora keeps the computer from going to sleep, so a
-long turn is not cut short.
+long turn is not cut short. To let it sleep, turn off **Keep the computer
+awake while a session works** in **Settings → AI Agent → ADE sessions**.
 
 ### Idle sessions
 
@@ -825,8 +838,10 @@ Every button on the plan card and the wrap-up card is also a command in the
 Command Palette and the **Session** menu: **Implement the Plan**, **Approve the
 Plan Only**, **Reject the Plan…**, **Open the Plan**, **Review the Last
 Turn**, **Undo the Last Turn…** and **Retry the Failed Turn**. The palette also
-has **Press the Recap's First Button** and **Second Button**. They have no keys
-of their own; you can give them some in your [keymap](/docs/keymaps). While a
+has **Press the Recap's First Button** and **Second Button**. **Implement the
+Plan** (`Ctrl+Alt+Shift+I`) and **Reject the Plan…** (`Ctrl+Alt+Shift+X`) have
+keys; the others have none of their own, and you can give them some in your
+[keymap](/docs/keymaps). While a
 card is not shown, its commands are grayed and say why.
 
 An agent can offer a question and up to two buttons of its own instead. It
@@ -1229,6 +1244,10 @@ Sublime Text keymaps match CUA except where noted.
 | Open or close the split view | `ade.toggleSplit` | `Ctrl+Alt+\` | `⌥⌘\` | `C-M-\` |
 | Choose the mode | `agent.selectMode` | `Ctrl+Alt+.` | `⌥⌘.` | `C-M-.` |
 | Next mode | `ade.cycleMode` | `Ctrl+Alt+Shift+M` | `⌥⇧⌘M` | `C-M-S-m` |
+| Implement the plan | `ade.plan.implement` | `Ctrl+Alt+Shift+I` | `⌥⇧⌘I` | `C-M-S-i` |
+| Reject the plan | `ade.plan.reject` | `Ctrl+Alt+Shift+X` | `⌥⇧⌘X` | `C-M-S-x` |
+| Find in the transcript | `ade.transcript.find` | `Ctrl+F` | `⌘F` | `C-s` |
+| Search sessions | `ade.searchSessions` | `Ctrl+Shift+F` | `⇧⌘F` | `C-S-f` |
 
 In the Sublime Text keymap on Linux and Windows, previous and next chat are
 `Ctrl+Alt+Shift+[` and `]`. The IntelliJ IDEA keymap's palette is
@@ -1237,7 +1256,10 @@ a Mac, `⌘1` … `⌘9` stay its tool windows, so the chats are `⌃1` … `⌃
 
 In the ADE, the key that toggles a comment in the editor (`Ctrl+/`, or `M-;`
 in Emacs) lists every key of the window instead: the command palette, showing
-only the commands that have a key. These keys do nothing in an IDE window,
+only the commands that have a key. Your keymap's Find and Find in Files keys
+find in the transcript and search the sessions, from anywhere in the window.
+The tooltips of the composer's mode and model chips and of **Send** name their
+keys, and the chips' menus open upward, over the transcript. These keys do nothing in an IDE window,
 where the command is not there: the key goes on to what has the focus.
 **Agent: Stop** has no chord of its own; Esc in the composer stops the turn.
 
@@ -1259,9 +1281,13 @@ The ADE is for running and reviewing agents. For these, use an IDE window
 
 - **Editing files yourself.** The Files pane and the Diff pane only read and
   keep or undo; every **Open in IDE** goes to an IDE window.
-- **Settings**, including keymaps and the always-allowed requests. A few of
-  them are in the ADE's Command Palette too, under the IDE's names, so they work
-  with no IDE window open: **View: Toggle MCP Server** (Editora's tools for the
+- **Settings**, including keymaps and the always-allowed requests. **View →
+  Settings…** opens an IDE window's Settings on **AI Agent → ADE sessions**.
+  With no IDE window open, it offers the ADE's own settings at once (**ADE:
+  Change Setting…**: its notifications, auto-advance and keep-awake), with a
+  link that opens an IDE window on the whole of Settings. A few others are in
+  the ADE's Command Palette too, under the IDE's names, so they work with no IDE
+  window open: **View: Toggle MCP Server** (Editora's tools for the
   chats' agents; turning it on asks the security question first), **Agent: Ask
   the Agent to Prefer Editora's Tools**, and **Theme: Set App Theme…**, **Theme:
   Set Editor Theme…** and **Theme: Reload User Themes**. A new chat follows a
@@ -1288,7 +1314,6 @@ The ADE is alpha. These are coming:
 - branch hunks kept between sessions;
 - choosing between the project folder and a new worktree in the composer
   itself, and a branch list for the base;
-- a setting to stop the ADE keeping the computer awake while a chat works;
 - the design's first-run screen, with your recent projects to pick from.
 
 ## Troubleshooting

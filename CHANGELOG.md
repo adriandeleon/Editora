@@ -190,6 +190,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **The chrome is the IDE's:** the menu bar (in the title bar on Windows and Linux, the system menu bar on macOS),
     the Command Palette, the echo area and its Message Log, interface zoom, Ctrl+/ for every key the window has, and a
     right-click menu on every session row.
+  - **Find, keys, menus, attention and settings (UI/UX review of 2026-12-11, F2).** Ctrl+F (⌘F) finds in the
+    transcript and Ctrl+Shift+F (⌘⇧F) searches the sessions from anywhere in the ADE, the composer included, and the
+    menus and the Command Palette show those keys. The palette names commands as the menus do (**Next Region**, **Next
+    Session**). A **Help** menu has the ADE's guide page, **Keyboard Shortcuts** and **Report a Problem…**.
+    **View → Settings…** opens an IDE window's Settings at **AI Agent → ADE sessions**, or, with no IDE window open,
+    the ADE's own settings at once (**ADE: Change Setting…**, also in its palette). A new switch there, **Keep the
+    computer awake while a session works** (on), lets the computer sleep during a turn. "Moved on to …" has a **Turn
+    off auto-advance** link. While sessions wait on you, the header shows **⚠ N waiting** (click it for the next one)
+    and the window title starts with *(N waiting)*; clicking a session's desktop notification brings the ADE forward
+    on it on Linux (a `notify-send` with actions) and Windows. **Implement the Plan** and **Reject the Plan…** have keys
+    (Ctrl+Alt+Shift+I and X, ⌘⌥⇧I and X), the mode and model chips' tooltips and Send's name their keys, and the
+    chips' menus open upward. The new strings in the ten other languages are machine-made and wait for a native
+    speaker's review.
 - **The agent panel colours code.** In the IDE's AI Agent panel, the lines a Write, Edit or patch card shows are
   coloured by the file's language, and so is a reply's fenced code block, also while it streams, in the editor
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).
