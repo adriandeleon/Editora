@@ -553,7 +553,7 @@ transcript, and a closed session's line over its transcript has its own button. 
 ## How much shows
 
 Three views (`SessionExtras.NORMAL`, `EVERY_STEP`, `SUMMARY`), chosen per session and kept in its record
-(`transcriptView` in `sessions/index.json`): Session ▸ Plan and Turn ▸ **View: Normal**, **View: Every step** or **View: Summary**
+(`transcriptView` in `sessions/index.json`): Session ▸ Plan and Turn ▸ **Transcript View Normal**, **Transcript View Every Step** or **Transcript View Summary**
 (`ade.transcript.viewNormal`, `…viewEveryStep`, `…viewSummary`, toggles with a check mark), or **Next Transcript
 View** in the palette (`ade.transcript.view`), which goes Normal → Every step → Summary → Normal.
 

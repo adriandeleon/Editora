@@ -218,7 +218,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     …"; `propose_session` puts a **Proposed: …** card in the transcript, with **Start** and **Dismiss** and a dim row
     under the session in the sidebar, and starts nothing until you press Start (then it is a side session with the
     brief as its first prompt; at most three open per session, gone after seven days); `mark_chapter` adds a chapter
-    divider, and a session with two or more has a **Chapters** list in its header. **Session → Plan and Turn → View: …** shows a
+    divider, and a session with two or more has a **Chapters** list in its header. **Session → Plan and Turn → Transcript View …** shows a
     transcript **Normal**, with **Every Step** open, or as a **Summary** that folds each run of tool calls into one "N
     steps" line, remembered per session. **Session → Plan and Turn → Export Transcript…** saves a session's transcript as Markdown
     from its (redacted) log, and **Copy Transcript as Markdown** copies it; both work for a closed session

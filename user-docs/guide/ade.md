@@ -335,8 +335,8 @@ and time. Once a session has two chapters or more, its header has a
 **Chapters** button that lists them; choose one to jump to it. A closed
 session shows its chapters too.
 
-**How much the transcript shows.** **Session → Plan and Turn** has three choices, **View: Normal**, **View:
-Every step** and **View: Summary**,
+**How much the transcript shows.** **Session → Plan and Turn** has three choices, **Transcript View Normal**,
+**Transcript View Every Step** and **Transcript View Summary**,
 remembered for each session; **Session: Next Transcript View** in the
 palette goes from one to the next:
 
