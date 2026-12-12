@@ -278,6 +278,17 @@ final class AdeConfigSection {
         return null;
     }
 
+    /** The row menu of configuration {@code name}, null when it has no row. */
+    @Nullable
+    ContextMenu menuOf(String name) {
+        for (Row row : shown) {
+            if (row.config.name().equals(name)) {
+                return row.menu();
+            }
+        }
+        return null;
+    }
+
     String noteText() {
         return note.getText();
     }

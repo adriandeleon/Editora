@@ -82,8 +82,8 @@ class AdeConfigRunsTest {
     void eachKindStartsInTheFolderAndAWorktreeRunsItsOwnCopy() {
         Path project = tmp.resolve("app");
         Path worktree = tmp.resolve("wt");
-        Set<Path> files = Set.of(
-                worktree.resolve("pnpm-lock.yaml"), worktree.resolve(".venv/bin/python"), Path.of("/bin/sh"));
+        Set<Path> files =
+                Set.of(worktree.resolve("pnpm-lock.yaml"), worktree.resolve(".venv/bin/python"), Path.of("/bin/sh"));
         AdeConfigRuns.Machine m = new AdeConfigRuns.Machine(files::contains, p -> "#!/bin/sh -e", false);
 
         AdeConfigRuns.Plan npm = AdeConfigRuns.plan(

@@ -742,7 +742,6 @@ final class AdeNewSessionDialog {
             };
         }
 
-        /** What the fields ask for: a worktree only for a folder in a Git repository, with the switch on. */
         /**
          * Adds {@code folder} to the extra folders (once, absolute); not the session's own. Trust is asked as the agent
          * starts, as for its own folder.
@@ -775,6 +774,7 @@ final class AdeNewSessionDialog {
             ControlNames.tip(extraText, text);
         }
 
+        /** What the fields ask for: a worktree only for a folder in a Git repository, with the switch on. */
         Request request() {
             AcpAgentRegistry.AgentDef def = agents.getValue() == null ? agent : agents.getValue();
             Choice c = folder.getValue();

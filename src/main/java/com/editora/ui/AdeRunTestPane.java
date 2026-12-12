@@ -558,10 +558,6 @@ final class AdeRunTestPane extends AdeFolderPane {
     }
 
     /**
-     * Registers the Running section's commands: each acts on the app the keyboard is in, else the first one, in the Run
-     * pane on screen ({@code shown}).
-     */
-    /**
      * Follows {@code chat}, knowing its project too: the run configurations are the project's, run in the chat's folder
      * (its worktree, or the project).
      */
@@ -580,6 +576,10 @@ final class AdeRunTestPane extends AdeFolderPane {
         follow(m, f);
     }
 
+    /**
+     * Registers the Running section's commands: each acts on the app the keyboard is in, else the first one, in the Run
+     * pane on screen ({@code shown}).
+     */
     static void register(CommandRegistry registry, Supplier<@Nullable AdeRunTestPane> shown) {
         registry.register(Command.of(AdeConfigSection.START, () -> {
             AdeRunTestPane pane = shown.get();
