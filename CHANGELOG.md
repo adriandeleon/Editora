@@ -30,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Closing a window no longer reports an uncaught error from the project tree.** A window closed while its
+  project tree was changing which folders it watches (a folder collapsed, a Map search cleared) could log
+  `ClosedWatchServiceException` from the `project-watch` thread as an uncaught exception, and say so in the echo area.
 - **Find in Files no longer pulls the cursor back.** After Ctrl+Shift+F put the cursor in the query field, it checked
   once more a moment later, and if the cursor had moved on by then (a click in the file, or a file opening at its
   line) it took it back into the query; a second Ctrl+Shift+F could then close the window instead of focusing it.
