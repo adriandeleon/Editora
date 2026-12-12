@@ -316,6 +316,42 @@ class AdeWaysBackFlowFxTest {
     }
 
     @Test
+    void theQuestionsMessageFieldIsWhatIsCommittedAndWaitsForTheSquashOnAMergeCommit(@TempDir Path d) throws Exception {
+        // W16 through the real question: its field, filled in with the title, edited, and the style picked.
+        var s = AdeWaysBackGitFailureTest.setup(d, true);
+        git(s.tree(), "add", ".");
+        git(s.tree(), "commit", "-q", "-m", "the agent's own commit"); // nothing uncommitted: the field is a squash's
+        AdeWaysBackFlow flow = flow(AdeWorktrees.SYSTEM, null);
+        List<Boolean> disabledOnMergeCommit = new ArrayList<>();
+        try {
+            Dialogs.answerWith(asked -> {
+                javafx.scene.Node content = asked.dialog().getDialogPane().getContent();
+                javafx.scene.control.TextArea field = (javafx.scene.control.TextArea) content.lookup(".text-area");
+                assertEquals("Task", field.getText(), "prefilled with the session's title");
+                disabledOnMergeCommit.add(field.isDisabled());
+                javafx.scene.control.RadioButton squash =
+                        (javafx.scene.control.RadioButton) content.lookupAll(".radio-button").stream()
+                                .filter(n -> n instanceof javafx.scene.control.RadioButton r
+                                        && r.getText().equals(tr("ade.back.style.squash")))
+                                .findFirst()
+                                .orElseThrow();
+                squash.setSelected(true);
+                assertFalse(field.isDisabled(), "a squash uses the message");
+                field.setText("Bring the task back");
+                return asked.answer(tr("ade.back.merge.action"));
+            });
+            AdeWaysBack.Done done = wayBack(flow, s, AdeWaysBack.Kind.MERGE);
+            assertTrue(done != null && done.ok(), last());
+        } finally {
+            Dialogs.answerWith(null);
+        }
+        assertEquals(List.of(true), disabledOnMergeCommit, "a merge commit has its own message: the field waits");
+        assertEquals(
+                "Bring the task back",
+                git(s.repo(), "log", "-1", "--format=%s", "main").strip());
+    }
+
+    @Test
     void theQuestionAsksForAMessageOnlyWhenOneIsUsed() {
         Path top = Path.of("/r/tree");
         List<AdeWaysBack.Commit> one = List.of(new AdeWaysBack.Commit("s", "change"));
