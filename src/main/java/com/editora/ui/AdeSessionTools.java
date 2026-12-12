@@ -181,6 +181,11 @@ final class AdeSessionTools {
             public McpChats.Reply<List<McpChats.Member>> list() throws InterruptedException {
                 return AdeSessionTools.this.list(chatId);
             }
+
+            @Override
+            public @Nullable String askSite(String host, String url) throws InterruptedException {
+                return AdeSessionTools.this.askSite(chatId, host, url);
+            }
         };
     }
 
@@ -545,6 +550,72 @@ final class AdeSessionTools {
             return "parent";
         }
         return caller.id().equals(r.parentId()) ? "child" : "relative";
+    }
+
+    // --- a site for the chat's browser tab (docs/ade-browser.md, B5) ----------------------------------------
+
+    /** The site card's answers: this page, the host for the chat, not the host. */
+    static final String SITE_ONCE_OPTION = "editora.site.once";
+
+    static final String SITE_CHAT_OPTION = "editora.site.chat";
+    static final String SITE_DENY_OPTION = "editora.site.deny";
+
+    /**
+     * Asks the user, on a card in chat {@code callerId}'s transcript, whether its agent may open {@code url}, on {@code
+     * site} (a host), in the chat's browser tab: {@link McpChats#SITE_ONCE}, {@link McpChats#SITE_CHAT} or {@link
+     * McpChats#SITE_DENY}, or null when the card ended unanswered, timed out, or the chat is not live here. An
+     * interrupt (the user's Stop in the Preview pane, the client's cancel) withdraws the card. Any thread but FX.
+     */
+    @Nullable
+    String askSite(String callerId, String site, String url) throws InterruptedException {
+        CompletableFuture<@Nullable String> answer = new CompletableFuture<>();
+        long[] card = {-1};
+        fx.execute(() -> {
+            AgentSession live = callerRefusal(callerId) == null ? host.live(callerId) : null;
+            if (live == null) {
+                answer.complete(null);
+                return;
+            }
+            card[0] = live.askOnCard(siteCard(site, url), chosen -> answer.complete(siteAnswer(chosen)));
+        });
+        try {
+            return answer.get(CARD_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            withdraw(callerId, card);
+            throw e;
+        } catch (TimeoutException e) {
+            withdraw(callerId, card);
+            return null;
+        } catch (ExecutionException e) {
+            return null;
+        }
+    }
+
+    /** The answer the agent's tools get for option {@code chosen} of the site card; null for none. Pure. */
+    static @Nullable String siteAnswer(@Nullable String chosen) {
+        if (chosen == null) {
+            return null;
+        }
+        return switch (chosen) {
+            case SITE_ONCE_OPTION -> McpChats.SITE_ONCE;
+            case SITE_CHAT_OPTION -> McpChats.SITE_CHAT;
+            case SITE_DENY_OPTION -> McpChats.SITE_DENY;
+            default -> null;
+        };
+    }
+
+    /** The site card: "Let the agent open example.com?", the address, and Allow once, Allow for this chat, Deny. */
+    static AcpJson.PermissionRequest siteCard(String host, String url) {
+        String title = tr("ade.siteAsk.title", host);
+        AcpJson.ToolCall call = new AcpJson.ToolCall(
+                "browser_open", title, "fetch", "pending", List.of(), "", tr("ade.siteAsk.detail", url, host));
+        return new AcpJson.PermissionRequest(
+                title,
+                List.of(
+                        new AcpJson.PermissionOption(SITE_ONCE_OPTION, tr("ade.siteAsk.once"), "allow_once"),
+                        new AcpJson.PermissionOption(SITE_CHAT_OPTION, tr("ade.siteAsk.chat"), "allow_always"),
+                        new AcpJson.PermissionOption(SITE_DENY_OPTION, tr("ade.siteAsk.deny"), "reject_always")),
+                call);
     }
 
     // --- threads ------------------------------------------------------------------------------------------------

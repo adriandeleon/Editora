@@ -51,6 +51,39 @@ final class FakePrHost implements AdePrHost {
         done.accept(status);
     }
 
+    /** What an Auto-fix poll answers; a queue when set, else {@link #watchAnswer}. */
+    volatile com.editora.github.PrWatchAnswer watchAnswer = com.editora.github.PrWatchAnswer.failed("no answer set");
+
+    /** Answers queued for the next polls, first first. */
+    final java.util.Deque<com.editora.github.PrWatchAnswer> watchAnswers =
+            new java.util.concurrent.ConcurrentLinkedDeque<>();
+
+    /** Holds each Auto-fix poll's answer until the test runs it. */
+    boolean holdWatch;
+
+    final List<Runnable> heldWatches = new CopyOnWriteArrayList<>();
+
+    @Override
+    public void watch(
+            Path folder,
+            Forge forge,
+            @Nullable String url,
+            int number,
+            com.editora.github.PrWatchMemo memo,
+            Consumer<com.editora.github.PrWatchAnswer> done) {
+        calls.add("watch " + number);
+        com.editora.github.PrWatchAnswer a = watchAnswers.isEmpty() ? watchAnswer : watchAnswers.poll();
+        if (holdWatch) {
+            heldWatches.add(() -> done.accept(a));
+            return;
+        }
+        done.accept(a);
+    }
+
+    long watchCalls() {
+        return calls.stream().filter(c -> c.startsWith("watch")).count();
+    }
+
     @Override
     public void push(Path folder, String b, Consumer<ProcessRunner.Result> done) {
         calls.add("push " + b);

@@ -1,7 +1,8 @@
 # ADE: Auto-fix for a chat's pull request (plan, 2026-12-11)
 
-Status: adl took all fifteen decisions as recommended on 2026-12-11 ([Decisions](#decisions)). AF1 (the forge side) is
-built, see [As built (AF1)](#as-built-af1); AF2–AF4 to come.
+Status: adl took all fifteen decisions as recommended on 2026-12-11 ([Decisions](#decisions)). AF1 (the forge side) and
+AF2 (the watch in the ADE) are built, see [As built (AF1)](#as-built-af1) and [As built (AF2)](#as-built-af2); AF3 and
+AF4 to come.
 
 [ade-plan.md](ade-plan.md) lists "PR status, CI watch, Auto-fix" among the ideas taken from Claude Code Desktop. The PR
 pane, the banner, Fix checks and the sidebar's pull request state are built (M6, #2200, #2286), but Auto-fix is still
@@ -478,6 +479,32 @@ Fixtures: `src/test/resources/com/editora/github/prwatch/` holds real `gh api gr
 what no recorded pull request had at once (`UNKNOWN`, auto-merge, statuses, a running check, a deleted head), and
 gitlab.com answers for gitlab-org/cli !4718 and !4729 and a failed pipeline's jobs. GitLab's notes need a signed-in
 client, so `gl-notes.json` follows GitLab's documented shape.
+
+## As built (AF2)
+
+AF2 makes the first caller: the ADE window watches the pull request of every chat whose switch is on and shows what
+it found. No turn is started yet; the events show in the PR pane's status line only.
+
+| Piece | As built |
+| --- | --- |
+| `AdeAutofixSwitch` | Always made with the window's `AdeSessionPr`, and the only Auto-fix class an ADE start with no switch on loads. It makes `AdeAutofix` the first time a switch is turned on, or when a catalog listing holds a record whose switch is on (a relaunch, D10). `whyNot` is the switch's disabled reason: no session, the forge not ready (`AdePr.problemText`), no open pull request, a bypass mode (`AdeAgentChoices.risky` minus `auto`, from the record's mode), Plan mode, or another chat of the same project already watching the same forge and number. `statusLine` is the pane's line. |
+| `AdeAutofix` | One `Watch` per chat (folder, forge, address, number, host key, `PrWatchMemo`, `Cadence`, settle `Clock`, last snapshot, ready events). One `PauseTransition` for the watch due next; `runDue` polls each due watch unless its host waits or the hourly `Budget` is spent; `reschedule` stretches every interval by `AutofixPoll.stretch`. No focus check. An answer: readers first (the shown chat's `AdePrWatch`), then a merge, close or gone stops with its reason (`ade.autofix.stopped.*`, kept in the record); an open one moves the cadence (a changed fingerprint starts it over) and runs `AutofixEvents.diff` against what the record says was handled. Turning a switch on baselines from the first poll (`Handled.baseline`); a restored one keeps what was handled. A turn's end and Refresh poll at once. |
+| The record | `SessionRecord.autofix` (`AutofixRecord`: on, since, state, reason and its arguments, what was handled, turns, the same-failure count, ignored checks), written only when worth keeping: on, a stop with its reason, or ignored checks. No schema bump (D10); `StoreShapeGuardTest` is repinned at schema 2 with the exception written in its Javadoc. The catalog applies a change a moment later, so a switch turned off here is not restored by a listing that predates the change. |
+| `AdePrWatch` | A `Feed` from Auto-fix: while the shown chat is watched it makes no `status` call (`statusCalls()` stays 0), times no poll of its own, and shows `AdePr.statusOf` of each answer (checks in `gh`'s buckets, threads grouped by thread id). It still reads the branch with git. Off again, it reads on its own once while the pull request is open. A merge read by Auto-fix still archives the shown chat. |
+| The PR pane | The switch (`SettingSwitch`, Space and Enter flip it, its accessible help the tooltip) in the head beside Refresh, shown with a pull request; the status line under the checks line. A disabled control shows no tooltip, so the line says why it cannot be turned on. |
+| `ade.autofix.toggle` | **Session: Turn Auto-fix On or Off**, in the palette and in Session ▸ Pull Request; no chord. Refused with the reason in the echo area. |
+| Strings | `ade.autofix.*` and the command's title and description in all 11 catalogs. |
+
+What AF2 does not do yet: no turn is started (AF3), the sidebar badge, the header word, the banner word, the
+notifications, the settings and `ade.autofix.turnOffAll` are AF4. A non-shown chat whose watched pull request merges
+is turned off with the reason but not archived: archiving on merge stays the shown chat's, as before.
+
+Tests: `AdeAutofixFxTest` (a fake forge and clock: on polls unfocused; off stops the timer; merged, closed, gone,
+archived, deleted and bypass turn it off; a relaunch resumes without a new baseline; the shown chat's watch makes no
+status call while watched and polls again when off; no engine, poll or timer with no switch on; every disabled reason;
+40 chats stay under the hourly ceiling over a simulated hour; a rate limit holds every watch of the host; only read
+calls; the pane's switch and line), `AutofixRecordJsonTest` (round trip, left out when empty, a malformed field reads
+as off).
 
 ## Risks
 

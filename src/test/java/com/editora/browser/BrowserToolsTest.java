@@ -19,7 +19,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -55,6 +54,26 @@ class BrowserToolsTest {
 
     private JsonNode call(String tool, String json) throws IOException {
         return tools.call("chat", folder, tool, json == null ? null : M.readTree(json));
+    }
+
+    private JsonNode call(String tool, String json, BrowserTools.SiteAsk ask) throws IOException {
+        return tools.call("chat", folder, tool, M.readTree(json), ask);
+    }
+
+    /** An asker that answers {@code answer} and keeps what it was asked. */
+    private static final class Asker implements BrowserTools.SiteAsk {
+        final List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        volatile BrowserTools.SiteAsk.@org.jspecify.annotations.Nullable Answer answer;
+
+        Asker(BrowserTools.SiteAsk.@org.jspecify.annotations.Nullable Answer answer) {
+            this.answer = answer;
+        }
+
+        @Override
+        public BrowserTools.SiteAsk.@org.jspecify.annotations.Nullable Answer ask(String host, String url) {
+            asked.add(host + " " + url);
+            return answer;
+        }
     }
 
     private static String text(JsonNode result) {
@@ -144,52 +163,108 @@ class BrowserToolsTest {
     // --- which pages ----------------------------------------------------------------------------------------------
 
     @Test
-    void onlyLoopbackFilesInTheFolderAndSitesTheUserOpenedMayBeOpened() throws Exception {
-        for (String url : List.of(
-                "http://localhost:5173/",
-                "https://LOCALHOST/",
-                "http://app.localhost:3000/x",
-                "http://127.0.0.1:8080/",
-                "http://127.1.2.3/",
-                "http://[::1]:9000/",
-                "http://localhost./",
-                "about:blank")) {
-            assertNull(BrowserTools.refusal(url, folder, u -> false), url);
-        }
-        for (String url : List.of(
-                "https://example.com/",
-                "http://10.0.0.5/",
-                "http://localhost.example.com/",
-                "http://127.0.0.1.example.com/",
-                "chrome://settings",
-                "about:config",
-                "javascript:alert(1)",
-                "data:text/html,hi",
-                "ftp://localhost/",
-                "file://server/share/page.html",
-                "http://exa mple.com/")) {
-            String why = BrowserTools.refusal(url, folder, u -> false);
-            assertNotNull(why, url);
-        }
-        assertTrue(
-                BrowserTools.refusal("https://example.com/", folder, u -> false).contains("B5"));
-        assertNull(BrowserTools.refusal("https://example.com/a", folder, u -> u.startsWith("https://example.com")));
+    void anotherSiteIsAskedAboutOnceAndAllowedForTheChatUntilItsTabCloses() throws Exception {
+        Asker asker = new Asker(BrowserTools.SiteAsk.Answer.CHAT);
+        assertTrue(ok(call("browser_open", "{\"url\":\"https://docs.example.com/a\"}", asker))
+                .contains("Opened."));
+        assertEquals(List.of("docs.example.com https://docs.example.com/a"), asker.asked);
+        ok(call("browser_open", "{\"url\":\"http://docs.example.com:8080/b\"}", asker));
+        ok(call("browser_read", "{}", asker));
+        assertEquals(1, asker.asked.size(), "asked once for the chat, whatever the port or scheme");
+        assertTrue(tab().calls.contains("navigate https://docs.example.com/a"));
 
-        Path inside = Files.writeString(folder.resolve("index.html"), "<p>hi");
-        Path outside = Files.writeString(dir.resolve("secret.html"), "<p>no");
-        assertNull(BrowserTools.refusal(inside.toUri().toString(), folder, u -> false));
-        assertNull(BrowserTools.refusal(folder.resolve("later.html").toUri().toString(), folder, u -> false));
-        assertTrue(BrowserTools.refusal(outside.toUri().toString(), folder, u -> false)
-                .contains("not inside"));
-        assertNotNull(BrowserTools.refusal(folder.toUri() + "../secret.html", folder, u -> false));
-        assertTrue(BrowserTools.refusal(inside.toUri().toString(), null, u -> false)
-                .contains("no folder"));
-        try {
-            Path link = Files.createSymbolicLink(folder.resolve("escape.html"), outside);
-            assertNotNull(BrowserTools.refusal(link.toUri().toString(), folder, u -> false), "a link out is out");
-        } catch (UnsupportedOperationException | IOException noLinks) {
-            // Windows without the right to make links: the rest holds
-        }
+        browsers.close("chat"); // the chat ends: its answers go with its tab
+        Await.until(() -> !browsers.siteAllowed("chat", "docs.example.com"), "forgotten with the tab");
+        ok(call("browser_open", "{\"url\":\"https://docs.example.com/a\"}", asker));
+        assertEquals(2, asker.asked.size(), "asked again");
+    }
+
+    @Test
+    void allowOnceIsForThePageOpenedThenAndTheNextOpenAsksAgain() throws Exception {
+        Asker asker = new Asker(BrowserTools.SiteAsk.Answer.ONCE);
+        ok(call("browser_open", "{\"url\":\"https://example.com/\"}", asker));
+        ok(call("browser_read", "{}", asker));
+        assertEquals(1, asker.asked.size(), "reading the page it opened asks nothing more");
+        ok(call("browser_open", "{\"url\":\"https://example.com/other\"}", asker));
+        assertEquals(2, asker.asked.size(), "another open asks again");
+        assertFalse(browsers.siteAllowed("chat", "example.org"));
+    }
+
+    @Test
+    void aDeniedSiteDoesNotLoadAndIsNotAskedAboutAgain() throws Exception {
+        Asker asker = new Asker(BrowserTools.SiteAsk.Answer.DENY);
+        String why = refused(call("browser_open", "{\"url\":\"https://tracker.example/\"}", asker));
+        assertTrue(why.contains("denied tracker.example") && why.contains("Do not ask again"), why);
+        assertEquals(0, engine.starts.get(), "nothing loaded: no browser even started");
+        asker.answer = BrowserTools.SiteAsk.Answer.CHAT;
+        assertTrue(refused(call("browser_open", "{\"url\":\"https://tracker.example/x\"}", asker))
+                .contains("denied"));
+        assertEquals(1, asker.asked.size(), "not asked again");
+        assertTrue(browsers.siteDenied("chat", "tracker.example"));
+
+        // A link to it from an allowed page is stopped by the guard.
+        FakeBrowserEngine.Tab t = openApp();
+        t.onRelease = () -> t.tryToGo("https://tracker.example/pixel");
+        assertTrue(refused(call("browser_click", "{\"ref\":2}", asker)).contains("tracker.example/pixel"));
+        assertEquals("http://localhost:5173/", t.url, "the page stays");
+
+        // The user typing it in the address row is the user's own choice: allowed for the chat from then on.
+        browsers.openedByUser("chat", "https://tracker.example/");
+        assertFalse(browsers.siteDenied("chat", "tracker.example"));
+    }
+
+    @Test
+    void noAnswerIsARefusalThatSaysSo() throws Exception {
+        Asker asker = new Asker(null);
+        String why = refused(call("browser_open", "{\"url\":\"https://example.com/\"}", asker));
+        assertTrue(why.contains("did not answer") && why.contains("example.com"), why);
+        assertFalse(browsers.siteAllowed("chat", "example.com"));
+        assertFalse(browsers.siteDenied("chat", "example.com"));
+    }
+
+    @Test
+    void aPageTheUserTookTheTabToIsAskedAboutBeforeItIsRead() throws Exception {
+        FakeBrowserEngine.Tab t = openApp();
+        t.moveTo("https://example.com/"); // the user's own click in the pane, say
+        Asker asker = new Asker(BrowserTools.SiteAsk.Answer.ONCE);
+        String read = ok(call("browser_read", "{}", asker));
+        assertTrue(read.contains("URL: https://example.com/"), read);
+        assertEquals(List.of("example.com https://example.com/"), asker.asked);
+    }
+
+    @Test
+    void twoCallsAtOnceAskAboutAHostOnce() throws Exception {
+        java.util.concurrent.CountDownLatch inside = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        BrowserTools.SiteAsk slow = (host, url) -> {
+            asked.add(host);
+            inside.countDown();
+            release.await();
+            return BrowserTools.SiteAsk.Answer.CHAT;
+        };
+        Thread first = Thread.ofVirtual().start(() -> {
+            try {
+                ok(call("browser_open", "{\"url\":\"https://example.com/1\"}", slow));
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        });
+        inside.await();
+        Thread second = Thread.ofVirtual().start(() -> {
+            try {
+                ok(call("browser_open", "{\"url\":\"https://example.com/2\"}", slow));
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        });
+        Await.until(
+                () -> second.getState() == Thread.State.BLOCKED || second.getState() == Thread.State.WAITING,
+                "the second waits for the first's card");
+        release.countDown();
+        first.join();
+        second.join();
+        assertEquals(List.of("example.com"), asked, "one card");
     }
 
     @Test
@@ -203,9 +278,9 @@ class BrowserToolsTest {
     }
 
     @Test
-    void anAddressOffThisComputerIsRefusedBeforeTheBrowserIsAsked() throws Exception {
+    void anAddressOffThisComputerWithNobodyToAskIsRefusedBeforeTheBrowserIsAsked() throws Exception {
         String why = refused(call("browser_open", "{\"url\":\"https://example.com/\"}"));
-        assertTrue(why.contains("https://example.com/") && why.contains("B5"), why);
+        assertTrue(why.contains("example.com") && why.contains("no one to ask"), why);
         assertEquals(0, engine.starts.get(), "no browser started for it");
         assertTrue(refused(call("browser_open", "{}")).contains("needs a url"));
         assertTrue(refused(call("browser_open", null)).contains("needs a url"));
@@ -241,7 +316,8 @@ class BrowserToolsTest {
         t.onRelease = () -> t.tryToGo("https://evil.example/steal?q=1"); // a link out
         String clicked = refused(call("browser_click", "{\"ref\":2}"));
         assertTrue(clicked.startsWith(BrowserTools.DATA_LINE + "\nClicked [ref=2]."), clicked);
-        assertTrue(clicked.contains("https://evil.example/steal?q=1") && clicked.contains("B5"), clicked);
+        assertTrue(
+                clicked.contains("https://evil.example/steal?q=1") && clicked.contains("browser_open asks"), clicked);
         assertEquals("http://localhost:5173/", t.url, "the page stays");
 
         t.onRelease = () -> t.tryToGo("http://localhost:5173/next"); // a link in
@@ -261,7 +337,7 @@ class BrowserToolsTest {
         t.redirectTo = "https://outside.example/landing"; // the server answers 302 to it; the guard stops it
         String result = refused(call("browser_open", "{\"url\":\"http://localhost:5173/r\"}"));
         assertTrue(result.startsWith(BrowserTools.DATA_LINE), result);
-        assertTrue(result.contains("https://outside.example/landing") && result.contains("B5"), result);
+        assertTrue(result.contains("https://outside.example/landing") && result.contains("browser_open asks"), result);
         assertFalse(result.contains("ERR_ABORTED"), "the guard's reason, not the browser's error");
 
         t.redirectTo = "http://localhost:5173/landing"; // a redirect on this computer is followed

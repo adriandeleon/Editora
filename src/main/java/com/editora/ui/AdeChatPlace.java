@@ -521,6 +521,17 @@ final class AdeChatPlace implements AgentSession.Place {
             return List.of(server);
         }
 
+        /**
+         * The chat's side-session tools for the Editora Agent, which takes no MCP: the same service its relay's token
+         * stands for with the other agents ({@link #editoraTools}), held by the agent itself, which ends with the chat's
+         * place (docs/ade-side-sessions.md, S4). None for a place with no chat.
+         */
+        @Override
+        public McpChats.@Nullable Sessions sideSessions() {
+            String id = chatId;
+            return id == null ? null : owner.sessionTools(id);
+        }
+
         @Override
         public void toggleToolWindow() {}
 

@@ -54,6 +54,8 @@ import org.jspecify.annotations.Nullable;
  *     {@link StartedBy#USER} when not stored
  * @param notesSeenAt on a parent: the newest child turn end (epoch milliseconds) its agent has been told about; 0
  *     for none
+ * @param autofix the chat's Auto-fix (docs/ade-autofix.md, "Stored"); null when it has none, which is off. Optional,
+ *     with no schema bump (D10): an older build drops it on its next write, which turns Auto-fix off
  */
 public record SessionRecord(
         String id,
@@ -82,7 +84,8 @@ public record SessionRecord(
         @Nullable String mergedHead,
         @Nullable String parentId,
         StartedBy startedBy,
-        long notesSeenAt) {
+        long notesSeenAt,
+        @Nullable AutofixRecord autofix) {
 
     /** Who started a chat ({@link #startedBy}). */
     public enum StartedBy {
@@ -145,6 +148,69 @@ public record SessionRecord(
         }
         startedBy = startedBy == null ? StartedBy.USER : startedBy;
         notesSeenAt = Math.max(0, notesSeenAt);
+        if (autofix != null && !autofix.worthKeeping()) {
+            autofix = null;
+        }
+    }
+
+    /** A record with no Auto-fix: the shape before {@link #autofix} (the catalog's older readers and tests). */
+    public SessionRecord(
+            String id,
+            String agentId,
+            @Nullable String acpSessionId,
+            String projectFolder,
+            @Nullable String worktreeFolder,
+            @Nullable String branch,
+            @Nullable String baseBranch,
+            String title,
+            Status status,
+            @Nullable String model,
+            @Nullable String mode,
+            boolean pinned,
+            boolean archived,
+            boolean unread,
+            long createdAt,
+            long updatedAt,
+            @Nullable String lastRecap,
+            int prNumber,
+            @Nullable String forge,
+            Map<String, String> reviewedFiles,
+            @Nullable String worktreeSnapshot,
+            boolean baseTyped,
+            @Nullable String merged,
+            @Nullable String mergedHead,
+            @Nullable String parentId,
+            StartedBy startedBy,
+            long notesSeenAt) {
+        this(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                model,
+                mode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
+                merged,
+                mergedHead,
+                parentId,
+                startedBy,
+                notesSeenAt,
+                null);
     }
 
     /** True when {@code id} can name a chat: a file-name-safe token, and not the catalog's own index. */
@@ -217,7 +283,8 @@ public record SessionRecord(
                 mergedHead,
                 parentId,
                 startedBy,
-                notesSeenAt);
+                notesSeenAt,
+                autofix);
     }
 
     public SessionRecord withStatus(Status value) {
@@ -248,7 +315,8 @@ public record SessionRecord(
                 mergedHead,
                 parentId,
                 startedBy,
-                notesSeenAt);
+                notesSeenAt,
+                autofix);
     }
 
     public SessionRecord withAcpSessionId(@Nullable String value) {
@@ -279,7 +347,8 @@ public record SessionRecord(
                 mergedHead,
                 parentId,
                 startedBy,
-                notesSeenAt);
+                notesSeenAt,
+                autofix);
     }
 
     /** The chat in its own worktree {@code folder} on {@code branch}, cut from {@code base}; all null for none. */
@@ -311,7 +380,8 @@ public record SessionRecord(
                 mergedHead,
                 parentId,
                 startedBy,
-                notesSeenAt);
+                notesSeenAt,
+                autofix);
     }
 
     public SessionRecord withModelAndMode(@Nullable String newModel, @Nullable String newMode) {
@@ -342,7 +412,8 @@ public record SessionRecord(
                 mergedHead,
                 parentId,
                 startedBy,
-                notesSeenAt);
+                notesSeenAt,
+                autofix);
     }
 
     public SessionRecord withPinned(boolean value) {
@@ -373,7 +444,8 @@ public record SessionRecord(
                 mergedHead,
                 parentId,
                 startedBy,
-                notesSeenAt);
+                notesSeenAt,
+                autofix);
     }
 
     public SessionRecord withArchived(boolean value) {
@@ -404,7 +476,8 @@ public record SessionRecord(
                 mergedHead,
                 parentId,
                 startedBy,
-                notesSeenAt);
+                notesSeenAt,
+                autofix);
     }
 
     public SessionRecord withUnread(boolean value) {
@@ -435,7 +508,8 @@ public record SessionRecord(
                 mergedHead,
                 parentId,
                 startedBy,
-                notesSeenAt);
+                notesSeenAt,
+                autofix);
     }
 
     /** The chat as of a turn at {@code now} (epoch milliseconds). */
@@ -467,7 +541,8 @@ public record SessionRecord(
                 mergedHead,
                 parentId,
                 startedBy,
-                notesSeenAt);
+                notesSeenAt,
+                autofix);
     }
 
     public SessionRecord withLastRecap(@Nullable String value) {
@@ -498,7 +573,8 @@ public record SessionRecord(
                 mergedHead,
                 parentId,
                 startedBy,
-                notesSeenAt);
+                notesSeenAt,
+                autofix);
     }
 
     /** The pull request {@code number} on {@code newForge}; 0 and null for none. */
@@ -530,7 +606,8 @@ public record SessionRecord(
                 mergedHead,
                 parentId,
                 startedBy,
-                notesSeenAt);
+                notesSeenAt,
+                autofix);
     }
 
     /** The files marked as reviewed in the Diff pane, path to fingerprint; empty for none. */
@@ -562,7 +639,8 @@ public record SessionRecord(
                 mergedHead,
                 parentId,
                 startedBy,
-                notesSeenAt);
+                notesSeenAt,
+                autofix);
     }
 
     /** The ref that keeps the removed worktree's state; null for none. */
@@ -594,7 +672,8 @@ public record SessionRecord(
                 mergedHead,
                 parentId,
                 startedBy,
-                notesSeenAt);
+                notesSeenAt,
+                autofix);
     }
 
     /** Whether the user typed the base the worktree was cut from ({@link #baseTyped}). */
@@ -626,7 +705,8 @@ public record SessionRecord(
                 mergedHead,
                 parentId,
                 startedBy,
-                notesSeenAt);
+                notesSeenAt,
+                autofix);
     }
 
     /**
@@ -661,7 +741,8 @@ public record SessionRecord(
                 way == null ? null : head,
                 parentId,
                 startedBy,
-                notesSeenAt);
+                notesSeenAt,
+                autofix);
     }
 
     /**
@@ -696,7 +777,8 @@ public record SessionRecord(
                 mergedHead,
                 parent,
                 by,
-                notesSeenAt);
+                notesSeenAt,
+                autofix);
     }
 
     /** The newest child turn end, epoch milliseconds, the chat's agent has been told about ({@link #notesSeenAt}). */
@@ -728,7 +810,47 @@ public record SessionRecord(
                 mergedHead,
                 parentId,
                 startedBy,
+                value,
+                autofix);
+    }
+
+    /** This chat's Auto-fix, {@code null} for none (off). */
+    public SessionRecord withAutofix(@Nullable AutofixRecord value) {
+        return new SessionRecord(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                model,
+                mode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
+                merged,
+                mergedHead,
+                parentId,
+                startedBy,
+                notesSeenAt,
                 value);
+    }
+
+    /** Whether the chat's Auto-fix switch is on. */
+    public boolean autofixOn() {
+        AutofixRecord a = autofix;
+        return a != null && a.on();
     }
 
     /** True for a side session: a chat with a parent ({@link #parentId}). */

@@ -171,6 +171,10 @@ final class GlPrWatch {
                 Forge.GITLAB,
                 m.path("iid").asInt(0),
                 text(m, "web_url"),
+                text(m, "title"),
+                text(m.path("author"), "username"),
+                0,
+                0,
                 GhPrWatch.state(GlabJson.state(text(m, "state"))),
                 m.path("draft").asBoolean(m.path("work_in_progress").asBoolean(false)),
                 text(m, "source_branch"),
@@ -228,6 +232,7 @@ final class GlPrWatch {
             String path = text(pos, "new_path");
             out.add(new PrWatchAnswer.Comment(
                     "n" + n.path("id").asLong(),
+                    diff ? "n" + n.path("id").asLong() : "",
                     login,
                     access == null ? PrWatchAnswer.Access.UNKNOWN : access,
                     author.path("bot").asBoolean(false) || BOT.matcher(login).matches(),

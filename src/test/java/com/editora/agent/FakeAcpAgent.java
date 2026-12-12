@@ -47,7 +47,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Words of a prompt for the ADE composer's tests: {@code #attached} answers {@code ATTACHED[[name, …]]} with the
  * names of the resources the prompt carried, {@code #usage} reports {@code usage_update} (90k of 100k tokens, $0.42),
- * {@code #commands} offers the slash commands {@code /compact} and {@code /review}.
+ * {@code #commands} offers the slash commands {@code /compact} and {@code /review}, {@code #gated} says
+ * {@code working} and ends the turn once {@link #GATE} exists ({@code #gatedfail}: the turn fails then).
  *
  * <p>Subagents (ACP child sessions, docs/ade-side-sessions.md part A): {@code #subagents}, to a client that opted in
  * ({@code clientCapabilities.subagents}), starts two, {@code <session>/a} ("Explore the code", from call
@@ -635,6 +636,18 @@ public final class FakeAcpAgent {
             chunk(session, "MCP[[" + mcpServers + "]]");
         } else if (text.contains("#echo")) {
             chunk(session, "PROMPT[[" + text.replace("\n", "⏎") + "]]");
+        } else if (text.contains("#gated")) {
+            chunk(session, "working");
+            try {
+                awaitGate(); // the test queues prompts meanwhile, then lets the turn end on its own
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            if (text.contains("#gatedfail")) {
+                error(id, "model overloaded");
+                return true;
+            }
+            chunk(session, "released");
         } else if (text.contains("#hang")) {
             chunk(session, "working");
             return false;

@@ -53,7 +53,23 @@ public final class McpChats {
 
         /** {@code list_sessions}: the caller's family. */
         Reply<List<Member>> list() throws InterruptedException;
+
+        /**
+         * Asks the user, on a card in the caller's transcript, whether its agent may open {@code url}, on {@code host},
+         * in the chat's browser tab (docs/ade-browser.md, "Which sites the agent may open"): one of {@link #SITE_ONCE},
+         * {@link #SITE_CHAT} and {@link #SITE_DENY}, or null when nobody answered. Blocks; an interrupt withdraws the
+         * card. None by default: a chat with nobody to ask.
+         */
+        default @Nullable String askSite(String host, String url) throws InterruptedException {
+            return null;
+        }
     }
+
+    /** {@link Sessions#askSite}'s answers: this page, the host for the chat, or not the host. */
+    public static final String SITE_ONCE = "once";
+
+    public static final String SITE_CHAT = "chat";
+    public static final String SITE_DENY = "deny";
 
     /**
      * What {@code start_session} asks for: a title, the brief ({@code prompt}), {@code fresh} or {@code fork} context,

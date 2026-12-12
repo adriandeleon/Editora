@@ -7,6 +7,12 @@
    "pullRequest": {
     "number": 14921,
     "url": "https://github.com/cli/cli/pull/14921",
+    "title": "Add repository and worktree identities",
+    "author": {
+     "login": "williammartin"
+    },
+    "additions": 3368,
+    "deletions": 43,
     "state": "OPEN",
     "isDraft": true,
     "headRefName": "williammartin-multiaccount-draft-02-repository",

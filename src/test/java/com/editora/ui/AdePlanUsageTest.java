@@ -7,6 +7,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 
+import com.editora.agent.AcpAgentRegistry;
 import com.editora.claudecli.ClaudePlanUsage;
 import org.junit.jupiter.api.Test;
 
@@ -106,7 +107,7 @@ class AdePlanUsageTest {
         Instant later = NOW.plusSeconds(3600);
         assertNull(AdePlanUsage.warning(snapshot("allowed", window("five_hour", 0.5, later, "allowed")), NOW, UTC, US));
         assertEquals(
-                tr("ade.planUsage.warn.near", AdePlanUsage.title("seven_day"), tr("ade.context.percent", 91L)) + " · "
+                tr("ade.planUsage.warn.near", tr("ade.planUsage.limit.week"), tr("ade.context.percent", 91L)) + " · "
                         + tr("ade.planUsage.resetsInHours", 1L, 0L),
                 AdePlanUsage.warning(
                         snapshot(
@@ -117,13 +118,41 @@ class AdePlanUsageTest {
                         UTC,
                         US));
         assertEquals(
-                tr("ade.planUsage.warn.reached", AdePlanUsage.title("five_hour")) + " · "
+                tr("ade.planUsage.warn.reached", tr("ade.planUsage.limit.fiveHour")) + " · "
                         + tr("ade.planUsage.resetsInHours", 1L, 0L),
                 AdePlanUsage.warning(snapshot("rejected", window("five_hour", 1.0, later, "rejected")), NOW, UTC, US));
         assertNull(
                 AdePlanUsage.warning(
                         snapshot("rejected", window("five_hour", 1.0, NOW.minusSeconds(60), "rejected")), NOW, UTC, US),
                 "a window that has started over warns no more");
+    }
+
+    /**
+     * UI/UX review 2026-12-11, C16: the composer's line read "Plan limit reached: Current session", which beside the
+     * ADE's own session (and its "This session: $0.01") read as that session's limit. It names Claude's limit.
+     */
+    @Test
+    void theWarningNamesClaudesLimitNotTheSession() {
+        Instant later = NOW.plusSeconds(3600);
+        String reached =
+                AdePlanUsage.warning(snapshot("rejected", window("five_hour", 1.0, later, "rejected")), NOW, UTC, US);
+        assertEquals("Claude plan: 5-hour limit reached · " + tr("ade.planUsage.resetsInHours", 1L, 0L), reached);
+        String near = AdePlanUsage.warning(
+                snapshot("allowed_warning", window("seven_day", 0.91, later, "allowed_warning")), NOW, UTC, US);
+        assertEquals("Claude plan: 91% of the weekly limit used · " + tr("ade.planUsage.resetsInHours", 1L, 0L), near);
+        assertEquals("weekly Opus limit", AdePlanUsage.limitName("seven_day_opus"));
+        assertEquals("weekly Sonnet limit", AdePlanUsage.limitName("seven_day_sonnet"));
+        assertEquals("weekly Fable limit", AdePlanUsage.limitName("seven_day_overage_included"));
+        assertEquals(AdePlanUsage.title("odd"), AdePlanUsage.limitName("odd"));
+    }
+
+    /** C16: the warning concerns Claude Code sessions only, over ACP or as the CLI; not Codex, Gemini and the rest. */
+    @Test
+    void onlyClaudeCodeBillsTheClaudePlan() {
+        for (AcpAgentRegistry.AgentDef agent : AcpAgentRegistry.AgentDef.values()) {
+            boolean claude = agent == AcpAgentRegistry.AgentDef.CLAUDE || agent == AcpAgentRegistry.AgentDef.CLAUDE_CLI;
+            assertEquals(claude, AdePlanUsage.billsClaudePlan(agent), agent.id());
+        }
     }
 
     @Test
