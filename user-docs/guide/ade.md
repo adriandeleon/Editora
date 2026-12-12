@@ -547,10 +547,11 @@ A line over the transcript says where the chat works:
 - **In the project folder**: the project and its branch.
 
 Click the branch to copy its name; the status bar says so. **Review** shows the
-chat's changes in the [Diff pane](#diff). The **Branch** menu holds the ways
-back, **Open PR…** (and **Fix Checks** while a check of its pull request
-fails), Hand off, and **Open Worktree in IDE**, which opens that folder in an
-IDE window. When the chat has a pull request, its [banner](#pr) sits just
+chat's changes in the [Diff pane](#diff). The **Branch** menu holds
+**Commit…**, the ways back, **Open PR…** (and **Fix Checks** while a check of
+its pull request fails), Hand off, and **Open Worktree in IDE**, which opens
+that folder in an IDE window. On a session in the project folder it holds
+**Commit…**, Hand off and **Open Project in IDE**. When the chat has a pull request, its [banner](#pr) sits just
 under this line.
 
 After a squash or cherry-pick, the numbers count only what changed since: the
@@ -558,6 +559,28 @@ squashed work is in the base already. A command that cannot act right now is
 grayed in the menus and the palette, and its tooltip says why. When the line
 is narrow, as in the split view, the branch and the **Branch** menu stay; the
 rest makes room, and **Review** moves into the menu.
+
+### Committing
+
+**Commit…** (in the **Branch** menu, the **Session** menu and the Command
+Palette) commits what the session changed, on its own branch: in its
+worktree, or in the project folder for a session that works there. It takes
+nothing back to the base and never pushes.
+
+The question lists the changed files, each ticked: untick one to leave it
+out of the commit. The commit message is filled in for you: the session's
+title as its first line, then the start of the agent's last reply. Change it
+as you like; under it, a count says how long the first line is and turns to a
+warning past 72 characters, where Git and the forges cut it. If an IDE window
+has unsaved changes to files in that folder, the question says so: the commit
+takes what is on disk.
+
+Commit runs the repository's hooks, as a commit in the IDE does. If a
+pre-commit hook fails, nothing is committed and a window shows what the hook
+said. Commit never amends a commit and never skips the hooks. It is grayed
+while the agent works, and if a file changed while the question was up,
+nothing is committed: look again and run it again. Afterwards the header's
+**+N −M** and the [Diff pane](#diff) are read again.
 
 ### Taking the work back
 
@@ -838,14 +861,38 @@ does this by ending its reply with a comment the transcript does not show:
   {"label": "Open Diff", "command": "tool.adeDiff"}]} -->
 ```
 
-Point at a button to see what it sends or runs. A **reply** button whose text
-is its label sends it as your next prompt. One whose text says more than its
-label puts the text in the composer instead, for you to read it and press
-Enter. A **command** button
-only shows one of the side panes: Diff (`tool.adeDiff`), PR (`tool.adePr`),
-Run (`tool.adeRunTest`), Plan, Terminal, Files or Problems. The
-box shows any other command as plain text and never runs it. To get these
-buttons, ask your agent for them in the project's `AGENTS.md` or `CLAUDE.md`.
+Point at a button to see what it sends or opens. A **reply** button whose
+text is its label sends it as your next prompt. One whose text says more than
+its label puts the text in the composer instead, for you to read it and press
+Enter. A **command** button shows one of the side panes: Diff
+(`tool.adeDiff`), PR (`tool.adePr`), Run (`tool.adeRunTest`), Plan, Terminal,
+Files or Problems. Or it opens one of these, exactly as its menu entry does:
+
+| Command | Button | What it opens |
+| --- | --- | --- |
+| `ade.commit` | Commit… | The [Commit](#committing) question |
+| `ade.openPr` | Open PR… | The [Open PR](#pr) question |
+| `ade.session.merge` | Merge into Base… | The [Merge into Base](#taking-the-work-back) question |
+| `ade.pr.fixChecks` | Fix Checks | A prompt about the failing checks, in the composer, not sent |
+| `ade.archiveSession` | Archive Session | Archive, with Undo in the status bar |
+| `ade.newSideSession` | New Side Session… | The [New Side Session](#side-sessions) dialog |
+
+Each of these asks you before anything changes, and the button shows
+Editora's own name for it, whatever the agent called it. One that cannot act
+now (the agent is still working, the session has no pull request or no
+worktree) is grayed, and pointing at it says why. For example, an agent that
+finished a fix might end with:
+
+```text
+<!-- editora:ask {"question": "Commit the fix?", "buttons": [
+  {"label": "Commit", "command": "ade.commit"},
+  {"label": "Open Diff", "command": "tool.adeDiff"}]} -->
+```
+
+The box shows any other command as plain text and never runs it: Push,
+Cherry-pick and Delete are never buttons. Agents in the ADE that use
+Editora's tools are told about these buttons. For other agents, ask for them
+in the project's `AGENTS.md` or `CLAUDE.md`.
 
 ## Subagents
 

@@ -300,20 +300,49 @@ UX comparison item 8, M5's half. `AdeRecapAsker` makes the recap's question and 
 | Kind | Written as | Does |
 | --- | --- | --- |
 | Reply | `{"label": …, "reply": …}`; no `reply` sends the label | Sends the text as the chat's next prompt, through `AdeChatActions.sendAfterTurn`: now, or when a running turn ends |
-| Command on the allowlist | `{"label": …, "command": "tool.adeDiff"}` | Runs that ADE window command. A pane already shown takes the focus, so the command does not hide it |
+| A pane on the allowlist | `{"label": …, "command": "tool.adeDiff"}` | Runs that ADE window command. A pane already shown takes the focus, so the command does not hide it |
+| An action on the allowlist | `{"label": …, "command": "ade.commit"}` | Runs the command its menu entry runs, which asks first. The button shows Editora's own name for it, not the agent's label. Grayed with the reason when it cannot act now |
 | Any other command | `{"label": …, "command": "file.delete"}` | Shown as muted text (`.ade-box-offered`). Its tooltip and accessible help say why: "Offered by the agent, not run". It is never run |
 
-The allowlist (`AdeRecapAsker.ALLOWED`) is the side panes' show commands: `tool.adeDiff` (Open Diff), `tool.adePr`
-(Open PR), `tool.adeRunTest` (the Run / Test pane), `tool.adePlan`, `tool.adeTasks`, `tool.adeTerminal`,
-`tool.adeFiles` and `tool.adeProblems`. Each only shows a pane. None runs code or changes a file, so text the agent
-wrote can never start one by itself. The user still has to press it. A reply button only sends text to the agent,
+The allowlist (`AdeRecapAsker.ALLOWED`) is the side panes' show commands (`AdeRecapAsker.PANES`): `tool.adeDiff`
+(Open Diff), `tool.adePr` (Open PR), `tool.adeRunTest` (the Run / Test pane), `tool.adePlan`, `tool.adeTasks`,
+`tool.adeTerminal`, `tool.adeFiles` and `tool.adeProblems`, each of which only shows a pane; and since gap G3 of
+[ade-ccd-gaps-2026-12-11.md](ade-ccd-gaps-2026-12-11.md) (decision 2) six actions (`AdeRecapAsker.ACTIONS`):
+
+| Command | Button | What pressing it does |
+| --- | --- | --- |
+| `ade.commit` | Commit… | The Commit question: the files ticked and the message ([ade-worktrees.md](ade-worktrees.md#commit)) |
+| `ade.openPr` | Open PR… | The Open PR question, before anything is pushed or opened |
+| `ade.session.merge` | Merge into Base… | The ways back's question, before the base moves |
+| `ade.pr.fixChecks` | Fix Checks | A prompt about the failing checks in the composer, never sent by itself |
+| `ade.archiveSession` | Archive Session | Archive, as the menu's: Undo in the echo area; a running turn and the worktree's removal ask |
+| `ade.newSideSession` | New Side Session… | The New Side Session dialog, for its brief |
+
+None runs without its own question (Fix Checks only drafts, Archive offers Undo), so text the agent wrote can never
+change anything by itself, and the user still has to press the button. Push, Cherry-pick, Hand off and Delete are not
+on the list. An action's button is labelled with Editora's own name (`AdeRecapAsker.actionLabel`), so a button can
+never say one thing and do another. Its reason not to act now comes from the window
+(`AdeSessions.unavailableFor`: the header's reasons for the recap's own session, which in the split view may be the
+other side's, no pull request or no failing check, a pull request already open, a side session the catalog refuses).
+It is asked as the card shows, as the pointer comes to the buttons and as a button takes the focus
+(`AdeTurnCards.grayBlocked`). A grayed button stays a button, drawn at 45 % (`:blocked`), so its tooltip shows the
+reason and the keyboard reaches it; pressed, it says the reason in the echo area and runs nothing, and the recap
+commands' palette rows are grayed with the same reason (`AdeTurnCards.recapButtonBlocked`). Before running, the
+button makes the side that shows its session the focused one (`AdeChatActions.Host.focusOn`), so an action never
+acts on another session than the card's.
+
+An ADE chat's agent is told about the buttons in Editora's MCP server's instructions
+(`McpToolCatalog.RECAP_INSTRUCTIONS`, sent only to a chat's relay, beside the browser tools' word); an agent not
+offered Editora's tools learns it from the project's `AGENTS.md` or `CLAUDE.md`. A reply button only sends text to the agent,
 whose tool calls ask permission as usual. To have the tests run, an agent offers a reply ("Run the tests"), not a
 command. An allowed command that the window does not have yet says so in the echo area.
 
 A button's tooltip and accessible help say what it does: "Sends "…" as your next prompt" or "Runs Diff". A reply
 button whose text is not its label (but for case and spaces, `AdeRecapAsker.sendsLabel`) does not send it: the text
 goes into the composer for the user to read and send with Enter ("Puts "…" in the composer"). Up to 2,000 characters
-the agent wrote are never sent unseen (decision 7 of the 2026-12-11 UI/UX review). Tests: `AdeRecapAskerFxTest`.
+the agent wrote are never sent unseen (decision 7 of the 2026-12-11 UI/UX review). An action's tooltip says what it
+opens ("Opens Commit…: you see the files and the message, and nothing is committed until you say so"). Tests:
+`AdeRecapAskerFxTest`, and `AdeCommitFxTest` for the actions in a real window.
 
 ### Keyboard and access
 

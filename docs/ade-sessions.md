@@ -21,7 +21,7 @@ and `AgentCoordinator` are package-private there.
 | `AgentPromptAssist` | What both composers (`AgentPanel`'s and `AdeComposer`) share: the `@` and `/` list, mention chips, attachments (picker, paste, drop), prompt history |
 | `AdeMentions` | The ADE composer's `@` source: a chat folder's Git changes, files and symbols, walked off the FX thread |
 | `AdeNewSessionDialog` | New session: folder, agent, first prompt |
-| `AdeSessionHeader` | The line over the transcript: project, base → branch, +N −M, Review, the ways back |
+| `AdeSessionHeader` | The line over the transcript: project, base → branch, +N −M, Review, Commit, the ways back |
 | `AdeChatPlace` | `AgentSession.Place` for a chat with no IDE window |
 | `AdeChatOwner` | What each chat asks of the window (`AdeChatPlace.Owner`); its `Events` go back to `AdeSessions` |
 | `AdeSplitView` | The middle column: one side, or two side by side, with the focused side marked |
@@ -33,7 +33,7 @@ and `AgentCoordinator` are package-private there.
 | `AdeAttention` | Getting you to the chat that needs you: next waiting, auto-advance, Ctrl+1…9, notifications |
 | `AdeChatActions` | What a chat's transcript asks: Rewind to here, the recap's buttons, the plan actions |
 | `AdeSessionPr` | The shown chat's pull request: the watch, banner, Open PR, Fix checks, archive on merge |
-| `AdeHeaderActions` | The session header's commands: Review, Open in IDE, the ways back, Hand off, and why not |
+| `AdeHeaderActions` | The session header's commands: Review, Open in IDE, Commit, the ways back, Hand off, and why not |
 | `AdeHistoryRecorder` | Local History for an agent's writes to closed files, with no IDE window |
 
 `AdeController` (in `com.editora.ade`) only knows the `Content` interface, which has the sidebar, the centre
@@ -223,15 +223,19 @@ One line over the shown chat's transcript (`AdeSessionHeader`):
 
 The branch is a link: it copies the branch's name, and the echo area says so (`Host.copy`). It opened the folder in an
 IDE window, as the Branch menu's Open in IDE beside it does, so two "branch" controls did one thing (UI/UX review
-2026-12-11, W17). **Review** (`ade.session.review`) shows the Diff pane. The **Branch** menu holds Merge into Base,
+2026-12-11, W17). **Review** (`ade.session.review`) shows the Diff pane. The **Branch** menu holds **Commit…**
+(`ade.commit`, on every session: [ade-worktrees.md](ade-worktrees.md#commit)), Merge into Base,
 Cherry-pick onto Base, Push, **Open PR…** (`ade.openPr`), **Fix Checks** (`ade.pr.fixChecks`, shown only while a check of
 the session's pull request fails: `Host.checksFailing`, read as the menu opens), Hand Off to Project Folder and Open in
-IDE on a worktree session, and Hand Off to Worktree and Open in IDE on a project-folder session. Each row is tagged with its command (MENU-05). The ways back and Hand off are in
+IDE on a worktree session, and Commit…, Hand Off to Worktree and Open in IDE on a project-folder session. Each row is tagged with its command (MENU-05). The ways back and Hand off are in
 [ade-worktrees.md](ade-worktrees.md). After a merge, squash or cherry-pick, the header adds a muted note (not green: it
 is not a pass, ICON-18): "Merged into main", "Squashed into main" or "Cherry-picked onto main".
 
 A row that cannot act now is grayed with the reason (KBD-04): the none-open, no-worktree, turn-running, wrong-way,
-agent-cannot-move and already-under-way refusals come from one place, `AdeHeaderActions.reason`. The Branch menu
+agent-cannot-move and already-under-way refusals come from one place, `AdeHeaderActions.reason` (and
+`AdeHeaderActions.reasonFor`, the same for a session the focused side may not show: a recap button's). Open PR is
+grayed while the session has a pull request, and Fix Checks while it has none or none of its checks failed
+(`AdeSessions.prReason`). The Branch menu
 asks it as it opens (`RowReasons.set`); the window's Session menu and the command palette ask it through
 `Content.unavailable`, the same sentence-giving hook the transcript cards' commands use, which `AdeChrome.menus` hands
 to the menu bar (`MainMenuBar.setMoreReasons`). A grayed Session row chosen anyway says "command: reason" in the echo
@@ -748,7 +752,7 @@ own model (round 2, A1).
 ## Commands and keys
 
 The Session menu keeps the session list's rows (New Side Session among them), navigation, the split view and Stop at
-its top level, 20 rows at most. Four submenus hold the rest (M6 smoke S13; it was 30 rows): **Branch** (Review, Merge,
+its top level, 20 rows at most. Four submenus hold the rest (M6 smoke S13; it was 30 rows): **Branch** (Review, Commit, Merge,
 Cherry-pick, Push, both Hand offs, Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh), **Plan and Turn**
 (the transcript cards' commands, Rewind to Here, which moved there for New Side Session, and Find in Transcript) and
 **Mode and Model** (Choose Mode, Next Mode, Choose Model).
@@ -775,6 +779,7 @@ Cherry-pick, Push, both Hand offs, Open in IDE), **Pull Request** (Open PR, Fix 
 | `ade.newSideSession` | None; the Session menu, the palette and a chat row's menu ([ade-side-sessions.md](ade-side-sessions.md#as-built-s2)) |
 | `ade.searchSessions`, `ade.transcript.find` | None; in the transcript, the keymap's find key opens its find bar |
 | `ade.session.review`, `ade.session.openInIde` | None |
+| `ade.commit` | None; the Branch menus and a recap button ([ade-worktrees.md](ade-worktrees.md#commit)) |
 | `ade.session.merge`, `ade.session.cherryPick`, `ade.session.push` | None |
 | `ade.session.handOffToWorktree`, `ade.session.handOffToProject` | None |
 
