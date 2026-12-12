@@ -10,24 +10,21 @@ final class ImageHeader {
 
     /** {@code {width, height}} of the picture in {@code b}; {@code {0, 0}} when its header is not one of these. */
     static int[] size(byte[] b) {
-        try {
-            if (b.length >= 24 && u8(b, 0) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') {
-                return dims(be32(b, 16), be32(b, 20));
-            }
-            if (b.length >= 10 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F') {
-                return dims(le16(b, 6), le16(b, 8));
-            }
-            if (b.length >= 26 && b[0] == 'B' && b[1] == 'M') {
-                return dims(le32(b, 18), Math.abs(le32(b, 22)));
-            }
-            if (b.length >= 30 && b[0] == 'R' && b[1] == 'I' && b[8] == 'W' && b[9] == 'E' && b[12] == 'V') {
-                return webp(b);
-            }
-            if (b.length >= 4 && u8(b, 0) == 0xFF && u8(b, 1) == 0xD8) {
-                return jpeg(b);
-            }
-        } catch (IndexOutOfBoundsException e) {
-            // a header cut short: not known
+        // every read below is within the length each branch checks first
+        if (b.length >= 24 && u8(b, 0) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') {
+            return dims(be32(b, 16), be32(b, 20));
+        }
+        if (b.length >= 10 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F') {
+            return dims(le16(b, 6), le16(b, 8));
+        }
+        if (b.length >= 26 && b[0] == 'B' && b[1] == 'M') {
+            return dims(le32(b, 18), Math.abs(le32(b, 22)));
+        }
+        if (b.length >= 30 && b[0] == 'R' && b[1] == 'I' && b[8] == 'W' && b[9] == 'E' && b[12] == 'V') {
+            return webp(b);
+        }
+        if (b.length >= 4 && u8(b, 0) == 0xFF && u8(b, 1) == 0xD8) {
+            return jpeg(b);
         }
         return new int[] {0, 0};
     }

@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
@@ -142,10 +141,8 @@ public final class TranscriptImageStore {
                     // gone meanwhile
                 }
             }
-        } catch (NoSuchFileException e) {
-            return out;
         } catch (IOException e) {
-            return out;
+            return out; // none yet (NoSuchFileException), or unreadable: nothing to count or drop
         }
         return out;
     }

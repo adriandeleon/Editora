@@ -239,6 +239,65 @@ class AgentImagesFxTest {
         });
     }
 
+    private static String status(AgentImageViewer viewer) {
+        return ((Label) viewer.stage().getScene().getRoot().lookup(".agent-image-viewer-status")).getText();
+    }
+
+    private static KeyEvent shortcut(KeyCode code) {
+        boolean mac = System.getProperty("os.name", "").startsWith("Mac");
+        return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, !mac, false, mac);
+    }
+
+    @Test
+    void theViewerSaysWhenAPictureIsGoneFollowsItsOwnersLookAndItsKeysCopyAndSave() throws Exception {
+        // a picture dropped by the cap, and an attachment deleted since: each says so, nothing to copy or save
+        AgentImageViewer dropped = FxTestSupport.callOnFx(
+                () -> AgentImageViewer.show(null, TranscriptImage.notKept("old.png", "image/png"), "old.png"));
+        Path goneFile = dir.resolve("gone.png");
+        AgentImageViewer gone = FxTestSupport.callOnFx(() ->
+                AgentImageViewer.show(null, TranscriptImage.ofFile(goneFile, "gone.png", "image/png"), "gone.png"));
+        FxTestSupport.awaitFxCondition(() -> status(gone).contains("not kept"), "the missing file is told");
+        Path nowhere = dir.resolve("nowhere.png");
+        AgentImageViewer.saveTargetForTest = nowhere;
+        FxTestSupport.runOnFx(gone::saveAs);
+        FxTestSupport.awaitFxCondition(() -> status(gone).contains(nowhere.toString()), "the failed save is told");
+        assertFalse(Files.exists(nowhere));
+        FxTestSupport.runOnFx(() -> {
+            assertEquals("old.png: not kept", status(dropped));
+            assertNull(dropped.shown());
+            dropped.stage().close();
+            gone.stage().close();
+        });
+
+        // over a window: its look is followed, and Ctrl/Cmd+C and +S copy and save
+        Stage owner = FxTestSupport.callOnFx(() -> {
+            Stage stage = new Stage();
+            stage.setScene(new Scene(new StackPane(), 200, 100));
+            stage.show();
+            stages.add(stage);
+            return stage;
+        });
+        byte[] png = png(120, 80, 9);
+        AgentImageViewer viewer = FxTestSupport.callOnFx(
+                () -> AgentImageViewer.show(owner, TranscriptImage.ofBytes("shot", "image/png", png), "shot"));
+        FxTestSupport.awaitFxCondition(() -> viewer.shown() != null, "the whole picture");
+        Path saved = dir.resolve("keyed.png");
+        AgentImageViewer.saveTargetForTest = saved;
+        FxTestSupport.runOnFx(() -> {
+            assertEquals("shot.png", viewer.fileName(), "its name, with its type's extension");
+            owner.getScene().getStylesheets().add("data:text/css,.root{}");
+            assertEquals(
+                    owner.getScene().getStylesheets(), viewer.stage().getScene().getStylesheets());
+            Clipboard.getSystemClipboard().clear();
+            Node root = viewer.stage().getScene().getRoot();
+            javafx.event.Event.fireEvent(root, shortcut(KeyCode.C));
+            assertTrue(Clipboard.getSystemClipboard().hasImage(), "Shortcut+C copies the picture");
+            javafx.event.Event.fireEvent(root, shortcut(KeyCode.S));
+        });
+        FxTestSupport.awaitFxCondition(() -> Files.exists(saved) && Files.size(saved) == png.length, "Shortcut+S");
+        assertArrayEquals(png, Files.readAllBytes(saved));
+    }
+
     @Test
     void aPromptsPictureIsAThumbnailOnItsCardNamedByItsFileInTheAdeAndTheIdePanel() throws Exception {
         Path file = dir.resolve("mockup.png");

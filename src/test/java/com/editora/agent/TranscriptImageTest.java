@@ -66,6 +66,52 @@ class TranscriptImageTest {
         assertArrayEquals(new int[] {0, 0}, ImageHeader.size(new byte[] {(byte) 0x89, 'P', 'N', 'G'}));
     }
 
+    private static byte[] bytes(int... values) {
+        byte[] b = new byte[values.length];
+        for (int i = 0; i < values.length; i++) {
+            b[i] = (byte) values[i];
+        }
+        return b;
+    }
+
+    private static byte[] webp(String chunk, int length) {
+        byte[] b = new byte[length];
+        System.arraycopy("RIFF".getBytes(), 0, b, 0, 4);
+        System.arraycopy(("WEBP" + chunk).getBytes(), 0, b, 8, 8);
+        return b;
+    }
+
+    @Test
+    void aJpegsSizeIsFoundPastItsOtherSegmentsAndAnOddHeaderIsNotKnown() throws Exception {
+        byte[] jpeg = bytes(
+                0xFF, 0xD8, // start
+                0x00, // a stray byte between segments
+                0xFF, 0xFF, // fill
+                0xFF, 0xD0, // a restart marker: no length
+                0xFF, 0xE0, 0x00, 0x04, 0x4A, 0x46, // APP0, length 4
+                0xFF, 0xC4, 0x00, 0x02, // DHT is not a frame
+                0xFF, 0xC2, 0x00, 0x11, 0x08, 0x01, 0x2C, 0x02, 0x58, 0x03, 0x00); // SOF2: 600 × 300
+        assertArrayEquals(new int[] {600, 300}, ImageHeader.size(jpeg));
+        byte[] shortSegment = bytes(0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x01, 0, 0, 0, 0, 0, 0, 0, 0);
+        assertArrayEquals(new int[] {0, 0}, ImageHeader.size(shortSegment), "a segment shorter than its length");
+        assertArrayEquals(new int[] {0, 0}, ImageHeader.size(bytes(0xFF, 0xD8, 0xFF, 0xC0)), "cut short");
+
+        byte[] extended = webp("VP8X", 30);
+        extended[24] = (byte) (1920 - 1);
+        extended[25] = (byte) ((1920 - 1) >> 8);
+        extended[27] = (byte) (1080 - 1);
+        extended[28] = (byte) ((1080 - 1) >> 8);
+        assertArrayEquals(new int[] {1920, 1080}, ImageHeader.size(extended));
+        byte[] lossy = webp("VP8 ", 30);
+        lossy[26] = (byte) 64;
+        lossy[28] = (byte) 48;
+        assertArrayEquals(new int[] {64, 48}, ImageHeader.size(lossy));
+        assertArrayEquals(new int[] {0, 0}, ImageHeader.size(webp("VP8?", 30)), "a chunk not known");
+        byte[] huge = picture(3, 2, "png");
+        huge[16] = 0x7F; // width over a million: not believed
+        assertArrayEquals(new int[] {0, 0}, ImageHeader.size(huge));
+    }
+
     @Test
     void aPictureFromAnAgentKnowsItsHashSizeAndDimensionsAndIsLetGoOnceStored() throws Exception {
         byte[] png = picture(64, 48, "png");

@@ -70,6 +70,27 @@ class TranscriptImageStoreTest {
     }
 
     @Test
+    void aPictureThatCannotBeWrittenIsNotKeptAndHalfWrittenFilesAreNotCounted() throws Exception {
+        Path folder = dir.resolve("sessions/abc.images");
+        Files.createDirectories(folder.getParent());
+        Files.writeString(folder, "a file where the folder would be");
+        TranscriptImage image = TranscriptImage.ofBytes("", "image/png", bytes(500, 3));
+        TranscriptImageStore.store(folder, image);
+        assertFalse(image.kept(), "it could not be written: shown as not kept, not lost silently");
+        assertNull(image.file());
+
+        Path missing = dir.resolve("sessions/none.images");
+        assertEquals(0, TranscriptImageStore.size(missing), "no folder yet: nothing kept");
+        TranscriptImageStore.deleteFolder(missing); // nothing to delete: no error
+
+        Path other = dir.resolve("sessions/def.images");
+        TranscriptImage kept = TranscriptImage.ofBytes("", "image/png", bytes(700, 4));
+        TranscriptImageStore.store(other, kept);
+        Files.write(other.resolve("cafe.png.tmp"), new byte[5000]); // a write cut short by a crash
+        assertEquals(700, TranscriptImageStore.size(other), "a half-written file is not one of the pictures");
+    }
+
+    @Test
     void pastTheCapTheOldestPicturesGoAndShowAsNotKept() throws Exception {
         Path folder = dir.resolve("s.images");
         TranscriptImage a = TranscriptImage.ofBytes("a", "image/png", bytes(400, 1));
