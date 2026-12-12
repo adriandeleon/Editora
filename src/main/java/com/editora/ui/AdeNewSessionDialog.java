@@ -43,12 +43,14 @@ import static com.editora.i18n.Messages.tr;
  * <p>The Project combo lists the IDE's projects by name in the sessions sidebar's order, then the other folders the
  * catalog knows, then no project; Other folder… picks one more (docs/ade-projects.md, section 3). It shows the name;
  * its tooltip and accessible text say the path. Started from a sidebar heading, the dialog opens on that heading's
- * project with the focus in First prompt.
+ * project with the focus in First prompt; with nothing selected, on the window's project, else the IDE's active one,
+ * else the one used last ({@link Places#fallback}).
  *
  * <p>The worktree row ({@link AdeWorktreeChoice}) shows only for a folder in a Git repository, set as the project's
  * last session chose, on for a project with none (decision 3 of docs/ade-plan.md): the chat then works on a branch
  * {@code agent/<name>} of its own, cut from the base (docs/ade-worktrees.md). The name comes from the first prompt
- * unless one is typed; the base is the branch the project has checked out unless one is typed.
+ * unless one is typed, and the row says it before Start; the base is the branch the project has checked out unless
+ * another is picked or typed.
  *
  * <p>The Model and Mode rows offer what the agent offered when it last ran in the ADE (an agent's lists are known only
  * after {@code session/new}; the Claude Code CLI's modes before it ever ran), after the agent's own default; each is
@@ -150,6 +152,26 @@ final class AdeNewSessionDialog {
             Choice none = Choice.none();
             choices.add(none);
             return new Places(choices, choices.getFirst(), false);
+        }
+
+        /**
+         * The entry to preselect when neither a sidebar row nor a shown session names one: the first of
+         * {@code preferred} the combo lists (the window's project, the IDE's active project, the project used last),
+         * else the first IDE project, else the first entry. The first project of the list was chosen when the IDE's
+         * active one was another (ADE UI/UX review 2026-12-11, V6). Pure.
+         */
+        static Choice fallback(List<Choice> choices, List<@Nullable Path> preferred) {
+            for (Path p : preferred) {
+                if (p == null) {
+                    continue;
+                }
+                for (Choice c : choices) {
+                    if (c.folder() != null && c.is(p)) {
+                        return c;
+                    }
+                }
+            }
+            return choices.stream().filter(Choice::project).findFirst().orElse(choices.getFirst());
         }
 
         /** The folders offered, the chosen one first: what the dialog's test seam is given. */
@@ -426,7 +448,10 @@ final class AdeNewSessionDialog {
             offer(agent);
             agents.valueProperty().addListener((o, was, now) -> offer(now == null ? agent : now));
 
+            // Says what Enter does: a multi-line prompt started at its first line (ADE UI/UX review 2026-12-11, W18).
             prompt.setPromptText(tr("ade.newSession.promptHint"));
+            prompt.setAccessibleHelp(tr("ade.newSession.promptHint"));
+            prompt.textProperty().addListener((o, was, now) -> tree.task(now)); // the branch's name follows it (W11)
             prompt.setPrefRowCount(4);
             prompt.setWrapText(true);
             prompt.setAccessibleText(tr("ade.newSession.prompt"));
@@ -681,6 +706,27 @@ final class AdeNewSessionDialog {
         private static @Nullable String chosen(ComboBox<AdeAgentChoices.Option> box) {
             AdeAgentChoices.Option o = box.getValue();
             return o == null || o.id().isEmpty() ? null : o.id();
+        }
+    }
+
+    /**
+     * The project folder of the session used last: the newest by its last activity, archived or not, with a project
+     * folder; null when there is none. What the dialog falls back to after the IDE's active project (V6). Pure.
+     */
+    static @Nullable Path recentFolder(List<com.editora.session.SessionRecord> records) {
+        com.editora.session.SessionRecord newest = null;
+        for (com.editora.session.SessionRecord r : records) {
+            if (!r.projectFolder().isBlank() && (newest == null || r.updatedAt() > newest.updatedAt())) {
+                newest = r;
+            }
+        }
+        if (newest == null) {
+            return null;
+        }
+        try {
+            return Path.of(newest.projectFolder());
+        } catch (RuntimeException e) {
+            return null;
         }
     }
 

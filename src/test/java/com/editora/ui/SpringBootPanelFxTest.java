@@ -90,7 +90,11 @@ class SpringBootPanelFxTest {
     void aMappingRowShowsItsMethodsAsBadgesAndOtherRowsAnIcon() throws Exception {
         List<SpringBootStructure.Node> nodes = structure();
         FxTestSupport.runOnFx(() -> {
-            stage.setHeight(900); // every row in view
+            // Every row in view, and the window inside the headless screen (1000 x 1000): one taller than the space
+            // under where it was centred reaches past the screen's last row, and HeadlessWindow.blit throws
+            // IndexOutOfBoundsException on the FX thread for each frame it copies (as MapFrameChainFxTest notes).
+            stage.setY(0);
+            stage.setHeight(900);
             panel.show(nodes);
             panel.expandAllForTest();
         });

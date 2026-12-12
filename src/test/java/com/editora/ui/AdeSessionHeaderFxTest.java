@@ -249,9 +249,18 @@ class AdeSessionHeaderFxTest {
                             AdeSessions.MERGE,
                             AdeSessions.CHERRY_PICK,
                             AdeSessions.PUSH,
+                            AdeSessions.OPEN_PR, // in the Branch menu after Push (W17)
+                            AdeSessions.FIX_CHECKS, // shown only while a check fails
                             AdeSessions.HAND_OFF_TO_PROJECT,
                             AdeSessions.SESSION_OPEN_IN_IDE),
                     commands(header));
+            // The branch copies its name, with a word in the echo area; it opens no IDE window (W17).
+            header.branchLink().fire();
+            assertEquals(
+                    "agent/counts",
+                    javafx.scene.input.Clipboard.getSystemClipboard().getString());
+            assertEquals(
+                    tr("ade.header.branch.copied", "agent/counts"), fx.ade().echoText());
         });
 
         Path tree = Path.of(r.worktreeFolder());
@@ -747,6 +756,75 @@ class AdeSessionHeaderFxTest {
     }
 
     @Test
+    void theBranchLinkCopiesItsNameAndTheBranchMenuOffersOpenPrAndFixChecks() throws Exception {
+        // ADE UI/UX review 2026-12-11, W17: the link opened an IDE window, as Open in IDE in the menu beside it does,
+        // and Open PR was in no Branch menu.
+        List<String> copied = new ArrayList<>();
+        List<String> ran = new ArrayList<>();
+        java.util.concurrent.atomic.AtomicBoolean failing = new java.util.concurrent.atomic.AtomicBoolean();
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionHeader header = new AdeSessionHeader(new AdeSessionHeader.Host() {
+                @Override
+                public void changes(
+                        Path folder,
+                        com.editora.git.GitService.ChangesBase base,
+                        java.util.function.Consumer<com.editora.git.GitChanges.Result> done) {}
+
+                @Override
+                public void branchOf(Path folder, java.util.function.Consumer<String> done) {
+                    done.accept("main");
+                }
+
+                @Override
+                public void run(String id) {
+                    ran.add(id);
+                }
+
+                @Override
+                public void copy(String branch, String said) {
+                    copied.add(branch + " | " + said);
+                }
+
+                @Override
+                public boolean checksFailing() {
+                    return failing.get();
+                }
+            });
+            // A project-folder session first: its branch is read (the fake answers at once), then copied. (The fake
+            // never answers the counts, so a worktree session's read would hold the next show's.)
+            header.show(SessionRecord.create("claude", "/p", "t", 1L), Path.of("/p"));
+            assertEquals("main", header.branchText(), "a project-folder session: its branch checked out");
+            header.branchLink().fire();
+            assertEquals(List.of("main | " + tr("ade.header.branch.copied", "main")), copied);
+            copied.clear();
+
+            SessionRecord r =
+                    SessionRecord.create("claude", "/p", "t", 1L).withWorktree("/p-agent-x", "agent/x", "main");
+            header.show(r, Path.of("/p-agent-x"));
+            header.branchLink().fire();
+            assertEquals(List.of("agent/x | " + tr("ade.header.branch.copied", "agent/x")), copied);
+            assertEquals(List.of(), ran, "no IDE window: Open Worktree in IDE is in the Branch menu");
+
+            MenuItem fix = header.menu().getItems().stream()
+                    .filter(i -> AdeSessions.FIX_CHECKS.equals(i.getUserData()))
+                    .findFirst()
+                    .orElseThrow();
+            header.menu().getOnShowing().handle(new Event(Menu.ON_SHOWING));
+            assertFalse(fix.isVisible(), "no failing check: no Fix Checks");
+            failing.set(true);
+            header.menu().getOnShowing().handle(new Event(Menu.ON_SHOWING));
+            assertTrue(fix.isVisible(), "a failing check: Fix Checks");
+            fix.fire();
+            header.menu().getItems().stream()
+                    .filter(i -> AdeSessions.OPEN_PR.equals(i.getUserData()))
+                    .findFirst()
+                    .orElseThrow()
+                    .fire();
+            assertEquals(List.of(AdeSessions.FIX_CHECKS, AdeSessions.OPEN_PR), ran);
+        });
+    }
+
+    @Test
     void wordsOfAPushAndAHandOffSayWhatHappens() {
         AdeWaysBack.Plan push = new AdeWaysBack.Plan(
                 AdeWaysBack.Kind.PUSH,
@@ -771,10 +849,11 @@ class AdeSessionHeaderFxTest {
                 List.of(
                         tr("ade.back.ask.commits", 1),
                         "  • one",
-                        tr("ade.back.ask.uncommitted", 1, "Fix it"),
+                        tr("ade.back.ask.uncommitted", 1),
                         "  • u.txt", // named, not only counted (W11)
                         tr("ade.back.ask.pushNew", "agent/x", "origin")),
                 words.lines());
+        assertEquals("Fix it", words.message(), "the commit message asked for, prefilled with the title (W16)");
 
         AdeHandOff.ToProject back = new AdeHandOff.ToProject(List.of(), null);
         assertEquals(

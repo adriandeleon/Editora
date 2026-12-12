@@ -97,8 +97,7 @@ Ctrl+Alt chords are safe on Windows layouts that type with AltGr. On macOS, Ctrl
 | Command | CUA, IntelliJ, VS Code, Sublime | macOS | Emacs | Action |
 |---|---|---|---|---|
 | `window.openAde` (IDE) / `ade.showIde` (ADE) | Ctrl+Alt+A | ⌘⌥A | `C-x 5 a` | Flip between the two windows |
-| `tool.adeDiff` … `tool.adePr` | Ctrl+Alt+1 … 8 | ⌘⌥1 … 8 | `C-M-1` … `C-M-8` | Show or hide a side pane: Diff, Plan, Tasks, Terminal, Files, Run/Test, Problems, PR (TABS-13) |
-| `tool.adePreview` | Ctrl+Alt+9 | ⌘⌥9 | `C-M-9` | Show or hide the Preview pane, the chat's browser tab ([ade-browser.md](ade-browser.md#as-built-b2)) |
+| `tool.adeDiff` … `tool.adePreview` | Ctrl+Alt+1 … 8 | ⌘⌥1 … 8 | `C-M-1` … `C-M-8` | A side pane, in the stripe's order: Diff, Plan, Terminal, Files, Run/Test, Problems, PR, Preview (TABS-13). Shows it; focuses it when it shows but the focus is elsewhere; hides it from inside it (ADE UI/UX review 2026-12-11, W20/W21). `tool.adeTasks` has no key: it shows the Plan pane, which holds the earlier task lists (W19) |
 | (in the Preview pane's page) | Shift+Esc | ⇧Esc | Shift+Esc | Leave the page for its address: every other key goes to the page, as in a terminal (KBD-15) |
 | `ade.openInIde` | Ctrl+Alt+I | ⌘⌥I | `C-x 5 i` | Open the focused line or hunk in the IDE |
 | `ade.nextWaiting` | Ctrl+Alt+W | ⌘⌥W | `C-M-w` | Go to the next session waiting on you |

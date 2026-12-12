@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -14,7 +15,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ProgressBar;
-import javafx.scene.layout.Priority;
+import javafx.scene.control.TitledPane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
@@ -22,17 +23,24 @@ import com.editora.agent.AcpJson;
 import com.editora.editor.UiZoom;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
-import com.editora.session.TranscriptView;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The ADE's Tasks pane (docs/ade-side-panes.md): every task list the shown chat's agent has sent, newest first. One
- * row per turn that had a plan — the plan as it last stood in that turn ({@link TranscriptModel#plans()}) — says when
- * it arrived and how far it got: still working, finished, or stopped with tasks left, and "N of M done".
+ * The Plan pane's <b>Earlier task lists</b> (docs/ade-side-panes.md): the task lists the shown session's agent sent in
+ * the turns before the current one, newest first, folded under the current task list. It was the Tasks pane, which
+ * showed the same lists as the Plan pane with the words swapped; the two are one pane now (ADE UI/UX review
+ * 2026-12-11, W19). One row per earlier turn that had a task list — the list as it last stood in that turn
+ * ({@link TranscriptModel#plans()}) — says when it arrived and how far it got: finished, or stopped with tasks left,
+ * and "N of M done".
+ *
+ * <p>It listens to nothing of its own: the Plan pane, which follows the session's transcript only while it is on
+ * screen, reads the model's lists once when it attaches ({@link #read}) and passes on the events that change them
+ * ({@link #apply}). A list is earlier once its session's next prompt is sent, so only a prompt or a clear redraws it,
+ * once each. Hidden while there is none (V9). FX thread.
  */
-final class AdeTasksPane implements AdePane, TranscriptView {
+final class AdeTasksPane {
 
     /** Tasks a row lists under its head line; the rest are counted. */
     static final int ROW_TASKS = 8;
@@ -44,130 +52,85 @@ final class AdeTasksPane implements AdePane, TranscriptView {
         STOPPED
     }
 
-    private final VBox root;
+    private final TitledPane fold = new TitledPane();
     private final ListView<TranscriptModel.PlanRun> list = new ListView<>();
-    private final Label placeholder = new Label();
     private @Nullable TranscriptModel model;
 
-    /** Whether the chat shown is an unopened chat's preview (a record, no session). */
-    private boolean previewing;
-
-    private boolean replaying;
-    private boolean busy;
-
     AdeTasksPane() {
-        placeholder.getStyleClass().add("ade-placeholder");
-        placeholder.setWrapText(true);
-        list.setPlaceholder(placeholder);
         list.getStyleClass().add("ade-tasks-list");
         list.setAccessibleText(tr("ade.tasksPane.list"));
         list.setCellFactory(v -> new Row(this, list));
+        list.setPrefHeight(UiZoom.px(220));
         RowMenus.install(
                 list,
                 () -> list.getSelectionModel().getSelectedItem() != null,
                 RowMenus.row(AdePanes.COPY_TASK_LIST, "edit.copy", Icons.copy(), this::copySelected));
         RowMenus.onCopyKey(list, this::copySelected);
-        VBox.setVgrow(list, Priority.ALWAYS);
-        root = UiZoom.padding(new VBox(list), 0, 12, 12, 12);
-        root.getStyleClass().add("ade-tasks-pane");
-        placeholder.setText(tr("ade.pane.noSession"));
+        fold.setContent(list);
+        fold.setExpanded(false); // folded: the current task list is what the pane is about
+        fold.setAnimated(false);
+        fold.getStyleClass().add("ade-tasks-fold");
+        fold.setMaxWidth(Double.MAX_VALUE);
+        AdeFolderPane.shown(fold, false);
     }
 
-    @Override
-    public Region view() {
-        return root;
+    /** The fold: "Earlier task lists (N)" over the list. */
+    Region view() {
+        return fold;
     }
 
     /**
-     * An unopened chat's preview has no run to show (M6 Windows smoke W4): it says to open the session, not that none
-     * is open while the chat shows (ADE review 2026-12-10, U14).
+     * Shows the task lists {@code next} kept of the turns before its current one, in one list change (null: none).
+     * After the model is attached, so its replay is not read event by event.
      */
-    @Override
-    public void followChat(@Nullable Context chat) {
-        previewing = chat != null && chat.preview();
-        follow(previewing || chat == null ? null : chat.transcript());
-        if (model == null) {
-            placeholder.setText(tr(emptyKey())); // follow does nothing when it already followed nothing
-        }
-    }
-
-    /** The placeholder's key while no transcript is followed: a preview's, else no session's. */
-    private String emptyKey() {
-        return previewing ? "ade.pane.unopened" : "ade.pane.noSession";
-    }
-
-    @Override
-    public void follow(@Nullable TranscriptModel next) {
-        TranscriptModel old = model;
-        if (old == next) {
-            return;
-        }
-        if (old != null) {
-            old.detach(this);
-        }
+    void read(@Nullable TranscriptModel next) {
         model = next;
-        busy = false;
-        if (next != null) {
-            replaying = true; // what the model kept is read once, below, not event by event
-            try {
-                next.attach(this);
-            } finally {
-                replaying = false;
-            }
-            busy = next.busy();
-            list.getItems().setAll(next.plans().reversed()); // one change, newest first
-        } else {
-            list.getItems().clear();
-        }
-        placeholder.setText(tr(next == null ? emptyKey() : "ade.tasksPane.empty"));
+        show(next == null ? List.of() : earlier(next.plans(), next.turn()));
     }
 
-    @Override
-    public void focus() {
-        list.requestFocus();
-    }
-
-    @Override
-    public void apply(TranscriptEvent event) {
+    /** An event of the model followed, passed on by the Plan pane (not during its replay). */
+    void apply(TranscriptEvent event) {
         TranscriptModel followed = model;
-        if (replaying || followed == null) {
+        if (followed == null) {
             return;
         }
         switch (event) {
-            case TranscriptEvent.Plan _ -> {
-                TranscriptModel.PlanRun last = followed.lastPlan();
-                if (last != null) {
-                    newest(last);
-                }
-            }
-            case TranscriptEvent.Busy b -> {
-                if (busy != b.busy()) {
-                    busy = b.busy();
-                    list.refresh(); // the newest row's state follows the turn
-                }
-            }
-            case TranscriptEvent.Cleared _ -> list.getItems().clear();
+            // The prompt starts turn p.turn(): the list of the turn before it is earlier now.
+            case TranscriptEvent.UserPrompt p -> show(earlier(followed.plans(), p.turn()));
+            case TranscriptEvent.Cleared _ -> show(List.of());
+            // A full model drops its oldest list for the current turn's new one: the fold drops it too. Rare.
+            case TranscriptEvent.Plan _
+            when list.getItems().size() >= TranscriptModel.MAX_PLANS ->
+                show(earlier(followed.plans(), followed.turn()));
             default -> {}
         }
+    }
+
+    /** The lists of the turns before {@code turn}, newest first, at most {@link TranscriptModel#MAX_PLANS}. Pure. */
+    static List<TranscriptModel.PlanRun> earlier(List<TranscriptModel.PlanRun> oldestFirst, int turn) {
+        List<TranscriptModel.PlanRun> out = new ArrayList<>();
+        for (int i = oldestFirst.size() - 1; i >= 0 && out.size() < TranscriptModel.MAX_PLANS; i--) {
+            TranscriptModel.PlanRun run = oldestFirst.get(i);
+            if (run.turn() < turn) {
+                out.add(run);
+            }
+        }
+        return out;
+    }
+
+    private void show(List<TranscriptModel.PlanRun> runs) {
+        if (!runs.equals(list.getItems())) {
+            list.getItems().setAll(runs); // one change
+        }
+        fold.setText(tr("ade.planPane.earlier", runs.size()));
+        fold.setAccessibleText(fold.getText());
+        AdeFolderPane.shown(fold, !runs.isEmpty());
     }
 
     /** Copies the selected task list: its head line over its tasks as a Markdown checklist. */
     boolean copySelected() {
         TranscriptModel.PlanRun selected = list.getSelectionModel().getSelectedItem();
         return selected != null && RowMenus.copy(head(selected) + "\n\n" + AdePlanPane.markdown(selected.entries()));
-    }
-
-    /** Puts {@code run} at the top: in place of its turn's row, or as a new one (the oldest past the bound drops). */
-    private void newest(TranscriptModel.PlanRun run) {
-        var items = list.getItems();
-        if (!items.isEmpty() && items.get(0).turn() == run.turn()) {
-            items.set(0, run);
-            return;
-        }
-        items.add(0, run);
-        if (items.size() > TranscriptModel.MAX_PLANS) {
-            items.remove(TranscriptModel.MAX_PLANS, items.size());
-        }
     }
 
     /** How far {@code run} got; {@code current}: it is the newest turn's and that turn still runs. Pure. */
@@ -199,10 +162,10 @@ final class AdeTasksPane implements AdePane, TranscriptView {
         return format.withLocale(locale).format(time);
     }
 
-    /** The head line of {@code run}'s row: when, how far, and "N of M done". */
+    /** The head line of {@code run}'s row: when, how far, and "N of M done". An earlier list no longer runs. */
     String head(TranscriptModel.PlanRun run) {
         ZoneId zone = ZoneId.systemDefault();
-        State state = state(run, current(run));
+        State state = state(run, false);
         return tr(
                 "ade.tasksPane.head",
                 when(run.arrived(), LocalDate.now(zone), zone, Locale.getDefault(Locale.Category.FORMAT)),
@@ -211,28 +174,18 @@ final class AdeTasksPane implements AdePane, TranscriptView {
                 run.entries().size());
     }
 
-    /** Whether {@code run} is the newest turn's and that turn still runs. */
-    boolean current(TranscriptModel.PlanRun run) {
-        TranscriptModel followed = model;
-        if (!busy || followed == null) {
-            return false;
-        }
-        TranscriptModel.PlanRun last = followed.lastPlan();
-        return last != null && last.turn() == run.turn() && followed.turn() == run.turn();
-    }
-
     /** The rows shown, newest first (tests). */
     List<TranscriptModel.PlanRun> runs() {
         return List.copyOf(list.getItems());
     }
 
-    /** The text the empty pane shows (tests). */
-    String placeholderText() {
-        return placeholder.getText();
-    }
-
     ListView<TranscriptModel.PlanRun> list() {
         return list;
+    }
+
+    /** The fold over the list (tests). */
+    TitledPane fold() {
+        return fold;
     }
 
     /** One turn's task list: its head line, a progress bar, and its first tasks. */
@@ -267,7 +220,7 @@ final class AdeTasksPane implements AdePane, TranscriptView {
                 setAccessibleText(null);
                 return;
             }
-            State state = state(run, pane.current(run));
+            State state = state(run, false);
             String line = pane.head(run);
             head.setText(glyph(state) + " " + line);
             head.getStyleClass()

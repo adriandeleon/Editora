@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,7 @@ import java.util.logging.Logger;
 
 import javafx.stage.Window;
 
+import com.editora.agent.AcpJson;
 import com.editora.ai.AiProvider;
 import com.editora.config.Settings;
 import com.editora.harness.SecretRedactor;
@@ -235,24 +237,69 @@ final class AdeChatLogs {
 
     /** Puts what a log shows into {@code model}: its events, and a line for each note. FX thread. */
     static void feed(TranscriptModel model, String title, List<Object> shown) {
+        feed(model, title, shown, false);
+    }
+
+    /**
+     * What a turn summary read from a log does: nothing, for a turn of a session closed since; the wrap-up card offers
+     * no Review or Undo for it.
+     */
+    static final TranscriptEvent.TurnActions LOGGED =
+            new TranscriptEvent.TurnActions(() -> {}, () -> {}, () -> {}, () -> {});
+
+    /**
+     * Puts what a log shows into {@code model}: its events, a plan asked for as its plan card, answered as it was, and
+     * a line for each other note (ADE UI/UX review 2026-12-11, C12). With {@code links} (a closed session's preview), a
+     * turn's files are its summary line with a link per file; else a line of their names, as the agent's resume
+     * replaces them. FX thread.
+     */
+    static void feed(TranscriptModel model, String title, List<Object> shown, boolean links) {
         model.add(new TranscriptEvent.Title(title));
-        String summary = null;
+        Map<Long, TranscriptEvent.PlanOutcome> answers = new HashMap<>();
         for (Object o : shown) {
-            if (o instanceof TranscriptLog.Note note && note.kind().equals("files") && summary != null) {
-                model.add(new TranscriptEvent.Line(summary + " · " + note.text()));
-                summary = null;
-                continue;
+            if (o instanceof TranscriptLog.Note note && note.kind().equals("planAnswered")) {
+                try {
+                    answers.put(note.id(), TranscriptEvent.PlanOutcome.valueOf(note.text()));
+                } catch (IllegalArgumentException e) {
+                    // an outcome a later build added: the card says it was answered
+                }
             }
+        }
+        String summary = null;
+        long summaryId = -1;
+        for (Object o : shown) {
+            if (o instanceof TranscriptLog.Note note && note.kind().equals("files")) {
+                if (summaryId >= 0) {
+                    model.turnFiles(summaryId, note.files());
+                    summaryId = -1;
+                    continue;
+                }
+                if (summary != null) {
+                    model.add(new TranscriptEvent.Line(summary + " · " + note.text()));
+                    summary = null;
+                    continue;
+                }
+            }
+            summaryId = -1;
             if (summary != null) {
                 model.add(new TranscriptEvent.Line(summary));
                 summary = null;
             }
             switch (o) {
                 case TranscriptLog.Note note
-                when note.kind().equals("summary") -> summary = tr("agent.summary.files", parseCount(note.text()));
+                when note.kind().equals("summary") -> {
+                    if (links) {
+                        summaryId = model.turnSummary(parseCount(note.text()), LOGGED);
+                    } else {
+                        summary = tr("agent.summary.files", parseCount(note.text()));
+                    }
+                }
                 case TranscriptLog.Note note
                 when note.kind().equals("permission") ->
                     model.add(new TranscriptEvent.Line(tr("ade.log.asked", note.text())));
+                case TranscriptLog.Note note
+                when note.kind().equals("plan") -> plan(model, note.text(), answers.get(note.id()));
+                case TranscriptLog.Note note when note.kind().equals("planAnswered") -> {}
                 case TranscriptLog.Note note -> model.add(new TranscriptEvent.Line(note.text()));
                 case TranscriptEvent e -> model.add(e);
                 default -> {}
@@ -260,6 +307,40 @@ final class AdeChatLogs {
         }
         if (summary != null) {
             model.add(new TranscriptEvent.Line(summary));
+        }
+    }
+
+    /** The option ids of a plan read from a log: what its card is answered with. */
+    private static final String APPROVE = "logged-approve";
+
+    private static final String REJECT = "logged-reject";
+
+    /**
+     * Gives {@code model} a plan read from a log as the request it was ({@code text}, "" for the reply above), settled
+     * at once as it was answered ({@code outcome}; null: it ended unanswered): its card is the
+     * answered plan card, with no actions.
+     */
+    private static void plan(TranscriptModel model, String text, TranscriptEvent.@Nullable PlanOutcome outcome) {
+        String shown = text.isEmpty() ? tr("ade.planCard.above") : text;
+        AcpJson.ToolCall call = new AcpJson.ToolCall(
+                "logged-plan", shown, "switch_mode", "completed", List.of(), text, null, List.of(), null);
+        AcpJson.PermissionRequest request = new AcpJson.PermissionRequest(
+                shown,
+                List.of(
+                        new AcpJson.PermissionOption(APPROVE, "Yes", "allow_once"),
+                        new AcpJson.PermissionOption(REJECT, "No", "reject_once")),
+                call);
+        long id = model.askPermission(request, answer -> {});
+        String option = outcome == null
+                ? null
+                : switch (outcome) {
+                    case IMPLEMENT, APPROVE -> APPROVE;
+                    case REJECT -> REJECT;
+                    case LEFT -> null;
+                };
+        model.settlePermission(id, option);
+        if (outcome != null) {
+            model.answerPlan(id, outcome); // after: said exactly (Approve only), not read from the option
         }
     }
 

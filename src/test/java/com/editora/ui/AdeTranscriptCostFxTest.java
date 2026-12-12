@@ -93,10 +93,10 @@ class AdeTranscriptCostFxTest {
             print("nodes_built_at_attach", built);
             print("scene_nodes", nodes);
             assertEquals(
-                    TranscriptModel.MAX_ENTRIES,
+                    TranscriptModel.MAX_ENTRIES + 1,
                     entries,
                     "four entries a turn (the call's two updates are one) and the last turn's wrap-up card, within the"
-                            + " bound");
+                            + " bound, under the line that says earlier turns are not shown (C11)");
             assertTrue(FxTestSupport.callOnFx(view::atEnd), "a late view opens at the end of the chat");
             assertTrue(built > 0 && built <= NODES_BUILT_AT_ATTACH, "nodes built to show the end: " + built);
             assertTrue(nodes <= SCENE_NODES, "scene nodes: " + nodes);
@@ -138,7 +138,10 @@ class AdeTranscriptCostFxTest {
             FxTestSupport.runOnFx(() -> {
                 print("live_entries", view.entries().size());
                 print("live_nodes_held", view.nodesHeld());
-                assertEquals(TranscriptModel.MAX_ENTRIES, view.entries().size(), "the oldest go past the bound");
+                assertEquals(
+                        TranscriptModel.MAX_ENTRIES + 1,
+                        view.entries().size(),
+                        "the oldest go past the bound; the first line says so (C11)");
                 assertTrue(view.chars() <= TranscriptModel.MAX_CHARS);
                 assertTrue(view.nodesHeld() <= AdeTranscript.NODE_CACHE, "nodes held: " + view.nodesHeld());
                 assertTrue(view.following() && view.atEnd(), "it kept following the end");

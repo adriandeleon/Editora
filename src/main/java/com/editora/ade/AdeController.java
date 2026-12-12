@@ -352,6 +352,7 @@ public final class AdeController implements AdeWindow {
         this.panes = sides;
         sides.show(read.paneVisible ? read.pane : null);
         Region stripe = sides.stripe(id -> registry.run(AdeWindow.paneCommand(id)));
+        sides.setOnHide(this::hidePane); // the column's hide button and the open pane's stripe button (W21)
         stripe.getStyleClass().add("ade-pane-stripe");
 
         echo.say(tr("ade.echo.ready"));
@@ -791,6 +792,8 @@ public final class AdeController implements AdeWindow {
         for (String pane : AdeWindowState.PANES) {
             registry.register(Command.of(AdeWindow.paneCommand(pane), () -> togglePane(pane)));
         }
+        // The Tasks pane is the Plan pane's now (W19): its command stays, so a key a user bound to it still works.
+        registry.register(Command.of(AdeWindow.paneCommand(AdeWindowState.OLD_TASKS_PANE), () -> togglePane("plan")));
     }
 
     /** The ADE's page of the user guide for this build (W7). */
@@ -1252,9 +1255,9 @@ public final class AdeController implements AdeWindow {
     }
 
     /**
-     * Shows side pane {@code pane}, focused, or hides the column when that pane is already on screen (TABS-13): the
-     * focus then goes back to the transcript when it was in the pane (TABS-19). The choice is kept in
-     * {@code ade-state.json}.
+     * Shows side pane {@code pane}, focused; when that pane is already on screen, focuses it, or hides the column when
+     * the focus is in it already (TABS-13, as the IDE's tool window keys do; ADE UI/UX review 2026-12-11, W21): the
+     * focus then goes back to the transcript (TABS-19). The choice is kept in {@code ade-state.json}.
      */
     void togglePane(String pane) {
         Region column = sidePane;
@@ -1268,14 +1271,10 @@ public final class AdeController implements AdeWindow {
         state.sidebarWidth = shownWidth(sidebar, state.sidebarWidth);
         state.paneWidth = shownWidth(column, state.paneWidth);
         if (shown && pane.equals(state.pane)) {
-            boolean focused = contains(column, focusOwner());
-            split.getItems().remove(column); // out of the split, so the transcript takes its room
-            state.paneVisible = false;
-            sides.show(null);
-            applyDividers();
-            Content filled = content;
-            if (focused && filled != null) {
-                focusInto(filled.focusedCenter(), filled.taskCard());
+            if (contains(column, focusOwner())) {
+                hidePane();
+            } else {
+                sides.focus(); // shown, not focused: the key reaches it, as the IDE's tool window keys do (W21)
             }
             return;
         }
@@ -1287,6 +1286,33 @@ public final class AdeController implements AdeWindow {
         }
         sides.show(pane);
         sides.focus();
+    }
+
+    /**
+     * Hides the side pane column: the pane column's hide button, a press of the open pane's stripe button, and the
+     * pane's key with the focus in it (W21). The focus goes back to the transcript when it was in the pane (TABS-19).
+     */
+    void hidePane() {
+        Region column = sidePane;
+        SplitPane split = columns;
+        Panes sides = panes;
+        if (column == null
+                || split == null
+                || sides == null
+                || !split.getItems().contains(column)) {
+            return;
+        }
+        state.sidebarWidth = shownWidth(sidebar, state.sidebarWidth);
+        state.paneWidth = shownWidth(column, state.paneWidth);
+        boolean focused = contains(column, focusOwner());
+        split.getItems().remove(column); // out of the split, so the transcript takes its room
+        state.paneVisible = false;
+        sides.show(null);
+        applyDividers();
+        Content filled = content;
+        if (focused && filled != null) {
+            focusInto(filled.focusedCenter(), filled.taskCard());
+        }
     }
 
     /** The side pane on screen, or {@code null} when the column is hidden. */

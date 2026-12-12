@@ -542,6 +542,65 @@ class AdeFolderPanesFxTest {
         });
     }
 
+    /**
+     * ADE UI/UX review 2026-12-11, W26: the Files pane's filter lists the folder's files whose path matches, whatever
+     * the tree has read, and Changed only lists the files the agent changed; with neither, the tree is back.
+     */
+    @Test
+    void theFilesPaneFiltersByPathAndListsTheChangedFilesOnly() throws Exception {
+        Path deep = Files.createDirectories(one.resolve("src/main/java/ex"));
+        Path greeter = Files.writeString(deep.resolve("Greeter.java"), "class Greeter {}\n");
+        Files.writeString(deep.resolve("Main.java"), "class Main {}\n");
+        Path readme = Files.writeString(one.resolve("README.md"), "# one\n");
+        Files.createDirectories(one.resolve("build"));
+        Files.writeString(one.resolve("build/Greeter.class"), "x");
+        Files.writeString(one.resolve(".gitignore"), "build/\n");
+        TranscriptModel chat = new TranscriptModel();
+        chat.add(edit(readme));
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = panes();
+            p.follow(chat, one);
+            p.show("files");
+            return p;
+        });
+        AdeFilesPane pane = FxTestSupport.callOnFx(() -> (AdeFilesPane) panes.pane("files"));
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(pane.filterField().isVisible());
+            assertFalse(pane.filtering());
+            pane.filterField().setText("greet");
+            pane.applyFilter(); // as the pause after typing does
+        });
+        Await.until(() -> onFx(() -> pane.matches().getItems().size() == 1), "the match, found off the FX thread");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(greeter, pane.matches().getItems().getFirst(), "ignored build output left out");
+            assertTrue(pane.filtering());
+            pane.matches().getSelectionModel().select(0);
+            Event.fireEvent(
+                    pane.matches(),
+                    new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
+            assertTrue(host.opened.getLast().startsWith("file one src/main/java/ex/Greeter.java:"), "Enter opens it");
+
+            pane.filterField().setText("");
+            pane.changedOnlyButton().setSelected(true);
+            assertEquals(List.of(readme), pane.matches().getItems(), "Changed only: the agent's files");
+            pane.filterField().setText("nothing like it");
+            pane.applyFilter();
+            assertTrue(pane.matches().getItems().isEmpty());
+            assertEquals(
+                    tr("ade.filesPane.noMatch"),
+                    ((javafx.scene.control.Label) pane.matches().getPlaceholder()).getText());
+
+            chat.add(edit(greeter));
+            pane.filterField().setText("");
+            pane.applyFilter();
+            assertEquals(2, pane.matches().getItems().size(), "a newly changed file joins the list");
+
+            pane.changedOnlyButton().setSelected(false);
+            assertFalse(pane.filtering());
+            assertTrue(pane.matches().getItems().isEmpty(), "neither on: the tree again");
+        });
+    }
+
     @Test
     void theFilesPaneMovesToTheNextChatsFolder() throws Exception {
         Files.writeString(one.resolve("one.txt"), "1");
@@ -776,6 +835,64 @@ class AdeFolderPanesFxTest {
             assertEquals(tr("ade.runTestPane.none"), pane.summaryText());
             assertEquals(tr("ade.runTestPane.ideNote"), pane.noteText(), "an IDE window runs that folder's tests");
         });
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W24: the Run pane has Run Tests, which runs the folder's tests and says why when it
+     * cannot, and Ask the Agent on a failed test, which drafts a prompt with the test and its failure. V9: no run, no
+     * empty list.
+     */
+    @Test
+    void runTestsRunsTheFolderAndAskTheAgentDraftsAFailedTestsPrompt() throws Exception {
+        Files.writeString(one.resolve("go.mod"), "module ex\n");
+        TranscriptModel chat = new TranscriptModel();
+        List<String> drafted = new ArrayList<>();
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = panes();
+            p.setAskAgent(drafted::add);
+            p.follow(chat, one);
+            p.show("runTest");
+            return p;
+        });
+        AdeRunTestPane pane = FxTestSupport.callOnFx(() -> (AdeRunTestPane) panes.pane("runTest"));
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(pane.list().isVisible() || pane.list().isManaged(), "V9: no run, no empty list");
+            assertFalse(pane.askAgent(), "no failed test: nothing to ask");
+            assertTrue(drafted.isEmpty());
+            assertTrue(pane.runTestsButton().isVisible());
+            pane.runTestsButton().fire();
+        });
+        BuildService.Listener build = Objects.requireNonNull(host.build, "Run Tests started the folder's run");
+        FxTestSupport.runOnFx(() -> {
+            build.onOutput("{\"Action\":\"run\",\"Package\":\"ex\",\"Test\":\"TestShout\"}", false);
+            build.onOutput(
+                    "{\"Action\":\"output\",\"Package\":\"ex\",\"Test\":\"TestShout\",\"Output\":\"want HI\\n\"}",
+                    false);
+            build.onOutput("{\"Action\":\"fail\",\"Package\":\"ex\",\"Test\":\"TestShout\",\"Elapsed\":0.02}", false);
+            build.onExit(1);
+        });
+        Await.until(() -> onFx(() -> pane.summaryText().startsWith("✖")), "the run ended failed");
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(pane.runTestsButton().isDisabled(), "the run ended: it can run again");
+            assertTrue(pane.list().isVisible());
+            assertFalse(pane.askButton().isVisible(), "no row selected: no failure shown to ask about");
+            pane.list().getSelectionModel().select(0);
+            assertTrue(pane.askButton().isVisible(), "a failed test's detail has Ask the Agent");
+            pane.askButton().fire();
+            assertEquals(1, drafted.size());
+            AdeRunTestPane.Row row = pane.rows().getFirst();
+            String prompt = drafted.getFirst();
+            assertTrue(
+                    prompt.startsWith(tr("ade.ask.testPrompt", row.name()))
+                            || prompt.startsWith(
+                                    tr("ade.ask.testAtPrompt", row.name(), "x").split("x")[0]),
+                    prompt);
+            assertTrue(prompt.contains("want HI"), "the failure's output goes with it: " + prompt);
+
+            panes.follow(chat, two); // no build there
+            pane.runTestsButton().fire();
+        });
+        Await.until(() -> onFx(() -> !pane.runNoteText().isEmpty()), "why it could not run");
     }
 
     /**
@@ -1076,7 +1193,8 @@ class AdeFolderPanesFxTest {
         FxTestSupport.runOnFx(() -> {
             assertEquals(1, pane.rows().size(), "only the files the chat touched");
             assertEquals(a, pane.rows().getFirst().file());
-            assertEquals(tr("ade.problemsPane.summary", 0, 1, 0, 1), pane.summaryText());
+            // No language server runs here (tests): the problems' own source says who found them (W25).
+            assertEquals(tr("ade.problemsPane.summaryBy", 0, 1, 0, 1, "test"), pane.summaryText());
             assertEquals(
                     tr("ade.problemsPane.row", tr("ade.problemsPane.severity.warning"), "A.java", 3, "unused x"),
                     pane.spoken(pane.rows().getFirst()),
@@ -1173,8 +1291,69 @@ class AdeFolderPanesFxTest {
             // list that said "No problems." again. One sentence now.
             chat.add(edit(one.resolve("A.java")));
             pane.refresh();
-            assertEquals(tr("ade.problemsPane.clean", 1), pane.summaryText());
+            // ADE UI/UX review 2026-12-11, W25: with no language server for the file, "No problems" read as a clean
+            // bill when nothing had looked. It says so now; with one, it names who checked.
+            assertEquals(tr("ade.problemsPane.unchecked", 1), pane.summaryText());
             assertEquals("", ((javafx.scene.control.Label) pane.list().getPlaceholder()).getText());
+            assertFalse(pane.list().isVisible() || pane.list().isManaged(), "V9: no problem, no empty list");
+            assertFalse(pane.askButton().isVisible(), "nothing to ask about");
+            pane.servers(services -> List.of("Eclipse JDT", "SonarLint"));
+            pane.refresh();
+            assertEquals(tr("ade.problemsPane.cleanBy", 1, "Eclipse JDT, SonarLint"), pane.summaryText());
+        });
+    }
+
+    /** W25: who checked the files is the servers that run, else the sources the problems name, else nobody. */
+    @Test
+    void whoCheckedIsTheRunningServersElseTheProblemsSources() {
+        Path a = one.resolve("A.java");
+        List<AdeProblemsPane.Row> rows = List.of(
+                new AdeProblemsPane.Row(a, diagnostic(0, LspDiagnostic.Severity.ERROR, "x")),
+                new AdeProblemsPane.Row(a, new LspDiagnostic(1, 0, 1, 1, LspDiagnostic.Severity.ERROR, "y", "", " ")),
+                new AdeProblemsPane.Row(a, diagnostic(2, LspDiagnostic.Severity.ERROR, "z")));
+        assertEquals("test", AdeProblemsPane.checkedBy(List.of(), rows), "each source once, blanks left out");
+        assertEquals("jdtls", AdeProblemsPane.checkedBy(List.of("jdtls"), rows), "the servers running say it");
+        assertEquals("", AdeProblemsPane.checkedBy(List.of(), List.of()));
+        assertEquals(List.of(), AdeProblemsPane.serversOf(host.services(one)), "no language server started");
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W24: Ask the Agent on a problem drafts a prompt with its severity, file, line and
+     * message for the session's composer; nothing is sent, and with no session nothing is drafted.
+     */
+    @Test
+    void askTheAgentDraftsAProblemsPromptWithItsFileAndLine() throws Exception {
+        Path a = Files.createDirectories(one.resolve("src")).resolve("A.java");
+        Files.writeString(a, "class A {}\n");
+        TranscriptModel chat = new TranscriptModel();
+        chat.add(edit(a));
+        ProjectServices services = host.services(one);
+        services.diagnostics().accept(a, List.of(diagnostic(6, LspDiagnostic.Severity.ERROR, "cannot find x")));
+        List<String> drafted = new ArrayList<>();
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = panes();
+            p.setAskAgent(drafted::add);
+            p.follow(chat, one);
+            p.show("problems");
+            return p;
+        });
+        FxTestSupport.runOnFx(() -> {
+            AdeProblemsPane pane = (AdeProblemsPane) Objects.requireNonNull(panes.pane("problems"));
+            assertTrue(pane.list().isVisible() && pane.askButton().isVisible());
+            com.editora.command.CommandRegistry registry = new com.editora.command.CommandRegistry();
+            panes.register(registry);
+            registry.run(AdePanes.ASK_AGENT); // nothing selected: the first problem
+            assertEquals(
+                    List.of(AdeAskAgent.problem(
+                            tr("ade.problemsPane.severity.error"), "src/A.java", 7, "cannot find x", "test")),
+                    drafted);
+            assertTrue(drafted.getFirst().contains("src/A.java:7")
+                    && drafted.getFirst().contains("cannot find x"));
+            pane.askButton().fire();
+            assertEquals(2, drafted.size(), "the button under the list does the same");
+            panes.follow((TranscriptModel) null, one);
+            pane.askAgent();
+            assertEquals(2, drafted.size(), "no session: nothing drafted");
         });
     }
 
@@ -1309,14 +1488,6 @@ class AdeFolderPanesFxTest {
             assertEquals(tr("ade.terminalPane.preview"), terminal.placeholderText());
             panes.followChat(null);
             assertEquals(tr("ade.folderPane.noSession"), terminal.placeholderText(), "no chat: no session is open");
-
-            panes.show("tasks");
-            AdeTasksPane tasks = (AdeTasksPane) Objects.requireNonNull(panes.pane("tasks"));
-            assertEquals(tr("ade.pane.noSession"), tasks.placeholderText());
-            panes.followChat(new AdePane.Context(chat, one, null, record));
-            assertEquals(tr("ade.pane.unopened"), tasks.placeholderText());
-            panes.followChat(new AdePane.Context(chat, one, null, null));
-            assertEquals(tr("ade.tasksPane.empty"), tasks.placeholderText(), "a chat with a session: its lists");
 
             // The Plan pane says the same of a preview, not that no session is open while the chat shows (U14).
             panes.followChat(null);

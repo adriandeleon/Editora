@@ -73,7 +73,7 @@ class SettingsResetFlowTest {
 
     /**
      * A chord no bundled keymap binds: a reset drops a carried key that the default keymap already uses. ({@code C-M-9}
-     * was free until the ADE's Preview pane took it.)
+     * was free until the ADE's Preview pane took it; the ADE UI/UX review moved Preview to {@code C-M-8}.)
      */
     private static final String FREE_CHORD = "C-M-S-F11";
 

@@ -45,7 +45,13 @@ The ADE runs the agent you set up for the AI Agent panel:
    security question as the IDE's MCP switch, then turns the server on with AI;
    **Cancel** there leaves AI on and the tools off.
 2. Install an ACP agent and check its command under **Settings → AI Agent**.
-   The ADE's empty window lists the agents it found on this computer.
+   The ADE's empty window lists the agents it found on this computer. When it
+   finds none, it says how to install Claude Code, with a link to this guide's
+   page on setting up an agent.
+
+The empty window's main button is the first step still to take: **Turn on AI**
+while AI is off, none while no agent is found, and **New session** after that.
+On a short window its column scrolls.
 
 If AI is turned off later, opening or sending to a chat says *AI is off, so no
 agent can run*, with **Turn on AI** beside it.
@@ -110,7 +116,8 @@ already had for that folder is the one used, and it stays.
   session (**Archive and stop**); the chats stay in the list.
 
 The ADE remembers its size, place, column widths and the side pane you left
-open.
+open. The first time, the side pane is closed until a session shows, as there
+is nothing in it yet; the first session you open opens it.
 
 ## The window
 
@@ -157,7 +164,8 @@ method takes it for typing a Unicode character. The dialog asks for:
   the other folders your chats use, then **None** for a private, empty folder
   that only this chat uses. **Other folder…** picks another. The dialog opens
   on the project of the row you are on in the sidebar, or of the chat you have
-  open.
+  open. With neither, it opens on the project the IDE has active, else on the
+  one you used last.
 - **Own worktree**: whether the chat gets a Git worktree of its own (see
   [Worktrees](#worktrees)). It shows only for a folder in a Git repository.
 - **Agent**: one of the agents set up in **Settings → AI Agent**.
@@ -170,7 +178,8 @@ method takes it for typing a Unicode character. The dialog asks for:
   longer offers the choice, the session starts in the agent's default and the
   status bar says so. Before an agent has run in the ADE, a line under the two
   rows says its models and modes show there once it has started a session.
-- **First prompt** (optional): sent as the session starts.
+- **First prompt** (optional): sent as the session starts. **Enter** starts
+  the session; **Shift+Enter** adds a line.
 
 ![The New session dialog: Project folder /home/ada/workspace/Editora, Own worktree switched on with the branch name readme-badges cut from master, Agent Claude Code, a first prompt, and the Cancel and Start buttons](/screenshots/docs/ade-new-session.png "A new chat in its own worktree, on agent/readme-badges.")
 
@@ -193,6 +202,8 @@ switcher, each with its chats. From the top:
   one used last comes first. A project's heading shows its name, how many chats
   it has, and a **+** that starts a new session in it.
 - **All projects (N)**: your other IDE projects, folded until you open it.
+  While no project has a session yet, as on a first launch, it is open, so you
+  see where to start one.
 - **Other folders**: chats in a folder that is not an IDE project. **Add as
   project** on a folder's heading adds it to the IDE's projects; Editora never
   does that by itself. A project you remove in the IDE keeps its chats; they
@@ -210,8 +221,10 @@ with its newest chat selected. The IDE's chat list says how many of the
 project's chats the ADE has (**2 in ADE**); click it to do the same.
 
 In a group, pinned chats come first, then the newest. Each row shows the chat's title,
-a second line with **Pinned**, the branch, how long ago it was used and the agent,
-and, at its right end, the chat's pull request and its state. A bold title means
+a second line with how long ago it was used, **Pinned**, the branch (a long one
+is cut in the middle; hover the line for the whole name) and the agent when it
+is not the one new sessions start with, and, at its right end, the chat's pull
+request and its state. A bold title means
 something happened you have not seen.
 
 The icon before the right edge is the chat's pull request, shaped and coloured
@@ -253,7 +266,8 @@ request and it asks nothing more, the next chat waiting on you comes forward by
 itself, and the status bar says where it went, with a **Turn off
 auto-advance** link beside it. The same switch is in **Settings → AI Agent →
 ADE sessions**. `Ctrl+1` to
-`Ctrl+9` show the first to ninth chat in the list as it is shown.
+`Ctrl+9` show the first to ninth chat in the list as it is shown. Hold `Ctrl`
+(`⌘` on a Mac) for a moment and each of the first nine rows shows its digit.
 
 ### Notifications
 
@@ -270,8 +284,12 @@ A chat an IDE window runs notifies from that window, as the AI Agent panel
 always has.
 
 **Filter sessions** at the top matches titles, folders and branches. Typing a
-letter in the list goes to the filter. **Show archived** switches the list to
-your archived chats.
+letter in the list goes to the filter, and Backspace takes the last one back
+off; Backspace never archives. The **Active / Archived** switch at the top of
+the sidebar lists your archived sessions instead of the active ones (**Session:
+Show Archived** flips it); **Needs you** stays on top in both. A session you
+start while the filter hides it clears the filter, so it is listed and
+selected.
 
 ### Opening and resuming
 
@@ -282,7 +300,9 @@ which starts the agent's process again; so does sending it a prompt from the
 composer under it, and the prompt is sent once the agent is back. The resumed
 chat starts with what its log showed. An agent that sends the old conversation
 back as it resumes shows that instead. The model and mode chips under it show
-what the chat will start with; a pick there applies as it resumes.
+what the chat will start with; a pick there applies as it resumes. In a closed
+chat, a plan you were asked to approve shows as its plan card, saying how you
+answered it, and a turn's changed files are links.
 
 Each chat started in the ADE writes what its transcript shows to a log in your
 Editora folder, `sessions/<id>.jsonl`, readable by you alone. API keys,
@@ -338,9 +358,10 @@ beside the chat you have open. Each side has its own transcript, its own end
 box and its own composer, so you can watch one agent work while you answer the
 other.
 
-- One side is focused: a strip over it shows a filled dot, says
-  *(focused)* and has a heavier top edge. The other side's strip shows a hollow
-  dot.
+- A strip over each side names the session it shows. The focused side's
+  strip has a filled dot and a heavier top edge; the other side's has a hollow
+  dot. A screen reader hears *Left side (focused)* or *Right side* before the
+  session's name.
 - Clicking in a side, or moving the keyboard into it, focuses it.
 - Selecting a chat in the sidebar shows it on the focused side, and the side
   pane follows the focused side's chat.
@@ -348,6 +369,8 @@ other.
   the focus there instead.
 - `Alt+PgDn` and `Alt+PgUp` (`C-x o` and `C-x O` in Emacs) visit both sides.
 - **Session: Toggle Split View** again closes the side that is not focused.
+  When the focused side shows no session and the other does (you opened the
+  split and closed it again), the side with the session stays.
 
 Each side keeps room for its transcript and its whole composer, Send and the
 model and mode chips included: opening the split narrows the side pane, and
@@ -369,9 +392,9 @@ in the list:
 | Rename | **Session: Rename…** | F2 |
 | Pin, or unpin | **Session: Pin or Unpin** | |
 | Mark read, or unread to come back to it | **Session: Mark Read or Unread** | |
-| Archive: the agent stops and the chat leaves the list | **Session: Archive** | Delete or Backspace |
+| Archive: the agent stops and the chat leaves the list | **Session: Archive** | Delete (`⌘⌫` on a Mac) |
 | Bring an archived chat back | **Session: Archive**, or **Bring back** on its menu | |
-| Delete from the list, after asking | **Session: Delete…** | Delete or Backspace on an archived chat |
+| Delete from the list, after asking | **Session: Delete…** | Delete (`⌘⌫` on a Mac) on an archived chat |
 | Start a [side session](#side-sessions) from it | **Session: New Side Session…** | |
 
 Archiving offers **Undo** in the status bar. Deleting cannot be undone; the
@@ -424,10 +447,12 @@ folded. A side session whose parent is archived is listed on its own, with
 
 **The note.** When a side session's turn ends, or it waits on you, its
 parent's transcript gets a note. The note shows its title and state, the
-start of its last message, its branch and the lines it changed. **Open**
+start of its last message, its branch, the lines it changed and the time it
+came. **Open**
 shows the side session. **Open Beside** shows it in the split view's other
 side. **Review Changes** opens its changes in the Diff pane. A parent you are
-not looking at is marked unread.
+not looking at is marked unread. A note that says the side session waits on
+you is amber until the side session goes on; then it says **✓ Answered**.
 
 **What the parent's agent hears.** The notes go to the parent's agent with
 your next prompt to the parent, in front of it, marked as reports from side
@@ -470,10 +495,17 @@ In the New session dialog:
   that it starts as the project's last session left it.
 - **Branch name** follows a fixed `agent/` prefix. Leave it empty and the
   branch is named from the first prompt (`agent/fix-login`, then
-  `agent/fix-login-2` if that is taken). A name you type that a branch already
+  `agent/fix-login-2` if that is taken): its first words up to about 30
+  letters, without a short word such as "the" or "in" at the end, and without
+  the prompt's own `#word` markers. A prompt with no Latin letters, in Russian,
+  Chinese or Hindi for example, is named by the date and a short code
+  (`agent/2026-12-11-a3f0`). The line under the row says the name the branch
+  will get before you press **Start**. A name you type that a branch already
   has is refused.
-- **Base branch** (after **from**) is where the branch starts. Empty means the
-  branch your project has checked out; you can type another branch or a commit.
+- **Base branch** (after **from**) is where the branch starts: a list of the
+  project's branches, the one it has checked out first, as "main (checked
+  out)". Leave that one to start from whatever branch the project has checked
+  out when the session starts; pick another, or type a branch or a commit.
 
 The worktree's folder is made **beside the repository**, named
 `<repository>-agent-<name>`, the same place the IDE's
@@ -527,10 +559,12 @@ A line over the transcript says where the chat works:
   included. The numbers follow the agent's edits, a moment after they settle.
 - **In the project folder**: the project and its branch.
 
-Click the branch to open that folder in an IDE window. **Review** shows the
+Click the branch to copy its name; the status bar says so. **Review** shows the
 chat's changes in the [Diff pane](#diff). The **Branch** menu holds the ways
-back and Hand off, below. When the chat has a pull request, its
-[banner](#pr) sits just under this line.
+back, **Open PR…** (and **Fix Checks** while a check of its pull request
+fails), Hand off, and **Open Worktree in IDE**, which opens that folder in an
+IDE window. When the chat has a pull request, its [banner](#pr) sits just
+under this line.
 
 After a squash or cherry-pick, the numbers count only what changed since: the
 squashed work is in the base already. A command that cannot act right now is
@@ -554,7 +588,10 @@ Each one asks first, and the question lists the commits, the files that
 change, and where the base branch is checked out: nowhere, in a clean folder,
 or in a folder with uncommitted changes to other files, which stay as they
 are. Uncommitted changes in the worktree are committed on its branch first;
-the question says so, and **Push Branch…** names them. None of these runs
+the question says so, and **Push Branch…** names them. Their commit message is
+a field in the question, filled in with the session's title: change it there.
+A squash's commit starts with the same message (with a merge commit and
+nothing uncommitted, the field waits until you pick the squash). None of these runs
 while the agent's turn runs, and if the worktree changes while the question is
 up, nothing lands: look again and run it again.
 
@@ -702,7 +739,27 @@ itself (after you approve a plan, say).
 In the transcript, Page Up and Page Down scroll, and `Ctrl+Home` and
 `Ctrl+End` (`⌘` on a Mac) go to the start and the end. Scrolling up stops the
 transcript following new text; going back to the end, or sending a prompt,
-starts it again.
+starts it again. While you read further up and more arrives, **↓ Latest**
+shows at the bottom right; it turns amber, **↓ Waiting on you**, when a
+permission or a plan waits for you, and the view stays where you are reading.
+Click it, or press Enter on it, to go to the end. A very long chat keeps its
+newest turns in view; its first line then says the earlier ones are not shown,
+and **Search Sessions** finds them in the log.
+
+While a turn runs, the line under the last entry says how long it has worked
+(*Working · 1 min 12 s*), or *Waiting on you* while a permission or a plan
+waits for your answer.
+
+A long prompt (past 15 lines or 2,000 characters) shows its first lines, with
+**Show the whole prompt** under it, and **Fold the prompt** folds it again.
+
+A file's link in the transcript (in a tool's card, the turn's summary line or
+the wrap-up card) shows that file in the [Diff](#diff) pane when the agent
+changed it and you have not reviewed it yet; any other file opens in an IDE
+window. Shift+click, or Shift+Enter, always opens it in an IDE window. A turn
+that changed many files shows the first eight, then **+N more**, which shows
+the rest. While the wrap-up card shows a turn's files, the turn's summary line
+above it leaves them out.
 
 Code in the transcript is in your editor theme's syntax colours: the lines a
 Write or Edit card shows (in the file's language, removed lines too, each still
@@ -722,8 +779,9 @@ While a turn runs, the agent's current task list is pinned over the transcript
 (*Tasks · 2 of 4*), and it folds to one line when the turn ends.
 
 When the agent has a plan for you to approve, the transcript shows it on one
-**plan card**: the plan itself (the first 20 lines, with **Show the whole
-plan** for a longer one), then **Implement**, **Approve only**, **Reject**
+**plan card**: the plan itself (the first 20 lines, cut where a paragraph, a
+list item or a code block ends, with **Show the whole plan** for a longer one
+and **Fold the plan** to fold it again), then **Implement**, **Approve only**, **Reject**
 and **Open plan**. An agent that asks in its own words, as Claude Code does,
 has those answers under **More**. A plan written in plan mode is the reply
 just above the card. Once you answer, the buttons go and the card says what
@@ -765,8 +823,10 @@ pick one.
 
 The agent does not forget those turns: agents have no way to take them back.
 Your next prompt tells it which files were put back, and that note shows under
-the prompt. While a turn runs, Rewind waits: stop the turn first, or let it
-end.
+the prompt. While a turn runs, **↶** is grayed and its tooltip says why: stop
+the turn first, or let it end. A prompt that ran before the chat was opened in
+this window (one its log or its agent shows again) has no **↶**: Editora has
+no record of what it changed.
 
 ### The recap's buttons
 
@@ -793,9 +853,12 @@ does this by ending its reply with a comment the transcript does not show:
   {"label": "Open Diff", "command": "tool.adeDiff"}]} -->
 ```
 
-A **reply** button sends its text as your next prompt. A **command** button
+Point at a button to see what it sends or runs. A **reply** button whose text
+is its label sends it as your next prompt. One whose text says more than its
+label puts the text in the composer instead, for you to read it and press
+Enter. A **command** button
 only shows one of the side panes: Diff (`tool.adeDiff`), PR (`tool.adePr`),
-Run (`tool.adeRunTest`), Plan, Tasks, Terminal, Files or Problems. The
+Run (`tool.adeRunTest`), Plan, Terminal, Files or Problems. The
 box shows any other command as plain text and never runs it. To get these
 buttons, ask your agent for them in the project's `AGENTS.md` or `CLAUDE.md`.
 
@@ -805,16 +868,20 @@ Some agents hand parts of a task to subagents (Claude Code's `Agent` tool, for
 example), one or several at once, sometimes in the background. Each one is a
 card in the transcript where the agent started it, folded:
 
-- Its head says **Agent**, the subagent's name and what it does, how many
-  steps it took and for how long.
+- Its head says **Agent**, the subagent's name and what it does (left out when
+  the name already begins with it), how many steps it took and how long it
+  worked. The time it spent waiting for your answer is not counted.
 - While it runs, the line under the head shows its latest step, and **Stop**
-  stops that subagent alone (when the agent lets you).
+  stops that subagent alone (when the agent lets you); a screen reader hears
+  *Stop subagent* and its name.
 - Once it ends, the line shows the start of its report, the answer the agent
   got back.
 
 Click the head, or press **Enter** or **Space** on it, to open the card;
 **Right** opens it and **Left** folds it. Open, it lists the subagent's own
-steps under it, indented, and one folded **Messages** row with what it wrote.
+steps under it, indented, and one folded **Messages** row with what it wrote,
+shown as formatted text. Once it ends, the open card ends with its **Report**,
+long ones folded, and **Copy** on the card copies the report.
 In the transcript, move the keyboard to a card with `Alt+↑` and `Alt+↓`, then
 use the same keys. A subagent's steps never show as the agent's own.
 
@@ -853,16 +920,28 @@ requests** (from an IDE window) and **Remove** it; the agent asks again.
 
 ## Side panes
 
-The stripe at the window's right edge has a button per pane. Press one to show
-that pane and move into it; press it again to hide the column and go back to
-the transcript. **Window → Side Panes** and the command palette (**Side Pane:
-Diff**, **Side Pane: Plan**, …) do the same. The panes follow the chat open in
-the transcript; the folder panes follow the folder it works in (its worktree,
-else its project).
+The stripe at the window's right edge has a button per pane, in the order of
+their keys: Diff, Plan, Terminal, Files, Run, Problems, PR and Preview
+(`Ctrl+Alt+1` … `8`). Press one to show that pane and move into it; press the
+button of the pane shown to hide the column and go back to the transcript. The
+**×** in the pane's title row hides it too. A pane's key moves into it when it
+shows but the keyboard is elsewhere, and hides it when the keyboard is already
+in it. **Window → Side Panes** and the command palette (**Side Pane: Diff**,
+**Side Pane: Plan**, …) do the same. The panes follow the chat open in the
+transcript; the folder panes follow the folder it works in (its worktree, else
+its project).
 
 A pane that is hidden does no work, so having many chats costs nothing extra
 in the panes you are not looking at. Shift+F10 or the Menu key opens a row's
-menu in every pane.
+menu in every pane. A pane with nothing to show is its one sentence, with no
+empty list under it.
+
+**Ask the Agent**, on a failed test in Run, a problem in Problems and a failed
+check in PR (a button and a row-menu entry; **Side Pane: Ask the Agent** in the
+command palette), puts a prompt about that row in the composer: the test with
+its failure and stack, the problem with its file and line, the check with the
+end of its log. Read it, change it if you like, and send it; Editora never
+sends it for you.
 
 ### Plan
 
@@ -876,14 +955,15 @@ Over the tasks it shows the plan that waits for your answer, and after you
 approve it, the approved plan (*Approved plan, turn 3*) while the agent
 carries it out. A task you selected stays selected as the agent updates the
 plan, and a comment you started writing waits for you when you come back to
-that chat.
+that chat. In the comment field under the tasks, **Enter** sends the comment
+to the agent (about the selected task, when one is selected) and
+**Shift+Enter** starts a new line, as in the composer.
 
-### Tasks
-
-Every task list the agent has sent in this session, newest first: when it
-arrived, how far it got (◐ **Working**, ☑ **Finished**, ◌ **Stopped** with tasks
-left), *N of M done*, and its first tasks. **Tasks: Copy Task List** copies the
-selected one.
+Under it all, folded, **Earlier task lists** keeps every task list the agent
+sent in this session's earlier turns, newest first: when it arrived, how far
+it got (☑ **Finished**, or ◌ **Stopped** with tasks left), *N of M done*, and
+its first tasks. **Tasks: Copy Task List** copies the selected one. (This was
+the Tasks pane; **Side Pane: Task Lists** now shows the Plan pane.)
 
 ### Diff
 
@@ -896,8 +976,9 @@ picks what to compare:
 - **Agent changes not kept yet**: what the agent wrote that you have not kept;
 - **a turn**: what that turn wrote. A turn summary's **Review** opens this.
 
-Each file shows its `+N −M` counts and which turns wrote it; each hunk shows
-its lines, in the file's syntax colours.
+Each file shows its path in the chat's folder (a long one gives up its folders
+first; hover for the whole path), its `+N −M` counts and which turns wrote it;
+each hunk shows its lines, in the file's syntax colours.
 
 ![The Diff pane beside a finished chat: agent/shelf-trim against master, 2 files, 3 hunks, 1 kept; the kept hunk at line 23 of Shelf.java is folded to its heading, and the hunks at line 64 of Shelf.java and line 43 of ShelfTest.java show their removed and added lines](/screenshots/docs/ade-diff-pane.png "A worktree chat's branch against its base, with one hunk kept.")
 
@@ -912,7 +993,10 @@ its lines, in the file's syntax colours.
   file. The status bar offers **Undo** to bring the hunk back. If the file has
   changed since the pane read it, nothing changes and the status bar says so.
 
-After Keep or Undo the next hunk is selected, so `K K K` walks the list.
+After Keep or Undo the next hunk is selected, so `K K K` walks the list. On a
+file row, **Keep** and **Undo** (and `K` and `U`) act on every hunk of that
+file. **Keep All** in the row menu (**Diff: Keep All**) keeps every file
+listed. Each button's tooltip names its key.
 
 **Mark as reviewed** (`R`) on a file folds its hunks away in every scope until
 its text changes again; the chat remembers it. **Send comments** (`S`) sends
@@ -921,8 +1005,8 @@ grouped by file and line.
 
 | Key | Does |
 | --- | --- |
-| K | Keep the hunk (a kept branch hunk: unkeep it) |
-| U | Undo the hunk |
+| K | Keep the hunk (a kept branch hunk: unkeep it); on a file row, the whole file |
+| U | Undo the hunk; on a file row, the whole file |
 | Alt+↓ / Alt+↑ | Next / previous hunk, wrapping at the ends |
 | Enter | Open the hunk's first changed line in the IDE (on a file row: the file) |
 
@@ -960,6 +1044,11 @@ Preview** shows the page in the Preview pane, served from the folder on this
 computer, and it reloads each time the agent changes a file of the folder.
 **Files: Refresh** reads the tree and viewer again. `.git` is left out.
 
+Type in the filter field over the tree to list the folder's files whose path
+contains what you typed, wherever they are (ignored folders such as `build/`
+are left out). **Changed only** lists just the files the agent changed. Clear
+both to see the tree again.
+
 ### Run
 
 **Running**, at the top, lists the apps that run from the chat's folder: a
@@ -970,9 +1059,10 @@ Boot · DemoApplication*, *node server.js*), its ports, and where it came from:
 *started by the agent*, *from the IDE* or *outside the ADE*. The list updates
 every few seconds while the pane shows, and stops when you hide it.
 
-- **Open** shows `http://localhost:<port>` in the [Preview](#preview) pane.
-  Shift+Open, or **Open App in System Browser** in the row's menu, opens it in
-  your own browser instead.
+- **Open** shows `http://localhost:<port>` in the [Preview](#preview) pane (in
+  your own browser when Editora has no browser for the pane). Shift+Open, or
+  **Open App in System Browser** in the row's menu, opens it in your own
+  browser instead.
 - **Log** shows the app's output: an IDE run's Run window, or the file the
   agent's command sent it to (`> app.log`, `| tee app.log`). With neither,
   there is no Log button.
@@ -994,14 +1084,19 @@ the counts, then one row per test, failures first, and the selected test's
 failure under the list. These are the runs the agent starts with no IDE window
 on the folder. When an IDE window has the folder open, the agent's runs go to
 that window's Test Results instead, and the pane says so. Enter opens a test's
-source in the IDE.
+source in the IDE. **Run Tests** runs the folder's tests here, as the IDE's Run
+Tests does, and says why when it cannot. A failed test's detail has **Ask the
+Agent**.
 
 ### Problems
 
 What the language servers report about the files this chat changed, errors
-first: *Errors 0, warnings 1, other 0, in the files this chat changed (1)*.
-Enter or a double-click opens the line in the IDE. When an IDE window has the
-folder open, its own Problems window has the report, and the pane says so.
+first: *Errors 0, warnings 1, other 0, in the files this session changed (1).
+Checked by Eclipse JDT.* The summary names the language servers that checked
+the files; when none checks them here, it says so instead of reporting no
+problems. Enter or a double-click opens the line in the IDE. When an IDE window
+has the folder open, its own Problems window has the report, and the pane says
+so.
 
 ### PR
 
@@ -1012,13 +1107,14 @@ way as the IDE's GitHub and GitLab tool windows.
   main: ahead 3, behind 1*), whether it is pushed, and **Open PR…**.
 - **A pull request:** its title, state and checks, the checks list (✓ passed,
   ✗ failed, ○ pending) and the review comments, unresolved first. Enter or a
-  double-click on a comment opens its file at its line in the IDE. Right-click a
-  comment or a check to open or copy it. **Open in IDE** opens the pull request
-  in the IDE's review view.
+  double-click on a comment opens its file at its line in the IDE; on a check,
+  it opens the check's log in your browser. Right-click a comment or a check to
+  open or copy it. **Open in Browser** opens the pull request on the forge's
+  site, and **Open in IDE** in the IDE's review view.
 
 **Open PR…** (also **Session: Open PR…** in the command palette) drafts
 the title and description from the chat's title and its last recap. You can edit
-both. Nothing is pushed until you confirm. Then it pushes the branch, opens the
+both, and tick **Open as a draft**. Nothing is pushed until you confirm. Then it pushes the branch, opens the
 pull request against the base, and the chat remembers it. When something is
 missing (no remote, `gh` not installed, not signed in, nothing to offer), it
 says what.
@@ -1073,8 +1169,9 @@ browser's cookies and logins are never used. Type an address in the row at the
 top: a full address, a host, `host:port`, or just a port (`5173` opens
 `http://localhost:5173`). While the chat has no page, its running apps are
 offered as buttons. Then click, scroll and type in the page as in a browser.
-Back, Forward and Reload are beside the address, and the size list lays the page
-out at the pane's size (Fit) or a phone's, a tablet's or a desktop's.
+Back, Forward and Reload are beside the address, **Open in Your Browser** after
+it (**Preview: Open in Your Browser**), and the size list lays the page out at
+the pane's size (Fit) or a phone's, a tablet's or a desktop's.
 Shift+Esc leaves the page for the address. Nothing starts until you open an
 address, and a hidden pane draws no frames. A `localhost` link in a chat opens
 here too; other links open in your own browser.
@@ -1137,7 +1234,7 @@ Sublime Text keymaps match CUA except where noted.
 | Every key, in a list | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Next chat waiting on you | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | First to ninth chat in the list | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Diff, Plan, Tasks, Terminal, Files, Run, Problems, PR, Preview pane | `tool.adeDiff` … `tool.adePreview` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
+| Diff, Plan, Terminal, Files, Run, Problems, PR, Preview pane | `tool.adeDiff` … `tool.adePreview` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
 | Allow once | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Allow for this session | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Reject | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |
@@ -1170,7 +1267,7 @@ Keys inside a focused list or field:
 
 | Where | Keys |
 | --- | --- |
-| Sessions list | Enter opens, F2 renames, Delete or Backspace archives (deletes an archived chat), ↑ ↓ skip the headings, typing goes to the filter, Shift+F10 or the Menu key opens the row menu |
+| Sessions list | Enter opens, F2 renames, Delete (`⌘⌫` on a Mac) archives (deletes an archived chat), ↑ ↓ skip the headings, typing goes to the filter and Backspace edits it, Shift+F10 or the Menu key opens the row menu |
 | Composer | Enter sends (queues while a turn runs), Shift+Enter adds a line, Esc stops (and pauses the queue), `@` mentions, `/` commands, ↑ ↓ earlier prompts |
 | Diff pane | K keeps, U undoes, Alt+↓ / Alt+↑ next / previous hunk, Enter opens in the IDE |
 | Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter or Space opens a tool call; Alt+↑ / Alt+↓ move to the previous / next card, the Menu key opens its menu, Esc lets go; Ctrl+F (your keymap's find) finds in it |

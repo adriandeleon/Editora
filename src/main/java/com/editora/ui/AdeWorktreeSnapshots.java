@@ -215,7 +215,10 @@ final class AdeWorktreeSnapshots {
             return Restored.failed(Problem.NO_SNAPSHOT, tr("ade.worktree.restore.noSnapshot"));
         }
         Path folder = folderText.isEmpty()
-                ? AgentWorktrees.place(repo, branch.substring(AgentWorktrees.BRANCH_PREFIX.length()), p -> false)
+                ? AgentWorktrees.placeNamed(
+                                repo,
+                                AgentWorktrees.typed(branch.substring(AgentWorktrees.BRANCH_PREFIX.length())),
+                                p -> false)
                         .folder()
                 : Path.of(folderText);
         if (Files.exists(folder)) {
@@ -278,7 +281,8 @@ final class AdeWorktreeSnapshots {
         if (commit(git, repo, "refs/heads/" + branch) == null) {
             return Restored.failed(Problem.NO_BRANCH, tr("ade.worktree.remake.branchGone", branch));
         }
-        Path folder = AgentWorktrees.place(repo, branch.substring(AgentWorktrees.BRANCH_PREFIX.length()), p -> false)
+        Path folder = AgentWorktrees.placeNamed(
+                        repo, AgentWorktrees.typed(branch.substring(AgentWorktrees.BRANCH_PREFIX.length())), p -> false)
                 .folder();
         if (Files.exists(folder)) {
             return Restored.failed(Problem.FOLDER_TAKEN, tr("ade.worktree.restore.folderTaken", folder.toString()));

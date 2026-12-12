@@ -6582,6 +6582,29 @@
 .ade-transcript .ade-busy-text { -fx-text-fill: -color-fg-muted; }
 .ade-transcript .ade-busy-spinner > .spinner { -fx-background-color: transparent; }
 .ade-transcript .ade-busy-spinner > .spinner > .segment { -fx-background-color: -state-accent; }
+/* While a permission or a plan waits (C9): the working row says "Waiting on you" in the amber of a card that waits. */
+.ade-transcript .ade-busy:needs-you .ade-busy-text { -fx-text-fill: -state-amber-emphasis; }
+/* "↓ Latest" over the transcript's bottom right while the user reads further up and more arrived (C2); amber,
+   "↓ Waiting on you", while a permission or a plan waits. */
+.ade-transcript .ade-latest {
+    -fx-background-radius: 12;
+    -fx-border-radius: 12;
+}
+.ade-transcript .ade-latest:needs-you {
+    -fx-background-color: -state-amber-bg;
+    -fx-border-color: -state-amber-emphasis;
+    -fx-text-fill: -color-fg-default;
+}
+/* The first line while the oldest entries are no longer shown (C11). */
+.ade-transcript .ade-earlier { -fx-padding: 4 16 8 18; -fx-font-style: italic; }
+/* A needs-you note whose side session went on (C29): no longer amber. */
+.ade-transcript .ade-side-note.ade-side-note-answered .ade-side-note-status { -fx-text-fill: -color-fg-muted; }
+/* A long prompt, plan, subagent message or report, folded (C1, C13, C26): its show or fold link under it. */
+.ade-transcript .ade-fold-link { -fx-padding: 2 0 0 0; }
+/* An ended subagent's report, the last row of its open card (C3), and its messages rendered as Markdown (C13). */
+.ade-transcript .ade-subagent-report { -fx-padding: 4 8 6 26; }
+.ade-transcript .ade-subagent-report-head { -fx-font-weight: bold; }
+.ade-transcript .ade-subagent-markdown { -fx-padding: 0 8 0 0; }
 
 /* AI Agent: "Jump to latest", over the transcript's bottom edge while the user reads further up. */
 .agent-panel .agent-jump-button {
@@ -8162,6 +8185,28 @@
 .ade-session-title { -fx-text-fill: -color-fg-default; }
 .ade-session-title.ade-session-unread { -fx-font-weight: bold; }
 .ade-session-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+/* The Active / Archived switch at the top of the sidebar (ADE UI/UX review 2026-12-11, W9): two text segments, the one
+   listed washed in the selection tint, as the review scope switch's. */
+.ade-sessions-view {
+    -fx-padding: 3 9 3 9;
+    -fx-background-radius: 6;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-fg-muted;
+}
+.ade-sessions-view:hover { -fx-text-fill: -color-fg-default; }
+.ade-sessions-view:selected { -fx-background-color: -state-sel; -fx-text-fill: -color-accent-fg; }
+/* A row's Go to Session digit, shown while its modifiers are held (W13): a small key cap before the title. */
+.ade-session-digit {
+    -fx-padding: 0 5 0 5;
+    -fx-background-color: -color-bg-subtle;
+    -fx-background-radius: 4;
+    -fx-border-color: -color-border-default;
+    -fx-border-radius: 4;
+    -fx-font-size: 0.9em;
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-fg-default;
+}
 /* A chat row's trailing cluster (docs/ade-sessions.md, "The row's indicators"; AdeRowIndicators): the pull request's
    icon, then a dot, or "…" under the pointer. Each state has its own shape as well as its colour (ACC-05): open is the
    arrow back into the base, merged the curve into it, closed a cross, draft dots, a pull request not read yet in this
@@ -8374,6 +8419,9 @@
 .ade-empty .ade-empty-title { -fx-font-size: 1.3em; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-empty .ade-placeholder { -fx-text-alignment: center; }
 /* AI is off: the first run's Turn on AI card (ADE review 2026-12-10, U1). */
+/* The empty column scrolls on a short window (C30), centred while it fits. */
+.ade-empty-scroll, .ade-empty-scroll > .viewport { -fx-background-color: transparent; }
+.ade-empty .ade-agents-install { -fx-text-fill: -color-fg-muted; -fx-text-alignment: center; }
 .ade-ai-card {
     -fx-background-color: -color-bg-subtle;
     -fx-border-color: -color-border-default;
