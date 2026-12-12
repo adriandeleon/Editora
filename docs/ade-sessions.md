@@ -65,6 +65,13 @@ resume, then its first prompt) therefore leave one record. A chat remembered in 
 (Agent: Move Chat to Worktree) gets that folder as its worktree folder, so the worktree's window finds it. A chat in
 a private folder is stored with an empty folder and shows under **No project**.
 
+**Schema 3** (G11, Mark done): a record's `markedDone`, written only when true. A schema-2 index reads with every
+chat not done. An older build that meets a schema-3 index copies it to `index.json.v3.bak` first and drops the field
+when it writes; coming back, `SessionCatalog.load` reads the copies newest first (`.v3.bak` for done marks, `.v2.bak`
+for side-session links, as [ade-side-sessions.md](ade-side-sessions.md) "Downgrades" says) and gives a chat its done
+mark back only when the chat has no activity since the copy (`updatedAt` not newer): a turn the older build ran would
+have cleared it. A copy that gave something back is renamed `.restored`, any other `.stale`, at the first write.
+
 ## The IDE's Chats list is the same catalog
 
 Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the sidebar shows.
@@ -128,7 +135,29 @@ Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the s
   thread for each done, unarchived chat with a worktree, branch and base, and remembers what it asked about (folder,
   branch, base, `updatedAt`): a chat is asked again only when its record changes (a turn ends), or when the window
   comes back to the front at most every 30 s (a merge made elsewhere). Never per frame, never per row.
-- In a group, pinned chats come first, then the newest.
+- In a group, pinned chats come first, then the newest; the chats marked done come after the others of their pinned or
+  unpinned run, still newest first (`IN_GROUP`).
+- **Mark done** (G11 of [ade-ccd-gaps-2026-12-11.md](ade-ccd-gaps-2026-12-11.md)): **Session: Mark Done or Not Done**
+  (`ade.toggleDone`; the row menu, the Session menu, the palette) sets the record's `markedDone`. The row gets the
+  `ade-session-done` class (its title and second line dimmed) and a ✓ before its title, and its accessible text ends
+  with "Done". It is not archived and nothing stops: a session you have finished with stays in the list and goes down
+  it. `SessionRecord.withStatus` clears it on WORKING or NEEDS_YOU, so a new turn or a question brings the session
+  back. It lives in the catalog record (schema 3, below). A done top chat whose side session is not done still heads
+  its family; with Hide done on it is muted, as a top chat shown only for a matching side session is.
+- **Hide done** (`ade-hide-done`, the ✓ toggle after the filter box; **Session: Hide or Show Done Sessions**,
+  `ade.toggleHideDone`) leaves the done chats out of the active view. A typed filter still finds them, and the
+  archived view lists them; with every chat of the list done the empty text says so (`ade.sessions.allDone`). Kept in
+  `ade-state.json` as `hideDoneSessions` (its schema 4 → 5, an identity step: absent, done sessions are listed).
+- **No user sections.** Claude Code Desktop lets you make your own sidebar sections; here the projects are the sections
+  and pin plus done cover what one would sort by (decision recorded in the G11 PR, adl to confirm).
+- **Drag to a side** (G11): a row pressed and moved 6 px (`AdeSessionDrag.THRESHOLD`) is dragged inside the window (a
+  mouse drag, not the platform's drag and drop, so Esc and tests work alike everywhere). Over the middle column
+  `AdeSplitView.dropSideAt` names the side under the pointer, or the half of a closed split, and an unmanaged,
+  mouse-transparent `ade-drop-target` overlay outlines it. A release there shows the chat on that side
+  (`AdeSessions.showOn`); off it, or after Esc, nothing happens. A drop never reorders the list, moves a chat to another
+  project or starts an agent. The press already selected the row, which showed it on the focused side; each side
+  remembers the chat it showed before (`AdeChatSide.previousId`), so a drop on the other side gives the focused side
+  back what it showed.
 - Each row shows the title, a second line and a trailing cluster, as Claude Code Desktop draws it. The second line is
   the age first (what the eye looks for), then Pinned, the branch cut in the middle past
   `AdeSessionList.BRANCH_MAX` (28) characters, whole in the line's tooltip, and the agent only when it is not the
@@ -451,6 +480,12 @@ which gives it `Ctrl+Alt+\`, `⌘⌥\` and `C-M-\`.
   prompt; for a chat no side shows, it becomes that chat's draft.
 - A chat shows on one side only. Asking for the other side's chat moves the focus there and says so in the echo
   area (`ade.split.otherSide`).
+- A sidebar row dragged onto a side shows there (see "The sidebar"). With the split closed, a drop on the left or
+  right half opens it with the chat on that half; when that is the half the shown chat fills, the shown chat moves to
+  the new side. With it open, the side dropped on shows the chat and takes the focus; the side that had it shows its
+  previous chat again. **Session: Open Beside** (`ade.openBeside`; the row menu and the Session menu) is the keyboard
+  way: the selected chat on the side the focus is not on, the split opened first when closed; it also opens (resumes)
+  the chat, as Enter does.
 - The focused side is marked by more than colour (ACC-05): the strip over it has a filled dot and bold text with a
   3 px accent edge; the other side's has a hollow dot. Each strip names the session its side shows ("No session open"
   for none), and the side's accessible text says which side and whether it is focused before the title
@@ -866,6 +901,13 @@ row of the list's right-click menu is tagged with the command that does the same
   released over the cap as another starts; a released chat resumed by a prompt, which is then sent, and by Open.
 - `AdeIdleAgentsTest`: the delay, the delay counted from when the last view went, busy/pending/shown/stopped never
   released, LRU over the cap, the in-process agent not counted, the cap passed rather than releasing a busy chat.
+- `AdeSessionDoneTest`: done chats after the others, pinned still first; Hide done with a filter and the archived
+  view; a done top chat muted for its side session; the 50 × 500 timing with done marks
+  (`PERF-BUDGET ade_sidebar.tree_50x500_done_us`). `AdeSidebarArrangeFxTest`: a row dragged onto either half of the
+  closed split and onto either side of the open one, with its highlight; Esc and a release off the middle column drop
+  nothing; the rows never reorder; Open Beside from the menus; Mark Done's dim, ✓, order, spoken text and echo, Hide
+  done kept in `ade-state.json`, and a new turn clearing done. `SessionCatalogDoneTest`: schema 3, the clearing
+  statuses, persistence and the downgrade copy.
 - `AdeSessionListTest`: the tree's order and counts (projects in use, All projects, Other folders, No project), Needs
   you while a project is folded, pinned first, the filter on project names, the archived view, a removed project's
   chats, the Up/Down stops, and the 50-project / 500-chat timing guard (`PERF-BUDGET ade_sidebar.tree_50x500_us`).

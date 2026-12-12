@@ -227,6 +227,14 @@ is not the one new sessions start with, and, at its right end, the chat's pull
 request and its state. A bold title means
 something happened you have not seen.
 
+**Session: Mark Done or Not Done** (on a row's menu too) marks a chat done once
+you have finished with it: its row is dimmed with a ✓ and moves after its
+project's other chats (pinned ones still lead). It is not archived and its agent
+does not stop. When the chat starts a new turn or waits on you again, the mark
+goes by itself. The ✓ button beside the filter box, **Hide done sessions**
+(**Session: Hide or Show Done Sessions**), leaves the chats marked done out of
+the list; a typed filter still finds them. Editora remembers the switch.
+
 The icon before the right edge is the chat's pull request, shaped and coloured
 by its state. Hover it to read *PR #12 · open · checks passing*; click it to show
 the PR pane for that chat. A chat with no pull request shows none.
@@ -367,6 +375,14 @@ other.
   pane follows the focused side's chat.
 - A chat shows on one side only: choosing the chat the other side shows moves
   the focus there instead.
+- Drag a chat's row from the sidebar onto a side to show it there; the side
+  under the pointer is outlined while you drag. With the split closed, drop it
+  on the left or right half of the middle column: the split opens with the
+  chat on that half. `Esc` cancels a drag. Dragging never reorders the list or
+  moves a chat to another project.
+- **Session: Open Beside** (on a row's menu too) does the same from the
+  keyboard: it shows the selected chat on the other side, opening the split
+  when it is closed.
 - `Alt+PgDn` and `Alt+PgUp` (`C-x o` and `C-x O` in Emacs) visit both sides.
 - **Session: Toggle Split View** again closes the side that is not focused.
   When the focused side shows no session and the other does (you opened the
@@ -392,6 +408,8 @@ in the list:
 | Rename | **Session: Rename…** | F2 |
 | Pin, or unpin | **Session: Pin or Unpin** | |
 | Mark read, or unread to come back to it | **Session: Mark Read or Unread** | |
+| Mark done, or not done: dimmed with a ✓, after the others | **Session: Mark Done or Not Done** | |
+| Show it on the split view's other side | **Session: Open Beside** | |
 | Archive: the agent stops and the chat leaves the list | **Session: Archive** | Delete (`⌘⌫` on a Mac) |
 | Bring an archived chat back | **Session: Archive**, or **Bring back** on its menu | |
 | Delete from the list, after asking | **Session: Delete…** | Delete (`⌘⌫` on a Mac) on an archived chat |
@@ -549,6 +567,29 @@ status bar offers to check the branch out.
 When the project folder is not trusted yet, the first chat in a worktree asks
 once whether to trust the project and its agent worktrees; the worktrees made
 later ask nothing.
+
+### Cleaning up worktrees
+
+**Session → Worktrees → Clean Up Worktrees…** (**Session: Clean Up
+Worktrees…** in the command palette) lists every agent worktree Editora made,
+in every project: its session (or *no session*, when the session was deleted),
+the session's state, the branch, when it last changed, its size on disk, and
+what removing it would lose. The list fills in as each worktree is read; the
+sizes come last. The line under the list adds them up.
+
+- Worktrees whose session is archived or gone and that hold nothing to lose are
+  ticked for you.
+- A worktree that holds work (uncommitted changes, commits no remote has) is
+  never ticked for you, and its last column says what would go. Tick it
+  yourself and **Remove** asks once more, naming each.
+- A pinned or running session's worktree, or one an IDE window is open on, is
+  listed but cannot be ticked; hover its row to read why.
+
+**Remove** takes the ticked worktrees one at a time, each the way archiving
+removes one: its state is kept in a snapshot first, and a branch with commits
+of its own is kept. A line under the list says which one is going. **Cancel**
+during a removal stops after the worktree under way. Space ticks the selected
+row from the keyboard.
 
 ### The session header
 

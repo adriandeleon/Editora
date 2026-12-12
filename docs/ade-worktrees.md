@@ -249,6 +249,42 @@ A project holds at most `AdeWorktreeCap.CAP` (15) session worktrees. When a new 
 The cap counts records of the project with a worktree folder, so a worktree removed outside Editora still counts until
 its record is opened or archived.
 
+## Cleaning up
+
+**Clean Up Worktrees…** (G15 of [ade-ccd-gaps-2026-12-11.md](ade-ccd-gaps-2026-12-11.md); `ade.cleanupWorktrees`,
+Session menu → Worktrees and the palette) lists every agent worktree Editora made, across projects, and removes the
+ones you tick (`AdeWorktreeCleanupDialog`, `AdeWorktreeCleanup`).
+
+- **What is listed** (`AdeWorktreeCleanup.find`): for every repository a catalog record's folder or an IDE local
+  project is in, `git worktree list --porcelain` once, keeping the worktrees in a `<repository>-agent-<name>` folder
+  (`AgentWorktrees.placeNamed`), on an `agent/…` branch, or named by a record; plus each record's worktree no listing
+  named (its folder is gone, or its repository was not reached), so its record can let it go. Paths are compared real
+  (macOS's `/var` is `/private/var` to git). A worktree that no record names is *no session*: its session was deleted,
+  or it is an IDE worktree chat's.
+- **Columns**: the tick, the session (or *no session*), its state (no session, archived, pinned, running, in the
+  list), the branch (*detached HEAD* when none), the last change (the newer of the session's `updatedAt` and its HEAD's
+  commit time), the size, and what would go (`AdeWorktreeCleanup.wouldGo`: `AdeWorktreeFlow.holds`, and up to three
+  ignored files by name).
+- **Off the FX thread, as it arrives** (`OffFx`, site `AdeWorktreeCleanup.read`): the listing first (the rows appear),
+  then each worktree's state (`AdeWorktrees.state` and one `git log -1`), then each one's size (a `walkFileTree`, links
+  not followed). Each answer redraws its row. Closing the dialog sets `cancelled`, which the listing checks per
+  repository and the sizes per file. The footer adds up the sizes and the ticked ones', with *measuring…* until all are
+  in.
+- **Ticked when it opens** (`preselected`): a worktree that can be ticked, whose session is archived or gone, and that
+  loses nothing (`State.clean()`, or its folder is gone already). Ignored files alone do not stop it; they are named.
+  A worktree that holds work is never ticked for you; tick it and **Remove** asks once more, naming each with what goes
+  (a red **Delete Worktrees**, Cancel the default).
+- **Never tickable** (`blocked`, the row's and the tick's tooltip says why): a pinned or running session's (running as
+  the cap means it: live in a window, working or needing you), one an IDE window is open on or holds unsaved edits in,
+  and one being removed or made again now.
+- **Removal** (`AdeWorktreeFlow.removeEach`): the ticked ones one at a time, each the way archiving removes one
+  (`removeNow`: snapshot ref first, `--force` only for uncommitted files, the branch kept when it has commits of its
+  own), after checking `blocked` again. A worktree with no session goes through a record made for it
+  (`AdeWorktreeCleanup.recordFor`); nothing can reopen it, so the echo names its snapshot ref. A session's record drops
+  its worktree folder and keeps the snapshot, as after an archive. A line under the list says which one is going;
+  Cancel during a removal stops after the one under way (the dialog stays open till then); the dialog closes when it
+  is done, and the echo area says how many went.
+
 ## Change sets per chat
 
 Before M5, every chat in a window shared the window's turn change sets (`Ops.agentChanges`). Each `AgentSession` now
@@ -389,6 +425,8 @@ went.
   `AdeWaysBackFlow.git`). The snapshot is about eight git runs, once per removal; the restore about six, once per
   reopened archived session.
 - The cap check is a pass over the catalog's records when a session starts. It starts no process.
+- Clean Up Worktrees… runs only on its command: one `git worktree list` per repository, two or three git runs and a
+  folder walk per worktree, all off the FX thread and stopped when the dialog closes.
 - Ways back and Hand off run only on a command. Their merges are in memory (`merge-tree`), so they touch no working
   tree until the last step.
 - The change-set move adds no work to a turn. The same `AgentChangeSets` calls run, on a different instance. The IDE
@@ -404,6 +442,8 @@ went.
 | `AdeNewSessionBranchFxTest` | First prompt says what Enter does; the branch name is said before Start, with `-2` when taken, by date and short id for a Russian prompt, and as typed; the base lists the local branches with "main (checked out)" first, and a late read for another folder is dropped; the dialog falls back to the IDE's active project, then the one used last (W11, V11, W18, V6) |
 | `AdeWorktreeSnapshotsTest` | Against a real repository: a round trip with staged, unstaged and untracked files and a deleted branch; saving leaves the worktree, its index and the stash stack alone; a kept branch is checked out again; a gone or foreign ref and no repository refused; a taken folder or a failed restore keeps the snapshot and leaves no worktree or branch behind; a failed save stops the removal; a failed removal drops the snapshot; commits on a detached HEAD survive the removal and come back as HEAD, the branch untouched (W1), and the restore says it came back detached (W10); a second snapshot of one session does not overwrite the first (W5) |
 | `AdeWorktreeCapTest` | Under or at the cap asks nothing; over it, the oldest archived, idle or done sessions, just enough of them; never a pinned or running one; other projects and records without a worktree not counted; the question says which worktrees hold work (full review W4) |
+| `AdeWorktreeCleanupTest` | Against real repositories: every agent worktree of every repository the catalog or the IDE knows, once, with its newest record or none; a worktree Editora did not make left out; a record's worktree whose folder is gone listed; nothing once cancelled; the porcelain parsed, a detached HEAD with no branch; what is ticked for you (archived or gone, nothing to lose) and what never is; pinned, running, busy, IDE window and unsaved edits blocking; sizes, and a walk stopped when cancelled; what would go, ignored files named |
+| `AdeWorktreeCleanupFxTest` | The dialog over real worktrees: no git on the FX thread; the right rows ticked, a pinned row refusing a tick, work never ticked and saying what goes; the footer's totals; work asks first and No removes nothing; Remove one by one with a progress line, through the snapshot, the branch with its own commits kept, a no-session worktree's snapshot named; Cancel during a removal stops after the one under way |
 | `AdeWorktreeFlowFxTest` | The cap against real worktrees: one with an IDE window on it is not offered, the question names what one holds, and one whose chat came back during the question is skipped (full review W4) |
 | `AdeWaysBackTest` | Against real repositories: a merge commit into a base not checked out; a squash into a checked-out base, untracked files included; uncommitted files committed first; a cherry-pick keeps authors and skips an empty pick; a conflict refused for both, leaving no `MERGE_HEAD` or `CHERRY_PICK_HEAD` and the base clean; a dirty base checkout refused only on shared files; nothing to bring back, already merged, no base; the base moved between plan and land; push to a temporary bare remote |
 | `AdeHandOffTest` | To a worktree: the changes move and no stash entry is left; an `agent/…` branch and a non-repository refused. Back: commits and uncommitted files arrive unstaged; a dirty project folder and a conflict refused, the folder untouched |

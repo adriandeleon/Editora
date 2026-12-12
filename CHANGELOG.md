@@ -73,6 +73,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     the default one. A first launch lists the IDE's projects open, not folded under All projects, and starts with
     the side pane closed until a session shows. The new strings in the ten other languages are machine-made and wait
     for a native speaker's review.
+  - **Done marks, drag to a side, and Clean Up Worktrees (Claude Code Desktop gaps G11, G15).** **Session: Mark Done
+    or Not Done** dims a session's row with a ✓ and moves it after its project's other sessions; it is not archived or
+    stopped, and a new turn or a question clears it. A ✓ switch beside the sidebar's filter hides the done sessions (a
+    filter still finds them). Drag a row onto a side of the split view to show it there; with the split closed, drop
+    it on the left or right half to open the split with it there; Esc cancels. **Session: Open Beside** does the same
+    from the keyboard. **Session → Worktrees → Clean Up Worktrees…** lists every agent worktree Editora made, in every
+    project, with its session, state, branch, last change, size and what removing it would lose; those of archived or
+    deleted sessions with nothing to lose are ticked, and **Remove** takes the ticked ones one by one, each kept in a
+    snapshot first. The Session menu's Previous, Next, Next Waiting and Focus rows moved under **Go To**. The session
+    catalog is now schema 3; an older build keeps every session, and coming back restores the done marks. The new
+    strings in the ten other languages are machine-made and wait for a native speaker's review
+    ([docs/ade-sessions.md](docs/ade-sessions.md), [docs/ade-worktrees.md](docs/ade-worktrees.md)).
   - **Side sessions.** **Session → New Side Session…** starts a chat from the one you are in (its project, agent,
     model, mode, and a worktree cut from its branch), listed under its parent. When a side session's turn ends, the
     parent's transcript gets a note (its state, branch and lines changed; Open, Open Beside, Review Changes), and the
