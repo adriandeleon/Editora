@@ -8,20 +8,43 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import javafx.application.Platform;
+import javafx.beans.property.ReadOnlyIntegerProperty;
+import javafx.beans.property.ReadOnlyIntegerWrapper;
+import javafx.stage.Stage;
 import javafx.stage.Window;
 
 import com.editora.config.Settings;
 import com.editora.session.SessionRecord;
+import com.editora.terminal.DesktopNotifier;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
  * What in an ADE window gets you to the chat that needs you: the next session waiting on you, auto-advance once a
- * permission is answered, {@code ade.goToSession1} … {@code 9}, and the desktop notifications (docs/ade-sessions.md).
- * It reads the window's chats and sides and selects in its list; it changes no chat. FX thread.
+ * permission is answered, {@code ade.goToSession1} … {@code 9}, the desktop notifications, and how many sessions wait
+ * (the header's pill and the title bar; ADE UI/UX review 2026-12-11, W5) (docs/ade-sessions.md). A click on a
+ * notification brings the window forward on its session, where the platform reports the click. It reads the window's
+ * chats and sides and selects in its list; it changes no chat. FX thread.
  */
 final class AdeAttention {
+
+    /**
+     * Posts a desktop notification; {@code clicked} runs (on any thread) when the user clicks it, {@code action} naming
+     * the click where the desktop shows it.
+     */
+    @FunctionalInterface
+    interface Poster {
+        void post(String title, String body, String action, Runnable clicked);
+    }
+
+    /**
+     * What posts the ADE's notifications: {@link DesktopNotifier}, which reports a click where the platform can. A test
+     * swaps it for a list.
+     */
+    static Poster poster = DesktopNotifier::post;
+
     private final AdeSessionList list;
     private final Map<String, AdeChat> chats;
     private final AdeSides sides;
@@ -29,6 +52,11 @@ final class AdeAttention {
     private final Supplier<AdeWindow.Echo> echo;
     private final Function<String, Optional<SessionRecord>> record;
     private final BooleanSupplier disposed;
+    private final Supplier<@Nullable Window> window;
+    /** Saves the settings and applies them everywhere: after auto-advance is turned off from its message. */
+    private final Runnable settingsChanged;
+    /** How many sessions wait on you, as last listed. */
+    private final ReadOnlyIntegerWrapper waiting = new ReadOnlyIntegerWrapper();
 
     /**
      * Whether the ADE window is shown and has the focus: a notification for a chat shown waits on it, and so does a
@@ -44,8 +72,11 @@ final class AdeAttention {
             Supplier<AdeWindow.Echo> echo,
             Function<String, Optional<SessionRecord>> record,
             Supplier<@Nullable Window> window,
-            BooleanSupplier disposed) {
+            BooleanSupplier disposed,
+            Runnable settingsChanged) {
         this.list = list;
+        this.window = window;
+        this.settingsChanged = settingsChanged;
         this.chats = chats;
         this.sides = sides;
         this.settings = settings;
@@ -70,6 +101,27 @@ final class AdeAttention {
             return;
         }
         bringForward(next);
+    }
+
+    /** How many sessions wait on you (W5): what {@link #listed} counted last. */
+    ReadOnlyIntegerProperty waiting() {
+        return waiting.getReadOnlyProperty();
+    }
+
+    /** The window's chats were listed again ({@code records}, archived ones included): the waiting count follows. */
+    void listed(List<SessionRecord> records) {
+        waiting.set(waitingCount(records, this::waits));
+    }
+
+    /** Pure: how many of {@code records} are not archived and {@code waits} — Go to Next Waiting's sessions. */
+    static int waitingCount(List<SessionRecord> records, Predicate<SessionRecord> waits) {
+        int n = 0;
+        for (SessionRecord r : records) {
+            if (!r.archived() && waits.test(r)) {
+                n++;
+            }
+        }
+        return n;
     }
 
     /**
@@ -122,8 +174,20 @@ final class AdeAttention {
         SessionRecord next = nextWaiting(list.shownChats(), chat.id, this::waits);
         if (next != null) {
             bringForward(next);
-            echo.get().say(tr("ade.session.advanced", AdeSessionList.titleOf(next)));
+            // How to stay instead, where it is said (W4): the link turns auto-advance off.
+            echo.get()
+                    .sayWithAction(
+                            tr("ade.session.advanced", AdeSessionList.titleOf(next)),
+                            tr("ade.session.advanced.turnOff"),
+                            this::turnOffAutoAdvance);
         }
+    }
+
+    /** The auto-advance message's link: the setting off, saved and applied, and the status line says how back. */
+    void turnOffAutoAdvance() {
+        settings.get().setAdeAutoAdvance(false);
+        settingsChanged.run();
+        echo.get().say(tr("ade.session.autoAdvanceOff"));
     }
 
     /**
@@ -187,6 +251,29 @@ final class AdeAttention {
             case DONE -> tr("agent.notify.done");
             case FAILED -> tr("ade.notify.failed");
         };
-        AgentOpsHost.poster.accept(tr("ade.notify.title", title), body);
+        String id = chat.id;
+        poster.post(
+                tr("ade.notify.title", title),
+                body,
+                tr("ade.notify.open"),
+                () -> Platform.runLater(() -> openFromNotification(id)));
+    }
+
+    /**
+     * A click on the notification for chat {@code id}: the window comes forward on that session, its composer focused,
+     * as Go to Next Waiting brings one (W5). Nothing once the window has gone or the chat is no longer listed.
+     */
+    void openFromNotification(String id) {
+        if (disposed.getAsBoolean()) {
+            return;
+        }
+        record.apply(id).ifPresent(this::bringForward);
+        if (window.get() instanceof Stage stage && stage.isShowing()) {
+            if (stage.isIconified()) {
+                stage.setIconified(false);
+            }
+            stage.toFront();
+            stage.requestFocus();
+        }
     }
 }

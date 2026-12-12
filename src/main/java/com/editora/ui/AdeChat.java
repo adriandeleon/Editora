@@ -29,6 +29,15 @@ final class AdeChat {
      */
     AgentPanel.@Nullable Outgoing wake;
 
+    /**
+     * The prompt Auto-fix started on this chat (docs/ade-autofix.md, "Waking the chat"), until it is sent: not the
+     * user's, never given back to the composer. Null when none waits.
+     */
+    AgentPanel.@Nullable Outgoing autofix;
+
+    /** Whether the turn running now is Auto-fix's: its end does not wake a parent (D13). */
+    boolean autofixTurn;
+
     AdeChat(String id, AgentSession session, AdeChatPlace place) {
         this.id = id;
         this.session = session;

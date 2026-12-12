@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.BiConsumer;
 
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
@@ -30,8 +29,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The ADE's attention follow-ups against a real ACP agent ({@link FakeAcpAgent}) (docs/ade-sessions.md, "Attention"):
  * the next session waiting on you, auto-advance after an answer (and with it off), Ctrl+1…9's
- * {@code ade.goToSession<n>}, and the desktop notifications each kind of notice is worth. No real notification is
- * posted: {@link AgentOpsHost#poster} is swapped for a list.
+ * {@code ade.goToSession<n>}, the desktop notifications each kind of notice is worth, the waiting count in the header
+ * and title bar, and a click on a notification. No real notification is posted: {@link AdeAttention#poster} is
+ * swapped for a list, which keeps each notification's click.
  */
 @Tag("fx")
 class AdeAttentionFxTest {
@@ -42,7 +42,8 @@ class AdeAttentionFxTest {
     private FxWindowFixture fx;
     private Path project;
     private final List<String> posted = new CopyOnWriteArrayList<>();
-    private BiConsumer<String, String> realPoster;
+    private final List<Runnable> clicks = new CopyOnWriteArrayList<>();
+    private AdeAttention.Poster realPoster;
 
     @BeforeAll
     static void boot() throws Exception {
@@ -52,7 +53,7 @@ class AdeAttentionFxTest {
     @AfterEach
     void tearDown() throws Exception {
         if (realPoster != null) {
-            AgentOpsHost.poster = realPoster;
+            AdeAttention.poster = realPoster;
         }
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
@@ -67,8 +68,11 @@ class AdeAttentionFxTest {
     }
 
     private AdeSessions openAde(java.util.function.Consumer<Settings> settings) throws Exception {
-        realPoster = AgentOpsHost.poster;
-        AgentOpsHost.poster = (title, body) -> posted.add(title + " | " + body);
+        realPoster = AdeAttention.poster;
+        AdeAttention.poster = (title, body, action, clicked) -> {
+            posted.add(title + " | " + body);
+            clicks.add(clicked);
+        };
         project = Files.createDirectories(dir.resolve("project"));
         fx = FxWindowFixture.create(dir.resolve("config"), shared -> {
             var s = shared.getSettings();
@@ -359,5 +363,95 @@ class AdeAttentionFxTest {
         FxTestSupport.drainFx();
         assertEquals(asking, FxTestSupport.callOnFx(sessions::otherShownId), "still on the other side");
         assertTrue(posted.isEmpty(), "it is on screen, on the other side: " + posted);
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W4: "Moved on to …" says how to stay instead. Its link turns auto-advance off, saved,
+     * and the next answer stays on its session.
+     */
+    @Test
+    void theAutoAdvanceMessageTurnsItOff() throws Exception {
+        AdeSessions sessions = openAde(s -> {});
+        String first = startChat(sessions, "First #planask");
+        awaitStatus(sessions, first, SessionRecord.Status.NEEDS_YOU);
+        String second = startChat(sessions, "Second #planask");
+        awaitStatus(sessions, second, SessionRecord.Status.NEEDS_YOU);
+        answerShown(sessions);
+        Await.until(() -> onFx(() -> first.equals(sessions.shownId())), "auto-advance to the first session");
+        Await.until(
+                () -> onFx(
+                        () -> tr("ade.session.advanced.turnOff").equals(fx.ade().echoActionText())),
+                "the message offers to turn it off");
+
+        FxTestSupport.runOnFx(() -> fx.ade().fireEchoAction());
+        assertFalse(FxTestSupport.callOnFx(() -> fx.shared.getSettings().isAdeAutoAdvance()));
+        assertTrue(said(tr("ade.session.autoAdvanceOff")));
+        assertTrue(fx.shared.flushWrites(), "the settings writes finished");
+        String written = Files.readString(fx.configDir.resolve("settings.json"));
+        assertTrue(written.matches("(?s).*\"adeAutoAdvance\"\\s*:\\s*false.*"), "saved:\n" + written);
+    }
+
+    /**
+     * W5: how many sessions wait on you shows in the header's pill and the title bar, and the pill runs Go to Next
+     * Waiting. None waiting: no pill and the plain title.
+     */
+    @Test
+    void theHeaderAndTitleBarCountTheSessionsWaiting() throws Exception {
+        AdeSessions sessions = openAde(s -> {});
+        assertEquals(0, FxTestSupport.callOnFx(() -> fx.ade().waitingShown()));
+        String first = startChat(sessions, "First #planask");
+        awaitStatus(sessions, first, SessionRecord.Status.NEEDS_YOU);
+        String second = startChat(sessions, "Second #planask");
+        awaitStatus(sessions, second, SessionRecord.Status.NEEDS_YOU);
+        Await.until(() -> onFx(() -> fx.ade().waitingShown() == 2), "the pill says two wait");
+        String title = FxTestSupport.callOnFx(() -> fx.ade().stage().getTitle());
+        assertTrue(title.startsWith(tr("ade.windowTitle.waiting", 2, "")), title);
+
+        assertEquals(second, FxTestSupport.callOnFx(sessions::shownId));
+        FxTestSupport.runOnFx(() -> fx.ade().pressWaitingPill());
+        assertEquals(first, FxTestSupport.callOnFx(sessions::shownId), "the pill went to the next waiting");
+
+        FxTestSupport.runOnFx(() -> fx.shared.getSettings().setAdeAutoAdvance(false)); // stay on each one answered
+        answerShown(sessions);
+        awaitStatus(sessions, first, SessionRecord.Status.DONE);
+        Await.until(() -> onFx(() -> fx.ade().waitingShown() == 1), "one waits");
+        FxTestSupport.runOnFx(() -> assertTrue(sessions.list().select(second)));
+        answerShown(sessions);
+        awaitStatus(sessions, second, SessionRecord.Status.DONE);
+        Await.until(() -> onFx(() -> fx.ade().waitingShown() == 0), "none waits: no pill");
+        String plain = FxTestSupport.callOnFx(() -> fx.ade().stage().getTitle());
+        assertFalse(plain.startsWith(tr("ade.windowTitle.waiting", 1, "")), plain);
+    }
+
+    @Test
+    void theWaitingCountLeavesOutArchivedAndOtherSessions() {
+        SessionRecord a = SessionRecord.create("claude", "/p", "a", 1).withStatus(SessionRecord.Status.NEEDS_YOU);
+        SessionRecord b = SessionRecord.create("claude", "/p", "b", 2).withStatus(SessionRecord.Status.DONE);
+        SessionRecord c = SessionRecord.create("claude", "/p", "c", 3)
+                .withStatus(SessionRecord.Status.NEEDS_YOU)
+                .withArchived(true);
+        java.util.function.Predicate<SessionRecord> waits = r -> r.status() == SessionRecord.Status.NEEDS_YOU;
+        assertEquals(1, AdeAttention.waitingCount(List.of(a, b, c), waits));
+        assertEquals(0, AdeAttention.waitingCount(List.of(), waits));
+        assertEquals("(2 waiting) fix — calc — Editora ADE", AdeController.windowTitle("fix", "calc", 2));
+        assertEquals(AdeController.windowTitle("fix", "calc"), AdeController.windowTitle("fix", "calc", 0));
+    }
+
+    /** W5: a click on a session's notification brings the window forward on that session. */
+    @Test
+    void clickingANotificationShowsItsSession() throws Exception {
+        AdeSessions sessions = openAde(s -> s.setAdeNotifyNeedsYou(Settings.ADE_NOTIFY_ALWAYS));
+        String asking = startChat(sessions, "Asking #planask");
+        awaitStatus(sessions, asking, SessionRecord.Status.NEEDS_YOU);
+        Await.until(() -> !clicks.isEmpty(), "its question posted");
+        Runnable click = clicks.getLast();
+        String other = startChat(sessions, "Other #echo");
+        awaitStatus(sessions, other, SessionRecord.Status.DONE);
+        assertEquals(other, FxTestSupport.callOnFx(sessions::shownId));
+
+        Thread clicker = new Thread(click, "notifier"); // the notifier reports a click on a thread of its own
+        clicker.start();
+        clicker.join();
+        Await.until(() -> onFx(() -> asking.equals(sessions.shownId())), "the clicked session shown");
     }
 }

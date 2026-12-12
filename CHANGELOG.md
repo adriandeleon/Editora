@@ -127,7 +127,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     button. **Ask the Agent** on a failed test, a problem or a failed check drafts a prompt about it in the composer,
     never sending it; Run has **Run Tests**. Problems names the language servers that checked the files, or says none
     did. The Diff pane names files by their path, keeps or undoes a whole file with K and U on its row, and has **Keep
-    All**. Files has a filter and **Changed only**. PR opens a check's log with Enter, opens the pull request in the
+    All**. Files has a filter and **Changed only**; its rows wear the Project tree's file-type icons, and its viewer
+    colours the file by its language in the editor theme's colours. PR opens a check's log with Enter, opens the pull request in the
     browser, and can open one as a draft. Preview has **Open in Your Browser**, and Run's Open shows an app there.
     Enter sends a comment on the plan. A pane with nothing to show has no empty list.
   - **The Preview console.** A **Console** strip under the Preview pane's page lists the page's errors and failed
@@ -185,11 +186,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     checks what it found: a failed check, a merge conflict, or a new comment from a writer. One read feeds the pane,
     the banner and the sidebar; all watches together stay under 300 requests an hour and wait out GitHub's rate
     limit. It turns off by itself on a merge, a close, an archive or a bypass mode, keeps the reason, and resumes when
-    the ADE opens again. It still only reads: waking the chat comes next
-    ([docs/ade-autofix.md](docs/ade-autofix.md#as-built-af2)).
+    the ADE opens again ([docs/ade-autofix.md](docs/ade-autofix.md#as-built-af2)).
+  - **Auto-fix wakes the chat.** A failed check, a merge conflict or a new comment from a writer starts a turn in the
+    chat with what happened: the end of the failing logs (secrets hidden), the conflicting files, the comments, all
+    fenced as data under the rules. It waits for a running turn and for your queued prompts, holds while the worktree
+    has uncommitted changes, resumes a released chat, and pauses after three fixes in an hour. While it is on,
+    the agent cannot force-push, rebase, merge or close: the Claude Code CLI starts with deny rules and the Editora
+    Agent refuses them. A turn that does any of that anyway, or arms auto-merge, stops Auto-fix and says so; so do the
+    same check failing after three fixes and two failed turns in a row
+    ([docs/ade-autofix.md](docs/ade-autofix.md#as-built-af3)).
   - **The chrome is the IDE's:** the menu bar (in the title bar on Windows and Linux, the system menu bar on macOS),
     the Command Palette, the echo area and its Message Log, interface zoom, Ctrl+/ for every key the window has, and a
     right-click menu on every session row.
+  - **Find, keys, menus, attention and settings (UI/UX review of 2026-12-11, F2).** Ctrl+F (⌘F) finds in the
+    transcript and Ctrl+Shift+F (⌘⇧F) searches the sessions from anywhere in the ADE, the composer included, and the
+    menus and the Command Palette show those keys. The palette names commands as the menus do (**Next Region**, **Next
+    Session**). A **Help** menu has the ADE's guide page, **Keyboard Shortcuts** and **Report a Problem…**.
+    **View → Settings…** opens an IDE window's Settings at **AI Agent → ADE sessions**, or, with no IDE window open,
+    the ADE's own settings at once (**ADE: Change Setting…**, also in its palette). A new switch there, **Keep the
+    computer awake while a session works** (on), lets the computer sleep during a turn. "Moved on to …" has a **Turn
+    off auto-advance** link. While sessions wait on you, the header shows **⚠ N waiting** (click it for the next one)
+    and the window title starts with *(N waiting)*; clicking a session's desktop notification brings the ADE forward
+    on it on Linux (a `notify-send` with actions) and Windows. **Implement the Plan** and **Reject the Plan…** have keys
+    (Ctrl+Alt+Shift+I and X, ⌘⌥⇧I and X), the mode and model chips' tooltips and Send's name their keys, and the
+    chips' menus open upward. The new strings in the ten other languages are machine-made and wait for a native
+    speaker's review.
 - **The agent panel colours code.** In the IDE's AI Agent panel, the lines a Write, Edit or patch card shows are
   coloured by the file's language, and so is a reply's fenced code block, also while it streams, in the editor
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).

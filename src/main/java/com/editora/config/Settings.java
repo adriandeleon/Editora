@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 215;
+    public static final int SCHEMA_VERSION = 216;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -658,6 +658,8 @@ public class Settings {
     private String adeSidebarSort = ADE_SORT_PROJECT;
     /** After you answer a session waiting on you in the ADE, the next one waiting comes forward. */
     private boolean adeAutoAdvance = true;
+    /** The ADE keeps the computer from sleeping while one of its sessions works (docs/ade-sessions.md). */
+    private boolean adeKeepAwake = true;
     /** When the ADE posts a desktop notification for a session waiting on you: one of {@link #ADE_NOTIFY_CHOICES}. */
     private String adeNotifyNeedsYou = ADE_NOTIFY_NOT_VIEWING;
     /** When the ADE posts a desktop notification for a session whose turn ended. */
@@ -4304,6 +4306,14 @@ public class Settings {
 
     public void setAdeAutoAdvance(boolean adeAutoAdvance) {
         this.adeAutoAdvance = adeAutoAdvance;
+    }
+
+    public boolean isAdeKeepAwake() {
+        return adeKeepAwake;
+    }
+
+    public void setAdeKeepAwake(boolean adeKeepAwake) {
+        this.adeKeepAwake = adeKeepAwake;
     }
 
     /** An ADE notification is never posted. */
