@@ -9,6 +9,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -19,9 +20,9 @@ import java.util.Set;
 import javafx.application.Platform;
 import javafx.geometry.Orientation;
 import javafx.scene.AccessibleRole;
+import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.SplitPane;
-import javafx.scene.control.TextArea;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
@@ -33,6 +34,12 @@ import javafx.scene.layout.VBox;
 
 import com.editora.diff.BinaryDiff;
 import com.editora.editor.UiZoom;
+import com.editora.editor.highlight.GrammarRegistry;
+import com.editora.editor.highlight.TextMateHighlighter;
+import org.eclipse.tm4e.core.grammar.IGrammar;
+import org.fxmisc.flowless.VirtualizedScrollPane;
+import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.StyleSpans;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -42,6 +49,8 @@ import static com.editora.i18n.Messages.tr;
  * read-only viewer of the file selected in it. The files the chat's agent touched ({@link AdeTouchedFiles}) are marked
  * with ✎ and "changed" in words, and a folder that holds one with •, beside their colour (ACC-05). Enter or a
  * double-click on a file opens it in the IDE window on the folder, at the viewer's caret line when the viewer shows it.
+ * Each row carries its type's glyph, as the IDE's Project tree does ({@link FileIcons}), and the viewer colours the
+ * file by its language with the editor's grammar and theme, tokenized off the FX thread with the read.
  *
  * <p>The tree reads a folder's entries the first time it is expanded, off the FX thread, and keeps no file watcher:
  * a file the agent touches that its folder does not list yet makes that folder read again, and Refresh reads every
@@ -60,13 +69,17 @@ final class AdeFilesPane extends AdeFolderPane {
     /** Largest file the viewer shows. */
     static final int MAX_VIEW_BYTES = 1024 * 1024;
 
+    /** Past this many characters the viewer shows a file plain: as the Project Map's card, colours cost too much. */
+    static final int MAX_HIGHLIGHT_CHARS = 160_000;
+
     /** Names the tree leaves out: Git's own folder. */
     private static final Set<String> HIDDEN = Set.of(".git");
 
     private final Label summary = new Label();
     private final TreeView<Path> tree = new TreeView<>();
     private final Label viewerTitle = new Label();
-    private final TextArea viewer = new TextArea();
+    /** The file's text, read-only, in the editor's code view: its token classes take the editor theme's colours. */
+    private final CodeArea viewer = AreaUndo.none(new CodeArea());
     /** The tree over the viewer: shown only while the pane has a folder. */
     private final SplitPane split;
 
@@ -78,8 +91,14 @@ final class AdeFilesPane extends AdeFolderPane {
 
     /** The file the viewer shows, or null. */
     private @Nullable Path viewing;
-    /** Bumped for each file asked for: a read that finishes after another was asked for is dropped. */
-    private int viewRequest;
+    /**
+     * Bumped for each file asked for: a read that finishes after another was asked for is dropped, and a big file's
+     * colours are not worked out once another is asked for (read off the FX thread).
+     */
+    private final java.util.concurrent.atomic.AtomicInteger viewRequest =
+            new java.util.concurrent.atomic.AtomicInteger();
+    /** The file whose text the viewer holds, or null: a read of the same file again keeps the caret and the scroll. */
+    private @Nullable Path shownFile;
 
     /** Set while {@link #update} replaces a folder's rows: the selection it moves and puts back views nothing. */
     private boolean quiet;
@@ -173,10 +192,14 @@ final class AdeFilesPane extends AdeFolderPane {
         RowMenus.onCopyKey(tree, this::copySelected);
         viewerTitle.getStyleClass().add("ade-files-viewer-title");
         viewer.setEditable(false);
-        viewer.getStyleClass().add("ade-file-viewer");
+        viewer.setFocusTraversable(true); // read-only, still reachable: the caret line is where Enter opens the file
+        viewer.getStyleClass().addAll("editor-area", "ade-file-viewer");
         viewer.setAccessibleText(tr("ade.filesPane.viewerEmpty"));
-        VBox.setVgrow(viewer, Priority.ALWAYS);
-        VBox viewerBox = UiZoom.spacing(new VBox(viewerTitle, viewer), 4);
+        javafx.scene.layout.StackPane viewerFrame =
+                new javafx.scene.layout.StackPane(new VirtualizedScrollPane<>(viewer));
+        viewerFrame.getStyleClass().add("ade-file-viewer-frame");
+        VBox.setVgrow(viewerFrame, Priority.ALWAYS);
+        VBox viewerBox = UiZoom.spacing(new VBox(viewerTitle, viewerFrame), 4);
         filter.setPromptText(tr("ade.filesPane.filter.prompt"));
         filter.setAccessibleText(tr("ade.filesPane.filter"));
         filter.getStyleClass().add("ade-files-filter");
@@ -561,10 +584,11 @@ final class AdeFilesPane extends AdeFolderPane {
     /** Shows {@code file}'s text in the viewer, read off the FX thread; null empties it. */
     private void view(@Nullable Path file) {
         viewing = file;
-        int request = ++viewRequest;
+        int request = viewRequest.incrementAndGet();
         if (file == null) {
             viewerTitle.setText(tr("ade.filesPane.viewerEmpty"));
-            viewer.setText("");
+            shownFile = null;
+            viewer.replaceText("");
             viewer.setAccessibleText(tr("ade.filesPane.viewerEmpty"));
             return;
         }
@@ -573,21 +597,94 @@ final class AdeFilesPane extends AdeFolderPane {
         viewer.setAccessibleText(tr("ade.filesPane.viewer", name));
         host.io().execute(() -> {
             String text = readText(file);
-            Platform.runLater(() -> {
-                if (request == viewRequest) {
-                    int caret = Math.min(viewer.getCaretPosition(), text.length());
-                    boolean same = file.equals(viewing) && viewer.getText().length() > 0;
-                    viewer.setText(text);
-                    if (same) {
-                        viewer.positionCaret(caret); // a refresh of the file shown keeps the place
+            if (text == null) {
+                Platform.runLater(() -> show(request, file, new Shown(readProblem(file), null)));
+            } else if (text.length() <= COLOUR_BEFORE_SHOWN) {
+                Platform.runLater(() -> show(request, file, new Shown(text, colours(file, text))));
+            } else {
+                // A big file is shown plain at once and coloured after: its tokens take a few hundred ms.
+                Platform.runLater(() -> show(request, file, new Shown(text, null)));
+                host.io().execute(() -> {
+                    if (request != viewRequest.get()) {
+                        return; // another file asked for: these colours would be thrown away
                     }
-                }
-            });
+                    StyleSpans<Collection<String>> spans = colours(file, text);
+                    if (spans != null) {
+                        Platform.runLater(() -> {
+                            if (request == viewRequest.get() && viewer.getText().equals(text)) {
+                                viewer.setStyleSpans(0, spans);
+                            }
+                        });
+                    }
+                });
+            }
         });
     }
 
-    /** {@code file}'s text for the viewer: UTF-8, or a sentence saying why it is not shown. */
-    static String readText(Path file) {
+    /** Most characters a file has for its colours to be worked out before it is shown, so it never flashes plain. */
+    static final int COLOUR_BEFORE_SHOWN = 32_000;
+
+    /** Puts {@code shown} in the viewer when {@code request} is still the last file asked for. FX thread. */
+    private void show(int request, Path file, Shown shown) {
+        if (request != viewRequest.get()) {
+            return;
+        }
+        String text = shown.text();
+        boolean same = file.equals(shownFile) && viewer.getLength() > 0;
+        int caret = Math.min(viewer.getCaretPosition(), text.length());
+        double scroll = viewer.getEstimatedScrollY();
+        shownFile = file;
+        viewer.replaceText(text);
+        StyleSpans<Collection<String>> spans = shown.spans();
+        if (spans != null && spans.length() == viewer.getLength()) {
+            viewer.setStyleSpans(0, spans);
+        }
+        if (same) {
+            viewer.moveTo(caret); // a refresh of the file shown keeps the place
+            viewer.estimatedScrollYProperty().setValue(scroll);
+        } else {
+            viewer.moveTo(0); // another file starts at its top
+            viewer.requestFollowCaret();
+        }
+    }
+
+    /**
+     * What the viewer shows of a file: its text and, when its language is known and it is not past
+     * {@link #MAX_HIGHLIGHT_CHARS}, the editor's token classes over it; a sentence saying why it is not shown has none.
+     */
+    record Shown(String text, @Nullable StyleSpans<Collection<String>> spans) {}
+
+    /** {@code file} for the viewer, read and coloured. Off the FX thread. */
+    static Shown readShown(Path file) {
+        String text = readText(file);
+        if (text == null) {
+            return new Shown(readProblem(file), null);
+        }
+        return new Shown(text, colours(file, text));
+    }
+
+    /** {@code file}'s text as UTF-8; null when it is gone, too large, binary or unreadable. */
+    private static @Nullable String readText(Path file) {
+        try {
+            if (!Files.isRegularFile(file) || Files.size(file) > MAX_VIEW_BYTES) {
+                return null;
+            }
+            byte[] bytes;
+            try (InputStream in = Files.newInputStream(file)) {
+                bytes = in.readNBytes(MAX_VIEW_BYTES + 1);
+            }
+            if (bytes.length > MAX_VIEW_BYTES
+                    || BinaryDiff.isProbablyBinary(Arrays.copyOf(bytes, Math.min(bytes.length, 8192)))) {
+                return null;
+            }
+            return new String(bytes, StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** The sentence the viewer shows for a file {@link #readText} did not read: why. */
+    private static String readProblem(Path file) {
         try {
             if (!Files.isRegularFile(file)) {
                 return tr("ade.filesPane.gone");
@@ -595,16 +692,34 @@ final class AdeFilesPane extends AdeFolderPane {
             if (Files.size(file) > MAX_VIEW_BYTES) {
                 return tr("ade.filesPane.tooLarge", MAX_VIEW_BYTES / 1024);
             }
-            byte[] bytes;
+            byte[] head;
             try (InputStream in = Files.newInputStream(file)) {
-                bytes = in.readNBytes(MAX_VIEW_BYTES + 1);
+                head = in.readNBytes(8192);
             }
-            if (BinaryDiff.isProbablyBinary(Arrays.copyOf(bytes, Math.min(bytes.length, 8192)))) {
+            if (BinaryDiff.isProbablyBinary(head)) {
                 return tr("ade.filesPane.binary");
             }
-            return new String(bytes, StandardCharsets.UTF_8);
+            return tr("ade.filesPane.tooLarge", MAX_VIEW_BYTES / 1024); // it grew past the cap while read
         } catch (IOException | RuntimeException e) {
             return tr("ade.filesPane.unreadable", String.valueOf(e.getMessage()));
+        }
+    }
+
+    /**
+     * The editor's token classes over {@code text}, by {@code file}'s name ({@link GrammarRegistry#forFileName}); null
+     * when no grammar is bundled for it, the text is empty or past {@link #MAX_HIGHLIGHT_CHARS}, or the grammar
+     * fails. Off the FX thread: it may load the grammar.
+     */
+    static @Nullable StyleSpans<Collection<String>> colours(Path file, String text) {
+        Path name = file.getFileName();
+        if (name == null || text.isEmpty() || text.length() > MAX_HIGHLIGHT_CHARS) {
+            return null;
+        }
+        try {
+            IGrammar grammar = GrammarRegistry.shared().forFileName(name.toString());
+            return grammar == null ? null : TextMateHighlighter.compute(text, grammar);
+        } catch (RuntimeException | LinkageError e) {
+            return null; // a grammar that fails leaves the file plain, never unshown
         }
     }
 
@@ -760,7 +875,7 @@ final class AdeFilesPane extends AdeFolderPane {
         return viewer.getText();
     }
 
-    TextArea viewer() {
+    CodeArea viewer() {
         return viewer;
     }
 
@@ -787,16 +902,45 @@ final class AdeFilesPane extends AdeFolderPane {
         return matches;
     }
 
-    /** One file that matches: its path in the folder, marked ✎ when the agent changed it. */
+    /**
+     * What a row's glyph is made for: the folder glyph, or a file's icon key ({@link FileIcons#iconKeyFor}) with the
+     * lock an encrypted file of a known type wears ({@link FileIcons#forProjectItem}). A cell whose next row has the
+     * same key keeps its glyph node: scrolling builds no new ones.
+     */
+    static String glyphKey(String name, boolean dir) {
+        if (dir) {
+            return "/";
+        }
+        return FileIcons.iconKeyFor(name) + (FileIcons.isEncryptedWithInnerType(name) ? "+lock" : "");
+    }
+
+    /** A row's glyph: the IDE Project tree's, by the file's type, or its folder glyph. */
+    static Node glyph(String name, boolean dir) {
+        Node glyph = FileIcons.forProjectItem(name, dir);
+        glyph.getStyleClass().add(dir ? "ade-folder-icon" : "ade-file-icon");
+        return glyph;
+    }
+
+    /** One file that matches: its glyph, and its path in the folder, marked ✎ when the agent changed it. */
     private final class MatchCell extends javafx.scene.control.ListCell<Path> {
+        private @Nullable String glyphKey;
+
         @Override
         protected void updateItem(@Nullable Path path, boolean empty) {
             super.updateItem(path, empty);
             getStyleClass().remove("ade-file-touched");
             if (empty || path == null) {
                 setText(null);
+                setGraphic(null);
+                glyphKey = null;
                 setAccessibleText(null);
                 return;
+            }
+            String fileName = String.valueOf(path.getFileName());
+            String key = glyphKey(fileName, false);
+            if (!key.equals(glyphKey) || getGraphic() == null) {
+                glyphKey = key;
+                setGraphic(glyph(fileName, false));
             }
             String rel = relative(path);
             boolean changed = touched.contains(path);
@@ -811,10 +955,15 @@ final class AdeFilesPane extends AdeFolderPane {
 
     private final class Cell extends TreeCell<Path> {
         private final Label mark = new Label();
+        private final javafx.scene.layout.HBox graphic = UiZoom.spacing(new javafx.scene.layout.HBox(), 3);
+        /** The icon key {@link #graphic}'s glyph was made for: a row that shows the same kind keeps its node. */
+        private @Nullable String glyphKey;
 
         Cell() {
             mark.getStyleClass().add("ade-file-mark");
             mark.setMinWidth(Label.USE_PREF_SIZE);
+            graphic.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+            graphic.setMouseTransparent(true);
         }
 
         @Override
@@ -824,13 +973,25 @@ final class AdeFilesPane extends AdeFolderPane {
             if (empty || path == null || !(getTreeItem() instanceof Entry entry)) {
                 setText(null);
                 setGraphic(null);
+                glyphKey = null;
+                graphic.getChildren().clear();
                 setAccessibleText(null);
                 return;
             }
             String name = String.valueOf(path.getFileName());
             String m = mark(entry);
             mark.setText(m);
-            setGraphic(m.isEmpty() ? null : mark);
+            String key = glyphKey(name, entry.dir);
+            if (!key.equals(glyphKey)) {
+                glyphKey = key;
+                graphic.getChildren().setAll(glyph(name, entry.dir));
+            }
+            if (m.isEmpty()) {
+                graphic.getChildren().remove(mark);
+            } else if (!graphic.getChildren().contains(mark)) {
+                graphic.getChildren().add(mark);
+            }
+            setGraphic(graphic);
             setText(entry.dir && entry.more > 0 ? tr("ade.filesPane.more", name, entry.more) : name);
             if (!m.isEmpty()) {
                 getStyleClass().add(entry.dir ? "ade-dir-touched" : "ade-file-touched");

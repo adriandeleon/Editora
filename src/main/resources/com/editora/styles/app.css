@@ -8405,6 +8405,13 @@
 .ade-files-viewer-title { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
 .ade-file-viewer,
 .ade-run-detail { -fx-font-family: "JetBrains Mono", "monospace"; -fx-font-size: 0.9em; }
+/* The Files pane's glyphs: the IDE Project tree's, in its colours (a folder in the accent, a file muted). */
+.ade-folder-icon .icon-line { -fx-stroke: -color-accent-fg; }
+.ade-file-icon .toolbar-icon { -fx-fill: -color-fg-muted; }
+/* The viewer is the editor's code view (.editor-area: the editor theme's ground and token colours), framed as a field:
+   the frame's padding keeps the code's ground inside its border (a VirtualizedScrollPane lays out past its insets). */
+.ade-file-viewer-frame { -fx-border-color: -color-border-default; -fx-padding: 1; }
+.ade-file-viewer { -fx-padding: 4 6 4 6; }
 .ade-empty .ade-empty-title { -fx-font-size: 1.3em; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-empty .ade-placeholder { -fx-text-alignment: center; }
 /* AI is off: the first run's Turn on AI card (ADE review 2026-12-10, U1). */
