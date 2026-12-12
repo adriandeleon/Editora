@@ -267,7 +267,7 @@ you, the status bar says *“title” is waiting on you*.
 that waits on your answer, after the one selected. When you answer a session's
 request and it asks nothing more, the next chat waiting on you comes forward by
 itself; turn that off in **Settings → AI Agent → ADE sessions**. `Ctrl+1` to
-`Ctrl+9` show the first to ninth session in the list as it is shown. Hold `Ctrl`
+`Ctrl+9` show the first to ninth chat in the list as it is shown. Hold `Ctrl`
 (`⌘` on a Mac) for a moment and each of the first nine rows shows its digit.
 
 ### Notifications
