@@ -358,10 +358,13 @@ class AgentImagesFxTest {
         FxTestSupport.runOnFx(() -> assertEquals(140, viewer.shown().getWidth()));
     }
 
-    private static long usedHeap() throws InterruptedException {
+    private static long usedHeap() {
         for (int i = 0; i < 4; i++) {
-            System.gc();
-            Thread.sleep(80);
+            // Each round waits on the collector itself: until an object let go is gone.
+            java.lang.ref.WeakReference<Object> gone = new java.lang.ref.WeakReference<>(new Object());
+            while (gone.get() != null) {
+                System.gc();
+            }
         }
         return ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
     }

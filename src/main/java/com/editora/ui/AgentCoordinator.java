@@ -1949,7 +1949,6 @@ final class AgentCoordinator implements AcpClient.Host {
         panel.setStarters(starters);
     }
 
-    /** "\nAttached: Foo.java, Problems in open files" under the echoed prompt, or "" for none. Pure. */
     /**
      * The pictures among {@code attached} (an uploaded file with a picture's extension), as the prompt card shows them
      * (docs/ade-transcript.md, "Images"). Reads nothing: each is read off the FX thread when it is shown or logged.
@@ -1968,6 +1967,7 @@ final class AgentCoordinator implements AcpClient.Host {
         return out;
     }
 
+    /** "\nAttached: Foo.java, Problems in open files" under the echoed prompt, or "" for none. Pure. */
     static String attachedLine(List<AgentMention> attached) {
         if (attached.isEmpty()) {
             return "";
