@@ -2457,7 +2457,63 @@ public class WindowManager {
 
     /** Opens {@code url} for the ADE, as a window's links do. FX thread. */
     void openUrlFromAde(String url) {
-        ExternalLinks.open(url, null, null, hostServices::showDocument, file -> openInIde(file, 0), status -> {});
+        // No host services (a test's window manager): there is no browser to open it in.
+        HostServices host = hostServices;
+        ExternalLinks.open(
+                url, null, null, host == null ? null : host::showDocument, file -> openInIde(file, 0), status -> {});
+    }
+
+    /** The settings the ADE's own setting commands read and write ({@code ade.changeSetting}). */
+    Settings settingsForAde() {
+        return shared.getSettings();
+    }
+
+    /**
+     * A setting changed from the ADE's palette ({@code ade.changeSetting}, W4): saved, applied in every window and the
+     * ADE, and shown in every open Settings window, as a Settings row's change is. FX thread.
+     */
+    void settingChangedFromAde() {
+        shared.saveSettings();
+        broadcastSettingsApplied();
+        for (Holder h : new ArrayList<>(windows)) {
+            SettingsWindow open = h.controller().settingsWindow;
+            if (open != null) {
+                open.syncAll();
+            }
+        }
+    }
+
+    /** The ADE's Report a Problem, made on first use; the IDE's own window, over the ADE's (ADE UI/UX review, W7). */
+    private @Nullable ReportProblemWindow adeReportProblem;
+
+    /** The ADE's Help ▸ Report a Problem…: the IDE's Report a Problem window over {@code owner}, no IDE window needed. */
+    void reportProblemFromAde(javafx.stage.Window owner) {
+        ReportProblemWindow window = adeReportProblem;
+        if (window == null) {
+            window = ReportProblemWindow.forConfigDir(
+                    shared.getConfigDir(), () -> pluginManager, shared::getSettings, this::openUrlFromAde);
+            adeReportProblem = window;
+        }
+        window.show(owner);
+    }
+
+    /**
+     * The ADE's View ▸ Settings… (ADE UI/UX review 2026-12-11, W4): the Settings window of the IDE window used last, on
+     * AI Agent ▸ ADE sessions. False, opening nothing, when no IDE window is open: the ADE then offers its own settings.
+     * The Settings window is the IDE window's, so it is placed over that window. FX thread.
+     */
+    boolean showAdeSettingsFromAde() {
+        Holder last = lastFocused != null ? findHolderOf(lastFocused) : focusedHolder();
+        if (last == null) {
+            return false;
+        }
+        last.controller().settingsWindow().showAdeSessions(last.stage());
+        return true;
+    }
+
+    /** As {@link #showAdeSettingsFromAde}, opening an IDE window first when none is open. FX thread. */
+    void showAdeSettingsInIde() {
+        inIdeOn(null, mc -> mc.settingsWindow().showAdeSessions(mc.stage));
     }
 
     /**

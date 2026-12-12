@@ -659,8 +659,11 @@ final class SettingCommands {
                 flag("settings.sync.keybindings", Settings::isSyncKeybindings, Settings::setSyncKeybindings));
     }
 
-    /** The ADE window's sessions: when each kind of notice is posted, and auto-advance (docs/ade-sessions.md). */
-    private static List<Item> ade() {
+    /**
+     * The ADE window's sessions: when each kind of notice is posted, auto-advance and keep-awake (docs/ade-sessions.md).
+     * The ADE's own palette changes them too ({@code ade.changeSetting} in AdeSwitches; ADE UI/UX review, W4).
+     */
+    static List<Item> ade() {
         return List.of(
                 choice(
                         key("settings.adeNotifyNeedsYou"),
@@ -680,7 +683,8 @@ final class SettingCommands {
                         "settings.adeNotifyFailed.",
                         Settings::getAdeNotifyFailed,
                         Settings::setAdeNotifyFailed),
-                flag("settings.adeAutoAdvance", Settings::isAdeAutoAdvance, Settings::setAdeAutoAdvance));
+                flag("settings.adeAutoAdvance", Settings::isAdeAutoAdvance, Settings::setAdeAutoAdvance),
+                flag("settings.adeKeepAwake", Settings::isAdeKeepAwake, Settings::setAdeKeepAwake));
     }
 
     private static List<Item> collab() {

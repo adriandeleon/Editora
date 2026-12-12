@@ -209,6 +209,14 @@ final class SettingsAiPages {
     private java.util.function.@Nullable BooleanSupplier mcpConfirm;
 
     private CheckBox mcpCheck;
+    /** The AI Agent page's ADE sessions card, which the ADE's View ▸ Settings… scrolls to (W4); null until built. */
+    private javafx.scene.@Nullable Node adeCard;
+
+    /** The ADE sessions card, once the AI Agent page is built. */
+    javafx.scene.@Nullable Node adeCard() {
+        return adeCard;
+    }
+
     private CheckBox aiMasterCheck;
     private CheckBox agentCheck;
     private @Nullable AgentCoordinator agentCoordinator; // injected; backs the AI Agent page's detection status rows
@@ -464,6 +472,15 @@ final class SettingsAiPages {
                 Settings::isAdeAutoAdvance,
                 Settings::setAdeAutoAdvance,
                 "ade agentic sessions auto advance next waiting needs you answer permission focus move on");
+        w.switchRow(
+                ade,
+                Category.AGENT,
+                "adeKeepAwake",
+                true,
+                Settings::isAdeKeepAwake,
+                Settings::setAdeKeepAwake,
+                "ade agentic sessions keep awake sleep suspend power computer machine working turn");
+        this.adeCard = ade.box();
         // What the agent may do unasked in a project: the "Always allow in this project" answers, to take back.
         Card rules = w.card(p, tr("settings.agent.rules.title"));
         agentRules = new AgentRulesEditor(config::getSettings, w::apply);
