@@ -216,6 +216,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     into the composer as a *Terminal: …* chip sent with the prompt. The session's agent can read the terminal of its
     folder with Editora's read-only `terminal_read` tool (the tab names and up to 400 last lines, secrets hidden); no
     tool types into your terminal ([docs/ade-side-panes.md](docs/ade-side-panes.md#terminal)).
+  - **Preview colour scheme.** The Preview pane's size list also sets the page's colour scheme, **Light**, **Dark** or
+    **System** (CSS `prefers-color-scheme`), kept per tab ([docs/ade-browser.md](docs/ade-browser.md)).
 - **The agent panel colours code.** In the IDE's AI Agent panel, the lines a Write, Edit or patch card shows are
   coloured by the file's language, and so is a reply's fenced code block, also while it streams, in the editor
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).

@@ -1215,7 +1215,11 @@ top: a full address, a host, `host:port`, or just a port (`5173` opens
 offered as buttons. Then click, scroll and type in the page as in a browser.
 Back, Forward and Reload are beside the address, **Open in Your Browser** after
 it (**Preview: Open in Your Browser**), and the size list lays the page out at
-the pane's size (Fit) or a phone's, a tablet's or a desktop's.
+the pane's size (Fit) or a phone's, a tablet's or a desktop's. The same list
+sets the page's colour scheme: **Light** or **Dark** shows the page as it is
+for a system in that scheme (CSS `prefers-color-scheme`), and **System** as
+your system is; **Preview: Light Colour Scheme**, **Dark** and **System** do it
+from the command palette. The scheme is the tab's, kept while the tab lives.
 Shift+Esc leaves the page for the address. Nothing starts until you open an
 address, and a hidden pane draws no frames. A `localhost` link in a chat opens
 here too; other links open in your own browser.
