@@ -33,7 +33,8 @@ What is missing falls into four groups:
    browser, settings and worktrees (G9–G20).
 
 Suggested order: G1 (planned already), then G2 and G3 together (small, daily friction), then G5 (the browser tools
-already take screenshots nobody sees). G4 and G6 first need a check of what Claude Code's stream-json input allows.
+already take screenshots nobody sees). G4 and G6 are possible for Claude Code sessions: the CLI takes a message mid-
+turn and can resume at a message or fork.
 
 ## 2. Gaps
 
@@ -72,9 +73,13 @@ already take screenshots nobody sees). G4 and G6 first need a check of what Clau
 
 - **CCD:** a message sent while Claude works reaches it at its next step; the turn goes on with the correction.
 - **ADE:** Send queues the prompt; **Send now** stops the turn and sends it first. Work in flight is lost.
-- **To do:** check first whether the Claude Code CLI in stream-json input mode takes a user message during a turn
-  (the ADE drives it through `claudecli/`, not ACP, so ACP's limit does not decide this). If it does, a **Send now
-  without stopping** row action for Claude Code chats; other agents keep stop-and-send.
+- **Checked 2026-12-11 (CLI 2.1.332):** yes. In stream-json input mode the CLI folds a user message that arrives
+  during a turn into it at the next step ("The user sent a new message while you were working: …"), and echoes it
+  with `--replay-user-messages`. The ADE already runs Claude Code with `--input-format stream-json`
+  (`claudecli/ClaudeCli.java:226`), so nothing stops it but `ClaudeCodeAgent` holding prompts until the turn ends.
+- **To do:** for Claude Code sessions, **Send now** (and a plain Enter, when chosen in settings) writes the prompt to
+  the running turn instead of stopping it; the transcript marks it *sent during the turn*. Other agents keep
+  stop-and-send.
 
 ### G5. No images in the transcript · M
 
@@ -92,8 +97,13 @@ already take screenshots nobody sees). G4 and G6 first need a check of what Clau
   inherits the whole conversation.
 - **ADE:** Rewind restores files only; the agent is told what was put back. `ui/AdeSessionTools.java:79` refuses
   `context: "fork"` ("not offered yet").
-- **To do:** check what the CLI supports for resuming at an earlier message or forking a session; if it does, Rewind
-  offers **Files and conversation** for Claude Code chats, and side sessions accept `fork`.
+- **Checked 2026-12-11 (CLI 2.1.332):** the CLI has hidden `--resume-session-at <message uuid>` (needs `--resume`),
+  `--resume-drops-turn`, `--rewind-files <user message uuid>` (a standalone run with `--resume`) and the documented
+  `--fork-session` (a new session id when resuming).
+- **To do:** for Claude Code sessions, Rewind restarts the CLI with `--resume <id> --resume-session-at <uuid of the
+  message before the rewound prompt>` so the agent forgets the rewound turns, after Editora's own file rewind (Local
+  History stays the file side; `--rewind-files` is not needed). Side sessions accept `context: "fork"` by starting the
+  child with `--resume <parent id> --fork-session`. Both need the stream's message uuids kept in the log.
 
 ### G7. Few agent tools for the window · M
 
@@ -208,8 +218,8 @@ adl asked on 2026-12-11 for every gap to be fixed while away from the keyboard, 
    (AF3, AF4). G19 and G20 wait.
 2. **G3:** yes. A recap button may open Commit, Open PR, Merge into Base, Fix Checks, Archive and New Side Session;
    each opens the same flow as its menu entry, which asks first. Nothing runs without that question.
-3. **G4 / G6:** yes, check the CLI first; build only what it supports, and record what it does not.
-4. **G8:** a plan now (`docs/ade-remote.md`, docs only); no code before adl reads it.
+3. **G4 / G6:** checked: the CLI supports both (section 2); build them for Claude Code sessions.
+4. **G8:** a plan now ([ade-remote.md](ade-remote.md), docs only); no code before adl reads it.
 5. **G14:** a branch-prefix setting only if nothing finds agent worktrees by the prefix; otherwise the prefix stays
    fixed and the reason goes in this file.
 
@@ -227,4 +237,4 @@ adl asked on 2026-12-11 for every gap to be fixed while away from the keyboard, 
 | G12, G13, G16, G17 | Reach | — | wave 2 |
 | G14 | Settings | — | after #2348 |
 | G18 | Composer folder, first run | — | wave 2 |
-| G8 | Remote chats (plan) | — | wave 2 |
+| G8 | Remote chats (plan) | #2352 | [ade-remote.md](ade-remote.md), decisions for adl |
