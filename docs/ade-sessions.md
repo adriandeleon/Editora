@@ -565,7 +565,8 @@ that one first. In the first prompt, Enter or Ctrl+Enter starts the chat (when S
 adds a line. With the worktree switch on, a line under the name and base fields says the name may be left empty (it comes
 from the first prompt) and the base too (the branch checked out); the fields have no placeholders.
 
-**No first prompt** (G18). Started with First prompt blank, in a folder of a Git repository, the session starts in its
+**No first prompt** (G18). Started with First prompt blank and no branch name typed, in a folder of a Git
+repository, the session starts in its
 project folder and where it runs stays a choice in its composer until a prompt is sent: the place chip
 (`AdePlaceChip`, `AdeChat.runsIn`), set as the dialog left the worktree row. The first prompt makes the worktree then,
 named from it (`AdeChatLifecycle.firstPromptPlaced`, the cap's question first when the project is at its cap), moves the
@@ -924,9 +925,10 @@ row of the list's right-click menu is tagged with the command that does the same
   the chips' and Send's tooltips and upward menus. `DesktopNotifierTest`: the clickable commands per OS.
   `AdeKeepAwakeSettingTest`: the setting's default, save and v215 file. `AdeSetupSettingsTest`: the branch prefix and
   archive on merge, defaults, save, a v216 file, and a v217 copy set aside by an older build restored with both.
-  `AdeSetupFxTest`: archive on merge off keeps a merged session; the branch prefix changed from the ADE's palette and
-  refused when it is no Git prefix; the first-run screen's recent projects, their order, branch, digits and Other
-  folder…, and gone once a session exists.
+  `AdePrSessionsFxTest`: archive on merge off keeps a merged session and says so once. `AdeSetupFxTest`: the branch
+  prefix typed in the ADE's palette and refused when it is no Git prefix; the first-run screen's recent projects (most
+  recent first, eight at most, a gone folder left out), their branch and accessible text, the digits and Other folder…
+  opening New session on the folder, and the list gone once a session exists, archived or not.
 - `AdeAlwaysAllowFxTest`, with the fake agent's `#runask` command request: an "Always allow in this project" answered in
   the ADE reaches `settings.json` (`AdeChatPlace.Owner.saveSettings`; ADE review round 2, P7).
 - `AdeAttentionPolicyTest`: the notification modes, the settings' defaults and leniency, keep-awake's hold and release.

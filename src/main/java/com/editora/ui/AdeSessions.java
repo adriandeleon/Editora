@@ -507,11 +507,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         listedOnce = true;
         lifecycle.letGoVanished(before);
         list.setRecords(records.all());
-        if (sides.focused.shownId == null
-                && sides.focused.view == null
-                && firstRunShown != records.all().isEmpty()
-                && !disposed()) {
-            showEmpty(); // the first run's recent projects come, or go with the first session (G18)
+        if (!disposed()) {
+            fillRecent(); // the first run's recent projects come, or go with the first session (G18)
         }
         attention.listed(records.all()); // the header's waiting count and the title bar's (W5)
         readyToMerge.update(records.all());
@@ -1462,8 +1459,40 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** Whether the empty state shown is the first run's, with the recent projects (no session at all; G18). */
     private boolean firstRunShown;
 
-    /** The first-run screen's recent projects, while it shows; filled once they are read. */
+    /** The empty state's place for the first run's recent projects, while it shows; filled once they are read. */
     private @Nullable VBox recentProjects;
+
+    /**
+     * Fills the empty state's recent projects (G18) when the ADE has no session at all, once the catalog has said so,
+     * or empties them once one exists. Changed in place: the empty state is not made again, so nothing in it (the
+     * AI-off card, a focused button) is replaced under the user. FX thread.
+     */
+    private void fillRecent() {
+        VBox recent = recentProjects;
+        if (recent == null || sides.focused.shownId != null || sides.focused.view != null) {
+            return; // no empty state shown: the next one fills its own
+        }
+        boolean first = listedOnce && records.all().isEmpty();
+        if (first == firstRunShown) {
+            return;
+        }
+        firstRunShown = first;
+        if (!first) {
+            recent.getChildren().clear();
+            recent.setVisible(false);
+            recent.setManaged(false);
+            return;
+        }
+        List<com.editora.config.Project> projects = shared.projects().list();
+        List<Path> files = List.copyOf(shared.recentFiles().getList());
+        AdeRecentProjects.load(projects, files, rows -> {
+            if (recentProjects == recent && firstRunShown && !disposed()) { // still the first run's empty state
+                recent.getChildren().setAll(AdeRecentProjects.section(rows, this::newSessionAt, this::otherFolder));
+                recent.setVisible(true);
+                recent.setManaged(true);
+            }
+        });
+    }
 
     /** Test seam: asks for Other folder…'s folder over a window, as the New session dialog's does. */
     Function<@Nullable Window, java.io.@Nullable File> chooseFolder = w -> {
@@ -1516,9 +1545,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 ? null
                 : AdeEmptyStates.keymapCard(keymap.activeName(), windows::chooseKeymapFromAde);
         // The first run (G18): no session at all, once the catalog has said so, lists the recent IDE projects.
-        firstRunShown = listedOnce && records.all().isEmpty();
-        VBox recent = firstRunShown ? new VBox() : null;
+        VBox recent = new VBox();
+        recent.setVisible(false);
+        recent.setManaged(false);
         recentProjects = recent;
+        firstRunShown = false;
         VBox box = AdeEmptyStates.empty(
                 keymap.displayChord(NEW_SESSION),
                 this::newSession,
@@ -1526,15 +1557,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 firstRun.card(true, tools -> echo.say(tr(tools ? "ade.ai.turnedOnWithTools" : "ade.ai.turnedOn"))),
                 firstRun.agentsLine(),
                 recent);
-        if (recent != null) {
-            List<com.editora.config.Project> projects = shared.projects().list();
-            List<Path> files = List.copyOf(shared.recentFiles().getList());
-            AdeRecentProjects.load(projects, files, rows -> {
-                if (recentProjects == recent && !disposed()) { // still the empty state shown
-                    recent.getChildren().setAll(AdeRecentProjects.section(rows, this::newSessionAt, this::otherFolder));
-                }
-            });
-        }
+        fillRecent();
         sides.focused.center.setTop(null);
         sides.focused.center.setCenter(box);
         sides.focused.center.setBottom(null);

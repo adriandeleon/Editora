@@ -543,8 +543,8 @@ whatever the prefix is now.
 
 ### Where a new session runs, in the composer
 
-When you start a session with no first prompt, where it runs stays open until
-you send one. A chip at the left of the composer's row says **Project folder**
+When you start a session with no first prompt (and no branch name typed),
+where it runs stays open until you send one. A chip at the left of the composer's row says **Project folder**
 or **New worktree from main**; its menu offers the two, then the project's
 branches to cut the worktree from, the one checked out first. It starts as the
 New session dialog left it. When you send the first prompt, a new worktree is

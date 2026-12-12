@@ -572,9 +572,13 @@ final class AdeChatLifecycle {
             rememberStartChoices(request);
         }
         Path folder = request.folder();
-        if (request.prompt().isBlank() && folder != null && AdeWorktrees.inGitRepo(folder)) {
+        if (request.prompt().isBlank()
+                && (!request.worktree() || request.branchName().isBlank())
+                && folder != null
+                && AdeWorktrees.inGitRepo(folder)) {
             // No first prompt: where it runs stays a choice in the composer until one is sent, and a worktree is made
-            // then, named from it (G18). The dialog's choice is the chip's to start with.
+            // then, named from it (G18). The dialog's choice is the chip's to start with. A worktree the dialog named
+            // has nothing to wait for: it is made at Start, as before.
             SessionRecord started = startIn(request, null, parentId, null, SessionRecord.StartedBy.USER, false);
             AdeChat chat = started == null ? null : chats.get(started.id());
             if (chat != null && chat.session != null) {

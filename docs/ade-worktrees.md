@@ -73,7 +73,7 @@ its composer.
 ## Where a new session runs, in the composer
 
 G18 (decision 3 of [ade-plan.md](ade-plan.md): a visible choice in the composer). A session started with no first
-prompt, in a folder of a Git repository, starts in its project folder with the choice still open
+prompt and no branch name typed, in a folder of a Git repository, starts in its project folder with the choice still open
 (`AdeChatLifecycle.start`): `AdeChat.runsIn` holds it (`AdePlaceChip.Choice`: worktree or not, the name typed in the
 dialog, the base), set as the dialog's row left it. A session left like that and opened again later gets the
 project's remembered choice. The composer's row shows it as a chip at its left (`AdePlaceChip`): **Project folder** or
@@ -97,7 +97,8 @@ The first prompt (`AdeChatLifecycle.firstPromptPlaced`, on the path every prompt
 - AI off: nothing is made; the prompt's own path says so and the choice stays.
 
 The choice is remembered per project as the dialog's is: the record the first prompt leaves says what was chosen.
-A New session started with a first prompt makes its worktree at Start, as before.
+A New session started with a first prompt, or with a branch name typed, makes its worktree at Start, as before:
+there is nothing to wait for.
 
 With the switch on, `AdeChatLifecycle.start` hands the request to
 `AdeWorktreeFlow.create`. It says "Making the session's worktree…" and runs `AdeWorktrees.create` off the FX
