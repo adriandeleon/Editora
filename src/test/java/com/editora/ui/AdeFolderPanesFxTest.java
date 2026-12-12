@@ -503,7 +503,7 @@ class AdeFolderPanesFxTest {
         Await.until(() -> onFx(() -> pane.viewerText().startsWith("class A")), "the viewer shows the file");
         FxTestSupport.runOnFx(() -> {
             assertFalse(pane.viewer().isEditable(), "read-only");
-            pane.viewer().positionCaret(pane.viewerText().indexOf("int"));
+            pane.viewer().moveTo(pane.viewerText().indexOf("int"));
             Event.fireEvent(
                     pane.tree(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
             assertEquals(List.of("file one src/A.java:2"), host.opened, "Enter: the IDE, at the viewer's line");
@@ -707,10 +707,149 @@ class AdeFolderPanesFxTest {
     @Test
     void theViewerSaysWhyAFileIsNotShown() throws IOException {
         Path binary = Files.write(tmp.resolve("x.bin"), new byte[] {0, 1, 2, 0, 0, 3});
-        assertEquals(tr("ade.filesPane.binary"), AdeFilesPane.readText(binary));
-        assertEquals(tr("ade.filesPane.gone"), AdeFilesPane.readText(tmp.resolve("missing.txt")));
+        assertEquals(new AdeFilesPane.Shown(tr("ade.filesPane.binary"), null), AdeFilesPane.readShown(binary));
+        assertEquals(
+                new AdeFilesPane.Shown(tr("ade.filesPane.gone"), null),
+                AdeFilesPane.readShown(tmp.resolve("missing.txt")));
         Path big = Files.write(tmp.resolve("big.txt"), new byte[AdeFilesPane.MAX_VIEW_BYTES + 1]);
-        assertEquals(tr("ade.filesPane.tooLarge", AdeFilesPane.MAX_VIEW_BYTES / 1024), AdeFilesPane.readText(big));
+        assertEquals(
+                new AdeFilesPane.Shown(tr("ade.filesPane.tooLarge", AdeFilesPane.MAX_VIEW_BYTES / 1024), null),
+                AdeFilesPane.readShown(big),
+                "a sentence of why is never coloured as the file's language");
+    }
+
+    /**
+     * adl 2026-12-11: the Files pane showed bare names and its viewer plain text. Each row now carries the Project
+     * tree's glyph for its type (a folder its folder glyph), and the viewer colours the file with the editor's grammar.
+     */
+    @Test
+    void theFilesPaneShowsFileGlyphsAndColoursTheViewer() throws Exception {
+        Path src = Files.createDirectories(one.resolve("src"));
+        Path a = Files.writeString(src.resolve("A.java"), "class A {\n  int x = 1; // one\n}\n");
+        Files.writeString(one.resolve("pom.xml"), "<project/>\n");
+        Path notes = Files.writeString(one.resolve("notes.txt"), "plain words\n");
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = panes();
+            p.follow(new TranscriptModel(), one);
+            p.show("files");
+            return p;
+        });
+        AdeFilesPane pane = FxTestSupport.callOnFx(() -> (AdeFilesPane) panes.pane("files"));
+        Await.until(() -> onFx(() -> pane.tree().getRoot().getChildren().size() == 3), "the folder listed");
+        Await.until(
+                () -> onFx(() -> {
+                    pane.tree().layout();
+                    return glyphOf(pane.tree(), "pom.xml") != null && glyphOf(pane.tree(), "src") != null;
+                }),
+                "the rows drawn");
+        FxTestSupport.runOnFx(() -> {
+            Node pom = Objects.requireNonNull(glyphOf(pane.tree(), "pom.xml"));
+            assertTrue(pom.getStyleClass().contains("ade-file-icon"), "a file wears its type's glyph");
+            assertFalse(pom.lookupAll(".toolbar-icon").isEmpty(), "drawn as the Project tree draws it");
+            Node folder = Objects.requireNonNull(glyphOf(pane.tree(), "src"));
+            assertTrue(folder.getStyleClass().contains("ade-folder-icon"), "a folder its folder glyph");
+            assertEquals(
+                    FileIcons.iconKeyFor("pom.xml"),
+                    AdeFilesPane.glyphKey("pom.xml", false),
+                    "the glyph is the IDE's for the type");
+            assertEquals("/", AdeFilesPane.glyphKey("src", true));
+            assertTrue(
+                    AdeFilesPane.glyphKey("notes.md.gpg", false).endsWith("+lock"),
+                    "an encrypted file of a known type keeps the IDE's lock, so a reused cell redraws it");
+            assertTrue(pane.viewer().getStyleClass().contains("editor-area"), "the editor theme's ground and ink");
+            Objects.requireNonNull(child(pane.tree().getRoot(), "src")).setExpanded(true);
+        });
+        Await.until(() -> onFx(() -> pane.loaded(src) != null), "src listed");
+        FxTestSupport.runOnFx(() ->
+                pane.tree().getSelectionModel().select(child(Objects.requireNonNull(pane.loaded(src)), "A.java")));
+        Await.until(() -> onFx(() -> pane.viewerText().startsWith("class A")), "the viewer shows the file");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(a, pane.viewing());
+            String text = pane.viewerText();
+            assertTrue(
+                    pane.viewer().getStyleAtPosition(text.indexOf("class") + 1).contains("keyword"),
+                    "Java's keyword in the editor's token class: "
+                            + pane.viewer().getStyleAtPosition(1));
+            assertTrue(
+                    pane.viewer().getStyleAtPosition(text.indexOf("// one") + 2).contains("comment"),
+                    "and its comment");
+            pane.tree().getSelectionModel().select(child(pane.tree().getRoot(), "notes.txt"));
+        });
+        Await.until(() -> onFx(() -> pane.viewerText().startsWith("plain")), "a plain text file");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(notes, pane.viewing());
+            pane.filterField().setText("A.java");
+            pane.applyFilter();
+        });
+        Await.until(() -> onFx(() -> pane.matches().getItems().size() == 1), "the match");
+        Await.until(
+                () -> onFx(() -> {
+                    pane.matches().layout();
+                    return pane.matches().lookupAll(".list-cell").stream()
+                            .anyMatch(c -> c instanceof javafx.scene.control.ListCell<?> cell
+                                    && cell.getGraphic() != null
+                                    && cell.getGraphic().getStyleClass().contains("ade-file-icon"));
+                }),
+                "a match wears its glyph too");
+    }
+
+    /**
+     * A file past {@link AdeFilesPane#COLOUR_BEFORE_SHOWN} is shown at once and coloured after (its tokens take a few
+     * hundred ms on the panes' one I/O thread); another file starts at its top, not at the caret the last one had.
+     */
+    @Test
+    void aBigFileIsShownThenColouredAndAnotherFileStartsAtItsTop() throws Exception {
+        StringBuilder code = new StringBuilder("class Big {\n");
+        while (code.length() <= AdeFilesPane.COLOUR_BEFORE_SHOWN) {
+            code.append("    int field").append(code.length()).append(" = 1; // note\n");
+        }
+        code.append("}\n");
+        Files.writeString(one.resolve("Big.java"), code.toString());
+        Files.writeString(one.resolve("Small.java"), "class Small {}\n");
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = panes();
+            p.follow(new TranscriptModel(), one);
+            p.show("files");
+            return p;
+        });
+        AdeFilesPane pane = FxTestSupport.callOnFx(() -> (AdeFilesPane) panes.pane("files"));
+        Await.until(() -> onFx(() -> pane.tree().getRoot().getChildren().size() == 2), "the folder listed");
+        FxTestSupport.runOnFx(
+                () -> pane.tree().getSelectionModel().select(child(pane.tree().getRoot(), "Big.java")));
+        Await.until(() -> onFx(() -> pane.viewerText().startsWith("class Big")), "the big file shown");
+        Await.until(
+                () -> onFx(() -> pane.viewer().getStyleAtPosition(2).contains("keyword")),
+                "and coloured once its tokens come");
+        FxTestSupport.runOnFx(() -> {
+            pane.viewer().moveTo(pane.viewerText().length() - 3);
+            pane.tree().getSelectionModel().select(child(pane.tree().getRoot(), "Small.java"));
+        });
+        Await.until(() -> onFx(() -> pane.viewerText().startsWith("class Small")), "the next file");
+        FxTestSupport.runOnFx(() -> assertEquals(0, pane.viewer().getCaretPosition(), "another file: its top"));
+    }
+
+    @Test
+    void theViewersColoursStopAtTheCapAndAtAnUnknownLanguage() {
+        Path java = tmp.resolve("A.java");
+        assertNotNull(AdeFilesPane.colours(java, "class A {}\n"), "a known language is coloured");
+        assertNull(AdeFilesPane.colours(tmp.resolve("x.unknown-type"), "words\n"), "no grammar: plain");
+        assertNull(AdeFilesPane.colours(java, ""), "nothing to colour");
+        assertNull(
+                AdeFilesPane.colours(java, "x".repeat(AdeFilesPane.MAX_HIGHLIGHT_CHARS + 1)),
+                "past the cap: plain, so a big file costs no tokenizing");
+    }
+
+    /** The glyph of the tree row named {@code name}: the first child of the cell's graphic, or null. */
+    private static @Nullable Node glyphOf(javafx.scene.control.TreeView<Path> tree, String name) {
+        for (Node n : tree.lookupAll(".tree-cell")) {
+            if (n instanceof javafx.scene.control.TreeCell<?> cell
+                    && name.equals(cell.getText())
+                    && cell.getGraphic() instanceof javafx.scene.Parent g
+                    && !g.getChildrenUnmodifiable().isEmpty()) {
+                return g.getChildrenUnmodifiable().getFirst();
+            }
+        }
+        return null;
     }
 
     // --- Run / Test ------------------------------------------------------------------------------------------------

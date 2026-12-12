@@ -39,6 +39,18 @@ final class AdeAutofixSwitch {
         List<SessionRecord> records();
 
         void update(String id, UnaryOperator<SessionRecord> change);
+
+        /** {@link AdeAutofix.Host#chatNow}. */
+        AdeAutofix.@Nullable ChatNow chatNow(String id);
+
+        /** {@link AdeAutofix.Host#fire}. */
+        boolean fire(String id, String prompt);
+
+        /** {@link AdeAutofix.Host#notify}. */
+        void notify(String id, String text);
+
+        /** {@link AdeAutofix.Host#redact}. */
+        String redact(String text);
     }
 
     private final AdePrHost forge;
@@ -164,6 +176,14 @@ final class AdeAutofixSwitch {
         return "";
     }
 
+    /**
+     * Turns chat {@code r}'s switch on for pull request {@code number} on {@code forge} with no question asked (tests;
+     * the PR pane goes through {@link #toggle}, which says when it may not).
+     */
+    void turnOn(SessionRecord r, Path folder, Forge forge, @Nullable String url, int number) {
+        made().turnOn(r, folder, forge, url, number);
+    }
+
     /** The engine, made now if it was not yet. */
     private AdeAutofix made() {
         AdeAutofix e = engine;
@@ -188,6 +208,26 @@ final class AdeAutofixSwitch {
                         @Override
                         public com.editora.autofix.AutofixEvents.Rules rules() {
                             return com.editora.autofix.AutofixEvents.Rules.DEFAULT;
+                        }
+
+                        @Override
+                        public AdeAutofix.@Nullable ChatNow chatNow(String id) {
+                            return host.chatNow(id);
+                        }
+
+                        @Override
+                        public boolean fire(String id, String prompt) {
+                            return host.fire(id, prompt);
+                        }
+
+                        @Override
+                        public void notify(String id, String text) {
+                            host.notify(id, text);
+                        }
+
+                        @Override
+                        public String redact(String text) {
+                            return host.redact(text);
                         }
                     },
                     clock);
@@ -267,6 +307,22 @@ final class AdeAutofixSwitch {
         }
     }
 
+    /** An Auto-fix turn of chat {@code id} ended as {@code ended}: the check after it runs on the next read. */
+    void autofixTurnEnded(String id, SessionRecord.Status ended) {
+        AdeAutofix e = engine;
+        if (e != null) {
+            e.autofixTurnEnded(id, ended);
+        }
+    }
+
+    /** Fix anyway for chat {@code id}'s dirty worktree. */
+    void fixAnyway(String id) {
+        AdeAutofix e = engine;
+        if (e != null) {
+            e.fixAnyway(id);
+        }
+    }
+
     /** Every switch off ("stop everything"). */
     void turnOffAll() {
         AdeAutofix e = engine;
@@ -289,13 +345,16 @@ final class AdeAutofixSwitch {
      * stopped.
      */
     String statusLine(SessionRecord r) {
-        AdeAutofix e = engine;
+        return statusLine(engine, r, clock.getAsLong());
+    }
+
+    /** {@link #statusLine(SessionRecord)} as {@code e} has it at {@code now}. */
+    static String statusLine(@Nullable AdeAutofix e, SessionRecord r, long now) {
         AdeAutofix.View v = e == null ? null : e.view(r.id());
         if (v == null) {
             Stopped stopped = stoppedOf(r);
             return stopped == null ? "" : stopped.line();
         }
-        long now = clock.getAsLong();
         String forgeName = v.forge() == null ? "" : v.forge().displayName();
         if (v.hostWait().waiting(now)) {
             return v.hostWait().reason() == com.editora.autofix.AutofixPoll.WaitReason.RATE_LIMIT
@@ -313,6 +372,14 @@ final class AdeAutofixSwitch {
         }
         if (v.checkedAt() == 0) {
             return tr("ade.autofix.status.starting");
+        }
+        AutofixRecord a = r.autofix();
+        if (a != null
+                && a.on()
+                && a.state() != AutofixRecord.State.WATCHING
+                && a.state() != AutofixRecord.State.STOPPED
+                && !a.reason().isEmpty()) {
+            return tr(a.reason(), a.reasonArgs().toArray()); // waiting, held or paused, and why
         }
         String line = tr("ade.autofix.status.watching", time(v.checkedAt()));
         List<String> found = new ArrayList<>();
@@ -363,7 +430,7 @@ final class AdeAutofixSwitch {
         return new Stopped(a.reason(), a.reasonArgs());
     }
 
-    private static String time(long epochMillis) {
+    static String time(long epochMillis) {
         return DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
                 .withLocale(Locale.getDefault())
                 .format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()));

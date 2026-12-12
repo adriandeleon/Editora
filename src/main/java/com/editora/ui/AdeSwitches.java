@@ -9,6 +9,7 @@ import javafx.stage.Window;
 
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -19,7 +20,9 @@ import static com.editora.i18n.Messages.tr;
  * id, never a second one beside it: Editora's tools in chats ({@code view.toggleMcp}, the MCP server, which asks the
  * IDE's security notice before it goes on), Prefer Editora's tools ({@code agent.togglePreferEditoraTools}), and the
  * theme commands ({@code theme.*}). A switch is saved and applied in every window at once: a new chat follows it, and
- * the status line says what a running chat does. FX thread.
+ * the status line says what a running chat does. The ADE's own settings are here too, under the IDE palette's id
+ * ({@code ade.changeSetting}): the notifications, auto-advance and keep-awake (ADE UI/UX review 2026-12-11, W4). FX
+ * thread.
  */
 final class AdeSwitches {
 
@@ -33,9 +36,12 @@ final class AdeSwitches {
     static final String SET_EDITOR_THEME = "theme.setEditorTheme";
     static final String RELOAD_USER_THEMES = "theme.reloadUserThemes";
 
+    /** The ADE's own settings, a picker of them as the IDE's palette has it (W4). */
+    static final String CHANGE_SETTING = "ade.changeSetting";
+
     /** Every id this class registers, in the palette's order. */
-    static final List<String> IDS =
-            List.of(TOGGLE_TOOLS, TOGGLE_PREFER_TOOLS, SET_APP_THEME, SET_EDITOR_THEME, RELOAD_USER_THEMES);
+    static final List<String> IDS = List.of(
+            TOGGLE_TOOLS, TOGGLE_PREFER_TOOLS, SET_APP_THEME, SET_EDITOR_THEME, RELOAD_USER_THEMES, CHANGE_SETTING);
 
     private final WindowManager windows;
     private final Supplier<@Nullable Window> window;
@@ -48,6 +54,13 @@ final class AdeSwitches {
      */
     @Nullable
     Function<List<String>, @Nullable String> pickTheme;
+
+    /**
+     * Test seam: picks from the rows {@code ade.changeSetting} offers, by their names (a setting, then one of its
+     * values), instead of showing the picker; null: nothing picked.
+     */
+    @Nullable
+    Function<List<String>, @Nullable String> pickSetting;
 
     AdeSwitches(
             WindowManager windows,
@@ -70,6 +83,83 @@ final class AdeSwitches {
         registry.register(Command.of(
                 RELOAD_USER_THEMES,
                 () -> windows.reloadUserThemesFromAde(() -> say.accept(tr("status.userThemesReloaded")))));
+        registry.register(Command.of(CHANGE_SETTING, this::changeSetting));
+    }
+
+    /**
+     * {@code ade.changeSetting}: a picker of the ADE's settings, each named as its Settings row and showing its value.
+     * A switch picked flips; a choice lists its values. Saved and applied in every window, as the row's change is.
+     */
+    void changeSetting() {
+        Settings settings = windows.settingsForAde();
+        pickFrom(
+                tr("command." + CHANGE_SETTING),
+                SettingCommands.ade(),
+                SettingCommands.Item::name,
+                item -> item.shown(settings),
+                null,
+                this::change);
+    }
+
+    private void change(SettingCommands.Item item) {
+        Settings settings = windows.settingsForAde();
+        switch (item) {
+            case SettingCommands.Flag flag -> {
+                flag.set().accept(settings, !flag.get().test(settings));
+                written(flag.name(), flag.shown(settings));
+            }
+            case SettingCommands.Choice choice ->
+                pickFrom(
+                        choice.name(),
+                        choice.values().get(),
+                        choice.valueLabel(),
+                        v -> "",
+                        choice.get().apply(settings),
+                        v -> {
+                            choice.set().accept(settings, v);
+                            written(choice.name(), choice.shown(settings));
+                        });
+            // The ADE's settings are switches and choices; a typed value is the IDE palette's alone.
+            case SettingCommands.Value value ->
+                say.accept(tr("status.settingChanged", value.name(), value.shown(settings)));
+        }
+    }
+
+    /** A setting was written: saved and applied everywhere, and the status line says what it is now. */
+    private void written(String name, String shown) {
+        windows.settingChangedFromAde();
+        say.accept(tr("status.settingChanged", name, shown));
+    }
+
+    /** Lets the user pick one of {@code rows} (titled {@code title}), the {@code current} one first; then {@code chosen}. */
+    private <T> void pickFrom(
+            String title,
+            List<T> rows,
+            Function<T, String> label,
+            Function<T, String> detail,
+            @Nullable T current,
+            Consumer<T> chosen) {
+        Function<List<String>, @Nullable String> seam = pickSetting;
+        if (seam != null) {
+            String picked = seam.apply(rows.stream().map(label).toList());
+            rows.stream().filter(r -> label.apply(r).equals(picked)).findFirst().ifPresent(chosen);
+            return;
+        }
+        OverlayHost layer = overlay.get();
+        Window owner = window.get();
+        if (layer == null || owner == null) {
+            return; // not built into a window yet: nowhere to show the picker
+        }
+        QuickOpen<T> picker = new QuickOpen<>(title, tr("palette.setting.pick"), () -> rows, label, detail, row -> {
+            if (row != null) {
+                chosen.accept(row);
+            }
+        });
+        if (current != null && rows.contains(current)) {
+            picker.setCurrentItem(() -> current);
+        }
+        picker.setOverlayHost(layer);
+        picker.show(owner);
     }
 
     /**
