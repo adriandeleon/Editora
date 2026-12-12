@@ -272,5 +272,7 @@ The [UX comparison](ade-ux-comparison-2026-12.md) reversed none of 1–7 and sha
 - [ade-uiux-review-2026-12-11.md](ade-uiux-review-2026-12-11.md) — UI/UX feature review at `133b4c41e`: a walk of the
   real app with screenshots, two code reads of the UI (chat surfaces; window, sidebar and panes), the feature matrix
   refreshed, seven decisions for adl and a fix plan in batches F1–F9.
+- [ade-ccd-gaps-2026-12-11.md](ade-ccd-gaps-2026-12-11.md) — what Claude Code Desktop has that the ADE lacks, at
+  `5146f5833`: gaps G1–G20 beyond the UI/UX review's matrix, decisions taken while adl was away, and the fix batches.
 
 The companion files arrive in their own PRs against `feat/ade`; a link resolves once that PR merges.
