@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static com.editora.i18n.Messages.tr;
@@ -25,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * CLI and reads the list again; another agent's "not reported"; a stopped agent's "not running"; and the line on
  * Editora's own tools.
  */
+@Tag("fx")
 class AdeMcpServersFxTest {
 
     private static final ObjectMapper M = new ObjectMapper();
