@@ -332,8 +332,10 @@ class AdeRecapAskerFxTest {
         FxTestSupport.runOnFx(() -> {
             model.add(new TranscriptEvent.UserPrompt("Fix it", null, false));
             model.add(new TranscriptEvent.Busy(true));
-            model.add(new TranscriptEvent.AgentText("Fixed. <!-- editora:ask {\"question\": \"Commit it?\", "
-                    + "\"buttons\": [{\"label\": \"Ship it\", \"command\": \"ade.commit\"}]} -->"));
+            String reply = "Fixed. <!-- editora:ask {\"question\": \"Commit it?\", "
+                    + "\"buttons\": [{\"label\": \"Ship it\", \"command\": \"ade.commit\"}]} -->";
+            host.reply = reply;
+            model.add(new TranscriptEvent.AgentText(reply));
             model.add(new TranscriptEvent.Busy(false));
             AdeTurnCards box = view.turnCards();
             Button commit = box.askButtons().get(0);
