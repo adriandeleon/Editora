@@ -251,7 +251,15 @@ class AdeAutofixScenarioFxTest {
         assertEquals(0, woke(sessions, id));
         FxTestSupport.runOnFx(() -> sessions.queueForTest(id, "the user's next prompt"));
         FxTestSupport.runOnFx(sessions::stop);
-        Await.until(() -> woke(sessions, id) == 1, "woken once the turns ended");
+        // Stop pauses the queue (#2347): its prompt waits for the user, and so does Auto-fix, which never goes first.
+        Await.until(() -> !onFx(() -> sessions.chat(id).transcript().busy()), "the stopped turn ends");
+        assertTrue(onFx(() -> sessions.queuePausedForTest(id)), "Stop paused the queue");
+        AdeAutofix engine = engine(sessions);
+        FxTestSupport.runOnFx(() -> engine.pollNow(id)); // a read after the turn: still nothing fires
+        Await.until(() -> recordOf(sessions, id).autofix().state() == AutofixRecord.State.WAITING, "still waiting");
+        assertEquals(0, woke(sessions, id), "a paused queue holds Auto-fix too");
+        FxTestSupport.runOnFx(() -> sessions.sendQueuedForTest(id));
+        Await.until(() -> woke(sessions, id) == 1, "woken once the queued prompt's turn ended");
         awaitIdle(sessions, id);
         List<TranscriptEvent> entries = FxTestSupport.callOnFx(
                 () -> List.copyOf(sessions.chat(id).transcript().entries()));

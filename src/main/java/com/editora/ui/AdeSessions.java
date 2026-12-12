@@ -2865,6 +2865,16 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 java.util.Objects.requireNonNull(chats.get(id)), new AgentPanel.Outgoing(text, List.of(), false));
     }
 
+    /** Send now on the first row of chat {@code id}'s queue, as its button does. */
+    void sendQueuedForTest(String id) {
+        AdeChat chat = java.util.Objects.requireNonNull(chats.get(id));
+        chatActions.sendNow(chat, chatActions.queued(id).getFirst());
+    }
+
+    boolean queuePausedForTest(String id) {
+        return chatActions.paused(id);
+    }
+
     @Nullable
     SessionCatalog catalog() {
         return records.catalog();
