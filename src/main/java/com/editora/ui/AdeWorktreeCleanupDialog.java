@@ -578,7 +578,7 @@ final class AdeWorktreeCleanupDialog {
             }
         });
         list.onFinished = dialog::close;
-        dialog.show();
+        Dialogs.show(dialog, result -> list.cancel()); // closed: the reading in the background stops
         return list;
     }
 }
