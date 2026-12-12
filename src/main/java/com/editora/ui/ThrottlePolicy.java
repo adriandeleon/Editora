@@ -9,6 +9,10 @@ package com.editora.ui;
  * while requests keep arriving faster than the delay — a steady stream starves it. Here the leading edge
  * keeps the first result prompt and the fixed interval is the longest anything waits.
  *
+ * <p>The interval counts from the end of a run ({@link #finished}) when it is told: a run that takes longer than the
+ * interval is then not followed at once by the next one, back to back, which would leave the thread no time for
+ * anything else (the ADE transcript's streaming render of a long reply did that; see {@link AdeTranscript}).
+ *
  * <p>Not thread-safe; times are {@link System#nanoTime()} values supplied by the caller.
  */
 final class ThrottlePolicy {
@@ -53,6 +57,16 @@ final class ThrottlePolicy {
         scheduled = false;
         hasRun = true;
         lastRun = now;
+    }
+
+    /**
+     * Records that the run {@link #ran} began has ended at {@code now}: the next interval counts from here, so the
+     * thread gets at least an interval's rest after a run however long it took.
+     */
+    void finished(long now) {
+        if (hasRun && now - lastRun > 0) {
+            lastRun = now;
+        }
     }
 
     /** Drops a scheduled run without running it. */

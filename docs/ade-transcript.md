@@ -59,7 +59,13 @@ streaming render colours an open code fence from where its last pass ended ([Syn
 A streaming reply renders only its tail, as the IDE panel does (ADE review 2026-12-10, T3). At most every
 `AgentPanel.RENDER_INTERVAL_MILLIS`, `AgentStreamSplit.settledEnd` finds where the settled blocks end. The blocks
 settled since the last render are parsed and appended once, and only the open tail is parsed again. So a long reply
-is parsed about once over, not whole on every render. When the turn ends, the reply renders once more: only its tail,
+is parsed about once over, not whole on every render. The open tail is one block, though: a reply that is one long
+paragraph never settles and is rendered whole at each tick (about 35 MB of nodes and CSS at 51 KB). Two rules keep
+that from taking the FX thread over. A render due at once is posted (`FxThrottle`'s `deferImmediate`), never run
+inside the chunk that asked for it, so a chunk costs the same however long the reply (`AdeTranscriptCostFxTest`,
+`chunks_25_bytes_*`). And the interval counts from the end of the render before (`ThrottlePolicy.finished`): when a
+render took longer than the interval, the old start-stamped interval made every next chunk run one at once, back to
+back, inside the agent's events. When the turn ends, the reply renders once more: only its tail,
 unless `AgentStreamSplit.needsWholeRender` says the split would show it wrong (a reference-style link, a footnote),
 and then whole, off the FX thread. A reply keeps `AgentPanel.MAX_ENTRY_CHARS` characters and notes how many were cut.
 A long reply rebuilt after its node was let go shows a plain preview of its first `PREVIEW_CHARS` (4,000) characters

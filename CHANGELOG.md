@@ -220,6 +220,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **A long streaming reply no longer slows the ADE down.** A reply written as one long paragraph is drawn whole at
+  each update while it streams. Once one update took longer than the pause between updates, the next started at once,
+  back to back, inside the agent's own messages. Each update now waits the full pause after the one before ends, and
+  never runs inside a message.
 - **JavaScript debugging leaves no js-debug server behind.** When Editora or a test run was killed, its js-debug
   servers kept running and listening on a port, for days. js-debug now ends when Editora's end of its input closes,
   however Editora ended.
