@@ -106,12 +106,13 @@ public final class TranscriptLog {
             case TranscriptEvent.Permission p
             when p.request().isQuestion() -> {
                 // The agent's questions: shown again as the question card, answered as it was ({@code answered}).
-                n.put("type", "question").put("id", p.id()).put("title", redact.apply(p.request().title()));
+                n.put("type", "question")
+                        .put("id", p.id())
+                        .put("title", redact.apply(p.request().title()));
                 n.set("questions", AcpQuestions.toJson(M, redacted(p.request().questions(), redact)));
             }
             case TranscriptEvent.PermissionSettled s
-            when AcpQuestions.answersOf(s.optionId()) != null
-                    || AcpQuestions.DECLINE_OPTION.equals(s.optionId()) -> {
+            when AcpQuestions.answersOf(s.optionId()) != null || AcpQuestions.DECLINE_OPTION.equals(s.optionId()) -> {
                 // A question answered: what was picked, or that it was declined. Other settled requests: not kept.
                 n.put("type", "answered").put("id", s.id());
                 java.util.Map<String, String> answers = AcpQuestions.answersOf(s.optionId());
@@ -279,7 +280,9 @@ public final class TranscriptLog {
             case "line" -> new TranscriptEvent.Line(s);
             case "failure" -> new TranscriptEvent.Failure(s, null);
             case "permission" -> new Note("permission", s);
-            case "question" -> new Note("question", n.path("questions").toString(), n.path("id").asLong(), List.of());
+            case "question" ->
+                new Note(
+                        "question", n.path("questions").toString(), n.path("id").asLong(), List.of());
             case "answered" -> {
                 java.util.Map<String, String> answers = new java.util.LinkedHashMap<>();
                 for (java.util.Map.Entry<String, JsonNode> e : n.path("answers").properties()) {

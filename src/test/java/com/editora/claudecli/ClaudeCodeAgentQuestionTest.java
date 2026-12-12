@@ -94,24 +94,16 @@ class ClaudeCodeAgentQuestionTest {
                         .directory(folder.toFile())
                         .start();
             }
-            return new ProcessBuilder(
-                            FakeClaudeCli.command(fixture, argv.subList(1, argv.size()).toArray(String[]::new)))
+            return new ProcessBuilder(FakeClaudeCli.command(
+                            fixture, argv.subList(1, argv.size()).toArray(String[]::new)))
                     .directory(folder.toFile())
                     .start();
         };
         ClaudeCodeAgent.Config config = new ClaudeCodeAgent.Config(
-                () -> Path.of("claude"),
-                List.of(),
-                "",
-                file -> null,
-                file -> {},
-                starter,
-                false,
-                transcripts);
+                () -> Path.of("claude"), List.of(), "", file -> null, file -> {}, starter, false, transcripts);
         AcpClient client = new AcpClient(
                 new InProcessAcpTransport(
-                        "claude-cli",
-                        ClaudeCodeAgent.server(config, new ClaudePlanUsage(java.time.Clock.systemUTC()))),
+                        "claude-cli", ClaudeCodeAgent.server(config, new ClaudePlanUsage(java.time.Clock.systemUTC()))),
                 dir,
                 host);
         assertTrue(client.start());
@@ -170,13 +162,17 @@ class ClaudeCodeAgentQuestionTest {
             assertEquals(2, qs.size());
             assertEquals("Color", qs.get(0).header());
             assertFalse(qs.get(0).multiSelect());
-            assertEquals(List.of("Red", "Blue"), qs.get(0).options().stream().map(AcpQuestions.Option::label).toList());
+            assertEquals(
+                    List.of("Red", "Blue"),
+                    qs.get(0).options().stream().map(AcpQuestions.Option::label).toList());
             assertEquals("<button class=blue>", qs.get(0).options().get(1).preview());
             assertNull(qs.get(0).options().get(0).preview());
             assertTrue(qs.get(1).multiSelect());
             assertEquals(
                     List.of(AcpQuestions.ANSWER_OPTION, AcpQuestions.DECLINE_OPTION),
-                    asked.options().stream().map(AcpJson.PermissionOption::optionId).toList(),
+                    asked.options().stream()
+                            .map(AcpJson.PermissionOption::optionId)
+                            .toList(),
                     "a client that knows no questions can still decline");
 
             // The answer, byte for byte the one the real CLI took (and answered with "Your questions have been

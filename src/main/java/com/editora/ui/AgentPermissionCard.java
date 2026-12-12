@@ -97,8 +97,7 @@ final class AgentPermissionCard extends VBox {
                     request.questions().size()));
             asks.getStyleClass().add("agent-permission-question");
             what = new Label(request.title());
-            questions = new AgentQuestionForm(
-                    request.questions(), this::answerQuestions, () -> answer("reject_once"));
+            questions = new AgentQuestionForm(request.questions(), this::answerQuestions, () -> answer("reject_once"));
             hint = new Label(tr("agent.question.hint"));
             hint.getStyleClass().add("agent-permission-hint");
             hint.setWrapText(true);

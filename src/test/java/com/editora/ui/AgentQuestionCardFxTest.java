@@ -155,7 +155,9 @@ class AgentQuestionCardFxTest {
             assertTrue(card.getStyleClass().contains("agent-question-card"));
             List<ButtonBase> color = form.choices(0);
             List<ButtonBase> tests = form.choices(1);
-            assertEquals(List.of("Red", "Blue", tr("agent.question.other")), color.stream().map(ButtonBase::getText).toList());
+            assertEquals(
+                    List.of("Red", "Blue", tr("agent.question.other")),
+                    color.stream().map(ButtonBase::getText).toList());
             assertTrue(color.stream().allMatch(RadioButton.class::isInstance), "one answer: radio buttons");
             assertTrue(tests.stream().allMatch(CheckBox.class::isInstance), "any number: check boxes");
             assertEquals("A calm button", color.get(1).getAccessibleHelp());
@@ -194,9 +196,11 @@ class AgentQuestionCardFxTest {
             assertEquals(Map.of(COLOR, "Blue", TESTS, "Unit, Snapshot"), sent, "what the agent is sent");
             // The client sends it on as the answer option with the answers in _meta (ClaudeCodeAgentQuestionTest
             // checks what the CLI then gets).
-            com.fasterxml.jackson.databind.node.ObjectNode outcome = AcpJson.permissionOutcome(
-                    new com.fasterxml.jackson.databind.ObjectMapper(), heard.get());
-            assertEquals(AcpQuestions.ANSWER_OPTION, outcome.path("outcome").path("optionId").asText());
+            com.fasterxml.jackson.databind.node.ObjectNode outcome =
+                    AcpJson.permissionOutcome(new com.fasterxml.jackson.databind.ObjectMapper(), heard.get());
+            assertEquals(
+                    AcpQuestions.ANSWER_OPTION,
+                    outcome.path("outcome").path("optionId").asText());
             assertEquals(sent, AcpQuestions.answersOfOutcome(outcome));
 
             // Folded to one line saying what was chosen, here and in the panel.
@@ -309,8 +313,14 @@ class AgentQuestionCardFxTest {
             model.add(new TranscriptEvent.Busy(false));
             log.close();
         });
-        assertEquals(3, lines.stream().filter(l -> l.contains("\"type\":\"question\"")).count(), lines.toString());
-        assertEquals(2, lines.stream().filter(l -> l.contains("\"type\":\"answered\"")).count(), lines.toString());
+        assertEquals(
+                3,
+                lines.stream().filter(l -> l.contains("\"type\":\"question\"")).count(),
+                lines.toString());
+        assertEquals(
+                2,
+                lines.stream().filter(l -> l.contains("\"type\":\"answered\"")).count(),
+                lines.toString());
         assertTrue(lines.stream().noneMatch(l -> l.contains("sk-secret")), "answers are redacted too");
 
         List<Object> shown = lines.stream().map(TranscriptLog::parse).toList();

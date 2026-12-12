@@ -50,7 +50,8 @@ public final class AcpQuestions {
     private static final ObjectMapper M = new ObjectMapper();
 
     /** A choice offered for a question: its label, what it means, and a preview to show while it is picked (or null). */
-    public record Option(String label, String description, @Nullable String preview) {}
+    public record Option(
+            String label, String description, @Nullable String preview) {}
 
     /**
      * One question: a short {@code header} (the chip over it), the question, its options, and whether more than one
@@ -92,7 +93,9 @@ public final class AcpQuestions {
                 options.add(new Option(
                         label,
                         o.path("description").asText("").strip(),
-                        preview != null && preview.isTextual() && !preview.asText().isBlank()
+                        preview != null
+                                        && preview.isTextual()
+                                        && !preview.asText().isBlank()
                                 ? preview.asText()
                                 : null));
             }
@@ -211,7 +214,9 @@ public final class AcpQuestions {
             if (sb.length() > 0) {
                 sb.append(" · ");
             }
-            sb.append(q.header().isEmpty() ? q.question() : q.header()).append(": ").append(a);
+            sb.append(q.header().isEmpty() ? q.question() : q.header())
+                    .append(": ")
+                    .append(a);
         }
         return sb.toString();
     }

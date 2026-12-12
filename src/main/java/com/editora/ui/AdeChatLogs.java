@@ -368,7 +368,8 @@ final class AdeChatLogs {
     private static void question(TranscriptModel model, String json, @Nullable String option) {
         List<com.editora.agent.AcpQuestions.Question> questions;
         try {
-            questions = com.editora.agent.AcpQuestions.parse(new com.fasterxml.jackson.databind.ObjectMapper().readTree(json));
+            questions = com.editora.agent.AcpQuestions.parse(
+                    new com.fasterxml.jackson.databind.ObjectMapper().readTree(json));
         } catch (com.fasterxml.jackson.core.JacksonException e) {
             return;
         }
@@ -378,7 +379,8 @@ final class AdeChatLogs {
         AcpJson.PermissionRequest request = new AcpJson.PermissionRequest(
                 questions.getFirst().question(),
                 List.of(
-                        new AcpJson.PermissionOption(com.editora.agent.AcpQuestions.ANSWER_OPTION, "Answer", "allow_once"),
+                        new AcpJson.PermissionOption(
+                                com.editora.agent.AcpQuestions.ANSWER_OPTION, "Answer", "allow_once"),
                         new AcpJson.PermissionOption(
                                 com.editora.agent.AcpQuestions.DECLINE_OPTION, "Decline", "reject_once")),
                 null,

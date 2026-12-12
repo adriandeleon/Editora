@@ -128,10 +128,7 @@ class ClaudeCliTest {
                 "Editora's tools preferred, from a file");
 
         List<String> effort = ClaudeCli.command(
-                bin,
-                List.of(),
-                new ClaudeCli.Launch("s", true, ClaudeCli.Mode.ASK, "", null, null, "xhigh"),
-                false);
+                bin, List.of(), new ClaudeCli.Launch("s", true, ClaudeCli.Mode.ASK, "", null, null, "xhigh"), false);
         assertEquals("xhigh", effort.get(effort.indexOf("--effort") + 1), "the level picked, at every start (G10)");
         assertFalse(
                 ClaudeCli.command(
