@@ -116,6 +116,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     model supports, kept with the session and applied at once), and a meter shows the context window
     in use and the session's cost. **Stop** while the agent is still starting ends the turn once it is up, and says
     so until then ([docs/ade-sessions.md](docs/ade-sessions.md#mode-and-model)).
+  - **Steer a running turn (Claude Code).** As in Claude Code Desktop, a prompt can go into the turn that runs
+    without stopping it: **Send during turn** on a queued prompt, or Enter itself with **Settings → AI → ADE → While
+    a turn runs, Enter** set to **Sends it during the turn**. The agent takes it in at its next step; the transcript
+    shows it at once, marked **Sent during the turn**, and the reply follows it. **Send now** still stops the turn and
+    sends the prompt first. Other agents take prompts only between turns, and their rows say so
+    ([docs/ade-sessions.md](docs/ade-sessions.md#the-prompt-queue)).
+  - **Rewind the conversation too (Claude Code).** **Rewind to here** in a Claude Code session asks **Files and
+    Conversation** (the default) or **Files Only**: the first also takes the agent back, so it forgets the rewound
+    turns (the CLI resumes at the message before the prompt), a released session as it resumes
+    ([docs/ade-sessions.md](docs/ade-sessions.md#rewinding-the-conversation)).
+  - **Fork into a side session (Claude Code).** New Side Session of a Claude Code session offers **Start with this
+    session's conversation**, off by default: the side session's agent starts with a copy of the conversation so far,
+    in its own worktree. Its agent's `start_session` takes `context: "fork"` the same way; other agents are told they
+    cannot ([docs/ade-side-sessions.md](docs/ade-side-sessions.md#as-built-fork)). The new strings in the ten other
+    languages are machine-made and wait for a native speaker's review.
   - **Plan usage limits.** As in Claude Code Desktop, the foot of the sidebar shows how much of your Claude plan's
     current session and week is used and when each resets; click it for a row per window, the extra usage and when
     the figures were read. Past a warning threshold it turns amber, at the limit red, and the composer of a Claude Code

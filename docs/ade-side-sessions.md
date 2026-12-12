@@ -689,7 +689,7 @@ Side sessions started by the user (2026-12-11). Where this differs from the plan
   session's. If the catalog refuses the link under its lock anyway (the parent was archived in between), the chat
   still starts, top-level, and the status line says so.
 - **Fresh only.** D3's **Fork** (the parent's chat so far) needs `ClaudeCodeAgent` and the agent's `session/fork`; it is
-  left for S3/S4 and the dialog has no Context choice yet.
+  left for S3/S4 and the dialog has no Context choice yet. (Built since for the Claude Code CLI: see "As built (fork)".)
 - **The sidebar.** `AdeSessionList.place` notes whether any chat has a parent. `tree` nests a family under its top
   chat only then, so a list with no side sessions takes the old path.
   - Children (and grandchildren, at the same step) are one indent in (`ade-session-child`).
@@ -936,8 +936,8 @@ The Editora Agent's session tools (2026-12-11). Where this differs from the plan
 - **The note back.** Nothing new: when a side session's turn ends, `AdeSideSessions.mayWake` wakes an idle Editora
   Agent parent exactly as it wakes a Claude Code CLI one, and the notes block arrives as that turn's prompt, which the
   agent keeps in its history like any prompt.
-- **Left as it was.** Fork stays refused (D3: the Editora Agent has no `session/fork`), and `worktree: false` runs the
-  side session in the project folder itself.
+- **Left as it was.** Fork stays refused for it (D3: the Editora Agent has no `session/fork`), and `worktree: false`
+  runs the side session in the project folder itself.
 
 ### Tests and cost (S4)
 
@@ -976,6 +976,29 @@ The Editora Agent's session tools (2026-12-11). Where this differs from the plan
   The bytes are the real cost: every request of an ADE chat's Editora Agent carries the three definitions, which a
   provider's prompt cache serves after the first request, as it does the rest of the tools. The descriptions were
   shortened from the MCP tools' (+2,519 bytes, 13 %) to keep it under 10 %.
+
+## As built (fork)
+
+D3's Fork for the Claude Code CLI (ADE vs Claude Code Desktop gaps, G6).
+
+- **The agent.** `ClaudeCodeAgent` says `fork` in `agentCapabilities._meta.editora` (`AcpClient.forks()`).
+  `session/new` with `_meta.editora.forkFrom: <parent's agent session id>` starts the child's CLI with
+  `--resume <parent's CLI session> --fork-session --session-id <child>` in the child's own folder (its worktree); the
+  CLI (2.1.332, probed) writes the copy into that folder's project directory under the child's id. A parent whose
+  conversation waits on a rewind is copied at the rewind's point (`--resume-session-at`); one rewound to before its
+  first prompt has none, and the child starts fresh. The fork is kept (`_editora_fork` in the child's
+  `claude-cli-chats` file) until the child's first prompt is taken, so a restart before it copies again.
+- **The user.** New Side Session of a Claude Code parent (one with an agent session) shows **Start with this session's
+  conversation** (`AdeNewSessionDialog.Form.fork`, off by default; off and disabled when another agent is picked). On,
+  the request carries `forkFrom`; `AdeChatLifecycle.startIn` gives it to the child's `AgentSession.forkFrom` before its
+  first prompt, and the child's transcript says it started with the parent's conversation.
+- **The agent's tool.** `start_session` with `context: "fork"` from a Claude Code session (`AdeSessionTools.forkSource`)
+  forks the same way; from any other agent it is refused with the reason (`Why.FORK`), the user told in the caller's
+  transcript as before.
+- **Tests.** `ClaudeCodeAgentTurnsTest.aForkStartsTheChildCliAsACopyOfTheParentsSessionInItsOwnFolder` (argv) and
+  `aForkOfANotAnIdIsRefused`; `ClaudeCliTest.aRewindResumesAtAMessageAndAForkCopiesAnotherSession`;
+  `AdeNewSessionDialogLayoutFxTest` (the box); `AdeSessionToolsTest.aForkCopiesAClaudeCodeSessionsConversationOnly`;
+  `AdeAgentSideSessionsFxTest` (another agent refused, with the reason).
 
 ## Risks
 

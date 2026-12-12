@@ -21,7 +21,7 @@ Agent panel is the first one, through `AgentPanelView`. Both can show one chat a
 
 | Model event | What the transcript shows | Cell |
 |---|---|---|
-| `UserPrompt` | The prompt as a rounded card, with the context the editor sent under it, muted. Past `Prompt.FOLD_LINES` (15) lines or `FOLD_CHARS` (2,000) characters it shows its head only, with "Show the whole prompt (N lines)" and "Fold the prompt" (`AdeFoldedText`; only the shown text is built). Its context menu has Rewind to Here; ↶ shows only on a turn the chat's rewind book knows (`setRewindable`), greyed with the reason as its tooltip while a turn runs; a rewound prompt is dashed and muted, with "↶ Rewound" on it. The model numbers each prompt by the turn it starts (`turn`). | own (`.ade-prompt`) |
+| `UserPrompt` | The prompt as a rounded card, with the context the editor sent under it, muted. Past `Prompt.FOLD_LINES` (15) lines or `FOLD_CHARS` (2,000) characters it shows its head only, with "Show the whole prompt (N lines)" and "Fold the prompt" (`AdeFoldedText`; only the shown text is built). Its context menu has Rewind to Here; ↶ shows only on a turn the chat's rewind book knows (`setRewindable`), greyed with the reason as its tooltip while a turn runs; a rewound prompt is dashed and muted, with "↶ Rewound" on it. The model numbers each prompt by the turn it starts (`turn`); one sent during a turn (`duringTurn`, G4) takes that turn's number, says "Sent during the turn" under its text, and has no ↶. | own (`.ade-prompt`) |
 | `Rewound` | Marks the prompts of the rewound turns, and adds a line: "↶ Rewound turns 2 to 4: 3 files put back." | own |
 | `AgentText` | The reply as Markdown. Chunks join one entry until another entry follows or the turn ends. | `MarkdownRenderer` |
 | `Thought` | One closed line: "Thinking…", then "Thought for 4 s". Opening it shows the text. | `AgentThoughtBlock` |
@@ -422,9 +422,14 @@ choice is; one prompt is taken without asking).
    like any text typed for it ([ade-sessions.md](ade-sessions.md#the-transcript-and-the-composer)); a chat no side
    shows gets the prompt as its draft.
 
-**The agent's context is not rewound.** ACP has `session/load`, `session/resume`, `session/cancel` and the mode and
-model setters, but no message to drop turns from an agent's context. Every agent Editora runs keeps what it did. So
-Editora tells it instead. The chat holds a note (`AdeChat.rewindNote`), and the next prompt carries it. It
+**The Claude Code CLI's context is rewound** when the user picks **Files and Conversation** (G6; the question is then a
+choice, `AdeRewind.scopeQuestion`, and the default): once every file went back, `Host.rewindConversation` restarts its
+CLI at the last message before the rewound prompt, and the transcript says so with no note to the agent
+([ade-sessions.md](ade-sessions.md#rewinding-the-conversation)). A partial rewind leaves the conversation as it is.
+
+**Other agents' context is not rewound.** ACP has `session/load`, `session/resume`, `session/cancel` and the mode and
+model setters, but no message to drop turns from an agent's context. Every other agent Editora runs keeps what it
+did, and so does the CLI under **Files Only**. So Editora tells it instead. The chat holds a note (`AdeChat.rewindNote`), and the next prompt carries it. It
 names the turns, the files put back and the files left, and asks the agent to read the files again before it changes
 them. For an ADE chat the note is the prompt's context, shown muted under the prompt card. For a chat an IDE window
 runs, it goes in front of the prompt text. The note lives only in memory: after a restart it is gone, and so is the
@@ -596,7 +601,7 @@ last reply from anywhere in the window.
 - **Card changes from the design.** Fixed permission labels with chord chips and "Answered in the IDE window" need
   model events that do not exist yet: who answered. Those come with M3.
 - **Recap buttons from Editora Agent.** Its own prompt does not yet ask it to end with an `editora:ask` offer.
-- **Rewinding the agent's own context.** No ACP agent can. The in-process Editora Agent could, because Editora holds
-  its history.
+- **Rewinding the agent's own context.** No ACP agent can (the Claude Code CLI does, through Editora's own method). The
+  in-process Editora Agent could, because Editora holds its history.
 - **The IDE panel** keeps its own plan checklist and wrap-up card (see above).
 - **Step groups.** The panel folds quiet calls into one `AgentStepGroup` line. Here each call is its own row.
