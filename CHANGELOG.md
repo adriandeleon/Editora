@@ -127,7 +127,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     button. **Ask the Agent** on a failed test, a problem or a failed check drafts a prompt about it in the composer,
     never sending it; Run has **Run Tests**. Problems names the language servers that checked the files, or says none
     did. The Diff pane names files by their path, keeps or undoes a whole file with K and U on its row, and has **Keep
-    All**. Files has a filter and **Changed only**. PR opens a check's log with Enter, opens the pull request in the
+    All**. Files has a filter and **Changed only**; its rows wear the Project tree's file-type icons, and its viewer
+    colours the file by its language in the editor theme's colours. PR opens a check's log with Enter, opens the pull request in the
     browser, and can open one as a draft. Preview has **Open in Your Browser**, and Run's Open shows an app there.
     Enter sends a comment on the plan. A pane with nothing to show has no empty list.
   - **The Preview console.** A **Console** strip under the Preview pane's page lists the page's errors and failed

@@ -1021,7 +1021,9 @@ Terminal on that folder.
 ### Files
 
 A read-only tree of the folder over a read-only viewer of the selected file.
-Files the agent changed in this chat are marked ✎, and folders holding one •.
+Each row shows its file type's icon, as the Project tree does, and the viewer
+colours the file by its language in the editor theme's colours (a file past
+160,000 characters is shown plain). Files the agent changed in this chat are marked ✎, and folders holding one •.
 After **Rewind to here**, a file only the rewound turns changed loses its mark.
 Enter or a double-click opens a file in the IDE (at the viewer's caret line
 when the viewer shows that file). On an HTML file, the row menu's **Open in
