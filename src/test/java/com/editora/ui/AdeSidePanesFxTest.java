@@ -196,8 +196,13 @@ class AdeSidePanesFxTest {
         assertTrue(fx.shared.flushWrites());
         Path state = fx.shared.getAdeStateFile();
         String json = Files.readString(state);
-        Files.writeString(state, json.replaceAll("\"pane\"\\s*:\\s*\"[a-zA-Z]+\"", "\"pane\": \"tasks\""));
+        // The column was shown when it was saved: a fresh window keeps it closed until a session shows (V5).
+        Files.writeString(
+                state,
+                json.replaceAll("\"pane\"\\s*:\\s*\"[a-zA-Z]+\"", "\"pane\": \"tasks\"")
+                        .replaceAll("\"paneVisible\"\\s*:\\s*false", "\"paneVisible\": true"));
         assertEquals("plan", fx.shared.readAdeState().pane);
+        assertTrue(fx.shared.readAdeState().paneVisible);
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(() -> onFx(() -> ade() != null && ade().isBuilt()), "the ADE opened again");
         FxTestSupport.runOnFx(() -> assertEquals("plan", ade().paneShown()));
@@ -229,7 +234,12 @@ class AdeSidePanesFxTest {
         FxTestSupport.runOnFx(() -> {
             MenuBar bar = (MenuBar) ade().stage().getScene().getRoot().lookup(".ade-menu-bar");
             assertNotNull(bar);
-            Menu window = bar.getMenus().getLast();
+            Menu window = bar.getMenus().stream() // Help comes after it
+                    .filter(m -> m.getText()
+                            .replace("_", "")
+                            .equals(tr("menubar.window").replace("_", "")))
+                    .findFirst()
+                    .orElseThrow();
             if (window.getOnShowing() != null) {
                 window.getOnShowing().handle(new Event(Menu.ON_SHOWING)); // what opening it does: rows built
             }

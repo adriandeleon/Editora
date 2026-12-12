@@ -49,6 +49,23 @@ public interface AdeWindow {
 
         /** What fills {@code window}'s sessions sidebar and middle column; asked once, as the window is built. */
         Content content(AdeWindow window);
+
+        /** Opens {@code url} as a window's links do: a page of the user guide in this build's own copy, when it has one. */
+        default void openUrl(String url) {}
+
+        /** Opens Report a Problem over {@code owner} (ADE UI/UX review 2026-12-11, W7). */
+        default void reportProblem(javafx.stage.Window owner) {}
+
+        /**
+         * Opens an IDE window's Settings on AI Agent ▸ ADE sessions over {@code owner} and returns true; false, opening
+         * nothing, when no IDE window is open (W4).
+         */
+        default boolean showAdeSettings(javafx.stage.Window owner) {
+            return false;
+        }
+
+        /** Shows an IDE window, opening one when none is, and its Settings on AI Agent ▸ ADE sessions (W4). */
+        default void showAdeSettingsInIde() {}
     }
 
     /**
@@ -113,6 +130,14 @@ public interface AdeWindow {
         /** The part of the middle column the keyboard goes back to: with the split view open, the focused side. */
         default Region focusedCenter() {
             return center();
+        }
+
+        /**
+         * How many sessions wait on you (a permission or a question): the header's "⚠ 2 waiting" pill and the title
+         * bar say it (ADE UI/UX review 2026-12-11, W5). FX thread.
+         */
+        default javafx.beans.value.ObservableIntegerValue waiting() {
+            return new javafx.beans.property.SimpleIntegerProperty();
         }
 
         /** Puts what the content keeps in {@code ade-state.json} (the split view) into {@code state}. */

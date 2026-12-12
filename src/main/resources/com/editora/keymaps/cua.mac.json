@@ -96,6 +96,8 @@
   "M-Cmd-y": "agent.permission.allow",
   "M-Cmd-S-y": "agent.permission.allowAlways",
   "M-Cmd-x": "agent.permission.reject",
+  "M-Cmd-S-i": "ade.plan.implement",
+  "M-Cmd-S-x": "ade.plan.reject",
   "M-Cmd-u": "ade.toggleUnread",
   "M-Cmd-S-p": "ade.togglePin",
   "M-Cmd-S-a": "ade.archiveSession",

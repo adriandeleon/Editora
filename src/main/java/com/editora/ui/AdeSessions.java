@@ -323,7 +323,15 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         list.setFooter(planUsage.view());
         this.logs = new AdeChatLogs(logsHost(), shared.getSettings());
         this.attention = new AdeAttention(
-                list, chats, sides, shared::getSettings, () -> echo, this::record, () -> window, this::disposed);
+                list,
+                chats,
+                sides,
+                shared::getSettings,
+                () -> echo,
+                this::record,
+                () -> window,
+                this::disposed,
+                windows::settingChangedFromAde);
         this.chatActions =
                 new AdeChatActions(chats, sides, panes, owner::localHistory, drafts, unsent, chatActionsHost());
         panes.setPlanComments(chatActions::commentOnPlan);
@@ -480,6 +488,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         listedOnce = true;
         lifecycle.letGoVanished(before);
         list.setRecords(records.all());
+        attention.listed(records.all()); // the header's waiting count and the title bar's (W5)
         readyToMerge.update(records.all());
         sideSessions.listed(); // a side session's turn end now shows: its parent may be woken (D7)
         pr.listed(records.all()); // Auto-fix: a switch kept on resumes; archived or deleted chats stop
@@ -1444,6 +1453,15 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     @Override
     public void settingsApplied() {
         firstRun.refresh(); // AI turned on or off here or in an IDE window: the empty state's card follows
+        CommandTips.refresh(); // the composer chips' chords follow a keymap switch (C19)
+        if (!disposed()) {
+            for (AdeChat chat : List.copyOf(chats.values())) {
+                AgentSession s = chat.session;
+                if (s != null) {
+                    holdAwake(s); // keep-awake turned on or off while a turn runs (W4)
+                }
+            }
+        }
         if (!disposed()) {
             list.setNewSessionChord(keymap.displayChord(NEW_SESSION)); // a keymap switch (P15)
             list.setDigitChord(keymap.chordFor(GO_TO_SESSION + 1));
@@ -2252,6 +2270,24 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     }
 
     /**
+     * Holds the computer awake while {@code session}'s turn runs, unless the window is gone or keep-awake is off in
+     * Settings ({@code adeKeepAwake}, ADE UI/UX review 2026-12-11, W4); lets it go otherwise.
+     */
+    private void holdAwake(AgentSession session) {
+        KeepAwake.set(
+                session,
+                session.transcript().busy()
+                        && !disposed()
+                        && shared.getSettings().isAdeKeepAwake());
+    }
+
+    /** How many sessions wait on you: the window's header pill and title bar (W5). */
+    @Override
+    public javafx.beans.value.ObservableIntegerValue waiting() {
+        return attention.waiting();
+    }
+
+    /**
      * Ask the Agent from a side pane (W24): {@code prompt} goes into the shown session's composer, after what is written
      * there, with the focus, for the user to read and send; nothing is sent. As Fix checks drafts its prompt.
      */
@@ -2280,7 +2316,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     @Override
     public void busyChanged(AgentSession session) {
-        KeepAwake.set(session, session.transcript().busy() && !disposed());
+        holdAwake(session);
         AdeChat chat = lifecycle.chatOf(session);
         AdeComposer side = chat == null ? null : composerOf(chat.id);
         if (side != null) {

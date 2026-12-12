@@ -148,6 +148,8 @@
   "C-M-y": "agent.permission.allow",
   "C-M-S-y": "agent.permission.allowAlways",
   "C-M-x": "agent.permission.reject",
+  "C-M-S-i": "ade.plan.implement",
+  "C-M-S-x": "ade.plan.reject",
   "C-M-u": "ade.toggleUnread",
   "C-M-S-p": "ade.togglePin",
   "C-M-S-a": "ade.archiveSession",
