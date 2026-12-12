@@ -1450,6 +1450,19 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         return proposalActions;
     }
 
+    /** Scrolls proposal {@code id}'s card into view; false when this transcript does not show it. */
+    boolean jumpToProposal(String id) {
+        AdeTranscriptEntry.ProposalCard card = proposals.get(id);
+        int at = card == null ? -1 : flowItems.indexOf(card);
+        if (at < 0) {
+            return false;
+        }
+        setFollowing(at == flowItems.size() - 1);
+        flow.show(at);
+        flow.layout();
+        return true;
+    }
+
     /** Folds proposal {@code id}'s card to how it ended, when this transcript shows it. */
     void settleProposal(String id, AdeProposalCard.Outcome outcome) {
         AdeTranscriptEntry.ProposalCard card = proposals.get(id);

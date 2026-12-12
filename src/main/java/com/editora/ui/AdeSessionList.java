@@ -108,6 +108,20 @@ final class AdeSessionList extends VBox {
 
         /** The pull request icon of {@code record}'s row was clicked: the row is selected; the PR pane shows. */
         default void showPr(SessionRecord record) {}
+
+        /**
+         * A proposal's row was selected (docs/ade-side-sessions.md, "Proposals"): {@code parent}, the chat whose agent
+         * proposed it, shows, at the proposal's card.
+         */
+        default void showProposal(SessionRecord parent, String proposalId) {
+            selected(parent);
+        }
+
+        /** Start on a proposal's row: the side session starts, as the card's Start does. */
+        default void startProposal(SessionRecord parent, String proposalId) {}
+
+        /** Dismiss on a proposal's row. */
+        default void dismissProposal(SessionRecord parent, String proposalId) {}
     }
 
     /** What a heading heads (docs/ade-projects.md, section 1). */
@@ -133,8 +147,21 @@ final class AdeSessionList extends VBox {
         }
     }
 
-    /** A row of the list: a heading or a chat. */
-    sealed interface Row permits Group, Item {}
+    /** A row of the list: a heading, a chat, or a side session a chat's agent proposed. */
+    sealed interface Row permits Group, Item, Proposed {}
+
+    /**
+     * A side session {@code parent}'s agent proposed and the user has neither started nor dismissed
+     * (docs/ade-side-sessions.md, "Proposals"): a dim "Proposed" row under its chat, one step in.
+     */
+    record Proposed(SessionRecord parent, com.editora.session.SessionExtras.Proposal proposal) implements Row {}
+
+    /** Adds the open proposals of {@code r} under its row (its side sessions' rows come first). */
+    private static void addProposals(List<Row> out, SessionRecord r) {
+        for (com.editora.session.SessionExtras.Proposal p : r.extras().proposals()) {
+            out.add(new Proposed(r, p));
+        }
+    }
 
     /**
      * A heading. {@code key} names it among the folds ({@code p:<project id>}, {@code f:<folder>}, {@code none},
@@ -521,6 +548,10 @@ final class AdeSessionList extends VBox {
                 return;
             }
             hiddenSelection = null; // the user chose: the hidden chat is no longer the one to come back to
+            if (now instanceof Proposed p) {
+                actions.showProposal(p.parent(), p.proposal().id()); // its chat, at the proposal's card
+                return;
+            }
             actions.selected(now instanceof Item item ? item.record() : null);
         });
         // Tab into a list with no chat selected: the keyboard's place is the first chat, not a project heading, and
@@ -1721,6 +1752,9 @@ final class AdeSessionList extends VBox {
             b.chats.sort(IN_GROUP);
             for (SessionRecord r : b.chats) {
                 out.add(new Item(r));
+                if (!r.extras().proposals().isEmpty()) {
+                    addProposals(out, r);
+                }
             }
             return;
         }
@@ -1736,6 +1770,7 @@ final class AdeSessionList extends VBox {
             if (f == null) {
                 out.add(new Item(
                         r, null, from == null ? Nest.NONE : new Nest(0, 0, 0, false, null, from, false, false)));
+                addProposals(out, r);
                 continue;
             }
             boolean folded = !filtering && collapsed.contains(familyKey(r.id()));
@@ -1745,6 +1780,7 @@ final class AdeSessionList extends VBox {
             out.add(new Item(r, null, new Nest(0, f.size, f.working, folded, urgent, from, false, f.muted)));
             if (!folded) {
                 addUnder(out, r.id(), f.under);
+                addProposals(out, r);
             }
         }
     }
@@ -1778,6 +1814,7 @@ final class AdeSessionList extends VBox {
         for (SessionRecord child : byParent.getOrDefault(parentId, List.of())) {
             out.add(new Item(child, null, new Nest(1, 0, 0, false, null, null, false, false)));
             addChildren(out, child.id(), byParent, depth + 1);
+            addProposals(out, child);
         }
     }
 
@@ -2011,6 +2048,14 @@ final class AdeSessionList extends VBox {
 
     private void fillMenu(ContextMenu menu) {
         menu.getItems().clear();
+        if (list.getSelectionModel().getSelectedItem() instanceof Proposed p) {
+            MenuItem start = new MenuItem(tr("ade.proposal.start"));
+            start.setOnAction(e -> actions.startProposal(p.parent(), p.proposal().id()));
+            MenuItem dismiss = new MenuItem(tr("ade.proposal.dismiss"));
+            dismiss.setOnAction(e -> actions.dismissProposal(p.parent(), p.proposal().id()));
+            menu.getItems().addAll(start, dismiss);
+            return;
+        }
         SessionRecord r = selected();
         if (r == null && list.getSelectionModel().getSelectedItem() instanceof Group g && g.kind().folds) {
             fillHeadingMenu(menu, g);
@@ -2291,7 +2336,26 @@ final class AdeSessionList extends VBox {
                 return;
             }
             rowsDrawn++;
+            if (item instanceof Proposed p) {
+                drawProposal(p);
+                return;
+            }
             drawChat((Item) item);
+        }
+
+        /** Draws proposal row {@code p}: dim, one step in, "Proposed: title" and how long it waits. */
+        private void drawProposal(Proposed p) {
+            getStyleClass().addAll("ade-session-child", "ade-session-muted");
+            title.setText(tr("ade.proposal.row", p.proposal().title()));
+            sub.setText(tr("ade.proposal.rowDetail"));
+            place.setVisible(false);
+            fold.setVisible(false);
+            badge.setVisible(false);
+            digit.setVisible(false);
+            marks.setVisible(false);
+            marks.setManaged(false);
+            setAccessibleText(tr("ade.proposal.rowAccessible", p.proposal().title(), titleOf(p.parent())));
+            setGraphic(row);
         }
 
         /**
@@ -2301,6 +2365,8 @@ final class AdeSessionList extends VBox {
         void drawChat(Item it) {
             SessionRecord r = it.record();
             Nest n = it.nest();
+            marks.setVisible(true); // a proposal's row drawn in this cell before hid them
+            marks.setManaged(true);
             SessionRecord.Status shownStatus = shownStatus(r);
             boolean ready = shownStatus == r.status() && readyToMerge(r);
             String parent = n.parent();

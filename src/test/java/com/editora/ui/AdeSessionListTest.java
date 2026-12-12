@@ -62,6 +62,7 @@ class AdeSessionListTest {
                         (g.nested() ? "  " : "") + (g.collapsed() ? "▸ " : "# ") + g.name() + " (" + g.count() + ")";
                     case AdeSessionList.Item i ->
                         i.place() == null ? i.record().title() : i.record().title() + " @ " + i.place();
+                    case AdeSessionList.Proposed p -> "  proposed " + p.proposal().title();
                 })
                 .toList();
     }

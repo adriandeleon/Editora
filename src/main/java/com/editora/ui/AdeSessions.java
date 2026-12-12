@@ -1184,6 +1184,25 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public void showProposal(SessionRecord parent, String proposalId) {
+                show(parent);
+                AdeTranscript view = shownTranscript();
+                if (view != null) {
+                    view.jumpToProposal(proposalId);
+                }
+            }
+
+            @Override
+            public void startProposal(SessionRecord parent, String proposalId) {
+                proposals.start(parent.id(), proposalId);
+            }
+
+            @Override
+            public void dismissProposal(SessionRecord parent, String proposalId) {
+                proposals.dismiss(parent.id(), proposalId);
+            }
+
+            @Override
             public void showPr(SessionRecord record) {
                 // The row was selected, so the chat is shown and the watch follows it: the PR pane shows its pull
                 // request.

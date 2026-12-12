@@ -101,9 +101,12 @@ class StoreShapeGuardTest {
      *
      * <p>The one exception is an optional field that an older build may drop without harm, decided as such: the
      * {@code autofix} field (docs/ade-autofix.md, D10) was added at schema 2 and repinned without a bump, since an
-     * older build dropping it only turns Auto-fix off.
+     * older build dropping it only turns Auto-fix off. So were the optional {@code titleSetByUser},
+     * {@code transcriptView} and {@code proposals} fields ({@code SessionExtras}, docs/ade-ccd-gaps-2026-12-11.md G7 and
+     * G9): an older build dropping them only lets the agent retitle a chat named by hand, shows the transcript in its
+     * Normal view, and forgets the agent's open proposals, none of which loses the user's work.
      */
-    private static final String SESSION_CATALOG_PINNED = "2:40bc10d7c6ca5bac";
+    private static final String SESSION_CATALOG_PINNED = "2:a66d33c23ef9cc01";
 
     @Test
     void theSessionCatalogChangesShapeOnlyWithItsSchemaVersion() throws Exception {
