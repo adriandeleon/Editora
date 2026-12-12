@@ -62,6 +62,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     notifications (by default only for a session you are not looking at) and **Toggle Split View** (`Ctrl+Alt+\`, two
     sessions side by side) move you between them ([docs/ade-sessions.md](docs/ade-sessions.md),
     [docs/ade-projects.md](docs/ade-projects.md)).
+  - **The app icon's badge.** As in Claude Code Desktop, the number of sessions waiting on you shows on Editora's
+    dock icon: on macOS the dock tile's badge, on Linux a `LauncherEntry` count, which Ubuntu's dock, Dash to Dock,
+    KDE and Plank draw (plain GNOME Shell draws none). Windows has no number on a taskbar button, so there an ADE
+    window behind others flashes its button when a session in it starts waiting; its title already says
+    *(2 waiting)*. The badge goes when nothing waits, when the window closes, and with the app
+    ([docs/ade-sessions.md](docs/ade-sessions.md), "The app icon's badge").
   - **Sidebar, focus and split view (UI/UX review of 2026-12-11, F1).** After **Start** with a first prompt the
     keyboard is in the composer, also once a worktree is made; it stayed on the sidebar's New session button, so the
     next space opened the dialog again and Enter started a second session. Backspace in the sidebar edits the filter
