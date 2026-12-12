@@ -836,8 +836,7 @@
                                      Each is the line coverage CI measured, less three points, rounded down to two
                                      decimals; where an older floor was already higher it stays (a floor never goes
                                      down). Measured on master d29174057 (CI run 44017533497, the merged six-shard
-                                     report, 2026-11-17); fold and macro (first floors, 2026-12-11) from master 637bb58bc's
-                                     report regrouped after the package-cycle moves. com.editora.editor.* holds every editor sub-package, a new one
+                                     report, 2026-11-17). com.editora.editor.* holds every editor sub-package, a new one
                                      included, at 0.91; the ones measured higher are listed again at their own floor. To
                                      ratchet: take jacoco.csv from the latest green master run's jacoco-report artifact,
                                      and raise any floor now more than three points under its package (docs/testing.md,
@@ -881,7 +880,7 @@
                                         <include>com.editora.editor.structured</include>
                                         <include>com.editora.editor.todo</include>
                                         <include>com.editora.format</include>
-                                        <include>com.editora.macro</include>
+                                        <include>com.editora.macro</include> <!-- first floor 2026-12-11: master 637bb58bc regrouped after the package-cycle moves -->
                                     </includes>
                                     <limits>
                                         <limit>
@@ -897,7 +896,7 @@
                                         <include>com.editora.command</include>
                                         <include>com.editora.config</include>
                                         <include>com.editora.editor.highlight</include>
-                                        <include>com.editora.fold</include>
+                                        <include>com.editora.fold</include> <!-- first floor 2026-12-11: master 637bb58bc regrouped after the package-cycle moves -->
                                         <include>com.editora.jstools</include>
                                         <include>com.editora.markdown</include>
                                         <include>com.editora.mcp</include>
