@@ -125,6 +125,45 @@ class AdeFirstRunFxTest {
         return catalog.list().size();
     }
 
+    /**
+     * C30 (ADE UI/UX review 2026-12-11): only the first step still needed is the main button, no agent found says how
+     * to install one with a link to the guide, and the column scrolls on a short window.
+     */
+    @Test
+    void theMainButtonIsTheFirstStepStillNeededAndNoAgentSaysHowToInstallOne() throws Exception {
+        List<String> opened = new java.util.ArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            Region aiCard = new Region();
+            javafx.scene.layout.VBox withAiOff =
+                    AdeEmptyStates.empty(null, () -> {}, null, aiCard, new AdeFirstRun.AgentsLine(opened::add));
+            javafx.scene.layout.VBox column = AdeEmptyStates.column(withAiOff);
+            assertNotNull(column, "the column is in a scroll pane");
+            Button add = (Button) find(column, "ade-new-session");
+            assertNotNull(add);
+            assertFalse(add.getStyleClass().contains("accent"), "AI off: Turn on AI is the step, not New session");
+
+            AdeFirstRun.AgentsLine agents = new AdeFirstRun.AgentsLine(opened::add);
+            javafx.scene.layout.VBox aiOn = AdeEmptyStates.empty(null, () -> {}, null, null, agents);
+            Button add2 =
+                    (Button) find(java.util.Objects.requireNonNull(AdeEmptyStates.column(aiOn)), "ade-new-session");
+            assertNotNull(add2);
+            assertTrue(add2.getStyleClass().contains("accent"), "AI on, agents not yet looked for: New session");
+            agents.show(List.of());
+            assertTrue(agents.noneFound());
+            assertFalse(add2.getStyleClass().contains("accent"), "no agent: installing one is the step");
+            assertTrue(agents.installHint().isVisible());
+            javafx.scene.control.Hyperlink guide =
+                    (javafx.scene.control.Hyperlink) find(agents.installHint(), "ade-agents-guide");
+            assertNotNull(guide);
+            guide.fire();
+            assertEquals(List.of(AdeFirstRun.agentGuideUrl()), opened);
+            agents.show(List.of("Claude Code"));
+            assertTrue(add2.getStyleClass().contains("accent"), "an agent found: New session again");
+            assertFalse(agents.installHint().isVisible());
+            assertEquals(tr("ade.agents.found", "Claude Code"), agents.line().getText());
+        });
+    }
+
     @Test
     void withAiOffTheEmptyStateOffersTurnOnAiAndStartMakesNoChat() throws Exception {
         start(false);

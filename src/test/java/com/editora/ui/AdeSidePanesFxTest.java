@@ -130,8 +130,9 @@ class AdeSidePanesFxTest {
         AdeSessions sessions = openAde();
         FxTestSupport.runOnFx(() -> {
             AdeController ade = ade();
-            assertEquals("diff", ade.paneShown(), "the default pane");
-            assertEquals("diff", sessions.sidePanes().shown());
+            // A first launch: closed until a session shows (UI/UX review 2026-12-11, V5).
+            assertNull(ade.paneShown(), "closed on a first launch");
+            assertNull(sessions.sidePanes().shown());
             for (String pane : AdeWindowState.PANES) {
                 assertTrue(ade.registry().get(AdeWindow.paneCommand(pane)).isPresent(), pane);
             }
@@ -150,21 +151,64 @@ class AdeSidePanesFxTest {
                     "the focus goes back to the transcript column (TABS-19)");
 
             ade.registry().run("tool.adeTasks");
-            assertEquals("tasks", ade.paneShown());
+            assertEquals(
+                    "plan", ade.paneShown(), "W19: the old Tasks command shows the Plan pane, which has the lists");
             ade.close();
         });
         assertTrue(fx.shared.flushWrites());
         AdeWindowState saved = fx.shared.readAdeState();
-        assertEquals("tasks", saved.pane);
+        assertEquals("plan", saved.pane);
         assertTrue(saved.paneVisible);
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W21: the pane's title row has a hide button, named with the pane's chord, which
+     * hides the column as the chord does from inside the pane; the focus goes back to the transcript.
+     */
+    @Test
+    void theHideButtonHidesTheColumn() throws Exception {
+        AdeSessions sessions = openAde();
+        FxTestSupport.runOnFx(() -> {
+            AdeController ade = ade();
+            ade.registry().run("tool.adeFiles");
+            AdePanes panes = sessions.sidePanes();
+            javafx.scene.control.Button hide = panes.hideButton();
+            assertTrue(hide.isVisible());
+            assertFalse(hide.isFocusTraversable(), "the chord does it from the keyboard");
+            String tip = hide.getTooltip() == null
+                    ? hide.getAccessibleText()
+                    : hide.getTooltip().getText();
+            assertTrue(tip.startsWith(tr("ade.pane.hide")), tip);
+            hide.fire();
+            assertNull(ade.paneShown(), "the column is hidden");
+            assertNull(panes.shown(), "and its pane follows nothing");
+            assertTrue(inside((Region) ade.content().center(), focusOwner()), "the focus goes to the transcript");
+            ade.registry().run("tool.adeFiles");
+            assertEquals("files", ade.paneShown(), "its chord shows it again");
+        });
+    }
+
+    /** W19: an ade-state.json saved with the Tasks pane shown opens on the Plan pane. */
+    @Test
+    void aStateSavedOnTheTasksPaneOpensOnThePlanPane() throws Exception {
+        openAde();
+        FxTestSupport.runOnFx(() -> ade().close());
+        assertTrue(fx.shared.flushWrites());
+        Path state = fx.shared.getAdeStateFile();
+        String json = Files.readString(state);
+        Files.writeString(state, json.replaceAll("\"pane\"\\s*:\\s*\"[a-zA-Z]+\"", "\"pane\": \"tasks\""));
+        assertEquals("plan", fx.shared.readAdeState().pane);
+        FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
+        Await.until(() -> onFx(() -> ade() != null && ade().isBuilt()), "the ADE opened again");
+        FxTestSupport.runOnFx(() -> assertEquals("plan", ade().paneShown()));
     }
 
     @Test
     void aHiddenColumnStaysHiddenOnTheNextOpen() throws Exception {
         openAde();
         FxTestSupport.runOnFx(() -> {
-            ade().registry().run("tool.adeTasks");
-            ade().registry().run("tool.adeTasks");
+            ade().registry().run("tool.adeFiles");
+            ade().registry().run("tool.adeFiles");
             ade().close();
         });
         assertTrue(fx.shared.flushWrites());
@@ -174,8 +218,8 @@ class AdeSidePanesFxTest {
             assertNull(ade().paneShown());
             AdeSessions sessions = (AdeSessions) ade().content();
             assertNull(sessions.sidePanes().shown(), "no pane works while the column is hidden");
-            ade().registry().run("tool.adeTasks");
-            assertEquals("tasks", ade().paneShown(), "the pane last chosen");
+            ade().registry().run("tool.adeFiles");
+            assertEquals("files", ade().paneShown(), "the pane last chosen");
         });
     }
 
@@ -224,7 +268,11 @@ class AdeSidePanesFxTest {
             ade.registry().run(AdeController.PREVIOUS_REGION);
             assertTrue(inside(center, focusOwner()), "and back");
 
-            ade.registry().run("tool.adePlan"); // hidden
+            ade.registry().run("tool.adePlan"); // from the transcript: it focuses the pane shown (W21)
+            assertEquals("plan", ade.paneShown(), "a shown pane the focus is not in is focused, not hidden");
+            assertTrue(inside(pane, focusOwner()));
+            ade.registry().run("tool.adePlan"); // from inside it: hidden
+            assertNull(ade.paneShown());
             ade.registry().run(AdeController.NEXT_REGION);
             assertTrue(inside(sidebar, focusOwner()), "a hidden pane is skipped");
             assertEquals(tr("ade.pane.plan"), pane.getAccessibleText(), "the column is named for its pane");

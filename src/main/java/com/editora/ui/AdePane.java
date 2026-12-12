@@ -96,6 +96,15 @@ interface AdePane {
     void focus();
 
     /**
+     * Ask the Agent (ADE UI/UX review 2026-12-11, W24): drafts a prompt about the row selected (a failing test, a
+     * problem, a failed check) in the shown session's composer, never sending it. False when the pane has nothing to
+     * ask about, the default.
+     */
+    default boolean askAgent() {
+        return false;
+    }
+
+    /**
      * Whether the pane has something under way (a reading, a test run): its stripe button badges a spinner while it
      * holds (TABS-22). A pane off screen follows nothing, so it has nothing under way. Never by default.
      */

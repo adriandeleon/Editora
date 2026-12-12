@@ -94,7 +94,9 @@ notifies the list, and `ProjectManager` gets a change listener (section 4).
   the sidebar's order, then the other folders the catalog knows, then **Other folder…** (the current Browse). The
   combo shows the name; its tooltip and accessible text say the path.
 - **Default choice.** The project of the focused sidebar row (a heading, or a chat in it). Failing that, the project
-  of the chat shown, then the first project.
+  of the chat shown, then the ADE window's own project, the IDE's active project (`ProjectManager.active`), the
+  project of the session used last, then the first project (`AdeNewSessionDialog.Places.fallback`; UI/UX review
+  2026-12-11, V6: an ADE window opened without a project chose the first project of the list).
 - **Starting from a heading.** The **+**, the New Session Here row and the New session chord on a heading all open
   the dialog with that project chosen and the focus in First prompt.
 - **A folder that isn't a project,** picked with Other folder…, is handled as decision 2 says.

@@ -1,5 +1,6 @@
 package com.editora.session;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
@@ -48,6 +49,41 @@ class TranscriptModelSubagentTest {
 
     private static TranscriptEvent.ToolCall call(String id, String title, String status) {
         return new TranscriptEvent.ToolCall(new AcpJson.ToolCall(id, title, "read", status, List.of(), "", null));
+    }
+
+    /**
+     * V8 (ADE UI/UX review 2026-12-11): a run's time is the time it worked, not the time it waited on the user, for a
+     * permission of its own or in {@code requires_action}; the views hear a wait begin and end.
+     */
+    @Test
+    void aRunsTimeLeavesOutWhatItWaitedOnTheUser() {
+        java.util.concurrent.atomic.AtomicLong seconds = new java.util.concurrent.atomic.AtomicLong(1_000);
+        TranscriptModel timed = new TranscriptModel(() -> Instant.ofEpochSecond(seconds.get()));
+        Recorder view = new Recorder();
+        timed.attach(view);
+        timed.add(new TranscriptEvent.UserPrompt("go", null, false));
+        timed.subagent(announce("s/a", "Explore"));
+        seconds.addAndGet(10); // worked 10 s
+        long before = view.count(TranscriptEvent.Subagent.class);
+        long asked = timed.askPermission(new AcpJson.PermissionRequest("Run ls?", List.of(), null, "s/a"), a -> {});
+        assertEquals(before + 1, view.count(TranscriptEvent.Subagent.class), "the wait began: views told");
+        seconds.addAndGet(300); // waited 5 min
+        assertEquals(Duration.ofSeconds(10), run(timed).worked(Instant.ofEpochSecond(seconds.get())), "waiting");
+        timed.settlePermission(asked, null);
+        seconds.addAndGet(5); // worked 5 s more
+        assertEquals(Duration.ofSeconds(15), run(timed).worked(Instant.ofEpochSecond(seconds.get())));
+        timed.subagent(state("s/a", SubagentRun.REQUIRES_ACTION, null));
+        seconds.addAndGet(60);
+        timed.subagent(state("s/a", SubagentRun.RUNNING, null));
+        seconds.addAndGet(5);
+        timed.subagent(state("s/a", SubagentRun.IDLE, "end_turn"));
+        seconds.addAndGet(100); // ended: time stops
+        assertEquals(Duration.ofSeconds(20), run(timed).worked(Instant.ofEpochSecond(seconds.get())));
+        assertEquals(Duration.ofSeconds(360), run(timed).waited());
+    }
+
+    private static SubagentRun run(TranscriptModel m) {
+        return m.runs().getFirst();
     }
 
     @Test

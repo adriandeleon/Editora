@@ -21,17 +21,17 @@ Agent panel is the first one, through `AgentPanelView`. Both can show one chat a
 
 | Model event | What the transcript shows | Cell |
 |---|---|---|
-| `UserPrompt` | The prompt as a rounded card, with the context the editor sent under it, muted. Its context menu has Rewind to Here; a rewound prompt is dashed and muted, with "↶ Rewound" on it. The model numbers each prompt by the turn it starts (`turn`). | own (`.ade-prompt`) |
+| `UserPrompt` | The prompt as a rounded card, with the context the editor sent under it, muted. Past `Prompt.FOLD_LINES` (15) lines or `FOLD_CHARS` (2,000) characters it shows its head only, with "Show the whole prompt (N lines)" and "Fold the prompt" (`AdeFoldedText`; only the shown text is built). Its context menu has Rewind to Here; ↶ shows only on a turn the chat's rewind book knows (`setRewindable`), greyed with the reason as its tooltip while a turn runs; a rewound prompt is dashed and muted, with "↶ Rewound" on it. The model numbers each prompt by the turn it starts (`turn`). | own (`.ade-prompt`) |
 | `Rewound` | Marks the prompts of the rewound turns, and adds a line: "↶ Rewound turns 2 to 4: 3 files put back." | own |
 | `AgentText` | The reply as Markdown. Chunks join one entry until another entry follows or the turn ends. | `MarkdownRenderer` |
 | `Thought` | One closed line: "Thinking…", then "Thought for 4 s". Opening it shows the text. | `AgentThoughtBlock` |
 | `ToolCall` | One compact row per call: kind icon, title, diff badge and status glyph. An update changes the row in place. | `AgentToolCard` |
 | `ToolLine`, `Line` | A muted line; a tool line gets the ⚙ glyph. | own |
 | `Failure` | "The turn failed", the message, and Retry when the turn can be sent again. Retry works once. | own (`.agent-error`) |
-| `Permission`, `PermissionSettled` | The permission card. The first answer from any view wins. A plan request also makes the task list's plan wait. | `AgentPermissionCard` |
-| `TurnSummary`, `TurnFiles` | One line of history: "✎ 2 files changed", the lines added and removed, and a link per file. The turn's recap and buttons are the wrap-up card's. | own (`.ade-wrapup-line`) |
+| `Permission`, `PermissionSettled` | The permission card. The first answer from any view wins. A plan request also makes the task list's plan wait. While the user reads further up, a new card does not scroll the view: "↓ Latest" turns amber, "↓ Waiting on you". | `AgentPermissionCard` |
+| `TurnSummary`, `TurnFiles` | One line of history: "✎ 2 files changed", the lines added and removed, and a link per file: the first `AgentTurnSummary.LINKS` (8), then "+N more", which shows the rest in place. While the wrap-up card shows the turn's files, the line leaves its links out (`AdeTurnCards.wrapUpSummaryId`). The turn's recap and buttons are the wrap-up card's. | own (`.ade-wrapup-line`) |
 | `Plan` | The pinned task list's live plan: "Tasks · 2 of 4", a progress bar, and one row per task (☐ ◐ ☑). | `AdeTurnCards` |
-| `Busy` | A spinner and "Working…" under the last entry. When the turn ends, the reply and thought close, unfinished calls show stopped, the task list folds to its line, and the wrap-up card ends the transcript. | own |
+| `Busy` | A spinner and "Working · 1 min 12 s" under the last entry, counted from the turn's prompt and ticked once a second while the view is attached; "Waiting on you" while a permission or a plan waits. When the turn ends, the reply and thought close, unfinished calls show stopped, the task list folds to its line, and the wrap-up card ends the transcript. | own |
 | `Cleared` | Everything goes. | — |
 | `Title` | Kept for the window's header (`title()`). | — |
 | `ModeLabel` | Nothing shown; the task list checks whether a plan mode it waits on was left. | — |
@@ -68,6 +68,23 @@ one (T6).
 
 The panel also wires inline-code paths and code-block actions (Insert, New Tab). That code is private in
 `AgentPanel` too. The ADE gets it when that code moves to a shared `Transcript` piece (`ade-ui-design.md`, item 4).
+
+### File links
+
+A file link in an entry (a tool card's location, a turn line, the wrap-up card) goes through
+`AdeTranscript.openLocation`. It first asks `setOnShowChange`: in a session's own transcript, `AdeSessions.showChange`
+shows the Diff pane on that file (`AdePanes.reviewFile` → `AdeDiffPane.reviewFile`, which selects its row once the
+agent changes are read) when the agent changed it since the last review. A file it does not take, and any link
+pressed with Shift (Shift+click, Shift+Enter), opens in an IDE window as before. A closed chat's preview has no
+`setOnShowChange`: its links open in the IDE.
+
+### Following the end
+
+The transcript follows its end until the user scrolls up, and again when they go back to the end, press Ctrl+End or
+send a prompt. While it does not follow and something arrives (an entry, or more text of a reply or thought), the
+"↓ Latest" pill shows at the bottom right; while a permission or a plan waits it is amber, "↓ Waiting on you". Its
+click or Enter scrolls to the end, which the transcript follows again. A request no longer scrolls the view by itself
+while the user reads further up (ADE UI/UX review 2026-12-11, C2).
 
 ## Syntax colours
 
@@ -293,8 +310,10 @@ wrote can never start one by itself. The user still has to press it. A reply but
 whose tool calls ask permission as usual. To have the tests run, an agent offers a reply ("Run the tests"), not a
 command. An allowed command that the window does not have yet says so in the echo area.
 
-A button's accessible help says what it does: "Sends "…" as your next prompt" or "Runs Diff". Tests:
-`AdeRecapAskerFxTest`.
+A button's tooltip and accessible help say what it does: "Sends "…" as your next prompt" or "Runs Diff". A reply
+button whose text is not its label (but for case and spaces, `AdeRecapAsker.sendsLabel`) does not send it: the text
+goes into the composer for the user to read and send with Enter ("Puts "…" in the composer"). Up to 2,000 characters
+the agent wrote are never sent unseen (decision 7 of the 2026-12-11 UI/UX review). Tests: `AdeRecapAskerFxTest`.
 
 ### Keyboard and access
 
@@ -438,7 +457,9 @@ Entries still changing are never let go:
 - a permission card still waiting.
 
 The view stays inside the model's own bounds (`TranscriptModel.MAX_ENTRIES`, 20,000, and `MAX_CHARS`, 1 M
-characters). Past them, the oldest entries go in one list change. A tool call counts its title, command, output and
+characters). Past them, the oldest entries go in one list change, and the first line says "Earlier turns are not shown
+here. Search Sessions finds them in the session's log." (`AdeTranscriptEntry.Earlier`). A view attached to a model that
+dropped entries (`TranscriptModel.droppedEarlier`) starts with that line too. A tool call counts its title, command, output and
 diff lines toward `MAX_CHARS`, and the model keeps one merged state per call, not each update (T4).
 
 `AdeTranscriptCostFxTest` budgets this in counts, not times, like `PerfBudgetFxTest`. Each value is printed as a
@@ -449,7 +470,7 @@ diff lines toward `MAX_CHARS`, and the model keeps one merged state per call, no
 | Nodes built to show the end of a 20,000-entry chat (5,000 turns; a call's updates are one entry) | 39 | 50 |
 | Scene nodes under the transcript then | 430 | 540 |
 | Entries holding a node after jumping to the start, the middle and the end | 117 | `NODE_CACHE` (120) |
-| Entries after 24,000 more arrive live | 20,000 | `MAX_ENTRIES` |
+| Entries after 24,000 more arrive live | 20,001 | `MAX_ENTRIES`, and the earlier-turns line |
 | Attaching late to the 20,000-entry chat | 10–17 ms | printed, not budgeted |
 
 ### The cards' cost

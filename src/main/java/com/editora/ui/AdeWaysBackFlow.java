@@ -12,10 +12,12 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.RadioButton;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
+import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.perf.OffFx;
 import com.editora.process.ProcessRunner;
@@ -58,7 +60,11 @@ final class AdeWaysBackFlow {
 
     /**
      * The words of a question: its title, its header (the question), what it will do line by line, its button, and
-     * whether it offers the merge's two styles, {@code style} picked. Pure data, so the words are tested with no dialog.
+     * whether it offers the merge's two styles, {@code style} picked. {@code message}, when not null, is the commit
+     * message it asks for, prefilled (the session's title): the uncommitted files are committed with it first, and a
+     * squash's commit starts with it (ADE UI/UX review 2026-12-11, W16). {@code messageOnSquash}: only a squash uses it
+     * (a merge with nothing uncommitted), so the field waits for that style. Pure data, so the words are tested with
+     * no dialog.
      */
     record Words(
             String title,
@@ -66,7 +72,27 @@ final class AdeWaysBackFlow {
             List<String> lines,
             String action,
             boolean styles,
-            SessionRecord.WayBack style) {}
+            SessionRecord.WayBack style,
+            @Nullable String message,
+            boolean messageOnSquash) {
+
+        /** A question that asks for no commit message. */
+        Words(
+                String title,
+                String header,
+                List<String> lines,
+                String action,
+                boolean styles,
+                SessionRecord.WayBack style) {
+            this(title, header, lines, action, styles, style, null, false);
+        }
+    }
+
+    /**
+     * What a question was answered with: the style picked (any for a question with no styles), and the commit message
+     * as edited (null: the question asked for none).
+     */
+    record Answer(SessionRecord.WayBack style, @Nullable String message) {}
 
     private final Host host;
 
@@ -75,10 +101,14 @@ final class AdeWaysBackFlow {
 
     /**
      * Test seam: answers a question instead of the dialog — the style picked (any for a question with no styles), or
-     * empty for Cancel. Null shows the dialog.
+     * empty for Cancel; the commit message is left as prefilled. Null shows the dialog (or asks {@link #answerEdited}).
      */
     @Nullable
     Function<Words, Optional<SessionRecord.WayBack>> answer;
+
+    /** Test seam: answers a question with a style and an edited commit message; asked before {@link #answer}. */
+    @Nullable
+    Function<Words, Optional<Answer>> answerEdited;
 
     /** Whether a way back or a hand off is under way: a second waits for it (it is refused, and says so). */
     private boolean busy;
@@ -139,7 +169,7 @@ final class AdeWaysBackFlow {
                 host.echo().error(plan == null ? failure(answered.failure()) : String.valueOf(plan.refusal()));
                 return;
             }
-            Optional<SessionRecord.WayBack> chosen = ask(words(plan, remembered, record.title()));
+            Optional<Answer> chosen = ask(words(plan, remembered, record.title()));
             if (chosen.isEmpty()) {
                 done();
                 host.echo().say(tr("ade.back.cancelled"));
@@ -151,13 +181,17 @@ final class AdeWaysBackFlow {
                 host.echo().error(busyNow);
                 return;
             }
-            SessionRecord.WayBack style =
-                    kind == AdeWaysBack.Kind.CHERRY_PICK ? SessionRecord.WayBack.CHERRY_PICK : chosen.get();
+            SessionRecord.WayBack style = kind == AdeWaysBack.Kind.CHERRY_PICK
+                    ? SessionRecord.WayBack.CHERRY_PICK
+                    : chosen.get().style();
+            // The message as edited in the question; blank, the default one (W16). The worktree is read again before
+            // anything is committed, so what the question showed is still what is committed (W1).
+            String edited = chosen.get().message();
+            String title = edited != null ? edited : record.title();
             if (kind == AdeWaysBack.Kind.PUSH) {
-                push(plan, record.title());
+                push(plan, title);
                 return;
             }
-            String title = record.title();
             OffFx.then(SITE, () -> AdeWaysBack.land(commands, plan, style, title), result -> {
                 done();
                 AdeWaysBack.Done d = result.value();
@@ -219,9 +253,11 @@ final class AdeWaysBackFlow {
 
     /**
      * The words of the question before {@code plan} runs: what moves where, the commits (at most {@link #LISTED}), the
-     * files, the uncommitted files committed first as {@code title}, and the base's checkout. Pure.
+     * files, the uncommitted files committed first with the message asked for (prefilled with {@code title}), and the
+     * base's checkout. Pure.
      */
     static Words words(AdeWaysBack.Plan plan, SessionRecord.WayBack remembered, String title) {
+        String message = title.isBlank() ? tr("ade.back.commitMessage") : title.strip();
         List<String> lines = new ArrayList<>();
         int n = plan.commits().size();
         if (n > 0) {
@@ -234,10 +270,7 @@ final class AdeWaysBackFlow {
             }
         }
         if (!plan.uncommitted().isEmpty()) {
-            lines.add(tr(
-                    "ade.back.ask.uncommitted",
-                    plan.uncommitted().size(),
-                    title.isBlank() ? tr("ade.back.commitMessage") : title.strip()));
+            lines.add(tr("ade.back.ask.uncommitted", plan.uncommitted().size()));
             if (plan.kind() == AdeWaysBack.Kind.PUSH) {
                 // Named, not only counted: an agent-made credentials file is seen before it is committed and pushed
                 // (W11). A merge or cherry-pick names them already, among the files it changes.
@@ -262,7 +295,9 @@ final class AdeWaysBackFlow {
                         lines,
                         tr("ade.back.push.action"),
                         false,
-                        remembered);
+                        remembered,
+                        plan.uncommitted().isEmpty() ? null : message,
+                        false);
             }
             case MERGE, CHERRY_PICK -> {
                 if (!plan.files().isEmpty()) {
@@ -281,6 +316,7 @@ final class AdeWaysBackFlow {
                             plan.baseDirty().size()));
                 }
                 boolean merge = plan.kind() == AdeWaysBack.Kind.MERGE;
+                boolean uncommitted = !plan.uncommitted().isEmpty();
                 return new Words(
                         tr(merge ? "ade.back.merge.title" : "ade.back.cherryPick.title"),
                         tr(merge ? "ade.back.merge.header" : "ade.back.cherryPick.header", plan.branch(), plan.base()),
@@ -289,7 +325,9 @@ final class AdeWaysBackFlow {
                         merge,
                         remembered == SessionRecord.WayBack.SQUASH
                                 ? SessionRecord.WayBack.SQUASH
-                                : SessionRecord.WayBack.MERGE);
+                                : SessionRecord.WayBack.MERGE,
+                        merge || uncommitted ? message : null,
+                        merge && !uncommitted);
             }
         }
         throw new IllegalStateException(plan.kind().name());
@@ -426,11 +464,17 @@ final class AdeWaysBackFlow {
 
     // --- the question --------------------------------------------------------------------------------------------
 
-    /** Asks {@code words}: the style picked (or the only answer), or empty for Cancel. */
-    private Optional<SessionRecord.WayBack> ask(Words words) {
+    /**
+     * Asks {@code words}: the style picked (or the only answer) and the commit message as edited, or empty for Cancel.
+     */
+    private Optional<Answer> ask(Words words) {
+        Function<Words, Optional<Answer>> edited = answerEdited;
+        if (edited != null) {
+            return edited.apply(words);
+        }
         Function<Words, Optional<SessionRecord.WayBack>> fake = answer;
         if (fake != null) {
-            return fake.apply(words);
+            return fake.apply(words).map(style -> new Answer(style, words.message()));
         }
         ButtonType action = Dialogs.action(words.action());
         ButtonType cancel = Dialogs.cancel();
@@ -458,6 +502,21 @@ final class AdeWaysBackFlow {
             UiZoom.padding(choice, 8, 0, 0, 0);
             body.getChildren().add(choice);
         }
+        TextArea message = new TextArea(words.message() == null ? "" : words.message());
+        if (words.message() != null) {
+            message.setPrefRowCount(2);
+            message.setWrapText(true);
+            Label label = new Label(tr("ade.back.ask.message"));
+            label.setLabelFor(message);
+            message.setAccessibleText(tr("ade.back.ask.message"));
+            if (words.messageOnSquash()) { // a merge commit has its own message: the field is a squash's
+                message.disableProperty().bind(squash.selectedProperty().not());
+                ControlNames.tip(message, tr("ade.back.ask.messageSquash"));
+            }
+            VBox field = UiZoom.spacing(new VBox(label, message), 4);
+            UiZoom.padding(field, 8, 0, 0, 0);
+            body.getChildren().add(field);
+        }
         alert.getDialogPane().setContent(body);
         UiZoom.minWidth(alert.getDialogPane(), 520);
         // Cancel holds the focus: Enter never moves a branch by itself.
@@ -466,8 +525,9 @@ final class AdeWaysBackFlow {
         if (pressed.isEmpty() || pressed.get() != action) {
             return Optional.empty();
         }
-        return Optional.of(
-                words.styles() && squash.isSelected() ? SessionRecord.WayBack.SQUASH : SessionRecord.WayBack.MERGE);
+        return Optional.of(new Answer(
+                words.styles() && squash.isSelected() ? SessionRecord.WayBack.SQUASH : SessionRecord.WayBack.MERGE,
+                words.message() == null ? null : message.getText().strip()));
     }
 
     private boolean start(@Nullable Runnable finished) {

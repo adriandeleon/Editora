@@ -191,6 +191,63 @@ class AdeSplitViewFxTest {
         });
     }
 
+    /**
+     * ADE UI/UX review 2026-12-11, V2: open the split, then close it at once (a peek, or the chord by mistake), and the
+     * empty side that had the focus stayed: "No session open", the session worked in gone from view. The side with a
+     * session stays; with a session on each side, the focused one stays as before.
+     */
+    @Test
+    void closingTheSplitKeepsTheSideThatShowsASession() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        String first = startChat(sessions, project, "first #echo");
+        FxTestSupport.runOnFx(() -> {
+            ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            assertNull(sessions.shownId(), "the new side is focused and empty");
+            ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            assertFalse(sessions.splitOpen());
+            assertEquals(first, sessions.shownId(), "the session worked in stays in view");
+            assertEquals(first, sessions.list().selected().id(), "and selected in the sidebar");
+            assertEquals(project, sessions.sidePanes().folder(), "the side panes follow it");
+            assertEquals("first #echo", ade().content().title().get());
+        });
+        startChat(sessions, other, "second #echo"); // on the left, where the first was
+        FxTestSupport.runOnFx(() -> {
+            ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            assertTrue(sessions.list().select(first), "a session on each side, the right one focused");
+            ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            assertEquals(first, sessions.shownId(), "two sessions: the focused side stays, as before");
+            assertNull(sessions.otherShownId());
+        });
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W8: each strip said "Left side (focused)" or "Right side", not which session it
+     * shows. It names the session (or says none is open), and a screen reader hears the side, then the session.
+     */
+    @Test
+    void eachSidesStripNamesTheSessionItShows() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        String first = startChat(sessions, project, "first #echo");
+        FxTestSupport.runOnFx(() -> {
+            ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            BorderPane left = sessions.split().left();
+            assertEquals("○ first #echo", sessions.split().markText(left), "the other side names its session");
+            assertEquals("● " + tr("ade.empty.title"), sessions.split().markText(right(sessions)));
+            assertEquals(
+                    tr("ade.split.sideShows", tr("ade.split.focused", tr("ade.split.right")), tr("ade.empty.title")),
+                    sessions.split().sideOf(right(sessions)).getAccessibleText());
+            assertEquals(
+                    tr("ade.split.sideShows", tr("ade.split.left"), "first #echo"),
+                    sessions.split().sideOf(left).getAccessibleText(),
+                    "which side, then its session");
+            sessions.focusSide(left);
+            assertEquals("● first #echo", sessions.split().markText(left), "it follows the focus");
+            assertEquals("○ " + tr("ade.empty.title"), sessions.split().markText(right(sessions)));
+        });
+    }
+
     /** The PR banner and its watch follow the focused side's chat, as the side panes do; one banner, never two. */
     @Test
     void thePrBannerAndItsWatchFollowTheFocusedSide() throws Exception {

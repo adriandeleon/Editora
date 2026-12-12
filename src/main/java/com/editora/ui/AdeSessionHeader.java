@@ -14,6 +14,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -34,8 +36,8 @@ import static com.editora.i18n.Messages.tr;
  * The one line over an ADE chat's transcript (docs/ade-sessions.md, "The session header"; item 5 of
  * docs/ade-ux-comparison-2026-12.md): the project, then the base branch → the worktree's branch and +N −M against
  * the base, a slot for the pull request's state, Review, and a menu with the ways back and Hand off. On a chat in its
- * project folder it shows the project and the branch checked out there. Clicking the branch opens that folder in the
- * IDE.
+ * project folder it shows the project and the branch checked out there. Clicking the branch copies its name; the
+ * Branch menu opens the folder in the IDE.
  *
  * <p>The counts are read off the FX thread through the folder's own Git ({@link Host#changes}): when a chat is shown,
  * when its turn ends ({@link #refresh}), and once after files change ({@link #changedSoon}, which waits for a quiet
@@ -78,6 +80,21 @@ final class AdeSessionHeader extends HBox {
 
         /** Shows chat {@code id}: a side session from the parent's menu, or the parent from a side session's link. */
         default void openChat(String id) {}
+
+        /**
+         * The branch link was clicked: {@code branch} goes on the clipboard, and the window says {@code said} (ADE UI/UX
+         * review 2026-12-11, W17).
+         */
+        default void copy(String branch, String said) {
+            ClipboardContent content = new ClipboardContent();
+            content.putString(branch);
+            Clipboard.getSystemClipboard().setContent(content);
+        }
+
+        /** Whether a check of the shown chat's pull request failed: the Branch menu then offers Fix Checks (W17). */
+        default boolean checksFailing() {
+            return false;
+        }
     }
 
     /** A chat's family as its header shows it: its parent (null: a top chat) and its own side sessions. */
@@ -103,6 +120,8 @@ final class AdeSessionHeader extends HBox {
     private final MenuButton more = new MenuButton(tr("ade.header.more"));
     /** Review in the Branch menu, shown while the header is too narrow for the button. */
     private final MenuItem reviewRow;
+    /** Fix Checks in the Branch menu, shown while a check of the chat's pull request fails. */
+    private final MenuItem fixChecksRow;
 
     /** What the header shows when there is room: set by {@link #show} and the reads, applied by {@link #fit}. */
     private boolean wantBase;
@@ -140,7 +159,13 @@ final class AdeSessionHeader extends HBox {
         arrow.setMinWidth(Label.USE_PREF_SIZE);
         branch.getStyleClass().add("ade-header-branch");
         branch.setMinWidth(Hyperlink.USE_COMPUTED_SIZE); // an ellipsis at the least, never nothing
-        branch.setOnAction(e -> host.run(AdeSessions.SESSION_OPEN_IN_IDE));
+        // The branch copies its name: it opened an IDE window, which the Branch menu beside it does too (W17).
+        branch.setOnAction(e -> {
+            String name = branch.getText();
+            if (!name.isEmpty()) {
+                host.copy(name, tr("ade.header.branch.copied", name));
+            }
+        });
         counts.getStyleClass().add("ade-header-counts");
         counts.setMinWidth(Label.USE_PREF_SIZE);
         counts.setAccessibleRole(AccessibleRole.TEXT); // the header's accessible text says them too
@@ -164,6 +189,7 @@ final class AdeSessionHeader extends HBox {
         more.setAccessibleText(tr("ade.header.more.tip"));
         more.setOnShowing(e -> grayRows());
         reviewRow = item(tr("ade.header.review"), AdeSessions.SESSION_REVIEW);
+        fixChecksRow = item(tr("ade.header.fixChecks"), AdeSessions.FIX_CHECKS);
         getChildren()
                 .addAll(
                         project,
@@ -226,7 +252,7 @@ final class AdeSessionHeader extends HBox {
         } else if (!same) {
             branch.setText(""); // read off the FX thread below
         }
-        ControlNames.tip(branch, tr(tree ? "ade.header.branch.tip" : "ade.header.projectBranch.tip"));
+        ControlNames.tip(branch, tr("ade.header.branch.tip"));
         wantBranch = !branch.getText().isEmpty(); // a worktree whose branch is not known shows no empty link (ACC-01)
         SessionRecord.WayBack way = tree ? shown.wayBack() : null;
         merged.setText(
@@ -302,7 +328,10 @@ final class AdeSessionHeader extends HBox {
         return tr("ade.header.sideSessions", String.join(", ", parts));
     }
 
-    /** The menu: the ways back and Hand off to the project folder on a worktree chat; Hand off to a worktree else. */
+    /**
+     * The menu: the ways back, Open PR… and (while a check fails) Fix Checks, then Hand off to the project folder, on a
+     * worktree chat; Hand off to a worktree else.
+     */
     private void rebuildMenu(SessionRecord shown, boolean tree) {
         String baseName = shown.baseBranch() == null ? "" : shown.baseBranch();
         String branchName = shown.branch() == null ? "" : shown.branch();
@@ -314,6 +343,8 @@ final class AdeSessionHeader extends HBox {
                             item(tr("ade.header.merge", baseName), AdeSessions.MERGE),
                             item(tr("ade.header.cherryPick", baseName), AdeSessions.CHERRY_PICK),
                             item(tr("ade.header.push", branchName), AdeSessions.PUSH),
+                            item(tr("ade.pr.openPr"), AdeSessions.OPEN_PR),
+                            fixChecksRow,
                             new SeparatorMenuItem(),
                             item(tr("ade.header.handOffToProject"), AdeSessions.HAND_OFF_TO_PROJECT),
                             item(tr("ade.header.openWorktree"), AdeSessions.SESSION_OPEN_IN_IDE));
@@ -325,8 +356,12 @@ final class AdeSessionHeader extends HBox {
         }
     }
 
-    /** Grays the Branch menu's rows that cannot act now, each saying why (KBD-04): as the menu opens. */
+    /**
+     * Grays the Branch menu's rows that cannot act now, each saying why (KBD-04), and shows Fix Checks only while a
+     * check fails: as the menu opens.
+     */
     private void grayRows() {
+        fixChecksRow.setVisible(host.checksFailing());
         for (MenuItem row : more.getItems()) {
             if (row.getUserData() instanceof String command) {
                 RowReasons.set(row, host.unavailable(command));

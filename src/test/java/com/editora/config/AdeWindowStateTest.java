@@ -33,7 +33,7 @@ class AdeWindowStateTest {
         state.sidebarWidth = 300;
         state.paneWidth = 520;
         state.pane = "terminal";
-        state.paneVisible = false;
+        state.paneVisible = true; // not the default (closed on a first launch, V5): a saved choice comes back
         first.shared().saveAdeState(state);
         assertTrue(first.shared().shutdown());
         assertTrue(Files.isRegularFile(dir.resolve("ade-state.json")));
@@ -50,7 +50,7 @@ class AdeWindowStateTest {
             assertEquals(300, read.sidebarWidth);
             assertEquals(520, read.paneWidth);
             assertEquals("terminal", read.pane);
-            assertFalse(read.paneVisible);
+            assertTrue(read.paneVisible);
             assertTrue(read.sidebarVisible);
             assertEquals(AdeWindowState.SCHEMA_VERSION, read.schemaVersion);
         } finally {
@@ -180,6 +180,24 @@ class AdeWindowStateTest {
         } finally {
             again.shared().shutdown();
         }
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W19: the Tasks pane is the Plan pane's now; a saved state that names it opens the Plan
+     * pane, which shows its lists, not the default pane.
+     */
+    @Test
+    void aSavedTasksPaneOpensThePlanPane() {
+        AdeWindowState s = new AdeWindowState();
+        s.pane = AdeWindowState.OLD_TASKS_PANE;
+        s.paneVisible = true;
+        s.sanitize();
+        assertEquals("plan", s.pane);
+        assertTrue(s.paneVisible);
+        assertEquals(
+                java.util.List.of("diff", "plan", "terminal", "files", "runTest", "problems", "pr", "preview"),
+                AdeWindowState.PANES,
+                "W20: the stripe's order, which the chords Ctrl+Alt+1…8 follow");
     }
 
     @Test

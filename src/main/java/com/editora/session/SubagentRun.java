@@ -1,5 +1,6 @@
 package com.editora.session;
 
+import java.time.Duration;
 import java.time.Instant;
 
 import org.jspecify.annotations.Nullable;
@@ -28,6 +29,9 @@ import org.jspecify.annotations.Nullable;
  * @param latestStep the title of its newest tool call, for a folded card's line; null before its first
  * @param messages how many replies and thoughts it has written
  * @param textChars the characters of those, including any past {@link TranscriptModel#SUBAGENT_TEXT_CHARS}
+ * @param waited how long it waited on the user, its waits that ended (a permission it asked, or {@link
+ *     #REQUIRES_ACTION}); left out of the time it worked ({@link #worked})
+ * @param waitingSince when the wait it is in now began, or null while it waits on nobody
  */
 public record SubagentRun(
         String id,
@@ -45,12 +49,95 @@ public record SubagentRun(
         int failed,
         @Nullable String latestStep,
         int messages,
-        int textChars) {
+        int textChars,
+        Duration waited,
+        @Nullable Instant waitingSince) {
 
     public static final String RUNNING = "running";
     public static final String REQUIRES_ACTION = "requires_action";
     public static final String IDLE = "idle";
     public static final String UNKNOWN = "unknown";
+
+    /** A run that has not waited on the user. */
+    public SubagentRun(
+            String id,
+            @Nullable String toolCallId,
+            String title,
+            String description,
+            String state,
+            @Nullable String stopReason,
+            @Nullable String error,
+            boolean cancellable,
+            Instant started,
+            @Nullable Instant ended,
+            int calls,
+            int running,
+            int failed,
+            @Nullable String latestStep,
+            int messages,
+            int textChars) {
+        this(
+                id,
+                toolCallId,
+                title,
+                description,
+                state,
+                stopReason,
+                error,
+                cancellable,
+                started,
+                ended,
+                calls,
+                running,
+                failed,
+                latestStep,
+                messages,
+                textChars,
+                Duration.ZERO,
+                null);
+    }
+
+    /** This run with {@code waited} and {@code waitingSince} as its waits. */
+    public SubagentRun withWaits(Duration waited, @Nullable Instant waitingSince) {
+        return new SubagentRun(
+                id,
+                toolCallId,
+                title,
+                description,
+                state,
+                stopReason,
+                error,
+                cancellable,
+                started,
+                ended,
+                calls,
+                running,
+                failed,
+                latestStep,
+                messages,
+                textChars,
+                waited,
+                waitingSince);
+    }
+
+    /** This run with the waits of {@code was}, the snapshot before it. */
+    public SubagentRun waitsOf(SubagentRun was) {
+        return withWaits(was.waited, was.waitingSince);
+    }
+
+    /**
+     * How long it worked: from its start to its end (to {@code now} while it runs), less the time it waited on the
+     * user (ADE UI/UX review 2026-12-11, V8). Never negative.
+     */
+    public Duration worked(Instant now) {
+        Instant end = ended == null ? now : ended;
+        Duration d = Duration.between(started, end).minus(waited);
+        Instant since = waitingSince;
+        if (since != null && since.isBefore(end)) {
+            d = d.minus(Duration.between(since, end));
+        }
+        return d.isNegative() ? Duration.ZERO : d;
+    }
 
     /** Whether it is still at work, or waits on the user: the chat must not be let go meanwhile. */
     public boolean active() {

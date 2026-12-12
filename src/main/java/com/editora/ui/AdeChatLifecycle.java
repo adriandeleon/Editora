@@ -736,12 +736,14 @@ final class AdeChatLifecycle {
         }
         host.showChat(chat, record);
         list.setRecords(records.all());
-        list.select(record.id());
+        list.selectNew(record.id()); // a filter that would hide it is cleared (ADE UI/UX review 2026-12-11, V4)
         if (!prompt.isBlank()) {
             send(prompt);
-        } else {
-            sides.focused.composer.focusInput();
         }
+        // The keyboard goes to the composer of the side that shows it, after a first prompt too: it stayed on the
+        // sidebar's New session button, so the next space opened the dialog again (ADE UI/UX review 2026-12-11, V1).
+        // A start in a worktree comes here later, from the worktree's callback: the same.
+        sides.focused.composer.focusInput();
         return record;
     }
 

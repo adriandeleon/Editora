@@ -7,6 +7,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -32,6 +33,13 @@ public final class FakeBrowserEngine implements BrowserEngine {
 
     /** Runs at the start of each {@link #close} when set. */
     volatile @Nullable Runnable onClose;
+
+    /**
+     * While set and not yet counted down, a tab opened from now on has its {@link Tab#navigate} load the page and then
+     * wait for it before returning: the page is there, but its caller hears that the load ended late, as a thread a
+     * busy machine has not run yet would.
+     */
+    public volatile @Nullable CountDownLatch holdLoadEnds;
 
     /** A step a test puts in a call of the engine's. */
     @FunctionalInterface
@@ -106,6 +114,7 @@ public final class FakeBrowserEngine implements BrowserEngine {
             throw new BrowserException(BrowserException.Reason.EXITED, "the socket closed");
         }
         Tab t = new Tab("T" + opened.size());
+        t.loadEnds = holdLoadEnds;
         opened.add(t);
         return t;
     }
@@ -184,6 +193,9 @@ public final class FakeBrowserEngine implements BrowserEngine {
 
         /** Whether {@link #navigate} waits until its thread is interrupted (a call the user stops). */
         public volatile boolean hangNavigate;
+
+        /** What a {@link #navigate} that loaded its page waits for before it returns (the engine's holdLoadEnds). */
+        volatile @Nullable CountDownLatch loadEnds;
 
         /** The page's elements, for {@link #elements}; the boxes of those that have one; the password fields. */
         public volatile List<Element> elements = List.of();
@@ -316,6 +328,15 @@ public final class FakeBrowserEngine implements BrowserEngine {
             String then = afterLoad;
             if (then != null) {
                 tryToGo(then);
+            }
+            CountDownLatch held = loadEnds;
+            if (held != null) {
+                try {
+                    held.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new BrowserException(BrowserException.Reason.TIMEOUT, to + ": interrupted", e);
+                }
             }
         }
 

@@ -1,6 +1,5 @@
 package com.editora.ui;
 
-import java.time.Duration;
 import java.time.Instant;
 
 import javafx.application.Platform;
@@ -152,9 +151,15 @@ final class AgentSubagentCard extends VBox {
         state.setText(glyphOf(now));
         String name = now.title().isBlank() ? tr("agent.subagent.untitled") : now.title();
         title.setText(
-                now.description().isBlank()
-                        ? tr("agent.subagent.head", name)
-                        : tr("agent.subagent.headWithRole", name, now.description()));
+                showsRole(name, now.description())
+                        ? tr("agent.subagent.headWithRole", name, now.description())
+                        : tr("agent.subagent.head", name));
+        // Its own name, so several running subagents' Stops are told apart by a screen reader (C13).
+        String stopName = tr("agent.subagent.stopNamed", name);
+        if (!stopName.equals(stop.getAccessibleText())) {
+            stop.setAccessibleText(stopName);
+            com.editora.editor.ControlNames.tip(stop, stopName);
+        }
         meta.setText(tr("agent.subagent.meta", tr("agent.subagent.steps", now.calls()), duration(now)));
         boolean stoppable = now.active() && now.cancellable();
         if (!stoppable) {
@@ -250,11 +255,28 @@ final class AgentSubagentCard extends VBox {
         };
     }
 
-    /** Pure: how long it has run ("12 s"), until now while it runs. */
+    /**
+     * Pure: how long it worked ("12 s"), until now while it runs, without the time it waited on the user (ADE UI/UX
+     * review 2026-12-11, V8).
+     */
     static String duration(SubagentRun run) {
-        Instant end = run.ended() == null ? Instant.now() : run.ended();
-        long nanos = Math.max(0, Duration.between(run.started(), end).toNanos());
-        return AgentToolCard.duration(nanos);
+        return AgentToolCard.duration(Math.max(0, run.worked(Instant.now()).toNanos()));
+    }
+
+    /**
+     * Whether the head names the subagent's role after its title: not when there is none, or when the title begins
+     * with it already ("Explore the code" of an "Explore" subagent read "Agent · Explore the code · Explore", V8). Pure.
+     */
+    static boolean showsRole(String title, String role) {
+        String r = role.strip();
+        if (r.isEmpty()) {
+            return false;
+        }
+        String t = title.strip();
+        if (!t.regionMatches(true, 0, r, 0, r.length())) {
+            return true;
+        }
+        return t.length() > r.length() && Character.isLetterOrDigit(t.charAt(r.length()));
     }
 
     private static String firstLine(String s) {

@@ -55,8 +55,84 @@ final class AdeFirstRun {
 
     private boolean finding;
 
-    /** The label the last empty state shows the agents found in: filled when the search lands. */
-    private @Nullable Label agentsShown;
+    /** The line the last empty state shows the agents found in: filled when the search lands. */
+    private @Nullable AgentsLine agentsShown;
+
+    /** Opens a link in the user's browser (the guide's page on agents); null: the install hint has no link. */
+    private @Nullable Consumer<String> openUrl;
+
+    /** Where the guide says how to set up an agent. */
+    static String agentGuideUrl() {
+        return com.editora.base.AppInfo.docsUrl() + "/ai#ai-agent";
+    }
+
+    /** Sets what the install hint's guide link does (C30). */
+    void setOpenUrl(@Nullable Consumer<String> openUrl) {
+        this.openUrl = openUrl;
+    }
+
+    /**
+     * The empty state's line of agents found on this computer, and, when none is, how to install one: a line and a
+     * link to the guide's page (ADE UI/UX review 2026-12-11, C30). {@link #noneFound} says whether none was, so New
+     * session is not the main button while there is no agent to run.
+     */
+    static final class AgentsLine extends VBox {
+        private final Label line = new Label();
+        private final VBox install = new VBox();
+        private final ReadOnlyBooleanWrapper none = new ReadOnlyBooleanWrapper(this, "noneFound");
+
+        AgentsLine(@Nullable Consumer<String> openUrl) {
+            line.getStyleClass().addAll("ade-placeholder", "ade-agents-found");
+            line.setWrapText(true);
+            line.setTextAlignment(TextAlignment.CENTER);
+            Label how = new Label(tr("ade.agents.install"));
+            how.getStyleClass().addAll("ade-placeholder", "ade-agents-install");
+            how.setWrapText(true);
+            how.setTextAlignment(TextAlignment.CENTER);
+            install.getChildren().add(how);
+            if (openUrl != null) {
+                javafx.scene.control.Hyperlink guide = new javafx.scene.control.Hyperlink(tr("ade.agents.guide"));
+                guide.getStyleClass().add("ade-agents-guide");
+                guide.setOnAction(e -> openUrl.accept(agentGuideUrl()));
+                install.getChildren().add(guide);
+            }
+            install.setAlignment(Pos.CENTER);
+            UiZoom.spacing(install, 2);
+            install.setVisible(false);
+            install.setManaged(false);
+            UiZoom.spacing(this, 4);
+            setAlignment(Pos.CENTER);
+            getChildren().addAll(line, install);
+        }
+
+        /** Shows {@code names}, the agents found: with none, how to install one. */
+        void show(List<String> names) {
+            line.setText(agentsText(names));
+            boolean empty = names.isEmpty();
+            install.setVisible(empty);
+            install.setManaged(empty);
+            none.set(empty);
+        }
+
+        /** Whether the search found no agent (false until it lands). */
+        ReadOnlyBooleanProperty noneFoundProperty() {
+            return none.getReadOnlyProperty();
+        }
+
+        boolean noneFound() {
+            return none.get();
+        }
+
+        /** The line naming the agents found (tests). */
+        Label line() {
+            return line;
+        }
+
+        /** The install hint, shown while none was found (tests). */
+        VBox installHint() {
+            return install;
+        }
+    }
 
     /**
      * {@code settings} are the shared settings; {@code turnOn} writes AI and the AI Agent on as the IDE's switches do,
@@ -147,15 +223,12 @@ final class AdeFirstRun {
      * The empty state's line of agents found on this computer ("Agents found here: Claude Code, Codex CLI"), filled
      * once they are looked for, off the FX thread, the first time it is asked for.
      */
-    Label agentsLine() {
-        Label line = new Label();
-        line.getStyleClass().addAll("ade-placeholder", "ade-agents-found");
-        line.setWrapText(true);
-        line.setTextAlignment(TextAlignment.CENTER);
+    AgentsLine agentsLine() {
+        AgentsLine line = new AgentsLine(openUrl);
         agentsShown = line;
         List<String> known = found;
         if (known != null) {
-            line.setText(agentsText(known));
+            line.show(known);
         } else if (!finding) {
             finding = true;
             List<AcpAgentRegistry.AgentDef> agents = new ArrayList<>(AcpAgentRegistry.all());
@@ -166,9 +239,9 @@ final class AdeFirstRun {
                 finding = false;
                 List<String> names = answer.value();
                 found = names == null ? List.of() : names;
-                Label shown = agentsShown;
+                AgentsLine shown = agentsShown;
                 if (shown != null) {
-                    shown.setText(agentsText(found));
+                    shown.show(found);
                 }
             });
         }

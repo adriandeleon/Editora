@@ -9,6 +9,7 @@ import java.util.function.UnaryOperator;
 
 import javafx.scene.Node;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
@@ -47,6 +48,9 @@ final class AdeOpenPr {
     private final BiConsumer<String, UnaryOperator<SessionRecord>> write;
     private final Runnable opened;
     private boolean running;
+
+    /** Whether the question's Draft box was ticked: the pull request opens as a draft (ADE UI/UX review, W27). */
+    boolean asDraft;
 
     /** Test seam: answers the question instead of showing it. */
     @Nullable
@@ -119,6 +123,7 @@ final class AdeOpenPr {
         }
         Ask ask = new Ask(AdePr.draft(record, b), b.name(), b.base(), b.remote(), forge, !b.pushed());
         echo.get().say(null);
+        asDraft = false;
         Function<Ask, Optional<PrDraft.Draft>> seam = askForTest;
         Optional<PrDraft.Draft> answer = seam != null ? seam.apply(ask) : show(ask);
         if (answer.isEmpty() || answer.get().title().isBlank()) {
@@ -143,7 +148,7 @@ final class AdeOpenPr {
     private void create(SessionRecord record, Path folder, Forge forge, Ask ask, PrDraft.Draft draft) {
         echo.get().say(tr("ade.pr.open.creating"));
         PrCreateArgs.Request request =
-                new PrCreateArgs.Request(draft.title(), draft.body(), ask.base(), false, "", "", "");
+                new PrCreateArgs.Request(draft.title(), draft.body(), ask.base(), asDraft, "", "", "");
         host.create(folder, forge, request, r -> {
             if (!r.ok()) {
                 failed(withDetail(forge.tr("status.github.createFailed"), r));
@@ -213,6 +218,8 @@ final class AdeOpenPr {
             push.setWrapText(true);
             grid.add(push, 1, 3);
         }
+        CheckBox draftBox = new CheckBox(tr("ade.pr.open.draft")); // W27: it always opened ready for review
+        grid.add(draftBox, 1, 4);
         GridPane.setHgrow(title, Priority.ALWAYS);
         GridPane.setHgrow(body, Priority.ALWAYS);
         dialog.getDialogPane().setContent(grid);
@@ -220,8 +227,10 @@ final class AdeOpenPr {
         dialog.getDialogPane().getButtonTypes().setAll(go, Dialogs.cancel());
         Node goButton = dialog.getDialogPane().lookupButton(go);
         goButton.disableProperty().bind(title.textProperty().isEmpty());
-        dialog.setResultConverter(
-                b -> b == go ? new PrDraft.Draft(title.getText().strip(), body.getText()) : null);
+        dialog.setResultConverter(b -> {
+            asDraft = b == go && draftBox.isSelected();
+            return b == go ? new PrDraft.Draft(title.getText().strip(), body.getText()) : null;
+        });
         dialog.setOnShown(e -> title.requestFocus());
         return Dialogs.showAndWait(dialog);
     }

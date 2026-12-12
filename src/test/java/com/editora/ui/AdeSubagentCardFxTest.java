@@ -372,7 +372,7 @@ class AdeSubagentCardFxTest {
         FxTestSupport.runOnFx(() -> {
             assertTrue(view.entries().stream()
                     .noneMatch(e -> e instanceof AdeTranscriptEntry.Run || e instanceof AdeTranscriptEntry.RunRow));
-            assertEquals(TranscriptModel.MAX_ENTRIES, view.entries().size());
+            assertEquals(TranscriptModel.MAX_ENTRIES + 1, view.entries().size(), "and the earlier-turns line (C11)");
             assertTrue(view.chars() <= TranscriptModel.MAX_CHARS);
         });
     }
@@ -446,6 +446,17 @@ class AdeSubagentCardFxTest {
             late.toggleRun(run);
             assertEquals(32L, shown(late), "open: its 30 calls from the model");
         });
+    }
+
+    /** V8 (ADE UI/UX review 2026-12-11): the type shows once, not again after a title that begins with it. */
+    @Test
+    void theHeadDropsTheTypeWhenTheTitleBeginsWithIt() {
+        assertFalse(AgentSubagentCard.showsRole("Explore the code", "Explore"));
+        assertFalse(AgentSubagentCard.showsRole("explore: the code", "Explore"), "case and a colon");
+        assertFalse(AgentSubagentCard.showsRole("Explore", "Explore"));
+        assertTrue(AgentSubagentCard.showsRole("Explorer of code", "Explore"), "another word");
+        assertTrue(AgentSubagentCard.showsRole("Fix the tests", "general-purpose"));
+        assertFalse(AgentSubagentCard.showsRole("Fix the tests", " "), "no type: none shown");
     }
 
     @Test
