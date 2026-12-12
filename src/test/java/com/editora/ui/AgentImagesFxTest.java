@@ -247,14 +247,19 @@ class AgentImagesFxTest {
         AgentPanel panel = FxTestSupport.callOnFx(() -> {
             AgentPanel p = new AgentPanel(() -> {}, () -> {}, () -> {}, () -> {}, () -> {}, () -> {}, path -> {});
             model.attach(new AgentPanelView(p, model));
+            Stage stage = new Stage();
+            stage.setScene(new Scene(p, 600, 700)); // its transcript is in a scroll pane: there once it has a skin
+            stage.show();
+            stages.add(stage);
             return p;
         });
         AdeTranscript view = shown(model);
         List<AgentMention> attached = List.of(AgentMention.upload(file), AgentMention.upload(dir.resolve("notes.txt")));
+        AcpJson.ToolCall shot = shotCall("t9", png(200, 100, 4));
         FxTestSupport.runOnFx(() -> {
             model.add(new TranscriptEvent.UserPrompt("Build this", null, false)
                     .withImages(AgentCoordinator.attachedImages(attached)));
-            model.add(new TranscriptEvent.ToolCall(shotCall("t9", png(200, 100, 4))));
+            model.add(new TranscriptEvent.ToolCall(shot));
             view.flow().layout();
         });
         FxTestSupport.runOnFx(() -> {
@@ -264,6 +269,8 @@ class AgentImagesFxTest {
             List<PressableBox> onCard = thumbs(prompt.node);
             assertEquals(1, onCard.size());
             assertEquals("mockup.png", onCard.getFirst().getAccessibleText());
+            panel.applyCss();
+            panel.layout();
             List<PressableBox> inPanel = thumbs(panel);
             assertEquals(2, inPanel.size(), "the IDE panel shows the prompt's and the tool's");
             assertEquals("mockup.png", inPanel.getFirst().getAccessibleText());
