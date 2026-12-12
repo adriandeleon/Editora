@@ -232,6 +232,29 @@ class AdeWindowToolsFxTest {
         assertEquals(SessionRecord.StartedBy.USER, child.startedBy(), "started by the user's press");
         assertNull(record(sessions, id).extras().proposal(pid), "a started proposal goes");
         assertEquals(2, record(sessions, id).extras().proposals().size());
+
+        // The sidebar's row: selecting it shows its session at the card; its menu has Start and Dismiss.
+        FxTestSupport.runOnFx(
+                () -> sessions.show(sessions.catalog().find(child.id()).orElseThrow()));
+        AdeSessionList.Proposed row = FxTestSupport.callOnFx(() -> sessions.list().rows().stream()
+                .filter(AdeSessionList.Proposed.class::isInstance)
+                .map(AdeSessionList.Proposed.class::cast)
+                .findFirst()
+                .orElseThrow());
+        FxTestSupport.runOnFx(() -> sessions.list().selectForTest(row));
+        assertEquals(id, FxTestSupport.callOnFx(sessions::shownId), "its session shows");
+        List<String> rows = FxTestSupport.callOnFx(() -> sessions.list().menu().getItems().stream()
+                .map(javafx.scene.control.MenuItem::getText)
+                .toList());
+        assertEquals(List.of(tr("ade.proposal.start"), tr("ade.proposal.dismiss")), rows);
+        FxTestSupport.runOnFx(() -> sessions.list().menu().getItems().get(1).fire());
+        assertNull(record(sessions, id).extras().proposal(row.proposal().id()), "Dismiss on the row drops it");
+        Await.until(
+                () -> onFx(() -> sessions.list().rows().stream()
+                                .filter(AdeSessionList.Proposed.class::isInstance)
+                                .count()
+                        == 1),
+                "its row goes");
     }
 
     @Test
@@ -249,10 +272,19 @@ class AdeWindowToolsFxTest {
         assertEquals(SessionExtras.NORMAL, FxTestSupport.callOnFx(sessions::shownView), "Summary → Normal");
         FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.TRANSCRIPT_VIEW));
         assertEquals(SessionExtras.EVERY_STEP, FxTestSupport.callOnFx(sessions::shownView));
-        assertTrue(FxTestSupport.callOnFx(
-                () -> fx.ade().registry().get(AdeSessions.EXPORT_TRANSCRIPT).isPresent()));
-        assertTrue(FxTestSupport.callOnFx(() ->
-                fx.ade().registry().get(AdeSessions.COPY_TRANSCRIPT_MARKDOWN).isPresent()));
+        Path to = dir.resolve("export.md");
+        java.util.concurrent.atomic.AtomicReference<String> copied =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        FxTestSupport.runOnFx(() -> {
+            sessions.export.chooser = name -> to;
+            sessions.export.clipboard = copied::set;
+            fx.ade().registry().run(AdeSessions.EXPORT_TRANSCRIPT);
+            fx.ade().registry().run(AdeSessions.COPY_TRANSCRIPT_MARKDOWN);
+        });
+        Await.until(() -> Files.exists(to) && copied.get() != null, "exported and copied, from the session's log");
+        String md = Files.readString(to);
+        assertTrue(md.contains("### You") && md.contains("hello"), md);
+        assertTrue(copied.get().contains("hello"), copied.get());
         assertTrue(
                 FxTestSupport.callOnFx(() -> sessions.menuSubmenus().stream()
                         .anyMatch(m -> m.titleKey().equals(AdeSessions.VIEW_MENU)

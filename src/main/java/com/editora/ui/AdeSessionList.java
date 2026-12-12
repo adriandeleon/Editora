@@ -158,7 +158,11 @@ final class AdeSessionList extends VBox {
 
     /** Adds the open proposals of {@code r} under its row (its side sessions' rows come first). */
     private static void addProposals(List<Row> out, SessionRecord r) {
-        for (com.editora.session.SessionExtras.Proposal p : r.extras().proposals()) {
+        List<com.editora.session.SessionExtras.Proposal> open = r.extras().proposals();
+        if (open.isEmpty()) {
+            return; // nearly every chat: no iterator for nothing
+        }
+        for (com.editora.session.SessionExtras.Proposal p : open) {
             out.add(new Proposed(r, p));
         }
     }
@@ -824,6 +828,12 @@ final class AdeSessionList extends VBox {
         list.getFocusModel().focus(index);
         fillMenu(menu);
         menu.show(anchor, javafx.geometry.Side.BOTTOM, 0, 0);
+    }
+
+    /** Selects {@code row} as a click does, and fills the rows' menu for it (tests). */
+    void selectForTest(Row row) {
+        list.getSelectionModel().select(row);
+        fillMenu(menu);
     }
 
     /** The rows' menu, for tests. */
@@ -1752,9 +1762,7 @@ final class AdeSessionList extends VBox {
             b.chats.sort(IN_GROUP);
             for (SessionRecord r : b.chats) {
                 out.add(new Item(r));
-                if (!r.extras().proposals().isEmpty()) {
-                    addProposals(out, r);
-                }
+                addProposals(out, r);
             }
             return;
         }
