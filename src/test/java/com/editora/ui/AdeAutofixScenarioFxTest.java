@@ -517,4 +517,63 @@ class AdeAutofixScenarioFxTest {
         FxTestSupport.runOnFx(() -> sessions.update(id, r -> r.withWorktree(r.worktreeFolder(), "agent/fix", "main")));
         Await.until(() -> "agent/fix".equals(recordOf(sessions, id).branch()), "the record names the branch");
     }
+
+    /**
+     * AF4's commands: Auto-fix Anyway says why not unless uncommitted changes hold it; Turn Off Auto-fix for Every
+     * Session says how many it turned off; and the row menu's Auto-fix item flips the shown chat's switch.
+     */
+    @Test
+    void theCommandsSayWhyNotTurnEverythingOffAndTheRowMenuTurnsItOnAgain() throws Exception {
+        host.status = FakePrHost.open(12, FakePrHost.check("build", "pass"));
+        host.watchAnswer = passing("h1");
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "fix the parser");
+        awaitIdle(sessions, id);
+        autofixOn(sessions, id);
+        String why = tr("ade.autofix.fixAnyway.why");
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.AUTOFIX_FIX_ANYWAY));
+        assertEquals(1, said(why), "nothing holds it: says so");
+
+        FxTestSupport.runOnFx(() -> sessions.update(
+                id,
+                r -> r.withAutofix(r.autofix()
+                        .withState(AutofixRecord.State.HELD, "ade.autofix.held.dirty", List.of("src/A.java")))));
+        Await.until(
+                () -> recordOf(sessions, id).autofix().state() == AutofixRecord.State.HELD,
+                "held on uncommitted changes");
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.AUTOFIX_FIX_ANYWAY));
+        assertEquals(1, said(why), "held on changes: it lets the turn go, nothing said");
+
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.AUTOFIX_TURN_OFF_ALL));
+        assertEquals(1, said(tr("ade.autofix.turnedOffAll", 1)));
+        Await.until(() -> !recordOf(sessions, id).autofixOn(), "every switch off");
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.AUTOFIX_TURN_OFF_ALL));
+        assertEquals(1, said(tr("ade.autofix.turnedOffAll", 0)), "none on: says so");
+
+        Await.until(
+                () -> onFx(() -> sessions.prWatch.now().status().pr() != null),
+                "the shown chat's watch read its pull request");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(sessions.list().select(id));
+            javafx.scene.control.CheckMenuItem item = sessions.list().menuRowsForTest().stream()
+                    .filter(i -> i instanceof javafx.scene.control.CheckMenuItem)
+                    .map(i -> (javafx.scene.control.CheckMenuItem) i)
+                    .findFirst()
+                    .orElseThrow();
+            assertFalse(item.isSelected());
+            item.fire();
+        });
+        Await.until(() -> recordOf(sessions, id).autofixOn(), "the row menu turned it on again");
+    }
+
+    /** How many times the echo area said {@code text}. */
+    private long said(String text) {
+        try {
+            return FxTestSupport.callOnFx(() -> fx.ade().messages().stream()
+                    .filter(e -> e.text().equals(text))
+                    .count());
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+    }
 }
