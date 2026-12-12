@@ -49,6 +49,12 @@ class AdeAutofixScenarioFxTest {
     private Path project;
     private final FakePrHost host = new FakePrHost();
     private com.editora.config.SharedConfig shared;
+    /** Settings a test changes before the window opens. */
+    private java.util.function.Consumer<com.editora.config.Settings> settings = s -> {};
+    /** Desktop notifications posted, as "title | body", once a test swaps the poster. */
+    private final List<String> posted = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    private java.util.function.@org.jspecify.annotations.Nullable BiConsumer<String, String> realPoster;
 
     @BeforeAll
     static void boot() throws Exception {
@@ -58,6 +64,9 @@ class AdeAutofixScenarioFxTest {
     @AfterEach
     void tearDown() throws Exception {
         AdeSessions.prHostForTest = null;
+        if (realPoster != null) {
+            AgentOpsHost.poster = realPoster;
+        }
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
                 AdeController ade = fx.ade();
@@ -79,6 +88,7 @@ class AdeAutofixScenarioFxTest {
             s.setAiEnabled(true);
             s.setAgentSupport(true);
             s.setAgentCommand(FakeAcpAgent.commandLine("ok"));
+            settings.accept(s);
             config.getTrustStore().trust(project);
         });
         AdeSessions.prHostForTest = w -> host;
@@ -144,8 +154,7 @@ class AdeAutofixScenarioFxTest {
                 return chat == null
                         ? 0L
                         : chat.transcript().entries().stream()
-                                .filter(e -> e instanceof TranscriptEvent.Line l
-                                        && l.text().equals(tr("ade.autofix.woke")))
+                                .filter(e -> e instanceof TranscriptEvent.UserPrompt p && p.fromAutofix())
                                 .count();
             });
         } catch (Exception e) {
@@ -225,8 +234,12 @@ class AdeAutofixScenarioFxTest {
         String reply = replies(sessions, id);
         assertTrue(reply.contains("[Editora Auto-fix] Pull request #12"), reply);
         assertTrue(reply.contains("FooTest.parses"), "the log went in: " + reply);
-        long polls = host.watchCalls();
-        Await.until(() -> host.watchCalls() > polls, "the pull request was read after the turn");
+        // The check after the turn reads the pull request and then adds the result line: wait for the line, not for a
+        // read counted after the chat went idle, which may have run already (AF4).
+        Await.until(
+                () -> onFx(() -> sessions.chat(id).transcript().entries().stream()
+                        .anyMatch(e -> e instanceof TranscriptEvent.AutofixResult)),
+                "the pull request was read after the turn");
         FxTestSupport.runOnFx(() -> {}); // that answer's work has run
         assertEquals(1, woke(sessions, id), "once: the same head's failure is handled");
         assertEquals(1, fires(sessions));
@@ -269,8 +282,7 @@ class AdeAutofixScenarioFxTest {
             if (entries.get(i) instanceof TranscriptEvent.UserPrompt p
                     && p.text().equals("the user's next prompt")) {
                 queued = i;
-            } else if (entries.get(i) instanceof TranscriptEvent.Line l
-                    && l.text().equals(tr("ade.autofix.woke"))) {
+            } else if (entries.get(i) instanceof TranscriptEvent.UserPrompt p && p.fromAutofix()) {
                 wake = i;
             }
         }
@@ -397,16 +409,104 @@ class AdeAutofixScenarioFxTest {
                 "ade.autofix.stopped.forcePush",
                 recordOf(sessions, id).autofix().reason());
         assertTrue(host.calls.contains("ancestor h1 h9"), host.calls.toString());
-        String told = tr(
-                "ade.autofix.notify.stopped",
-                AdeSessionList.titleOf(recordOf(sessions, id)),
-                tr("ade.autofix.stopped.forcePush"));
+        String told = tr("ade.autofix.status.stopped", tr("ade.autofix.stopped.forcePush"));
         Await.until(
                 () -> onFx(() -> sessions.chat(id).transcript().entries().stream()
-                        .anyMatch(e ->
-                                e instanceof TranscriptEvent.Line l && l.text().equals(told))),
-                "the chat says why");
+                        .anyMatch(e -> e instanceof TranscriptEvent.AutofixResult r
+                                && r.stopped()
+                                && r.text().equals(told))),
+                "the chat says why, as the turn's result (AF4)");
         TranscriptModel t = FxTestSupport.callOnFx(() -> sessions.chat(id).transcript());
         assertNotNull(t);
+    }
+
+    /**
+     * AF4, "Notifications": an Auto-fix turn posts that it started and what it came to, never the "done" of an
+     * ordinary turn, so the same turn is not told twice. A pause or a stop is posted and marks a chat not looked at
+     * unread.
+     */
+    @Test
+    void anAutofixTurnPostsItsStartAndResultNotDoneAndAPauseOrStopIsPosted() throws Exception {
+        settings = s -> {
+            s.setAdeNotifyDone(com.editora.config.Settings.ADE_NOTIFY_ALWAYS);
+            s.setAdeNotifyAutofix(com.editora.config.Settings.ADE_NOTIFY_ALWAYS);
+            s.setAdeNotifyAutofixStarted(com.editora.config.Settings.ADE_NOTIFY_ALWAYS);
+        };
+        realPoster = AgentOpsHost.poster;
+        AgentOpsHost.poster = (title, body) -> posted.add(title + " | " + body);
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "fix the parser");
+        awaitIdle(sessions, id);
+        Await.until(() -> posted.size() == 1, "the user's own turn posted its end");
+        assertTrue(posted.getFirst().endsWith(tr("agent.notify.done")), posted.toString());
+        posted.clear();
+
+        host.watchAnswer = failing("h1");
+        autofixOn(sessions, id);
+        Await.until(() -> woke(sessions, id) == 1, "the failed check started a turn");
+        awaitIdle(sessions, id);
+        String noPush = tr("ade.autofix.result", tr("ade.autofix.result.noPush"), tr("ade.autofix.result.hour", 1, 3));
+        Await.until(() -> posted.size() == 2, "its start and its result posted");
+        assertTrue(posted.get(0).contains(tr("ade.autofix.event.checks", CHECK)), "what woke it: " + posted);
+        assertTrue(posted.get(0).contains("#12"), "what it fixes: " + posted);
+        assertTrue(posted.get(1).endsWith(noPush), posted.toString());
+        FxTestSupport.drainFx();
+        assertTrue(posted.stream().noneMatch(p -> p.endsWith(tr("agent.notify.done"))), "not told twice: " + posted);
+        Await.until(
+                () -> onFx(() -> sessions.chat(id).transcript().entries().stream()
+                        .anyMatch(e -> e instanceof TranscriptEvent.AutofixResult r
+                                && !r.stopped()
+                                && r.text().equals(noPush))),
+                "the result line follows the card");
+
+        posted.clear();
+        FxTestSupport.runOnFx(() -> {
+            sessions.attention.windowFocused = () -> false; // you look elsewhere
+            sessions.autofixNotice(id, AdeAutofix.Notice.PAUSED, "paused for an hour");
+            sessions.autofixNotice(id, AdeAutofix.Notice.STOPPED, "the same check failed");
+        });
+        assertEquals(2, posted.size(), posted.toString());
+        assertTrue(posted.get(0).endsWith("paused for an hour"));
+        assertTrue(
+                posted.get(1).endsWith(tr("ade.autofix.status.stopped", "the same check failed")), posted.toString());
+        Await.until(() -> recordOf(sessions, id).unread(), "a stop you did not see waits for you");
+        FxTestSupport.runOnFx(
+                () -> fx.shared.getSettings().setAdeNotifyAutofix(com.editora.config.Settings.ADE_NOTIFY_OFF));
+        FxTestSupport.runOnFx(() -> sessions.autofixNotice(id, AdeAutofix.Notice.PUSHED, "pushed h2"));
+        assertEquals(2, posted.size(), "off: nothing posted");
+    }
+
+    /**
+     * AF4, Settings' "Turn Auto-fix on for new pull requests" (D11): a pull request the ADE adopts for a chat starts
+     * with Auto-fix on; with the setting off (the default) it does not.
+     */
+    @Test
+    void withNewPrsOnAnAdoptedPullRequestStartsWithAutofixOn() throws Exception {
+        settings = s -> s.setAdeAutofixNewPrs(true);
+        host.status = FakePrHost.open(12, FakePrHost.check("build", "pass"));
+        host.watchAnswer = passing("h1");
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "fix the parser");
+        onBranch(sessions, id);
+        Await.until(() -> recordOf(sessions, id).prNumber() == 12, "the branch's pull request adopted");
+        Await.until(() -> recordOf(sessions, id).autofixOn(), "Auto-fix turned on for it");
+    }
+
+    @Test
+    void withNewPrsOffAnAdoptedPullRequestLeavesAutofixOff() throws Exception {
+        host.status = FakePrHost.open(12, FakePrHost.check("build", "pass"));
+        host.watchAnswer = passing("h1");
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "fix the parser");
+        onBranch(sessions, id);
+        Await.until(() -> recordOf(sessions, id).prNumber() == 12, "the branch's pull request adopted");
+        FxTestSupport.drainFx();
+        assertFalse(recordOf(sessions, id).autofixOn());
+    }
+
+    /** Chat {@code id} on branch agent/fix, as a session in a worktree is: the watch asks for that branch's PR. */
+    private static void onBranch(AdeSessions sessions, String id) throws Exception {
+        FxTestSupport.runOnFx(() -> sessions.update(id, r -> r.withWorktree(r.worktreeFolder(), "agent/fix", "main")));
+        Await.until(() -> "agent/fix".equals(recordOf(sessions, id).branch()), "the record names the branch");
     }
 }

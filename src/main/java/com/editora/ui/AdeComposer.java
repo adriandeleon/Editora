@@ -766,6 +766,7 @@ final class AdeComposer extends VBox {
 
     private void followEvent(TranscriptEvent event) {
         switch (event) {
+            case TranscriptEvent.UserPrompt p when p.fromAutofix() -> {} // not the user's: Up does not offer it
             case TranscriptEvent.UserPrompt p -> assist.remember(p.text().strip());
             case TranscriptEvent.Usage u -> {
                 usage = u.text();

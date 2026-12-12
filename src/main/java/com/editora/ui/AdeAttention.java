@@ -189,4 +189,30 @@ final class AdeAttention {
         };
         AgentOpsHost.poster.accept(tr("ade.notify.title", title), body);
     }
+
+    /** Whether you look at chat {@code id}: the ADE window has the focus and shows it, on either side of the split. */
+    boolean viewing(String id) {
+        return sides.showing(id) && windowFocused.getAsBoolean();
+    }
+
+    /**
+     * A desktop notification of what Auto-fix did for chat {@code id} (docs/ade-autofix.md, "Notifications"), as
+     * Settings' {@code adeNotifyAutofix} says, or {@code adeNotifyAutofixStarted} for a turn it {@code started}. The
+     * chat need not run here: Auto-fix watches chats that are not open.
+     */
+    void autofix(String id, boolean started, String body) {
+        if (disposed.getAsBoolean()) {
+            return;
+        }
+        Settings settings = this.settings.get();
+        String mode = started ? settings.getAdeNotifyAutofixStarted() : settings.getAdeNotifyAutofix();
+        if (!AgentAttention.posts(AgentAttention.Mode.of(mode), viewing(id))) {
+            return;
+        }
+        String title = record.apply(id)
+                .map(SessionRecord::title)
+                .filter(t -> !t.isBlank())
+                .orElse(tr("ade.session.untitled"));
+        AgentOpsHost.poster.accept(tr("ade.notify.title", title), body);
+    }
 }

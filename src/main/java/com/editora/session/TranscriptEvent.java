@@ -46,10 +46,22 @@ public sealed interface TranscriptEvent {
      * is the turn it starts, counted by the model from 1 ({@link TranscriptModel#turn()}); 0 until the model numbers
      * it. Rewind to here names a prompt by it (docs/ade-transcript.md). {@code at} is when it was sent, in epoch
      * milliseconds: {@link #NOW} until the model stamps it, {@link #UNKNOWN_TIME} when not known (the hover row of a
-     * message, docs/agent-message-hover.md).
+     * message, docs/agent-message-hover.md). {@code autofix} is null for the user's own prompt; for one Auto-fix sent
+     * (docs/ade-autofix.md, "The transcript card"), what it was about: the pull request and the events, which head its
+     * card. An older build reads such a prompt from the log as the user's.
      */
-    record UserPrompt(String text, @Nullable String context, boolean recall, int turn, long at)
-            implements TranscriptEvent {
+    record UserPrompt(
+            String text,
+            @Nullable String context,
+            boolean recall,
+            int turn,
+            long at,
+            @Nullable String autofix) implements TranscriptEvent {
+        /** The user's prompt as turn {@code turn}, sent at {@code at}. */
+        public UserPrompt(String text, @Nullable String context, boolean recall, int turn, long at) {
+            this(text, context, recall, turn, at, null);
+        }
+
         /** A prompt the model has not numbered or stamped yet: {@link TranscriptModel#add} does both. */
         public UserPrompt(String text, @Nullable String context, boolean recall) {
             this(text, context, recall, 0, NOW);
@@ -70,12 +82,22 @@ public sealed interface TranscriptEvent {
 
         /** This prompt as turn {@code number}. */
         public UserPrompt numbered(int number) {
-            return new UserPrompt(text, context, recall, number, at);
+            return new UserPrompt(text, context, recall, number, at, autofix);
         }
 
         /** This prompt as sent at {@code millis}. */
         public UserPrompt stamped(long millis) {
-            return new UserPrompt(text, context, recall, turn, millis);
+            return new UserPrompt(text, context, recall, turn, millis, autofix);
+        }
+
+        /** This prompt as one Auto-fix sent, about {@code about}. */
+        public UserPrompt byAutofix(String about) {
+            return new UserPrompt(text, context, recall, turn, at, about);
+        }
+
+        /** Whether Auto-fix sent it rather than the user. */
+        public boolean fromAutofix() {
+            return autofix != null;
         }
 
         @Override
@@ -181,6 +203,17 @@ public sealed interface TranscriptEvent {
 
     /** A plain line (a note, "the agent stopped", a skipped attachment). */
     record Line(String text) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return text.length();
+        }
+    }
+
+    /**
+     * How an Auto-fix turn ended, read from the pull request after it (docs/ade-autofix.md, "The transcript card"): the
+     * head it pushed or no push, with the turns this hour; or why Auto-fix stopped ({@code stopped}).
+     */
+    record AutofixResult(String text, boolean stopped) implements TranscriptEvent {
         @Override
         public int chars() {
             return text.length();

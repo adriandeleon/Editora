@@ -2438,7 +2438,21 @@ public class SettingsWindow {
             ToIntFunction<Settings> get,
             BiConsumer<Settings, Integer> set,
             String keywords) {
-        Spinner<Integer> spinner = IntSpinners.editable(0, max, 0, step);
+        intRow(card, cat, key, 0, max, step, get, set, keywords);
+    }
+
+    /** A row for a whole number from {@code min} to {@code max} (described by {@code settings.<key>.desc}). */
+    void intRow(
+            Card card,
+            Category cat,
+            String key,
+            int min,
+            int max,
+            int step,
+            ToIntFunction<Settings> get,
+            BiConsumer<Settings, Integer> set,
+            String keywords) {
+        Spinner<Integer> spinner = IntSpinners.editable(min, max, min, step);
         UiZoom.prefWidth(spinner, 100);
         spinner.setAccessibleText(tr("settings." + key));
         settingControls.put(key, spinner);

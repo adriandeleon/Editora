@@ -953,9 +953,9 @@ final class AdeChatLifecycle {
                 ? known.title() // the chat keeps its name: the notes' turn has none
                 : AgentCoordinator.sessionLabel(text);
         if (byAutofix) {
-            // No prompt of the user's: Auto-fix started the turn, said as a line where a prompt would be (the card is
-            // AF4's). The prompt itself goes to the agent.
-            transcript.add(new TranscriptEvent.Line(tr("ade.autofix.woke")));
+            // Not the user's prompt: Auto-fix's, drawn as its card (docs/ade-autofix.md, "The transcript card"), its
+            // whole text folded under what it was about. Rewind to here works on it as on any prompt.
+            transcript.add(new TranscriptEvent.UserPrompt(text, null, false).byAutofix(chat.autofixAbout));
             records.update(
                     chat.id, r -> r.withStatus(SessionRecord.Status.WORKING).withUpdatedAt(System.currentTimeMillis()));
         } else if (woken) {
@@ -1023,7 +1023,9 @@ final class AdeChatLifecycle {
                         // (a queued prompt) is done.
                         Platform.runLater(() -> sides.mayWake(chat.id));
                     }
-                    if (ended != SessionRecord.Status.IDLE) {
+                    // An Auto-fix turn's Done is said by Auto-fix itself once it read the pull request (pushed, or no
+                    // change), so nothing is posted twice; a failure is said as for any turn.
+                    if (ended != SessionRecord.Status.IDLE && !(autofixTurn && ended != SessionRecord.Status.FAILED)) {
                         attention.notice(
                                 chat,
                                 ended == SessionRecord.Status.FAILED
@@ -1051,7 +1053,7 @@ final class AdeChatLifecycle {
      * (D5). False when it cannot start now (a turn runs, it waits on the user, a hand off holds its prompts, its folder
      * is not trusted or its worktree was removed): Auto-fix tries again later. FX thread.
      */
-    boolean autofix(String id, String text) {
+    boolean autofix(String id, String text, String about) {
         SessionRecord known = records.record(id).orElse(null);
         if (disposed || known == null || known.archived() || worktrees.working(id)) {
             return false;
@@ -1102,6 +1104,7 @@ final class AdeChatLifecycle {
         }
         AgentPanel.Outgoing out = new AgentPanel.Outgoing(text, List.of(), false);
         chat.autofix = out;
+        chat.autofixAbout = about;
         sendTo(chat, out);
         return true;
     }

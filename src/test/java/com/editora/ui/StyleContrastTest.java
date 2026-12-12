@@ -840,7 +840,8 @@ class StyleContrastTest {
     void theAdeRowIndicatorsStandOffEveryBundledThemesGround() throws Exception {
         String app = read("app.css");
         List<String> problems = new ArrayList<>();
-        for (String token : List.of("-ade-pr-open", "-ade-pr-merged", "-ade-pr-closed", "-ade-dot-unread")) {
+        for (String token :
+                List.of("-ade-pr-open", "-ade-pr-merged", "-ade-pr-closed", "-ade-dot-unread", "-ade-autofix")) {
             Matcher decl = Pattern.compile(Pattern.quote(token) + ":\\s*ladder\\(-color-bg-default,([^;]+)\\);")
                     .matcher(app);
             assertTrue(decl.find(), token + " is a ladder of the app theme's ground");

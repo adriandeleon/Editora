@@ -194,6 +194,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     Agent refuses them. A turn that does any of that anyway, or arms auto-merge, stops Auto-fix and says so; so do the
     same check failing after three fixes and two failed turns in a row
     ([docs/ade-autofix.md](docs/ade-autofix.md#as-built-af3)).
+  - **Auto-fix you can see.** An Auto-fix turn shows as a card, ⟳ Auto-fix and what woke it, with the prompt it
+    sent folded and a Result line after it (pushed, no push, or why it stopped); the log keeps its origin. The
+    sidebar row's pull request icon gets a wrench (ringed while fixing, struck through when paused or stopped, said to
+    screen readers too) and an Auto-fix menu item; the banner says "Auto-fix on". The PR pane offers Fix anyway, Turn
+    off and Turn on again, and Ignore for Auto-fix on a check's row; **Session: Turn Off Auto-fix for Every Session**
+    stops it everywhere. Desktop notifications say what it did without a second "done", and Settings ▸ AI Agent has an
+    Auto-fix group: the caps, conflicts, whose comments, ignored checks, on for new pull requests, and the two
+    notifications. Editora still never turns on auto-merge
+    ([docs/ade-autofix.md](docs/ade-autofix.md#as-built-af4)).
   - **The chrome is the IDE's:** the menu bar (in the title bar on Windows and Linux, the system menu bar on macOS),
     the Command Palette, the echo area and its Message Log, interface zoom, Ctrl+/ for every key the window has, and a
     right-click menu on every session row.

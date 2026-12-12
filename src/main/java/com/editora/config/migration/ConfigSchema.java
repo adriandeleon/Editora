@@ -557,7 +557,12 @@ public enum ConfigSchema {
                     Map.entry(213, (Migration) ConfigMigrations::identity),
                     // v214→215: + adeBrowserProgram ("" = the first Chrome, Edge, Chromium, Brave or Vivaldi found) —
                     // the program of the ADE's browser (docs/ade-browser.md). Additive: absent is the default.
-                    Map.entry(214, (Migration) ConfigMigrations::identity)),
+                    Map.entry(214, (Migration) ConfigMigrations::identity),
+                    // v215→216: + adeAutofixPerHour (3), adeAutofixStopAfter (3), adeAutofixConflicts (on),
+                    // adeAutofixComments ("writeAccess"), adeAutofixIgnoredChecks (""), adeAutofixNewPrs (off),
+                    // adeNotifyAutofix ("notViewing"), adeNotifyAutofixStarted ("off") — Auto-fix's settings
+                    // (docs/ade-autofix.md, AF4). Additive: absent is the default, which is what Auto-fix did before.
+                    Map.entry(215, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without

@@ -8209,6 +8209,8 @@
     -ade-pr-draft: -color-fg-muted;
     -ade-dot-unread: ladder(-color-bg-default, #79c0ff 0%, #4493f8 49%, #0969da 50%);
     -ade-dot-working: -color-fg-muted;
+    /* Auto-fix's wrench on the pull request's icon (docs/ade-autofix.md): amber, its own hue beside the PR's. */
+    -ade-autofix: ladder(-color-bg-default, #e3b341 0%, #d29922 49%, #9a6700 50%);
 }
 .ade-row-indicators { -fx-alignment: center-right; }
 .ade-sessions .ade-row-pr, .ade-sessions .ade-row-more {
@@ -8241,6 +8243,28 @@
     -fx-translate-x: 0.35em;
     -fx-translate-y: 0.25em;
 }
+/* Auto-fix on a row: the wrench plain while watching, in a ring while a turn runs, struck through when paused or
+   stopped (its shape as well as its colour, ACC-05). */
+.ade-autofix-badge {
+    -fx-translate-x: 0.4em;
+    -fx-translate-y: -0.3em;
+    -fx-background-color: -color-bg-default;
+    -fx-background-radius: 1em;
+    -fx-padding: 0.05em;
+}
+.ade-autofix-wrench { -fx-fill: -ade-autofix; }
+.ade-autofix-badge.ade-autofix-fixing {
+    -fx-border-color: -ade-autofix;
+    -fx-border-width: 1;
+    -fx-border-radius: 1em;
+}
+.ade-autofix-badge.ade-autofix-paused .ade-autofix-wrench,
+.ade-autofix-badge.ade-autofix-stopped .ade-autofix-wrench { -fx-fill: -color-fg-muted; }
+.ade-autofix-slash { -fx-stroke: -color-fg-default; -fx-stroke-width: 1.2; }
+/* Auto-fix's card in the transcript: the prompt it sent, under what it was about; and the turn's result. */
+.ade-prompt.ade-autofix-card { -fx-border-color: transparent transparent transparent -ade-autofix; -fx-border-width: 0 0 0 2; }
+.ade-autofix-result { -fx-text-fill: -color-fg-muted; }
+.ade-autofix-result.ade-autofix-stopped { -fx-text-fill: -color-fg-default; -fx-font-weight: bold; }
 .ade-dot {
     -fx-font-size: 0.7em;
     -fx-font-weight: bold;
