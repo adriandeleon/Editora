@@ -32,7 +32,8 @@ import org.jspecify.annotations.Nullable;
  * is another line, and a reader merges them), tool lines, lines, failures, permission requests, plans asked for
  * and how they were answered, turn summaries and rewinds; a prompt and a reply keep when they were shown ({@code "at"}). Not kept: the state (title, agent, model, mode, usage, plan), which the catalog record or the next turn
  * carries. Every text goes through the writer's redaction first ({@code redact}), so a secret an agent printed is not
- * kept on disk.
+ * kept on disk. A prompt's or a tool call's pictures are named, never held: each is a file in the session's picture
+ * folder, named by its content hash ({@link TranscriptImageStore}; docs/ade-transcript.md, "Images").
  *
  * <p>Appends only, never rewrites: a line that cannot be read back (a write cut short, a newer kind) is skipped. Pure
  * apart from {@link #append} and {@link #read}, which touch the disk; neither is for the FX thread.

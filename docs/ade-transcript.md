@@ -21,11 +21,11 @@ Agent panel is the first one, through `AgentPanelView`. Both can show one chat a
 
 | Model event | What the transcript shows | Cell |
 |---|---|---|
-| `UserPrompt` | The prompt as a rounded card, with the context the editor sent under it, muted. Past `Prompt.FOLD_LINES` (15) lines or `FOLD_CHARS` (2,000) characters it shows its head only, with "Show the whole prompt (N lines)" and "Fold the prompt" (`AdeFoldedText`; only the shown text is built). Its context menu has Rewind to Here; ↶ shows only on a turn the chat's rewind book knows (`setRewindable`), greyed with the reason as its tooltip while a turn runs; a rewound prompt is dashed and muted, with "↶ Rewound" on it. The model numbers each prompt by the turn it starts (`turn`). | own (`.ade-prompt`) |
+| `UserPrompt` | The prompt as a rounded card, with its attached pictures as thumbnails ([Images](#images)) and the context the editor sent under it, muted. Past `Prompt.FOLD_LINES` (15) lines or `FOLD_CHARS` (2,000) characters it shows its head only, with "Show the whole prompt (N lines)" and "Fold the prompt" (`AdeFoldedText`; only the shown text is built). Its context menu has Rewind to Here; ↶ shows only on a turn the chat's rewind book knows (`setRewindable`), greyed with the reason as its tooltip while a turn runs; a rewound prompt is dashed and muted, with "↶ Rewound" on it. The model numbers each prompt by the turn it starts (`turn`). | own (`.ade-prompt`) |
 | `Rewound` | Marks the prompts of the rewound turns, and adds a line: "↶ Rewound turns 2 to 4: 3 files put back." | own |
 | `AgentText` | The reply as Markdown. Chunks join one entry until another entry follows or the turn ends. | `MarkdownRenderer` |
 | `Thought` | One closed line: "Thinking…", then "Thought for 4 s". Opening it shows the text. | `AgentThoughtBlock` |
-| `ToolCall` | One compact row per call: kind icon, title, diff badge and status glyph. An update changes the row in place. | `AgentToolCard` |
+| `ToolCall` | One compact row per call: kind icon, title, diff badge and status glyph. An update changes the row in place. Pictures it returned show as thumbnails under the row ([Images](#images)). | `AgentToolCard` |
 | `ToolLine`, `Line` | A muted line; a tool line gets the ⚙ glyph. | own |
 | `Failure` | "The turn failed", the message, and Retry when the turn can be sent again. Retry works once. | own (`.agent-error`) |
 | `Permission`, `PermissionSettled` | The permission card. The first answer from any view wins. A plan request also makes the task list's plan wait. While the user reads further up, a new card does not scroll the view: "↓ Latest" turns amber, "↓ Waiting on you". | `AgentPermissionCard` |
@@ -68,6 +68,75 @@ one (T6).
 
 The panel also wires inline-code paths and code-block actions (Insert, New Tab). That code is private in
 `AgentPanel` too. The ADE gets it when that code moves to a shared `Transcript` piece (`ade-ui-design.md`, item 4).
+
+### Images
+
+ADE vs Claude Code Desktop gap G5 ([ade-ccd-gaps-2026-12-11.md](ade-ccd-gaps-2026-12-11.md)). A picture in a
+transcript is a `com.editora.agent.TranscriptImage`: a reference to its bytes (in memory, a file, or not kept), its
+name, type, content hash, size and dimensions read from its header (`ImageHeader`: PNG, GIF, JPEG, BMP, WebP), never
+a decoded picture.
+
+**Where pictures come from.**
+
+| Source | Read by | Into |
+| --- | --- | --- |
+| An ACP `tool_call` / `tool_call_update` content item `{"type": "content", "content": {"type": "image", "data", "mimeType"}}`, or an MCP image block passed on as it is | `AcpJson.image`, on the agent's reader thread (base64 decoded and hashed there) | `AcpJson.ToolCall.images`, at most `MAX_IMAGES` (8) per call; merged like the other fields (an update with none keeps them) |
+| A Claude Code stream-json `tool_result`'s `image` blocks, the Messages API's (`source.type: base64`) or an MCP server's (`data`, `mimeType`) | `ClaudeStream.contentImages` | `ToolResult.images`, which `ClaudeUpdates.toolResult` sends on as ACP image content |
+| Editora's own `browser_screenshot` (`BrowserTools.screenshotResult`, an MCP image block) | either path above, whichever agent called it | the call's card |
+| A picture the user attached (`AgentMention` upload with a picture's extension) | `AgentCoordinator.attachedImages`, which reads nothing: a file reference | `UserPrompt.images` (the ADE's and the IDE panel's send) |
+
+Only `image/png`, `jpeg`, `gif`, `bmp` and `webp` are taken (an SVG is not: it could load more). A picture given by
+URL is never fetched. One past `TranscriptImage.MAX_BYTES` (20 MB) is "not kept". The Claude Code CLI's own replay
+file (`ClaudeTranscript`) leaves pictures out, so it stays within its 8 MB.
+
+**Memory.** A picture an agent sent is held in memory until its session's log keeps it (within `FLUSH_MILLIS`), then
+read from the log's file. Across every transcript at most `TranscriptImage.MEMORY_BUDGET` (64 MB) of pictures no log
+kept are held; past that the oldest are let go and show "not kept" (the IDE panel, which writes no log, relies on
+this). A picture counts `TranscriptEvent.IMAGE_CHARS` (256) toward the model's `MAX_CHARS`: its bytes are not the
+model's.
+
+**Thumbnails** (`AgentImages`, shared by `AgentToolCard`, the ADE's prompt card and the IDE panel's prompt bubble):
+
+- Under a tool row's head, shown whether the row is open or not (a screenshot is what the call was for); on a prompt
+  card under its text. At most `THUMB_WIDTH` × `THUMB_HEIGHT` (320 × 240) logical pixels, the aspect kept; the box is
+  sized from the header before the picture lands, so the transcript does not jump.
+- Decoded off the FX thread (`OffFx`, site `AgentImages.DECODE_SITE`; the read is `TranscriptImage.READ_SITE`), and
+  decoded small: JavaFX's decoder scales as it reads, to the box times the screen's output scale (at most 2). Kept by
+  picture, `CACHE_BYTES` (24 MB) of pixels, least recently used first, so a card built again shows at once; two cards
+  asking for one picture wait for one decode.
+- A button (`PressableBox`, a Tab stop): click, Enter or Space opens the viewer. Its accessible name is the file's name
+  for a prompt's picture, else the tool's title and "screenshot" (a title that says screenshot) or "image", numbered
+  when a call returned several. A picture not kept shows "name: not kept".
+
+**The viewer** (`AgentImageViewer`): a plain window owned by the one the thumbnail is in, with the owner's style
+sheets. The picture is decoded whole off the FX thread (at most `MAX_SIDE`, 8192 px, a side), fitted to the window
+with its aspect kept, and let go when the window closes. **Copy Image** (Shortcut+C) puts it on the clipboard as a
+picture; **Save As…** (Shortcut+S) writes the picture's own bytes off the FX thread; Esc closes. **Session: Open
+Latest Image** (`ade.transcript.openLatestImage`, palette only; the Session menu stays at 20 rows) opens the newest
+picture of the session shown (`TranscriptModel.lastImage`, kept as entries arrive); with none it is grayed and says so.
+
+**The log** keeps pictures by reference in a folder beside it: see "Transcript log" in
+[ade-sessions.md](ade-sessions.md#transcript-log). A closed session's thumbnails read from there.
+
+**Replies stay `DATA_ONLY`** (decision, for adl to confirm). A reply's `![](…)` loads only a `data:` URI. A local file
+from the session's folder was considered and left out: a path can name a network share (on Windows `\\host\share`
+is an outbound request that sends the user's credentials), a symlink can lead out of the folder, and checking that
+on every render adds disk reads to the streaming path. The agent's pictures reach the transcript as tool results
+instead.
+
+**Cost** (`AgentImagesFxTest.fiftyScreenshotsCostTheHeapLittle`, 2026-12-12, Linux, headless): fifty 1280 × 800
+screenshots in one session, every card built, took 22 MB more heap than fifty tool calls without them (4.4 MB →
+26.3 MB); decoded whole they would be 195 MB. The streaming path gains one empty-list check per tool update.
+
+Tests: `TranscriptImageTest` (header sizes, hash and size, let go once stored, bad and huge data, the user's file read
+only when asked, the memory budget, ACP image content), `ClaudeImagesTest` (stream-json in both shapes, a URL never
+fetched, into the call's images, the replay file without them), `BrowserScreenshotImageTest` (`browser_screenshot`'s
+picture through the CLI as is, as API blocks, and as ACP content, byte for byte), `TranscriptImageStoreTest` (once by
+hash, owner-only, the cap drops the oldest, lines name pictures and a reader finds them or says not kept, no path out
+of the folder, a session's delete deletes them, the merge keeps them, `lastImage`), `AgentImagesFxTest` (a thumbnail
+in a closed card, decoded small and never on the FX thread, not decoded again when rebuilt; the viewer opens, copies,
+saves, closes on Esc and lets go; a prompt's picture in the ADE and in the IDE panel; not kept; a closed session's
+pictures from its folder, deleted with it; Open Latest Image; the heap).
 
 ### File links
 
@@ -550,3 +619,5 @@ last reply from anywhere in the window.
   its history.
 - **The IDE panel** keeps its own plan checklist and wrap-up card (see above).
 - **Step groups.** The panel folds quiet calls into one `AgentStepGroup` line. Here each call is its own row.
+- **Images in replies from files.** Replies keep `DATA_ONLY` (see [Images](#images)). A picture the agent sends as a
+  file card (Claude Code Desktop's) is not drawn: the agent's pictures come as tool results.

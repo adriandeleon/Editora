@@ -97,6 +97,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     ended subagent's open card ends with its **Report**, and Copy copies it. A closed session's preview shows its
     plans as answered plan cards and its files as links. Past 20,000 entries the first line says earlier turns are
     not shown (UI/UX review 2026-12-11, F4).
+  - **Pictures in the transcript.** A tool's screenshot (the agent's Preview browser tools, Claude Code's, any ACP
+    agent's image result) shows as a thumbnail under the tool's row, and a picture you attach to a prompt shows on the
+    prompt, in the ADE and in the IDE's AI Agent panel. Click a thumbnail, or Tab to it and press Enter, to open it
+    full size in a window of its own: **Copy Image**, **Save As…**, Esc closes; **Session: Open Latest Image** in the
+    palette opens the newest one. Pictures are decoded small and off the UI thread. A session's log keeps each picture
+    once, beside the log in `sessions/<id>.images` and readable by you alone, so a closed session still shows them; a
+    session keeps at most 200 MB of pictures (the oldest go and say "not kept"), and deleting it deletes them. Images
+    in replies still load only from inside the reply: nothing is fetched.
   - **The composer.** `@` mentions of the folder's files, symbols and Git changes (a "Finding files in …" row while a
     folder is first read), attachments (**Attach files…**), `/` with Editora's own rows (`/new`, `/side`, `/model`,
     `/mode`, `/review`, `/undo`, `/rewind`, `/copy`) before the agent's commands, prompt history and a draft per
