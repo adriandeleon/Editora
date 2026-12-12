@@ -182,7 +182,8 @@ final class AdeWorktreeFlow {
             Consumer<String> failed) {
         echo.get().say(tr("ade.worktree.making"));
         AdeWorktrees.Git commands = git;
-        OffFx.then(SITE, () -> AdeWorktrees.create(commands, folder, task, name, base), answer -> {
+        String prefix = prefix();
+        OffFx.then(SITE, () -> AdeWorktrees.create(commands, folder, task, name, base, prefix), answer -> {
             AdeWorktrees.Outcome outcome = answer.value();
             AdeWorktrees.Made done = outcome == null ? null : outcome.made();
             if (done == null) {
@@ -488,7 +489,8 @@ final class AdeWorktreeFlow {
         }
         echo.get().say(tr("ade.worktree.restoring"));
         AdeWorktrees.Git commands = git;
-        OffFx.then(SITE, () -> AdeWorktreeSnapshots.restore(commands, record), answer -> {
+        String prefix = prefix();
+        OffFx.then(SITE, () -> AdeWorktreeSnapshots.restore(commands, record, prefix), answer -> {
             working.remove(record.id());
             landed(record, answer.value(), answer.failure(), restored, without);
         });
@@ -523,10 +525,16 @@ final class AdeWorktreeFlow {
         }
         echo.get().say(tr("ade.worktree.restoring"));
         AdeWorktrees.Git commands = git;
-        OffFx.then(SITE, () -> AdeWorktreeSnapshots.remake(commands, record), answer -> {
+        String prefix = prefix();
+        OffFx.then(SITE, () -> AdeWorktreeSnapshots.remake(commands, record, prefix), answer -> {
             working.remove(record.id());
             landed(record, answer.value(), answer.failure(), restored, without);
         });
+    }
+
+    /** The branch prefix a new worktree gets: the ADE's setting, checked as a Git ref prefix (G14). FX thread. */
+    String prefix() {
+        return AgentWorktrees.prefixOf(shared.getSettings());
     }
 
     /** The question before a removed worktree is made again from its {@code branch}. Pure. */

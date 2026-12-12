@@ -76,6 +76,9 @@ final class AdeChatLifecycle {
 
         /** A chat made before the catalog listed it: selected once the list shows it. */
         void selectWhenListed(String id);
+
+        /** Where chat {@code chat} will run changed, or its first prompt went: its composer's chip follows (G18). */
+        default void placeChanged(AdeChat chat) {}
     }
 
     private final WindowManager windows;
@@ -332,6 +335,14 @@ final class AdeChatLifecycle {
                         AcpAgentRegistry.from(record.agentId()),
                         record.model(),
                         record.mode());
+        if (chat == null && AdeWorktreeChoice.neverPrompted(record)) {
+            Path project = AdeProjects.pathOf(record.projectFolder());
+            if (project != null && AdeWorktrees.inGitRepo(project)) {
+                // A session made with no first prompt and left (G18): where it runs is still the composer's choice,
+                // set as the project's sessions chose.
+                made.runsIn = AdePlaceChip.Choice.of(AdeWorktreeChoice.remembered(records.all(), project));
+            }
+        }
         host.showChat(made, record);
         list.select(record.id());
         if (record.acpSessionId() == null) {
@@ -561,6 +572,17 @@ final class AdeChatLifecycle {
             rememberStartChoices(request);
         }
         Path folder = request.folder();
+        if (request.prompt().isBlank() && folder != null && AdeWorktrees.inGitRepo(folder)) {
+            // No first prompt: where it runs stays a choice in the composer until one is sent, and a worktree is made
+            // then, named from it (G18). The dialog's choice is the chip's to start with.
+            SessionRecord started = startIn(request, null, parentId, null, SessionRecord.StartedBy.USER, false);
+            AdeChat chat = started == null ? null : chats.get(started.id());
+            if (chat != null && chat.session != null) {
+                chat.runsIn = new AdePlaceChip.Choice(request.worktree(), request.branchName(), request.baseBranch());
+                host.placeChanged(chat);
+            }
+            return;
+        }
         if (request.worktree() && folder != null) {
             Runnable create = () -> {
                 if (!disposed) { // the cap's question may outlive the window (L4)
@@ -807,6 +829,103 @@ final class AdeChatLifecycle {
         sendTo(chat, prompt);
     }
 
+    /**
+     * The first prompt of {@code chat}, which chose where it runs in the composer (G18): in the project folder it goes
+     * on as any prompt (false). In a new worktree (true), the worktree is made first, named from the prompt and cut
+     * from the base chosen, after the cap's question when the project is at its cap; the chat then moves there and
+     * the prompt goes. When the worktree cannot be made, the prompt comes back to the composer, the chip shows again,
+     * and the echo area says why with Start without a worktree. While it is made, another prompt waits in the
+     * composer. FX thread.
+     */
+    private boolean firstPromptPlaced(AdeChat chat, AgentPanel.Outgoing prompt) {
+        if (chat.placing) {
+            echo.get().say(tr("ade.place.making"));
+            giveBack(chat, prompt);
+            return true;
+        }
+        AdePlaceChip.Choice where = chat.runsIn;
+        Settings settings = shared.getSettings();
+        if (where == null || !settings.isAiEnabled() || !settings.isAgentSupport()) {
+            return false; // AI off: the prompt's own path says so and gives it back; the choice stays
+        }
+        chat.runsIn = null;
+        host.placeChanged(chat);
+        SessionRecord known = records.record(chat.id).orElse(null);
+        Path project = known == null || known.projectFolder().isBlank() ? null : Path.of(known.projectFolder());
+        if (!where.worktree() || project == null || chat.session == null) {
+            return false;
+        }
+        chat.placing = true;
+        Runnable create = () -> {
+            if (disposed || chats.get(chat.id) != chat) {
+                return; // the window closed, or the chat went, during the cap's question
+            }
+            worktrees.create(
+                    project,
+                    prompt.text(),
+                    where.name(),
+                    where.base(),
+                    made -> placed(chat, where, made, prompt),
+                    why -> notPlaced(chat, where, prompt, why));
+        };
+        AdeWorktreeCap.Over over = AdeWorktreeCap.over(records.all(), project, liveIds(), AdeWorktreeCap.CAP);
+        if (over == null) {
+            create.run();
+        } else {
+            worktrees.makeRoom(over, this::worktreeChanged, create);
+        }
+        return true;
+    }
+
+    /** The worktree {@code chat}'s first prompt asked for was made: the chat moves there and the prompt goes. */
+    private void placed(AdeChat chat, AdePlaceChip.Choice where, AdeWorktrees.Made made, AgentPanel.Outgoing prompt) {
+        chat.placing = false;
+        if (disposed || chats.get(chat.id) != chat) {
+            LOG.info(() -> "A session's first worktree was made after it left the window; left at " + made.folder());
+            return;
+        }
+        String line = made.baseChanges() > 0
+                ? tr("ade.worktree.baseChanges", made.baseChanges(), made.base(), made.branch())
+                : tr("ade.place.moved", made.branch(), made.base());
+        moveChat(
+                chat,
+                made.folder(),
+                r -> r.withWorktree(made.folder().toString(), made.branch(), made.base())
+                        .withBaseTyped(!where.base().isBlank()),
+                line);
+        AdeChat moved = chats.get(chat.id);
+        if (moved != null) {
+            sendTo(moved, prompt);
+        }
+    }
+
+    /**
+     * The worktree {@code chat}'s first prompt asked for could not be made ({@code why}): the prompt is back in the
+     * composer, the chip too, and Start without a worktree sends it in the project folder.
+     */
+    private void notPlaced(AdeChat chat, AdePlaceChip.Choice where, AgentPanel.Outgoing prompt, String why) {
+        chat.placing = false;
+        if (disposed || chats.get(chat.id) != chat) {
+            return;
+        }
+        chat.runsIn = where;
+        host.placeChanged(chat);
+        giveBack(chat, prompt);
+        echo.get().error(why);
+        echo.get().sayWithAction(why, tr("ade.worktree.startWithout"), () -> {
+            if (disposed || chats.get(chat.id) != chat || chat.runsIn == null) {
+                return;
+            }
+            chat.runsIn = null;
+            host.placeChanged(chat);
+            AdeComposer side = host.composerOf(chat.id);
+            if (side != null && side.text().equals(prompt.text())) {
+                side.setText(""); // it goes now, as it was written
+            }
+            sendTo(chat, prompt);
+        });
+    }
+
     /** Puts {@code text} back in the composer, when {@code chat} is the one it writes to. */
     void giveBack(AdeChat chat, String text) {
         giveBack(chat, new AgentPanel.Outgoing(text, List.of(), false));
@@ -863,6 +982,9 @@ final class AdeChatLifecycle {
         }
         if (woken && (held != null || chat.ide != null)) {
             return; // the notes wait for the next prompt; nothing goes back to the composer
+        }
+        if (held == null && !woken && firstPromptPlaced(chat, prompt)) {
+            return; // its worktree is made first, then the prompt goes (G18)
         }
         if (held != null) {
             // Every prompt comes here, a recap reply and a plan card action too: none reaches the agent a hand off

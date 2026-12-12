@@ -56,6 +56,16 @@ final class AdeWaysBackFlow {
          * has none), with the folder's Git, which can ask for a password; {@code done} on FX.
          */
         void push(Path top, String branch, String upstream, String remote, Consumer<ProcessRunner.Result> done);
+
+        /** The branch prefix a new worktree gets (the ADE's setting, checked; G14). FX thread. */
+        default String branchPrefix() {
+            return AgentWorktrees.BRANCH_PREFIX;
+        }
+
+        /** The branches the catalog's sessions record as their own, whatever prefix made them (G14). FX thread. */
+        default java.util.Set<String> sessionBranches() {
+            return java.util.Set.of();
+        }
     }
 
     /**
@@ -362,24 +372,32 @@ final class AdeWaysBackFlow {
         }
         AdeWorktrees.Git commands = git;
         host.echo().say(tr("ade.back.working"));
-        OffFx.then(SITE, () -> AdeHandOff.planToWorktree(commands, project, title), answered -> {
-            AdeHandOff.ToWorktree plan = answered.value();
-            AgentWorktrees.Place place = plan == null ? null : plan.place();
-            if (plan == null || place == null) {
-                done();
-                host.echo().error(plan == null ? failure(answered.failure()) : String.valueOf(plan.refusal()));
-                return;
-            }
-            if (ask(toWorktreeWords(plan, project)).isEmpty()) {
-                done();
-                host.echo().say(tr("ade.back.cancelled"));
-                return;
-            }
-            OffFx.then(SITE, () -> AdeHandOff.toWorktree(commands, project, title, place.name()), result -> {
-                done();
-                handOver(result, moved);
-            });
-        });
+        String prefix = host.branchPrefix();
+        java.util.Set<String> sessionBranches = host.sessionBranches();
+        OffFx.then(
+                SITE,
+                () -> AdeHandOff.planToWorktree(commands, project, title, prefix, sessionBranches::contains),
+                answered -> {
+                    AdeHandOff.ToWorktree plan = answered.value();
+                    AgentWorktrees.Place place = plan == null ? null : plan.place();
+                    if (plan == null || place == null) {
+                        done();
+                        host.echo().error(plan == null ? failure(answered.failure()) : String.valueOf(plan.refusal()));
+                        return;
+                    }
+                    if (ask(toWorktreeWords(plan, project)).isEmpty()) {
+                        done();
+                        host.echo().say(tr("ade.back.cancelled"));
+                        return;
+                    }
+                    OffFx.then(
+                            SITE,
+                            () -> AdeHandOff.toWorktree(commands, project, title, place.name(), prefix),
+                            result -> {
+                                done();
+                                handOver(result, moved);
+                            });
+                });
     }
 
     /**

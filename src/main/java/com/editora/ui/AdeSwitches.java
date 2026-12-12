@@ -21,8 +21,8 @@ import static com.editora.i18n.Messages.tr;
  * IDE's security notice before it goes on), Prefer Editora's tools ({@code agent.togglePreferEditoraTools}), and the
  * theme commands ({@code theme.*}). A switch is saved and applied in every window at once: a new chat follows it, and
  * the status line says what a running chat does. The ADE's own settings are here too, under the IDE palette's id
- * ({@code ade.changeSetting}): the notifications, auto-advance and keep-awake (ADE UI/UX review 2026-12-11, W4). FX
- * thread.
+ * ({@code ade.changeSetting}): the notifications, auto-advance and keep-awake (ADE UI/UX review 2026-12-11, W4), the
+ * branch prefix of a new worktree and archive on merge (G14). FX thread.
  */
 final class AdeSwitches {
 
@@ -119,10 +119,47 @@ final class AdeSwitches {
                             choice.set().accept(settings, v);
                             written(choice.name(), choice.shown(settings));
                         });
-            // The ADE's settings are switches and choices; a typed value is the IDE palette's alone.
+            // A typed value (the branch prefix, G14): asked for, the value in force filled in; refused text says why.
             case SettingCommands.Value value ->
-                say.accept(tr("status.settingChanged", value.name(), value.shown(settings)));
+                askValue(value.name(), value.get().apply(settings), typed -> {
+                    String why = value.refuse().apply(typed == null ? "" : typed);
+                    if (why != null) {
+                        say.accept(why);
+                        return;
+                    }
+                    value.set().accept(settings, typed);
+                    written(value.name(), value.shown(settings));
+                });
         }
+    }
+
+    /**
+     * Test seam: answers the value {@code ade.changeSetting} asks for (given the setting's name and its value now),
+     * instead of the card; null: nothing typed.
+     */
+    @Nullable
+    Function<String, @Nullable String> typeValue;
+
+    /** Asks for a new value of setting {@code name}, {@code initial} filled in; {@code typed} gets it on OK. */
+    private void askValue(String name, String initial, Consumer<String> typed) {
+        Function<String, @Nullable String> seam = typeValue;
+        if (seam != null) {
+            String answer = seam.apply(initial);
+            if (answer != null) {
+                typed.accept(answer);
+            }
+            return;
+        }
+        OverlayHost layer = overlay.get();
+        if (layer == null) {
+            return; // not built into a window yet: nowhere to ask
+        }
+        javafx.scene.control.TextField field = new javafx.scene.control.TextField(initial);
+        field.setPrefColumnCount(32);
+        javafx.scene.layout.VBox body = com.editora.editor.UiZoom.spacing(
+                new javafx.scene.layout.VBox(new javafx.scene.control.Label(tr("palette.setting.value")), field), 6);
+        OverlayInput.show(
+                layer, name, body, field, tr("dialog.ok"), null, () -> typed.accept(field.getText()), null, false);
     }
 
     /** A setting was written: saved and applied everywhere, and the status line says what it is now. */

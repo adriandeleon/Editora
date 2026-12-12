@@ -345,6 +345,31 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
+    public void sessionWorktrees(java.util.function.Consumer<java.util.Set<Path>> found) {
+        SessionCatalogs.of(mc.config.shared())
+                .run(catalog -> {
+                    java.util.Set<Path> out = new java.util.HashSet<>();
+                    for (com.editora.session.SessionRecord r : catalog.list()) {
+                        String tree = r.worktreeFolder();
+                        if (tree != null && !tree.isBlank()) {
+                            try {
+                                out.add(Path.of(tree).toAbsolutePath().normalize());
+                            } catch (RuntimeException notAPath) {
+                                // a record written on another OS names no folder here
+                            }
+                        }
+                    }
+                    javafx.application.Platform.runLater(() -> found.accept(out));
+                })
+                .whenComplete((done, failure) -> {
+                    if (failure
+                            != null) { // no catalog: only the IDE's own worktree chats are listed, never none at all
+                        javafx.application.Platform.runLater(() -> found.accept(java.util.Set.of()));
+                    }
+                });
+    }
+
+    @Override
     public void sideSessionParents(java.util.function.Consumer<java.util.Map<String, String>> then) {
         SessionCatalogs.of(mc.config.shared()).run(catalog -> {
             java.util.Map<String, String> parents = new java.util.HashMap<>();

@@ -395,7 +395,36 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
                                 },
                                 com.editora.git.GitService.pushArgs(branch, upstream, remote));
             }
+
+            @Override
+            public String branchPrefix() {
+                return AgentWorktrees.prefixOf(shared.getSettings());
+            }
+
+            @Override
+            public java.util.Set<String> sessionBranches() {
+                return AdeChatOwner.sessionBranches(shared);
+            }
         };
+    }
+
+    /**
+     * The branches the session catalog's records name as their sessions' own: how the ADE knows a session's branch,
+     * whatever prefix it was made with (G14). Empty while the catalog is not open. FX thread; reads no disk.
+     */
+    static java.util.Set<String> sessionBranches(SharedConfig shared) {
+        com.editora.session.SessionCatalog catalog =
+                com.editora.session.SessionCatalogs.of(shared).ifOpen();
+        java.util.Set<String> out = new java.util.HashSet<>();
+        if (catalog != null) {
+            for (com.editora.session.SessionRecord r : catalog.list()) {
+                String b = r.branch();
+                if (b != null && !b.isBlank()) {
+                    out.add(b);
+                }
+            }
+        }
+        return out;
     }
 
     /** The changes in {@code folder} since it left {@code base}, with the folder's own Git, off the FX thread. */

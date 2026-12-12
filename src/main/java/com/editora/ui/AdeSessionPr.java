@@ -198,7 +198,8 @@ final class AdeSessionPr {
     /**
      * The chat's pull request merged: the chat is archived, with Undo, as Archive does, but its worktree is left as it
      * is (removing it stays its own action). A chat whose turn still runs is archived when the turn ends. An Undo keeps
-     * the chat out of this for the rest of the window's life.
+     * the chat out of this for the rest of the window's life. With Archive when the pull request merges off
+     * ({@code adeArchiveOnMerge}, G14), the chat stays and the echo area says once that its pull request merged.
      */
     void archiveOnMerge(SessionRecord record) {
         if (record.archived() || autoArchived.contains(record.id()) || !host.catalogOpen()) {
@@ -210,6 +211,15 @@ final class AdeSessionPr {
             return;
         }
         autoArchived.add(record.id()); // asked once: a No below keeps it for the window's life too
+        if (!shared.getSettings().isAdeArchiveOnMerge()) {
+            // The switch is off (G14): the session stays where it is, and the echo says once that its PR merged.
+            host.echo()
+                    .say(tr(
+                            "ade.pr.mergedKept",
+                            AdeSessionList.titleOf(record),
+                            AdePr.mark(watch.now().forge(), record.prNumber())));
+            return;
+        }
         if (!host.mayEndTerminalsOf(
                 record.id(), tr("ade.terminals.archiveHeader"), tr("ade.terminals.archiveAction"))) {
             return; // a program in its Terminal pane still runs (round 2, K1)

@@ -480,6 +480,24 @@ final class SettingsAiPages {
                 Settings::isAdeKeepAwake,
                 Settings::setAdeKeepAwake,
                 "ade agentic sessions keep awake sleep suspend power computer machine working turn");
+        // A new session's worktree branch: agent/ by default, any Git ref prefix, none too (G14).
+        w.textRow(
+                ade,
+                Category.AGENT,
+                "adeBranchPrefix",
+                tr("settings.adeBranchPrefix.prompt"),
+                Settings::getAdeBranchPrefix,
+                Settings::setAdeBranchPrefix,
+                SettingCommands::branchPrefixProblem,
+                "ade agentic sessions worktree branch prefix name agent git");
+        w.switchRow(
+                ade,
+                Category.AGENT,
+                "adeArchiveOnMerge",
+                true,
+                Settings::isAdeArchiveOnMerge,
+                Settings::setAdeArchiveOnMerge,
+                "ade agentic sessions archive auto pull request merge merged pr");
         this.adeCard = ade.box();
         // What the agent may do unasked in a project: the "Always allow in this project" answers, to take back.
         Card rules = w.card(p, tr("settings.agent.rules.title"));
