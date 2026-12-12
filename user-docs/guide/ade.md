@@ -585,6 +585,16 @@ your next prompt, and a busy one after its turn. The project's tooltip in the
 header lists them. Other agents have no way to take extra folders over ACP,
 so the commands are grayed for them, saying so.
 
+#### Tools and MCP servers
+
+**Tools and MCP Servers…** (the **Branch** menu, **Session → Agent**, or
+**Session: Tools and MCP Servers…**) opens a popover on the header: whether
+the agent has Editora's own tools, then each MCP server the agent reports
+with its state: connected, connecting, failed (the tooltip says why), needs
+sign-in, or off. For Claude Code each has an **On** switch; the CLI keeps the
+switch for this folder, so later sessions here start with it too. Other agents
+do not report their servers over ACP, and the popover says so.
+
 ### Taking the work back
 
 On a chat in a worktree, the **Branch** menu (and the **Session** commands of
@@ -734,8 +744,8 @@ itself (after you approve a plan, say).
 
 - **Choose Mode** (`Ctrl+Alt+.`, `⌥⌘.` on a Mac) and **Choose Model** open the
   same choices in a picker; **Next Mode** (`Ctrl+Alt+Shift+M`, `⌥⇧⌘M`) moves to
-  the next mode, as Shift+Tab does in Claude Code. They are in **Session → Mode
-  and Model**. Shift+Tab itself still moves the focus back.
+  the next mode, as Shift+Tab does in Claude Code. They are in **Session →
+  Agent**. Shift+Tab itself still moves the focus back.
 - A mode that skips approval prompts (Auto, bypass) shows amber with ⚠: the
   agent acts without asking you.
 - When the agent offers a reasoning level, a third chip, **effort**, picks it.

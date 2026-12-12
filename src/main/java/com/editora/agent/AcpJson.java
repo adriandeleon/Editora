@@ -147,6 +147,21 @@ public final class AcpJson {
         return params;
     }
 
+    /**
+     * Editora's ACP extension method (an underscore name, as ACP keeps those for extensions) that asks a session's
+     * agent for its MCP servers and their state (G17): {@code {sessionId}} → {@code {mcpServers: [{name, status,
+     * error?, scope?}]}}, the Claude Code CLI's own {@code mcp_status} answer. An agent that does not know it answers
+     * "method not found".
+     */
+    public static final String MCP_STATUS = "_editora/mcp_status";
+
+    /**
+     * Editora's ACP extension method that turns one of the session's MCP servers off or on (G17): {@code {sessionId,
+     * serverName, enabled}}. The Claude Code CLI's {@code mcp_toggle}, which it keeps per folder, for every later
+     * session there too.
+     */
+    public static final String MCP_TOGGLE = "_editora/mcp_toggle";
+
     /** The session parameter that names more folders than {@code cwd} ({@link #withAdditionalDirectories}). */
     public static final String ADDITIONAL_DIRECTORIES = "additionalDirectories";
 

@@ -286,6 +286,22 @@ menu and the Session menu's Agent submenu have **Add Folder…** (`ade.session.a
   runs in an IDE window. The Claude Code ACP adapter (`claude-code-acp`) is grayed too: it is another program, which
   Editora does not start with `--add-dir`.
 
+## Tools and MCP servers
+
+The header's Branch menu, the Session menu's Agent submenu and the palette (`ade.session.tools`) open the **Tools**
+popover (gap G17; `AdeMcpServers`) under the session header:
+
+- **Editora's own tools**, first: built into the Editora Agent; given as the `editora` server; off in Settings; or off
+  because the MCP server is (`AdeSessionFoldersHost.Tools.editoraLine`).
+- **The agent's MCP servers**, as the agent reports them, each with its state: connected, connecting, failed (the
+  error as the tooltip and in the spoken text), needs sign-in, off. Editora asks through its ACP extension method
+  `_editora/mcp_status` (`AcpJson.MCP_STATUS`); its Claude Code adapter answers with the CLI's `mcp_status` control
+  request. Other agents answer "method not found", and the popover says the agent does not report its servers over ACP.
+  A stopped agent is not asked: its servers show once it starts.
+- **Off and on**, for Claude Code only: a switch per server, `_editora/mcp_toggle` → the CLI's `mcp_toggle`. The CLI
+  keeps the choice per folder (in `~/.claude.json`, `projects[<folder>].disabledMcpServers`), so it holds for the
+  folder's later sessions too; the popover says so. After a switch the list is read again; a refusal puts the switch
+  back and says why.
 
 ## Attention
 
@@ -649,7 +665,7 @@ that path changes the chips and says nothing.
 same choices, the current one marked) on the focused chat. `ade.cycleMode` moves it to its next mode, wrapping, as
 Shift+Tab does in Claude Code; Shift+Tab itself stays focus traversal (ACC-06). Choose Mode is `Ctrl+Alt+.` (`⌘⌥.`)
 and Next Mode `Ctrl+Alt+Shift+M` (`⌘⌥⇧M`), the same in every keymap and free in all nine; Choose Model has no chord.
-The three are the Session menu's **Mode and Model** submenu, and the two with chords are in the Ctrl+/ list.
+The three are the Session menu's **Agent** submenu, and the two with chords are in the Ctrl+/ list.
 
 ## First launch
 
@@ -795,8 +811,8 @@ The Session menu keeps the session list's rows (New Side Session among them), na
 its top level, 20 rows at most. Four submenus hold the rest (M6 smoke S13; it was 30 rows): **Branch** (Review, Merge,
 Cherry-pick, Push, both Hand offs, Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh), **Plan and Turn**
 (the transcript cards' commands, Rewind to Here, which moved there for New Side Session, and Find in Transcript) and
-**Mode and Model** (Choose Mode, Next Mode, Choose Model).
-`AdeSessions.menuRows()` places them and `menuSubmenus()` lists their rows.
+**Agent** (Choose Mode, Next Mode, Choose Model, then Tools and MCP Servers, Add Folder and Remove Folder; it was
+**Mode and Model** until G16 and G17 added the last three). `AdeSessions.menuRows()` places them and `menuSubmenus()` lists their rows.
 
 | Command | Default keys |
 | --- | --- |

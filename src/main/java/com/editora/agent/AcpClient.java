@@ -297,6 +297,24 @@ public final class AcpClient {
                 });
     }
 
+    /**
+     * The session's MCP servers as the agent reports them ({@link AcpJson#MCP_STATUS}); fails for an agent that does
+     * not report them.
+     */
+    public CompletableFuture<JsonNode> mcpStatus(String sessionId) {
+        return request(AcpJson.MCP_STATUS, mapper.createObjectNode().put("sessionId", sessionId));
+    }
+
+    /** Turns the session's MCP server {@code name} off or on ({@link AcpJson#MCP_TOGGLE}). */
+    public CompletableFuture<JsonNode> mcpToggle(String sessionId, String name, boolean enabled) {
+        return request(
+                AcpJson.MCP_TOGGLE,
+                mapper.createObjectNode()
+                        .put("sessionId", sessionId)
+                        .put("serverName", name)
+                        .put("enabled", enabled));
+    }
+
     /** {@code session/prompt} → the turn's stop reason (e.g. {@code end_turn}/{@code cancelled}). */
     public CompletableFuture<String> prompt(String sessionId, String text) {
         return prompt(sessionId, text, List.of());

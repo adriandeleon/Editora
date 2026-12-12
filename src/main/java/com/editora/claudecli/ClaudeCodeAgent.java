@@ -381,6 +381,21 @@ public final class ClaudeCodeAgent {
                     setModel(chat(params), params.path("modelId").asText());
                     respond(id, m.createObjectNode());
                 }
+                case com.editora.agent.AcpJson.MCP_STATUS ->
+                    mcp(id, chat(params), m.createObjectNode().put("subtype", "mcp_status"));
+                case com.editora.agent.AcpJson.MCP_TOGGLE -> {
+                    String name = params.path("serverName").asText("");
+                    if (name.isBlank() || !params.path("enabled").isBoolean()) {
+                        throw new IllegalArgumentException("A server name and enabled (true or false) are needed.");
+                    }
+                    mcp(
+                            id,
+                            chat(params),
+                            m.createObjectNode()
+                                    .put("subtype", "mcp_toggle")
+                                    .put("serverName", name)
+                                    .put("enabled", params.path("enabled").asBoolean()));
+                }
                 default -> error(id, -32601, "Method not supported: " + method);
             }
         } catch (IllegalArgumentException e) {
@@ -1486,6 +1501,36 @@ public final class ClaudeCodeAgent {
             throw e;
         }
         return f;
+    }
+
+    /** How long the CLI has to answer an MCP control request. */
+    static final int MCP_SECONDS = 15;
+
+    /**
+     * Asks {@code c}'s CLI an MCP control request ({@code mcp_status}, {@code mcp_toggle}; G17) and answers {@code id}
+     * with what it said, without holding the reading thread.
+     */
+    private void mcp(JsonNode id, Chat c, ObjectNode request) {
+        CompletableFuture<JsonNode> asked;
+        try {
+            asked = control(c, request);
+        } catch (IOException e) {
+            error(id, -32603, String.valueOf(e.getMessage()));
+            return;
+        }
+        asked.orTimeout(MCP_SECONDS, TimeUnit.SECONDS).whenComplete((answer, failed) -> {
+            if (failed != null) {
+                Throwable why = failed instanceof java.util.concurrent.CompletionException ce && ce.getCause() != null
+                        ? ce.getCause()
+                        : failed;
+                error(
+                        id,
+                        -32603,
+                        why instanceof TimeoutException ? "The CLI did not answer." : String.valueOf(why.getMessage()));
+            } else {
+                respond(id, answer instanceof ObjectNode o ? o : m.createObjectNode());
+            }
+        });
     }
 
     private void writeCli(Chat c, String line) throws IOException {

@@ -227,6 +227,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     **Session: Add Folder…** (each trusted first) and passed as `--add-dir` when the agent next starts; the header's
     project tooltip lists them. Other agents have no such option over ACP, and the commands say so
     ([docs/ade-sessions.md](docs/ade-sessions.md#more-folders)).
+  - **Tools and MCP servers.** **Session: Tools and MCP Servers…** shows whether the agent has Editora's tools and the
+    MCP servers it reports with their state; for Claude Code each has an **On** switch, which the CLI keeps for the
+    folder. The Session menu's **Mode and Model** submenu is now **Agent**
+    ([docs/ade-sessions.md](docs/ade-sessions.md#tools-and-mcp-servers)). The new strings in the ten other languages
+    are machine-made and wait for a native speaker's review.
 - **The agent panel colours code.** In the IDE's AI Agent panel, the lines a Write, Edit or patch card shows are
   coloured by the file's language, and so is a reply's fenced code block, also while it streams, in the editor
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).

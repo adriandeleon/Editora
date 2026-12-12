@@ -99,4 +99,47 @@ final class AdeSessionFoldersHost implements AdeSessionFolders.Host {
     public void say(String text) {
         sessions.echoArea().say(text);
     }
+
+    /** The Tools popover's side ({@link AdeMcpServers.Host}). */
+    static final class Tools implements AdeMcpServers.Host {
+        private final AdeSessions sessions;
+
+        Tools(AdeSessions sessions) {
+            this.sessions = sessions;
+        }
+
+        @Override
+        public AdeMcpServers.@Nullable Target shown() {
+            AdeChat chat = sessions.focusedChat();
+            AgentSession s = chat == null ? null : chat.session;
+            return s == null ? null : AdeMcpServers.Target.of(s);
+        }
+
+        @Override
+        public String editoraLine(AdeMcpServers.Target session) {
+            return editoraLine(session.agent(), sessions.sharedConfig().getSettings());
+        }
+
+        /** Whether an agent session gets Editora's tools, in words: built in, given, or off and where. Pure. */
+        static String editoraLine(com.editora.agent.AcpAgentRegistry.AgentDef agent, Settings settings) {
+            if (agent.inProcess()) {
+                return tr("ade.tools.editora.builtIn");
+            }
+            if (!settings.isMcpSupport()) {
+                return tr("ade.tools.editora.serverOff");
+            }
+            return settings.isAgentEditoraTools() ? tr("ade.tools.editora.on") : tr("ade.tools.editora.off");
+        }
+
+        @Override
+        public @Nullable Node anchor() {
+            AdeSessionHeader header = sessions.focusedHeader();
+            return header.isVisible() ? header : null;
+        }
+
+        @Override
+        public void say(String text) {
+            sessions.echoArea().say(text);
+        }
+    }
 }

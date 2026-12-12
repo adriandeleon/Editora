@@ -306,6 +306,27 @@ final class AgentSession implements AcpClient.Host {
     }
 
     /**
+     * The MCP servers the live agent reports for this session (G17, {@link AcpJson#MCP_STATUS}); fails when no agent
+     * runs, or it reports none.
+     */
+    CompletableFuture<com.fasterxml.jackson.databind.JsonNode> mcpStatus() {
+        AcpClient c = client;
+        String sid = sessionId;
+        return c == null || !c.isAlive() || sid == null
+                ? CompletableFuture.failedFuture(new IllegalStateException("No agent runs."))
+                : c.mcpStatus(sid);
+    }
+
+    /** Turns the live agent's MCP server {@code name} off or on (G17, {@link AcpJson#MCP_TOGGLE}). */
+    CompletableFuture<com.fasterxml.jackson.databind.JsonNode> mcpToggle(String name, boolean on) {
+        AcpClient c = client;
+        String sid = sessionId;
+        return c == null || !c.isAlive() || sid == null
+                ? CompletableFuture.failedFuture(new IllegalStateException("No agent runs."))
+                : c.mcpToggle(sid, name, on);
+    }
+
+    /**
      * Whether this session runs agent session {@code acpSessionId} live, or is starting it: a resume of it is under
      * way, spawning, initializing or loading, when {@link #isLive} is still false. Another window must not resume it
      * meanwhile: two agents on one session (ADE review 2026-12 round 2, A2). FX thread.

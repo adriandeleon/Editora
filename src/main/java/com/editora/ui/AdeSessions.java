@@ -177,6 +177,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** The shown session's extra folders (G16) and its Tools popover (G17). */
     final AdeSessionFolders folders;
 
+    final AdeMcpServers mcpServers;
+
     /** Sessions whose agent starts again after its turn, to take a change of folders (G16). */
     private final java.util.Set<String> restartAfterTurn = new java.util.HashSet<>();
 
@@ -372,6 +374,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         lifecycle.sideSessions(sideSessions);
         this.sessionTools = new AdeSessionTools(sessionToolsHost());
         this.folders = new AdeSessionFolders(new AdeSessionFoldersHost(this));
+        this.mcpServers = new AdeMcpServers(new AdeSessionFoldersHost.Tools(this));
         // The IDE's projects are the sidebar's tree: read now, and again whenever the list changes (an add, a remove or
         // a rename, here or in an IDE window). Once per change, never per row (docs/ade-projects.md, section 4).
         projectsChanged();
@@ -722,6 +725,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         registry.register(Command.of(CYCLE_MODE, () -> onFocusedChat(choices::cycle)));
         registry.register(Command.of(AdeSessionFolders.ADD, folders::add));
         registry.register(Command.of(AdeSessionFolders.REMOVE, folders::remove));
+        registry.register(Command.of(AdeMcpServers.COMMAND, mcpServers::open));
         cardCommand(registry, IMPLEMENT_PLAN, t -> t.turnCards().implement());
         cardCommand(registry, APPROVE_PLAN, t -> t.turnCards().approveOnly());
         cardCommand(registry, REJECT_PLAN, t -> t.turnCards().rejectFromCommand());
@@ -967,6 +971,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         List<@Nullable String> rows = new ArrayList<>(List.of(SELECT_MODE, CYCLE_MODE));
         rows.add(null);
         rows.add(SELECT_MODEL);
+        rows.add(null);
+        rows.addAll(List.of(AdeMcpServers.COMMAND, AdeSessionFolders.ADD, AdeSessionFolders.REMOVE)); // G17, G16
         return rows;
     }
 

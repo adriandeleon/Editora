@@ -354,6 +354,12 @@ final class AdeSessionHeader extends HBox {
                             item(tr("ade.header.handOffToWorktree"), AdeSessions.HAND_OFF_TO_WORKTREE),
                             item(tr("ade.header.openProject"), AdeSessions.SESSION_OPEN_IN_IDE));
         }
+        // The session's folders and tools (G16, G17), on any session.
+        more.getItems()
+                .addAll(
+                        new SeparatorMenuItem(),
+                        item(tr("ade.header.addFolder"), AdeSessionFolders.ADD),
+                        item(tr("ade.header.tools"), AdeMcpServers.COMMAND));
     }
 
     /**
