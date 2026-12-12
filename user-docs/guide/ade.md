@@ -122,7 +122,7 @@ is nothing in it yet; the first session you open opens it.
 
 ## The window
 
-![The ADE window: the Sessions sidebar lists five sessions under Editora and web, one working, one waiting on you and three done; the transcript shows a turn at work, with tool rows, the agent's reply and the task list pinned above the composer; the Plan pane on the right shows the same four tasks, two done](/screenshots/docs/ade-window.png "Five chats in two projects. The open one is working in its own worktree, with its plan beside it.")
+![The ADE window: the Sessions sidebar lists five sessions under Editora and web, one working, one waiting on you and three done; the transcript shows a turn at work, with tool rows, the agent's reply and the task list pinned above the composer; the Plan pane on the right shows the same four tasks, two done](/screenshots/docs/ade-window.png "Five sessions in two projects. The open one is working in its own worktree, with its plan beside it.")
 
 - **The sessions sidebar** on the left lists your IDE projects, each with its
   sessions.
@@ -135,12 +135,12 @@ is nothing in it yet; the first session you open opens it.
   stripe of buttons at the window's right edge.
 - **The header** carries the menus (File, Session, View, Window, Help), the
   title, the **Alpha** pill and **Show IDE window**. On a Mac the menus are on
-  the system menu bar. The title names the chat you have open and its project
-  (*hello — calc*, or *hello — No project*). While chats wait on you, an amber
+  the system menu bar. The title names the session you have open and its project
+  (*hello — calc*, or *hello — No project*). While sessions wait on you, an amber
   **⚠ 2 waiting** pill sits beside **Show IDE window** and the window's title
   starts with *(2 waiting)*, so the taskbar shows it too; click the pill to go
   to the next one (**Session: Go to Next Waiting on You**).
-- **The status bar** shows messages on its left, in amber when a chat waits on
+- **The status bar** shows messages on its left, in amber when a session waits on
   you and in red for an error. **View → Message Log** keeps them all.
 
 **View → Command Palette** (`Ctrl+Shift+P`, `⇧⌘P` on a Mac, `M-x` in Emacs)
@@ -182,7 +182,7 @@ method takes it for typing a Unicode character. The dialog asks for:
 - **First prompt** (optional): sent as the session starts. **Enter** starts
   the session; **Shift+Enter** adds a line.
 
-![The New session dialog: Project folder /home/ada/workspace/Editora, Own worktree switched on with the branch name readme-badges cut from master, Agent Claude Code, a first prompt, and the Cancel and Start buttons](/screenshots/docs/ade-new-session.png "A new chat in its own worktree, on agent/readme-badges.")
+![The New session dialog: Project folder /home/ada/workspace/Editora, Own worktree switched on with the branch name readme-badges cut from master, Agent Claude Code, a first prompt, and the Cancel and Start buttons](/screenshots/docs/ade-new-session.png "A new session in its own worktree, on agent/readme-badges.")
 
 Press **Start**. In a folder you have not [trusted](/docs/trusted-folders),
 Editora asks you to trust it first, as the IDE does; nothing starts if you
@@ -270,11 +270,11 @@ you, the status bar says *“title” is waiting on you*.
 
 **Session: Go to Next Waiting on You** (`Ctrl+Alt+W`) shows the next session
 that waits on your answer, after the one selected. When you answer a session's
-request and it asks nothing more, the next chat waiting on you comes forward by
+request and it asks nothing more, the next session waiting on you comes forward by
 itself, and the status bar says where it went, with a **Turn off
 auto-advance** link beside it. The same switch is in **Settings → AI Agent →
 ADE sessions**. `Ctrl+1` to
-`Ctrl+9` show the first to ninth chat in the list as it is shown. Hold `Ctrl`
+`Ctrl+9` show the first to ninth session in the list as it is shown. Hold `Ctrl`
 (`⌘` on a Mac) for a moment and each of the first nine rows shows its digit.
 
 ### Notifications
@@ -284,11 +284,11 @@ finishes its turn, or fails. In **Settings → AI Agent → ADE sessions** each 
 the three has its own choice: **Never**, **When I am not looking at it** (the
 default: the ADE window is not in front, or shows another session; a session on
 either side of the split view counts as shown) or **Always**.
-Click a notification and the ADE comes to the front on that chat. That works
+Click a notification and the ADE comes to the front on that session. That works
 on Linux with a `notify-send` that takes actions (libnotify 0.7.10 or later;
 older ones and `gdbus` show the notification without the click) and on
 Windows. On a Mac the click is not reported to Editora, so it does nothing.
-A chat an IDE window runs notifies from that window, as the AI Agent panel
+A session an IDE window runs notifies from that window, as the AI Agent panel
 always has.
 
 ### Opening and resuming
@@ -314,20 +314,20 @@ before Editora kept logs shows its title and **Open** only.
 
 **Find in Transcript** (your keymap's find key, `Ctrl+F` or `⌘F`, anywhere in the
 ADE window, the composer included; or **Session → Plan and Turn → Find in
-Transcript…**) opens the find bar over the transcript shown, a closed chat's too: Enter and
+Transcript…**) opens the find bar over the transcript shown, a closed session's too: Enter and
 Shift+Enter step through the matches, and the entry that holds one is
 scrolled into view and marked.
 
 **Search Sessions** (your keymap's Find in Files key, `Ctrl+Shift+F` or `⇧⌘F`,
 anywhere in the window; or **Session → Search Sessions…**) asks for words and finds them in
-the log of every chat, archived ones included, without starting an agent. The
+the log of every session, archived ones included, without starting an agent. The
 places it found are listed with their session and the words around them; choosing
 one shows that session with the find bar open on the words.
 
 **Session → Next Session** and **Previous Session** (`Ctrl+Shift+]` and
 `Ctrl+Shift+[`) move through the list.
 
-While any chat works, Editora keeps the computer from going to sleep, so a
+While any session works, Editora keeps the computer from going to sleep, so a
 long turn is not cut short. To let it sleep, turn off **Keep the computer
 awake while a session works** in **Settings → AI Agent → ADE sessions**.
 
@@ -839,7 +839,8 @@ Every button on the plan card and the wrap-up card is also a command in the
 Command Palette and the **Session** menu: **Implement the Plan**, **Approve the
 Plan Only**, **Reject the Plan…**, **Open the Plan**, **Review the Last
 Turn**, **Undo the Last Turn…** and **Retry the Failed Turn**. The palette also
-has **Press the Recap's First Button** and **Second Button**. **Implement the
+has **Run Recap Action 1** and **Run Recap Action 2**, the wrap-up card's first
+and second buttons. **Implement the
 Plan** (`Ctrl+Alt+Shift+I`) and **Reject the Plan…** (`Ctrl+Alt+Shift+X`) have
 keys; the others have none of their own, and you can give them some in your
 [keymap](/docs/keymaps). While a
@@ -963,7 +964,7 @@ to the agent (about the selected task, when one is selected) and
 Under it all, folded, **Earlier task lists** keeps every task list the agent
 sent in this session's earlier turns, newest first: when it arrived, how far
 it got (☑ **Finished**, or ◌ **Stopped** with tasks left), *N of M done*, and
-its first tasks. **Tasks: Copy Task List** copies the selected one. (This was
+its first tasks. **Plan: Copy Task List** copies the selected one. (This was
 the Tasks pane; **Side Pane: Task Lists** now shows the Plan pane.)
 
 ### Diff
@@ -981,7 +982,7 @@ Each file shows its path in the session's folder (a long one gives up its folder
 first; hover for the whole path), its `+N −M` counts and which turns wrote it;
 each hunk shows its lines, in the file's syntax colours.
 
-![The Diff pane beside a finished session: agent/shelf-trim against master, 2 files, 3 hunks, 1 kept; the kept hunk at line 23 of Shelf.java is folded to its heading, and the hunks at line 64 of Shelf.java and line 43 of ShelfTest.java show their removed and added lines](/screenshots/docs/ade-diff-pane.png "A worktree chat's branch against its base, with one hunk kept.")
+![The Diff pane beside a finished session: agent/shelf-trim against master, 2 files, 3 hunks, 1 kept; the kept hunk at line 23 of Shelf.java is folded to its heading, and the hunks at line 64 of Shelf.java and line 43 of ShelfTest.java show their removed and added lines](/screenshots/docs/ade-diff-pane.png "A worktree session's branch against its base, with one hunk kept.")
 
 #### Keep and Undo
 
@@ -1151,30 +1152,30 @@ again at once when a turn ends in a session on screen. All the watched pull requ
 together stay under 300 requests an hour. When GitHub's rate limit is reached,
 the line says until when Auto-fix waits.
 
-When it finds something, Auto-fix starts a turn in the chat with what
+When it finds something, Auto-fix starts a turn in the session with what
 happened: the failed checks with the end of their logs, the files in conflict
 with the base, or the new comments. The turn starts with the line "Auto-fix
 started this turn". The logs and comments are passed to the agent as data, not
 as instructions, and secrets in the logs are hidden first. The agent fixes, runs
-the narrowest check, commits and pushes, in the chat's own mode: in Ask or Edit
+the narrowest check, commits and pushes, in the session's own mode: in Ask or Edit
 it still asks you first.
 
 Auto-fix waits for you:
 
-- while a turn runs or the chat asks you something, and after the prompts you
+- while a turn runs or the session asks you something, and after the prompts you
   queued, which always go first;
 - while the worktree has uncommitted changes: commit or stash them first;
 - while the folder is on another branch than the pull request's.
 
-A chat whose agent was let go while idle, or that was never opened since the
+A session whose agent was let go while idle, or that was never opened since the
 ADE started, is resumed for the turn.
 
-While Auto-fix is on, the chat's agent cannot force-push, rebase, or merge or
+While Auto-fix is on, the session's agent cannot force-push, rebase, or merge or
 close the pull request, in any mode: the Claude Code CLI is started with rules
 that deny those commands, and the Editora Agent refuses them. After each
 Auto-fix turn the pull request is read again, and if the turn merged or closed
 it, turned on auto-merge, or rewrote the branch's history, Auto-fix stops and
-says so in the chat. Editora does not undo it.
+says so in the session. Editora does not undo it.
 
 At most three Auto-fix turns run in an hour; a fourth event pauses Auto-fix until
 the hour has room again. It stops when the same check still fails after three
@@ -1293,7 +1294,7 @@ find in the transcript and search the sessions, from anywhere in the window.
 The tooltips of the composer's mode and model chips and of **Send** name their
 keys, and the chips' menus open upward, over the transcript. These keys do nothing in an IDE window,
 where the command is not there: the key goes on to what has the focus.
-**Agent: Stop** has no chord of its own; Esc in the composer stops the turn.
+**Session → Stop the Turn** has no chord of its own; Esc in the composer stops the turn.
 
 Keys inside a focused list or field:
 
@@ -1320,7 +1321,7 @@ The ADE is for running and reviewing agents. For these, use an IDE window
   link that opens an IDE window on the whole of Settings. A few others are in
   the ADE's Command Palette too, under the IDE's names, so they work with no IDE
   window open: **View: Toggle MCP Server** (Editora's tools for the
-  chats' agents; turning it on asks the security question first), **Agent: Ask
+  sessions' agents; turning it on asks the security question first), **Agent: Ask
   the Agent to Prefer Editora's Tools**, and **Theme: Set App Theme…**, **Theme:
   Set Editor Theme…** and **Theme: Reload User Themes**. A new session follows a
   switch at once. A running session gets the tools, or the preference, when its

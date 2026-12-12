@@ -150,8 +150,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     Agent panel calls a chat, in all eleven languages. Claude's usage footer is **Claude usage**, with a **5-hour
     limit** and a **weekly limit**, so it is not read as this session's. The pencil under a prompt says **Copy to the
     composer**, archiving a session that keeps its worktree says so with the Undo, the IDE's command is **Agent: Hand
-    Off to Worktree…** as the ADE's is, the palette and the menus agree on the session commands' names, and counts,
-    badges and joined phrases are now translated patterns
+    Off to Worktree…** as the ADE's is, the palette and the menus agree on the session commands' names (the task
+    lists' copy is **Plan: Copy Task List**, as they live in the Plan pane), and counts, badges and joined phrases
+    are now translated patterns
     ([docs/ade-sessions.md](docs/ade-sessions.md#ade-sessions-sidebar-transcript-composer)).
   - **Worktrees and the ways back.** A line over the transcript shows where the chat works: base → branch and
     **+N −M**. Its **Branch** menu merges into the base (a merge commit or a squash), cherry-picks or pushes, each asked

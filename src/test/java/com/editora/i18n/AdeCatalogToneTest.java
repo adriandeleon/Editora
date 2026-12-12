@@ -130,4 +130,24 @@ class AdeCatalogToneTest {
         missing.sort(null);
         assertEquals(List.of(), missing);
     }
+
+    /**
+     * The earlier task lists live in the Plan pane now (F6, W19), so their Copy command carries the Plan pane's prefix,
+     * not the old Tasks pane's, in every catalog (ADE UI/UX review 2026-12-11, W1).
+     */
+    @Test
+    void theTaskListCopyCommandIsThePlanPanes() throws Exception {
+        List<String> wrong = new ArrayList<>();
+        for (String suffix : CHAT.keySet()) {
+            Properties p = catalog(suffix);
+            String plan = p.getProperty("command.ade.plan.copyPlan");
+            String copy = p.getProperty("command.ade.tasks.copyList");
+            String prefix = plan.substring(0, plan.indexOf(':') + 1);
+            if (!copy.startsWith(prefix)) {
+                wrong.add("messages" + suffix + ": " + copy + " (the Plan pane's prefix is " + prefix + ")");
+            }
+        }
+        wrong.sort(null);
+        assertEquals(List.of(), wrong);
+    }
 }
