@@ -251,6 +251,26 @@ final class AdeWindows {
         }
 
         @Override
+        public void openUrl(String url) {
+            windows.openUrlFromAde(url);
+        }
+
+        @Override
+        public void reportProblem(javafx.stage.Window owner) {
+            windows.reportProblemFromAde(owner);
+        }
+
+        @Override
+        public boolean showAdeSettings(javafx.stage.Window owner) {
+            return windows.showAdeSettingsFromAde();
+        }
+
+        @Override
+        public void showAdeSettingsInIde() {
+            windows.showAdeSettingsInIde();
+        }
+
+        @Override
         public void closed(AdeWindow ade) {
             if (window == ade) {
                 window = null;

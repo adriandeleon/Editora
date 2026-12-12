@@ -54,7 +54,7 @@ class AdeBrowserProgramSettingTest {
             assertEquals(
                     Settings.SCHEMA_VERSION,
                     new ObjectMapper().valueToTree(read).get("schemaVersion").asInt());
-            assertTrue(Settings.SCHEMA_VERSION >= 215);
+            assertTrue(Settings.SCHEMA_VERSION >= 215, "a later schema reads it too");
         } finally {
             manager.shared().shutdown();
         }

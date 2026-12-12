@@ -556,7 +556,7 @@ commands.
 | The banner | `AdePrBanner` ends with "· Auto-fix on" while the shown chat's switch is on, and Fix checks' tooltip says Auto-fix acts by itself. The plan's "session header" word went here: the session header has no pull request slot to put it in. |
 | The PR pane | Under the status line: **Fix anyway** and **Turn off** while held on uncommitted changes, **Turn off** for any other hold, **Turn on again** after a stop with a reason. The checks list's row menu gains **Ignore for Auto-fix** / **Watch for Auto-fix** (`ade.autofix.ignoreCheckRow`), kept in the record's `ignoredChecks` (D12) whether the switch is on or not. |
 | Commands | `ade.autofix.fixAnyway` (says why not when nothing holds on changes) and `ade.autofix.turnOffAll` (says how many it turned off), in the Session menu's Pull Request submenu and the palette, with no chord; the Ctrl+/ list shows only commands with a chord, so they are not in it. |
-| Settings | Schema 216 (215 → 216 is an identity step: the new keys read their defaults). The Auto-fix card in Settings ▸ AI Agent, after ADE sessions, with the eight settings of [Settings](#settings), each with its command (`SettingCommands`) and search keywords. `AdeAutofixSwitch.rulesOf` and `capsOf` read them for every poll; with no settings, the defaults. `adeAutofixNewPrs`: a pull request opened (Open PR) or adopted from the ADE turns its switch on when the watch first reads it, unless the switch may not be on, which the pane then says. |
+| Settings | Schema 217 (216 → 217 is an identity step: the new keys read their defaults). The Auto-fix card in Settings ▸ AI Agent, after ADE sessions, with the eight settings of [Settings](#settings), each with its command (`SettingCommands`) and search keywords. `AdeAutofixSwitch.rulesOf` and `capsOf` read them for every poll; with no settings, the defaults. `adeAutofixNewPrs`: a pull request opened (Open PR) or adopted from the ADE turns its switch on when the watch first reads it, unless the switch may not be on, which the pane then says. |
 | Strings | 62 new keys in all 11 catalogs; `ade.autofix.woke` removed. The non-English ones await a native read, as the nl and pl catalogs do. |
 
 **Not built: an auto-merge switch.** One of the 2026-12-11 gap reviews asked for an opt-in auto-merge switch on the PR
@@ -570,7 +570,7 @@ redrawn, the row menu's item); `AdeAutofixFxTest` (the pane's Fix anyway, Turn o
 settings giving the rules and caps); `AdeAutofixWakeFxTest` (the started and pushed notices with the hour's count);
 `AdeAutofixScenarioFxTest` (a real Auto-fix turn posts its start and its result and no "done"; a pause and a stop are
 posted and mark the chat unread; the setting off posts nothing; new pull requests turn Auto-fix on only with the
-setting); `AdeAutofixSettingsTest` (defaults, ranges, a typo, a round trip, a 215 file upgraded); `StyleContrastTest`
+setting); `AdeAutofixSettingsTest` (defaults, ranges, a typo, a round trip, a 216 file upgraded); `StyleContrastTest`
 for `-ade-autofix`; `AdePautaChromeFxTest` for the Pull Request submenu's six rows.
 
 ## Risks

@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Auto-fix's settings (docs/ade-autofix.md, AF4): the defaults are what Auto-fix did before them, a v215 file reads
+ * Auto-fix's settings (docs/ade-autofix.md, AF4): the defaults are what Auto-fix did before them, a v216 file reads
  * with every other choice kept, the numbers stay in their ranges and a hand edit's typo falls back to the default.
  */
 class AdeAutofixSettingsTest {
@@ -87,10 +87,10 @@ class AdeAutofixSettingsTest {
 
     @Test
     void aSettingsFileFromBeforeThemGetsTheDefaultsAndKeepsEverythingElse() throws Exception {
-        // A v215 file: none of the Auto-fix keys. The v215→216 step is additive.
+        // A v216 file: none of the Auto-fix keys. The v216→217 step is additive.
         Files.writeString(
                 dir.resolve("settings.json"),
-                "{\"schemaVersion\": 215, \"keymap\": \"emacs\", \"adeNotifyDone\": \"always\"}");
+                "{\"schemaVersion\": 216, \"keymap\": \"emacs\", \"adeNotifyDone\": \"always\"}");
         ConfigManager manager = new ConfigManager(dir);
         try {
             Settings read = manager.load();

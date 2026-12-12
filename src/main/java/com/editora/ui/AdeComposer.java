@@ -466,7 +466,7 @@ final class AdeComposer extends VBox {
     void setBusy(boolean on) {
         busy = on;
         action.setText(tr("ade.composer.send"));
-        String tip = tr(on ? "ade.composer.queue.tooltip" : "ade.composer.send.tooltip");
+        String tip = CommandTips.withKey(tr(on ? "ade.composer.queue.tooltip" : "ade.composer.send.tooltip"), "enter");
         ControlNames.tip(action, tip);
         action.setAccessibleText(tip);
         stopButton.setVisible(on);

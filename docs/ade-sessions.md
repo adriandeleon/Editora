@@ -271,20 +271,35 @@ UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-20
   there, since the catalog hears an answer a moment after the transcript does. None: the echo area says so.
 - **Auto-advance** (`adeAutoAdvance`, on by default): when the shown chat's permission is answered (here or from an
   IDE window) and it has no other request pending, the next chat waiting on you is shown, and the echo area says
-  which. A question an agent asks reaches the ADE as a permission request, so it moves on the same way. The keyboard
+  which, with a **Turn off auto-advance** link that sets `adeAutoAdvance` off and saves it
+  (`AdeAttention.turnOffAutoAdvance`; ADE UI/UX review 2026-12-11, W4). A question an agent asks reaches the ADE as a permission request, so it moves on the same way. The keyboard
   goes to the composer: a permission card never takes the focus, and its chords answer it from there. Only an
   answer given while the chat is shown moves on: showing a chat replays its kept history into the view that follows
   its turns, and those replayed events (answered requests, the last turn's end) act on nothing (`followBusy`'s
   `replaying` guard; ADE full review 2026-12-10, T1 and T2).
 - **Ctrl+1…9** (`ade.goToSession1` … `9`): the Nth chat as the list shows it now, headings not counted.
+- **Waiting count** (W5 of the UI/UX review): `AdeAttention.waiting()` counts the listed chats, archived ones left
+  out, that Next waiting would visit; `AdeSessions.listed` refreshes it and `AdeWindow.Content.waiting()` hands it to
+  the window. `AdeController` shows it as the header's amber **⚠ N waiting** pill (`.ade-needs-you-pill`, running
+  `ade.nextWaiting`, its tooltip naming the chord) and leads the window title with *(N waiting)*
+  (`ade.windowTitle.waiting`), so the taskbar says it with the window behind others. Nothing at none.
 - **Notifications**: for the chats the ADE runs, a desktop notification when one starts waiting on you (once per
   wait), ends its turn, or fails. Each kind has its own setting (`adeNotifyNeedsYou`, `adeNotifyDone`,
   `adeNotifyFailed`): `off`, `notViewing` (the default: unless the ADE window has the focus and shows that chat, on
-  either side of the split) or `always` (`AgentAttention.Mode`, `AgentAttention.posts`). They go through the IDE
-  agent's poster
-  (`AgentOpsHost.poster`, `DesktopNotifier`). A chat an IDE window runs is that window's to notify about, as before
-  (`agentNotify`), so nothing is posted twice. Settings ▸ AI Agent ▸ ADE sessions has the four rows, and the IDE's
-  palette has `ade.changeSetting`.
+  either side of the split) or `always` (`AgentAttention.Mode`, `AgentAttention.posts`). They go through
+  `AdeAttention.poster`, `DesktopNotifier.post(title, body, action, clicked)`, which reports a click where the
+  platform can: Linux's `notify-send --action=default=… --wait` (libnotify 0.7.10 and later, found from its `--help`
+  once), which prints `default` when clicked; Windows's toast, whose PowerShell waits for its `Activated` event. Both
+  wait up to ten minutes on a thread of their own. macOS's `osascript`, `gdbus` and an older `notify-send` report no
+  click: the notification is posted as before. A click brings the window forward (deiconified, to the front) on the
+  chat (`AdeAttention.openFromNotification`). The IDE's two-argument `DesktopNotifier.post` is unchanged. A chat an
+  IDE window runs is that window's to notify about, as before (`agentNotify`), so nothing is posted twice. Settings ▸
+  AI Agent ▸ ADE sessions has the five rows (the notices, auto-advance, keep-awake), and both palettes have
+  `ade.changeSetting`: the ADE's through `AdeSwitches`, a picker of `SettingCommands.ade()`.
+- **Settings** (W4): View ▸ Settings… (`view.settings`) opens the Settings window of the IDE window used last on AI
+  Agent, scrolled to the ADE sessions card (`SettingsWindow.showAdeSessions`). With no IDE window open it runs
+  `ade.changeSetting` at once and the echo area links to an IDE window's Settings (`AdeWindow.Host.showAdeSettingsInIde`,
+  which opens one).
 
 ### Keeping the machine awake
 
@@ -314,7 +329,10 @@ is granted to the `com.editora` module by the launchers' `--enable-native-access
 which already has it).
 
 None of them keeps a closed laptop lid from sleeping, the display may still turn off, and none is held while no turn
-runs. A process that ends lets go of all three. There is no setting to turn it off yet.
+runs. A process that ends lets go of all three. The ADE's chats hold it only while `adeKeepAwake` is on (the default;
+Settings ▸ AI Agent ▸ ADE sessions, `ade.changeSetting`; settings schema 216, ADE UI/UX review 2026-12-11, W4):
+`AdeSessions.holdAwake` asks on each busy change and again on every settings change, so turning it off mid-turn lets
+go at once. The IDE windows' hold is unchanged.
 
 ## The transcript and the composer
 
@@ -771,6 +789,19 @@ Cherry-pick, Push, both Hand offs, Open in IDE), **Pull Request** (Open PR, Fix 
 | `agent.selectMode` | `Ctrl+Alt+.` (`⌘⌥.`, Emacs `C-M-.`), in the IDE too |
 | `ade.cycleMode` | `Ctrl+Alt+Shift+M` (`⌘⌥⇧M`, Emacs `C-M-S-m`) |
 | `agent.selectModel` | None |
+| `ade.plan.implement`, `ade.plan.reject` | `Ctrl+Alt+Shift+I`, `Ctrl+Alt+Shift+X` (`⌘⌥⇧I`, `⌘⌥⇧X`; Emacs `C-M-S-i`, `C-M-S-x`) in all nine keymaps (C20) |
+| `ade.transcript.find`, `ade.searchSessions` | The keymap's Find and Find in Files keys (`find.show`, `search.inFiles`), from anywhere in the window (W6) |
+
+`AdeController.KEY_ALIASES` runs a window command on an IDE command's key from anywhere in the window, the composer
+included, through the dispatcher's first look (`KeyDispatcher.setPreDispatch`): Toggle Comment lists the keys, Find
+finds in the transcript, Find in Files searches the sessions. Find and Find in Files are left alone while a card is
+in the overlay layer (the palette, a picker), where they are typing. The menus and the palette show the alias's key
+on the command's row (`AdeChrome.chordsWithAliases`, `CommandPalette.setChords`), and the palette names commands as
+the menus do (`CommandPalette.setOwnTitles(AdeChrome::ownTitle)`: "Next Region", "Next Session"; W1). The menu bar
+has a Help menu (W7): the ADE's guide page (`ade.help.guide`, `AppInfo.docsUrl()/ade`), Keyboard Shortcuts, and
+Report a Problem… (`help.reportProblem`, the IDE's window over the ADE's, no IDE window needed). The composer chips'
+tooltips list their commands with chords (`AdeChoiceChip.chordLines`), Send's names Enter, and the chips' menus open
+upward (C19, C20).
 | `ade.deleteSession`, `ade.showArchived` | None |
 | `ade.newSideSession` | None; the Session menu, the palette and a chat row's menu ([ade-side-sessions.md](ade-side-sessions.md#as-built-s2)) |
 | `ade.searchSessions`, `ade.transcript.find` | None; in the transcript, the keymap's find key opens its find bar |
@@ -858,8 +889,13 @@ row of the list's right-click menu is tagged with the command that does the same
   record change or a refresh after 30 s; a git failure is not ready. `AdeWorktreesTest`: `unmerged` on a real
   repository.
 - `AdeAttentionFxTest`, with the fake agent's plan request: the next waiting, round to the start; auto-advance after an
-  answer, and none with it off; `ade.goToSession<n>`; notifications by kind and setting (posted to a list); none
-  for a chat on the split view's other side (`showing`).
+  answer, and none with it off, and its message's link turning it off; `ade.goToSession<n>`; notifications by kind
+  and setting (posted to a list), and a click showing its chat; none for a chat on the split view's other side
+  (`showing`); the waiting pill and title count.
+- `AdeFindChordsFxTest`: Find and Find in Files from the composer, left to the palette while it is open; the palette's
+  and menus' names and keys; the Help menu; View ▸ Settings… with and without an IDE window; keep-awake off mid-turn;
+  the chips' and Send's tooltips and upward menus. `DesktopNotifierTest`: the clickable commands per OS.
+  `AdeKeepAwakeSettingTest`: the setting's default, save and v215 file.
 - `AdeAlwaysAllowFxTest`, with the fake agent's `#runask` command request: an "Always allow in this project" answered in
   the ADE reaches `settings.json` (`AdeChatPlace.Owner.saveSettings`; ADE review round 2, P7).
 - `AdeAttentionPolicyTest`: the notification modes, the settings' defaults and leniency, keep-awake's hold and release.
