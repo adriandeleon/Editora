@@ -489,6 +489,18 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         list.requestFocus();
     }
 
+    /**
+     * Shows the chat's agent changes with {@code file}'s row selected once they are read: a file link in the transcript
+     * (ADE UI/UX review 2026-12-11, C4).
+     */
+    void reviewFile(Path file) {
+        wantedFile = file;
+        review(null);
+    }
+
+    /** The file whose row the next reading selects (a transcript's file link), or null. */
+    private @Nullable Path wantedFile;
+
     // --- scopes and readings --------------------------------------------------------------------------------------
 
     /** Picks the chat's scope, keeping {@code keep} when it is still offered; else the first offered. */
@@ -959,6 +971,17 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         summary.setManaged(!head.isEmpty());
         if (rows.isEmpty()) {
             return;
+        }
+        Path wanted = wantedFile;
+        if (wanted != null) {
+            wantedFile = null;
+            for (int i = 0; i < rows.size(); i++) {
+                if (rows.get(i) instanceof FileRow f && f.file().equals(wanted)) {
+                    list.getSelectionModel().select(i);
+                    list.scrollTo(i);
+                    return;
+                }
+            }
         }
         // The same hunk stays selected after a reading; else the row where the selection was.
         int again = selected == null ? -1 : rows.indexOf(selected);

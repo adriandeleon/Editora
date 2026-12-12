@@ -582,7 +582,7 @@ final class AdeTurnCards {
     void summary(long id, int count, TranscriptEvent.TurnActions actions) {
         summaryId = id;
         fileCount = count;
-        summaryActions = actions;
+        summaryActions = actions == AdeChatLogs.LOGGED ? null : actions; // a closed session's turn: nothing to do (C12)
         changed = List.of();
         filesStale = true;
         refresh();
@@ -836,6 +836,14 @@ final class AdeTurnCards {
         return true;
     }
 
+    /**
+     * The id of the turn summary whose files the wrap-up card shows, or -1 while it shows none: its line in the
+     * transcript leaves out its file links meanwhile, so they do not show twice (C5).
+     */
+    long wrapUpSummaryId() {
+        return wrapUpShown() && summaryActions != null ? summaryId : -1;
+    }
+
     /** What the wrap-up card's Review and Undo do, or null while it does not show or its turn changed no file. */
     TranscriptEvent.@Nullable TurnActions turnActions() {
         return wrapUpShown() ? summaryActions : null;
@@ -1046,10 +1054,7 @@ final class AdeTurnCards {
 
     private void buildFiles() {
         filesStale = false;
-        files.getChildren().clear();
-        for (AgentTurnSummary.FileChange c : AgentPanelView.fileChanges(changed)) {
-            files.getChildren().add(AgentTurnSummary.fileRow(c, onOpen));
-        }
+        AgentTurnSummary.fillFiles(files, AgentPanelView.fileChanges(changed), onOpen); // the first few (C5)
     }
 
     private void showPlanActions() {
@@ -1137,6 +1142,7 @@ final class AdeTurnCards {
             b.setMinWidth(Region.USE_PREF_SIZE);
             if (a.help() != null) {
                 b.setAccessibleHelp(a.help());
+                ControlNames.tip(b, a.help()); // what it sends or runs, seen before it is pressed (C22)
             }
             b.setOnAction(e -> run.run());
             nodes.add(b);

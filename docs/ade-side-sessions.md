@@ -539,8 +539,11 @@ background one ending after its turn, the permission's child id and states, `sto
 A2 (2026-12-11) draws the runs. Where it differs from the design above, this section is what the code does.
 
 **The card** is `AgentSubagentCard`, shared by both views. Its head is a `PressableBox` (a button to the keyboard and
-a screen reader) holding the chevron, the state glyph, *Agent · title · role*, *n steps · duration*, and Stop while
-the run is active and cancellable. The line under the head shows the latest step while the run is active, its error
+a screen reader) holding the chevron, the state glyph, *Agent · title · role* (*Agent · title* when the title begins
+with the role, `AgentSubagentCard.showsRole`), *n steps · duration*, and Stop while the run is active and cancellable.
+The duration is the time the run worked (`SubagentRun.worked`): the model counts the time it waits on the user (a
+permission of its own, or `requires_action`) in `waited`/`waitingSince` and leaves it out (ADE UI/UX review
+2026-12-11, V8). Stop's accessible text names the run: *Stop subagent Explore the code* (C13). The line under the head shows the latest step while the run is active, its error
 if it failed, or else *Report:* and the first line of the call's result. Its accessible text is
 `agent.subagent.accessibleOpen` or `accessibleFolded` (*Subagent Explore the code, running, 3 steps, folded*).
 Stop calls `AgentSession.cancelSubagent` and is disabled until the run's next state. A past chat's cards (`AdePastChat`)
@@ -552,8 +555,10 @@ have no Stop.
   whichever of the two came first. The call's later updates go to the run (merged), and its result is the report.
   A run that no call names gets a card of its own where it was announced.
 - Folded is the default: one entry and one node. Opening it inserts one `RunCall` per child call (an `AgentToolCard`,
-  indented, with a rule on its left) and one `RunMessages` row (*Messages (n)*, folded, holding the subagent's words)
-  right after it. Those rows come from `TranscriptModel.runCalls`/`runTexts`, so a late view or a resumed chat opens
+  indented, with a rule on its left) and one `RunMessages` row (*Messages (n)*, folded, holding the subagent's words
+  rendered as Markdown, at most once a pulse while they stream, and folded past 20 lines, C13) right after it. A run
+  that ended with a report ends the open card with a `RunReport` row (*Report*, Markdown, folded past 20 lines), kept
+  up to date as the call's result grows; the card's Copy copies the report once the run ended (C3). Those rows come from `TranscriptModel.runCalls`/`runTexts`, so a late view or a resumed chat opens
   with the same steps. While the card is open, a new step adds or updates its row; folding takes the rows out of the
   flow and drops their nodes.
 - Keys: Enter and Space (the head's own), Right to open, Left to fold. With the keyboard's place on the card

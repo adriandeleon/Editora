@@ -52,7 +52,7 @@ final class AdePastChat extends VBox {
             return;
         }
         TranscriptModel model = new TranscriptModel();
-        AdeChatLogs.feed(model, title, shown);
+        AdeChatLogs.feed(model, title, shown, true); // a turn's files as links (C12)
         AdeTranscript view = new AdeTranscript(model, onOpenLocation);
         view.getStyleClass().add("ade-read-only");
         view.attach();

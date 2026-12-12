@@ -129,6 +129,14 @@ abstract sealed class AdeTranscriptEntry {
         final long at;
 
         boolean rewound;
+        /** Whether a long prompt was shown whole (C1): a node built again shows it as it was left. */
+        boolean whole;
+
+        /** Lines of a prompt shown before "Show the whole prompt" (ADE UI/UX review 2026-12-11, C1). */
+        static final int FOLD_LINES = 15;
+
+        /** Characters of a prompt shown before "Show the whole prompt", however few its lines. */
+        static final int FOLD_CHARS = 2_000;
 
         Prompt(String text, @Nullable String context, int turn) {
             this(text, context, turn, TranscriptEvent.UNKNOWN_TIME);
@@ -161,10 +169,25 @@ abstract sealed class AdeTranscriptEntry {
         Node build(AdeTranscript transcript) {
             VBox turnCard = UiZoom.spacing(new VBox(), 2);
             turnCard.getStyleClass().addAll("agent-user-turn", "ade-prompt");
-            Label body = new Label(text);
-            body.getStyleClass().add("agent-user-text");
-            body.setWrapText(true);
-            turnCard.getChildren().add(body);
+            if (AdeFoldedText.folds(text, FOLD_LINES, FOLD_CHARS)) {
+                // A long prompt (a log, a stack trace, a spec) is folded to its start: only that is put in a label
+                // (C1).
+                turnCard.getChildren()
+                        .add(new AdeFoldedText(
+                                        text,
+                                        false,
+                                        FOLD_LINES,
+                                        FOLD_CHARS,
+                                        AdeFoldedText.Words.PROMPT,
+                                        null,
+                                        "agent-user-text")
+                                .remembered(whole, open -> whole = open));
+            } else {
+                Label body = new Label(text); // a short one is one label, as before: no more nodes per prompt
+                body.getStyleClass().add("agent-user-text");
+                body.setWrapText(true);
+                turnCard.getChildren().add(body);
+            }
             if (context != null && !context.isBlank()) {
                 Label ctx = new Label(context);
                 ctx.getStyleClass().add("agent-user-context");
@@ -179,13 +202,18 @@ abstract sealed class AdeTranscriptEntry {
                 actions.add(ChatMessageBar.action(Icons.edit(), tr("agent.message.edit"), () -> edit.accept(text)));
             }
             java.util.function.IntConsumer rewind = transcript.onRewind();
+            Button rewindButton = null;
             if (rewind != null && turn > 0 && !rewound) {
-                actions.add(rewindButton(() -> rewind.accept(turn)));
+                rewindButton = rewindButton(() -> rewind.accept(turn));
+                actions.add(rewindButton);
             }
             // The row is under the card, not in it, as Claude Code Desktop's is: the card is no taller for it.
             VBox entry = new VBox(turnCard);
             entry.getStyleClass().add("ade-prompt-entry");
             entry.getChildren().add(ChatMessageBar.create(entry, at, true, actions));
+            if (rewindButton != null) {
+                showRewind(rewindButton, transcript);
+            }
             if (rewound) {
                 showRewound(entry);
             }
@@ -217,6 +245,31 @@ abstract sealed class AdeTranscriptEntry {
             return button;
         }
 
+        private static final javafx.css.PseudoClass UNAVAILABLE = javafx.css.PseudoClass.getPseudoClass("unavailable");
+
+        /**
+         * Shows the ↶ button as {@code transcript} allows it now (ADE UI/UX review 2026-12-11, C7): only for a turn the
+         * rewind book knows (not one replayed from the log, or run before the session was opened here), and greyed
+         * while a turn runs, its tooltip saying why. It is not disabled: a disabled control hears no hover, so its
+         * tooltip would never show; pressed then, the rewind says why on the status line.
+         */
+        void showRewind(AdeTranscript transcript) {
+            if (node != null && rewindButton(node) instanceof Button b) {
+                showRewind(b, transcript);
+            }
+        }
+
+        private void showRewind(Button b, AdeTranscript transcript) {
+            boolean known = transcript.rewindable(turn);
+            b.setVisible(known);
+            b.setManaged(known);
+            boolean busy = transcript.busy();
+            b.pseudoClassStateChanged(UNAVAILABLE, busy);
+            String tip = busy ? tr("ade.rewind.busy") : tr("ade.rewind.button");
+            com.editora.editor.ControlNames.tip(b, tip);
+            b.setAccessibleHelp(busy ? tip : null);
+        }
+
         /** The ↶ button of {@code card}, or null when it has none (tests). */
         static @Nullable Button rewindButton(Node card) {
             return card.lookup(".ade-prompt-rewind") instanceof Button b ? b : null;
@@ -236,7 +289,11 @@ abstract sealed class AdeTranscriptEntry {
             MenuItem item = new MenuItem(tr("ade.rewind.menu"));
             RowReasons.because(
                     item,
-                    rewound ? "ade.rewind.why.rewound" : rewind == null || turn == 0 ? "ade.rewind.why.unknown" : null);
+                    rewound
+                            ? "ade.rewind.why.rewound"
+                            : rewind == null || !transcript.rewindable(turn)
+                                    ? "ade.rewind.why.unknown"
+                                    : transcript.busy() ? "ade.rewind.why.busy" : null);
             if (rewind != null) {
                 item.setOnAction(e -> rewind.accept(turn));
             }
@@ -544,9 +601,16 @@ abstract sealed class AdeTranscriptEntry {
                     + (c == null ? 0 : TranscriptEvent.ToolCall.chars(c));
         }
 
+        /** Copy copies its report once it ended with one (C3); its title while it runs. */
         @Override
         String copyText() {
-            return run.title();
+            String report = report();
+            return !run.active() && report != null ? report.strip() : run.title();
+        }
+
+        /** Whether its opened card ends with its report: it ended, and its call gave one (C3). */
+        boolean reports() {
+            return !run.active() && report() != null;
         }
 
         @Override
@@ -581,8 +645,8 @@ abstract sealed class AdeTranscriptEntry {
         }
     }
 
-    /** A row of an open subagent card: one of its steps. */
-    sealed interface RunRow permits RunCall, RunMessages {}
+    /** A row of an open subagent card: one of its steps, or its report. */
+    sealed interface RunRow permits RunCall, RunMessages, RunReport {}
 
     /** One tool call of an open subagent, under its card. */
     static final class RunCall extends AdeTranscriptEntry implements RunRow {
@@ -639,7 +703,7 @@ abstract sealed class AdeTranscriptEntry {
         void update(List<TranscriptEvent> now) {
             texts = now;
             if (node instanceof VBox row) {
-                fill(row);
+                fillSoon(row); // a streaming subagent renders its open messages once per pulse, not per chunk
             }
         }
 
@@ -678,29 +742,166 @@ abstract sealed class AdeTranscriptEntry {
             head.getChildren().addAll(chevron, title);
             head.setAlignment(Pos.CENTER_LEFT);
             UiZoom.spacing(head, 6);
-            Label text = new Label();
-            text.setWrapText(true);
+            VBox text = new VBox();
             text.getStyleClass().add("ade-subagent-text");
             row.getChildren().addAll(head, text);
+            onLink = transcript.linkHandler();
             fill(row);
             return row;
         }
 
-        /** Shows the row's state in {@code row} (built by {@link #build}): its head stays, so its focus does. */
+        /** What a link in the messages does, from the transcript that built the row. */
+        private @Nullable Consumer<String> onLink;
+
+        /** The text the open row shows rendered, or null while it shows none: a step that changes nothing is free. */
+        private @Nullable String shown;
+
+        /** Whether a {@link #fill} waits for the next pulse (the messages stream). */
+        private boolean fillQueued;
+
+        /** {@link #fill} on the next pulse, once however many steps come before it. */
+        private void fillSoon(VBox row) {
+            if (!fillQueued) {
+                fillQueued = true;
+                javafx.application.Platform.runLater(() -> {
+                    fillQueued = false;
+                    if (node == row) {
+                        fill(row);
+                    }
+                });
+            }
+        }
+
+        /**
+         * Shows the row's state in {@code row} (built by {@link #build}): its head stays, so its focus does. Open, the
+         * messages show as Markdown, rendered as a reply is (C13), folded past {@link #FOLD_LINES} lines.
+         */
         private void fill(VBox row) {
             if (!(row.getChildren().get(0) instanceof PressableBox head)
                     || !(head.getChildren().get(0) instanceof Label chevron)
                     || !(head.getChildren().get(1) instanceof Label title)
-                    || !(row.getChildren().get(1) instanceof Label text)) {
+                    || !(row.getChildren().get(1) instanceof VBox text)) {
                 return;
             }
             int count = owner.run.messages();
             chevron.setText(open ? "▾" : "▸");
             title.setText(tr("agent.subagent.messages", count));
             head.setAccessibleText(tr(open ? "agent.subagent.messagesOpen" : "agent.subagent.messagesFolded", count));
-            text.setText(open ? copyText() : "");
             text.setVisible(open);
             text.setManaged(open);
+            if (!open) {
+                text.getChildren().clear();
+                shown = null;
+                return;
+            }
+            String now = copyText();
+            if (now.equals(shown)) {
+                return;
+            }
+            shown = now;
+            text.getChildren()
+                    .setAll(new AdeFoldedText(
+                            now,
+                            true,
+                            FOLD_LINES,
+                            FOLD_CHARS,
+                            AdeFoldedText.Words.MESSAGES,
+                            onLink,
+                            "ade-reply-plain",
+                            "agent-message",
+                            "ade-subagent-markdown"));
+        }
+
+        /** Lines of a subagent's messages, or of its report, shown before the link that shows the rest. */
+        static final int FOLD_LINES = 20;
+
+        /** Characters of those shown before that link, however few their lines. */
+        static final int FOLD_CHARS = 4_000;
+    }
+
+    /**
+     * The report of an ended subagent, as the last row of its opened card (ADE UI/UX review 2026-12-11, C3): the call's
+     * result rendered as Markdown, folded past {@link RunMessages#FOLD_LINES} lines. Before, it was one line cut with
+     * "…", and the whole of it two folds down under Messages.
+     */
+    static final class RunReport extends AdeTranscriptEntry implements RunRow {
+        final Run owner;
+        /** The report it shows. */
+        String text;
+
+        RunReport(Run owner, String text) {
+            this.owner = owner;
+            this.text = text.strip();
+        }
+
+        /** The report changed (the call's result grew): its node shows it anew when built again. */
+        void update(String now, AdeTranscript transcript) {
+            String t = now.strip();
+            if (t.equals(text)) {
+                return;
+            }
+            text = t;
+            if (node instanceof VBox row && row.getChildren().size() > 1) {
+                row.getChildren().set(1, body(transcript));
+            }
+        }
+
+        @Override
+        int chars() {
+            return 0; // its run's call, counted with the run
+        }
+
+        @Override
+        String copyText() {
+            return text;
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            Label head = new Label(tr("agent.subagent.reportHead"));
+            head.getStyleClass().addAll("agent-tool-title", "ade-subagent-report-head");
+            VBox row = UiZoom.spacing(new VBox(head, body(transcript)), 2);
+            row.getStyleClass().addAll("ade-subagent-row", "ade-subagent-report");
+            return row;
+        }
+
+        private AdeFoldedText body(AdeTranscript transcript) {
+            return new AdeFoldedText(
+                    text,
+                    true,
+                    RunMessages.FOLD_LINES,
+                    RunMessages.FOLD_CHARS,
+                    AdeFoldedText.Words.REPORT,
+                    transcript.linkHandler(),
+                    "ade-reply-plain",
+                    "agent-message",
+                    "ade-subagent-markdown");
+        }
+    }
+
+    /**
+     * The first line of a transcript whose oldest entries are no longer shown (ADE UI/UX review 2026-12-11, C11): past
+     * {@link com.editora.session.TranscriptModel#MAX_ENTRIES} entries or {@link
+     * com.editora.session.TranscriptModel#MAX_CHARS} characters they leave the view, and Ctrl+Home lands here, not
+     * mid-session as if it were the start.
+     */
+    static final class Earlier extends AdeTranscriptEntry {
+        @Override
+        int chars() {
+            return 0;
+        }
+
+        @Override
+        String copyText() {
+            return tr("ade.transcript.earlier");
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            Label label = new Label(tr("ade.transcript.earlier"));
+            label.setWrapText(true);
+            label.getStyleClass().addAll("ade-line", "ade-earlier");
+            return label;
         }
     }
 
@@ -755,14 +956,28 @@ abstract sealed class AdeTranscriptEntry {
             return note.chars();
         }
 
+        /** A needs-you note whose side session moved on since: a later note of it came (C29). */
+        boolean answered;
+
+        /** Marks a needs-you note answered, its card too when one is built. */
+        void markAnswered() {
+            if (answered || !note.needsYou()) {
+                return;
+            }
+            answered = true;
+            if (node instanceof VBox card) {
+                AdeSideNoteCard.showAnswered(card, note, System.currentTimeMillis());
+            }
+        }
+
         @Override
         String copyText() {
-            return AdeSideNoteCard.line(note);
+            return answered ? tr("ade.sideNote.answeredLine", note.title()) : AdeSideNoteCard.line(note);
         }
 
         @Override
         Node build(AdeTranscript transcript) {
-            return AdeSideNoteCard.node(note, transcript.sideNoteActions());
+            return AdeSideNoteCard.node(note, transcript.sideNoteActions(), answered);
         }
     }
 
@@ -992,6 +1207,21 @@ abstract sealed class AdeTranscriptEntry {
             }
         }
 
+        /** Whether its file links are left out: the wrap-up card right under it shows them (C5). */
+        boolean linksHidden;
+
+        /** Leaves its file links out ({@code hidden}) while the wrap-up card shows them, or puts them back. */
+        void hideLinks(boolean hidden) {
+            if (linksHidden == hidden) {
+                return;
+            }
+            linksHidden = hidden;
+            List<TranscriptEvent.FileChange> changes = files;
+            if (node instanceof FlowPane line) {
+                fill(line, changes == null ? List.of() : changes);
+            }
+        }
+
         @Override
         int chars() {
             return 0;
@@ -1028,11 +1258,12 @@ abstract sealed class AdeTranscriptEntry {
             if (!changes.isEmpty()) {
                 head.getChildren().addAll(AgentDiffView.counts(added, removed));
             }
-            line.getChildren().setAll(head);
-            if (open != null) {
-                for (AgentTurnSummary.FileChange c : AgentPanelView.fileChanges(changes)) {
-                    line.getChildren().add(AgentTurnSummary.fileRow(c, open));
-                }
+            if (open != null && !linksHidden) {
+                // The first few links, then "+N more" (C5).
+                AgentTurnSummary.fillFiles(line, AgentPanelView.fileChanges(changes), open);
+                line.getChildren().add(0, head);
+            } else {
+                line.getChildren().setAll(head);
             }
         }
     }

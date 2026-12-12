@@ -94,6 +94,34 @@ final class AdeSideNoteCard {
      * {@code now} gives the time its "3 m" is counted to.
      */
     static VBox build(TranscriptEvent.SideNote note, @Nullable Actions actions, LongSupplier now) {
+        return build(note, actions, now, false);
+    }
+
+    /**
+     * The status line's words: the status's glyph and name, or "answered" for a needs-you note whose side session moved
+     * on ({@code answered}), then when the note came as a clock time, which stays true however long the card is shown
+     * (ADE UI/UX review 2026-12-11, C29; it said "3 minutes ago" for good).
+     */
+    static String statusText(TranscriptEvent.SideNote note, boolean answered, long nowMillis) {
+        String state = answered && note.needsYou()
+                ? "✓ " + tr("ade.sideNote.answered")
+                : glyph(note.status()) + " "
+                        + tr("ade.status." + note.status().name().toLowerCase(java.util.Locale.ROOT));
+        String when = note.at() <= 0
+                ? ""
+                : ChatMessageBar.timeText(
+                        note.at(),
+                        nowMillis,
+                        java.time.ZoneId.systemDefault(),
+                        java.util.Locale.getDefault(java.util.Locale.Category.FORMAT));
+        return when.isEmpty() ? state : state + " · " + when;
+    }
+
+    /**
+     * {@link #build}, for a needs-you note already {@code answered}: its side session moved on since (a later note of
+     * it came), so it is no longer amber and says so.
+     */
+    static VBox build(TranscriptEvent.SideNote note, @Nullable Actions actions, LongSupplier now, boolean answered) {
         Label glyph = new Label("⑂");
         glyph.getStyleClass().add("ade-box-glyph");
         Label title = new Label(tr("ade.sideNote.title", note.title()));
@@ -102,11 +130,7 @@ final class AdeSideNoteCard {
         title.setMinWidth(0);
         HBox.setHgrow(title, Priority.ALWAYS);
         title.setMaxWidth(Double.MAX_VALUE);
-        String when = note.at() <= 0
-                ? ""
-                : " · " + AgentCoordinator.relativeTimeLabel(note.at() / 1000, now.getAsLong() / 1000);
-        Label status = new Label(glyph(note.status()) + " "
-                + tr("ade.status." + note.status().name().toLowerCase(java.util.Locale.ROOT)) + when);
+        Label status = new Label(statusText(note, answered, now.getAsLong()));
         status.getStyleClass().add("ade-side-note-status");
         status.setMinWidth(Region.USE_PREF_SIZE);
         HBox head = UiZoom.spacing(new HBox(glyph, title, status), 6);
@@ -147,7 +171,26 @@ final class AdeSideNoteCard {
         // Read as one: whose turn ended and how, then the buttons, each naming the side session (ACC-02).
         card.setAccessibleRole(AccessibleRole.TEXT);
         card.setAccessibleText(line(note) + (detail.isEmpty() ? "" : ", " + detail));
+        if (answered) {
+            showAnswered(card, note, now.getAsLong());
+        }
         return card;
+    }
+
+    /**
+     * Marks {@code card}, a needs-you note's, answered in place: no longer amber, its status says so (C29). Nothing for
+     * a note that did not wait on you.
+     */
+    static void showAnswered(VBox card, TranscriptEvent.SideNote note, long nowMillis) {
+        if (!note.needsYou() || card.getStyleClass().contains("ade-side-note-answered")) {
+            return;
+        }
+        card.getStyleClass().remove("ade-side-note-needs-you");
+        card.getStyleClass().addAll("ade-side-note-answered", "ade-side-note-ended");
+        if (card.lookup(".ade-side-note-status") instanceof Label status) {
+            status.setText(statusText(note, true, nowMillis));
+        }
+        card.setAccessibleText(tr("ade.sideNote.answeredLine", note.title()));
     }
 
     private static Button button(String key, TranscriptEvent.SideNote note, Runnable run) {
@@ -160,7 +203,7 @@ final class AdeSideNoteCard {
     }
 
     /** {@link #build} as a node, for the transcript's entry. */
-    static Node node(TranscriptEvent.SideNote note, @Nullable Actions actions) {
-        return build(note, actions, System::currentTimeMillis);
+    static Node node(TranscriptEvent.SideNote note, @Nullable Actions actions, boolean answered) {
+        return build(note, actions, System::currentTimeMillis, answered);
     }
 }

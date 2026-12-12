@@ -519,6 +519,20 @@ final class AdePanes implements AdeWindow.Panes {
         }
     }
 
+    /**
+     * Shows the Diff pane on the chat's agent changes with {@code file} selected (a file link in the transcript, ADE
+     * UI/UX review 2026-12-11, C4), through the window's own command, as {@link #review} does.
+     */
+    void reviewFile(Path file) {
+        CommandRegistry commands = registry;
+        if (!"diff".equals(shown) && commands != null) {
+            commands.run(AdeWindow.paneCommand("diff"));
+        }
+        if (shownPane() instanceof AdeDiffPane diff) {
+            diff.reviewFile(file);
+        }
+    }
+
     /** The window closed: no pane listens to a chat any more, and every pane's shells end. */
     void dispose() {
         disposed = true;

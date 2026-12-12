@@ -224,6 +224,25 @@ class AdeDiffPaneFxTest {
         });
     }
 
+    /**
+     * ADE UI/UX review 2026-12-11, C4: a file link in the transcript opened the file in the IDE; it now shows the
+     * chat's agent changes with that file's row selected, not the hunk that was selected before.
+     */
+    @Test
+    void aTranscriptFileLinkShowsTheAgentChangesWithThatFileSelected() throws Exception {
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the hunks listed");
+        FxTestSupport.runOnFx(() -> {
+            pane.list().getSelectionModel().select(2);
+            pane.reviewFile(file);
+            assertEquals(AdeDiffPane.Kind.AGENT, pane.scope().kind());
+        });
+        FxTestSupport.awaitFxCondition(
+                () -> pane.list().getSelectionModel().getSelectedIndex() == 0, "the file's row selected");
+        FxTestSupport.runOnFx(() -> assertInstanceOf(
+                AdeDiffPane.FileRow.class, pane.list().getSelectionModel().getSelectedItem()));
+    }
+
     @Test
     void aTurnsReviewShowsThatTurnAndTheCommandsActOnTheShownPane() throws Exception {
         AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));

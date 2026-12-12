@@ -28,8 +28,8 @@ import org.jspecify.annotations.Nullable;
  * and resumed with what it showed (docs/ade-sessions.md, "Transcript log"; ADE review 2026-12-10, U17).
  *
  * <p>What is kept: prompts, replies, thoughts, tool calls (their state when written; a later state of the same call
- * is another line, and a reader merges them), tool lines, lines, failures, permission requests, turn summaries and
- * rewinds; a prompt and a reply keep when they were shown ({@code "at"}). Not kept: the state (title, agent, model, mode, usage, plan), which the catalog record or the next turn
+ * is another line, and a reader merges them), tool lines, lines, failures, permission requests, plans asked for
+ * and how they were answered, turn summaries and rewinds; a prompt and a reply keep when they were shown ({@code "at"}). Not kept: the state (title, agent, model, mode, usage, plan), which the catalog record or the next turn
  * carries. Every text goes through the writer's redaction first ({@code redact}), so a secret an agent printed is not
  * kept on disk.
  *
@@ -45,8 +45,29 @@ public final class TranscriptLog {
 
     private static final ObjectMapper M = new ObjectMapper();
 
-    /** One entry a reader shows for what has no event of its own: a permission request, a turn's changed files. */
-    public record Note(String kind, String text) {}
+    /**
+     * One entry a reader shows for what has no event of its own: a permission request, a turn's changed files
+     * ({@code files}), a plan asked for and how it was answered ({@code id} names the plan in the log; ADE UI/UX review
+     * 2026-12-11, C12).
+     */
+    public record Note(String kind, String text, long id, List<TranscriptEvent.FileChange> files) {
+        public Note {
+            files = List.copyOf(files);
+        }
+
+        public Note(String kind, String text) {
+            this(kind, text, 0, List.of());
+        }
+    }
+
+    /**
+     * Whether {@code request} asks to approve a plan: a request to leave plan mode ({@code switch_mode}), as the ADE's
+     * plan card takes it.
+     */
+    static boolean isPlan(AcpJson.PermissionRequest request) {
+        AcpJson.ToolCall call = request.toolCall();
+        return call != null && "switch_mode".equals(call.kind());
+    }
 
     /**
      * {@code event} as a log line, its texts through {@code redact}; null for what the log does not keep (state, a
@@ -79,8 +100,25 @@ public final class TranscriptLog {
             case TranscriptEvent.ToolLine l -> n.put("type", "toolLine").put("text", redact.apply(l.command()));
             case TranscriptEvent.Line l -> n.put("type", "line").put("text", redact.apply(l.text()));
             case TranscriptEvent.Failure f -> n.put("type", "failure").put("text", redact.apply(f.message()));
+            case TranscriptEvent.Permission p
+            when isPlan(p.request()) -> {
+                // A plan to approve: shown again as its plan card, not "Asked for permission" (C12).
+                AcpJson.ToolCall call =
+                        java.util.Objects.requireNonNull(p.request().toolCall());
+                n.put("type", "plan")
+                        .put("id", p.id())
+                        .put("title", redact.apply(p.request().title()))
+                        .put("text", redact.apply(call.output().strip()));
+            }
             case TranscriptEvent.Permission p ->
                 n.put("type", "permission").put("text", redact.apply(p.request().title()));
+            // A turn that ended in plan mode: its plan is the reply above, so the line holds none (C12).
+            case TranscriptEvent.PlanWait w ->
+                n.put("type", "plan").put("id", w.id()).put("text", "").put("wait", true);
+            case TranscriptEvent.PlanAnswered a ->
+                n.put("type", "planAnswered")
+                        .put("id", a.id())
+                        .put("outcome", a.outcome().name());
             case TranscriptEvent.TurnSummary s -> n.put("type", "summary").put("files", s.fileCount());
             case TranscriptEvent.TurnFiles f -> {
                 n.put("type", "files");
@@ -203,7 +241,17 @@ public final class TranscriptLog {
             case "permission" -> new Note("permission", s);
             case "summary" ->
                 new Note("summary", Integer.toString(n.path("files").asInt()));
-            case "files" -> new Note("files", fileNames(n.path("files")));
+            case "files" -> new Note("files", fileNames(n.path("files")), 0, fileChanges(n.path("files")));
+            case "plan" -> {
+                String plan = s.isEmpty() ? n.path("title").asText("") : s;
+                yield new Note("plan", plan, n.path("id").asLong(), List.of());
+            }
+            case "planAnswered" ->
+                new Note(
+                        "planAnswered",
+                        n.path("outcome").asText(""),
+                        n.path("id").asLong(),
+                        List.of());
             case "rewound" ->
                 new TranscriptEvent.Rewound(n.path("from").asInt(), n.path("to").asInt(), s);
             case "sideNote" -> sideNote(n, s);
@@ -232,6 +280,27 @@ public final class TranscriptLog {
                 n.path("added").asInt(-1),
                 n.path("removed").asInt(-1),
                 n.path("at").asLong(0));
+    }
+
+    /** A turn's changed files as line {@code files} has them: paths, created, lines added and removed. */
+    private static List<TranscriptEvent.FileChange> fileChanges(JsonNode files) {
+        List<TranscriptEvent.FileChange> out = new ArrayList<>();
+        for (JsonNode f : files) {
+            String path = f.path("path").asText("");
+            if (path.isEmpty()) {
+                continue;
+            }
+            try {
+                out.add(new TranscriptEvent.FileChange(
+                        Path.of(path),
+                        f.path("created").asBoolean(),
+                        f.path("added").asInt(),
+                        f.path("removed").asInt()));
+            } catch (java.nio.file.InvalidPathException e) {
+                // a path this system cannot name: its name still shows in the line's text
+            }
+        }
+        return out;
     }
 
     private static String fileNames(JsonNode files) {
@@ -392,6 +461,10 @@ public final class TranscriptLog {
                 case TranscriptEvent.Failure f -> {
                     kind = "line";
                     text = f.message();
+                }
+                case Note note
+                when note.kind().equals("planAnswered") -> {
+                    continue; // how a plan was answered: a word of the app's, not the chat's
                 }
                 case Note note -> {
                     kind = note.kind();
