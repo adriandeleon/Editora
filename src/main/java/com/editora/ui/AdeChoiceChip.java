@@ -1,7 +1,10 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BiConsumer;
 
+import javafx.geometry.Side;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.ToggleGroup;
@@ -18,7 +21,9 @@ import static com.editora.i18n.Messages.tr;
  * One of the composer's two chips (docs/ade-sessions.md, "Mode and model"): the chat's mode or model, a menu of the
  * agent's choices with the one in force ticked. A mode that skips approval prompts (Auto, bypass) is amber and marked
  * ⚠, in the chip and in its menu, so it does not rest on colour (ACC-05). Disabled, the chip's reason is its tooltip:
- * on this holder, as a disabled control takes no mouse events of its own. FX thread.
+ * on this holder, as a disabled control takes no mouse events of its own. Its tooltip names the chords of the chip's
+ * commands, read from the keymap in use (TBAR-03), and its menu opens upward, over the composer at the window's foot
+ * (ADE UI/UX review 2026-12-11, C19 and C20). FX thread.
  */
 final class AdeChoiceChip extends StackPane {
 
@@ -43,6 +48,14 @@ final class AdeChoiceChip extends StackPane {
                         });
         button.setMinWidth(0);
         button.setMaxWidth(UiZoom.px(200));
+        button.setPopupSide(Side.TOP); // the composer sits at the window's foot: the menu opens over it, not off it
+        // A keymap switch names the chords again (CommandTips.refresh, from the window's settingsApplied).
+        CommandTips.follow(button, () -> {
+            AdeAgentChoices.State shown = state;
+            if (shown != null) {
+                show(shown);
+            }
+        });
         getChildren().add(button);
         setVisible(false);
         setManaged(false);
@@ -84,6 +97,13 @@ final class AdeChoiceChip extends StackPane {
             if (shown.later()) {
                 tip += " " + tr("ade.choice.later");
             }
+            List<String> keys = chordLines(kind, id -> {
+                com.editora.command.KeymapManager keymap = com.editora.command.TextInputKeymap.sharedKeymap();
+                return keymap == null ? null : keymap.displayChord(id);
+            });
+            if (!keys.isEmpty()) {
+                tip += "\n" + String.join("\n", keys);
+            }
         }
         button.setDisable(!shown.enabled());
         ControlNames.tip(button, tip);
@@ -102,6 +122,32 @@ final class AdeChoiceChip extends StackPane {
             held.setText(tip);
             Tooltip.install(this, held);
         }
+    }
+
+    /** The commands a chip of {@code kind} stands for: Choose Mode and Next Mode, Choose Model; none for effort. */
+    static List<String> commandsOf(AdeAgentChoices.Kind kind) {
+        return switch (kind) {
+            case MODE -> List.of(AdeSessions.SELECT_MODE, AdeSessions.CYCLE_MODE);
+            case MODEL -> List.of(AdeSessions.SELECT_MODEL);
+            case EFFORT -> List.of();
+        };
+    }
+
+    /**
+     * The tooltip's lines for {@code kind}'s commands that have a chord in {@code chords} (a display chord, or null
+     * when unbound): each command's ADE title and its chord, "Choose Mode… (Ctrl+Alt+.)". Pure but for the catalog.
+     */
+    static List<String> chordLines(
+            AdeAgentChoices.Kind kind, java.util.function.Function<String, @Nullable String> chords) {
+        List<String> lines = new ArrayList<>();
+        for (String id : commandsOf(kind)) {
+            String chord = chords.apply(id);
+            if (chord != null && !chord.isBlank()) {
+                String own = AdeChrome.ownTitle(id);
+                lines.add(CommandTips.withChord(own != null ? own : CommandTips.title(id), chord));
+            }
+        }
+        return lines;
     }
 
     /** The chip's message key {@code ade.choice.<kind>.<suffix>}. */

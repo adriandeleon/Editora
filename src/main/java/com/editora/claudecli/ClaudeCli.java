@@ -173,7 +173,8 @@ public final class ClaudeCli {
 
     /**
      * What a chat's CLI process is started with. {@code appendPromptFile} is a file whose text is added to the end of
-     * Claude Code's system prompt ({@code --append-system-prompt-file}), or null for none.
+     * Claude Code's system prompt ({@code --append-system-prompt-file}), or null for none. {@code guarded}: Auto-fix is
+     * on for the chat, so {@link com.editora.agent.AgentGuards#CLI_DENY} are denied too (docs/ade-autofix.md, D5).
      */
     public record Launch(
             String sessionId,
@@ -181,10 +182,21 @@ public final class ClaudeCli {
             Mode mode,
             String model,
             @Nullable String mcpConfig,
-            @Nullable String appendPromptFile) {
+            @Nullable String appendPromptFile,
+            boolean guarded) {
+
+        public Launch(
+                String sessionId,
+                boolean resume,
+                Mode mode,
+                String model,
+                @Nullable String mcpConfig,
+                @Nullable String appendPromptFile) {
+            this(sessionId, resume, mode, model, mcpConfig, appendPromptFile, false);
+        }
 
         public Launch(String sessionId, boolean resume, Mode mode, String model, @Nullable String mcpConfig) {
-            this(sessionId, resume, mode, model, mcpConfig, null);
+            this(sessionId, resume, mode, model, mcpConfig, null, false);
         }
     }
 
@@ -235,6 +247,10 @@ public final class ClaudeCli {
                 launch.mode().cliMode,
                 "--disallowed-tools",
                 "AskUserQuestion"));
+        if (launch.guarded()) {
+            // Auto-fix is on: never force-push, rebase, merge or close, in any mode (D5). More values of the option.
+            argv.addAll(com.editora.agent.AgentGuards.CLI_DENY);
+        }
         argv.add(launch.resume() ? "--resume" : "--session-id");
         argv.add(launch.sessionId());
         if (!launch.model().isBlank()) {

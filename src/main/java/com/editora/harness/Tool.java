@@ -81,6 +81,11 @@ public interface Tool {
         /** The chat's folder: every path is resolved against it and must stay inside it. */
         Path root();
 
+        /** The chat's session id ({@code ""} when there is none): Auto-fix's guard is kept by it. */
+        default String sessionId() {
+            return "";
+        }
+
         /** The window, for language-server, search, diagnostics and Git lookups; null outside a window. */
         @Nullable
         McpBridge bridge();
