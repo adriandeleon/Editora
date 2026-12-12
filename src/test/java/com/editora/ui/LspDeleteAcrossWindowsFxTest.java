@@ -8,10 +8,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import com.editora.config.ConfigManager;
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 import com.editora.history.HistoryBlobStore;
+import com.editora.history.HistoryRevision;
+import com.editora.io.PathKeys;
 import com.editora.lsp.WorkspaceEditMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

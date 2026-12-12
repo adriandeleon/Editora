@@ -25,7 +25,6 @@ import javafx.scene.image.PixelFormat;
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.editor.highlight.TextMateHighlighter;
 import com.editora.editor.markdown.PreviewImageLoader;
-import com.editora.print.PrintService;
 import org.commonmark.node.Node;
 import org.eclipse.tm4e.core.grammar.IGrammar;
 import org.fxmisc.richtext.model.StyleSpans;
@@ -283,7 +282,7 @@ public final class PdfExportService {
     /**
      * Exports the lines {@code [start, end)} of {@code text} as a code PDF numbered from
      * {@code firstLineNumber} — the excerpt's own line numbers in its file. Highlighted from the whole text,
-     * as {@code PrintService.prepareCodeLines} does.
+     * as the print preview does.
      */
     public void exportCodeLines(
             String text,
@@ -302,7 +301,7 @@ public final class PdfExportService {
             Result result;
             try {
                 StyleSpans<Collection<String>> spans =
-                        PrintService.excerptSpans(text, start, end, highlight ? fileName : null);
+                        HighlightedExcerpt.spans(text, start, end, highlight ? fileName : null);
                 int unrendered = CodePdfWriter.write(
                         text.substring(start, end), spans, lineNumbers, firstLineNumber, tabSize, page, meta, out);
                 result = new Result(true, "", unrendered);

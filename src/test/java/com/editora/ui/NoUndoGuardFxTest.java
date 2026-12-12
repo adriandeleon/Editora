@@ -10,10 +10,10 @@ import java.util.concurrent.TimeUnit;
 import javafx.scene.control.Label;
 
 import com.editora.command.CommandRegistry;
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 import com.editora.history.HistoryBlobStore;
+import com.editora.history.HistoryRevision;
+import com.editora.io.PathKeys;
 import com.editora.search.SearchQuery;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;

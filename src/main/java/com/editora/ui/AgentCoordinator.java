@@ -39,15 +39,15 @@ import com.editora.agent.AcpClient;
 import com.editora.agent.AcpJson;
 import com.editora.agent.LmStudioAgent;
 import com.editora.ai.AiProvider;
+import com.editora.base.PathDisplay;
 import com.editora.config.AgentSessionHistory;
-import com.editora.config.PathDisplay;
-import com.editora.config.PathKeys;
 import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
 import com.editora.git.RelativeTime;
 import com.editora.io.AtomicFileWrite;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.io.PathKeys;
 import com.editora.io.StagedExport;
 import com.editora.perf.OffFx;
 import com.editora.process.PacedDrain;
@@ -1102,7 +1102,7 @@ final class AgentCoordinator implements AcpClient.Host {
                 com.editora.base.Os.isWindows(),
                 claudeTranscripts());
         return new com.editora.agent.InProcessAcpTransport(
-                "claude-cli", com.editora.claudecli.ClaudeCodeAgent.server(config));
+                "claude-cli", (in, out, cwd) -> new com.editora.claudecli.ClaudeCodeAgent(config).serve(in, out, cwd));
     }
 
     /** Where the Claude Code CLI's chats are kept to be shown again ({@code claude-cli-chats}); null with no config. */

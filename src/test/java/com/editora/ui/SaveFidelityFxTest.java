@@ -13,8 +13,8 @@ import java.util.stream.Stream;
 
 import javafx.scene.control.Label;
 
+import com.editora.base.PathDisplay;
 import com.editora.command.CommandRegistry;
-import com.editora.config.PathDisplay;
 import com.editora.editor.EditorBuffer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;

@@ -20,7 +20,7 @@ import javafx.scene.text.Text;
 
 import com.editora.editor.AfterLayoutPaint;
 import com.editora.editor.LazyTooltip;
-import com.editora.text.FoldRegions;
+import com.editora.fold.FoldRegions;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.Paragraph;
 import org.fxmisc.richtext.model.StyleSpan;

@@ -23,7 +23,7 @@ import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.editor.UiZoom;
 import com.editora.recovery.RecoveryStore;
 import org.jspecify.annotations.Nullable;

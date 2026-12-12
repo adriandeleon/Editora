@@ -37,7 +37,7 @@ import javafx.scene.layout.VBox;
 
 import com.editora.base.AppInfo;
 import com.editora.base.Os;
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.doctor.DoctorCheck;
 import com.editora.doctor.DoctorReport;
 import com.editora.doctor.DoctorStatus;

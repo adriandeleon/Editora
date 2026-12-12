@@ -4,7 +4,7 @@ import java.util.List;
 
 import com.editora.editor.fold.NarrowCarry;
 import com.editora.editor.markdown.ScrollAnchor;
-import com.editora.text.FoldRegions;
+import com.editora.fold.FoldRegions;
 import org.jspecify.annotations.Nullable;
 
 /**

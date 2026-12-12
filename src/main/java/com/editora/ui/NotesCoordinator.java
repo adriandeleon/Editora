@@ -26,16 +26,17 @@ import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.util.Duration;
 
-import com.editora.config.FileIdentity;
+import com.editora.config.NoteKeys;
 import com.editora.config.NoteScope;
 import com.editora.config.NoteStatus;
 import com.editora.config.NoteStore;
-import com.editora.config.PathKeys;
 import com.editora.config.PersonalNote;
 import com.editora.config.TextAnchor;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
 import com.editora.editor.notes.NoteDraft;
+import com.editora.io.FileIdentity;
+import com.editora.io.PathKeys;
 import com.editora.perf.OffFx;
 import com.editora.text.EncryptedNames;
 import com.editora.vfs.Vfs;
@@ -650,7 +651,7 @@ final class NotesCoordinator {
             Map<String, List<PersonalNote>> map, FileIdentity id, Supplier<String> hash) {
         // A content-hash match only means "same bytes" — it is trusted only when the note's own file is gone
         // from disk (a rename). Otherwise opening a copy of an annotated file stole its notes; see PathKeys.
-        return PathKeys.findKeyByIdentity(map, id, hash, path -> {
+        return NoteKeys.findKeyByIdentity(map, id, hash, path -> {
             try {
                 return !path.isBlank() && Files.exists(Path.of(path));
             } catch (RuntimeException e) {

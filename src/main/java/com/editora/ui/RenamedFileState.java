@@ -7,9 +7,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.editora.config.PathKeys;
 import com.editora.config.WorkspaceState;
 import com.editora.io.CaseOnlyRename;
+import com.editora.io.PathKeys;
 import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 

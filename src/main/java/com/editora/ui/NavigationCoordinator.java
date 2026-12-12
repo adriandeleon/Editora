@@ -26,7 +26,6 @@ import javafx.stage.Window;
 
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
-import com.editora.config.PathKeys;
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
 import com.editora.config.RecentFiles;
@@ -36,6 +35,8 @@ import com.editora.editor.UiZoom;
 import com.editora.editor.fold.FoldTree;
 import com.editora.editor.fold.NarrowLines;
 import com.editora.editor.undo.UndoHistory;
+import com.editora.fold.FoldRegions;
+import com.editora.io.PathKeys;
 import com.editora.perf.Looked;
 import com.editora.perf.OffFx;
 import com.editora.search.RelatedFiles;
@@ -44,7 +45,6 @@ import com.editora.snippet.SnippetManager;
 import com.editora.snippet.SnippetPreview;
 import com.editora.snippet.SurroundSnippets;
 import com.editora.template.NewFileContent;
-import com.editora.text.FoldRegions;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 

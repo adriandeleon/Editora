@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Set;
 
 import com.editora.config.migration.ConfigMigrations;
+import com.editora.history.HistoryRevision;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;

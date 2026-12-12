@@ -23,7 +23,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.git.BlameParser;

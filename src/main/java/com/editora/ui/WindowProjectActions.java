@@ -10,14 +10,14 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Tab;
 
-import com.editora.config.PathDisplay;
-import com.editora.config.PathKeys;
+import com.editora.base.PathDisplay;
 import com.editora.config.Project;
 import com.editora.config.ProjectSettings;
 import com.editora.config.ProjectSettingsFile;
 import com.editora.config.WorkspaceState;
 import com.editora.editor.EditorBuffer;
-import com.editora.text.FoldRegions;
+import com.editora.fold.FoldRegions;
+import com.editora.io.PathKeys;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 

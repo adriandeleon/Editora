@@ -33,8 +33,8 @@ import javafx.scene.input.KeyEvent;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
+import com.editora.base.PathDisplay;
 import com.editora.command.CommandRegistry;
-import com.editora.config.PathDisplay;
 import com.editora.editor.EditorBuffer;
 import com.editora.io.AtomicFileWrite;
 import com.editora.vfs.EmbeddedSftpFixture;

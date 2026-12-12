@@ -16,7 +16,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.stage.Stage;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.config.Project;
 import com.editora.editor.EditorBuffer;
 import com.editora.template.NewFileCatalog;

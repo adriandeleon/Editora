@@ -3,7 +3,8 @@ package com.editora.text;
 import java.util.Comparator;
 import java.util.List;
 
-import com.editora.text.FoldRegions.Region;
+import com.editora.fold.FoldRegions;
+import com.editora.fold.FoldRegions.Region;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

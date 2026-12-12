@@ -10,7 +10,7 @@ import java.util.function.Supplier;
 
 import javafx.application.Platform;
 
-import com.editora.config.HistoryRevision;
+import com.editora.history.HistoryRevision;
 import com.editora.http.ResponseRedirects;
 
 /**

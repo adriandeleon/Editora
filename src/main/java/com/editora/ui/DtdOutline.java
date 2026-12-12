@@ -3,9 +3,9 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.editora.fold.FoldRegions.Region;
 import com.editora.structured.DtdDeclarations;
 import com.editora.structured.DtdDeclarations.Decl;
-import com.editora.text.FoldRegions.Region;
 
 /**
  * The Structure window's outline of a DTD without a language server: a row per element, with

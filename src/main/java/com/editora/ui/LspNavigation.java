@@ -24,7 +24,7 @@ import java.util.function.Predicate;
 
 import javafx.application.Platform;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.JavaTypeAtLine;
 import com.editora.lsp.JavadocSkip;

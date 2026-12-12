@@ -17,8 +17,8 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 
+import com.editora.fold.FoldRegions;
 import com.editora.search.FuzzyMatch;
-import com.editora.text.FoldRegions;
 import com.editora.text.LanguageRegistry;
 import com.editora.ui.ListingService.Item;
 import com.editora.ui.ListingService.Listed;

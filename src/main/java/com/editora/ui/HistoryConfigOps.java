@@ -8,7 +8,7 @@ import java.util.function.Consumer;
 
 import com.editora.config.ConfigManager;
 import com.editora.config.HistoryPurgeHold;
-import com.editora.config.HistoryRevision;
+import com.editora.history.HistoryRevision;
 
 /**
  * The half of {@link HistoryCoordinator.Ops} that is the configuration store and nothing else: where the

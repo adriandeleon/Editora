@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 
 import javafx.application.Platform;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.index.DeclarationScanner;
 import com.editora.index.JsLocals;
 import com.editora.index.Symbol;

@@ -10,8 +10,8 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.Tab;
 
 import com.editora.command.CommandRegistry;
-import com.editora.config.HistoryRevision;
 import com.editora.editor.EditorBuffer;
+import com.editora.history.HistoryRevision;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;

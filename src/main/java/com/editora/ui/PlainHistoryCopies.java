@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 import com.editora.config.ConfigManager;
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
+import com.editora.history.HistoryRevision;
+import com.editora.io.PathKeys;
 
 /**
  * How many revisions Local History holds of a file, in every project's bucket — the plain copies left behind

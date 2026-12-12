@@ -1,12 +1,10 @@
-package com.editora.config;
+package com.editora.macro;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import com.editora.macro.Macro;
-import com.editora.macro.MacroIds;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import org.jspecify.annotations.Nullable;

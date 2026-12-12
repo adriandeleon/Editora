@@ -880,6 +880,7 @@
                                         <include>com.editora.editor.structured</include>
                                         <include>com.editora.editor.todo</include>
                                         <include>com.editora.format</include>
+                                        <include>com.editora.macro</include> <!-- first floor 2026-12-11: master 637bb58bc regrouped after the package-cycle moves -->
                                     </includes>
                                     <limits>
                                         <limit>
@@ -895,6 +896,7 @@
                                         <include>com.editora.command</include>
                                         <include>com.editora.config</include>
                                         <include>com.editora.editor.highlight</include>
+                                        <include>com.editora.fold</include> <!-- first floor 2026-12-11: master 637bb58bc regrouped after the package-cycle moves -->
                                         <include>com.editora.jstools</include>
                                         <include>com.editora.markdown</include>
                                         <include>com.editora.mcp</include>

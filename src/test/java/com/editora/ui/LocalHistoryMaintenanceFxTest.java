@@ -19,10 +19,10 @@ import javafx.stage.Window;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 import com.editora.history.HistoryBlobStore;
+import com.editora.history.HistoryRevision;
+import com.editora.io.PathKeys;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;

@@ -254,7 +254,7 @@
       "condition": {
         "typeReached": "com.editora.config.HistoryStore"
       },
-      "type": "com.editora.config.HistoryRevision",
+      "type": "com.editora.history.HistoryRevision",
       "allDeclaredConstructors": true,
       "allPublicMethods": true,
       "allDeclaredFields": true

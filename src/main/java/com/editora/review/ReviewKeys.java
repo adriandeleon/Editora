@@ -3,8 +3,8 @@ package com.editora.review;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 
-import com.editora.config.PathKeys;
 import com.editora.io.PathContainment;
+import com.editora.io.PathKeys;
 import org.jspecify.annotations.Nullable;
 
 /** How a repository and a file in it are named in {@code reviews.json}. Pure, but for {@link #resolveWithin}. */

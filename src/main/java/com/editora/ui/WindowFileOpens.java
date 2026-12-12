@@ -10,7 +10,7 @@ import java.util.function.Consumer;
 import javafx.application.Platform;
 import javafx.scene.control.Tab;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.editor.EditorBuffer;
 import com.editora.editorconfig.EditorConfig;
 import com.editora.editorconfig.EditorConfigProperties;

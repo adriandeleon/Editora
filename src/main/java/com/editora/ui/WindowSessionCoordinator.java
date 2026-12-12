@@ -19,9 +19,9 @@ import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.stage.Stage;
 
+import com.editora.base.PathDisplay;
 import com.editora.config.ConfigManager;
 import com.editora.config.EditorGroupLayout;
-import com.editora.config.PathDisplay;
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
 import com.editora.config.RunConfiguration;

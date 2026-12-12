@@ -5,8 +5,8 @@ import java.util.Collection;
 import java.util.List;
 
 import com.editora.editor.highlight.TextMateHighlighter.Symbol;
-import com.editora.text.FoldRegions;
-import com.editora.text.FoldRegions.Region;
+import com.editora.fold.FoldRegions;
+import com.editora.fold.FoldRegions.Region;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.StyledDocument;
 import org.fxmisc.richtext.model.TwoDimensional.Bias;

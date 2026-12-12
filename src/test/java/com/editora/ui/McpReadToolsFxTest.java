@@ -6,9 +6,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Callable;
 
-import com.editora.config.HistoryRevision;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.crypto.EncryptionState;
+import com.editora.history.HistoryRevision;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;

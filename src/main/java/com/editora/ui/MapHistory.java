@@ -9,7 +9,7 @@ import java.util.function.Predicate;
 import java.util.function.ToIntBiFunction;
 import java.util.function.ToIntFunction;
 
-import com.editora.config.PathKeys;
+import com.editora.io.PathKeys;
 import org.jspecify.annotations.Nullable;
 
 /**

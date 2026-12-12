@@ -2,7 +2,7 @@ package com.editora.ui;
 
 import java.util.List;
 
-import com.editora.text.FoldRegions;
+import com.editora.fold.FoldRegions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

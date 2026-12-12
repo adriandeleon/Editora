@@ -48,13 +48,17 @@ class PackageDependencyTest {
             "config",
             "editops",
             "editorconfig",
+            // Where a document folds (FoldRegions, which left text to end the text-markdown cycle).
+            "fold",
             "i18n",
+            // File identity and path keys (PathKeys, FileIdentity, which left config for io).
+            "io",
             "markdown",
             "perf",
             "snippet",
             "structured",
             // The toolkit-free text model the editor shares with lsp, search, crypto, template and editops:
-            // LSP value types, fold regions, search matching, language detection.
+            // LSP value types, search matching, language detection.
             "text",
             // Live collaboration's toolkit-free sync core; editor.collab is its presentation in the buffer.
             "collab",

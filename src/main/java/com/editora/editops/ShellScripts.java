@@ -1,12 +1,13 @@
-package com.editora.text;
+package com.editora.editops;
 
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
-import com.editora.editops.LineEndings;
 import com.editora.editorconfig.EditorConfigCharset;
 import com.editora.editorconfig.EditorConfigProperties;
+import com.editora.text.LanguageRegistry;
+import com.editora.text.Shebang;
 import org.jspecify.annotations.Nullable;
 
 /**

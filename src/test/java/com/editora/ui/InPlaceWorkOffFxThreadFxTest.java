@@ -20,7 +20,6 @@ import javafx.scene.layout.VBox;
 
 import com.editora.build.GradleDebugInit;
 import com.editora.config.NoteScope;
-import com.editora.config.PathKeys;
 import com.editora.config.PersonalNote;
 import com.editora.config.Settings;
 import com.editora.config.TextAnchor;
@@ -29,6 +28,7 @@ import com.editora.editor.completion.BufferCompletion;
 import com.editora.editor.notes.NoteManager;
 import com.editora.i18n.Messages;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.io.PathKeys;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
 import com.editora.search.SearchQuery;

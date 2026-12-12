@@ -20,7 +20,6 @@ import java.util.zip.ZipOutputStream;
 
 import com.editora.plugin.PluginInstaller;
 import com.editora.secrets.EncryptedFileStore;
-import com.editora.sync.SyncEngine;
 
 /**
  * Exports a config directory to a timestamped {@code .zip}. Used by the Settings → Advanced
@@ -297,8 +296,8 @@ public final class ConfigExporter {
      */
     static String withoutSyncCredentials(String text) {
         return SYNC_URL.matcher(text)
-                .replaceAll(
-                        m -> Matcher.quoteReplacement(m.group(1) + SyncEngine.withoutCredentials(m.group(2)) + "\""));
+                .replaceAll(m ->
+                        Matcher.quoteReplacement(m.group(1) + UrlCredentials.withoutCredentials(m.group(2)) + "\""));
     }
 
     /**

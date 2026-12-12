@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Supplier;
 
+import com.editora.fold.FoldRegions;
 import com.editora.logviewer.LogFileNames;
 
 /**

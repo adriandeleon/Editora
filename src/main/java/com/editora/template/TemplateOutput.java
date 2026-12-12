@@ -18,10 +18,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 
+import com.editora.editops.ShellScripts;
 import com.editora.editorconfig.EditorConfigProperties;
 import com.editora.editorconfig.EditorConfigTransform;
 import com.editora.io.PathContainment;
-import com.editora.text.ShellScripts;
 import org.jspecify.annotations.Nullable;
 
 /**

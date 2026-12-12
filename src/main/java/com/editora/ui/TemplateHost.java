@@ -7,9 +7,9 @@ import java.util.function.Consumer;
 import javafx.scene.control.Tab;
 import javafx.stage.Stage;
 
+import com.editora.base.PathDisplay;
 import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;
-import com.editora.config.PathDisplay;
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
 import com.editora.editor.EditorBuffer;

@@ -10,10 +10,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import com.editora.config.HistoryRevision;
 import com.editora.config.SharedConfig;
 import com.editora.history.HistoryBlobStore;
 import com.editora.history.HistoryRetention.RetentionPolicy;
+import com.editora.history.HistoryRevision;
 import com.editora.history.HistoryService;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;

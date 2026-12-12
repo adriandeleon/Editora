@@ -20,15 +20,15 @@ import javafx.scene.control.TextInputControl;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
-import com.editora.config.FileIdentity;
 import com.editora.config.NoteScope;
 import com.editora.config.NoteStatus;
-import com.editora.config.PathKeys;
 import com.editora.config.PersonalNote;
 import com.editora.config.Settings;
 import com.editora.config.TextAnchor;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.notes.NoteDraft;
+import com.editora.io.FileIdentity;
+import com.editora.io.PathKeys;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;

@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit;
 import com.editora.history.HistoryBlobStore;
 import com.editora.history.HistoryRetention;
 import com.editora.history.HistoryRetention.RetentionPolicy;
+import com.editora.history.HistoryRevision;
 import com.editora.history.HistoryService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;

@@ -16,7 +16,7 @@ the editing helpers (`Indenter`, `Commenter`, `MarkdownLint`, `MarkdownLintFix`,
 The cheapest way to cover the toolkit-bound packages (`ui`, `editor`) is to **extract a pure
 decision helper and unit-test that** rather than drive the UI: effective-visibility/gating
 predicates, caret-navigation math, path keying, and the like. See `ui/Chrome`, `editor/TextNav`,
-`config/PathKeys` for the pattern. When you write a feature, factor the decision out of the
+`io/PathKeys` for the pattern. When you write a feature, factor the decision out of the
 JavaFX code so it can be tested directly.
 
 ## Guard tests
@@ -363,9 +363,11 @@ Every package of 300 lines or more has its own line floor (Pauta QUAL-03), measu
 | `editor.structured` | 0.94 | 97.9% |
 | `editor.todo` | 0.94 | 97.5% |
 | `format` | 0.94 | 97.9% |
+| `macro` | 0.94 | 97.4% |
 | `command` | 0.93 | 96.9% |
 | `config` | 0.93 | 95.4% |
 | `editor.highlight` | 0.93 | 96.5% |
+| `fold` | 0.93 | 96.2% |
 | `jstools` | 0.93 | 96.4% |
 | `markdown` | 0.93 | 96.4% |
 | `mcp` | 0.93 | 95.2% |

@@ -3,6 +3,7 @@ package com.editora.config;
 import java.util.List;
 import java.util.UUID;
 
+import com.editora.io.FileIdentity;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 /**

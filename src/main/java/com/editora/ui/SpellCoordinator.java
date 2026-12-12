@@ -6,11 +6,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import com.editora.config.PathKeys;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.spell.BufferSpell;
 import com.editora.editor.spell.SpellDictionaries;
+import com.editora.io.PathKeys;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;

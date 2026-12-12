@@ -17,7 +17,7 @@ import java.util.function.Supplier;
 import javafx.application.Platform;
 import javafx.stage.FileChooser;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.XmlGrammarBinding;

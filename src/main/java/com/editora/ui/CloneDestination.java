@@ -5,7 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.stream.Stream;
 
-import com.editora.config.PathKeys;
+import com.editora.io.PathKeys;
 import org.jspecify.annotations.Nullable;
 
 /**

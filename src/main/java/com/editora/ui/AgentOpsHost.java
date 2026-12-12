@@ -8,10 +8,10 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
 import com.editora.config.AgentSessionHistory;
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
+import com.editora.history.HistoryRevision;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.io.PathKeys;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;

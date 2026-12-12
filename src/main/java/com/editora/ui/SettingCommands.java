@@ -14,6 +14,7 @@ import com.editora.build.BuildTool;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.config.Settings;
+import com.editora.config.UrlCredentials;
 import com.editora.dap.BrowserLaunch;
 import com.editora.dap.PythonTemplates;
 import com.editora.editor.spell.SpellDictionaries;
@@ -632,7 +633,7 @@ final class SettingCommands {
                         key("settings.sync.repo"),
                         Settings::getSyncRepoUrl,
                         Settings::setSyncRepoUrl,
-                        v -> SyncEngine.hasCredentials(v.strip()) ? tr("settings.sync.repo.credentials") : null),
+                        v -> UrlCredentials.hasCredentials(v.strip()) ? tr("settings.sync.repo.credentials") : null),
                 text(
                         key("settings.sync.branch"),
                         Settings::getSyncBranch,
