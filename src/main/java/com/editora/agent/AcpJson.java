@@ -134,6 +134,22 @@ public final class AcpJson {
         return p;
     }
 
+    /**
+     * {@code params} with {@code folders} (absolute) as {@code additionalDirectories}: more folders the session works
+     * in beside its {@code cwd} (G16). Editora's Claude Code adapter passes each as {@code --add-dir}; an agent that does
+     * not know the field ignores it. Nothing is added for none. Returns {@code params}.
+     */
+    public static ObjectNode withAdditionalDirectories(ObjectNode params, List<String> folders) {
+        if (!folders.isEmpty()) {
+            ArrayNode dirs = params.putArray(ADDITIONAL_DIRECTORIES);
+            folders.forEach(dirs::add);
+        }
+        return params;
+    }
+
+    /** The session parameter that names more folders than {@code cwd} ({@link #withAdditionalDirectories}). */
+    public static final String ADDITIONAL_DIRECTORIES = "additionalDirectories";
+
     private static ArrayNode mcpServers(ObjectMapper m, List<McpServer> servers) {
         ArrayNode arr = m.createArrayNode();
         for (McpServer s : servers) {

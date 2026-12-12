@@ -86,6 +86,10 @@ final class SessionCatalogJson {
         if (a != null && a.worthKeeping()) {
             o.set("autofix", writeAutofix(a));
         }
+        if (!r.extraFolders().isEmpty()) {
+            ArrayNode folders = o.putArray("extraFolders");
+            r.extraFolders().forEach(folders::add);
+        }
         return o;
     }
 
@@ -242,7 +246,30 @@ final class SessionCatalogJson {
                 text(node, "parentId"),
                 SessionRecord.StartedBy.parse(text(node, "startedBy")),
                 node.path("notesSeenAt").asLong(0),
-                readAutofix(node.get("autofix")));
+                readAutofix(node.get("autofix")),
+                extraFolders(node.get("extraFolders")));
+    }
+
+    /** The {@code extraFolders} array's absolute paths; anything else in it is skipped. */
+    private static List<String> extraFolders(@Nullable JsonNode node) {
+        List<String> out = new ArrayList<>();
+        if (node != null && node.isArray()) {
+            for (JsonNode n : node) {
+                String path = n.isTextual() ? n.asText().strip() : "";
+                if (!path.isEmpty() && isAbsolute(path) && !out.contains(path)) {
+                    out.add(path);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static boolean isAbsolute(String path) {
+        try {
+            return java.nio.file.Path.of(path).isAbsolute();
+        } catch (java.nio.file.InvalidPathException e) {
+            return false;
+        }
     }
 
     /** The {@code reviewedFiles} object's text values, by path; entries of another type are skipped. */

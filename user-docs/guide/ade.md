@@ -572,6 +572,19 @@ grayed in the menus and the palette, and its tooltip says why. When the line
 is narrow, as in the split view, the branch and the **Branch** menu stay; the
 rest makes room, and **Review** moves into the menu.
 
+#### More folders
+
+A Claude Code CLI session can work in more folders than its own: a library
+beside the app, a docs repository. Add them in **New session** (**Extra
+folders → Add…**) or later with **Add Folder…** in the **Branch** menu or
+**Session → Agent** (**Session: Add Folder…** in the palette); **Remove
+Folder…** takes one away. Each folder is trusted first, asked as for the
+session's own folder. The agent gets them as `--add-dir` when it starts: the
+CLI cannot take one while it runs, so an idle session's agent starts again on
+your next prompt, and a busy one after its turn. The project's tooltip in the
+header lists them. Other agents have no way to take extra folders over ACP,
+so the commands are grayed for them, saying so.
+
 ### Taking the work back
 
 On a chat in a worktree, the **Branch** menu (and the **Session** commands of

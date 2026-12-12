@@ -781,6 +781,7 @@ final class AgentSession implements AcpClient.Host {
         replaying = true;
         keptUntilReplay = keepShown ? entry.label() : null;
         List<AcpJson.McpServer> tools = ops.editoraTools();
+        List<String> extra = ops.extraFolders();
         // A session that ran in a private folder resumes in a new one: that folder went with it. The catalog keeps
         // such a chat with no folder (""), which is not the current directory.
         boolean privateFolder = cwd == null || isPrivateFolder(cwd);
@@ -790,7 +791,7 @@ final class AgentSession implements AcpClient.Host {
                         // take the turn numbers they had, which this session's rewind book knows them by.
                         post((Runnable) () -> replaceKeptTranscript(entry.label()));
                     }
-                    return fresh.resumeSession(entry.sessionId(), folder, tools);
+                    return fresh.resumeSession(entry.sessionId(), folder, tools, extra);
                 })
                 .whenComplete((sid, error) -> post((Runnable) () -> {
                     replaying = false; // after the replayed updates, which the inbox applies first
@@ -863,7 +864,8 @@ final class AgentSession implements AcpClient.Host {
         }
         Path cwd = startFolder(); // null: a private folder, made as the agent starts
         List<AcpJson.McpServer> tools = ops.editoraTools(); // on the FX thread: it reads settings
-        return openSession(cwd, (fresh, folder) -> fresh.newSession(folder, tools));
+        List<String> extra = ops.extraFolders();
+        return openSession(cwd, (fresh, folder) -> fresh.newSession(folder, tools, extra));
     }
 
     /**

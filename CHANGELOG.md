@@ -223,6 +223,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     ([docs/ade-side-panes.md](docs/ade-side-panes.md#run-configurations)).
   - **Preview colour scheme.** The Preview pane's size list also sets the page's colour scheme, **Light**, **Dark** or
     **System** (CSS `prefers-color-scheme`), kept per tab ([docs/ade-browser.md](docs/ade-browser.md)).
+  - **More folders per session.** A Claude Code CLI session can work in extra folders, added in **New session** or with
+    **Session: Add Folder…** (each trusted first) and passed as `--add-dir` when the agent next starts; the header's
+    project tooltip lists them. Other agents have no such option over ACP, and the commands say so
+    ([docs/ade-sessions.md](docs/ade-sessions.md#more-folders)).
 - **The agent panel colours code.** In the IDE's AI Agent panel, the lines a Write, Edit or patch card shows are
   coloured by the file's language, and so is a reply's fenced code block, also while it streams, in the editor
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).

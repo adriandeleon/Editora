@@ -183,7 +183,23 @@ public final class ClaudeCli {
             String model,
             @Nullable String mcpConfig,
             @Nullable String appendPromptFile,
-            boolean guarded) {
+            boolean guarded,
+            List<String> addDirs) {
+
+        public Launch {
+            addDirs = List.copyOf(addDirs);
+        }
+
+        public Launch(
+                String sessionId,
+                boolean resume,
+                Mode mode,
+                String model,
+                @Nullable String mcpConfig,
+                @Nullable String appendPromptFile,
+                boolean guarded) {
+            this(sessionId, resume, mode, model, mcpConfig, appendPromptFile, guarded, List.of());
+        }
 
         public Launch(
                 String sessionId,
@@ -250,6 +266,11 @@ public final class ClaudeCli {
         if (launch.guarded()) {
             // Auto-fix is on: never force-push, rebase, merge or close, in any mode (D5). More values of the option.
             argv.addAll(com.editora.agent.AgentGuards.CLI_DENY);
+        }
+        for (String dir : launch.addDirs()) {
+            // More folders than the working one (G16): one option each, as the option takes several values.
+            argv.add("--add-dir");
+            argv.add(dir);
         }
         argv.add(launch.resume() ? "--resume" : "--session-id");
         argv.add(launch.sessionId());

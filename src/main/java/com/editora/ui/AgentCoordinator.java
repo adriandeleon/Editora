@@ -122,6 +122,14 @@ final class AgentCoordinator implements AcpClient.Host {
         }
 
         /**
+         * More folders the agent works in beside {@link #projectRoot} (absolute; an ADE session's extra folders, G16),
+         * each trusted: sent as the session's {@code additionalDirectories}. None by default. FX thread.
+         */
+        default List<String> extraFolders() {
+            return List.of();
+        }
+
+        /**
          * What the Editora Agent's chat may do with side sessions (docs/ade-side-sessions.md, S4): an ADE chat's, the
          * service its other agents reach over MCP through {@link #editoraTools}; null (the AI Agent panel, D11): the
          * agent offers no session tools. FX thread, as the agent starts.

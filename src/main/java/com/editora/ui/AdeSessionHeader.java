@@ -242,8 +242,8 @@ final class AdeSessionHeader extends HBox {
         boolean tree = inWorktree(shown);
         String projectName = projectName(shown);
         project.setText(projectName);
-        ControlNames.tip(
-                project, shown.projectFolder().isBlank() ? tr("ade.sessions.noProject") : shown.projectFolder());
+        // The extra folders too (G16): the agent works in them as well.
+        ControlNames.tip(project, AdeSessionFolders.projectTip(shown));
         String baseName = shown.baseBranch() == null ? "" : shown.baseBranch();
         base.setText(baseName);
         wantBase = tree && !baseName.isEmpty();

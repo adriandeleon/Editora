@@ -262,6 +262,31 @@ The centre column's top is a `VBox` (`ade-center-top`) that holds the header and
 (`AdeSessionHeader.prSlot()`, on the right before Review) stays empty: it is kept for a compact chip should the banner
 ever be folded into the header.
 
+## More folders
+
+A session's **extra folders** (gap G16; `AdeSessionFolders`): absolute paths the agent works in beside its own folder,
+kept in the record's optional `extraFolders` (no schema bump, as `autofix`, D10: an older build drops them on its next
+write). New session's **Extra folders** row adds them (`AdeNewSessionDialog.Request.extraFolders`); the header's Branch
+menu and the Session menu's Agent submenu have **Add Folder…** (`ade.session.addFolder`, a directory chooser) and
+**Remove Folder…** (`ade.session.removeFolder`). The header's project tooltip lists them
+(`AdeSessionFolders.projectTip`).
+
+- **Trust.** Add Folder… asks to trust the folder at once, with the same question as for a session's folder
+  (`AdeChatOwner.trust`); New session's are asked as the agent starts (`AdeChatOwner.extraFolders`), and one the user
+  does not trust is left out of that start.
+- **How the agent gets them.** `AgentCoordinator.Ops.extraFolders` → `session/new` / `session/load`'s
+  `additionalDirectories` (`AcpJson.withAdditionalDirectories`, an ACP field an agent that does not know it ignores) →
+  Editora's Claude Code adapter (`ClaudeCodeAgent.addDirs`, absolute paths only) → `--add-dir <folder>` per folder
+  (`ClaudeCli.Launch.addDirs`). The CLI (2.1.332, checked) has no control request that adds a folder to a running
+  session, so a change takes effect when the agent next starts: an idle live session is released at once
+  (`AdeSessions.restartForFolders`; it resumes from its session file on the next prompt, with the new folders), a busy
+  one after its turn ends.
+- **Other agents.** ACP has no way to give an agent more folders, and no agent advertises one, so the commands are
+  grayed for any agent but the Claude Code CLI, saying so (`AdeSessionFolders.whyNot`), and for a session whose agent
+  runs in an IDE window. The Claude Code ACP adapter (`claude-code-acp`) is grayed too: it is another program, which
+  Editora does not start with `--add-dir`.
+
+
 ## Attention
 
 UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-2026-12.md).
@@ -550,6 +575,7 @@ Each chat this window runs writes what its transcript shows to `sessions/<id>.js
   another;
 - the agent;
 - the model and the mode it starts in ("Mode and model", below);
+- extra folders (G16, "More folders", below): grayed with the reason for an agent other than the Claude Code CLI;
 - an optional first prompt.
 
 It adds a catalog record, makes the chat, and sends the prompt if there is one; the keyboard then goes to the shown

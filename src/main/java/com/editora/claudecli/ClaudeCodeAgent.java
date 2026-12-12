@@ -246,6 +246,9 @@ public final class ClaudeCodeAgent {
          */
         volatile boolean cliTurn;
 
+        /** More folders than {@link #folder} the CLI works in, as {@code --add-dir} (G16); set before it starts. */
+        volatile List<String> addDirs = List.of();
+
         Chat(String id, Path folder, @Nullable Path mcpConfig, @Nullable Path promptFile, String model, boolean kept) {
             this.id = id;
             this.updates = new ClaudeUpdates(m, id, subagents);
@@ -401,6 +404,25 @@ public final class ClaudeCodeAgent {
         return r;
     }
 
+    /**
+     * The session's {@code additionalDirectories} (G16): absolute folders, each passed as {@code --add-dir}; anything
+     * else in the list is dropped.
+     */
+    static List<String> addDirs(JsonNode params) {
+        List<String> out = new ArrayList<>();
+        for (JsonNode n : params.path(com.editora.agent.AcpJson.ADDITIONAL_DIRECTORIES)) {
+            String dir = n.isTextual() ? n.asText().strip() : "";
+            try {
+                if (!dir.isEmpty() && Path.of(dir).isAbsolute() && !out.contains(dir)) {
+                    out.add(dir);
+                }
+            } catch (java.nio.file.InvalidPathException e) {
+                LOG.log(Level.FINE, "Claude Code CLI: not a folder: " + dir, e);
+            }
+        }
+        return List.copyOf(out);
+    }
+
     /** Starts a chat's process off the reading thread: new ({@code resumeId} null) or resumed. */
     private void open(JsonNode id, JsonNode params, @Nullable String resumeId) {
         if (resumeId != null && resumeId.isBlank()) {
@@ -417,6 +439,7 @@ public final class ClaudeCodeAgent {
         Path folder =
                 cwd.isBlank() ? connectionFolder : Path.of(cwd).toAbsolutePath().normalize();
         JsonNode servers = params.path("mcpServers");
+        List<String> addDirs = addDirs(params);
         work.submit(() -> {
             String sid = resumeId != null ? resumeId : UUID.randomUUID().toString();
             Path mcp = null;
@@ -427,6 +450,7 @@ public final class ClaudeCodeAgent {
                         ? ownerOnlyTempFile("editora-claude-prompt-", ".txt", ClaudeCli.EDITORA_TOOLS_PROMPT)
                         : null;
                 Chat c = new Chat(sid, folder, mcp, prompt, config.model(), resumeId != null);
+                c.addDirs = addDirs;
                 start(c);
                 chats.put(sid, c);
                 if (resumeId != null) {
@@ -477,7 +501,8 @@ public final class ClaudeCodeAgent {
                         c.model,
                         c.mcpConfig == null ? null : c.mcpConfig.toString(),
                         c.promptFile == null ? null : c.promptFile.toString(),
-                        guarded),
+                        guarded,
+                        c.addDirs),
                 config.windows());
         com.editora.agent.AgentGuards.started(c.id, guarded);
         Process p = config.starter().start(argv, c.folder);

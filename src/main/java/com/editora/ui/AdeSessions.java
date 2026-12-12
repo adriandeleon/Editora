@@ -174,6 +174,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** What the chats' agents do with side sessions through Editora's MCP tools (S3). */
     final AdeSessionTools sessionTools;
 
+    /** The shown session's extra folders (G16) and its Tools popover (G17). */
+    final AdeSessionFolders folders;
+
+    /** Sessions whose agent starts again after its turn, to take a change of folders (G16). */
+    private final java.util.Set<String> restartAfterTurn = new java.util.HashSet<>();
+
     /** Test seam: answers New Side Session instead of showing it, given what it would be filled with. */
     @Nullable
     Function<AdeSideSessions.Offer, Optional<AdeNewSessionDialog.Request>> askSideSession;
@@ -365,6 +371,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         this.sideSessions = new AdeSideSessions(sideSessionsHost());
         lifecycle.sideSessions(sideSessions);
         this.sessionTools = new AdeSessionTools(sessionToolsHost());
+        this.folders = new AdeSessionFolders(new AdeSessionFoldersHost(this));
         // The IDE's projects are the sidebar's tree: read now, and again whenever the list changes (an add, a remove or
         // a rename, here or in an IDE window). Once per change, never per row (docs/ade-projects.md, section 4).
         projectsChanged();
@@ -379,7 +386,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         AdePrHost prHost = fake != null ? fake.apply(windows) : new AdePrServices(windows, shared::getSettings);
         this.pr = new AdeSessionPr(
                 prHost, shared, keymap, chats, sides, panes, () -> attention.windowFocused.getAsBoolean(), prHost());
-        lifecycle.onTurnEnded(pr::anyTurnEnded); // every chat's, shown or not: Auto-fix reads its pull request
+        lifecycle.onTurnEnded((id, status) -> {
+            pr.anyTurnEnded(id, status); // every chat's, shown or not: Auto-fix reads its pull request
+            if (restartAfterTurn.remove(id)) {
+                restartNow(id); // its folders changed during the turn (G16)
+            }
+        });
         this.prWatch = pr.watch;
         prWatch.listen(list::prSeen); // the sidebar row's pull request icon: what the watch read, no read of its own
         this.openPr = pr.open;
@@ -708,6 +720,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         registry.register(Command.of(
                 SELECT_MODEL, () -> onFocusedChat(c -> choices.choose(c, AdeAgentChoices.Kind.MODEL))));
         registry.register(Command.of(CYCLE_MODE, () -> onFocusedChat(choices::cycle)));
+        registry.register(Command.of(AdeSessionFolders.ADD, folders::add));
+        registry.register(Command.of(AdeSessionFolders.REMOVE, folders::remove));
         cardCommand(registry, IMPLEMENT_PLAN, t -> t.turnCards().implement());
         cardCommand(registry, APPROVE_PLAN, t -> t.turnCards().approveOnly());
         cardCommand(registry, REJECT_PLAN, t -> t.turnCards().rejectFromCommand());
@@ -774,7 +788,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             case RETRY_TURN -> shown != null && shown.canRetry() ? null : "ade.cards.why.noRetry";
             default -> null;
         };
-        return key != null ? tr(key) : headerActions.reason(id);
+        if (key != null) {
+            return tr(key);
+        }
+        String header = headerActions.reason(id);
+        return header != null ? header : folders.reason(id);
     }
 
     /** Told when what the card commands can act on may have changed: the window's menu bar reads it again. */
@@ -2492,6 +2510,66 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     @Override
     public com.editora.mcp.McpChats.@Nullable Sessions sessionTools(String chatId) {
         return sessionTools.forChat(chatId);
+    }
+
+    /** Chat {@code chatId}'s extra folders, as its record keeps them (G16). */
+    @Override
+    public List<String> extraFolders(String chatId) {
+        return record(chatId).map(SessionRecord::extraFolders).orElse(List.of());
+    }
+
+    /**
+     * Starts chat {@code id}'s agent again so it takes its folders (G16): an idle live one is let go now and resumes on
+     * the next prompt, with them; a busy one after its turn. True when it waits for the turn.
+     */
+    boolean restartForFolders(String id) {
+        AdeChat chat = chats.get(id);
+        AgentSession s = chat == null ? null : chat.session;
+        if (s == null || !s.isLive()) {
+            return false; // not running: it starts with them
+        }
+        if (s.transcript().busy()) {
+            restartAfterTurn.add(id);
+            return true;
+        }
+        restartNow(id);
+        return false;
+    }
+
+    private void restartNow(String id) {
+        AdeChat chat = chats.get(id);
+        AgentSession s = chat == null ? null : chat.session;
+        if (s != null && s.isLive() && !s.transcript().busy()) {
+            s.dispose();
+            idle.markReleased(id); // resumed from its session file on the next prompt, with --add-dir
+        }
+    }
+
+    /** The focused side's chat and header, for the folders and Tools commands. */
+    @Nullable
+    AdeChat focusedChat() {
+        return sides.focused.view == null ? null : sides.focused.shownChat;
+    }
+
+    AdeSessionHeader focusedHeader() {
+        return sides.focused.header;
+    }
+
+    SharedConfig sharedConfig() {
+        return shared;
+    }
+
+    AdeWindow.Echo echoArea() {
+        return echo;
+    }
+
+    @Nullable
+    Window ownerWindow() {
+        return window;
+    }
+
+    Optional<SessionRecord> recordOf(String id) {
+        return record(id);
     }
 
     /** {@code session}'s agent refused mode {@code modeId}: the next New session does not offer it as the last used. */
