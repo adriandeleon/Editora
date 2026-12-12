@@ -330,4 +330,83 @@ class AdeWorktreeCleanupFxTest {
         FxTestSupport.runOnFx(() -> assertTrue(list.cancel(), "not removing: Cancel closes, the reading stops"));
         assertTrue(list.cancelled.get());
     }
+
+    @Test
+    void theDialogsButtonsFollowTheTicksAndCancelDuringARemovalStopsAfterTheOneUnderWay() throws Exception {
+        Path repo = repo();
+        List<SessionRecord> records = List.of(
+                session(repo, "one", 1).withArchived(true),
+                session(repo, "two", 2).withArchived(true));
+        AdeWorktreeFlow flow = flow();
+        AdeWorktreeCleanupDialog list = open(flow, records, Set.of(), 2);
+        FxTestSupport.runOnFx(() -> {
+            // Laid out once in a scene of its own, so the table makes its cells.
+            javafx.scene.Scene scene = new javafx.scene.Scene(list.content(), 1000, 500);
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            List<String> said = new ArrayList<>();
+            for (javafx.scene.Node n : list.table().lookupAll(".table-row-cell")) {
+                if (n instanceof javafx.scene.control.TableRow<?> row && row.getItem() != null) {
+                    said.add(String.valueOf(row.getAccessibleText()));
+                }
+            }
+            assertEquals(2, said.size(), "each row speaks its columns");
+            assertTrue(said.get(0).endsWith(tr("ade.cleanup.ticked")), said.get(0));
+            assertEquals(2, list.table().lookupAll(".check-box").size(), "a tick per row");
+            scene.setRoot(new javafx.scene.layout.Pane());
+
+            javafx.scene.control.Dialog<javafx.scene.control.ButtonType> dialog =
+                    AdeWorktreeCleanupDialog.dialogFor(list);
+            var types = dialog.getDialogPane().getButtonTypes();
+            javafx.scene.control.Button act =
+                    (javafx.scene.control.Button) dialog.getDialogPane().lookupButton(types.get(0));
+            javafx.scene.control.Button cancel =
+                    (javafx.scene.control.Button) dialog.getDialogPane().lookupButton(types.get(1));
+            assertEquals(tr("ade.cleanup.removeCount", 2), act.getText());
+            assertTrue(cancel.isDefaultButton(), "Cancel is the default");
+            assertFalse(act.isDefaultButton());
+
+            // Space ticks and unticks the selected row.
+            list.table().getSelectionModel().select(0);
+            javafx.event.Event.fireEvent(
+                    list.table(),
+                    new javafx.scene.input.KeyEvent(
+                            javafx.scene.input.KeyEvent.KEY_PRESSED,
+                            " ",
+                            " ",
+                            javafx.scene.input.KeyCode.SPACE,
+                            false,
+                            false,
+                            false,
+                            false));
+            assertEquals(tr("ade.cleanup.removeCount", 1), act.getText());
+            list.setTicked(list.rows().get(1), false);
+            assertEquals(tr("ade.cleanup.remove"), act.getText());
+            assertTrue(act.isDisable(), "nothing ticked: nothing to remove");
+            list.setTicked(list.rows().get(0), true);
+            list.setTicked(list.rows().get(1), true);
+
+            act.fire();
+            assertTrue(list.removing(), "Remove started, the dialog kept open");
+            assertTrue(act.isDisable());
+            cancel.fire();
+            assertEquals(tr("ade.cleanup.stopAsked"), list.progressText(), "Cancel says it stops after this one");
+        });
+        Await.until(() -> onFx(() -> !list.removing()), "the removal stopped");
+        FxTestSupport.runOnFx(() -> assertEquals(1, list.removedCount()));
+    }
+
+    @Test
+    void showingTheDialogAndClosingItStopsTheReading() throws Exception {
+        Path repo = repo();
+        SessionRecord one = session(repo, "one", 1).withArchived(true);
+        AtomicReference<AdeWorktreeCleanupDialog> shown = new AtomicReference<>();
+        Dialogs.answerWith(asked -> null); // closed with no answer
+        try {
+            FxTestSupport.runOnFx(() -> shown.set(AdeWorktreeCleanupDialog.show(host(List.of(one), Set.of()), flow())));
+            Await.until(() -> shown.get().cancelled.get(), "closing the dialog cancels the reading");
+        } finally {
+            Dialogs.answerWith(null);
+        }
+    }
 }

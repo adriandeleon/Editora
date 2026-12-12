@@ -385,4 +385,32 @@ class AdeSidebarArrangeFxTest {
         Await.until(() -> !ListedChats.recordOf(sessions, first).markedDone(), "Mark as not done");
         FxTestSupport.runOnFx(() -> assertEquals(tr("ade.session.markedNotDone", "first #echo"), ade().echoText()));
     }
+
+    /** Session: Clean Up Worktrees… hands the dialog this window's catalog, projects, running chats and echo area. */
+    @Test
+    void cleanUpWorktreesListsThisWindowsSessions() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        String first = startChat(sessions, project, "first #echo");
+        List<AdeWorktreeCleanupDialog.Host> hosts = new java.util.ArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            sessions.showCleanup = host -> {
+                hosts.add(host);
+                return new AdeWorktreeCleanupDialog(host, sessions.worktrees);
+            };
+            ade().registry().run(AdeSessions.CLEANUP_WORKTREES);
+            assertEquals(1, hosts.size());
+            AdeWorktreeCleanupDialog.Host host = hosts.getFirst();
+            assertTrue(host.records().stream().anyMatch(r -> r.id().equals(first)), "every catalog record");
+            assertTrue(host.live().contains(first), "its agent runs in this window");
+            assertSame(ade().stage(), host.window());
+            host.echo().say("heard");
+            assertEquals("heard", ade().echoText());
+            host.changed(ListedChats.recordOf(sessions, first).withWorktreeSnapshot("refs/editora/snapshots/x"));
+        });
+        Await.until(
+                () -> "refs/editora/snapshots/x"
+                        .equals(ListedChats.recordOf(sessions, first).worktreeSnapshot()),
+                "a removal's record (its worktree and snapshot) reaches the catalog");
+    }
 }

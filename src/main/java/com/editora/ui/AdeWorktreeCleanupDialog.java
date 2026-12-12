@@ -539,6 +539,18 @@ final class AdeWorktreeCleanupDialog {
     /** Shows Clean Up Worktrees… for {@code host}'s window. FX thread. */
     static AdeWorktreeCleanupDialog show(Host host, AdeWorktreeFlow flow) {
         AdeWorktreeCleanupDialog list = new AdeWorktreeCleanupDialog(host, flow);
+        Dialog<ButtonType> dialog = dialogFor(list);
+        Dialogs.show(dialog, result -> list.cancel()); // closed: the reading in the background stops
+        return list;
+    }
+
+    /**
+     * The dialog around {@code list}, not shown: Remove (its count on it, enabled while something is ticked) keeps it
+     * open while the worktrees go; Cancel, the default, stops the reading, or during a removal stops after the one under
+     * way and keeps it open until then. FX thread.
+     */
+    static Dialog<ButtonType> dialogFor(AdeWorktreeCleanupDialog list) {
+        Host host = list.host;
         Dialog<ButtonType> dialog = Dialogs.styled(new Dialog<>());
         Window owner = host.window();
         if (owner != null) {
@@ -578,7 +590,6 @@ final class AdeWorktreeCleanupDialog {
             }
         });
         list.onFinished = dialog::close;
-        Dialogs.show(dialog, result -> list.cancel()); // closed: the reading in the background stops
-        return list;
+        return dialog;
     }
 }
