@@ -436,6 +436,8 @@ public final class AcpJson {
      * @param diffs the changes its {@code diff} blocks carry, worked out for the panel
      * @param problems the errors and warnings in the files it changed, once it changed them (the Editora Agent says,
      *     in {@code _meta.editora}); null when not known
+     * @param images the pictures its {@code content} blocks carry (a screenshot), in order; empty for none
+     *     (docs/ade-transcript.md, "Images")
      */
     public record ToolCall(
             String id,
@@ -446,7 +448,26 @@ public final class AcpJson {
             String output,
             @Nullable String command,
             List<DiffPreview> diffs,
-            @Nullable Problems problems) {
+            @Nullable Problems problems,
+            List<TranscriptImage> images) {
+
+        public ToolCall {
+            images = List.copyOf(images);
+        }
+
+        /** A call with no pictures. */
+        public ToolCall(
+                String id,
+                @Nullable String title,
+                @Nullable String kind,
+                @Nullable String status,
+                List<Location> locations,
+                String output,
+                @Nullable String command,
+                List<DiffPreview> diffs,
+                @Nullable Problems problems) {
+            this(id, title, kind, status, locations, output, command, diffs, problems, List.of());
+        }
 
         public ToolCall(
                 String id,
@@ -771,6 +792,7 @@ public final class AcpJson {
         }
         StringBuilder output = new StringBuilder();
         List<DiffPreview> diffs = new ArrayList<>();
+        List<TranscriptImage> images = new ArrayList<>();
         JsonNode content = update.get("content");
         if (content != null && content.isArray()) {
             for (JsonNode block : content) {
@@ -792,6 +814,10 @@ public final class AcpJson {
                                 textOf(block, "oldText"),
                                 block.get("newText").asText()));
                     }
+                    continue;
+                }
+                if (images.size() < MAX_IMAGES && image(block) instanceof TranscriptImage picture) {
+                    images.add(picture);
                     continue;
                 }
                 String piece = "content".equals(textOf(block, "type")) ? textOf(block.get("content"), "text") : null;
@@ -834,7 +860,35 @@ public final class AcpJson {
                 output.toString(),
                 command,
                 List.copyOf(diffs),
-                problems);
+                problems,
+                images);
+    }
+
+    /** Most pictures one tool call keeps; a result of more lists the rest as nothing. */
+    static final int MAX_IMAGES = 8;
+
+    /**
+     * The picture a tool call's {@code content} item carries: ACP's {@code {"type": "content", "content": {"type":
+     * "image", "data": …, "mimeType": …}}}, or an MCP image block as it is ({@code {"type": "image", …}}). Null for
+     * any other item, a type a transcript does not show, or data that is not base64. Decoded here, on the agent's
+     * reader thread, never on the FX thread.
+     */
+    static @Nullable TranscriptImage image(JsonNode block) {
+        JsonNode image = "content".equals(textOf(block, "type")) ? block.get("content") : block;
+        if (image == null || !"image".equals(textOf(image, "type"))) {
+            return null;
+        }
+        String mime = textOf(image, "mimeType");
+        if (!TranscriptImage.shownType(mime)) {
+            return null;
+        }
+        String uri = textOf(image, "uri");
+        String name = "";
+        if (uri != null && !uri.isBlank()) {
+            int slash = uri.lastIndexOf('/');
+            name = slash >= 0 ? uri.substring(slash + 1) : uri;
+        }
+        return TranscriptImage.ofBase64(name, java.util.Objects.requireNonNull(mime), textOf(image, "data"));
     }
 
     private static String planText(JsonNode update) {

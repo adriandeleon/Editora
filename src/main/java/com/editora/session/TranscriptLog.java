@@ -15,6 +15,7 @@ import java.util.function.UnaryOperator;
 
 import com.editora.agent.AcpJson;
 import com.editora.agent.DiffPreview;
+import com.editora.agent.TranscriptImage;
 import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -82,6 +83,7 @@ public final class TranscriptLog {
                     n.put("context", redact.apply(p.context()));
                 }
                 putAt(n, p.at());
+                putImages(n, p.images());
             }
             case TranscriptEvent.AgentText t -> {
                 if (t.text().isEmpty()) {
@@ -156,8 +158,95 @@ public final class TranscriptLog {
         return n.toString();
     }
 
+    /**
+     * Whether {@code event} is an entry the log keeps (what {@link #line} writes a line for), without making the line:
+     * cheap, and it reads no picture. Pure.
+     */
+    public static boolean keeps(TranscriptEvent event) {
+        return switch (event) {
+            case TranscriptEvent.AgentText t -> !t.text().isEmpty();
+            case TranscriptEvent.Thought t -> !t.text().isEmpty();
+            case TranscriptEvent.UserPrompt _,
+                    TranscriptEvent.ToolCall _,
+                    TranscriptEvent.ToolLine _,
+                    TranscriptEvent.Line _,
+                    TranscriptEvent.Failure _,
+                    TranscriptEvent.Permission _,
+                    TranscriptEvent.PlanWait _,
+                    TranscriptEvent.PlanAnswered _,
+                    TranscriptEvent.TurnSummary _,
+                    TranscriptEvent.TurnFiles _,
+                    TranscriptEvent.Rewound _,
+                    TranscriptEvent.SideNote _ -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * Writes {@code images} as references ({@code "images"}): each its file's name in the session's picture folder (its
+     * content hash, {@link TranscriptImageStore}), type, size and dimensions; one not kept says so ({@code "kept":
+     * false}). Never the bytes: a log stays small (docs/ade-transcript.md, "Images"). A picture's hash must be known
+     * (the store ran first); one whose hash is not is written as not kept.
+     */
+    private static void putImages(ObjectNode n, List<TranscriptImage> images) {
+        if (images.isEmpty()) {
+            return;
+        }
+        ArrayNode out = n.putArray("images");
+        for (TranscriptImage image : images) {
+            ObjectNode o = out.addObject().put("type", image.mimeType());
+            if (!image.name().isEmpty()) {
+                o.put("name", image.name());
+            }
+            String hash = image.knownHash();
+            if (!image.kept() || hash == null) {
+                o.put("kept", false);
+                continue;
+            }
+            o.put("file", hash + "." + image.extension()).put("size", image.size());
+            if (image.width() > 0 && image.height() > 0) {
+                o.put("w", image.width()).put("h", image.height());
+            }
+        }
+    }
+
+    /** A picture's file name as a log writes it: its content hash (SHA-256, hex) and a known extension. */
+    private static final java.util.regex.Pattern IMAGE_FILE =
+            java.util.regex.Pattern.compile("[0-9a-f]{64}\\.(png|jpg|gif|bmp|webp)");
+
+    /**
+     * The pictures line {@code n} references, in folder {@code images} (null: not known, so each reads as not kept). A
+     * name that is not a content hash's is never resolved: a log line cannot point outside the folder.
+     */
+    private static List<TranscriptImage> readImages(JsonNode n, @Nullable Path images) {
+        JsonNode list = n.path("images");
+        if (!list.isArray() || list.isEmpty()) {
+            return List.of();
+        }
+        List<TranscriptImage> out = new ArrayList<>();
+        for (JsonNode o : list) {
+            String type = o.path("type").asText("image/png");
+            String name = o.path("name").asText("");
+            String file = o.path("file").asText("");
+            if (!o.path("kept").asBoolean(true) || !IMAGE_FILE.matcher(file).matches()) {
+                out.add(TranscriptImage.notKept(name, type));
+                continue;
+            }
+            out.add(TranscriptImage.stored(
+                    images == null ? null : images.resolve(file),
+                    name,
+                    type,
+                    file.substring(0, file.indexOf('.')),
+                    o.path("size").asLong(-1),
+                    o.path("w").asInt(0),
+                    o.path("h").asInt(0)));
+        }
+        return out;
+    }
+
     private static void writeCall(ObjectNode n, AcpJson.ToolCall call, UnaryOperator<String> redact) {
         n.put("id", call.id());
+        putImages(n, call.images());
         putIf(n, "title", call.title(), redact);
         putIf(n, "kind", call.kind(), s -> s);
         putIf(n, "status", call.status(), s -> s);
@@ -218,6 +307,14 @@ public final class TranscriptLog {
      * null for a line that cannot be read (cut short, of a kind this build does not know).
      */
     public static @Nullable Object parse(String text) {
+        return parse(text, null);
+    }
+
+    /**
+     * As {@link #parse(String)}, the pictures a line references read from folder {@code images}, the session's picture
+     * folder ({@link TranscriptImageStore#folderOf}); null: each shows as not kept.
+     */
+    public static @Nullable Object parse(String text, @Nullable Path images) {
         JsonNode n;
         try {
             n = M.readTree(text);
@@ -231,10 +328,11 @@ public final class TranscriptLog {
         return switch (n.path("type").asText("")) {
             case "prompt" ->
                 TranscriptEvent.UserPrompt.sentAt(
-                        s, n.hasNonNull("context") ? n.get("context").asText() : null, true, at(n));
+                                s, n.hasNonNull("context") ? n.get("context").asText() : null, true, at(n))
+                        .withImages(readImages(n, images));
             case "reply" -> new TranscriptEvent.AgentText(s, at(n));
             case "thought" -> new TranscriptEvent.Thought(s);
-            case "tool" -> n.hasNonNull("id") ? new TranscriptEvent.ToolCall(readCall(n)) : null;
+            case "tool" -> n.hasNonNull("id") ? new TranscriptEvent.ToolCall(readCall(n, images)) : null;
             case "toolLine" -> new TranscriptEvent.ToolLine(s);
             case "line" -> new TranscriptEvent.Line(s);
             case "failure" -> new TranscriptEvent.Failure(s, null);
@@ -315,7 +413,7 @@ public final class TranscriptLog {
         return sb.toString();
     }
 
-    private static AcpJson.ToolCall readCall(JsonNode n) {
+    private static AcpJson.ToolCall readCall(JsonNode n, @Nullable Path images) {
         List<AcpJson.Location> locations = new ArrayList<>();
         for (JsonNode l : n.path("locations")) {
             locations.add(new AcpJson.Location(
@@ -349,7 +447,8 @@ public final class TranscriptLog {
                 n.path("output").asText(""),
                 text(n, "command"),
                 diffs,
-                null);
+                null,
+                readImages(n, images));
     }
 
     private static @Nullable String text(JsonNode n, String key) {
@@ -399,10 +498,11 @@ public final class TranscriptLog {
      */
     public static List<Object> read(Path file) throws IOException {
         List<Object> out = new ArrayList<>();
+        Path images = TranscriptImageStore.folderOf(file);
         try (BufferedReader r = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             for (String l; (l = r.readLine()) != null; ) {
                 if (!l.isBlank()) {
-                    Object shown = parse(l);
+                    Object shown = parse(l, images);
                     if (shown != null) {
                         out.add(shown);
                     }

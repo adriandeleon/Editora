@@ -51,6 +51,33 @@ public final class ClaudeTranscript {
             "plan",
             "subagent_update");
 
+    /**
+     * {@code update} without the pictures of its tool result (a screenshot's base64): this file keeps what is shown
+     * again in words, within {@link #MAX_BYTES}; an ADE session's log keeps the pictures by reference
+     * (docs/ade-transcript.md, "Images"). {@code update} itself when it has none. Pure.
+     */
+    static ObjectNode withoutImages(ObjectNode update) {
+        JsonNode content = update.path("content");
+        if (!content.isArray()) {
+            return update;
+        }
+        boolean any = false;
+        for (JsonNode block : content) {
+            any |= "image".equals(block.path("content").path("type").asText());
+        }
+        if (!any) {
+            return update;
+        }
+        ObjectNode copy = update.deepCopy();
+        com.fasterxml.jackson.databind.node.ArrayNode kept = copy.putArray("content");
+        for (JsonNode block : content) {
+            if (!"image".equals(block.path("content").path("type").asText())) {
+                kept.add(block);
+            }
+        }
+        return copy;
+    }
+
     /** The field that marks a kept update as a subagent's: its child session's id. Not part of ACP's update. */
     public static final String SESSION_FIELD = "_editoraSession";
 
@@ -159,7 +186,7 @@ public final class ClaudeTranscript {
                 return;
             }
             flush();
-            append(marked(update, session));
+            append(marked(withoutImages(update), session));
         }
 
         private ObjectNode marked(ObjectNode update, @Nullable String session) {

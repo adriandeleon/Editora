@@ -93,7 +93,23 @@ public final class ClaudeStream {
         }
     }
 
-    public record ToolResult(String toolUseId, String text, boolean error) {}
+    /**
+     * One tool's result: its text, and the pictures it returned ({@code images}; a screenshot, as the Messages API's
+     * {@code image} blocks or an MCP server's carry them), each still base64 as the CLI wrote it.
+     */
+    public record ToolResult(String toolUseId, String text, boolean error, List<Image> images) {
+        public ToolResult {
+            images = List.copyOf(images);
+        }
+
+        /** A result with no pictures. */
+        public ToolResult(String toolUseId, String text, boolean error) {
+            this(toolUseId, text, error, List.of());
+        }
+    }
+
+    /** A picture in a tool's result: its MIME type and its bytes as base64. */
+    public record Image(String mimeType, String data) {}
 
     /**
      * The end of a turn ({@code result}). {@code subtype} is {@code success} or an {@code error_*} kind;
@@ -407,7 +423,8 @@ public final class ClaudeStream {
                 results.add(new ToolResult(
                         b.path("tool_use_id").asText(""),
                         contentText(b.path("content")),
-                        b.path("is_error").asBoolean(false)));
+                        b.path("is_error").asBoolean(false),
+                        contentImages(b.path("content"))));
             }
         }
         return results.isEmpty() ? new Ignored("user") : new ToolResults(List.copyOf(results), parent, agent, launched);
@@ -428,6 +445,41 @@ public final class ClaudeStream {
             }
         }
         return sb.toString();
+    }
+
+    /**
+     * A tool result's pictures: its {@code image} blocks, as the Messages API writes them ({@code {"type": "image",
+     * "source": {"type": "base64", "media_type": …, "data": …}}}) or as an MCP server returned them ({@code {"type":
+     * "image", "mimeType": …, "data": …}}, Editora's own {@code browser_screenshot}). A picture given by URL is left
+     * out: nothing is fetched.
+     */
+    static List<Image> contentImages(JsonNode content) {
+        if (!content.isArray()) {
+            return List.of();
+        }
+        List<Image> out = new ArrayList<>();
+        for (JsonNode b : content) {
+            if (!"image".equals(b.path("type").asText())) {
+                continue;
+            }
+            JsonNode source = b.path("source");
+            String mime;
+            String data;
+            if (source.isObject()) {
+                if (!"base64".equals(source.path("type").asText())) {
+                    continue;
+                }
+                mime = source.path("media_type").asText("");
+                data = source.path("data").asText("");
+            } else {
+                mime = b.path("mimeType").asText("");
+                data = b.path("data").asText("");
+            }
+            if (!mime.isEmpty() && !data.isEmpty()) {
+                out.add(new Image(mime, data));
+            }
+        }
+        return out;
     }
 
     private static Event result(JsonNode n) {

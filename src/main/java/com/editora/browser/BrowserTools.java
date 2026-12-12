@@ -718,21 +718,28 @@ public final class BrowserTools {
             }
         }
         BrowserTab.Picture shot = tab.screenshot(clip, SCREENSHOT_SIDE);
+        return screenshotResult(
+                m,
+                shot.png(),
+                DATA_LINE + "\nA screenshot of "
+                        + (clip == null
+                                ? "the page"
+                                : "element [ref=" + args.get("ref").asInt() + "]") + " at "
+                        + tab.url() + ", " + shot.width() + " × " + shot.height() + " pixels.");
+    }
+
+    /**
+     * {@code browser_screenshot}'s result: the picture as an MCP {@code image} block, then {@code text}. The agent's
+     * client shows the picture in the call's card (docs/ade-transcript.md, "Images"). Pure.
+     */
+    static ObjectNode screenshotResult(ObjectMapper m, byte[] png, String text) {
         ObjectNode r = m.createObjectNode();
         ArrayNode content = r.putArray("content");
-        ObjectNode image = content.addObject();
-        image.put("type", "image");
-        image.put("data", Base64.getEncoder().encodeToString(shot.png()));
-        image.put("mimeType", "image/png");
         content.addObject()
-                .put("type", "text")
-                .put(
-                        "text",
-                        DATA_LINE + "\nA screenshot of "
-                                + (clip == null
-                                        ? "the page"
-                                        : "element [ref=" + args.get("ref").asInt() + "]") + " at " + tab.url() + ", "
-                                + shot.width() + " × " + shot.height() + " pixels.");
+                .put("type", "image")
+                .put("data", Base64.getEncoder().encodeToString(png))
+                .put("mimeType", "image/png");
+        content.addObject().put("type", "text").put("text", text);
         return r;
     }
 

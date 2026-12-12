@@ -20,8 +20,9 @@ import org.jspecify.annotations.Nullable;
  * again when a closed chat is opened).
  *
  * <p>Entries are kept here as they come, a reply's chunks joined and a tool call's updates merged, and handed to the
- * {@link Sink} as lines when the turn ends ({@code Busy(false)}), every {@link #FLUSH_MILLIS} while it runs, and when
- * it is {@linkplain #close() closed}; the sink writes them on the catalog's write chain, off the FX thread.
+ * {@link Sink} when the turn ends ({@code Busy(false)}), every {@link #FLUSH_MILLIS} while it runs, and when it is
+ * {@linkplain #close() closed}; the sink keeps their pictures and writes their lines on the catalog's write chain, off
+ * the FX thread.
  *
  * <p>A clear starts a replay (a resumed chat whose agent plays it again): what follows, up to the end of the resume,
  * is handed over as the replay, which the sink writes only when the chat has no log yet. So a chat resumed after a
@@ -29,10 +30,56 @@ import org.jspecify.annotations.Nullable;
  */
 final class AdeTranscriptLog implements TranscriptView {
 
-    /** Where the lines go: {@code replay} only when the log is still empty, then {@code live}. */
+    /**
+     * Where the entries go: {@code replay} only when the log is still empty, then {@code live}. Each batch makes its
+     * lines ({@link Batch#replayLines()}, {@link Batch#liveLines()}) where it is written, off the FX thread: a
+     * picture's content hash may need its file read first (docs/ade-transcript.md, "Images").
+     */
     @FunctionalInterface
     interface Sink {
-        void write(List<String> replay, List<String> live);
+        void write(Batch batch);
+    }
+
+    /** Entries handed over at once, as the transcript showed them, with the redaction their lines go through. */
+    record Batch(List<TranscriptEvent> replay, List<TranscriptEvent> live, UnaryOperator<String> redact) {
+        Batch {
+            replay = List.copyOf(replay);
+            live = List.copyOf(live);
+        }
+
+        /** The pictures its entries hold, in order: what is kept beside the log before its lines are made. */
+        List<com.editora.agent.TranscriptImage> images() {
+            List<com.editora.agent.TranscriptImage> out = new ArrayList<>();
+            for (List<TranscriptEvent> list : List.of(replay, live)) {
+                for (TranscriptEvent e : list) {
+                    switch (e) {
+                        case TranscriptEvent.UserPrompt p -> out.addAll(p.images());
+                        case TranscriptEvent.ToolCall c -> out.addAll(c.call().images());
+                        default -> {}
+                    }
+                }
+            }
+            return out;
+        }
+
+        List<String> replayLines() {
+            return lines(replay, redact);
+        }
+
+        List<String> liveLines() {
+            return lines(live, redact);
+        }
+
+        private static List<String> lines(List<TranscriptEvent> events, UnaryOperator<String> redact) {
+            List<String> out = new ArrayList<>(events.size());
+            for (TranscriptEvent e : events) {
+                String line = TranscriptLog.line(e, redact);
+                if (line != null) {
+                    out.add(line);
+                }
+            }
+            return out;
+        }
     }
 
     /** How often lines are handed over while a turn runs: a crash mid-turn loses no more than this. */
@@ -204,7 +251,7 @@ final class AdeTranscriptLog implements TranscriptView {
                 into.add(new Pending(new TranscriptEvent.PlanAnswered(settled.id(), outcome)));
             }
             default -> {
-                if (TranscriptLog.line(event, s -> s) == null) {
+                if (!TranscriptLog.keeps(event)) {
                     return; // state and settled requests: not the log's
                 }
                 if (event instanceof TranscriptEvent.Permission p && AdePlanApproval.isPlanRequest(p.request())) {
@@ -228,22 +275,22 @@ final class AdeTranscriptLog implements TranscriptView {
         if (live.isEmpty() && replay.isEmpty()) {
             return;
         }
-        List<String> replayLines = lines(replay);
-        List<String> liveLines = lines(live);
+        List<TranscriptEvent> replayEntries = resolved(replay);
+        List<TranscriptEvent> liveEntries = resolved(live);
         replay.clear();
         live.clear();
         calls.clear();
-        if (!replayLines.isEmpty() || !liveLines.isEmpty()) {
-            sink.write(replayLines, liveLines);
+        if (!replayEntries.isEmpty() || !liveEntries.isEmpty()) {
+            sink.write(new Batch(replayEntries, liveEntries, redact));
         }
     }
 
-    private List<String> lines(List<Pending> entries) {
-        List<String> out = new ArrayList<>(entries.size());
+    private static List<TranscriptEvent> resolved(List<Pending> entries) {
+        List<TranscriptEvent> out = new ArrayList<>(entries.size());
         for (Pending p : entries) {
-            String line = TranscriptLog.line(p.resolved(), redact);
-            if (line != null) {
-                out.add(line);
+            TranscriptEvent e = p.resolved();
+            if (TranscriptLog.keeps(e)) {
+                out.add(e);
             }
         }
         return out;

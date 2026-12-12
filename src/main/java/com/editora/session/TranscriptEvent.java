@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import com.editora.agent.AcpJson;
+import com.editora.agent.TranscriptImage;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -41,15 +42,32 @@ public sealed interface TranscriptEvent {
     long NOW = 0;
 
     /**
+     * What one picture counts toward the model's memory bound: its bytes are not the model's (a log's file, or the
+     * pictures' own budget, {@link TranscriptImage#MEMORY_BUDGET}), only its card.
+     */
+    int IMAGE_CHARS = 256;
+
+    /**
      * The user's prompt, starting a turn. {@code context} is what the editor sent along with it (null for none);
      * {@code recall}: the view's Up key should offer it again (a reopened chat replaying its prompts). {@code turn}
      * is the turn it starts, counted by the model from 1 ({@link TranscriptModel#turn()}); 0 until the model numbers
      * it. Rewind to here names a prompt by it (docs/ade-transcript.md). {@code at} is when it was sent, in epoch
      * milliseconds: {@link #NOW} until the model stamps it, {@link #UNKNOWN_TIME} when not known (the hover row of a
-     * message, docs/agent-message-hover.md).
+     * message, docs/agent-message-hover.md). {@code images} are the pictures the user attached to it, shown as
+     * thumbnails on its card (docs/ade-transcript.md, "Images").
      */
-    record UserPrompt(String text, @Nullable String context, boolean recall, int turn, long at)
+    record UserPrompt(
+            String text, @Nullable String context, boolean recall, int turn, long at, List<TranscriptImage> images)
             implements TranscriptEvent {
+        public UserPrompt {
+            images = List.copyOf(images);
+        }
+
+        /** A prompt with no pictures. */
+        public UserPrompt(String text, @Nullable String context, boolean recall, int turn, long at) {
+            this(text, context, recall, turn, at, List.of());
+        }
+
         /** A prompt the model has not numbered or stamped yet: {@link TranscriptModel#add} does both. */
         public UserPrompt(String text, @Nullable String context, boolean recall) {
             this(text, context, recall, 0, NOW);
@@ -70,17 +88,22 @@ public sealed interface TranscriptEvent {
 
         /** This prompt as turn {@code number}. */
         public UserPrompt numbered(int number) {
-            return new UserPrompt(text, context, recall, number, at);
+            return new UserPrompt(text, context, recall, number, at, images);
         }
 
         /** This prompt as sent at {@code millis}. */
         public UserPrompt stamped(long millis) {
-            return new UserPrompt(text, context, recall, turn, millis);
+            return new UserPrompt(text, context, recall, turn, millis, images);
+        }
+
+        /** This prompt with {@code pictures} attached. */
+        public UserPrompt withImages(List<TranscriptImage> pictures) {
+            return new UserPrompt(text, context, recall, turn, at, pictures);
         }
 
         @Override
         public int chars() {
-            return text.length() + (context == null ? 0 : context.length());
+            return text.length() + (context == null ? 0 : context.length()) + images.size() * IMAGE_CHARS;
         }
     }
 
@@ -149,7 +172,7 @@ public sealed interface TranscriptEvent {
                     n += line.text().length() + 1;
                 }
             }
-            return n;
+            return n + call.images().size() * IMAGE_CHARS;
         }
 
         /**
@@ -167,7 +190,8 @@ public sealed interface TranscriptEvent {
                     next.output().isEmpty() ? prev.output() : next.output(),
                     next.command() != null && !next.command().isBlank() ? next.command() : prev.command(),
                     next.diffs().isEmpty() ? prev.diffs() : next.diffs(),
-                    next.problems() != null ? next.problems() : prev.problems());
+                    next.problems() != null ? next.problems() : prev.problems(),
+                    next.images().isEmpty() ? prev.images() : next.images());
         }
     }
 
