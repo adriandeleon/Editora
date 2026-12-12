@@ -140,6 +140,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     static final String SESSION_REVIEW = "ade.session.review";
     /** The header's branch: the shown chat's folder (its worktree, else its project) in an IDE window. */
     static final String SESSION_OPEN_IN_IDE = "ade.session.openInIde";
+    /**
+     * Commit… on the shown session: its uncommitted files, in its worktree or its project folder, committed on its
+     * branch after asking (docs/ade-worktrees.md, "Commit"; gap G3 of docs/ade-ccd-gaps-2026-12-11.md).
+     */
+    static final String COMMIT = "ade.commit";
     /** The ways back from the shown chat's worktree (docs/ade-worktrees.md, "Ways back"). */
     static final String MERGE = "ade.session.merge";
 
@@ -678,6 +683,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         registry.register(Command.of(REJECT, () -> answer("reject_once")));
         registry.register(Command.of(SESSION_REVIEW, headerActions::reviewSession));
         registry.register(Command.of(SESSION_OPEN_IN_IDE, headerActions::openSessionInIde));
+        registry.register(Command.of(COMMIT, headerActions::commit));
         registry.register(Command.of(MERGE, () -> headerActions.wayBack(AdeWaysBack.Kind.MERGE)));
         registry.register(Command.of(CHERRY_PICK, () -> headerActions.wayBack(AdeWaysBack.Kind.CHERRY_PICK)));
         registry.register(Command.of(PUSH, () -> headerActions.wayBack(AdeWaysBack.Kind.PUSH)));
@@ -758,7 +764,72 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             case RETRY_TURN -> shown != null && shown.canRetry() ? null : "ade.cards.why.noRetry";
             default -> null;
         };
-        return key != null ? tr(key) : headerActions.reason(id);
+        if (key != null) {
+            return tr(key);
+        }
+        if (cards != null && (id.equals(RECAP_FIRST) || id.equals(RECAP_SECOND))) {
+            return cards.recapButtonBlocked(id.equals(RECAP_FIRST) ? 0 : 1); // a grayed action button's reason
+        }
+        String chat = sides.focused.shownId;
+        String pr = chat == null || sides.focused.view == null ? null : prReason(id, chat);
+        return pr != null ? pr : headerActions.reason(id);
+    }
+
+    /**
+     * Why command {@code id} cannot act on chat {@code chatId} now, or null: a recap button's chat, which in the split
+     * view may be the other side's (docs/ade-transcript.md, "Recap buttons"). The header's reasons
+     * ({@link AdeHeaderActions#reasonFor}), the pull request's ({@link #prReason}), and New Side Session's. Cheap: FX
+     * state and the catalog as last read, no git. FX thread.
+     */
+    @Nullable
+    String unavailableFor(String id, String chatId) {
+        if (id.equals(NEW_SIDE_SESSION)) {
+            SessionCatalog catalog = records.catalog();
+            SessionRecord parent = record(chatId).orElse(null);
+            if (catalog == null || parent == null) {
+                return catalog == null ? tr("ade.catalog.opening") : tr("ade.session.noneOpen");
+            }
+            return catalog.refusalForChildOf(chatId)
+                    .map(why -> AdeSideSessions.refusal(parent, why))
+                    .orElse(null);
+        }
+        String pr = prReason(id, chatId);
+        return pr != null ? pr : headerActions.reasonFor(id, chatId);
+    }
+
+    /**
+     * Why Open PR or Fix Checks cannot act on chat {@code chatId} now, or null: it has a pull request already (Open
+     * PR), it has none, or none of its checks failed (Fix Checks; known only while the watch follows it). FX thread.
+     */
+    private @Nullable String prReason(String id, String chatId) {
+        if (!id.equals(OPEN_PR) && !id.equals(FIX_CHECKS)) {
+            return null;
+        }
+        SessionRecord r = record(chatId).orElse(null);
+        if (r == null) {
+            return tr("ade.session.noneOpen");
+        }
+        if (id.equals(OPEN_PR)) {
+            if (r.prNumber() <= 0) {
+                return null;
+            }
+            com.editora.github.Forge forge = null;
+            for (com.editora.github.Forge f : com.editora.github.Forge.values()) {
+                if (f.id().equals(r.forge())) {
+                    forge = f;
+                }
+            }
+            return tr("ade.pr.open.exists", AdePr.mark(forge, r.prNumber()));
+        }
+        AdePrWatch.Snapshot now = prWatch.now();
+        SessionRecord followed = now.record();
+        boolean watched = followed != null && followed.id().equals(chatId);
+        if (r.prNumber() <= 0 && (!watched || now.status().pr() == null)) {
+            return tr("ade.pr.fix.noPr");
+        }
+        return watched && now.status().pr() != null && now.status().failing().isEmpty()
+                ? tr("ade.pr.fix.noneFailing")
+                : null;
     }
 
     /** Told when what the card commands can act on may have changed: the window's menu bar reads it again. */
@@ -911,7 +982,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     @Override
     public List<AdeChrome.MenuDef> menuSubmenus() {
-        List<@Nullable String> branch = new ArrayList<>(List.of(SESSION_REVIEW, MERGE, CHERRY_PICK, PUSH));
+        List<@Nullable String> branch = new ArrayList<>(List.of(SESSION_REVIEW, COMMIT, MERGE, CHERRY_PICK, PUSH));
         branch.add(null);
         branch.addAll(List.of(HAND_OFF_TO_WORKTREE, HAND_OFF_TO_PROJECT));
         branch.add(null);
@@ -1677,6 +1748,19 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             @Override
             public boolean disposed() {
                 return AdeSessions.this.disposed();
+            }
+
+            @Override
+            public boolean focusOn(String id) {
+                if (!id.equals(sides.focused.shownId) && id.equals(sides.parked.shownId)) {
+                    focusSide(sides.parked.center); // a recap button of the other side's session acts on it
+                }
+                return id.equals(sides.focused.shownId);
+            }
+
+            @Override
+            public @Nullable String unavailableFor(String command, String id) {
+                return AdeSessions.this.unavailableFor(command, id);
             }
         };
     }
