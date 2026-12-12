@@ -561,10 +561,16 @@ public enum ConfigSchema {
                     // v215→216: + adeKeepAwake (on) — the ADE keeps the computer awake while a session works, as it
                     // always did; off lets it sleep (ADE UI/UX review 2026-12-11, W4). Additive: absent is the default.
                     Map.entry(215, (Migration) ConfigMigrations::identity),
-                    // v216→217: + adeBranchPrefix ("agent/") and adeArchiveOnMerge (on) — the branch prefix of a new
+                    // v216→217 … v219→220: taken by other ADE batches of the same wave (Auto-fix AF4, #2359, has
+                    // 216→217); identity here until they merge, when their own steps and comments replace these.
+                    Map.entry(216, (Migration) ConfigMigrations::identity),
+                    Map.entry(217, (Migration) ConfigMigrations::identity),
+                    Map.entry(218, (Migration) ConfigMigrations::identity),
+                    Map.entry(219, (Migration) ConfigMigrations::identity),
+                    // v220→221: + adeBranchPrefix ("agent/") and adeArchiveOnMerge (on) — the branch prefix of a new
                     // ADE session's worktree, and whether a session is archived when its pull request merges, as it
                     // always was (ADE vs Claude Code Desktop, G14). Additive: absent is the default.
-                    Map.entry(216, (Migration) ConfigMigrations::identity)),
+                    Map.entry(220, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without

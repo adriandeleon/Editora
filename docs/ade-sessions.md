@@ -924,7 +924,7 @@ row of the list's right-click menu is tagged with the command that does the same
   and menus' names and keys; the Help menu; View ▸ Settings… with and without an IDE window; keep-awake off mid-turn;
   the chips' and Send's tooltips and upward menus. `DesktopNotifierTest`: the clickable commands per OS.
   `AdeKeepAwakeSettingTest`: the setting's default, save and v215 file. `AdeSetupSettingsTest`: the branch prefix and
-  archive on merge, defaults, save, a v216 file, and a v217 copy set aside by an older build restored with both.
+  archive on merge, defaults, save, a v220 file, and a v221 copy set aside by an older build restored with both.
   `AdePrSessionsFxTest`: archive on merge off keeps a merged session and says so once. `AdeSetupFxTest`: the branch
   prefix typed in the ADE's palette and refused when it is no Git prefix; the first-run screen's recent projects (most
   recent first, eight at most, a gone folder left out), their branch and accessible text, the digits and Other folder…

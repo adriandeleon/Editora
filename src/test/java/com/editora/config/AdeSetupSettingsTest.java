@@ -13,8 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The ADE's setup settings (ADE vs Claude Code Desktop, G14; docs/ade-worktrees.md, "The branch prefix"): the branch
  * prefix of a new session's worktree, {@code agent/} by default and possibly empty, and archive on merge, on by default
- * as the ADE always archived. Both are kept across a restart; a file from before them (v216) reads as the defaults; a
- * v217 file an older build set aside is restored with both when this build runs again.
+ * as the ADE always archived. Both are kept across a restart; a file from before them (v220) reads as the defaults; a
+ * v221 file an older build set aside is restored with both when this build runs again.
  */
 class AdeSetupSettingsTest {
 
@@ -63,7 +63,7 @@ class AdeSetupSettingsTest {
     void aSettingsFileFromBeforeThemReadsAsTheDefaults() throws Exception {
         Files.writeString(
                 dir.resolve("settings.json"),
-                "{\"schemaVersion\": 216, \"keymap\": \"emacs\", \"adeKeepAwake\": false}");
+                "{\"schemaVersion\": 220, \"keymap\": \"emacs\", \"adeKeepAwake\": false}");
         ConfigManager manager = new ConfigManager(dir);
         try {
             Settings read = manager.load();
@@ -71,7 +71,7 @@ class AdeSetupSettingsTest {
             assertTrue(read.isAdeArchiveOnMerge());
             assertFalse(read.isAdeKeepAwake(), "the user's other choices are kept");
             assertEquals("emacs", read.getKeymap());
-            assertTrue(Settings.SCHEMA_VERSION >= 217, "v216 → v217 added them");
+            assertTrue(Settings.SCHEMA_VERSION >= 221, "v220 → v221 added them");
         } finally {
             manager.shared().shutdown();
         }
@@ -79,17 +79,17 @@ class AdeSetupSettingsTest {
 
     @Test
     void aCopyAnOlderBuildSetAsideIsRestoredWithBoth() throws Exception {
-        // An older build (v216) ran once: it moved this build's file aside and started from defaults.
+        // An older build (v220) ran once: it moved this build's file aside and started from defaults.
         Files.writeString(
-                dir.resolve("settings.json.v217.bak"),
-                "{\"schemaVersion\": 217, \"adeBranchPrefix\": \"me/\", \"adeArchiveOnMerge\": false}");
-        Files.writeString(dir.resolve("settings.json"), "{\"schemaVersion\": 216}");
+                dir.resolve("settings.json.v221.bak"),
+                "{\"schemaVersion\": 221, \"adeBranchPrefix\": \"me/\", \"adeArchiveOnMerge\": false}");
+        Files.writeString(dir.resolve("settings.json"), "{\"schemaVersion\": 220}");
         ConfigManager manager = new ConfigManager(dir);
         try {
             Settings read = manager.load();
             assertEquals("me/", read.getAdeBranchPrefix());
             assertFalse(read.isAdeArchiveOnMerge());
-            assertFalse(Files.exists(dir.resolve("settings.json.v217.bak")), "moved back in place");
+            assertFalse(Files.exists(dir.resolve("settings.json.v221.bak")), "moved back in place");
         } finally {
             manager.shared().shutdown();
         }
