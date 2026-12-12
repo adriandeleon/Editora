@@ -116,7 +116,6 @@ final class AdeChatActions {
     @Nullable
     Function<List<Integer>, @Nullable Integer> chooseRewind;
 
-    /** The Rewind to here command: rewinds the chat shown to the prompt picked. */
     /**
      * Session: Send First Queued Prompt During the Turn (G4): Send during turn on the shown session's first queued
      * prompt, or a word on why nothing went.
@@ -136,6 +135,7 @@ final class AdeChatActions {
         sendDuringTurn(chat, waiting.getFirst());
     }
 
+    /** The Rewind to here command: rewinds the chat shown to the prompt picked. */
     void rewindShown() {
         String id = sides.focused.shownId;
         AdeChat chat = id == null ? null : chats.get(id);
