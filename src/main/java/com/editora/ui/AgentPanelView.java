@@ -8,6 +8,8 @@ import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
 import com.editora.session.TranscriptView;
 
+import static com.editora.i18n.Messages.tr;
+
 /**
  * Shows a {@link TranscriptModel} in an {@link AgentPanel}: each event becomes the panel call that draws it. A
  * permission card answered here settles the request in the model (the first answer from any view wins), and one
@@ -73,6 +75,9 @@ final class AgentPanelView implements TranscriptView {
                 }
             }
             case TranscriptEvent.Rewound r -> panel.appendLine(r.note()); // the panel has no Rewind (ade-transcript.md)
+            // Chapters and proposals are the ADE's cards (docs/ade-transcript.md); the panel shows a line of each.
+            case TranscriptEvent.Chapter c -> panel.appendLine(tr("ade.chapter.line", c.title()));
+            case TranscriptEvent.Proposal p -> panel.appendLine(tr("ade.proposal.line", p.title()));
             // The plan card is the ADE's (docs/ade-transcript.md, "Plan actions"); the panel shows the plan as text.
             case TranscriptEvent.PlanWait _ -> {}
             case TranscriptEvent.PlanAnswered _ -> {}

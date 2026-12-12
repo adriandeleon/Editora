@@ -11,7 +11,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The side-session tools of one ADE chat's agent (docs/ade-side-sessions.md, "Editora's MCP tools"):
- * {@code start_session}, {@code send_to_session} and {@code list_sessions}, answered by the chat's
+ * {@code start_session}, {@code send_to_session} and {@code list_sessions}, and its window tools ({@code show_pane},
+ * {@code set_title}, {@code propose_session} and {@code mark_chapter}; docs/ade-ccd-gaps-2026-12-11.md, G7), answered
+ * by the chat's
  * {@link McpChats.Sessions}. Maps their answers to MCP results by hand, as {@link McpTools} does. A refusal is a tool
  * error whose text says why, for the agent to read.
  *
@@ -58,6 +60,10 @@ public final class McpSessionTools {
             return switch (name) {
                 case "start_session" -> start(args, commit);
                 case "send_to_session" -> send(args);
+                case "show_pane" -> showPane(args);
+                case "set_title" -> setTitle(args);
+                case "propose_session" -> propose(args);
+                case "mark_chapter" -> markChapter(args);
                 default -> list();
             };
         } catch (InterruptedException e) {
@@ -115,6 +121,84 @@ public final class McpSessionTools {
             return error(refusal(reply));
         }
         return text(m.createObjectNode().put("delivered", done));
+    }
+
+    /** The longest title {@code set_title} keeps; a longer one is cut there. */
+    static final int MAX_TITLE = 80;
+
+    /** The longest chapter title {@code mark_chapter} keeps. */
+    static final int MAX_CHAPTER = 80;
+
+    /** The longest brief {@code propose_session} keeps. */
+    static final int MAX_BRIEF = 8_000;
+
+    private ObjectNode showPane(@Nullable JsonNode args) throws InterruptedException {
+        String pane = text(args, "pane");
+        String name = pane == null ? "" : pane.strip().toLowerCase(java.util.Locale.ROOT);
+        if (!McpChats.PANES.contains(name)) {
+            return error("show_pane requires a 'pane': one of " + String.join(", ", McpChats.PANES) + ".");
+        }
+        String path = blankless(text(args, "path"));
+        int line = args != null && args.hasNonNull("line") ? Math.max(0, args.get("line").asInt(0)) : 0;
+        if ((path != null || line > 0) && !"files".equals(name)) {
+            return error("show_pane: 'path' and 'line' are for the files pane only.");
+        }
+        return done(sessions.showPane(name, path, line));
+    }
+
+    private ObjectNode setTitle(@Nullable JsonNode args) throws InterruptedException {
+        String title = oneLine(text(args, "title"), MAX_TITLE);
+        if (title.isEmpty()) {
+            return error("set_title requires a 'title'.");
+        }
+        return done(sessions.setTitle(title));
+    }
+
+    private ObjectNode propose(@Nullable JsonNode args) throws InterruptedException {
+        String title = oneLine(text(args, "title"), MAX_TITLE);
+        String brief = text(args, "brief");
+        if (title.isEmpty()) {
+            return error("propose_session requires a 'title'.");
+        }
+        if (brief == null || brief.isBlank()) {
+            return error("propose_session requires a 'brief': the side session's first prompt, standing on its own.");
+        }
+        String kept = brief.strip();
+        if (kept.length() > MAX_BRIEF) {
+            return error("propose_session: the brief is longer than " + MAX_BRIEF + " characters; shorten it.");
+        }
+        boolean worktree = args == null || !args.hasNonNull("worktree") || args.get("worktree").asBoolean(true);
+        McpChats.Reply<String> reply = sessions.propose(new McpChats.Proposal(title, kept, worktree));
+        String id = reply.value();
+        if (id == null) {
+            return error(refusal(reply));
+        }
+        return text(m.createObjectNode()
+                .put("proposal", id)
+                .put("note", "Proposed: nothing starts until the user presses Start on the card."));
+    }
+
+    private ObjectNode markChapter(@Nullable JsonNode args) throws InterruptedException {
+        String title = oneLine(text(args, "title"), MAX_CHAPTER);
+        if (title.isEmpty()) {
+            return error("mark_chapter requires a 'title'.");
+        }
+        return done(sessions.markChapter(title));
+    }
+
+    /** A window tool's answer: what was done, or its refusal as a tool error. */
+    private ObjectNode done(McpChats.Reply<String> reply) {
+        String done = reply.value();
+        return done == null ? error(refusal(reply)) : text(m.createObjectNode().put("done", done));
+    }
+
+    /** {@code s} on one line, white space folded, cut at {@code max} characters; "" for none. Pure. */
+    static String oneLine(@Nullable String s, int max) {
+        if (s == null) {
+            return "";
+        }
+        String folded = s.strip().replaceAll("\\s+", " ");
+        return folded.length() <= max ? folded : folded.substring(0, max).stripTrailing();
     }
 
     private ObjectNode list() throws InterruptedException {

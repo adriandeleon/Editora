@@ -104,11 +104,11 @@ final class McpTools {
     // --- initialize + tools/list (the catalog: no bridge needed) --------------------------------
 
     ObjectNode initializeResult(@Nullable String requested) {
-        return new McpToolCatalog(m, chat != null).initializeResult(requested);
+        return new McpToolCatalog(m, chat != null, sessions() != null).initializeResult(requested);
     }
 
     ObjectNode discoverResult() {
-        return new McpToolCatalog(m, chat != null).discoverResult();
+        return new McpToolCatalog(m, chat != null, sessions() != null).discoverResult();
     }
 
     ObjectNode listToolsResult() {

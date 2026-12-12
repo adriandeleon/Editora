@@ -86,7 +86,55 @@ final class SessionCatalogJson {
         if (a != null && a.worthKeeping()) {
             o.set("autofix", writeAutofix(a));
         }
+        writeExtras(o, r.extras());
         return o;
+    }
+
+    /**
+     * {@link SessionExtras}' fields, each only when set (no schema bump: an older build ignores them):
+     * {@code titleSetByUser}, {@code transcriptView} and {@code proposals}.
+     */
+    static void writeExtras(ObjectNode o, SessionExtras e) {
+        if (e.titleSetByUser()) {
+            o.put("titleSetByUser", true);
+        }
+        if (!SessionExtras.NORMAL.equals(e.transcriptView())) {
+            o.put("transcriptView", e.transcriptView());
+        }
+        if (!e.proposals().isEmpty()) {
+            ArrayNode list = o.putArray("proposals");
+            for (SessionExtras.Proposal p : e.proposals()) {
+                list.addObject()
+                        .put("id", p.id())
+                        .put("title", p.title())
+                        .put("brief", p.brief())
+                        .put("worktree", p.worktree())
+                        .put("createdAt", p.createdAt());
+            }
+        }
+    }
+
+    /** The {@link SessionExtras} of record {@code node}; a proposal with no id is skipped. */
+    static SessionExtras readExtras(JsonNode node) {
+        List<SessionExtras.Proposal> proposals = new ArrayList<>();
+        JsonNode list = node.get("proposals");
+        if (list != null && list.isArray()) {
+            for (JsonNode p : list) {
+                String id = p.isObject() ? text(p, "id") : null;
+                if (id != null && !id.isBlank()) {
+                    proposals.add(new SessionExtras.Proposal(
+                            id,
+                            orEmpty(text(p, "title")),
+                            orEmpty(text(p, "brief")),
+                            p.path("worktree").asBoolean(true),
+                            p.path("createdAt").asLong(0)));
+                }
+            }
+        }
+        return new SessionExtras(
+                node.path("titleSetByUser").asBoolean(false),
+                SessionExtras.view(text(node, "transcriptView")),
+                proposals);
     }
 
     /** The {@code autofix} object, its empty parts left out. */
@@ -242,7 +290,8 @@ final class SessionCatalogJson {
                 text(node, "parentId"),
                 SessionRecord.StartedBy.parse(text(node, "startedBy")),
                 node.path("notesSeenAt").asLong(0),
-                readAutofix(node.get("autofix")));
+                readAutofix(node.get("autofix")),
+                readExtras(node));
     }
 
     /** The {@code reviewedFiles} object's text values, by path; entries of another type are skipped. */
