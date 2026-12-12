@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The ADE's pull-request decisions (docs/ade-side-panes.md, "The PR pane"): pure, without git or a forge. */
@@ -105,6 +106,109 @@ class AdePrTest {
             String out = answers.get(key);
             return out == null ? new ProcessRunner.Result(1, "", "fatal: no") : new ProcessRunner.Result(0, out, "");
         };
+    }
+
+    /** A git that answers {@code exit} and {@code out} for argv starting with {@code prefix}; else exit 0, "". */
+    private static AdeWorktrees.Git exits(Map<String, ProcessRunner.Result> answers, List<String> asked) {
+        return (dir, slow, env, args) -> {
+            String key = String.join(" ", args);
+            asked.add(key);
+            for (Map.Entry<String, ProcessRunner.Result> e : answers.entrySet()) {
+                if (key.startsWith(e.getKey())) {
+                    return e.getValue();
+                }
+            }
+            return new ProcessRunner.Result(0, "", "");
+        };
+    }
+
+    @Test
+    void autofixReadsTheWorktreesBranchAndUncommittedFiles() {
+        List<String> asked = new ArrayList<>();
+        AdePrHost.Worktree w = AdePrServices.readWorktree(
+                exits(
+                        Map.of(
+                                "rev-parse --abbrev-ref HEAD", new ProcessRunner.Result(0, "agent/fix\n", ""),
+                                "status --porcelain",
+                                        new ProcessRunner.Result(0, " M src/A.java\n?? notes.txt\n\n", "")),
+                        asked),
+                Path.of("/repo"));
+        assertEquals("agent/fix", w.branch());
+        assertEquals(List.of("src/A.java", "notes.txt"), w.dirty());
+        assertEquals("", w.error());
+
+        AdePrHost.Worktree detached = AdePrServices.readWorktree(
+                exits(
+                        Map.of(
+                                "rev-parse", new ProcessRunner.Result(0, "HEAD\n", ""),
+                                "status", new ProcessRunner.Result(128, "", "fatal: bad")),
+                        new ArrayList<>()),
+                Path.of("/repo"));
+        assertEquals("", detached.branch());
+        assertTrue(detached.dirty().isEmpty());
+        assertFalse(detached.error().isEmpty());
+
+        AdePrHost.Worktree none = AdePrServices.readWorktree(
+                exits(Map.of("rev-parse", new ProcessRunner.Result(128, "", "not a repo")), new ArrayList<>()),
+                Path.of("/x"));
+        assertFalse(none.error().isEmpty());
+    }
+
+    @Test
+    void conflictFilesComeFromMergeTreeWithoutTouchingTheWorktree() {
+        List<String> asked = new ArrayList<>();
+        List<String> files = AdePrServices.readConflictFiles(
+                exits(
+                        Map.of(
+                                "merge-tree",
+                                new ProcessRunner.Result(
+                                        1, "4b825dc\nsrc/Foo.java\nCHANGELOG.md\n\nAuto-merging src/Foo.java\n", "")),
+                        asked),
+                Path.of("/repo"),
+                "main");
+        assertEquals(List.of("src/Foo.java", "CHANGELOG.md"), files);
+        assertEquals("fetch --quiet origin main", asked.get(0));
+        assertEquals("merge-tree --write-tree --name-only --no-messages HEAD origin/main", asked.get(1));
+        assertTrue(
+                AdePrServices.readConflictFiles(
+                                exits(Map.of("merge-tree", new ProcessRunner.Result(129, "", "usage")), asked),
+                                Path.of("/repo"),
+                                "main")
+                        .isEmpty(),
+                "an older git: no files named");
+        assertTrue(
+                AdePrServices.readConflictFiles(exits(Map.of(), asked), Path.of("/repo"), "main")
+                        .isEmpty(),
+                "no conflict");
+        assertTrue(
+                AdePrServices.readConflictFiles(exits(Map.of(), asked), Path.of("/repo"), "-x")
+                        .isEmpty(),
+                "not a revision");
+    }
+
+    @Test
+    void whetherTheOldHeadIsAnAncestorOfTheNew() {
+        List<String> asked = new ArrayList<>();
+        assertEquals(
+                Boolean.TRUE,
+                AdePrServices.readIsAncestor(exits(Map.of(), asked), Path.of("/r"), "agent/fix", "aaa", "bbb"));
+        assertEquals("fetch --quiet origin agent/fix", asked.get(0));
+        assertEquals("merge-base --is-ancestor aaa bbb", asked.get(1));
+        assertEquals(
+                Boolean.FALSE,
+                AdePrServices.readIsAncestor(
+                        exits(Map.of("merge-base", new ProcessRunner.Result(1, "", "")), asked),
+                        Path.of("/r"),
+                        "",
+                        "aaa",
+                        "bbb"));
+        assertNull(AdePrServices.readIsAncestor(
+                exits(Map.of("merge-base", new ProcessRunner.Result(128, "", "no such commit")), asked),
+                Path.of("/r"),
+                "agent/fix",
+                "aaa",
+                "bbb"));
+        assertNull(AdePrServices.readIsAncestor(exits(Map.of(), asked), Path.of("/r"), "x", "-bad", "bbb"));
     }
 
     @Test

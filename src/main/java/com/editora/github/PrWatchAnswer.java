@@ -237,7 +237,7 @@ public record PrWatchAnswer(Outcome outcome, @Nullable Pr pr, String error, long
     }
 
     /** {@code body} cut to {@link #MAX_BODY} characters, with an ellipsis when cut. */
-    static String cut(@Nullable String body) {
+    public static String cut(@Nullable String body) {
         if (body == null) {
             return "";
         }

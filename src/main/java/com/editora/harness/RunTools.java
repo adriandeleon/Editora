@@ -76,6 +76,15 @@ final class RunTools {
                         throw new Tool.Failure("\"command\" is empty.");
                     }
                     int timeout = Math.clamp(a.path("timeout").asInt(DEFAULT_TIMEOUT_SECONDS), 1, MAX_TIMEOUT_SECONDS);
+                    String forbidden = com.editora.agent.AgentGuards.guarded(ctx.sessionId())
+                            ? com.editora.agent.AgentGuards.refusal(command)
+                            : null;
+                    if (forbidden != null) {
+                        // Auto-fix is on for this chat: never force-push, rebase, merge or close (D5), in any mode.
+                        throw new Tool.Failure("Refused: `" + forbidden + "` is not allowed while Auto-fix is on for"
+                                + " this chat. Never force-push, rebase, merge or close the pull request; merge the"
+                                + " base in and push with plain `git push`.");
+                    }
                     ctx.allowAction("Run: " + shorten(command, 200), permissionKey(command), "execute", command);
                     String saved = ctx.saveEdits();
                     String result = run(command, ctx.root(), timeout, ctx::stopped);

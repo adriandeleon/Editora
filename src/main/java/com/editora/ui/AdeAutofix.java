@@ -15,14 +15,19 @@ import java.util.function.UnaryOperator;
 
 import javafx.animation.PauseTransition;
 
+import com.editora.autofix.AutofixCheck;
 import com.editora.autofix.AutofixEvents;
+import com.editora.autofix.AutofixGate;
 import com.editora.autofix.AutofixPoll;
+import com.editora.autofix.AutofixPrompt;
 import com.editora.github.Forge;
 import com.editora.github.PrWatchAnswer;
 import com.editora.github.PrWatchMemo;
 import com.editora.session.AutofixRecord;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
 
 /**
  * The ADE window's Auto-fix (docs/ade-autofix.md): it watches the pull request of every chat whose switch is on,
@@ -49,7 +54,36 @@ final class AdeAutofix {
 
         /** What wakes a chat: the settings' rules (AF4); a chat's own ignored checks are added to them. */
         AutofixEvents.Rules rules();
+
+        /** How chat {@code id} stands for a turn now; null when this window cannot run one (it is gone). */
+        @Nullable
+        ChatNow chatNow(String id);
+
+        /**
+         * Starts an Auto-fix turn on chat {@code id} with {@code prompt} ({@link AdeChatLifecycle#autofix}); false
+         * when it cannot start now.
+         */
+        boolean fire(String id, String prompt);
+
+        /** Tells the user what Auto-fix did by itself for chat {@code id} (a stop). */
+        void notify(String id, String text);
+
+        /** {@code text} with its secrets hidden, before a log goes in a prompt ({@code SecretRedactor}). */
+        String redact(String text);
     }
+
+    /**
+     * Chat facts the gate needs from the window ({@link AutofixGate.Chat} without the folder's).
+     *
+     * @param busy a turn runs, or a prompt of the user's waits to be sent
+     * @param waitingOnUser a permission request or a question waits
+     * @param released its agent is not running here (released while idle, or never opened)
+     * @param liveCapFull every live external agent slot is held by a busy chat
+     */
+    record ChatNow(boolean busy, boolean waitingOnUser, boolean released, boolean liveCapFull) {}
+
+    /** The caps (D6). The settings' {@code adeAutofixPerHour} comes with AF4. */
+    static final AutofixGate.Caps CAPS = AutofixGate.Caps.DEFAULT;
 
     /** How one chat's watch stands, for the PR pane, the banner and the sidebar. */
     record View(
@@ -82,6 +116,18 @@ final class AdeAutofix {
         boolean inFlight;
         boolean baseline;
         String error = "";
+        /** A gate decision, the folder read or the prompt's logs are under way: nothing else starts meanwhile. */
+        boolean acting;
+        /** The user said Fix anyway for the dirty worktree: the next fire goes ahead, once. */
+        boolean fixAnyway;
+        /** The pull request before the Auto-fix turn that runs or ended last: the check after it compares. */
+        PrWatchAnswer.@Nullable Pr before;
+        /** An Auto-fix turn ended: the next answer is checked against {@link #before}. */
+        boolean checkAfter;
+        /** Auto-fix turns in a row that ended in the agent's error. */
+        int failedTurns;
+        /** The base of the conflict the last Auto-fix turn was asked to merge, {@code ""} for none. */
+        String mergedConflictBase = "";
 
         Watch(String chatId, Path folder, Forge forge, @Nullable String url, int number, boolean baseline, long now) {
             this.chatId = chatId;
@@ -114,6 +160,8 @@ final class AdeAutofix {
     private boolean disposed;
     /** Polls sent (tests and the budget's measurement). */
     private int calls;
+    /** Auto-fix turns started (tests). */
+    private int fires;
 
     AdeAutofix(Host host, LongSupplier clock) {
         this.host = host;
@@ -206,6 +254,7 @@ final class AdeAutofix {
                 r.id(),
                 rec -> rec.withAutofix((rec.autofix() == null ? AutofixRecord.OFF : rec.autofix()).turnedOn(now)));
         watches.put(r.id(), new Watch(r.id(), folder, forge, url, number, true, now));
+        guard(r.id(), true);
         reschedule();
         changed();
     }
@@ -219,6 +268,7 @@ final class AdeAutofix {
             return;
         }
         watches.put(r.id(), new Watch(r.id(), folder, forge, url, number, false, clock.getAsLong()));
+        guard(r.id(), true);
         reschedule();
         changed();
     }
@@ -229,6 +279,7 @@ final class AdeAutofix {
      */
     void turnOff(String id, String reason, String... args) {
         watches.remove(id);
+        guard(id, false);
         offHere.add(id);
         if (reason.isEmpty()) {
             host.update(
@@ -306,6 +357,7 @@ final class AdeAutofix {
     /** Chat {@code id} was deleted: nothing of it is kept. */
     void forget(String id) {
         if (watches.remove(id) != null) {
+            guard(id, false);
             reschedule();
             changed();
         }
@@ -326,6 +378,9 @@ final class AdeAutofix {
     /** The window closes: nothing more is asked, and nothing kept changes. */
     void dispose() {
         disposed = true;
+        for (String id : watches.keySet()) {
+            guard(id, false);
+        }
         stopTimer();
         watches.clear();
         listeners.clear();
@@ -378,6 +433,9 @@ final class AdeAutofix {
             waits.put(w.host, wait);
         }
         PrWatchAnswer.Pr pr = answer.pr();
+        if (answer.outcome() == PrWatchAnswer.Outcome.OK && pr != null && w.checkAfter && checkAfterTurn(w, pr)) {
+            return; // the turn broke a rule: stopped
+        }
         if (answer.outcome() == PrWatchAnswer.Outcome.OK && pr != null) {
             for (BiConsumer<String, PrWatchAnswer.Pr> r : readers) {
                 r.accept(w.chatId, pr); // a merge may archive the chat here, which turns the switch off
@@ -442,6 +500,332 @@ final class AdeAutofix {
             next = Math.min(next, r.settlesAt());
         }
         w.dueAt = next;
+        passedAgain(w, a, pr);
+        if (w.ready.isEmpty()) {
+            if (a.on() && a.state() != AutofixRecord.State.WATCHING && a.state() != AutofixRecord.State.STOPPED) {
+                state(w.chatId, AutofixRecord.State.WATCHING, ""); // nothing left to do: fixed meanwhile
+            }
+        } else {
+            consider(w);
+        }
+    }
+
+    /**
+     * The check that failed on the heads Auto-fix pushed passes on this one: the same-failure count starts over.
+     */
+    private void passedAgain(Watch w, AutofixRecord a, PrWatchAnswer.Pr pr) {
+        if (a.sameFailureName().isEmpty()) {
+            return;
+        }
+        for (PrWatchAnswer.Check c : pr.checks()) {
+            if (c.name().equals(a.sameFailureName()) && c.state() == PrWatchAnswer.CheckState.PASS) {
+                host.update(
+                        w.chatId,
+                        rec -> rec.autofix() == null
+                                ? rec
+                                : rec.withAutofix(
+                                        rec.autofix().withTurns(rec.autofix().turns(), "", 0)));
+                return;
+            }
+        }
+    }
+
+    // --- waking (AF3) -------------------------------------------------------------------------------
+
+    /**
+     * Chat {@code id}'s user said Fix anyway: its uncommitted changes do not hold the next turn, which is told which
+     * files they are and to commit only what the fix needs (D7).
+     */
+    void fixAnyway(String id) {
+        Watch w = watches.get(id);
+        if (w == null) {
+            return;
+        }
+        w.fixAnyway = true;
+        consider(w);
+    }
+
+    /**
+     * Events are ready for {@code w}: the gate decides with what the window says of the chat and, unless it is busy,
+     * what git says of its folder; a fire then reads the failing checks' logs and the conflicted files, builds the
+     * prompt and starts the turn.
+     */
+    private void consider(Watch w) {
+        if (w.acting || w.ready.isEmpty() || w.last == null || disposed) {
+            return;
+        }
+        ChatNow c = host.chatNow(w.chatId);
+        if (c == null) {
+            return;
+        }
+        if (c.busy() || c.waitingOnUser()) {
+            state(w.chatId, AutofixRecord.State.WAITING, "ade.autofix.waiting.turn"); // its turn's end polls again
+            return;
+        }
+        w.acting = true;
+        host.forge().worktree(w.folder, wt -> {
+            w.acting = false;
+            if (!disposed && watches.get(w.chatId) == w) {
+                decide(w, wt);
+            }
+        });
+    }
+
+    private void decide(Watch w, AdePrHost.Worktree wt) {
+        PrWatchAnswer.Pr pr = w.last;
+        ChatNow c = host.chatNow(w.chatId);
+        SessionRecord rec = host.record(w.chatId).orElse(null);
+        if (pr == null || c == null || rec == null || w.ready.isEmpty()) {
+            return;
+        }
+        AutofixRecord a = rec.autofix() == null ? AutofixRecord.OFF : rec.autofix();
+        long now = clock.getAsLong();
+        AutofixGate.Decision d = AutofixGate.decide(
+                new AutofixGate.Chat(
+                        rec.archived(),
+                        c.busy(),
+                        c.waitingOnUser(),
+                        c.released(),
+                        c.liveCapFull(),
+                        !wt.dirty().isEmpty(),
+                        w.fixAnyway,
+                        wt.branch(),
+                        pr.headBranch()),
+                w.ready,
+                history(w, a),
+                CAPS,
+                now);
+        switch (d.kind()) {
+            case STOP -> stop(w.chatId, d.reason(), d.args().toArray(String[]::new));
+            case WAIT ->
+                state(
+                        w.chatId,
+                        AutofixRecord.State.WAITING,
+                        d.reason(),
+                        d.args().toArray(String[]::new));
+            case HOLD ->
+                state(w.chatId, AutofixRecord.State.HELD, d.reason(), d.args().toArray(String[]::new));
+            case PAUSE -> {
+                state(
+                        w.chatId,
+                        AutofixRecord.State.PAUSED,
+                        d.reason(),
+                        d.args().get(0),
+                        AdeAutofixSwitch.time(d.until()));
+                w.dueAt = Math.max(w.dueAt, d.until()); // asks again once the oldest turn leaves the hour
+                reschedule();
+            }
+            case FIRE -> gather(w, List.copyOf(w.ready), w.fixAnyway ? wt.dirty() : List.of());
+        }
+    }
+
+    /** What the record and the watch say Auto-fix did before, for the gate. */
+    private static AutofixGate.History history(Watch w, AutofixRecord a) {
+        return new AutofixGate.History(
+                a.turns(), a.sameFailureName(), a.sameFailureCount(), w.failedTurns, w.mergedConflictBase);
+    }
+
+    /** Reads the failing checks' logs (one at a time, at most {@link AutofixPrompt#MAX_LOGS}), then the conflicts. */
+    private void gather(Watch w, List<AutofixEvents.Event> events, List<String> dirty) {
+        List<PrWatchAnswer.Check> failed = new ArrayList<>();
+        AutofixEvents.Conflict conflict = null;
+        for (AutofixEvents.Event e : events) {
+            if (e instanceof AutofixEvents.ChecksFailed f) {
+                failed.addAll(f.failed());
+            } else if (e instanceof AutofixEvents.Conflict k) {
+                conflict = k;
+            }
+        }
+        if (failed.size() > AutofixPrompt.MAX_LOGS) {
+            failed = failed.subList(0, AutofixPrompt.MAX_LOGS);
+        }
+        w.acting = true;
+        Map<String, String> logs = new LinkedHashMap<>();
+        AutofixEvents.Conflict k = conflict;
+        nextLog(w, new ArrayList<>(failed), logs, () -> {
+            if (k == null) {
+                fire(w, events, logs, List.of(), dirty);
+            } else {
+                host.forge().conflictFiles(w.folder, k.baseBranch(), files -> fire(w, events, logs, files, dirty));
+            }
+        });
+    }
+
+    private void nextLog(Watch w, List<PrWatchAnswer.Check> left, Map<String, String> logs, Runnable then) {
+        if (disposed || watches.get(w.chatId) != w) {
+            w.acting = false;
+            return;
+        }
+        if (left.isEmpty()) {
+            then.run();
+            return;
+        }
+        PrWatchAnswer.Check c = left.remove(0);
+        host.forge()
+                .failedLog(
+                        w.folder,
+                        w.forge,
+                        List.of(new com.editora.github.ChecksParser.CheckRun(c.name(), c.workflow(), "fail", c.link())),
+                        log -> {
+                            logs.put(c.name(), log);
+                            nextLog(w, left, logs, then);
+                        });
+    }
+
+    /** Builds the prompt and starts the turn; what it was about counts as handled once it started. */
+    private void fire(
+            Watch w,
+            List<AutofixEvents.Event> events,
+            Map<String, String> logs,
+            List<String> conflictFiles,
+            List<String> dirty) {
+        w.acting = false;
+        PrWatchAnswer.Pr pr = w.last;
+        SessionRecord rec = host.record(w.chatId).orElse(null);
+        if (disposed || watches.get(w.chatId) != w || pr == null || rec == null) {
+            return;
+        }
+        List<AutofixEvents.Event> fresh = AutofixEvents.fresh(events, pr); // a push meanwhile made some stale
+        if (fresh.isEmpty()) {
+            return;
+        }
+        String prompt = AutofixPrompt.build(
+                new AutofixPrompt.Input(
+                        w.forge.displayName(),
+                        (w.forge == Forge.GITLAB ? "!" : "#") + w.number,
+                        pr,
+                        fresh,
+                        logs,
+                        conflictFiles,
+                        dirty),
+                host::redact);
+        guard(w.chatId, true);
+        if (!host.fire(w.chatId, prompt)) {
+            state(w.chatId, AutofixRecord.State.WAITING, "ade.autofix.waiting.turn");
+            return;
+        }
+        long now = clock.getAsLong();
+        AutofixRecord a = rec.autofix() == null ? AutofixRecord.OFF : rec.autofix();
+        String conflictBase = "";
+        for (AutofixEvents.Event e : fresh) {
+            if (e instanceof AutofixEvents.Conflict k) {
+                conflictBase = k.base();
+            }
+        }
+        AutofixGate.History next = AutofixGate.fired(history(w, a), fresh, now, conflictBase);
+        AutofixEvents.Handled done = AutofixEvents.handled(handled(a), fresh);
+        w.before = pr;
+        w.checkAfter = false;
+        w.fixAnyway = false;
+        w.mergedConflictBase = next.mergedConflictBase();
+        w.ready = List.of();
+        fires++;
+        host.update(
+                w.chatId,
+                r -> r.autofix() == null
+                        ? r
+                        : r.withAutofix(r.autofix()
+                                .withHandled(
+                                        done.checksHead(),
+                                        done.checkNames(),
+                                        done.conflictHead(),
+                                        done.conflictBase(),
+                                        done.commentId(),
+                                        done.commentAt())
+                                .withTurns(next.turns(), next.sameFailureName(), next.sameFailureCount())
+                                .withState(AutofixRecord.State.WATCHING, "", List.of())));
+        changed();
+    }
+
+    /**
+     * An Auto-fix turn of chat {@code id} ended as {@code ended}: the pull request is read at once and checked
+     * against what it was before the turn; a turn that failed counts toward the stop after two.
+     */
+    void autofixTurnEnded(String id, SessionRecord.Status ended) {
+        Watch w = watches.get(id);
+        if (w == null) {
+            return;
+        }
+        w.failedTurns = ended == SessionRecord.Status.FAILED ? w.failedTurns + 1 : 0;
+        w.checkAfter = w.before != null;
+        turnEnded(id);
+    }
+
+    /**
+     * The check after an Auto-fix turn (D5, D14): true when the turn merged or closed the pull request or armed
+     * auto-merge, which stops Auto-fix now. A head that moved is checked with git; a rewritten history stops it once
+     * git answers.
+     */
+    private boolean checkAfterTurn(Watch w, PrWatchAnswer.Pr pr) {
+        w.checkAfter = false;
+        PrWatchAnswer.Pr before = w.before;
+        if (before == null) {
+            return false;
+        }
+        String now = AutofixCheck.breach(before, pr, null);
+        if (now != null) {
+            stop(w.chatId, now);
+            return true;
+        }
+        if (AutofixCheck.headMoved(before, pr)) {
+            w.acting = true;
+            host.forge().isAncestor(w.folder, pr.headBranch(), before.head(), pr.head(), ancestor -> {
+                w.acting = false;
+                if (disposed || watches.get(w.chatId) != w) {
+                    return;
+                }
+                String breach = AutofixCheck.breach(before, pr, ancestor);
+                if (breach != null) {
+                    stop(w.chatId, breach);
+                } else {
+                    consider(w);
+                }
+            });
+        }
+        w.before = pr;
+        return false;
+    }
+
+    /** Turns chat {@code id}'s switch off by itself for {@code reason}, and tells the user. */
+    private void stop(String id, String reason, String... args) {
+        turnOff(id, reason, args);
+        String title = host.record(id).map(AdeSessionList::titleOf).orElse("");
+        host.notify(id, tr("ade.autofix.notify.stopped", title, tr(reason, (Object[]) args)));
+    }
+
+    /** Keeps chat {@code id}'s state with its reason, when it changed. */
+    private void state(String id, AutofixRecord.State s, String reason, String... args) {
+        List<String> list = List.of(args);
+        AutofixRecord now = host.record(id).map(SessionRecord::autofix).orElse(null);
+        if (now != null
+                && now.on()
+                && now.state() == s
+                && now.reason().equals(reason)
+                && now.reasonArgs().equals(list)) {
+            return;
+        }
+        host.update(
+                id,
+                rec -> rec.autofix() == null || !rec.autofix().on()
+                        ? rec
+                        : rec.withAutofix(rec.autofix().withState(s, reason, list)));
+        changed();
+    }
+
+    /**
+     * Chat {@code id}'s agent guard on or off (D5): the Claude Code CLI's deny rules, the Editora Agent's refusals. It
+     * is kept by the agent session id, which a chat that never ran does not have yet; {@link #fire} sets it again.
+     */
+    private void guard(String id, boolean on) {
+        String acp = host.record(id).map(SessionRecord::acpSessionId).orElse(null);
+        if (acp != null) {
+            com.editora.agent.AgentGuards.guard(acp, on);
+        }
+    }
+
+    /** Auto-fix turns started since the window opened (tests). */
+    int fires() {
+        return fires;
     }
 
     /** What the chat's record says was handled. */

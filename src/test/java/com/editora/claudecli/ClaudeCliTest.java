@@ -124,6 +124,19 @@ class ClaudeCliTest {
                 String.join(" ", asked).contains("--append-system-prompt-file /tmp/prompt.txt"),
                 "Editora's tools preferred, from a file");
 
+        assertFalse(line.contains("git push --force"), "no Auto-fix rules while its switch is off");
+        List<String> guarded = ClaudeCli.command(
+                bin, List.of(), new ClaudeCli.Launch("s", false, ClaudeCli.Mode.AUTO, "", null, null, true), false);
+        int at = guarded.indexOf("--disallowed-tools");
+        assertEquals("AskUserQuestion", guarded.get(at + 1));
+        assertEquals(
+                com.editora.agent.AgentGuards.CLI_DENY,
+                guarded.subList(at + 2, at + 2 + com.editora.agent.AgentGuards.CLI_DENY.size()),
+                "Auto-fix on: the deny rules follow, values of the same option (D5)");
+        assertTrue(guarded.contains("Bash(git push --force:*)"));
+        assertTrue(guarded.contains("Bash(gh pr merge:*)"));
+        assertEquals("--session-id", guarded.get(at + 2 + com.editora.agent.AgentGuards.CLI_DENY.size()));
+
         List<String> windows = ClaudeCli.command(
                 Path.of("C:\\npm\\claude.cmd"),
                 List.of(),

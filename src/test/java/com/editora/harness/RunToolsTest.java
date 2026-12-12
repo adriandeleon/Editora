@@ -163,6 +163,64 @@ class RunToolsTest {
     }
 
     @Test
+    void whileAutofixIsOnAForcePushIsRefusedBeforeAnyQuestion() throws Exception {
+        String sid = "autofix-guard-test";
+        Tool.Context plain = ctx;
+        ctx = new Tool.Context() {
+            @Override
+            public Path root() {
+                return plain.root();
+            }
+
+            @Override
+            public String sessionId() {
+                return sid;
+            }
+
+            @Override
+            public McpBridge bridge() {
+                return plain.bridge();
+            }
+
+            @Override
+            public String readFile(Path file) throws Tool.Failure {
+                return plain.readFile(file);
+            }
+
+            @Override
+            public void allowAction(String title, String key, String kind) throws Tool.Failure {
+                plain.allowAction(title, key, kind);
+            }
+
+            @Override
+            public String saveEdits() {
+                return plain.saveEdits();
+            }
+
+            @Override
+            public boolean stopped() {
+                return plain.stopped();
+            }
+        };
+        assertEquals("", plain.sessionId(), "a context with no chat has no id");
+        com.editora.agent.AgentGuards.guard(sid, true);
+        try {
+            ToolRegistry.Outcome out = call("run_shell", "{\"command\":\"git push --force origin HEAD\"}");
+            assertFalse(out.ok());
+            assertTrue(out.text().contains("not allowed while Auto-fix is on"), out.text());
+            assertTrue(asked.isEmpty(), "refused in every mode: the user is never asked");
+            ToolRegistry.Outcome merge = call("run_shell", "{\"command\":\"gh pr merge 12 --squash\"}");
+            assertFalse(merge.ok());
+            ToolRegistry.Outcome fine = call("run_shell", "{\"command\":\"echo pushed\"}");
+            assertTrue(fine.ok(), "anything else runs as before: " + fine.text());
+        } finally {
+            com.editora.agent.AgentGuards.guard(sid, false);
+        }
+        ToolRegistry.Outcome off = call("run_shell", "{\"command\":\"echo git rebase main\"}");
+        assertTrue(off.ok(), off.text());
+    }
+
+    @Test
     void aDeclinedCommandDoesNotRun() throws Exception {
         refuse = "The user declined.";
         Path marker = root.resolve("ran.txt");

@@ -184,6 +184,83 @@ final class AdePrServices implements AdePrHost {
     }
 
     @Override
+    public void worktree(Path folder, Consumer<AdePrHost.Worktree> done) {
+        off(() -> readWorktree(git, folder), done);
+    }
+
+    /** Reads {@link AdePrHost.Worktree} with git, blocking. */
+    static AdePrHost.Worktree readWorktree(AdeWorktrees.Git git, Path folder) {
+        ProcessRunner.Result head = git.run(folder, false, "rev-parse", "--abbrev-ref", "HEAD");
+        if (!head.ok()) {
+            return new AdePrHost.Worktree("", java.util.List.of(), head.message());
+        }
+        String branch = head.out().strip();
+        ProcessRunner.Result status = git.run(folder, false, "status", "--porcelain", "--untracked-files=normal");
+        if (!status.ok()) {
+            return new AdePrHost.Worktree(branch.equals("HEAD") ? "" : branch, java.util.List.of(), status.message());
+        }
+        java.util.List<String> dirty = new java.util.ArrayList<>();
+        for (String line : status.out().split("\\R")) {
+            if (line.length() > 3) {
+                dirty.add(line.substring(3).strip());
+            }
+        }
+        return new AdePrHost.Worktree(branch.equals("HEAD") ? "" : branch, dirty, "");
+    }
+
+    @Override
+    public void conflictFiles(Path folder, String base, Consumer<java.util.List<String>> done) {
+        off(() -> readConflictFiles(git, folder, base), done);
+    }
+
+    /** The conflicted paths of a merge of {@code origin/<base>} into HEAD, without touching the worktree; blocking. */
+    static java.util.List<String> readConflictFiles(AdeWorktrees.Git git, Path folder, String base) {
+        String b = base.strip();
+        if (b.isEmpty() || !com.editora.git.GitSafety.isSafeRevision(b)) {
+            return java.util.List.of();
+        }
+        git.run(folder, true, "fetch", "--quiet", "origin", b);
+        ProcessRunner.Result r = git.run(
+                folder, true, "merge-tree", "--write-tree", "--name-only", "--no-messages", "HEAD", "origin/" + b);
+        // Exit 1 is "conflicts": the tree's id, then the conflicted paths. Anything else (an older git) tells nothing.
+        if (r.exit() != 1) {
+            return java.util.List.of();
+        }
+        java.util.List<String> files = new java.util.ArrayList<>();
+        String[] lines = r.out().split("\\R");
+        for (int i = 1; i < lines.length; i++) {
+            String l = lines[i].strip();
+            if (l.isEmpty()) {
+                break; // the informational messages follow a blank line
+            }
+            files.add(l);
+        }
+        return files;
+    }
+
+    @Override
+    public void isAncestor(Path folder, String branch, String older, String newer, Consumer<@Nullable Boolean> done) {
+        this.<@Nullable Boolean>off(() -> readIsAncestor(git, folder, branch, older, newer), done);
+    }
+
+    /** {@code git merge-base --is-ancestor older newer} after fetching {@code branch}: null when git cannot tell. */
+    static @Nullable Boolean readIsAncestor(
+            AdeWorktrees.Git git, Path folder, String branch, String older, String newer) {
+        if (!com.editora.git.GitSafety.isSafeRevision(older) || !com.editora.git.GitSafety.isSafeRevision(newer)) {
+            return null;
+        }
+        if (!branch.isBlank() && com.editora.git.GitSafety.isSafeRevision(branch)) {
+            git.run(folder, true, "fetch", "--quiet", "origin", branch.strip());
+        }
+        ProcessRunner.Result r = git.run(folder, false, "merge-base", "--is-ancestor", older, newer);
+        return switch (r.exit()) {
+            case 0 -> Boolean.TRUE;
+            case 1 -> Boolean.FALSE;
+            default -> null; // a commit git does not have
+        };
+    }
+
+    @Override
     public void watch(
             Path folder,
             Forge forge,
@@ -371,7 +448,7 @@ final class AdePrServices implements AdePrHost {
     }
 
     /** Runs {@code read} on the window's git thread and hands its answer to {@code done} on the FX thread. */
-    private <T> void off(Supplier<T> read, Consumer<T> done) {
+    private <T extends @Nullable Object> void off(Supplier<T> read, Consumer<T> done) {
         ExecutorService pool = reads;
         if (pool == null) {
             pool = Executors.newSingleThreadExecutor(r -> {

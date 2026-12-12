@@ -185,8 +185,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     checks what it found: a failed check, a merge conflict, or a new comment from a writer. One read feeds the pane,
     the banner and the sidebar; all watches together stay under 300 requests an hour and wait out GitHub's rate
     limit. It turns off by itself on a merge, a close, an archive or a bypass mode, keeps the reason, and resumes when
-    the ADE opens again. It still only reads: waking the chat comes next
-    ([docs/ade-autofix.md](docs/ade-autofix.md#as-built-af2)).
+    the ADE opens again ([docs/ade-autofix.md](docs/ade-autofix.md#as-built-af2)).
+  - **Auto-fix wakes the chat.** A failed check, a merge conflict or a new comment from a writer starts a turn in the
+    chat with what happened: the end of the failing logs (secrets hidden), the conflicting files, the comments, all
+    fenced as data under the rules. It waits for a running turn and for your queued prompts, holds while the worktree
+    has uncommitted changes, resumes a released chat, and pauses after three fixes in an hour. While it is on,
+    the agent cannot force-push, rebase, merge or close: the Claude Code CLI starts with deny rules and the Editora
+    Agent refuses them. A turn that does any of that anyway, or arms auto-merge, stops Auto-fix and says so; so do the
+    same check failing after three fixes and two failed turns in a row
+    ([docs/ade-autofix.md](docs/ade-autofix.md#as-built-af3)).
   - **The chrome is the IDE's:** the menu bar (in the title bar on Windows and Linux, the system menu bar on macOS),
     the Command Palette, the echo area and its Message Log, interface zoom, Ctrl+/ for every key the window has, and a
     right-click menu on every session row.
