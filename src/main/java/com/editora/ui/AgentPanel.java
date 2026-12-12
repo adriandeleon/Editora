@@ -1914,6 +1914,15 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
      * {@link com.editora.session.TranscriptEvent#UNKNOWN_TIME}): the time its hover row shows.
      */
     public void appendUserPrompt(String text, @Nullable String context, long at) {
+        appendUserPrompt(text, context, at, List.of());
+    }
+
+    /**
+     * {@link #appendUserPrompt(String, String, long)} with the pictures the user attached, shown as thumbnails under
+     * the text (docs/ade-transcript.md, "Images").
+     */
+    public void appendUserPrompt(
+            String text, @Nullable String context, long at, List<com.editora.agent.TranscriptImage> images) {
         finalizeCurrentMessage();
         endThought();
         for (AgentToolCard card : toolCards.values()) {
@@ -1935,6 +1944,10 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             body.setFont(Font.font(Fonts.uiFamily(), lineFontSize));
         }
         turn.getChildren().addAll(who, body);
+        Node pictures = AgentImages.strip(images, null);
+        if (pictures != null) {
+            turn.getChildren().add(pictures);
+        }
         int chars = shown.length();
         if (context != null && !context.isBlank()) {
             Label ctx = new Label(context);

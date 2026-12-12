@@ -143,15 +143,30 @@ abstract sealed class AdeTranscriptEntry {
         }
 
         Prompt(String text, @Nullable String context, int turn, long at) {
+            this(text, context, turn, at, List.of());
+        }
+
+        /** The pictures the user attached, shown as thumbnails on the card (docs/ade-transcript.md, "Images"). */
+        final List<com.editora.agent.TranscriptImage> images;
+
+        Prompt(
+                String text,
+                @Nullable String context,
+                int turn,
+                long at,
+                List<com.editora.agent.TranscriptImage> images) {
             this.text = capped(text);
             this.context = context;
             this.turn = turn;
             this.at = at;
+            this.images = List.copyOf(images);
         }
 
         @Override
         int chars() {
-            return text.length() + (context == null ? 0 : context.length());
+            return text.length()
+                    + (context == null ? 0 : context.length())
+                    + images.size() * TranscriptEvent.IMAGE_CHARS;
         }
 
         /** Marks it rewound, its node too when one is built. */
@@ -187,6 +202,10 @@ abstract sealed class AdeTranscriptEntry {
                 body.getStyleClass().add("agent-user-text");
                 body.setWrapText(true);
                 turnCard.getChildren().add(body);
+            }
+            Node pictures = AgentImages.strip(images, null);
+            if (pictures != null) {
+                turnCard.getChildren().add(pictures);
             }
             if (context != null && !context.isBlank()) {
                 Label ctx = new Label(context);

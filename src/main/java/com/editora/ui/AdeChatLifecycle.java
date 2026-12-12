@@ -938,7 +938,8 @@ final class AdeChatLifecycle {
             records.update(
                     chat.id, r -> r.withStatus(SessionRecord.Status.WORKING).withUpdatedAt(System.currentTimeMillis()));
         } else {
-            transcript.add(new TranscriptEvent.UserPrompt(text, shownNote, false));
+            transcript.add(new TranscriptEvent.UserPrompt(text, shownNote, false)
+                    .withImages(AgentCoordinator.attachedImages(prompt.mentions())));
             if (transcript.title().isEmpty()) {
                 transcript.add(new TranscriptEvent.Title(label));
             }

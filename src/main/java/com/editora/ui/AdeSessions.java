@@ -101,6 +101,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     /** Find in the shown transcript, the IDE's find bar (ADE review 2026-12-10, U16). */
     static final String FIND_IN_TRANSCRIPT = "ade.transcript.find";
+
+    /**
+     * Opens the newest picture of the session shown (a tool's screenshot, a prompt's attachment) in the image viewer
+     * (docs/ade-transcript.md, "Images"): the keyboard's way to a picture, besides Tab to its thumbnail. Palette only.
+     */
+    static final String OPEN_LATEST_IMAGE = "ade.transcript.openLatestImage";
     /** Open PR for the shown chat (docs/ade-side-panes.md, "Open PR"). */
     static final String OPEN_PR = "ade.openPr";
     /** Fix checks: drafts a prompt about the shown chat's failing checks in the composer, never sending it. */
@@ -704,6 +710,19 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         cardCommand(registry, RETRY_TURN, AdeTranscript::retry);
         cardCommand(registry, RECAP_FIRST, t -> t.turnCards().pressRecapButton(0));
         cardCommand(registry, RECAP_SECOND, t -> t.turnCards().pressRecapButton(1));
+        cardCommand(registry, OPEN_LATEST_IMAGE, AdeSessions::openLatestImage);
+    }
+
+    /** Opens the newest picture {@code shown}'s transcript holds in the image viewer; false when it holds none. */
+    static boolean openLatestImage(AdeTranscript shown) {
+        TranscriptModel.Picture p = shown.model().lastImage();
+        if (p == null) {
+            return false;
+        }
+        Window owner = shown.getScene() == null ? null : shown.getScene().getWindow();
+        AgentImageViewer.show(
+                owner, p.image(), AgentImages.accessibleName(p.image(), p.toolTitle(), p.index(), p.count()));
+        return true;
     }
 
     /** Runs {@code action} on the chat the focused side shows, or says none is open. */
@@ -756,6 +775,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             case RECAP_FIRST -> cards != null && cards.recapButtons() >= 1 ? null : "ade.cards.why.noButton";
             case RECAP_SECOND -> cards != null && cards.recapButtons() >= 2 ? null : "ade.cards.why.noButton";
             case RETRY_TURN -> shown != null && shown.canRetry() ? null : "ade.cards.why.noRetry";
+            case OPEN_LATEST_IMAGE -> shown != null && shown.model().lastImage() != null ? null : "ade.image.why.none";
             default -> null;
         };
         return key != null ? tr(key) : headerActions.reason(id);

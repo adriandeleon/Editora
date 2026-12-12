@@ -847,9 +847,12 @@ final class AgentCoordinator implements AcpClient.Host {
         String context = withContext && !activeAgent().inProcess() ? activeBufferContext() : null;
         String attachedNote = attachedLine(attached);
         transcript.add(new TranscriptEvent.UserPrompt(
-                text,
-                context == null ? (attachedNote.isEmpty() ? null : attachedNote.strip()) : context + attachedNote,
-                false));
+                        text,
+                        context == null
+                                ? (attachedNote.isEmpty() ? null : attachedNote.strip())
+                                : context + attachedNote,
+                        false)
+                .withImages(attachedImages(attached)));
         if (transcript.title().isEmpty()) {
             transcript.add(new TranscriptEvent.Title(sessionLabel(text)));
         }
@@ -1947,6 +1950,24 @@ final class AgentCoordinator implements AcpClient.Host {
     }
 
     /** "\nAttached: Foo.java, Problems in open files" under the echoed prompt, or "" for none. Pure. */
+    /**
+     * The pictures among {@code attached} (an uploaded file with a picture's extension), as the prompt card shows them
+     * (docs/ade-transcript.md, "Images"). Reads nothing: each is read off the FX thread when it is shown or logged.
+     */
+    static List<com.editora.agent.TranscriptImage> attachedImages(List<AgentMention> attached) {
+        List<com.editora.agent.TranscriptImage> out = new ArrayList<>();
+        for (AgentMention m : attached) {
+            Path file = m.path();
+            if (m.kind() == AgentMention.Kind.UPLOAD && file != null && AgentMention.isImage(file)) {
+                String name = file.getFileName() == null
+                        ? file.toString()
+                        : file.getFileName().toString();
+                out.add(com.editora.agent.TranscriptImage.ofFile(file, name, mimeOf(name)));
+            }
+        }
+        return out;
+    }
+
     static String attachedLine(List<AgentMention> attached) {
         if (attached.isEmpty()) {
             return "";
