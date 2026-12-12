@@ -294,8 +294,11 @@ UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-20
   click: the notification is posted as before. A click brings the window forward (deiconified, to the front) on the
   chat (`AdeAttention.openFromNotification`). The IDE's two-argument `DesktopNotifier.post` is unchanged. A chat an
   IDE window runs is that window's to notify about, as before (`agentNotify`), so nothing is posted twice. Settings ▸
-  AI Agent ▸ ADE sessions has the five rows (the notices, auto-advance, keep-awake), and both palettes have
-  `ade.changeSetting`: the ADE's through `AdeSwitches`, a picker of `SettingCommands.ade()`.
+  AI Agent ▸ ADE sessions has the seven rows (the notices, auto-advance, keep-awake, and since G14 the branch prefix
+  of a new worktree, `adeBranchPrefix`, and archive on merge, `adeArchiveOnMerge`), and both palettes have
+  `ade.changeSetting`: the ADE's through `AdeSwitches`, a picker of `SettingCommands.ade()`. The branch prefix is a
+  typed value: the ADE's palette asks for it in a card, the value in force filled in, and refuses one that cannot
+  start a Git branch name (`GitRefNames.prefixProblem`, the Settings row's red field too).
 - **Settings** (W4): View ▸ Settings… (`view.settings`) opens the Settings window of the IDE window used last on AI
   Agent, scrolled to the ADE sessions card (`SettingsWindow.showAdeSessions`). With no IDE window open it runs
   `ade.changeSetting` at once and the echo area links to an IDE window's Settings (`AdeWindow.Host.showAdeSettingsInIde`,
@@ -562,6 +565,14 @@ that one first. In the first prompt, Enter or Ctrl+Enter starts the chat (when S
 adds a line. With the worktree switch on, a line under the name and base fields says the name may be left empty (it comes
 from the first prompt) and the base too (the branch checked out); the fields have no placeholders.
 
+**No first prompt** (G18). Started with First prompt blank, in a folder of a Git repository, the session starts in its
+project folder and where it runs stays a choice in its composer until a prompt is sent: the place chip
+(`AdePlaceChip`, `AdeChat.runsIn`), set as the dialog left the worktree row. The first prompt makes the worktree then,
+named from it (`AdeChatLifecycle.firstPromptPlaced`, the cap's question first when the project is at its cap), moves the
+chat there (`moveChat`; no agent session yet, so any agent moves) and sends the prompt. See
+[ade-worktrees.md](ade-worktrees.md), "Where a new session runs, in the composer". The dialog's line under the row says
+the branch is named from the first prompt when it is sent.
+
 ## Mode and model
 
 The composer carries the chat's **model** and **mode** (the permission mode: Ask, Edit, Plan, Auto for Claude Code;
@@ -631,6 +642,20 @@ A launch that opens only the ADE never shows the IDE's Welcome page, which asks 
 keymap is chosen (`keymapChosen`), the ADE's empty state asks the same question: one button per keymap and a link
 that keeps the active one. The answer is the app's keymap, in every window, and the question does not come back.
 Vim mode is the editor's, so only the Welcome page offers it.
+
+**The first-run screen** (G18; [ade-ui-design.md](ade-ui-design.md), the Empty artboard). While the catalog, once
+listed, holds no session at all (archived ones count), the empty state lists the IDE's recent projects under New
+session (`AdeRecentProjects`): up to eight, ordered as the Welcome page orders them (`WelcomeText.recentProjects`: by
+the projects' most recently opened files, then the rest), a project whose folder is gone left out, each a button with
+its digit, its name, and its folder (home as `~`) and branch; then **Other folder…** (a folder chooser). Picking one
+opens New session on it with the keys in First prompt (`AdeSessions.newSessionAt`), as a project heading's **+** does;
+a folder that is no project is offered as a plain folder. The folders are checked and the branches read
+(`git symbolic-ref`, only for a folder in a Git repository) off the FX thread, once per showing. Tab reaches every row;
+while the keys are in the list, the digits 1–9 typed with no modifier press the numbered rows (WELC-08); each row's
+accessible text names its project, folder and branch. The rest of the empty state stays as it was: the AI-is-off card
+over New session while AI is off (ADE full review, U1), the agents found, the keymap question. The list comes when the
+first listing finds the catalog empty and goes once a session exists (`AdeSessions.listed`). The empty state does not
+take the focus, so a key typed in the sidebar's filter or elsewhere is never taken by the list.
 
 ## A chat with no IDE window
 
@@ -762,6 +787,8 @@ own model (round 2, A1).
   archiving or deleting the last chat in a folder, whose terminal goes with it (`mayEndTerminalsOf`). Terminals of a
   folder another chat works in, or that the pane shows for another chat, stay and are not asked about (ADE review
   2026-12 round 2, K1). Archive on merge asks too; a No keeps the chat for the window's life.
+- Archive on merge (`AdeSessionPr.archiveOnMerge`) follows `adeArchiveOnMerge` (on by default, as it always was; G14).
+  Off, a merged pull request leaves the session where it is and the echo area says once that it merged.
 
 ## Commands and keys
 
@@ -895,7 +922,11 @@ row of the list's right-click menu is tagged with the command that does the same
 - `AdeFindChordsFxTest`: Find and Find in Files from the composer, left to the palette while it is open; the palette's
   and menus' names and keys; the Help menu; View ▸ Settings… with and without an IDE window; keep-awake off mid-turn;
   the chips' and Send's tooltips and upward menus. `DesktopNotifierTest`: the clickable commands per OS.
-  `AdeKeepAwakeSettingTest`: the setting's default, save and v215 file.
+  `AdeKeepAwakeSettingTest`: the setting's default, save and v215 file. `AdeSetupSettingsTest`: the branch prefix and
+  archive on merge, defaults, save, a v216 file, and a v217 copy set aside by an older build restored with both.
+  `AdeSetupFxTest`: archive on merge off keeps a merged session; the branch prefix changed from the ADE's palette and
+  refused when it is no Git prefix; the first-run screen's recent projects, their order, branch, digits and Other
+  folder…, and gone once a session exists.
 - `AdeAlwaysAllowFxTest`, with the fake agent's `#runask` command request: an "Always allow in this project" answered in
   the ADE reaches `settings.json` (`AdeChatPlace.Owner.saveSettings`; ADE review round 2, P7).
 - `AdeAttentionPolicyTest`: the notification modes, the settings' defaults and leniency, keep-awake's hold and release.
