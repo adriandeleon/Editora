@@ -8185,6 +8185,12 @@
 .ade-session-title { -fx-text-fill: -color-fg-default; }
 .ade-session-title.ade-session-unread { -fx-font-weight: bold; }
 .ade-session-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+/* A session marked done (G11): a ✓ before its title, the title and second line dimmed; the trailing marks stay. */
+.ade-session-done .ade-session-title, .ade-session-done .ade-session-detail { -fx-opacity: 0.55; }
+.ade-session-done-mark { -fx-text-fill: -color-success-fg; -fx-font-size: 0.9em; }
+/* The filter row's Hide done switch (G11), a small ✓ toggle after the filter box. */
+.ade-hide-done { -fx-padding: 3 7 3 7; -fx-background-radius: 6; -fx-text-fill: -color-fg-muted; }
+.ade-hide-done:selected { -fx-background-color: -state-sel; -fx-text-fill: -color-accent-fg; }
 /* The Active / Archived switch at the top of the sidebar (ADE UI/UX review 2026-12-11, W9): two text segments, the one
    listed washed in the selection tint, as the review scope switch's. */
 .ade-sessions-view {
@@ -8297,6 +8303,19 @@
     -fx-border-color: transparent transparent -color-border-default transparent;
     -fx-border-width: 0 0 1 0;
 }
+/* Where a session dragged from the sidebar would land (G11): the side, or the half of the closed split, outlined in the
+   accent over a light wash of it. Off the layout and under the pointer's events. */
+.ade-drop-target {
+    -fx-background-color: -color-accent-subtle;
+    -fx-border-color: -color-accent-emphasis;
+    -fx-border-width: 2;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-opacity: 0.6;
+}
+/* Clean Up Worktrees… (G15): the footer's total, and the progress line under it. */
+.ade-cleanup-footer { -fx-text-fill: -color-fg-muted; }
+.ade-cleanup-progress { -fx-text-fill: -color-fg-default; }
 .ade-side-focused > .ade-side-mark {
     -fx-text-fill: -color-fg-default;
     -fx-font-weight: bold;

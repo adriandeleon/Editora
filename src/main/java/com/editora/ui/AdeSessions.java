@@ -75,6 +75,15 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     static final String ARCHIVE_SESSION = "ade.archiveSession";
     static final String TOGGLE_PIN = "ade.togglePin";
     static final String TOGGLE_UNREAD = "ade.toggleUnread";
+    /** Marks the selected session done, or not done again (G11 of docs/ade-ccd-gaps-2026-12-11.md); no default chord. */
+    static final String TOGGLE_DONE = "ade.toggleDone";
+    /** The sidebar's Hide done switch (G11); in the palette, no default chord. */
+    static final String TOGGLE_HIDE_DONE = "ade.toggleHideDone";
+    /** Shows the selected session on the split view's other side, opening the split (G11); no default chord. */
+    static final String OPEN_BESIDE = "ade.openBeside";
+    /** Clean Up Worktrees…: the agent worktrees Editora made, to remove (G15); no default chord. */
+    static final String CLEANUP_WORKTREES = "ade.cleanupWorktrees";
+
     static final String DELETE_SESSION = "ade.deleteSession";
     static final String SHOW_ARCHIVED = "ade.showArchived";
     /** Goes to the next session waiting on you (UX item 2). */
@@ -285,6 +294,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
         list.defaultAgent = () -> shared.getSettings().getAgentClient(); // a row names only another agent (W12)
         list.setDigitChord(keymap.chordFor(GO_TO_SESSION + 1)); // Ctrl held shows the rows' digits (W13)
+        list.drag.setZone(dropZone()); // a row dragged onto a side of the split view shows there (G11)
         this.readyToMerge = new AdeReadyToMerge(list::setReadyToMerge);
         AdeComposer composer = new AdeComposer(this::send, this::stop);
         this.paneServices = new AdePaneServices(windows, shared, this::liveFolders, () -> window);
@@ -660,6 +670,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         registry.register(Command.of(ARCHIVE_SESSION, () -> onSelected(SessionCatalogActions.ARCHIVE)));
         registry.register(Command.of(TOGGLE_PIN, () -> onSelected(SessionCatalogActions.PIN)));
         registry.register(Command.of(TOGGLE_UNREAD, () -> onSelected(SessionCatalogActions.UNREAD)));
+        registry.register(Command.of(TOGGLE_DONE, () -> onSelected(SessionCatalogActions.DONE)));
+        registry.register(Command.of(TOGGLE_HIDE_DONE, () -> list.setHideDone(!list.hidesDone())));
+        registry.register(Command.of(OPEN_BESIDE, () -> onSelected(SessionCatalogActions.OPEN_BESIDE)));
+        registry.register(Command.of(CLEANUP_WORKTREES, this::cleanUpWorktrees));
         registry.register(Command.of(DELETE_SESSION, () -> onSelected(SessionCatalogActions.DELETE)));
         registry.register(Command.of(SHOW_ARCHIVED, list::toggleArchived));
         registry.register(Command.of(SEARCH_SESSIONS, logs::searchSessions));
@@ -888,6 +902,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         rows.add(RENAME_SESSION);
         rows.add(TOGGLE_PIN);
         rows.add(TOGGLE_UNREAD);
+        rows.add(TOGGLE_DONE);
         rows.add(ARCHIVE_SESSION);
         rows.add(DELETE_SESSION);
         rows.add(SHOW_ARCHIVED);
@@ -897,12 +912,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         rows.add(AdeChrome.submenu(PR_MENU));
         rows.add(AdeChrome.submenu(CARDS_MENU));
         rows.add(AdeChrome.submenu(AGENT_MENU));
+        rows.add(AdeChrome.submenu(WORKTREES_MENU));
         rows.add(null);
-        rows.add(PREVIOUS_CHAT);
-        rows.add(NEXT_CHAT);
-        rows.add(NEXT_WAITING);
-        rows.add(FOCUS_CHAT);
+        rows.add(AdeChrome.submenu(GO_TO_MENU));
         rows.add(TOGGLE_SPLIT);
+        rows.add(OPEN_BESIDE);
         rows.add(STOP);
         return rows;
     }
@@ -918,6 +932,15 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     /** The Session menu's Mode and Model submenu: the focused chat's mode and model (docs/ade-sessions.md). */
     static final String AGENT_MENU = "ade.menu.agent";
+
+    /** The Session menu's Worktrees submenu: Clean Up Worktrees… (G15). */
+    static final String WORKTREES_MENU = "ade.menu.worktrees";
+
+    /**
+     * The Session menu's Go To submenu: the previous, next and next waiting session, and the composer. Made so the
+     * menu keeps 20 rows with Mark Done, Open Beside and Worktrees (G11, G15).
+     */
+    static final String GO_TO_MENU = "ade.menu.goTo";
 
     @Override
     public List<AdeChrome.MenuDef> menuSubmenus() {
@@ -936,7 +959,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 new AdeChrome.MenuDef(
                         PR_MENU, new ArrayList<>(List.of(OPEN_PR, FIX_CHECKS, REFRESH_PR, AUTOFIX_TOGGLE))),
                 new AdeChrome.MenuDef(CARDS_MENU, cards),
-                new AdeChrome.MenuDef(AGENT_MENU, agentRows()));
+                new AdeChrome.MenuDef(AGENT_MENU, agentRows()),
+                new AdeChrome.MenuDef(WORKTREES_MENU, new ArrayList<>(List.of(CLEANUP_WORKTREES))),
+                new AdeChrome.MenuDef(
+                        GO_TO_MENU, new ArrayList<>(List.of(PREVIOUS_CHAT, NEXT_CHAT, NEXT_WAITING, FOCUS_CHAT))));
     }
 
     private static List<@Nullable String> agentRows() {
@@ -955,7 +981,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                         && !row.equals(AdeChrome.submenu(BRANCH_MENU))
                         && !row.equals(AdeChrome.submenu(PR_MENU))
                         && !row.equals(AdeChrome.submenu(CARDS_MENU))
-                        && !row.equals(AdeChrome.submenu(AGENT_MENU))) {
+                        && !row.equals(AdeChrome.submenu(AGENT_MENU))
+                        && !row.equals(AdeChrome.submenu(WORKTREES_MENU))
+                        && !row.equals(AdeChrome.submenu(GO_TO_MENU))) {
                     out.add(row);
                 }
             }
@@ -1052,6 +1080,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         ARCHIVE,
         PIN,
         UNREAD,
+        DONE,
+        OPEN_BESIDE,
         DELETE
     }
 
@@ -1067,6 +1097,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             case ARCHIVE -> archive(r, !r.archived());
             case PIN -> update(r.id(), x -> x.withPinned(!x.pinned()));
             case UNREAD -> update(r.id(), x -> x.withUnread(!x.unread()));
+            case DONE -> toggleDone(r);
+            case OPEN_BESIDE -> openBeside(r);
             case DELETE -> delete(r);
         }
     }
@@ -1110,6 +1142,16 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             @Override
             public void toggleUnread(SessionRecord record) {
                 update(record.id(), x -> x.withUnread(!x.unread()));
+            }
+
+            @Override
+            public void toggleDone(SessionRecord record) {
+                AdeSessions.this.toggleDone(record);
+            }
+
+            @Override
+            public void openBeside(SessionRecord record) {
+                AdeSessions.this.openBeside(record);
             }
 
             @Override
@@ -1338,7 +1380,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         VBox.setVgrow(transcript, Priority.ALWAYS);
         sides.focused.view = transcript;
         availabilityChanged.run();
-        sides.focused.shownId = chat.id;
+        sides.focused.shows(chat.id);
         sides.focused.shownChat = chat;
         restoreDraft(chat.id);
         chatActions.follow(chat, sides.focused.composer); // its @ and / lists, prompts, queue, context and usage
@@ -1397,7 +1439,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         if (!sides.inParked()) {
             panes.followChat(previewContext(record)); // the folder panes show the folder the preview names (W4)
         }
-        sides.focused.shownId = record.id();
+        sides.focused.shows(record.id());
         // Shown read-only from its transcript log; Open, or a first prompt, resumes it (U17).
         // Open reads the record again: a pick on the chips since it showed is in it.
         AdePastChat past =
@@ -1432,7 +1474,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     private void showEmpty() {
         keepDraft();
         detachView();
-        sides.focused.shownId = null;
+        sides.focused.shows(null);
         Region keymapCard = shared.getSettings().isKeymapChosen()
                 ? null
                 : AdeEmptyStates.keymapCard(keymap.activeName(), windows::chooseKeymapFromAde);
@@ -1906,6 +1948,200 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         open(r);
         list.select(id);
         return true;
+    }
+
+    /** The Clean Up Worktrees… list shown now, if any (tests). */
+    @Nullable
+    AdeWorktreeCleanupDialog cleanup;
+
+    /**
+     * {@code ade.cleanupWorktrees} (G15): the agent worktrees Editora made, across projects, to remove
+     * ({@link AdeWorktreeCleanupDialog}).
+     */
+    void cleanUpWorktrees() {
+        if (disposed()) {
+            return;
+        }
+        if (!records.isOpen()) {
+            echo.say(tr("ade.catalog.opening"));
+            return;
+        }
+        AdeWorktreeCleanupDialog.Host host = new AdeWorktreeCleanupDialog.Host() {
+            @Override
+            public List<SessionRecord> records() {
+                return records.all();
+            }
+
+            @Override
+            public List<Path> roots() {
+                List<Path> out = new ArrayList<>();
+                for (com.editora.config.Project p :
+                        AdeProjects.local(shared.projects().list())) {
+                    Path f = AdeProjects.pathOf(AdeProjects.folderOf(p));
+                    if (f != null) {
+                        out.add(f);
+                    }
+                }
+                return out;
+            }
+
+            @Override
+            public Set<String> live() {
+                return lifecycle.liveIds();
+            }
+
+            @Override
+            public void changed(SessionRecord now) {
+                lifecycle.worktreeChanged(now);
+            }
+
+            @Override
+            public AdeWindow.Echo echo() {
+                return echo;
+            }
+
+            @Override
+            public javafx.stage.@Nullable Window window() {
+                return window;
+            }
+        };
+        Function<AdeWorktreeCleanupDialog.Host, AdeWorktreeCleanupDialog> shows = showCleanup;
+        cleanup = shows != null ? shows.apply(host) : AdeWorktreeCleanupDialog.show(host, worktrees);
+    }
+
+    /** Shows Clean Up Worktrees… in place of the dialog (a test seam: a test builds the list alone); null: the dialog. */
+    @Nullable
+    Function<AdeWorktreeCleanupDialog.Host, AdeWorktreeCleanupDialog> showCleanup;
+
+    /** {@code ade.toggleDone}: marks {@code r} done, or not done again (G11); the echo area says which. */
+    void toggleDone(SessionRecord r) {
+        boolean done = !r.markedDone();
+        update(r.id(), x -> x.withMarkedDone(done));
+        echo.say(tr(done ? "ade.session.markedDone" : "ade.session.markedNotDone", titleOf(r)));
+    }
+
+    /**
+     * {@code ade.openBeside}: shows {@code r} on the split view's other side, the split opening if it is closed, and
+     * opens it there (G11). The side that showed it goes back to the session it showed before, if any.
+     */
+    void openBeside(SessionRecord r) {
+        BorderPane other = sides.middle.isOpen()
+                ? sides.parked.center
+                : sides.focused.center == sides.middle.left() ? sides.middle.right() : sides.middle.left();
+        if (showOn(r.id(), other)) {
+            open(r);
+        }
+    }
+
+    /** Where a sidebar row dragged over the middle column lands (G11): the split view's sides. */
+    private AdeSessionDrag.Zone dropZone() {
+        return new AdeSessionDrag.Zone() {
+            /** What the focused side showed before the press selected the dragged row (and showed it there). */
+            private @Nullable String shownAtPress;
+
+            @Override
+            public void pressed(String id) {
+                shownAtPress = disposed() ? null : sides.focused.shownId;
+            }
+
+            @Override
+            public boolean over(String id, double sceneX, double sceneY) {
+                BorderPane side = disposed() ? null : sides.middle.dropSideAt(sceneX, sceneY);
+                sides.middle.showDrop(side);
+                return side != null;
+            }
+
+            @Override
+            public boolean drop(String id, double sceneX, double sceneY) {
+                BorderPane side = disposed() ? null : sides.middle.dropSideAt(sceneX, sceneY);
+                sides.middle.showDrop(null);
+                return side != null && showOn(id, side, shownAtPress);
+            }
+
+            @Override
+            public void cancel() {
+                sides.middle.showDrop(null);
+            }
+        };
+    }
+
+    /**
+     * Shows chat {@code id} on the side whose pane is {@code target} (G11: a sidebar row dropped there, or Open
+     * Beside), without starting its agent; that side takes the focus and the sidebar selects the chat. With the split
+     * closed, it opens: onto the empty half, the chat shown stays where it is; onto the half that chat fills, the chat
+     * shown moves to the new side. A chat shows on one side only, so the side that showed it goes back to the session
+     * it showed before (or none). False when the catalog no longer has it, which the echo area says.
+     */
+    boolean showOn(String id, BorderPane target) {
+        return showOn(id, target, sides.focused.shownId);
+    }
+
+    /**
+     * {@link #showOn(String, BorderPane)}, where {@code before} is the chat the focused side showed before the gesture
+     * began: a press on a sidebar row already showed the dragged chat there, so with the split closed the chat to move
+     * aside is the one shown before the press.
+     */
+    private boolean showOn(String id, BorderPane target, @Nullable String before) {
+        SessionRecord r = record(id).orElse(null);
+        if (r == null || disposed()) {
+            echo.say(tr("ade.sideNote.gone"));
+            return false;
+        }
+        if (!sides.middle.isOpen()) {
+            BorderPane filled = sides.focused.center;
+            String was = id.equals(before) ? null : before;
+            if (target == filled && was == null) {
+                focusSide(target);
+                showHere(id);
+                return true; // dropped where it already was (or nothing else to move aside): the split stays shut
+            }
+            toggleSplit(); // the focus is on the new, empty side now
+            if (target == filled) {
+                BorderPane fresh = sides.focused.center;
+                focusSide(target);
+                showHere(id); // the chat that was shown leaves this side...
+                focusSide(fresh);
+                showHere(was); // ...for the new one
+                focusSide(target);
+                list.select(id);
+                return true;
+            }
+        }
+        AdeChatSide holder = sides.sideOf(id);
+        if (holder != null && holder.center == target) {
+            focusSide(target);
+            return true;
+        }
+        if (holder != null) {
+            AdeChatSide other = holder == sides.focused ? sides.parked : sides.focused;
+            String back = holder.previousId;
+            if (back != null
+                    && (back.equals(id)
+                            || back.equals(other.shownId)
+                            || record(back).isEmpty())) {
+                back = null;
+            }
+            focusSide(holder.center);
+            showHere(back);
+        }
+        focusSide(target);
+        showHere(id);
+        return true;
+    }
+
+    /** Shows chat {@code id} on the focused side, selecting it in the sidebar; {@code null}: the empty state. */
+    private void showHere(@Nullable String id) {
+        SessionRecord r = id == null ? null : record(id).orElse(null);
+        if (r == null) {
+            list.clearSelection();
+            if (sides.focused.shownId != null) {
+                showEmpty();
+            }
+            return;
+        }
+        if (!list.select(r.id()) || !r.id().equals(sides.focused.shownId)) {
+            show(r); // filtered out of the list, or already selected there for the other side
+        }
     }
 
     /** The chat the focused side shows, else the one selected in the sidebar; null for none. */
@@ -2770,6 +3006,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     public void saveState(com.editora.config.AdeWindowState state) {
         state.collapsedGroups = list.collapsedKeys();
         state.allProjectsOpen = list.allProjectsOpen();
+        state.hideDoneSessions = list.hidesDone();
         com.editora.config.AdeWindowState pending = restoreSplit;
         if (pending != null) {
             // Not listed yet: what was read is kept as it was.
@@ -2788,6 +3025,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         paneOnFirstSession = state.x == null && !state.paneVisible;
         firstPane = state.pane;
         list.setFolds(state.collapsedGroups, state.allProjectsOpen);
+        list.setHideDone(state.hideDoneSessions);
         sides.middle.setDivider(state.splitDivider);
         if (state.split || !state.splitChats.get(0).isEmpty()) {
             restoreSplit = state;

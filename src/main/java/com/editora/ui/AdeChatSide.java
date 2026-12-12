@@ -25,6 +25,22 @@ final class AdeChatSide {
     String shownId;
 
     /**
+     * The chat the side showed before {@link #shownId}, by record id; null for none. Where the side goes back to when
+     * its chat is dragged or opened onto the other side (G11).
+     */
+    @Nullable
+    String previousId;
+
+    /** The side shows chat {@code id} now (null: none); the one it showed before is kept in {@link #previousId}. */
+    void shows(@Nullable String id) {
+        String was = shownId;
+        if (was != null && !was.equals(id)) {
+            previousId = was;
+        }
+        shownId = id;
+    }
+
+    /**
      * The chat object the transcript is shown from, while one is: a chat shown from an IDE window and then made here
      * keeps its id, so "already shown" is this object, not the id (ADE review 2026-12 round 2, A1).
      */
