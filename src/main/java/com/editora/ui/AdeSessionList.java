@@ -574,6 +574,9 @@ final class AdeSessionList extends VBox {
         hideDone.setMinWidth(Region.USE_PREF_SIZE);
         ControlNames.tip(hideDone, tr("ade.sessions.hideDone.tooltip"));
         hideDone.setAccessibleText(tr("ade.sessions.hideDone"));
+        // Out of the Tab order, as the rows' "…" is: Tab goes from the filter to the list; the keyboard's way is
+        // Session: Hide or Show Done Sessions (the palette).
+        hideDone.setFocusTraversable(false);
         hideDone.selectedProperty().addListener((o, was, now) -> {
             refill();
             actions.hideDoneChanged();

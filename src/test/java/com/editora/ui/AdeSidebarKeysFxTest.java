@@ -91,6 +91,16 @@ class AdeSidebarKeysFxTest {
         }
 
         @Override
+        public void toggleDone(SessionRecord record) {
+            calls.add("done " + record.title());
+        }
+
+        @Override
+        public void openBeside(SessionRecord record) {
+            calls.add("beside " + record.title());
+        }
+
+        @Override
         public void newSession() {
             calls.add("new");
         }
@@ -241,14 +251,26 @@ class AdeSidebarKeysFxTest {
             assertEquals(
                     List.of(
                             AdeSessions.OPEN_SESSION,
+                            AdeSessions.OPEN_BESIDE,
                             AdeSessions.NEW_SIDE_SESSION,
                             AdeSessions.RENAME_SESSION,
                             AdeSessions.TOGGLE_PIN,
                             AdeSessions.TOGGLE_UNREAD,
+                            AdeSessions.TOGGLE_DONE,
                             AdeSessions.ARCHIVE_SESSION),
                     commands);
             assertEquals(
-                    List.of("new", "open a", "side a", "rename a", "pin a", "unread a", "archive a"), actions.calls);
+                    List.of(
+                            "new",
+                            "open a",
+                            "beside a",
+                            "side a",
+                            "rename a",
+                            "pin a",
+                            "unread a",
+                            "done a",
+                            "archive a"),
+                    actions.calls);
 
             sidebar.setRecords(List.of(chat("/src/alpha", "gone", 1).withArchived(true)));
             sidebar.setArchivedView(true);
@@ -262,7 +284,7 @@ class AdeSidebarKeysFxTest {
                     .findFirst()
                     .orElseThrow()
                     .fire();
-            assertEquals(List.of("delete gone", "unarchive gone"), actions.calls.subList(7, 9));
+            assertEquals(List.of("delete gone", "unarchive gone"), actions.calls.subList(9, 11));
         });
     }
 
