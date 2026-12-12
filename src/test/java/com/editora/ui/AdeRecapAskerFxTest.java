@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -49,6 +50,19 @@ class AdeRecapAskerFxTest {
 
         final List<String> sent = new ArrayList<>();
         final List<String> ran = new ArrayList<>();
+        final List<String> said = new ArrayList<>();
+        /** Why a command cannot act now, by id; none by default. */
+        final java.util.Map<String, String> blocked = new java.util.HashMap<>();
+
+        @Override
+        public @Nullable String unavailable(String id) {
+            return blocked.get(id);
+        }
+
+        @Override
+        public void say(String text) {
+            said.add(text);
+        }
 
         @Override
         public @Nullable String lastReply() {
@@ -226,6 +240,122 @@ class AdeRecapAskerFxTest {
             assertEquals("Open a PR?", box.questionText());
             box.askButtons().get(0).fire();
             assertEquals(List.of("tool.adePr"), host.ran);
+        });
+    }
+
+    /**
+     * Gap G3 (docs/ade-ccd-gaps-2026-12-11.md, decision 2): a recap button may open Commit, Open PR, Merge into Base,
+     * Fix Checks, Archive and New Side Session, by their real command ids. Each runs that command, the one its menu
+     * entry runs; it is labelled with Editora's own name for it, whatever the agent called it, and its tooltip says
+     * what it opens. Before G3 every one of them was shown as text, never run.
+     */
+    @Test
+    void eachActionRunsItsOwnCommandUnderEditorasOwnName() {
+        assertEquals(
+                java.util.Set.of(
+                        "ade.commit",
+                        "ade.openPr",
+                        "ade.session.merge",
+                        "ade.pr.fixChecks",
+                        "ade.archiveSession",
+                        "ade.newSideSession"),
+                AdeRecapAsker.ACTIONS,
+                "the real command ids of the window");
+        assertTrue(AdeRecapAsker.ALLOWED.containsAll(AdeRecapAsker.ACTIONS));
+        for (String id : AdeRecapAsker.ACTIONS) {
+            Host host = new Host();
+            host.reply = "Done. <!-- editora:ask {\"buttons\": [{\"label\": \"Run the tests\", \"command\": \"" + id
+                    + "\"}]} -->";
+            AdeTurnCards.Action a =
+                    new AdeRecapAsker(host).ask(recap(null)).actions().get(0);
+            assertEquals(AdeRecapAsker.actionLabel(id), a.label(), id + ": never the agent's label");
+            assertEquals(tr("ade.recap.help." + id), a.help(), id + ": the tooltip says what it opens");
+            assertNotNull(a.blocked(), id + " can be grayed");
+            assertNull(a.blocked().get(), id + " can act");
+            a.run().run();
+            assertEquals(List.of(id), host.ran, id + " runs its own command");
+            assertTrue(host.said.isEmpty());
+        }
+    }
+
+    /** A command that cannot act now: its reason grays the button, and pressing it says why and runs nothing. */
+    @Test
+    void anActionThatCannotActNowSaysWhyAndRunsNothing() {
+        Host host = new Host();
+        host.reply = "<!-- editora:ask {\"buttons\": [{\"label\": \"Merge\", \"command\": \"ade.session.merge\"},"
+                + "{\"label\": \"Fix\", \"command\": \"ade.pr.fixChecks\"}]} -->";
+        host.blocked.put("ade.session.merge", tr("ade.back.noWorktree"));
+        host.blocked.put("ade.pr.fixChecks", tr("ade.pr.fix.noPr"));
+        AdeTurnCards.Ask ask = new AdeRecapAsker(host).ask(recap(null));
+        for (AdeTurnCards.Action a : ask.actions()) {
+            assertNotNull(a.blocked().get());
+            a.run().run();
+        }
+        assertTrue(host.ran.isEmpty(), "nothing ran");
+        assertEquals(List.of(tr("ade.back.noWorktree"), tr("ade.pr.fix.noPr")), host.said);
+        host.blocked.clear(); // the reason went (the turn ended, a pull request appeared): it runs
+        ask.actions().get(0).run().run();
+        assertEquals(List.of("ade.session.merge"), host.ran);
+    }
+
+    /** Push and Cherry-pick, and anything else that moves or deletes, are not on the list: text, never run. */
+    @Test
+    void aCommandNotOnTheListStaysTextEvenWhenTheWindowHasIt() {
+        Host host = new Host();
+        host.reply = "<!-- editora:ask {\"buttons\": [{\"label\": \"Push\", \"command\": \"ade.session.push\"},"
+                + "{\"label\": \"Delete\", \"command\": \"ade.deleteSession\"}]} -->";
+        for (AdeTurnCards.Action a : new AdeRecapAsker(host).ask(recap(null)).actions()) {
+            assertNull(a.run(), a.label());
+        }
+        assertTrue(host.ran.isEmpty());
+    }
+
+    /**
+     * The box draws a blocked action as a button grayed, its tooltip the reason; pointed at again once the reason
+     * went, it is drawn as it can act, and its tooltip says what it opens.
+     */
+    @Test
+    void theBoxGraysABlockedActionWithItsReasonAndFreesItWhenTheReasonGoes() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        Host host = new Host();
+        host.blocked.put("ade.commit", tr("ade.back.turnRunning"));
+        AdeTranscript view = FxTestSupport.callOnFx(() -> {
+            AdeTranscript t = new AdeTranscript(model, location -> {});
+            t.turnCards().setAsker(new AdeRecapAsker(host));
+            Stage stage = new Stage();
+            stage.setScene(new Scene(new StackPane(t), 900, 700));
+            stage.show();
+            stages.add(stage);
+            t.attach();
+            return t;
+        });
+        FxTestSupport.runOnFx(() -> {
+            model.add(new TranscriptEvent.UserPrompt("Fix it", null, false));
+            model.add(new TranscriptEvent.Busy(true));
+            model.add(new TranscriptEvent.AgentText("Fixed. <!-- editora:ask {\"question\": \"Commit it?\", "
+                    + "\"buttons\": [{\"label\": \"Ship it\", \"command\": \"ade.commit\"}]} -->"));
+            model.add(new TranscriptEvent.Busy(false));
+            AdeTurnCards box = view.turnCards();
+            Button commit = box.askButtons().get(0);
+            String label = tr("ade.header.commit");
+            assertEquals(label, commit.getText());
+            assertTrue(commit.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("blocked")));
+            assertFalse(commit.isDisabled(), "still a button: its tooltip shows and the keyboard reaches it");
+            String why = tr("ade.recap.blocked", label, tr("ade.back.turnRunning"));
+            assertEquals(why, com.editora.editor.ControlNames.tipText(commit));
+            assertEquals(why, commit.getAccessibleHelp());
+            assertEquals(tr("ade.back.turnRunning"), box.recapButtonBlocked(0), "the recap command grays too");
+            commit.fire();
+            assertTrue(host.ran.isEmpty());
+            assertEquals(List.of(tr("ade.back.turnRunning")), host.said);
+
+            host.blocked.clear();
+            box.grayBlocked(); // as the pointer comes to the buttons
+            assertFalse(commit.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("blocked")));
+            assertEquals(tr("ade.recap.help.ade.commit"), com.editora.editor.ControlNames.tipText(commit));
+            assertNull(box.recapButtonBlocked(0));
+            assertTrue(box.pressRecapButton(0));
+            assertEquals(List.of("ade.commit"), host.ran);
         });
     }
 
