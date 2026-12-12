@@ -31,7 +31,47 @@ record AgentMention(
         PROBLEMS_PROJECT,
         GIT_DIFF,
         /** A file from anywhere on disk the user attached (📎, dropped or pasted): its text, or an image. */
-        UPLOAD
+        UPLOAD,
+        /**
+         * Text from the ADE's Terminal pane (Attach Selection to Prompt): the selection, or the last command and its
+         * output, sent as a fenced block ({@code text}).
+         */
+        TERMINAL
+    }
+
+    /** The most characters a terminal attachment's chip names of its first line. */
+    static final int TERMINAL_LABEL_CHARS = 48;
+
+    /**
+     * The chip of terminal text the user attached, "Terminal: <first line>", sent as {@code text} in a fenced block;
+     * {@code where} (the tab and folder) is its detail. Null for blank text.
+     */
+    static @Nullable AgentMention terminal(String text, String where) {
+        String body = text.strip();
+        if (body.isEmpty()) {
+            return null;
+        }
+        String first = body.lines()
+                .map(String::strip)
+                .filter(l -> !l.isEmpty())
+                .findFirst()
+                .orElse("");
+        if (first.length() > TERMINAL_LABEL_CHARS) {
+            first = first.substring(0, TERMINAL_LABEL_CHARS - 1) + "…";
+        }
+        StringBuilder fenced = new StringBuilder(where.isBlank() ? "" : where.strip() + "\n");
+        String fence = "```";
+        while (body.contains(fence)) {
+            fence += "`";
+        }
+        fenced.append(fence).append("console\n").append(body).append('\n').append(fence);
+        return new AgentMention(
+                Kind.TERMINAL,
+                com.editora.i18n.Messages.tr("ade.terminal.attachChip", first),
+                where,
+                null,
+                0,
+                fenced.toString());
     }
 
     /** The file extensions sent as images (to an agent that takes them). */

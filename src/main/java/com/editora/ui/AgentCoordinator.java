@@ -1844,6 +1844,11 @@ final class AgentCoordinator implements AcpClient.Host {
     /** Most characters an attached diff or problem list sends. */
     static final int MAX_ATTACHMENT_CHARS = 100_000;
 
+    /** {@code text}, cut to {@link #MAX_ATTACHMENT_CHARS}. Pure. */
+    static String capped(String text) {
+        return text.length() > MAX_ATTACHMENT_CHARS ? text.substring(0, MAX_ATTACHMENT_CHARS) : text;
+    }
+
     /** Rows each kind adds to the @ list. */
     static final int MENTION_ROWS = 8;
 
@@ -2135,6 +2140,9 @@ final class AgentCoordinator implements AcpClient.Host {
                         }
                     }
                 }
+                case TERMINAL ->
+                    out.add(new AcpJson.Attachment(
+                            "editora:terminal", m.label(), capped(m.text() == null ? "" : m.text())));
                 case GIT_DIFF -> {
                     Path root = projectRoot != null ? projectRoot : folder;
                     String diff =

@@ -1033,6 +1033,20 @@ Editora** (`-agent.newSession`, `-ade.toggleSplit`, or a whole group:
 `-ade.*`). **Open in IDE** shows the IDE window's own
 Terminal on that folder.
 
+**Attach Selection to Prompt** (in the terminal's right-click menu, and
+**Terminal: Attach Selection to Prompt** in the command palette) puts the
+selected text into the composer as a chip, *Terminal: make*, and sends it with
+your next prompt as a block of console text, with the tab and folder it came
+from. With nothing selected it takes the last command and its output: with
+shell integration on, exactly that command's rows; without it, the screen.
+
+The chat's agent can read this terminal too, with Editora's `terminal_read`
+tool: the tab names, and the last lines (100 by default, at most 400) of the
+active tab or one it names. It reads only while this session's folder has its
+terminal open here, and secrets (tokens, keys, passwords) are hidden in what it
+gets. It cannot type into your terminal: the agent runs its own commands in a
+shell of its own.
+
 ### Files
 
 A read-only tree of the folder over a read-only viewer of the selected file.

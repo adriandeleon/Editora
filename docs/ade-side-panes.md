@@ -434,6 +434,22 @@ A terminal in the shown chat's folder. It is the IDE's own Terminal tool window 
 - **Open in IDE** shows the Terminal tool window of the IDE window on the folder. That is the IDE's own terminal, not
   this one: a shell cannot move between windows.
 - A link clicked in the terminal opens the file in the IDE window on the folder, or the URL in the browser.
+- **Attach Selection to Prompt** (G12; `ade.terminal.attachSelection`, in the terminal's right-click menu through
+  `TerminalPanel.setMenuExtras`, and in the palette). `TerminalView.promptText` gives the selection, else the last
+  command with its output: from the row of the last OSC 133 `C` mark's command (its `B`, else `A` mark) down to the next
+  `D`/`A` mark or the cursor; with no marks, the screen. It is read under the buffer lock off the FX thread
+  (`underLockSoon`). `AgentMention.terminal` makes a `TERMINAL` chip, "Terminal: <first line>", whose text is a fenced
+  `console` block (the fence longer than any in the text) after a line naming the tab and folder; it goes with the
+  prompt as an `editora:terminal` attachment, capped as the other attachments are. With no terminal or nothing to take,
+  the echo area says so.
+- **The agent reads it** (G12) with the MCP tool `terminal_read` {lines?: 1–400, default 100; tab?}, listed only for an
+  ADE chat's agent (its relay's chat token), and read-only (`readOnlyHint`). `McpTerminals` holds the window's reader
+  (`AdeTerminalReads`, installed by `AdeSessions`): the chat's folder (its worktree, else its project), that folder's
+  terminal tabs (`AdePanes.terminalTabs`, on the FX thread), and the last lines of the active tab or the one named
+  (`TerminalView.tailText`, off the FX thread), passed through `SecretRedactor` (the shell's environment values and the
+  known token shapes). It refuses with the reason when the folder has no terminal open here, or the tab is not one of
+  its tabs. **No tool types into the user's terminal** (decision, G12): the agent has its own shell for commands; typing
+  into the user's shell would be a later feature that asks first each time.
 
 ### Files
 

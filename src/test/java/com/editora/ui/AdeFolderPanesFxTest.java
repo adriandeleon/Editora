@@ -278,6 +278,69 @@ class AdeFolderPanesFxTest {
     }
 
     /**
+     * Gap G12: Attach Selection to Prompt puts the terminal's text on the shown session's prompt as a "Terminal: …"
+     * chip, sent as a fenced block; {@code terminal_read} reads the calling chat's folder's terminal with secrets
+     * hidden, and is refused for a folder the pane keeps no terminal for or a chat it does not know.
+     */
+    @Test
+    void theTerminalsTextGoesToThePromptAndToTerminalRead() throws Exception {
+        TranscriptModel first = new TranscriptModel();
+        host.live.add(one);
+        List<@Nullable AgentMention> attached = new CopyOnWriteArrayList<>();
+        CommandRegistry registry = new CommandRegistry();
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = panes();
+            p.setAttachToPrompt(attached::add);
+            p.register(registry);
+            p.follow(first, one);
+            p.show("terminal");
+            return p;
+        });
+        Await.until(() -> host.shells.size() == 1, "the chat's shell started");
+        String token = "ghp_" + "a".repeat(36);
+        host.shells.getFirst().connector().emit("$ printenv\r\nGH_TOKEN=" + token + "\r\nHOME=/home/ada\r\n$ ");
+        AdeTerminalPane pane = FxTestSupport.callOnFx(() -> (AdeTerminalPane) panes.pane("terminal"));
+        TerminalPanel shown = Objects.requireNonNull(FxTestSupport.callOnFx(pane::shownTerminal));
+        Await.until(() -> onFx(() -> shown.activeView() != null), "the terminal");
+        var view = Objects.requireNonNull(FxTestSupport.callOnFx(shown::activeView));
+        Await.until(() -> view.tailText(5).contains("HOME="), "the output");
+
+        FxTestSupport.runOnFx(() -> registry.run(AdeTerminalPane.ATTACH));
+        Await.until(() -> attached.size() == 1, "attached");
+        AgentMention m = Objects.requireNonNull(attached.getFirst());
+        assertEquals(AgentMention.Kind.TERMINAL, m.kind());
+        assertEquals(tr("ade.terminal.attachChip", "$ printenv"), m.label());
+        String text = Objects.requireNonNull(m.text());
+        assertTrue(text.contains("```console\n$ printenv\n"), text);
+        assertTrue(text.strip().endsWith("```"), text);
+        List<AcpJson.Attachment> sent = AgentCoordinator.readAttachments(List.of(m), one, false, why -> {}, null, null);
+        assertEquals("editora:terminal", sent.getFirst().uri());
+        assertEquals(text, sent.getFirst().text(), "sent as the fenced block");
+
+        AdeTerminalReads reads = new AdeTerminalReads(
+                id -> switch (id) {
+                    case "chat-one" -> one;
+                    case "chat-two" -> two;
+                    default -> null;
+                },
+                panes::terminalTabs,
+                java.util.Map.of());
+        com.editora.mcp.McpChats.Reply<com.editora.mcp.McpTerminals.Read> read = reads.read("chat-one", 10, null);
+        com.editora.mcp.McpTerminals.Read r = Objects.requireNonNull(read.value(), String.valueOf(read.refusal()));
+        assertEquals(one.toString(), r.folder());
+        assertEquals(1, r.tabs().size());
+        assertTrue(r.tabs().getFirst().active());
+        assertTrue(r.text().contains("HOME=/home/ada"), r.text());
+        assertFalse(r.text().contains(token), "the token is hidden");
+        assertTrue(r.hidden() >= 1);
+
+        assertNull(reads.read("chat-one", 10, "no such tab").value(), "a tab that is not there");
+        assertTrue(Objects.requireNonNull(reads.read("chat-two", 10, null).refusal())
+                .contains("no terminal open"));
+        assertNull(reads.read("chat-gone", 10, null).value(), "a chat the window does not run");
+    }
+
+    /**
      * ADE review 2026-12-10, T7: the Terminal pane's terminals kept the font and colours they were made with; a theme,
      * font or terminal-settings change now reaches every kept terminal, shown or not, as it reaches the IDE's.
      */

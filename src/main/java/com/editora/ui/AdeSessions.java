@@ -183,6 +183,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** Stops listening to the IDE's project list; set while the window is open. */
     private @Nullable Runnable unlistenProjects;
 
+    /** Removes this window's answer to {@code terminal_read} (G12). */
+    private final Runnable uninstallTerminalReads;
+
     private final Map<String, AdeChat> chats = new LinkedHashMap<>();
     /**
      * Plan comments that waited for a turn their chat could no longer take, by record id: put in its composer when it
@@ -336,6 +339,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 new AdeChatActions(chats, sides, panes, owner::localHistory, drafts, unsent, chatActionsHost());
         panes.setPlanComments(chatActions::commentOnPlan);
         panes.setAskAgent(this::draftFromPane); // the panes' Ask the Agent (ADE UI/UX review 2026-12-11, W24)
+        panes.setAttachToPrompt(this::attachFromPane); // the Terminal pane's Attach Selection to Prompt (G12)
+        this.uninstallTerminalReads = com.editora.mcp.McpTerminals.install(new AdeTerminalReads(
+                id -> record(id).map(AdeSessions::workFolder).orElse(null), panes::terminalTabs, System.getenv()));
         this.headerActions = new AdeHeaderActions(
                 chats, sides, panes, windows, shared, owner, waysBack, worktrees, headerActionsHost());
         this.lifecycle = new AdeChatLifecycle(
@@ -1023,6 +1029,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             unlistenProjects = null;
             steps.run(unlisten);
         }
+        steps.run(uninstallTerminalReads);
         steps.run(owner::shutdown);
         steps.rethrow();
     }
@@ -2343,6 +2350,30 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     @Override
     public javafx.beans.value.ObservableIntegerValue waiting() {
         return attention.waiting();
+    }
+
+    /** The folder a chat works in: its worktree, else its project. */
+    static Path workFolder(SessionRecord r) {
+        String f = r.worktreeFolder() != null ? r.worktreeFolder() : r.projectFolder();
+        return Path.of(f);
+    }
+
+    /**
+     * Attach Selection to Prompt (G12): {@code mention}, terminal text, on the shown session's prompt; null says the
+     * terminal had nothing to take.
+     */
+    void attachFromPane(@Nullable AgentMention mention) {
+        if (sides.focused.shownId == null) {
+            echo.say(tr("ade.session.noneOpen"));
+            return;
+        }
+        if (mention == null) {
+            echo.say(tr("ade.terminal.attachNothing"));
+            return;
+        }
+        sides.focused.composer.addMention(mention);
+        sides.focused.composer.focusInput();
+        echo.say(tr("ade.terminal.attached"));
     }
 
     /**
