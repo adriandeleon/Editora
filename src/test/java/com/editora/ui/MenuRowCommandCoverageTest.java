@@ -74,6 +74,12 @@ class MenuRowCommandCoverageTest {
                     1,
                     "a row per mode or model the agent offers: a value, not a command; agent.selectMode and"
                             + " agent.selectModel pick from the same list in a picker"),
+            allow(
+                    "AdePlaceChip",
+                    4,
+                    "where a session runs, before its first prompt: the project folder, a new worktree or a base"
+                            + " branch, values of one choice as the mode and model chips' rows are, and the bases'"
+                            + " heading (a placeholder); ade.session.choosePlace opens the same menu from the keys"),
             allow("TerminalView", 1, "the menu's row helper: the window ties each row (setRowTagger)"),
             allow(
                     "DebugEvaluateWindow",

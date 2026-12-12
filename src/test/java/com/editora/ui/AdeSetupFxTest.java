@@ -262,11 +262,12 @@ class AdeSetupFxTest {
                 "its turn ended");
         SessionRecord r = sessions.catalog().find(id).orElseThrow();
         FxTestSupport.runOnFx(() -> sessions.archive(r, true));
-        Await.until(() -> onFx(() -> sessions.shownId() == null), "archived: the empty state again");
-        FxTestSupport.runOnFx(() -> {
-            assertNull(find(sessions.center(), "ade-recent"), "a session exists, archived: no first run");
-            assertNotNull(find(sessions.center(), "ade-new-session"), "New session is always there");
-        });
+        // The empty state is made again in a scroll pane, whose content is a child once its skin is: wait for it.
+        Await.until(
+                () -> onFx(() -> sessions.shownId() == null && find(sessions.center(), "ade-new-session") != null),
+                "archived: the empty state again, New session always there");
+        FxTestSupport.runOnFx(
+                () -> assertNull(find(sessions.center(), "ade-recent"), "a session exists, archived: no first run"));
     }
 
     @Test

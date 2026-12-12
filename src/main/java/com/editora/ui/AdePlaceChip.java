@@ -82,8 +82,7 @@ final class AdePlaceChip extends MenuButton {
         tree.setToggleGroup(where);
         tree.setSelected(shown.worktree());
         tree.setOnAction(e -> onPick.accept(shown.inWorktreeFrom(shown.base())));
-        MenuItem heading = new MenuItem(tr("ade.place.baseHeading"));
-        heading.setDisable(true);
+        MenuItem heading = com.editora.editor.RowReasons.placeholder(new MenuItem(tr("ade.place.baseHeading")));
         getItems().setAll(project, tree, new SeparatorMenuItem(), heading);
         ToggleGroup bases = new ToggleGroup();
         for (String b : baseRows(known)) {

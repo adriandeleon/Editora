@@ -402,8 +402,9 @@ class AdePautaChromeFxTest {
                             com.editora.i18n.Messages.tr("ade.menu.cards"),
                             com.editora.i18n.Messages.tr("ade.menu.agent")),
                     java.util.List.copyOf(subs.keySet()));
+            // The seven, and Where the Session Runs… (ADE vs Claude Code Desktop, G18).
             assertEquals(
-                    7, subs.get(com.editora.i18n.Messages.tr("ade.menu.branch")).size(), subs.toString());
+                    8, subs.get(com.editora.i18n.Messages.tr("ade.menu.branch")).size(), subs.toString());
             // Open PR, Fix Checks, Refresh PR, and Auto-fix's switch (docs/ade-autofix.md, AF2).
             assertEquals(
                     4, subs.get(com.editora.i18n.Messages.tr("ade.menu.pr")).size(), subs.toString());
