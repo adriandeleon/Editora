@@ -159,10 +159,10 @@ method takes it for typing a Unicode character. The dialog asks for:
 - **Project folder**: your IDE projects by name, in the sidebar's order, then
   the other folders your sessions use, then **None** for a private, empty folder
   that only this session uses. **Other folder…** picks another. The dialog opens
-  on the project of the row you are on in the sidebar, or of the chat you have
+  on the project of the row you are on in the sidebar, or of the session you have
   open. With neither, it opens on the project the IDE has active, else on the
   one you used last.
-- **Own worktree**: whether the chat gets a Git worktree of its own (see
+- **Own worktree**: whether the session gets a Git worktree of its own (see
   [Worktrees](#worktrees)). It shows only for a folder in a Git repository.
 - **Agent**: one of the agents set up in **Settings → AI Agent**.
 - **Model** and **Mode**: what the agent starts with. **Agent default** leaves
@@ -200,7 +200,7 @@ switcher, each with its sessions. From the top:
 - **All projects (N)**: your other IDE projects, folded until you open it.
   While no project has a session yet, as on a first launch, it is open, so you
   see where to start one.
-- **Other folders**: chats in a folder that is not an IDE project. **Add as
+- **Other folders**: sessions in a folder that is not an IDE project. **Add as
   project** on a folder's heading adds it to the IDE's projects; Editora never
   does that by itself. A project you remove in the IDE keeps its sessions; they
   move here.
@@ -208,18 +208,25 @@ switcher, each with its sessions. From the top:
 
 Fold a heading with its arrow, a double-click, or `Left` and `Right`; Editora
 remembers what you fold. Right-click a heading for **New Session Here**,
-**Open in IDE**, **Add as Project** and **Collapse**. Start typing in the list
-to filter it: the filter matches session titles, folders, branches and project
-names, and opens every heading while you type.
+**Open in IDE**, **Add as Project** and **Collapse**.
+
+**Filter sessions** at the top matches session titles, folders, branches and
+project names, and opens every heading while you type. Typing a letter in the
+list goes to the filter, and Backspace takes the last one back off; Backspace
+never archives. The **Active / Archived** switch at the top of
+the sidebar lists your archived sessions instead of the active ones (**Session:
+Show Archived** flips it); **Needs you** stays on top in both. A session you
+start while the filter hides it clears the filter, so it is listed and
+selected.
 
 **Window → Open ADE** in an IDE window opens the ADE on that window's project,
 with its newest session selected. The IDE's Chats list says how many of the
 project's sessions the ADE has (**2 in ADE**); click it to do the same.
 
-In a group, pinned chats come first, then the newest. Each row shows the chat's title,
+In a group, pinned sessions come first, then the newest. Each row shows the session's title,
 a second line with how long ago it was used, **Pinned**, the branch (a long one
 is cut in the middle; hover the line for the whole name) and the agent when it
-is not the one new sessions start with, and, at its right end, the chat's pull
+is not the one new sessions start with, and, at its right end, the session's pull
 request and its state. A bold title means
 something happened you have not seen.
 
@@ -260,7 +267,7 @@ you, the status bar says *“title” is waiting on you*.
 that waits on your answer, after the one selected. When you answer a session's
 request and it asks nothing more, the next chat waiting on you comes forward by
 itself; turn that off in **Settings → AI Agent → ADE sessions**. `Ctrl+1` to
-`Ctrl+9` show the first to ninth chat in the list as it is shown. Hold `Ctrl`
+`Ctrl+9` show the first to ninth session in the list as it is shown. Hold `Ctrl`
 (`⌘` on a Mac) for a moment and each of the first nine rows shows its digit.
 
 ### Notifications
@@ -273,14 +280,6 @@ either side of the split view counts as shown) or **Always**.
 A chat an IDE window runs notifies from that window, as the AI Agent panel
 always has.
 
-**Filter sessions** at the top matches titles, folders and branches. Typing a
-letter in the list goes to the filter, and Backspace takes the last one back
-off; Backspace never archives. The **Active / Archived** switch at the top of
-the sidebar lists your archived sessions instead of the active ones (**Session:
-Show Archived** flips it); **Needs you** stays on top in both. A session you
-start while the filter hides it clears the filter, so it is listed and
-selected.
-
 ### Opening and resuming
 
 Selecting a session shows its transcript but never starts its agent. A session whose
@@ -290,8 +289,8 @@ which starts the agent's process again; so does sending it a prompt from the
 composer under it, and the prompt is sent once the agent is back. The resumed
 session starts with what its log showed. An agent that sends the old conversation
 back as it resumes shows that instead. The model and mode chips under it show
-what the chat will start with; a pick there applies as it resumes. In a closed
-chat, a plan you were asked to approve shows as its plan card, saying how you
+what the session will start with; a pick there applies as it resumes. In a closed
+session, a plan you were asked to approve shows as its plan card, saying how you
 answered it, and a turn's changed files are links.
 
 Each session started in the ADE writes what its transcript shows to a log in your
@@ -380,9 +379,9 @@ in the list:
 | Rename | **Session: Rename…** | F2 |
 | Pin, or unpin | **Session: Pin or Unpin** | |
 | Mark read, or unread to come back to it | **Session: Mark Read or Unread** | |
-| Archive: the agent stops and the chat leaves the list | **Session: Archive** | Delete (`⌘⌫` on a Mac) |
-| Bring an archived chat back | **Session: Archive**, or **Bring back** on its menu | |
-| Delete from the list, after asking | **Session: Delete…** | Delete (`⌘⌫` on a Mac) on an archived chat |
+| Archive: the agent stops and the session leaves the list | **Session: Archive** | Delete (`⌘⌫` on a Mac) |
+| Bring an archived session back | **Session: Archive**, or **Bring back** on its menu | |
+| Delete from the list, after asking | **Session: Delete…** | Delete (`⌘⌫` on a Mac) on an archived session |
 | Start a [side session](#side-sessions) from it | **Session: New Side Session…** | |
 
 Archiving offers **Undo** in the status bar. Deleting cannot be undone; the
@@ -548,10 +547,10 @@ A line over the transcript says where the session works:
 - **In the project folder**: the project and its branch.
 
 Click the branch to copy its name; the status bar says so. **Review** shows the
-chat's changes in the [Diff pane](#diff). The **Branch** menu holds the ways
+session's changes in the [Diff pane](#diff). The **Branch** menu holds the ways
 back, **Open PR…** (and **Fix Checks** while a check of its pull request
 fails), Hand off, and **Open Worktree in IDE**, which opens that folder in an
-IDE window. When the chat has a pull request, its [banner](#pr) sits just
+IDE window. When the session has a pull request, its [banner](#pr) sits just
 under this line.
 
 After a squash or cherry-pick, the numbers count only what changed since: the
@@ -731,7 +730,7 @@ transcript following new text; going back to the end, or sending a prompt,
 starts it again. While you read further up and more arrives, **↓ Latest**
 shows at the bottom right; it turns amber, **↓ Waiting on you**, when a
 permission or a plan waits for you, and the view stays where you are reading.
-Click it, or press Enter on it, to go to the end. A very long chat keeps its
+Click it, or press Enter on it, to go to the end. A very long session keeps its
 newest turns in view; its first line then says the earlier ones are not shown,
 and **Search Sessions** finds them in the log.
 
@@ -813,7 +812,7 @@ pick one.
 The agent does not forget those turns: agents have no way to take them back.
 Your next prompt tells it which files were put back, and that note shows under
 the prompt. While a turn runs, **↶** is grayed and its tooltip says why: stop
-the turn first, or let it end. A prompt that ran before the chat was opened in
+the turn first, or let it end. A prompt that ran before the session was opened in
 this window (one its log or its agent shows again) has no **↶**: Editora has
 no record of what it changed.
 
@@ -914,7 +913,7 @@ button of the pane shown to hide the column and go back to the transcript. The
 **×** in the pane's title row hides it too. A pane's key moves into it when it
 shows but the keyboard is elsewhere, and hides it when the keyboard is already
 in it. **Window → Side Panes** and the command palette (**Side Pane: Diff**,
-**Side Pane: Plan**, …) do the same. The panes follow the chat open in the
+**Side Pane: Plan**, …) do the same. The panes follow the session open in the
 transcript; the folder panes follow the folder it works in (its worktree, else
 its project).
 
@@ -942,7 +941,7 @@ Over the tasks it shows the plan that waits for your answer, and after you
 approve it, the approved plan (*Approved plan, turn 3*) while the agent
 carries it out. A task you selected stays selected as the agent updates the
 plan, and a comment you started writing waits for you when you come back to
-that chat. In the comment field under the tasks, **Enter** sends the comment
+that session. In the comment field under the tasks, **Enter** sends the comment
 to the agent (about the selected task, when one is selected) and
 **Shift+Enter** starts a new line, as in the composer.
 
@@ -963,7 +962,7 @@ picks what to compare:
 - **Agent changes not kept yet**: what the agent wrote that you have not kept;
 - **a turn**: what that turn wrote. A turn summary's **Review** opens this.
 
-Each file shows its path in the chat's folder (a long one gives up its folders
+Each file shows its path in the session's folder (a long one gives up its folders
 first; hover for the whole path), its `+N −M` counts and which turns wrote it;
 each hunk shows its lines, in the file's syntax colours.
 
@@ -1077,7 +1076,7 @@ Agent**.
 
 ### Problems
 
-What the language servers report about the files this chat changed, errors
+What the language servers report about the files this session changed, errors
 first: *Errors 0, warnings 1, other 0, in the files this session changed (1).
 Checked by Eclipse JDT.* The summary names the language servers that checked
 the files; when none checks them here, it says so instead of reporting no
@@ -1097,12 +1096,12 @@ way as the IDE's GitHub and GitLab tool windows.
   double-click on a comment opens its file at its line in the IDE; on a check,
   it opens the check's log in your browser. Right-click a comment or a check to
   open or copy it. **Open in Browser** opens the pull request on the forge's
-  site, and **Open in IDE** in the IDE's review view.
+  site, and **Show in IDE** in the IDE's review view.
 
 **Open PR…** (also **Session: Open PR…** in the command palette) drafts
-the title and description from the chat's title and its last recap. You can edit
+the title and description from the session's title and its last recap. You can edit
 both, and tick **Open as a draft**. Nothing is pushed until you confirm. Then it pushes the branch, opens the
-pull request against the base, and the chat remembers it. When something is
+pull request against the base, and the session remembers it. When something is
 missing (no remote, `gh` not installed, not signed in, nothing to offer), it
 says what.
 
@@ -1220,7 +1219,7 @@ Sublime Text keymaps match CUA except where noted.
 | Command palette | `palette.show` | `Ctrl+Shift+P` | `⇧⌘P` | `M-x` |
 | Every key, in a list | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Next session waiting on you | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
-| First to ninth chat in the list | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
+| First to ninth session in the list | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
 | Diff, Plan, Terminal, Files, Run, Problems, PR, Preview pane | `tool.adeDiff` … `tool.adePreview` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
 | Allow once | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Allow for this session | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
@@ -1247,7 +1246,7 @@ Keys inside a focused list or field:
 
 | Where | Keys |
 | --- | --- |
-| Sessions list | Enter opens, F2 renames, Delete (`⌘⌫` on a Mac) archives (deletes an archived chat), ↑ ↓ skip the headings, typing goes to the filter and Backspace edits it, Shift+F10 or the Menu key opens the row menu |
+| Sessions list | Enter opens, F2 renames, Delete (`⌘⌫` on a Mac) archives (deletes an archived session), ↑ ↓ skip the headings, typing goes to the filter and Backspace edits it, Shift+F10 or the Menu key opens the row menu |
 | Composer | Enter sends (queues while a turn runs), Shift+Enter adds a line, Esc stops (and pauses the queue), `@` mentions, `/` commands, ↑ ↓ earlier prompts |
 | Diff pane | K keeps, U undoes, Alt+↓ / Alt+↑ next / previous hunk, Enter opens in the IDE |
 | Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter or Space opens a tool call; Alt+↑ / Alt+↓ move to the previous / next card, the Menu key opens its menu, Esc lets go; Ctrl+F (your keymap's find) finds in it |

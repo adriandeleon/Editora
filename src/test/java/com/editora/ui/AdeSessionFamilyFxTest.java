@@ -126,6 +126,27 @@ class AdeSessionFamilyFxTest {
                 .toList();
     }
 
+    /**
+     * A side session whose parent is archived says which session it came from, as the catalog's pattern rather than
+     * " · " glued in code (UI/UX review 2026-12-11, W15).
+     */
+    @Test
+    void aSideSessionOfAnArchivedParentSaysWhereItCameFromInAPattern() throws Exception {
+        SessionRecord top = chat("plan", 30).withArchived(true);
+        SessionRecord child = chat("port", 5).withParent(top.id(), StartedBy.USER);
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionList list = new AdeSessionList(new Heard(), null);
+            list.setRecords(List.of(top, child));
+            Stage stage = show(list);
+            try {
+                String line = ((Label) cellOf(list, "port").lookup(".ade-session-detail")).getText();
+                assertTrue(line.startsWith(tr("ade.sessions.fromLine", tr("ade.sessions.from", "plan"), "")), line);
+            } finally {
+                stage.hide();
+            }
+        });
+    }
+
     @Test
     void aFamilyIsDrawnFoldedByKeysAndItsChevronAndSaysWhatItHolds() throws Exception {
         SessionRecord top = chat("plan", 30);

@@ -2346,7 +2346,10 @@ final class AdeSessionList extends VBox {
                 title.getStyleClass().add("ade-session-unread");
             }
             String line = detail(r, clock.getAsLong(), defaultAgent.get());
-            sub.setText(!n.lifted() && parent != null ? tr("ade.sessions.from", parent) + " · " + line : line);
+            sub.setText(
+                    !n.lifted() && parent != null
+                            ? tr("ade.sessions.fromLine", tr("ade.sessions.from", parent), line)
+                            : line);
             String branch = r.branch();
             // The whole branch, when the line cuts it (W12).
             ControlNames.tip(

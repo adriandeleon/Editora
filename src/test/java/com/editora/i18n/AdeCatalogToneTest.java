@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Tag;
@@ -86,14 +85,6 @@ class AdeCatalogToneTest {
             Map.entry("_ru", word("(?<![а-яё])чат")),
             Map.entry("_zh", word("聊天|对话(?!框|记录)")));
 
-    /**
-     * Keys still saying "chat" because an open pull request of the same fix pass adds keys right beside them (F6,
-     * #2344): the sweep left them so that the two merge cleanly. Reword each once that PR is in, and take it off this
-     * list; the list only shrinks.
-     */
-    private static final Set<String> NOT_YET =
-            Set.of("ade.filesPane.touched", "ade.filesPane.noneTouched", "ade.problemsPane.summary");
-
     private static Pattern word(String regex) {
         return Pattern.compile(regex, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
     }
@@ -110,7 +101,6 @@ class AdeCatalogToneTest {
             Properties p = catalog(e.getKey());
             for (String key : p.stringPropertyNames()) {
                 if (ADE_ONLY_KEY.matcher(key).matches()
-                        && !NOT_YET.contains(key)
                         && e.getValue().matcher(p.getProperty(key)).find()) {
                     found.add("messages" + e.getKey() + ": " + key + "=" + p.getProperty(key));
                 }
