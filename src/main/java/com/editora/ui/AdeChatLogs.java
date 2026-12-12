@@ -357,7 +357,16 @@ final class AdeChatLogs {
      * it has none); {@code open} resumes it.
      */
     AdePastChat closedView(SessionRecord record, Runnable open) {
+        return closedView(record, open, t -> {});
+    }
+
+    /**
+     * {@link #closedView(SessionRecord, Runnable)}, with {@code prepare} run on its transcript before it shows (its
+     * view, its proposal cards' buttons).
+     */
+    AdePastChat closedView(SessionRecord record, Runnable open, Consumer<AdeTranscript> prepare) {
         AdePastChat view = new AdePastChat(record, host.titleOf(record), open, host::openLocation);
+        view.setPrepare(prepare);
         load(record.id(), view::show);
         return view;
     }

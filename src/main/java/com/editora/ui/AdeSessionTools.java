@@ -141,6 +141,26 @@ final class AdeSessionTools {
 
         /** Side session {@code childId}'s message to its parent: a note, never a prompt. */
         void noteToParent(String childId, String message);
+
+        // --- the window tools (docs/ade-ccd-gaps-2026-12-11.md, G7) ---------------------------------------------
+
+        /** Whether the side panes follow chat {@code id}: it is the one on screen (the focused side's). */
+        boolean panesFollow(String id);
+
+        /**
+         * Shows side pane {@code pane} (an {@code AdeWindowState.PANES} id), opening the column when it is hidden. The
+         * keyboard stays where it is: an agent never takes it from the user, least of all from a composer they type in.
+         */
+        void showPane(String pane);
+
+        /** Shows {@code file} at {@code line} (1-based; 0: its top) in the Files pane, shown already. */
+        void revealFile(Path file, int line);
+
+        /** Retitles chat {@code id} as its agent asked: the catalog, the sidebar and the header follow. */
+        void retitle(String id, String title);
+
+        /** The proposals of this window's chats. */
+        AdeProposals proposals();
     }
 
     /** A start's outcome: the side session's record, or why none started ({@code failure}). */
@@ -185,6 +205,27 @@ final class AdeSessionTools {
             @Override
             public @Nullable String askSite(String host, String url) throws InterruptedException {
                 return AdeSessionTools.this.askSite(chatId, host, url);
+            }
+
+            @Override
+            public McpChats.Reply<String> showPane(String pane, @Nullable String path, int line)
+                    throws InterruptedException {
+                return onFx(() -> AdeSessionTools.this.showPane(chatId, pane, path, line));
+            }
+
+            @Override
+            public McpChats.Reply<String> setTitle(String title) throws InterruptedException {
+                return onFx(() -> AdeSessionTools.this.setTitle(chatId, title));
+            }
+
+            @Override
+            public McpChats.Reply<String> propose(McpChats.Proposal proposal) throws InterruptedException {
+                return onFx(() -> AdeSessionTools.this.propose(chatId, proposal));
+            }
+
+            @Override
+            public McpChats.Reply<String> markChapter(String title) throws InterruptedException {
+                return onFx(() -> AdeSessionTools.this.markChapter(chatId, title));
             }
         };
     }
@@ -550,6 +591,114 @@ final class AdeSessionTools {
             return "parent";
         }
         return caller.id().equals(r.parentId()) ? "child" : "relative";
+    }
+
+    // --- the window tools (docs/ade-ccd-gaps-2026-12-11.md, G7 and G9) ------------------------------------------
+
+    /** {@code show_pane}'s names for the panes, by the window's own ids where they differ. */
+    static String paneId(String name) {
+        return "run".equals(name) ? "runTest" : name;
+    }
+
+    /**
+     * {@code show_pane} for chat {@code callerId}: shows the pane when the caller is the session on screen, never
+     * another session, and never moves the keyboard (so never out of a composer the user is typing in). FX thread.
+     */
+    McpChats.Reply<String> showPane(String callerId, String pane, @Nullable String path, int line) {
+        Why caller = callerRefusal(callerId);
+        if (caller != null) {
+            return refused(caller);
+        }
+        if (!host.panesFollow(callerId)) {
+            return McpChats.Reply.refused("The user is looking at another session, so this session's panes are not"
+                    + " on screen; nothing was shown. Mention the pane in your reply instead.");
+        }
+        SessionRecord r = host.record(callerId).orElseThrow();
+        Path file = null;
+        if (path != null) {
+            file = fileIn(r, path);
+            if (file == null) {
+                return McpChats.Reply.refused("No such file in this session's folder: " + path);
+            }
+        }
+        host.showPane(paneId(pane));
+        if (file != null) {
+            host.revealFile(file, line);
+        }
+        return McpChats.Reply.ok("shown; the user's keyboard stays where it was");
+    }
+
+    /**
+     * {@code path} as a file of chat {@code r}'s folder (its worktree, else its project): absolute, or relative to the
+     * folder; null when it is outside it or not a regular file. Reads the disk.
+     */
+    static @Nullable Path fileIn(SessionRecord r, String path) {
+        String tree = r.worktreeFolder();
+        String root = tree != null && !tree.isBlank() ? tree : r.projectFolder();
+        if (root.isBlank()) {
+            return null;
+        }
+        try {
+            Path folder = Path.of(root).toAbsolutePath().normalize();
+            Path asked = Path.of(path);
+            Path file = (asked.isAbsolute() ? asked : folder.resolve(asked)).toAbsolutePath().normalize();
+            return file.startsWith(folder) && java.nio.file.Files.isRegularFile(file) ? file : null;
+        } catch (java.nio.file.InvalidPathException e) {
+            return null;
+        }
+    }
+
+    /** {@code set_title} for chat {@code callerId}: renames it, unless the user named it by hand. FX thread. */
+    McpChats.Reply<String> setTitle(String callerId, String title) {
+        Why caller = callerRefusal(callerId);
+        if (caller != null) {
+            return refused(caller);
+        }
+        SessionRecord r = host.record(callerId).orElseThrow();
+        if (r.titleSetByUser()) {
+            return McpChats.Reply.refused("The user named this session \"" + AdeSessionList.titleOf(r)
+                    + "\" by hand, so its title stays.");
+        }
+        if (title.equals(r.title())) {
+            return McpChats.Reply.ok("unchanged");
+        }
+        host.retitle(callerId, title);
+        AgentSession live = java.util.Objects.requireNonNull(host.live(callerId));
+        live.transcript().add(new TranscriptEvent.Line(tr("ade.title.renamed", title)));
+        return McpChats.Reply.ok("renamed");
+    }
+
+    /**
+     * {@code propose_session} for chat {@code callerId}: a proposal card in its transcript, kept in its record, that
+     * starts nothing until the user presses Start. FX thread.
+     */
+    McpChats.Reply<String> propose(String callerId, McpChats.Proposal proposal) {
+        Why caller = callerRefusal(callerId);
+        if (caller != null) {
+            return refused(caller);
+        }
+        SessionRecord r = host.record(callerId).orElseThrow();
+        AdeProposals proposals = host.proposals();
+        String why = proposals.refusal(r);
+        if (why != null) {
+            return McpChats.Reply.refused(why);
+        }
+        TranscriptEvent.Proposal event =
+                proposals.propose(callerId, proposal.title(), proposal.brief(), proposal.worktree());
+        java.util.Objects.requireNonNull(host.live(callerId)).transcript().add(event);
+        return McpChats.Reply.ok(event.id());
+    }
+
+    /** {@code mark_chapter} for chat {@code callerId}: a chapter divider in its transcript, logged. FX thread. */
+    McpChats.Reply<String> markChapter(String callerId, String title) {
+        Why caller = callerRefusal(callerId);
+        if (caller != null) {
+            return refused(caller);
+        }
+        java.util.Objects.requireNonNull(host.live(callerId))
+                .transcript()
+                .add(new TranscriptEvent.Chapter(title, System.currentTimeMillis()));
+        return McpChats.Reply.ok("marked");
     }
 
     // --- a site for the chat's browser tab (docs/ade-browser.md, B5) ----------------------------------------

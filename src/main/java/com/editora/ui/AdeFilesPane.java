@@ -91,6 +91,11 @@ final class AdeFilesPane extends AdeFolderPane {
 
     /** The file the viewer shows, or null. */
     private @Nullable Path viewing;
+
+    /** The file {@link #reveal} asked for and the 1-based line to show it at, until it is shown. */
+    private @Nullable Path revealing;
+
+    private int revealLine;
     /**
      * Bumped for each file asked for: a read that finishes after another was asked for is dropped, and a big file's
      * colours are not worked out once another is asked for (read off the FX thread).
@@ -581,6 +586,16 @@ final class AdeFilesPane extends AdeFolderPane {
         }
     }
 
+    /**
+     * Shows {@code file} in the viewer at {@code line} (1-based; 0: its top), for the agent's {@code show_pane}
+     * (docs/ade-ccd-gaps-2026-12-11.md, G7). The keyboard stays where it is.
+     */
+    void reveal(Path file, int line) {
+        revealing = file;
+        revealLine = Math.max(0, line);
+        view(file);
+    }
+
     /** Shows {@code file}'s text in the viewer, read off the FX thread; null empties it. */
     private void view(@Nullable Path file) {
         viewing = file;
@@ -639,7 +654,12 @@ final class AdeFilesPane extends AdeFolderPane {
         if (spans != null && spans.length() == viewer.getLength()) {
             viewer.setStyleSpans(0, spans);
         }
-        if (same) {
+        if (file.equals(revealing)) {
+            revealing = null; // the agent's show_pane: the file at its line
+            int paragraph = Math.max(0, Math.min(revealLine - 1, viewer.getParagraphs().size() - 1));
+            viewer.moveTo(paragraph, 0);
+            viewer.requestFollowCaret();
+        } else if (same) {
             viewer.moveTo(caret); // a refresh of the file shown keeps the place
             viewer.estimatedScrollYProperty().setValue(scroll);
         } else {
