@@ -335,7 +335,8 @@ and time. Once a session has two chapters or more, its header has a
 **Chapters** button that lists them; choose one to jump to it. A closed
 session shows its chapters too.
 
-**How much the transcript shows.** **Session → View** has three choices,
+**How much the transcript shows.** **Session → Plan and Turn** has three choices, **View: Normal**, **View:
+Every step** and **View: Summary**,
 remembered for each session; **Session: Next Transcript View** in the
 palette goes from one to the next:
 
@@ -345,10 +346,10 @@ palette goes from one to the next:
   one line, **▸ N steps**. Click it, or press Enter or Space on it, to open
   the steps under it.
 
-**Export.** **Session → Export Transcript…** saves the shown session's
+**Export.** **Session → Plan and Turn → Export Transcript…** saves the shown session's
 transcript as a Markdown file where you choose: your prompts and the
 replies, tool calls as folded blocks, plan and permission answers as one
-line each, chapters as headings. **Session → Copy Transcript as Markdown**
+line each, chapters as headings. **Session → Plan and Turn → Copy Transcript as Markdown**
 puts the same text on the clipboard. Both work for a closed session
 without starting its agent. They are made from the session's transcript
 log, in which secrets were already hidden when it was written.

@@ -287,12 +287,17 @@ class AdeWindowToolsFxTest {
         assertTrue(copied.get().contains("hello"), copied.get());
         assertTrue(
                 FxTestSupport.callOnFx(() -> sessions.menuSubmenus().stream()
-                        .anyMatch(m -> m.titleKey().equals(AdeSessions.VIEW_MENU)
+                        .anyMatch(m -> m.titleKey().equals(AdeSessions.CARDS_MENU)
                                 && m.rows()
                                         .containsAll(List.of(
                                                 AdeSessions.VIEW_NORMAL,
                                                 AdeSessions.VIEW_EVERY_STEP,
-                                                AdeSessions.VIEW_SUMMARY)))),
-                "Session ▸ View");
+                                                AdeSessions.VIEW_SUMMARY,
+                                                AdeSessions.EXPORT_TRANSCRIPT,
+                                                AdeSessions.COPY_TRANSCRIPT_MARKDOWN)))),
+                "Session ▸ Plan and Turn");
+        assertFalse(
+                FxTestSupport.callOnFx(() -> sessions.menuRows().contains(AdeSessions.EXPORT_TRANSCRIPT)),
+                "no new row in the Session menu itself");
     }
 }

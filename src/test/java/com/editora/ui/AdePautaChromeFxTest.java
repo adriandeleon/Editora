@@ -407,9 +407,10 @@ class AdePautaChromeFxTest {
             // Open PR, Fix Checks, Refresh PR, and Auto-fix's switch (docs/ade-autofix.md, AF2).
             assertEquals(
                     4, subs.get(com.editora.i18n.Messages.tr("ade.menu.pr")).size(), subs.toString());
-            // The cards' seven, Rewind to Here (side sessions S2) and Find in Transcript (ADE review 2026-12-10, U16).
+            // The cards' seven, Rewind to Here (side sessions S2), Find in Transcript (ADE review 2026-12-10, U16),
+            // and the transcript's three views, Export Transcript… and Copy as Markdown (G9).
             assertEquals(
-                    9, subs.get(com.editora.i18n.Messages.tr("ade.menu.cards")).size(), subs.toString());
+                    14, subs.get(com.editora.i18n.Messages.tr("ade.menu.cards")).size(), subs.toString());
             // Choose Mode, Next Mode, Choose Model (docs/ade-sessions.md, "Mode and model").
             assertEquals(
                     3, subs.get(com.editora.i18n.Messages.tr("ade.menu.agent")).size(), subs.toString());

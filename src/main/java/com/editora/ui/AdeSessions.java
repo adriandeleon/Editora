@@ -929,10 +929,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         rows.add(DELETE_SESSION);
         rows.add(SHOW_ARCHIVED);
         rows.add(SEARCH_SESSIONS);
-        rows.add(EXPORT_TRANSCRIPT);
-        rows.add(COPY_TRANSCRIPT_MARKDOWN);
         rows.add(null);
-        rows.add(AdeChrome.submenu(VIEW_MENU));
         rows.add(AdeChrome.submenu(BRANCH_MENU));
         rows.add(AdeChrome.submenu(PR_MENU));
         rows.add(AdeChrome.submenu(CARDS_MENU));
@@ -953,9 +950,6 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** The Session menu's Pull Request submenu. */
     static final String PR_MENU = "ade.menu.pr";
 
-    /** The Session menu's View submenu: how much the shown transcript shows (docs/ade-transcript.md). */
-    static final String VIEW_MENU = "ade.menu.view";
-
     /** The Session menu's Plan and Turn submenu: the transcript cards' commands (KBD-01). */
     static final String CARDS_MENU = "ade.menu.cards";
 
@@ -974,8 +968,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         cards.addAll(List.of(REVIEW_TURN, UNDO_TURN, RETRY_TURN, REWIND)); // Rewind here keeps the menu at 20 rows
         cards.add(null);
         cards.add(FIND_IN_TRANSCRIPT);
+        cards.add(null); // the transcript's view, its export and copy (G9), here so the Session menu keeps 20 rows
+        cards.addAll(List.of(VIEW_NORMAL, VIEW_EVERY_STEP, VIEW_SUMMARY));
+        cards.add(null);
+        cards.addAll(List.of(EXPORT_TRANSCRIPT, COPY_TRANSCRIPT_MARKDOWN));
         return List.of(
-                new AdeChrome.MenuDef(VIEW_MENU, new ArrayList<>(List.of(VIEW_NORMAL, VIEW_EVERY_STEP, VIEW_SUMMARY))),
                 new AdeChrome.MenuDef(BRANCH_MENU, branch),
                 new AdeChrome.MenuDef(
                         PR_MENU, new ArrayList<>(List.of(OPEN_PR, FIX_CHECKS, REFRESH_PR, AUTOFIX_TOGGLE))),
@@ -996,7 +993,6 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         java.util.function.Consumer<List<@Nullable String>> add = rows -> {
             for (String row : rows) {
                 if (row != null
-                        && !row.equals(AdeChrome.submenu(VIEW_MENU))
                         && !row.equals(AdeChrome.submenu(BRANCH_MENU))
                         && !row.equals(AdeChrome.submenu(PR_MENU))
                         && !row.equals(AdeChrome.submenu(CARDS_MENU))

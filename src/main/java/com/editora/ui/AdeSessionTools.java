@@ -656,7 +656,8 @@ final class AdeSessionTools {
         if (caller != null) {
             return refused(caller);
         }
-        SessionRecord r = host.record(callerId).orElseThrow();
+        // The catalog's copy: a Rename the window has not listed yet already counts (the window's copy lags a write).
+        SessionRecord r = fresh(callerId);
         if (r.titleSetByUser()) {
             return McpChats.Reply.refused(
                     "The user named this session \"" + AdeSessionList.titleOf(r) + "\" by hand, so its title stays.");
@@ -679,7 +680,7 @@ final class AdeSessionTools {
         if (caller != null) {
             return refused(caller);
         }
-        SessionRecord r = host.record(callerId).orElseThrow();
+        SessionRecord r = fresh(callerId); // the proposals just written count towards the cap
         AdeProposals proposals = host.proposals();
         String why = proposals.refusal(r);
         if (why != null) {
@@ -689,6 +690,13 @@ final class AdeSessionTools {
                 proposals.propose(callerId, proposal.title(), proposal.brief(), proposal.worktree());
         java.util.Objects.requireNonNull(host.live(callerId)).transcript().add(event);
         return McpChats.Reply.ok(event.id());
+    }
+
+    /** Chat {@code id} as the catalog has it now, else as the window does: the caller is checked first. */
+    private SessionRecord fresh(String id) {
+        SessionCatalog catalog = host.catalog();
+        Optional<SessionRecord> written = catalog == null ? Optional.empty() : catalog.find(id);
+        return written.orElseGet(() -> host.record(id).orElseThrow());
     }
 
     /** {@code mark_chapter} for chat {@code callerId}: a chapter divider in its transcript, logged. FX thread. */

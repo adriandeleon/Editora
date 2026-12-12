@@ -553,7 +553,7 @@ transcript, and a closed session's line over its transcript has its own button. 
 ## How much shows
 
 Three views (`SessionExtras.NORMAL`, `EVERY_STEP`, `SUMMARY`), chosen per session and kept in its record
-(`transcriptView` in `sessions/index.json`): Session ▸ View ▸ **Normal**, **Every Step** or **Summary**
+(`transcriptView` in `sessions/index.json`): Session ▸ Plan and Turn ▸ **View: Normal**, **View: Every step** or **View: Summary**
 (`ade.transcript.viewNormal`, `…viewEveryStep`, `…viewSummary`, toggles with a check mark), or **Next Transcript
 View** in the palette (`ade.transcript.view`), which goes Normal → Every step → Summary → Normal.
 
@@ -573,7 +573,7 @@ switches on a 2,000-entry chat and counts the nodes they build (see the PR for t
 
 ## Export
 
-Session ▸ **Export Transcript…** (`ade.exportTranscript`) saves the shown session's transcript as a Markdown file
+Session ▸ Plan and Turn ▸ **Export Transcript…** (`ade.exportTranscript`) saves the shown session's transcript as a Markdown file
 where the user picks (the file name is the title's words, `fix-the-parser.md`); **Copy Transcript as Markdown**
 (`ade.copyTranscriptMarkdown`) puts the same text on the clipboard. Both read the session's transcript log
 (`sessions/<id>.jsonl`), so they work for a closed session without starting its agent, and an export holds only what
