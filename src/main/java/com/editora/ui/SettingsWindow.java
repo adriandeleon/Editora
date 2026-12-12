@@ -30,6 +30,7 @@ import javafx.geometry.Dimension2D;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -624,6 +625,50 @@ public class SettingsWindow {
     /** Opens Settings on the AI Agent page (the Agent panel's "Set up" card). */
     public void showAgent(Window owner) {
         showAt(Category.AGENT, owner);
+    }
+
+    /**
+     * Opens Settings on AI Agent, scrolled to its ADE sessions card: the ADE's View ▸ Settings… (ADE UI/UX review
+     * 2026-12-11, W4).
+     */
+    public void showAdeSessions(Window owner) {
+        showAt(Category.AGENT, owner);
+        // After the page's own scroll back to its top, which the page change queued.
+        Platform.runLater(() -> {
+            Node card = aiPages.adeCard();
+            if (card != null) {
+                scrollTo(card);
+            }
+        });
+    }
+
+    /** Scrolls the page shown so {@code node}, inside it, is at the top of the view (or as near as the page allows). */
+    void scrollTo(Node node) {
+        Node page = contentScroll.getContent();
+        if (page == null) {
+            return;
+        }
+        page.applyCss();
+        if (page instanceof Parent parent) {
+            parent.layout();
+        }
+        javafx.geometry.Bounds at = page.sceneToLocal(node.localToScene(node.getBoundsInLocal()));
+        double range = page.getBoundsInLocal().getHeight()
+                - contentScroll.getViewportBounds().getHeight();
+        if (at != null && range > 0) {
+            contentScroll.setVvalue(Math.max(0, Math.min(1, at.getMinY() / range)));
+        }
+    }
+
+    /** How far down its page Settings is scrolled, 0 to 1 (tests). */
+    double scrolled() {
+        return contentScroll.getVvalue();
+    }
+
+    /** The page Settings shows, when it is open on one (tests). */
+    @Nullable
+    Object shownPage() {
+        return built && stage.isShowing() ? sidebar.getSelectionModel().getSelectedItem() : null;
     }
 
     /** Opens Settings on the Keymaps page, the searchable list of every key (the {@code help.keyboardShortcuts} command). */

@@ -323,7 +323,15 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         list.setFooter(planUsage.view());
         this.logs = new AdeChatLogs(logsHost(), shared.getSettings());
         this.attention = new AdeAttention(
-                list, chats, sides, shared::getSettings, () -> echo, this::record, () -> window, this::disposed);
+                list,
+                chats,
+                sides,
+                shared::getSettings,
+                () -> echo,
+                this::record,
+                () -> window,
+                this::disposed,
+                windows::settingChangedFromAde);
         this.chatActions =
                 new AdeChatActions(chats, sides, panes, owner::localHistory, drafts, unsent, chatActionsHost());
         panes.setPlanComments(chatActions::commentOnPlan);
@@ -365,6 +373,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         AdePrHost prHost = fake != null ? fake.apply(windows) : new AdePrServices(windows, shared::getSettings);
         this.pr = new AdeSessionPr(
                 prHost, shared, keymap, chats, sides, panes, () -> attention.windowFocused.getAsBoolean(), prHost());
+        lifecycle.onTurnEnded(pr::anyTurnEnded); // every chat's, shown or not: Auto-fix reads its pull request
         this.prWatch = pr.watch;
         prWatch.listen(list::prSeen); // the sidebar row's pull request icon: what the watch read, no read of its own
         this.openPr = pr.open;
@@ -480,6 +489,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         listedOnce = true;
         lifecycle.letGoVanished(before);
         list.setRecords(records.all());
+        attention.listed(records.all()); // the header's waiting count and the title bar's (W5)
         readyToMerge.update(records.all());
         sideSessions.listed(); // a side session's turn end now shows: its parent may be woken (D7)
         pr.listed(records.all()); // Auto-fix: a switch kept on resumes; archived or deleted chats stop
@@ -1444,6 +1454,15 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     @Override
     public void settingsApplied() {
         firstRun.refresh(); // AI turned on or off here or in an IDE window: the empty state's card follows
+        CommandTips.refresh(); // the composer chips' chords follow a keymap switch (C19)
+        if (!disposed()) {
+            for (AdeChat chat : List.copyOf(chats.values())) {
+                AgentSession s = chat.session;
+                if (s != null) {
+                    holdAwake(s); // keep-awake turned on or off while a turn runs (W4)
+                }
+            }
+        }
         if (!disposed()) {
             list.setNewSessionChord(keymap.displayChord(NEW_SESSION)); // a keymap switch (P15)
             list.setDigitChord(keymap.chordFor(GO_TO_SESSION + 1));
@@ -2155,7 +2174,64 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public @Nullable AdeComposer composerOf(String id) {
                 return AdeSessions.this.composerOf(id);
             }
+
+            @Override
+            public AdeAutofix.@Nullable ChatNow chatNow(String id) {
+                return autofixChatNow(id);
+            }
+
+            @Override
+            public boolean fire(String id, String prompt) {
+                return lifecycle.autofix(id, prompt);
+            }
+
+            @Override
+            public void notify(String id, String text) {
+                echo.say(text); // a desktop notification comes with AF4
+                AdeChat chat = chats.get(id);
+                if (chat != null && chat.session != null) {
+                    chat.transcript().add(new TranscriptEvent.Line(text));
+                }
+            }
+
+            @Override
+            public String redact(String text) {
+                return AdeChatLogs.redactor(shared.getSettings()).apply(text);
+            }
         };
+    }
+
+    /**
+     * Chat {@code id} as Auto-fix's gate needs it (docs/ade-autofix.md, "Waking the chat"): whether a turn runs or a
+     * prompt of the user's waits, whether it waits on the user, whether its agent runs here, and whether every live
+     * external agent slot is held by a busy chat. Null when the catalog has no such chat.
+     */
+    private AdeAutofix.@Nullable ChatNow autofixChatNow(String id) {
+        if (record(id).isEmpty()) {
+            return null;
+        }
+        AdeChat chat = chats.get(id);
+        boolean busy = headerActions.holdsPrompts(id) != null
+                || !chatActions.queued(id).isEmpty();
+        boolean waiting = false;
+        boolean released = true;
+        if (chat != null && (chat.session != null || chat.ide != null)) {
+            TranscriptModel t = chat.transcript();
+            busy |= t.busy();
+            waiting = chat.waiting || t.pendingPermissions() > 0 || t.planWaits();
+            released = chat.ide == null && (chat.session == null || !chat.session.isLive());
+        }
+        int liveBusy = 0;
+        for (AdeChat c : chats.values()) {
+            AgentSession s = c.session;
+            if (s != null
+                    && s.hasClient()
+                    && !s.agent().inProcess()
+                    && s.transcript().busy()) {
+                liveBusy++;
+            }
+        }
+        return new AdeAutofix.ChatNow(busy, waiting, released, liveBusy >= AdeIdleAgents.LIVE_EXTERNAL_CAP);
     }
 
     /** Deletes a chat for good, after asking ({@link AdeChatLifecycle#delete}). */
@@ -2252,6 +2328,24 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     }
 
     /**
+     * Holds the computer awake while {@code session}'s turn runs, unless the window is gone or keep-awake is off in
+     * Settings ({@code adeKeepAwake}, ADE UI/UX review 2026-12-11, W4); lets it go otherwise.
+     */
+    private void holdAwake(AgentSession session) {
+        KeepAwake.set(
+                session,
+                session.transcript().busy()
+                        && !disposed()
+                        && shared.getSettings().isAdeKeepAwake());
+    }
+
+    /** How many sessions wait on you: the window's header pill and title bar (W5). */
+    @Override
+    public javafx.beans.value.ObservableIntegerValue waiting() {
+        return attention.waiting();
+    }
+
+    /**
      * Ask the Agent from a side pane (W24): {@code prompt} goes into the shown session's composer, after what is written
      * there, with the focus, for the user to read and send; nothing is sent. As Fix checks drafts its prompt.
      */
@@ -2280,7 +2374,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     @Override
     public void busyChanged(AgentSession session) {
-        KeepAwake.set(session, session.transcript().busy() && !disposed());
+        holdAwake(session);
         AdeChat chat = lifecycle.chatOf(session);
         AdeComposer side = chat == null ? null : composerOf(chat.id);
         if (side != null) {
@@ -2794,6 +2888,27 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     @Nullable
     AdeChat chat(String id) {
         return chats.get(id);
+    }
+
+    /** The chats' Auto-fix switches (tests). */
+    AdeAutofixSwitch autofix() {
+        return pr.autofix;
+    }
+
+    /** Queues {@code text} on chat {@code id}, as Send does while its turn runs (tests). */
+    void queueForTest(String id, String text) {
+        chatActions.queue(
+                java.util.Objects.requireNonNull(chats.get(id)), new AgentPanel.Outgoing(text, List.of(), false));
+    }
+
+    /** Send now on the first row of chat {@code id}'s queue, as its button does. */
+    void sendQueuedForTest(String id) {
+        AdeChat chat = java.util.Objects.requireNonNull(chats.get(id));
+        chatActions.sendNow(chat, chatActions.queued(id).getFirst());
+    }
+
+    boolean queuePausedForTest(String id) {
+        return chatActions.paused(id);
     }
 
     @Nullable

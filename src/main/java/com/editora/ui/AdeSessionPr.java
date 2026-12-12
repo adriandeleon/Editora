@@ -58,6 +58,18 @@ final class AdeSessionPr {
         /** The composer of the side that shows chat {@code id}, or null when no side does. */
         @Nullable
         AdeComposer composerOf(String id);
+
+        /** {@link AdeAutofix.Host#chatNow}. */
+        AdeAutofix.@Nullable ChatNow chatNow(String id);
+
+        /** {@link AdeAutofix.Host#fire}. */
+        boolean fire(String id, String prompt);
+
+        /** {@link AdeAutofix.Host#notify}. */
+        void notify(String id, String text);
+
+        /** {@link AdeAutofix.Host#redact}. */
+        String redact(String text);
     }
 
     private final AdePrHost prHost;
@@ -112,6 +124,26 @@ final class AdeSessionPr {
                     @Override
                     public void update(String id, UnaryOperator<SessionRecord> change) {
                         host.update(id, change);
+                    }
+
+                    @Override
+                    public AdeAutofix.@Nullable ChatNow chatNow(String id) {
+                        return host.chatNow(id);
+                    }
+
+                    @Override
+                    public boolean fire(String id, String prompt) {
+                        return host.fire(id, prompt);
+                    }
+
+                    @Override
+                    public void notify(String id, String text) {
+                        host.notify(id, text);
+                    }
+
+                    @Override
+                    public String redact(String text) {
+                        return host.redact(text);
                     }
                 },
                 System::currentTimeMillis,
@@ -189,6 +221,18 @@ final class AdeSessionPr {
         host.echo()
                 .sayWithAction(
                         tr("ade.pr.archivedOnMerge", AdeSessionList.titleOf(record), mark), tr("ade.undo"), undo);
+    }
+
+    /**
+     * A turn of chat {@code id}, shown or not, ended: Auto-fix reads its pull request at once, and runs the check
+     * after an Auto-fix turn ({@code autofixEnded}, null for any other turn).
+     */
+    void anyTurnEnded(String id, SessionRecord.@Nullable Status autofixEnded) {
+        if (autofixEnded != null) {
+            autofix.autofixTurnEnded(id, autofixEnded);
+        } else {
+            autofix.turnEnded(id);
+        }
     }
 
     /** The shown chat's turn ended: its branch may have moved, and a merge seen during the turn archives it now. */

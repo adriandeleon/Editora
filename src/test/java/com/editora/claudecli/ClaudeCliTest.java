@@ -128,16 +128,32 @@ class ClaudeCliTest {
                 "Editora's tools preferred, from a file");
 
         List<String> effort = ClaudeCli.command(
-                bin, List.of(), new ClaudeCli.Launch("s", true, ClaudeCli.Mode.ASK, "", null, null, "xhigh"), false);
+                bin,
+                List.of(),
+                new ClaudeCli.Launch("s", true, ClaudeCli.Mode.ASK, "", null, null, false, "xhigh"),
+                false);
         assertEquals("xhigh", effort.get(effort.indexOf("--effort") + 1), "the level picked, at every start (G10)");
         assertFalse(
                 ClaudeCli.command(
                                 bin,
                                 List.of(),
-                                new ClaudeCli.Launch("s", true, ClaudeCli.Mode.ASK, "", null, null, "huge"),
+                                new ClaudeCli.Launch("s", true, ClaudeCli.Mode.ASK, "", null, null, false, "huge"),
                                 false)
                         .contains("--effort"),
                 "a level the CLI does not take is never passed: it would refuse to start");
+
+        assertFalse(line.contains("git push --force"), "no Auto-fix rules while its switch is off");
+        List<String> guarded = ClaudeCli.command(
+                bin, List.of(), new ClaudeCli.Launch("s", false, ClaudeCli.Mode.AUTO, "", null, null, true), false);
+        int at = guarded.indexOf("--disallowed-tools");
+        assertFalse(guarded.contains("AskUserQuestion"), "Claude Code may ask its questions under Auto-fix too (G2)");
+        assertEquals(
+                com.editora.agent.AgentGuards.CLI_DENY,
+                guarded.subList(at + 1, at + 1 + com.editora.agent.AgentGuards.CLI_DENY.size()),
+                "Auto-fix on: the deny rules follow, values of the same option (D5)");
+        assertTrue(guarded.contains("Bash(git push --force:*)"));
+        assertTrue(guarded.contains("Bash(gh pr merge:*)"));
+        assertEquals("--session-id", guarded.get(at + 1 + com.editora.agent.AgentGuards.CLI_DENY.size()));
 
         List<String> windows = ClaudeCli.command(
                 Path.of("C:\\npm\\claude.cmd"),
