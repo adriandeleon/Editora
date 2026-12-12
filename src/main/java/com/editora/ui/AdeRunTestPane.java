@@ -315,12 +315,13 @@ final class AdeRunTestPane extends AdeFolderPane {
             style = "ade-run-passed";
         }
         String counts = tr("ade.runTestPane.counts", c.passed(), failed, c.skipped());
-        String text = glyph + " " + tr("ade.runTestPane.summary", state, counts);
+        // Patterns, not glued in code, so a language can put the parts in its own order (W15).
+        String said = tr("ade.runTestPane.summary", state, counts);
         if (!run.running() && failed == 0 && run.exitCode() != 0) {
-            text += " " + tr("ade.runTestPane.exit", run.exitCode());
+            said = tr("ade.runTestPane.withExit", said, tr("ade.runTestPane.exit", run.exitCode()));
         }
-        summary.setText(text);
-        summary.setAccessibleText(text.substring(2));
+        summary.setText(tr("ade.runTestPane.shown", glyph, said));
+        summary.setAccessibleText(said);
         summary.getStyleClass().add(style);
         task.setText(run.task());
         task.setVisible(!run.task().isEmpty());

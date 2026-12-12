@@ -749,11 +749,13 @@ class AdeFolderPanesFxTest {
         FxTestSupport.runOnFx(() -> {
             assertFalse(badge.isVisible(), "the run ended: no badge");
             assertEquals(
-                    "✖ "
-                            + tr(
+                    tr( // the catalog's pattern, not a glyph glued on in code (UI/UX review 2026-12-11, W15)
+                            "ade.runTestPane.shown",
+                            "✖",
+                            tr(
                                     "ade.runTestPane.summary",
                                     tr("ade.runTestPane.state.failed"),
-                                    tr("ade.runTestPane.counts", 1, 1, 0)),
+                                    tr("ade.runTestPane.counts", 1, 1, 0))),
                     pane.summaryText(),
                     "how it went, in a glyph and in words");
             List<AdeRunTestPane.Row> rows = pane.rows();
@@ -902,11 +904,13 @@ class AdeFolderPanesFxTest {
         Await.until(() -> onFx(() -> pane.summaryText().startsWith("✔")), "the run passed");
         FxTestSupport.runOnFx(() -> {
             assertEquals(
-                    "✔ "
-                            + tr(
+                    tr(
+                            "ade.runTestPane.shown",
+                            "✔",
+                            tr(
                                     "ade.runTestPane.summary",
                                     tr("ade.runTestPane.state.passed"),
-                                    tr("ade.runTestPane.counts", 2, 0, 0)),
+                                    tr("ade.runTestPane.counts", 2, 0, 0))),
                     pane.summaryText());
             AdeRunTestPane.Row selected = pane.list().getSelectionModel().getSelectedItem();
             assertNotNull(selected, "a refresh keeps the selected test");

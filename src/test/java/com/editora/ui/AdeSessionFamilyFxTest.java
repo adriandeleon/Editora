@@ -144,7 +144,7 @@ class AdeSessionFamilyFxTest {
                 Label badge = (Label) head.lookup(".ade-family-badge");
                 assertTrue(fold.isVisible());
                 assertEquals("▾", fold.getText());
-                assertEquals("⑂ 2", badge.getText());
+                assertEquals(tr("ade.sessions.familyBadge", 2), badge.getText(), "a pattern (W15)");
                 assertTrue(
                         head.getAccessibleText().endsWith(tr("ade.sessions.familyWorking", 2, 1)),
                         "the badge is said too: " + head.getAccessibleText());
