@@ -62,6 +62,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     notifications (by default only for a session you are not looking at) and **Toggle Split View** (`Ctrl+Alt+\`, two
     sessions side by side) move you between them ([docs/ade-sessions.md](docs/ade-sessions.md),
     [docs/ade-projects.md](docs/ade-projects.md)).
+  - **Sidebar, focus and split view (UI/UX review of 2026-12-11, F1).** After **Start** with a first prompt the
+    keyboard is in the composer, also once a worktree is made; it stayed on the sidebar's New session button, so the
+    next space opened the dialog again and Enter started a second session. Backspace in the sidebar edits the filter
+    and never archives (Delete does, ⌘⌫ on macOS). **Show archived** is now an **Active / Archived** switch at the
+    top of the sidebar, and Needs you stays in both. Closing the split view keeps the side that shows a session when
+    the focused one is empty, and each side's strip names its session. A session started while the filter hid it is
+    listed and selected. Holding Ctrl (⌘ on macOS) shows 1–9 on the rows Ctrl+1…9 go to. A row's second line starts
+    with its age, cuts a long branch in the middle (whole in the tooltip) and names the agent only when it is not
+    the default one. A first launch lists the IDE's projects open, not folded under All projects, and starts with
+    the side pane closed until a session shows. The new strings in the ten other languages are machine-made and wait
+    for a native speaker's review.
   - **Side sessions.** **Session → New Side Session…** starts a chat from the one you are in (its project, agent,
     model, mode, and a worktree cut from its branch), listed under its parent. When a side session's turn ends, the
     parent's transcript gets a note (its state, branch and lines changed; Open, Open Beside, Review Changes), and the

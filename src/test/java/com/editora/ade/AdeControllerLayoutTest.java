@@ -14,9 +14,16 @@ class AdeControllerLayoutTest {
 
     private static final double EPS = 1e-9;
 
+    /** A state with both side columns shown: the side pane starts closed on a first launch (UI/UX review, V5). */
+    private static AdeWindowState shown() {
+        AdeWindowState s = new AdeWindowState();
+        s.paneVisible = true;
+        return s;
+    }
+
     @Test
     void aDividerPositionIsItsCentreSoTheColumnsGetTheirWholeSavedWidths() {
-        AdeWindowState s = new AdeWindowState(); // sidebar 260, pane 480, both shown
+        AdeWindowState s = shown(); // sidebar 260, pane 480, both shown
         double[] at = AdeController.dividers(1000, 4, s);
         // JavaFX puts a divider's centre at its position: the sidebar ends 2 px (half the divider) before it.
         assertArrayEquals(new double[] {262 / 1000.0, 1 - 482 / 1000.0}, at, EPS);
@@ -26,7 +33,7 @@ class AdeControllerLayoutTest {
 
     @Test
     void aHiddenColumnHasNoDivider() {
-        AdeWindowState s = new AdeWindowState();
+        AdeWindowState s = shown();
         s.sidebarVisible = false;
         assertArrayEquals(new double[] {1 - 482 / 1000.0}, AdeController.dividers(1000, 4, s), EPS);
         s.sidebarVisible = true;
@@ -38,14 +45,14 @@ class AdeControllerLayoutTest {
 
     @Test
     void aNarrowSplitStillLeavesTheTranscriptRoom() {
-        double[] at = AdeController.dividers(500, 4, new AdeWindowState());
+        double[] at = AdeController.dividers(500, 4, shown());
         assertEquals(0.45, at[0], EPS);
         assertTrue(at[1] >= at[0] + 0.1 - EPS);
     }
 
     @Test
     void aMiddleColumnThatNeedsRoomNarrowsThePaneThenTheSidebar() {
-        AdeWindowState s = new AdeWindowState(); // sidebar 260, pane 480
+        AdeWindowState s = shown(); // sidebar 260, pane 480
         // 1280 wide, the split view's 728: the pane gives 200 of its 480, down to 280 (M6 smoke S2).
         double[] at = AdeController.dividers(1280, 4, s, 728);
         assertEquals(260, at[0] * 1280 - 2, 1e-6, "the sidebar keeps its width");

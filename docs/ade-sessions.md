@@ -103,7 +103,9 @@ Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the s
   - **The projects in use**: those with chats here or an IDE window open on them, the newest activity first (an open
     one first at equal activity). A heading is a chevron, the IDE's name for the project, its count (Needs you's
     chats too) and a **+** shown on hover or focus that starts a session there.
-  - **All projects (N)**: the IDE's other projects, by name; folded until opened (decision 1).
+  - **All projects (N)**: the IDE's other projects, by name; folded until opened (decision 1). While no project has a
+    session (no project in use, as on a first launch) it is open, so the empty state's "start a new one" has somewhere
+    to point; a fold by the user then holds for the window (`allProjectsShut`, not kept). UI/UX review 2026-12-11, V5.
   - **Other folders**: a heading per folder that is no IDE project, with **Add as project** (decision 2: the ADE
     never adds one unasked). A project removed in the IDE leaves its chats here, nothing archived (decision 4).
   - **No project**: the chats with no folder.
@@ -127,8 +129,11 @@ Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the s
   branch, base, `updatedAt`): a chat is asked again only when its record changes (a turn ends), or when the window
   comes back to the front at most every 30 s (a merge made elsewhere). Never per frame, never per row.
 - In a group, pinned chats come first, then the newest.
-- Each row shows the title, a second line (Pinned, the branch, the age and the agent) and a trailing cluster, as Claude
-  Code Desktop draws it. An unread chat is bold, and its accessible text says "unread" (`ade.session.accessibleUnread`,
+- Each row shows the title, a second line and a trailing cluster, as Claude Code Desktop draws it. The second line is
+  the age first (what the eye looks for), then Pinned, the branch cut in the middle past
+  `AdeSessionList.BRANCH_MAX` (28) characters, whole in the line's tooltip, and the agent only when it is not the
+  default one (`Settings.agentClient`): a long branch pushed the age past the "…", and every row named the same agent
+  (UI/UX review 2026-12-11, W12). An unread chat is bold, and its accessible text says "unread" (`ade.session.accessibleUnread`,
   M6 check P6, Pauta ACC-02); pinned is said with the second line. See "The row's indicators" below.
 - **The row's indicators** (`AdeRowIndicators`, `AdeRowMarks`): a fixed-width cluster at the row's right end, so the
   titles line up and end in "…" before it; the row's height is the two lines of text's.
@@ -165,10 +170,21 @@ Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the s
 - The filter matches the title, folder, branch or project name, in any case; a project whose name matches shows all
   its chats, a typed filter opens every fold, and it searches All projects too. Typing a letter in the list moves to the filter.
   A chat the filter (or the archived view) hides stays shown in the middle column, and is selected again when the
-  list shows it. Only a chat that leaves the catalog clears the middle column.
-- **Show archived** swaps the list to the archived chats.
-- Keys: Enter opens, F2 renames, Delete or Backspace archives (or deletes an archived chat), and Up/Down skip the
-  headings. The context menu has the same actions plus Pin and Mark unread.
+  list shows it. Only a chat that leaves the catalog clears the middle column. A session that starts, or is selected
+  from outside the list, clears a filter (and leaves a view) that hides it first (`AdeSessionList.selectNew`), so it is
+  listed and selected, not the one selected before (UI/UX review 2026-12-11, V4).
+- **Active / Archived**, a two-segment switch at the top (decision 5 of the UI/UX review 2026-12-11, W9; it was a
+  **Show archived** check box at the foot, which read as "add the archived ones"): Archived lists the archived chats
+  instead of the active ones, and **Needs you** stays on top in both views, so a session waiting on you never goes
+  from view. One segment is always on; **Session: Show Archived** (`ade.showArchived`) flips it.
+- Keys: Enter opens, F2 renames, Delete (⌘⌫ on macOS, Finder's Move to Trash) archives (or deletes an archived chat),
+  and Up/Down skip the headings. Backspace follows the letters typed, which went to the filter: it takes the filter's
+  last one off and never archives (UI/UX review 2026-12-11, W10). The context menu has the same actions plus Pin and
+  Mark unread.
+- **Go to Session digits** (W13): `Ctrl+1…9` count the chat rows as listed, and projects sort by activity, so the
+  row behind a digit moves. Holding the chords' modifiers alone for 400 ms (`AdeSessionList.digitDelay`; read from the
+  keymap's chord for `ade.goToSession1`, so `Ctrl` or `⌘`) shows 1–9 on the first nine chat rows; any other key, a
+  release or the window losing the focus hides them. Only the digit label of each row on screen is drawn again.
 - Tab into the list puts the keyboard on the first chat, not a heading. From the keyboard the focused row is
   outlined; the selection alone does not show that the list has focus.
 
@@ -417,15 +433,19 @@ which gives it `Ctrl+Alt+\`, `⌘⌥\` and `C-M-\`.
   prompt; for a chat no side shows, it becomes that chat's draft.
 - A chat shows on one side only. Asking for the other side's chat moves the focus there and says so in the echo
   area (`ade.split.otherSide`).
-- The focused side is marked by more than colour (ACC-05): the strip over it has a filled dot, the word "focused" and
-  bold text with a 3 px accent edge; the other side's has a hollow dot.
+- The focused side is marked by more than colour (ACC-05): the strip over it has a filled dot and bold text with a
+  3 px accent edge; the other side's has a hollow dot. Each strip names the session its side shows ("No session open"
+  for none), and the side's accessible text says which side and whether it is focused before the title
+  (`ade.split.sideShows`; UI/UX review 2026-12-11, W8).
 - The region cycle (`window.other`, ACC-06) visits the left side, its task list, the right side and its task list
   (`Content.centerRegions()`); moving to a side enters its transcript, past its header, and skips the task list
   pinned inside it. The card commands (Implement, Review, Retry…) act on the focused side's cards, so a focus move
   tells the menu to read their availability again. Hiding the side pane gives the focus back to the focused side
   (`Content.focusedCenter()`).
 - Opening the split focuses a new, empty right side and moves the keyboard to the sidebar; the echo area says to pick
-  a session (`ade.split.opened`) until one is picked, then clears (M6 smoke W5). Closing it keeps the focused side.
+  a session (`ade.split.opened`) until one is picked, then clears (M6 smoke W5). Closing it keeps the focused side,
+  unless that side is empty and the other shows a session: then the side with the session stays, selected in the
+  sidebar, and the keyboard follows it if it was in the side that closed (UI/UX review 2026-12-11, V2).
 - Each open side is at least `AdeWindowState.MIN_SPLIT_SIDE_WIDTH` (320 px, zoomed) wide, so its transcript, end box
   and composer's Send fit (M6 smoke S2: at the default 1280 px with a pane open each side was 249 px). The split view
   sets its own minimum width as it opens; `AdeController` hears it (`centerMinChanged`) and narrows the side pane,
@@ -514,7 +534,10 @@ Each chat this window runs writes what its transcript shows to `sessions/<id>.js
 - the model and the mode it starts in ("Mode and model", below);
 - an optional first prompt.
 
-It adds a catalog record, makes the chat, and sends the prompt if there is one. A blank folder makes a chat in a
+It adds a catalog record, makes the chat, and sends the prompt if there is one; the keyboard then goes to the shown
+side's composer, prompt or not, and for a worktree start once the worktree's callback shows the chat (UI/UX review
+2026-12-11, V1: after a first prompt it stayed on the sidebar's New session button, so the next space opened the
+dialog again and Enter started a second session in its own worktree). A blank folder makes a chat in a
 private folder, as the IDE does. A typed path that is not a folder is named under the box, and Start waits until it
 is a folder or blank. The window's project is read when the dialog opens, so a refocus on another project offers
 that one first. In the first prompt, Enter or Ctrl+Enter starts the chat (when Start is enabled) and Shift+Enter

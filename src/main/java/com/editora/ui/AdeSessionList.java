@@ -16,7 +16,6 @@ import java.util.Set;
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
 import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
@@ -25,6 +24,8 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -55,13 +56,15 @@ import static com.editora.i18n.Messages.tr;
  * project. Each chat row has its title — bold while unread — when it was used, by which agent, and a trailing cluster
  * ({@link AdeRowIndicators}): its pull request's icon by state, and a dot for unread, working, waiting on you or failed
  * (each its own shape and colour, ACC-05), which "…" replaces under the pointer; pinned chats lead their project. Headings fold, and the folds are kept in
- * {@code ade-state.json}. A filter box narrows the list by title, folder, branch or project name (FIND-03); archived
- * chats show only when asked. There is no status grouping (decision 3 of docs/ade-projects.md): Needs you does its job,
+ * {@code ade-state.json}. A filter box narrows the list by title, folder, branch or project name (FIND-03); an Active /
+ * Archived switch at the top lists the archived chats instead, Needs you staying in both. While the window's
+ * modifiers for Go to Session 1…9 are held, the first nine rows show their digit. There is no status grouping (decision 3 of docs/ade-projects.md): Needs you does its job,
  * and a chat ready to merge says so with a check badge on its pull request's icon.
  *
- * <p>Keys in the list (KBD-13): Enter opens a chat or folds a heading, F2 renames, Delete archives (or, for an
- * archived chat, deletes it after asking), Up and Down step over open headings, Left and Right fold and unfold one,
- * the Menu key or Shift+F10 opens the row menu (MENU-09), and typing goes to the filter box. FX thread.
+ * <p>Keys in the list (KBD-13): Enter opens a chat or folds a heading, F2 renames, Delete (⌘⌫ on macOS) archives
+ * (or, for an archived chat, deletes it after asking), Up and Down step over open headings, Left and Right fold and
+ * unfold one, the Menu key or Shift+F10 opens the row menu (MENU-09), and typing goes to the filter box, Backspace
+ * too. FX thread.
  */
 final class AdeSessionList extends VBox {
 
@@ -276,7 +279,14 @@ final class AdeSessionList extends VBox {
     private final Actions actions;
     private final TextField filter = new TextField();
     private final ListView<Row> list = new ListView<>();
-    private final CheckBox archived = new CheckBox(tr("ade.sessions.showArchived"));
+    /**
+     * The Active / Archived switch at the top of the list (decision 5 of the ADE UI/UX review 2026-12-11, W9): which
+     * sessions are listed. A check box read as "add the archived ones" and hid every active session, those waiting on
+     * you too; Needs you now stays in both views.
+     */
+    private final ToggleButton active = new ToggleButton(tr("ade.sessions.view.active"));
+
+    private final ToggleButton archived = new ToggleButton(tr("ade.sessions.view.archived"));
     private final Label empty = new Label(tr("ade.sessions.none"));
     private List<SessionRecord> records = List.of();
     /** The IDE's projects as last given, resolved for matching: made again only when they change. */
@@ -302,6 +312,11 @@ final class AdeSessionList extends VBox {
     private final Set<String> collapsed = new LinkedHashSet<>(); // the oldest fold first: ade-state.json cuts there
 
     private boolean allProjectsOpen;
+    /**
+     * Whether the user folded All projects while it was open because no project had a session (V5): it stays folded.
+     * Not kept in {@code ade-state.json}.
+     */
+    private boolean allProjectsShut;
     /** The chats that are ready to merge (done, with unmerged commits), by id: worked out off the FX thread. */
     private Set<String> readyToMerge = Set.of();
     /**
@@ -345,6 +360,78 @@ final class AdeSessionList extends VBox {
     /** The time the rows' ages are worked out from (a test seam). */
     java.util.function.LongSupplier clock = System::currentTimeMillis;
 
+    /** The agent new sessions start with: a row names its agent only when it is another (W12). */
+    java.util.function.Supplier<@Nullable String> defaultAgent = () -> null;
+
+    /**
+     * The modifiers of the keymap's Go to Session 1…9 chords ({@code Ctrl}, {@code ⌘} on macOS), or null when they
+     * are unbound or not one modifier set and a digit: held alone, the first nine rows show their digit (ADE UI/UX
+     * review 2026-12-11, W13).
+     */
+    private @Nullable Hold hold;
+
+    /** The first nine chats as listed, by id: the digit each shows while {@link #hold} is held. */
+    private final Map<String, Integer> digitOf = new HashMap<>();
+
+    /** Whether the rows show their digit now. */
+    private boolean digitsShown;
+
+    /**
+     * How long the modifiers are held alone before the digits show: a chord typed at once (Ctrl+C) shows none, so the
+     * rows do not flicker (a test seam).
+     */
+    javafx.util.Duration digitDelay = javafx.util.Duration.millis(400);
+
+    private final javafx.animation.PauseTransition digitWait = new javafx.animation.PauseTransition();
+
+    /**
+     * The modifiers a chord needs, as keymap tokens say ({@code C-} Ctrl, {@code M-} Alt, {@code Cmd-} ⌘ or Meta,
+     * {@code S-} Shift).
+     */
+    record Hold(boolean ctrl, boolean alt, boolean meta, boolean shift) {
+
+        /**
+         * The modifiers of {@code chord}, a keymap chord such as {@code C-1}, when it is one stroke of at least one
+         * modifier and a key; null otherwise (unbound, a sequence, or a bare key). Pure.
+         */
+        static @Nullable Hold of(@Nullable String chord) {
+            if (chord == null || chord.isBlank() || chord.strip().contains(" ")) {
+                return null;
+            }
+            String rest = chord.strip();
+            boolean ctrl = false;
+            boolean alt = false;
+            boolean meta = false;
+            boolean shift = false;
+            while (true) {
+                if (rest.startsWith("C-")) {
+                    ctrl = true;
+                    rest = rest.substring(2);
+                } else if (rest.startsWith("M-")) {
+                    alt = true;
+                    rest = rest.substring(2);
+                } else if (rest.startsWith("Cmd-")) {
+                    meta = true;
+                    rest = rest.substring(4);
+                } else if (rest.startsWith("S-")) {
+                    shift = true;
+                    rest = rest.substring(2);
+                } else {
+                    break;
+                }
+            }
+            return rest.isEmpty() || !(ctrl || alt || meta || shift) ? null : new Hold(ctrl, alt, meta, shift);
+        }
+
+        /** Whether {@code e} has these modifiers down, and no other. */
+        boolean heldIn(KeyEvent e) {
+            return e.isControlDown() == ctrl
+                    && e.isAltDown() == alt
+                    && e.isMetaDown() == meta
+                    && e.isShiftDown() == shift;
+        }
+    }
+
     AdeSessionList(Actions actions, @Nullable String newSessionChord) {
         this.actions = actions;
         getStyleClass().add("ade-session-list");
@@ -361,6 +448,27 @@ final class AdeSessionList extends VBox {
                         ages.play();
                     } else {
                         ages.stop(); // a closed window's list ticks no more
+                    }
+                });
+        // The digits of the Go to Session chords show while their modifiers are held (W13), anywhere in the window.
+        digitWait.setOnFinished(e -> showDigits(true));
+        sceneProperty().addListener((o, was, now) -> {
+            if (was != null) {
+                was.removeEventFilter(KeyEvent.KEY_PRESSED, this::onHoldKey);
+                was.removeEventFilter(KeyEvent.KEY_RELEASED, this::onHoldKey);
+            }
+            if (now != null) {
+                now.addEventFilter(KeyEvent.KEY_PRESSED, this::onHoldKey);
+                now.addEventFilter(KeyEvent.KEY_RELEASED, this::onHoldKey);
+            }
+        });
+        sceneProperty()
+                .flatMap(javafx.scene.Scene::windowProperty)
+                .flatMap(javafx.stage.Window::focusedProperty)
+                .orElse(false)
+                .subscribe(focused -> {
+                    if (!focused) {
+                        stopDigits(); // the modifier's release goes to another window
                     }
                 });
 
@@ -445,22 +553,55 @@ final class AdeSessionList extends VBox {
         RowContextMenu.anchor(list, menu); // the Menu key and Shift+F10 open it at the selected row (MENU-09)
         VBox.setVgrow(list, Priority.ALWAYS);
 
-        archived.getStyleClass().add("ade-show-archived");
-        archived.selectedProperty().addListener((o, was, now) -> refill());
+        HBox views = views();
 
-        getChildren().addAll(top, filter, list, archived);
+        getChildren().addAll(top, views, filter, list);
         UiZoom.spacing(this, 6);
         UiZoom.padding(this, 8);
     }
 
-    /** Puts {@code footer} at the sidebar's foot, under Show archived: the plan usage limits ({@link AdePlanUsage}). */
+    /**
+     * The Active / Archived switch (W9): two segments, one always selected; a click on the one selected keeps it.
+     * Each says what it lists to a screen reader, and its state, as a toggle does.
+     */
+    private HBox views() {
+        ToggleGroup group = new ToggleGroup();
+        for (ToggleButton b : List.of(active, archived)) {
+            b.setToggleGroup(group);
+            b.getStyleClass().addAll("flat", "ade-sessions-view");
+            b.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(b, Priority.ALWAYS);
+        }
+        ControlNames.tip(active, tr("ade.sessions.view.active.tooltip"));
+        ControlNames.tip(archived, tr("ade.sessions.view.archived.tooltip"));
+        active.setSelected(true);
+        group.selectedToggleProperty().addListener((o, was, now) -> {
+            if (now == null) {
+                was.setSelected(true); // a switch, not a check box: one side is always on
+            } else {
+                refill();
+            }
+        });
+        HBox row = UiZoom.spacing(new HBox(active, archived), 2);
+        row.getStyleClass().add("ade-sessions-views");
+        row.setAccessibleRole(AccessibleRole.PARENT);
+        row.setAccessibleText(tr("ade.sessions.view"));
+        return row;
+    }
+
+    /** Puts {@code footer} at the sidebar's foot: the plan usage limits ({@link AdePlanUsage}). */
     void setFooter(javafx.scene.Node footer) {
         getChildren().add(footer);
     }
 
-    /** Shows the archived chats too, or hides them again: the Show archived box, as {@code ade.showArchived}. */
+    /** Lists the archived sessions, or the active ones again: the Active / Archived switch, as {@code ade.showArchived}. */
     void toggleArchived() {
-        archived.setSelected(!archived.isSelected());
+        setArchivedView(!archived.isSelected());
+    }
+
+    /** Lists the archived sessions ({@code on}) or the active ones; Needs you shows in both (W9). */
+    void setArchivedView(boolean on) {
+        (on ? archived : active).setSelected(true);
     }
 
     /** A chat's title as the ADE shows it: its own, or Untitled. */
@@ -476,6 +617,66 @@ final class AdeSessionList extends VBox {
         String tip = chord == null ? tr("command.agent.newSession") : tr("ade.session.new.tooltip", chord);
         ControlNames.tip(add, tip);
         add.setAccessibleText(tip);
+    }
+
+    /**
+     * The keymap's chord for Go to Session 1 is {@code chord} (raw tokens, null: unbound): holding its modifiers shows
+     * the first nine rows' digits (W13). Set again on a keymap change.
+     */
+    void setDigitChord(@Nullable String chord) {
+        hold = Hold.of(chord);
+        stopDigits();
+    }
+
+    /**
+     * A key went down or up anywhere in the window: the modifiers of {@link #hold} pressed alone start the wait for
+     * the digits; any other key, or a release, ends them. Never consumes the event.
+     */
+    private void onHoldKey(KeyEvent e) {
+        Hold h = hold;
+        if (h != null && e.getEventType() == KeyEvent.KEY_PRESSED && e.getCode().isModifierKey() && h.heldIn(e)) {
+            if (!digitsShown && digitWait.getStatus() != javafx.animation.Animation.Status.RUNNING) {
+                digitWait.setDuration(digitDelay);
+                digitWait.playFromStart();
+            }
+            return;
+        }
+        stopDigits();
+    }
+
+    /** The digits go, and any wait for them stops. */
+    private void stopDigits() {
+        digitWait.stop();
+        showDigits(false);
+    }
+
+    /** Shows or hides the rows' digits: only the digit of each row on screen is drawn again. */
+    private void showDigits(boolean on) {
+        if (digitsShown == on) {
+            return;
+        }
+        digitsShown = on;
+        for (Cell c : cells) {
+            c.drawDigit();
+        }
+    }
+
+    /** Whether the rows show their Go to Session digits now (tests). */
+    boolean digitsShown() {
+        return digitsShown;
+    }
+
+    /** The digit chat {@code id}'s row on screen shows, "" for none or no row (tests). */
+    String digitOf(String id) {
+        for (Cell c : cells) {
+            if (!c.isEmpty()
+                    && c.getParent() != null
+                    && c.getItem() instanceof Item it
+                    && it.record().id().equals(id)) {
+                return c.digit.isVisible() ? c.digit.getText() : "";
+            }
+        }
+        return "";
     }
 
     /** The rows' ages tick: the rows on screen are drawn again, nothing is placed or regrouped. */
@@ -771,6 +972,7 @@ final class AdeSessionList extends VBox {
         }
         if (group.kind() == Kind.ALL_PROJECTS) {
             allProjectsOpen = !fold;
+            allProjectsShut = fold;
         } else if (fold) {
             collapsed.remove(group.key()); // folded again: now the newest
             collapsed.add(group.key());
@@ -965,6 +1167,39 @@ final class AdeSessionList extends VBox {
     }
 
     /**
+     * Selects chat {@code id}, which just started or is brought from outside the list, as {@link #select} does; when
+     * the filter or the archived view hides it, the filter is cleared and the view changed first, so the new session
+     * is listed and selected, not the one selected before (ADE UI/UX review 2026-12-11, V4). True when the list shows
+     * it.
+     */
+    boolean selectNew(String id) {
+        if (select(id)) {
+            return true;
+        }
+        SessionRecord r = null;
+        for (SessionRecord each : records) {
+            if (each.id().equals(id)) {
+                r = each;
+                break;
+            }
+        }
+        if (r == null) {
+            return false; // not listed yet: the caller asks again once it is
+        }
+        hiddenSelection = null; // the new one is selected, not the one the filter hid
+        boolean refilled = false;
+        if (!filter.getText().isEmpty()) {
+            filter.clear(); // refills
+            refilled = true;
+        }
+        if (r.archived() != archived.isSelected()) {
+            setArchivedView(r.archived()); // refills
+            refilled = true;
+        }
+        return refilled && select(id);
+    }
+
+    /**
      * Folds ({@code fold}) or unfolds the family top chat {@code topId} heads (docs/ade-side-sessions.md, "The
      * sidebar"). A side session selected under it gives the selection to the top chat.
      */
@@ -1079,12 +1314,27 @@ final class AdeSessionList extends VBox {
         SessionRecord keep = selected();
         String keepId = keep != null ? keep.id() : hiddenSelection;
         String keepGroup = list.getSelectionModel().getSelectedItem() instanceof Group g ? g.key() : null;
-        List<Row> rows = tree(placed, filter.getText(), archived.isSelected(), asking, collapsed, allProjectsOpen);
+        List<Row> rows = tree(
+                placed, filter.getText(), archived.isSelected(), asking, collapsed, allProjectsOpen, allProjectsShut);
         boolean gone = false;
         refilling = true;
         try {
             list.getItems().setAll(rows);
-            empty.setText(records.isEmpty() ? tr("ade.sessions.none") : tr("ade.sessions.noMatch"));
+            digitOf.clear(); // the first nine chats as listed: Go to Session's order (AdeAttention#goToSession)
+            for (Row row : rows) {
+                if (row instanceof Item item) {
+                    digitOf.put(item.record().id(), digitOf.size() + 1);
+                    if (digitOf.size() == AdeSessions.GO_TO_COUNT) {
+                        break;
+                    }
+                }
+            }
+            empty.setText(
+                    records.isEmpty()
+                            ? tr("ade.sessions.none")
+                            : filter.getText().isBlank() && archived.isSelected()
+                                    ? tr("ade.sessions.noneArchived")
+                                    : tr("ade.sessions.noMatch"));
             hiddenSelection = null;
             if (keepGroup != null) {
                 // A heading was selected: it keeps the selection, and the chat shown stays the one to come back to.
@@ -1207,8 +1457,9 @@ final class AdeSessionList extends VBox {
      * </ol>
      *
      * A heading whose key is in {@code collapsed} lists no chat, unless a filter is typed. A heading's count is all its
-     * chats here, those lifted into Needs you too. The archived view has no Needs you and no project without chats.
-     * Pure.
+     * chats here, those lifted into Needs you too. The archived view keeps Needs you, the active sessions waiting on you
+     * (ADE UI/UX review 2026-12-11, W9), and has no project without chats. While no project has a session, All projects
+     * is open (V5), unless the user folded it. Pure.
      */
     static List<Row> tree(
             Placed placed,
@@ -1217,6 +1468,21 @@ final class AdeSessionList extends VBox {
             Set<String> asking,
             Set<String> collapsed,
             boolean allOpen) {
+        return tree(placed, filter, withArchived, asking, collapsed, allOpen, false);
+    }
+
+    /**
+     * {@link #tree(Placed, String, boolean, Set, Set, boolean)}, with {@code allShut} when the user folded All projects
+     * while it was open because no project had a session: it stays folded then. Pure.
+     */
+    static List<Row> tree(
+            Placed placed,
+            @Nullable String filter,
+            boolean withArchived,
+            Set<String> asking,
+            Set<String> collapsed,
+            boolean allOpen,
+            boolean allShut) {
         String needle = filter == null ? "" : filter.strip().toLowerCase(Locale.ROOT);
         boolean filtering = !needle.isEmpty();
         List<SessionRecord> needsYou = new ArrayList<>();
@@ -1231,6 +1497,17 @@ final class AdeSessionList extends VBox {
                         members.computeIfAbsent(top.id(), k -> new ArrayList<>())
                                 .add(r);
                     }
+                }
+            }
+        }
+        if (withArchived) {
+            // Needs you stays in the archived view (W9): a switch to the archived sessions hid the ones waiting on you.
+            for (SessionRecord r : placed.records()) {
+                Project p = placed.of(r);
+                if (!r.archived()
+                        && wantsYou(r, asking)
+                        && (matches(r, needle) || (p != null && nameMatches(p, needle)))) {
+                    needsYou.add(r);
                 }
             }
         }
@@ -1356,7 +1633,9 @@ final class AdeSessionList extends VBox {
             }
             if (!rest.isEmpty()) {
                 rest.sort(Comparator.comparing((Project p) -> p.name().toLowerCase(Locale.ROOT)));
-                boolean open = allOpen || filtering;
+                // No project has a session yet (a first launch): the projects are where a session starts, so they
+                // show, not folded under All projects (V5).
+                boolean open = allOpen || filtering || (inUse.isEmpty() && !allShut);
                 out.add(new Group(
                         Kind.ALL_PROJECTS,
                         ALL_PROJECTS_KEY,
@@ -1563,19 +1842,51 @@ final class AdeSessionList extends VBox {
         }
     }
 
-    /** A chat row's second line: pinned, its branch, how long ago it was used, and its agent. Pure. */
+    /** {@link #detail(SessionRecord, long, String)} naming the agent always. Pure. */
     static String detail(SessionRecord r, long nowMillis) {
-        StringBuilder out = new StringBuilder();
+        return detail(r, nowMillis, null);
+    }
+
+    /** The longest a branch is in a row's second line; a longer one is cut in the middle (W12). */
+    static final int BRANCH_MAX = 28;
+
+    /**
+     * A chat row's second line: how long ago it was used, pinned, its branch cut in the middle past
+     * {@link #BRANCH_MAX}, and its agent unless that is {@code defaultAgent} (null: always). The age comes first, as it
+     * is what the eye looks for: a long branch pushed it past the "…", and every row named the same agent (ADE UI/UX
+     * review 2026-12-11, W12). Pure.
+     */
+    static String detail(SessionRecord r, long nowMillis, @Nullable String defaultAgent) {
+        StringBuilder out =
+                new StringBuilder(AgentCoordinator.relativeTimeLabel(r.updatedAt() / 1000, nowMillis / 1000));
         if (r.pinned()) {
-            out.append(tr("ade.session.pinned")).append(" · ");
+            out.append(" · ").append(tr("ade.session.pinned"));
         }
         if (r.branch() != null && !r.branch().isBlank()) {
-            out.append("⎇ ").append(r.branch()).append(" · ");
+            out.append(" · ⎇ ").append(middleCut(r.branch(), BRANCH_MAX));
         }
-        out.append(AgentCoordinator.relativeTimeLabel(r.updatedAt() / 1000, nowMillis / 1000))
-                .append(" · ")
-                .append(AcpAgentRegistry.from(r.agentId()).displayName());
+        AcpAgentRegistry.AgentDef agent = AcpAgentRegistry.from(r.agentId());
+        if (defaultAgent == null
+                || !agent.id().equals(AcpAgentRegistry.from(defaultAgent).id())) {
+            out.append(" · ").append(agent.displayName());
+        }
         return out.toString();
+    }
+
+    /**
+     * {@code text} cut to {@code max} characters with "…" in the middle, its start and its end kept (a branch's prefix
+     * and its last words tell it apart); as it is when it fits. Never splits a character. Pure.
+     */
+    static String middleCut(String text, int max) {
+        int length = text.codePointCount(0, text.length());
+        if (length <= max) {
+            return text;
+        }
+        int head = (max - 1) / 2;
+        int tail = max - 1 - head;
+        return text.substring(0, text.offsetByCodePoints(0, head))
+                + "…"
+                + text.substring(text.offsetByCodePoints(text.length(), -tail));
     }
 
     private void onKey(KeyEvent e) {
@@ -1602,7 +1913,17 @@ final class AdeSessionList extends VBox {
         } else if (code == KeyCode.F2 && plain && r != null) {
             actions.rename(r);
             e.consume();
-        } else if ((code == KeyCode.DELETE || code == KeyCode.BACK_SPACE) && plain && r != null) {
+        } else if (code == KeyCode.BACK_SPACE && plain && !e.isShiftDown()) {
+            // Backspace follows the letters typed, which went to the filter: it edits the filter while that has
+            // text, and never archives (ADE UI/UX review 2026-12-11, W10). Delete does.
+            String typed = filter.getText();
+            if (!typed.isEmpty()) {
+                filter.requestFocus();
+                filter.setText(typed.substring(0, typed.offsetByCodePoints(typed.length(), -1)));
+                filter.end();
+            }
+            e.consume();
+        } else if ((code == KeyCode.DELETE && plain || code == KeyCode.BACK_SPACE && macDelete(e)) && r != null) {
             if (r.archived()) {
                 actions.delete(r);
             } else {
@@ -1632,6 +1953,14 @@ final class AdeSessionList extends VBox {
             }
             e.consume();
         }
+    }
+
+    /**
+     * Whether {@code e} is ⌘⌫ on macOS, Finder's Move to Trash: a Mac keyboard's Delete key is Backspace, so that is
+     * how a Mac archives, as the Delete key does elsewhere (W10).
+     */
+    private static boolean macDelete(KeyEvent e) {
+        return com.editora.base.Os.isMac() && e.isMetaDown() && !e.isControlDown() && !e.isAltDown();
     }
 
     /**
@@ -1802,7 +2131,10 @@ final class AdeSessionList extends VBox {
         /** The pull request's icon and the dot, or "…" under the pointer. */
         private final AdeRowIndicators marks = new AdeRowIndicators(hoverProperty(), this::showPr, this::more);
 
-        private final HBox row = new HBox(fold, text, place, badge, marks);
+        /** The Go to Session digit, 1–9, while its modifiers are held (W13). */
+        private final Label digit = new Label();
+
+        private final HBox row = new HBox(digit, fold, text, place, badge, marks);
         /** A title heading's words (Needs you, Other folders, a status group). */
         private final Label group = new Label();
         /** A folding heading: its chevron, name, count, + and, for an other folder, Add as Project. */
@@ -1845,6 +2177,10 @@ final class AdeSessionList extends VBox {
             badge.getStyleClass().add("ade-family-badge");
             badge.setMinWidth(Region.USE_PREF_SIZE);
             badge.managedProperty().bind(badge.visibleProperty());
+            digit.getStyleClass().add("ade-session-digit");
+            digit.setMinWidth(Region.USE_PREF_SIZE);
+            digit.managedProperty().bind(digit.visibleProperty());
+            digit.setVisible(false);
             HBox.setHgrow(text, Priority.ALWAYS);
             text.setMinWidth(0);
             UiZoom.spacing(row, 8);
@@ -1998,10 +2334,14 @@ final class AdeSessionList extends VBox {
             if (r.unread()) {
                 title.getStyleClass().add("ade-session-unread");
             }
-            sub.setText(
-                    !n.lifted() && parent != null
-                            ? tr("ade.sessions.from", parent) + " · " + detail(r, clock.getAsLong())
-                            : detail(r, clock.getAsLong()));
+            String line = detail(r, clock.getAsLong(), defaultAgent.get());
+            sub.setText(!n.lifted() && parent != null ? tr("ade.sessions.from", parent) + " · " + line : line);
+            String branch = r.branch();
+            // The whole branch, when the line cuts it (W12).
+            ControlNames.tip(
+                    sub,
+                    branch != null && branch.codePointCount(0, branch.length()) > BRANCH_MAX ? "⎇ " + branch : null);
+            drawDigit();
             String where = it.place();
             place.setVisible(where != null);
             place.setText(where == null ? "" : where);
@@ -2052,6 +2392,15 @@ final class AdeSessionList extends VBox {
         /** The row's trailing cluster, for tests. */
         AdeRowIndicators marks() {
             return marks;
+        }
+
+        /** Shows the row's Go to Session digit while the digits show and the row is one of the first nine chats. */
+        void drawDigit() {
+            Integer n = digitsShown && !isEmpty() && getItem() instanceof Item it
+                    ? digitOf.get(it.record().id())
+                    : null;
+            digit.setVisible(n != null);
+            digit.setText(n == null ? "" : String.valueOf(n));
         }
     }
 }

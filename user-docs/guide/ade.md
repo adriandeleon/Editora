@@ -116,7 +116,8 @@ already had for that folder is the one used, and it stays.
   session (**Archive and stop**); the chats stay in the list.
 
 The ADE remembers its size, place, column widths and the side pane you left
-open.
+open. The first time, the side pane is closed until a session shows, as there
+is nothing in it yet; the first session you open opens it.
 
 ## The window
 
@@ -196,6 +197,8 @@ switcher, each with its chats. From the top:
   one used last comes first. A project's heading shows its name, how many chats
   it has, and a **+** that starts a new session in it.
 - **All projects (N)**: your other IDE projects, folded until you open it.
+  While no project has a session yet, as on a first launch, it is open, so you
+  see where to start one.
 - **Other folders**: chats in a folder that is not an IDE project. **Add as
   project** on a folder's heading adds it to the IDE's projects; Editora never
   does that by itself. A project you remove in the IDE keeps its chats; they
@@ -213,8 +216,10 @@ with its newest chat selected. The IDE's chat list says how many of the
 project's chats the ADE has (**2 in ADE**); click it to do the same.
 
 In a group, pinned chats come first, then the newest. Each row shows the chat's title,
-a second line with **Pinned**, the branch, how long ago it was used and the agent,
-and, at its right end, the chat's pull request and its state. A bold title means
+a second line with how long ago it was used, **Pinned**, the branch (a long one
+is cut in the middle; hover the line for the whole name) and the agent when it
+is not the one new sessions start with, and, at its right end, the chat's pull
+request and its state. A bold title means
 something happened you have not seen.
 
 The icon before the right edge is the chat's pull request, shaped and coloured
@@ -254,7 +259,8 @@ you, the status bar says *“title” is waiting on you*.
 that waits on your answer, after the one selected. When you answer a chat's
 request and it asks nothing more, the next chat waiting on you comes forward by
 itself; turn that off in **Settings → AI Agent → ADE sessions**. `Ctrl+1` to
-`Ctrl+9` show the first to ninth chat in the list as it is shown.
+`Ctrl+9` show the first to ninth chat in the list as it is shown. Hold `Ctrl`
+(`⌘` on a Mac) for a moment and each of the first nine rows shows its digit.
 
 ### Notifications
 
@@ -267,8 +273,12 @@ A chat an IDE window runs notifies from that window, as the AI Agent panel
 always has.
 
 **Filter sessions** at the top matches titles, folders and branches. Typing a
-letter in the list goes to the filter. **Show archived** switches the list to
-your archived chats.
+letter in the list goes to the filter, and Backspace takes the last one back
+off; Backspace never archives. The **Active / Archived** switch at the top of
+the sidebar lists your archived sessions instead of the active ones (**Session:
+Show Archived** flips it); **Needs you** stays on top in both. A session you
+start while the filter hides it clears the filter, so it is listed and
+selected.
 
 ### Opening and resuming
 
@@ -335,9 +345,10 @@ beside the chat you have open. Each side has its own transcript, its own end
 box and its own composer, so you can watch one agent work while you answer the
 other.
 
-- One side is focused: a strip over it shows a filled dot, says
-  *(focused)* and has a heavier top edge. The other side's strip shows a hollow
-  dot.
+- A strip over each side names the session it shows. The focused side's
+  strip has a filled dot and a heavier top edge; the other side's has a hollow
+  dot. A screen reader hears *Left side (focused)* or *Right side* before the
+  session's name.
 - Clicking in a side, or moving the keyboard into it, focuses it.
 - Selecting a chat in the sidebar shows it on the focused side, and the side
   pane follows the focused side's chat.
@@ -345,6 +356,8 @@ other.
   the focus there instead.
 - `Alt+PgDn` and `Alt+PgUp` (`C-x o` and `C-x O` in Emacs) visit both sides.
 - **Session: Toggle Split View** again closes the side that is not focused.
+  When the focused side shows no session and the other does (you opened the
+  split and closed it again), the side with the session stays.
 
 Each side keeps room for its transcript and its whole composer, Send and the
 model and mode chips included: opening the split narrows the side pane, and
@@ -366,9 +379,9 @@ in the list:
 | Rename | **Session: Rename…** | F2 |
 | Pin, or unpin | **Session: Pin or Unpin** | |
 | Mark read, or unread to come back to it | **Session: Mark Read or Unread** | |
-| Archive: the agent stops and the chat leaves the list | **Session: Archive** | Delete or Backspace |
+| Archive: the agent stops and the chat leaves the list | **Session: Archive** | Delete (`⌘⌫` on a Mac) |
 | Bring an archived chat back | **Session: Archive**, or **Bring back** on its menu | |
-| Delete from the list, after asking | **Session: Delete…** | Delete or Backspace on an archived chat |
+| Delete from the list, after asking | **Session: Delete…** | Delete (`⌘⌫` on a Mac) on an archived chat |
 | Start a [side session](#side-sessions) from it | **Session: New Side Session…** | |
 
 Archiving offers **Undo** in the status bar. Deleting cannot be undone; the
@@ -1202,7 +1215,7 @@ Keys inside a focused list or field:
 
 | Where | Keys |
 | --- | --- |
-| Sessions list | Enter opens, F2 renames, Delete or Backspace archives (deletes an archived chat), ↑ ↓ skip the headings, typing goes to the filter, Shift+F10 or the Menu key opens the row menu |
+| Sessions list | Enter opens, F2 renames, Delete (`⌘⌫` on a Mac) archives (deletes an archived chat), ↑ ↓ skip the headings, typing goes to the filter and Backspace edits it, Shift+F10 or the Menu key opens the row menu |
 | Composer | Enter sends (queues while a turn runs), Shift+Enter adds a line, Esc stops (and pauses the queue), `@` mentions, `/` commands, ↑ ↓ earlier prompts |
 | Diff pane | K keeps, U undoes, Alt+↓ / Alt+↑ next / previous hunk, Enter opens in the IDE |
 | Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter or Space opens a tool call; Alt+↑ / Alt+↓ move to the previous / next card, the Menu key opens its menu, Esc lets go; Ctrl+F (your keymap's find) finds in it |
