@@ -196,8 +196,13 @@ class AdeSidePanesFxTest {
         assertTrue(fx.shared.flushWrites());
         Path state = fx.shared.getAdeStateFile();
         String json = Files.readString(state);
-        Files.writeString(state, json.replaceAll("\"pane\"\\s*:\\s*\"[a-zA-Z]+\"", "\"pane\": \"tasks\""));
+        // The column was shown when it was saved: a fresh window keeps it closed until a session shows (V5).
+        Files.writeString(
+                state,
+                json.replaceAll("\"pane\"\\s*:\\s*\"[a-zA-Z]+\"", "\"pane\": \"tasks\"")
+                        .replaceAll("\"paneVisible\"\\s*:\\s*false", "\"paneVisible\": true"));
         assertEquals("plan", fx.shared.readAdeState().pane);
+        assertTrue(fx.shared.readAdeState().paneVisible);
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(() -> onFx(() -> ade() != null && ade().isBuilt()), "the ADE opened again");
         FxTestSupport.runOnFx(() -> assertEquals("plan", ade().paneShown()));
