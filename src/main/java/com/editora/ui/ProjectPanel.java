@@ -2755,7 +2755,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         styleOnlyDirs = Set.copyOf(style);
         watchKeys.entrySet().removeIf(entry -> {
             if (!desired.contains(entry.getValue())) {
-                entry.getKey().cancel();
+                cancelWatch(entry.getKey());
                 return true;
             }
             return false;
@@ -2791,12 +2791,27 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         try {
             watchWork.execute(() -> {
                 for (WatchKey key : watchKeys.keySet()) {
-                    key.cancel();
+                    cancelWatch(key);
                 }
                 watchKeys.clear();
             });
         } catch (RejectedExecutionException disposedMeanwhile) {
             watchKeys.clear();
+        }
+    }
+
+    /**
+     * Cancels {@code key} on {@link #watchWork}; a key whose watcher {@link #dispose()} is closing at that moment goes
+     * with the watcher. The JDK's Linux watcher throws {@link ClosedWatchServiceException} from
+     * {@link WatchKey#cancel()} then (the key was still valid when asked, and the cancel reached the watcher's own
+     * thread behind the close), and a window closed while its watches were being changed sent it, uncaught, out of
+     * the {@code project-watch} thread.
+     */
+    private static void cancelWatch(WatchKey key) {
+        try {
+            key.cancel();
+        } catch (ClosedWatchServiceException closedMeanwhile) {
+            // closing the watcher cancelled every key it had
         }
     }
 
