@@ -116,6 +116,18 @@ final class AdePanes implements AdeWindow.Panes {
     /** The number badges of the stripe buttons whose pane counts something ({@link AdePane#count}), once built. */
     private final Map<String, Label> counts = new LinkedHashMap<>();
 
+    /** The rail's badges for the session shown (P7); null until the window asks for them ({@link #railBadges}). */
+    private @Nullable AdePaneBadges rail;
+
+    /** Each stripe button's rail badge (P7): a count, a short text or a dot, hidden while its pane has none. */
+    private final Map<String, Label> railBadges = new LinkedHashMap<>();
+
+    /** Who hears that the panes follow another session (the window, P7). */
+    private Consumer<String> onSession = id -> {};
+
+    /** The session followed last, by record id; null before the first. */
+    private @Nullable String sessionId;
+
     private @Nullable String shown;
     private AdePane.@Nullable Context chat;
     /** What the PR pane reads and does; null builds it as a placeholder (tests of other panes). */
@@ -178,6 +190,34 @@ final class AdePanes implements AdeWindow.Panes {
         this.prHost = host;
         this.openPr = open;
         this.autofix = autofix;
+        AdePaneBadges badges = rail;
+        if (badges != null) {
+            badges.watch(watch);
+        }
+    }
+
+    /**
+     * Gives the stripe its rail badges (P7 of docs/ade-redesign-proposals-2026-12-12.md): what the Diff, Problems,
+     * Run, PR and Plan panes have for the session shown, read cheaply while they are closed ({@link AdePaneBadges}).
+     * The window's panes have them; tests of a pane alone do not, so the panes' transcript views are all they count.
+     */
+    void railBadges() {
+        if (rail != null) {
+            return;
+        }
+        AdePaneBadges badges = new AdePaneBadges(host, this::drawRail);
+        rail = badges;
+        AdePrWatch watch = prWatch;
+        if (watch != null) {
+            badges.watch(watch);
+        }
+        badges.follow(chat);
+    }
+
+    /** The rail's badges, or null when the panes have none (tests). */
+    @Nullable
+    AdePaneBadges rail() {
+        return rail;
     }
 
     @Override
@@ -213,6 +253,19 @@ final class AdePanes implements AdeWindow.Panes {
      */
     private Node badged(String pane, Node icon) {
         StackPane box = new StackPane(icon);
+        Label railBadge = new Label();
+        railBadge.getStyleClass().add("ade-rail-badge");
+        railBadge.setMouseTransparent(true);
+        railBadge.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        railBadge.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        UiZoom.follow(railBadge, () -> {
+            railBadge.setTranslateX(UiZoom.px(2));
+            railBadge.setTranslateY(UiZoom.px(-6));
+        });
+        StackPane.setAlignment(railBadge, Pos.TOP_RIGHT);
+        railBadge.setVisible(false);
+        box.getChildren().add(railBadge);
+        railBadges.put(pane, railBadge);
         ProgressIndicator badge = RunPanel.busySpinner();
         badge.getStyleClass().add("tool-stripe-busy");
         UiZoom.minSize(badge, 12, 12);
@@ -310,7 +363,50 @@ final class AdePanes implements AdeWindow.Panes {
         if (n != null && n.get() > 0) {
             name = tr("ade.pane.count", name, n.get());
         }
+        AdePaneBadges badges = rail;
+        AdePaneBadges.Badge badge = badges == null ? null : badges.badge(pane);
+        if (badge != null) {
+            name = tr("ade.rail.named", name, badge.said()); // in words, not by its colour alone (ACC-05)
+        }
         Icons.name(button, name);
+    }
+
+    /**
+     * Draws the rail's badges as {@link #rail} counts them now: each button's pill, text or dot, coloured by its tone,
+     * and its name. A static change; P11 owns any motion. FX thread.
+     */
+    private void drawRail() {
+        AdePaneBadges badges = rail;
+        for (Map.Entry<String, Label> e : railBadges.entrySet()) {
+            Label label = e.getValue();
+            AdePaneBadges.Badge badge = badges == null ? null : badges.badge(e.getKey());
+            label.setVisible(badge != null);
+            label.setText(badge == null ? "" : badge.text());
+            javafx.collections.ObservableList<String> classes = label.getStyleClass();
+            for (AdePaneBadges.Tone tone : AdePaneBadges.Tone.values()) {
+                AdeRowIndicators.styleClass(classes, tone.styleClass(), badge != null && badge.tone() == tone);
+            }
+            AdeRowIndicators.styleClass(classes, "ade-rail-dot", badge != null && badge.dot());
+            Button button = buttons.get(e.getKey());
+            if (button != null) {
+                name(e.getKey(), button);
+            }
+        }
+    }
+
+    /** The rail badge on pane {@code id}'s stripe button (tests). */
+    @Nullable
+    Label railBadge(String id) {
+        return railBadges.get(id);
+    }
+
+    @Override
+    public void setOnSession(Consumer<String> session) {
+        this.onSession = session;
+        String id = sessionId;
+        if (id != null) {
+            session.accept(id);
+        }
     }
 
     /**
@@ -567,7 +663,17 @@ final class AdePanes implements AdeWindow.Panes {
                 off.offScreenChat(key); // a pane that counts something counts the chat shown
             }
         }
+        AdePaneBadges badges = rail;
+        if (badges != null) {
+            badges.follow(key);
+        }
         chatsChanged();
+        SessionRecord record = key == null ? null : key.record();
+        String id = record == null ? null : record.id();
+        if (id != null && !id.equals(sessionId)) {
+            sessionId = id;
+            onSession.accept(id); // the window shows this session's pane as it was left, or closes it (P7)
+        }
     }
 
     /**
@@ -659,6 +765,10 @@ final class AdePanes implements AdeWindow.Panes {
     void dispose() {
         disposed = true;
         chat = null;
+        AdePaneBadges badges = rail;
+        if (badges != null) {
+            badges.follow(null);
+        }
         CloseSteps steps = new CloseSteps(); // one pane that throws leaves the others' terminals running (K4)
         for (AdePane pane : built.values()) {
             steps.run(pane::dispose);

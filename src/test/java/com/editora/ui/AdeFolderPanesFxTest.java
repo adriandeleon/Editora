@@ -15,6 +15,7 @@ import java.util.concurrent.Executor;
 import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.TreeItem;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -1064,8 +1065,12 @@ class AdeFolderPanesFxTest {
             assertFalse(pane.list().isVisible() || pane.list().isManaged(), "V9: no run, no empty list");
             assertFalse(pane.askAgent(), "no failed test: nothing to ask");
             assertTrue(drafted.isEmpty());
-            assertTrue(pane.runTestsButton().isVisible());
-            pane.runTestsButton().fire();
+            // P7: with no run yet, Run Tests is the empty pane's next action, and the heading's own waits for a run.
+            assertFalse(pane.runTestsButton().isVisible());
+            Button next = pane.nextActions().getFirst();
+            assertTrue(next.isVisible());
+            assertEquals(tr("ade.runTestPane.runTests"), next.getText());
+            next.fire();
         });
         BuildService.Listener build = Objects.requireNonNull(host.build, "Run Tests started the folder's run");
         FxTestSupport.runOnFx(() -> {

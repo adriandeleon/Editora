@@ -76,6 +76,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     between them. The transcript keeps one line where it was asked ("✓ Allowed `mvn test` once · 14:02"). The chords
     and the sidebar's Needs you work as before, and the IDE's AI Agent panel keeps its cards
     ([docs/ade-ui-design.md](docs/ade-ui-design.md#decision-dock)).
+  - **A side pane that earns its space (redesign P7).** The side pane starts closed, so the transcript has the width,
+    and nothing the agent does opens it: a file change, a command or a test run only changes a badge on the rail of
+    pane buttons (Diff: files to review; Problems: a count, amber or red; Run: a dot while something runs; PR: a dot
+    coloured by its checks; Plan: done/total), said in words in the button's tooltip. Each session keeps its own pane,
+    open or closed, and its width, and a new session starts closed. Below 1,100 px the pane lies over the transcript
+    from the right; Esc or a click outside closes it. The empty Run pane offers **Run Tests** and **Run App**, the PR
+    pane **Open PR…** once the branch has commits, and Diff says "No changes yet."
+    ([docs/ade-ui-design.md](docs/ade-ui-design.md#the-side-pane-and-its-rail)).
   - **The composer is one card (redesign P4).** The prompt box, what is attached and a row of chips sit in one rounded
     card: **+** (Attach files…, Attach image…, Mention a file), the agent, the model and mode chips and the effort chip
     ("Effort: High"), then a small context ring (amber from 80 %, red from 95 %; the share and tokens in its tooltip)
