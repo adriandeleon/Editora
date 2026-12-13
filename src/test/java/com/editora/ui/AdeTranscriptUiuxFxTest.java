@@ -166,9 +166,10 @@ class AdeTranscriptUiuxFxTest {
         AdeTranscript view = shown(model);
         OnFx.pulses(2);
         FxTestSupport.runOnFx(() -> assertNull(view.latestPill(), "at the end: no pill, not even a hidden one"));
-        // The user goes to the top (Ctrl+Home): the transcript no longer follows its end.
+        // The user goes to the top (Ctrl+Home, ⌘Home on macOS): the transcript no longer follows its end.
+        boolean mac = com.editora.command.KeymapManager.isMac();
         FxTestSupport.runOnFx(() -> Event.fireEvent(
-                view.flow(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.HOME, false, true, false, false)));
+                view.flow(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.HOME, false, !mac, false, mac)));
         OnFx.pulses(2);
         FxTestSupport.runOnFx(() -> {
             assertFalse(view.following());
