@@ -104,11 +104,11 @@ final class McpTools {
     // --- initialize + tools/list (the catalog: no bridge needed) --------------------------------
 
     ObjectNode initializeResult(@Nullable String requested) {
-        return new McpToolCatalog(m, chat != null).initializeResult(requested);
+        return new McpToolCatalog(m, chat != null, sessions() != null).initializeResult(requested);
     }
 
     ObjectNode discoverResult() {
-        return new McpToolCatalog(m, chat != null).discoverResult();
+        return new McpToolCatalog(m, chat != null, sessions() != null).discoverResult();
     }
 
     ObjectNode listToolsResult() {
@@ -606,6 +606,13 @@ final class McpTools {
         JsonNode args = params.get("arguments");
         if (name.startsWith(com.editora.browser.BrowserTools.PREFIX)) {
             return browserTool(name, args);
+        }
+        if (name.equals(McpTerminals.TOOL)) {
+            McpChats.Chat caller = chat;
+            if (caller == null) {
+                throw new UnknownTool(name); // offered to an ADE chat's agent only, as its browser tools are
+            }
+            return McpTerminals.call(m, caller.id(), args);
         }
         McpChats.Sessions sessions = sessions();
         if (McpChats.TOOLS.contains(name) && sessions == null) {
@@ -1229,7 +1236,8 @@ final class McpTools {
             if (!typed) {
                 return tool + ": argument '" + name + "' must be a JSON " + type + ".";
             }
-            if ("path".equals(name)) {
+            // A session's show_pane takes a path relative to the session's folder, and confines it there itself.
+            if ("path".equals(name) && !McpChats.TOOLS.contains(tool)) {
                 String problem = pathProblem(value.asText());
                 if (problem != null) {
                     return tool + ": " + problem;

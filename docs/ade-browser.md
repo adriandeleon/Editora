@@ -597,6 +597,18 @@ source maps, the site rule's line in the pane for a navigation the guard stopped
 per-site list in Settings, and the guide's translations (the English ADE page has B5; the ten others get it at the
 next re-sync).
 
+## As built (colour scheme, ADE vs CCD gap G13)
+
+The Preview pane's size list is a menu button now (`AdePreviewPane.sizeList`): the sizes as radio rows, then a
+**Colour scheme** heading with **System**, **Light** and **Dark**. Light and Dark call
+`Emulation.setEmulatedMedia` with `features: [{name: "prefers-color-scheme", value}]` on the tab's session
+(`BrowserTab.colorScheme`, `CdpTab`); System sends an empty value, which drops the emulation. The scheme is the tab's:
+`CdpTab` keeps it, so the pane shows it again when it adopts the tab after another chat, and it lasts until the tab
+closes (a new tab starts at System). With no page the scheme rows are grayed with the reason (KBD-04). The button's
+text is the size, then the scheme when it is not System ("Phone · Dark"). Commands: `ade.preview.schemeLight`,
+`ade.preview.schemeDark`, `ade.preview.schemeSystem` (palette; the rows show them). The agent's tools do not change
+it: the user sets the scheme the agent then sees.
+
 ## Risks
 
 - **CDP changes between Chrome versions.** Use only the stable domains (Page, Runtime, Input, DOM, Accessibility,

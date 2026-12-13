@@ -16,6 +16,7 @@ import java.util.logging.Logger;
 import javafx.stage.Window;
 
 import com.editora.agent.AcpJson;
+import com.editora.agent.TranscriptImage;
 import com.editora.ai.AiProvider;
 import com.editora.config.Settings;
 import com.editora.harness.SecretRedactor;
@@ -24,6 +25,7 @@ import com.editora.perf.OffFx;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
+import com.editora.session.TranscriptImageStore;
 import com.editora.session.TranscriptLog;
 import com.editora.session.TranscriptModel;
 import org.jspecify.annotations.Nullable;
@@ -131,9 +133,7 @@ final class AdeChatLogs {
         if (writers.containsKey(model)) {
             return;
         }
-        writers.put(
-                model,
-                new AdeTranscriptLog(model, redact, (replay, live) -> host.onCatalog(c -> write(c, id, replay, live))));
+        writers.put(model, new AdeTranscriptLog(model, redact, batch -> host.onCatalog(c -> write(c, id, batch))));
     }
 
     /**
@@ -154,6 +154,25 @@ final class AdeChatLogs {
         for (AdeTranscriptLog w : List.copyOf(writers.values())) {
             w.flush();
         }
+    }
+
+    /**
+     * Writes {@code batch} to chat {@code id}'s log: its pictures kept in the chat's picture folder first
+     * ({@link TranscriptImageStore}), then its lines, which name them. Nothing for a chat the catalog no longer has.
+     * The catalog's write chain.
+     */
+    static void write(SessionCatalog catalog, String id, AdeTranscriptLog.Batch batch) {
+        if (catalog.find(id).isEmpty() || !SessionRecord.isValidId(id)) {
+            return;
+        }
+        List<TranscriptImage> images = batch.images();
+        if (!images.isEmpty()) {
+            Path folder = catalog.imagesFolder(id);
+            for (TranscriptImage image : images) {
+                TranscriptImageStore.store(folder, image);
+            }
+        }
+        write(catalog, id, batch.replayLines(), batch.liveLines());
     }
 
     /**
@@ -265,9 +284,23 @@ final class AdeChatLogs {
                 }
             }
         }
+        // A question's answer is the next "answered" line with its id: ids start again when Editora does.
+        Map<Integer, String> answeredAt = new HashMap<>();
+        Map<Long, Integer> asking = new HashMap<>();
+        for (int i = 0; i < shown.size(); i++) {
+            if (shown.get(i) instanceof TranscriptLog.Note note) {
+                if (note.kind().equals("question")) {
+                    asking.put(note.id(), i);
+                } else if (note.kind().equals("answered") && asking.remove(note.id()) instanceof Integer at) {
+                    answeredAt.put(at, note.text());
+                }
+            }
+        }
         String summary = null;
         long summaryId = -1;
+        int index = -1;
         for (Object o : shown) {
+            index++;
             if (o instanceof TranscriptLog.Note note && note.kind().equals("files")) {
                 if (summaryId >= 0) {
                     model.turnFiles(summaryId, note.files());
@@ -300,6 +333,9 @@ final class AdeChatLogs {
                 case TranscriptLog.Note note
                 when note.kind().equals("plan") -> plan(model, note.text(), answers.get(note.id()));
                 case TranscriptLog.Note note when note.kind().equals("planAnswered") -> {}
+                case TranscriptLog.Note note
+                when note.kind().equals("question") -> question(model, note.text(), answeredAt.get(index));
+                case TranscriptLog.Note note when note.kind().equals("answered") -> {}
                 case TranscriptLog.Note note -> model.add(new TranscriptEvent.Line(note.text()));
                 case TranscriptEvent e -> model.add(e);
                 default -> {}
@@ -344,6 +380,35 @@ final class AdeChatLogs {
         }
     }
 
+    /**
+     * Gives {@code model} the agent's questions read from a log ({@code json}) as the request they were, settled at once
+     * as they were answered ({@code option}; null: the turn ended first): the folded question card, with no form.
+     */
+    private static void question(TranscriptModel model, String json, @Nullable String option) {
+        List<com.editora.agent.AcpQuestions.Question> questions;
+        try {
+            questions = com.editora.agent.AcpQuestions.parse(
+                    new com.fasterxml.jackson.databind.ObjectMapper().readTree(json));
+        } catch (com.fasterxml.jackson.core.JacksonException e) {
+            return;
+        }
+        if (questions.isEmpty()) {
+            return;
+        }
+        AcpJson.PermissionRequest request = new AcpJson.PermissionRequest(
+                questions.getFirst().question(),
+                List.of(
+                        new AcpJson.PermissionOption(
+                                com.editora.agent.AcpQuestions.ANSWER_OPTION, "Answer", "allow_once"),
+                        new AcpJson.PermissionOption(
+                                com.editora.agent.AcpQuestions.DECLINE_OPTION, "Decline", "reject_once")),
+                null,
+                null,
+                questions);
+        long id = model.askPermission(request, answer -> {});
+        model.settlePermission(id, option);
+    }
+
     private static int parseCount(String text) {
         try {
             return Integer.parseInt(text);
@@ -357,7 +422,16 @@ final class AdeChatLogs {
      * it has none); {@code open} resumes it.
      */
     AdePastChat closedView(SessionRecord record, Runnable open) {
+        return closedView(record, open, t -> {});
+    }
+
+    /**
+     * {@link #closedView(SessionRecord, Runnable)}, with {@code prepare} run on its transcript before it shows (its
+     * view, its proposal cards' buttons).
+     */
+    AdePastChat closedView(SessionRecord record, Runnable open, Consumer<AdeTranscript> prepare) {
         AdePastChat view = new AdePastChat(record, host.titleOf(record), open, host::openLocation);
+        view.setPrepare(prepare);
         load(record.id(), view::show);
         return view;
     }

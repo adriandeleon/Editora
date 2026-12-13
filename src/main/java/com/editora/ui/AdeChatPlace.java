@@ -119,6 +119,11 @@ final class AdeChatPlace implements AgentSession.Place {
             return null;
         }
 
+        /** Chat {@code chatId}'s extra folders that are trusted, for its agent's next start (G16). None by default. */
+        default List<String> extraFolders(String chatId) {
+            return List.of();
+        }
+
         /**
          * Makes sure the app's MCP server runs for a chat's agent, started for the ADE when no IDE window runs it;
          * false when the MCP setting is off, so the agent gets no Editora tools (docs/ade-sessions.md, "Editora's
@@ -449,6 +454,12 @@ final class AdeChatPlace implements AgentSession.Place {
         @Override
         public boolean trustForAgent(Path root) {
             return owner.trust(root);
+        }
+
+        @Override
+        public List<String> extraFolders() {
+            String id = chatId;
+            return id == null || folder == null ? List.of() : owner.extraFolders(id);
         }
 
         @Override

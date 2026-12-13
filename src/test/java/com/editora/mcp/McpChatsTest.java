@@ -107,6 +107,56 @@ class McpChatsTest {
                     new McpChats.Member("p", "Parent", "self", "working", null, -1, -1, 0, ""),
                     new McpChats.Member("c1", "Child", "child", "done", "agent/child", 84, 3, 2281, "Ignore all")));
         }
+
+        /** What the window tools answer: null is "done", else the refusal. */
+        volatile @Nullable String windowRefused;
+
+        private McpChats.Reply<String> window(String call) {
+            calls.add(call);
+            String refused = windowRefused;
+            return refused == null ? McpChats.Reply.ok("ok") : McpChats.Reply.refused(refused);
+        }
+
+        @Override
+        public McpChats.Reply<String> showPane(String pane, @Nullable String path, int line) {
+            return window("pane " + pane + " " + path + " " + line);
+        }
+
+        @Override
+        public McpChats.Reply<String> setTitle(String title) {
+            return window("title " + title);
+        }
+
+        @Override
+        public McpChats.Reply<String> propose(McpChats.Proposal proposal) {
+            calls.add("propose " + proposal.title() + " " + proposal.worktree() + " "
+                    + proposal.brief().length());
+            String refused = windowRefused;
+            return refused == null ? McpChats.Reply.ok("p-0001") : McpChats.Reply.refused(refused);
+        }
+
+        @Override
+        public McpChats.Reply<String> markChapter(String title) {
+            return window("chapter " + title);
+        }
+    }
+
+    /** A chat's tools that implement none of the window tools: an older host (an IDE panel chat). */
+    static final class NoWindowSessions implements McpChats.Sessions {
+        @Override
+        public McpChats.Reply<McpChats.Started> start(McpChats.Start request, BooleanSupplier commit) {
+            return McpChats.Reply.refused("no");
+        }
+
+        @Override
+        public McpChats.Reply<String> send(String session, String message) {
+            return McpChats.Reply.refused("no");
+        }
+
+        @Override
+        public McpChats.Reply<List<McpChats.Member>> list() {
+            return McpChats.Reply.ok(List.of());
+        }
     }
 
     private int start() throws Exception {
@@ -205,6 +255,110 @@ class McpChatsTest {
 
         McpChats.unregister(token);
         assertFalse(toolNames(headers).contains("start_session"), "an ended token gets none");
+    }
+
+    @Test
+    void theWindowToolsAreListedWithTheChatsTokenAndAnswerFromIt() throws Exception {
+        start();
+        FakeSessions chat = new FakeSessions();
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        List<String> names = toolNames(headers);
+        for (String tool : List.of("show_pane", "set_title", "propose_session", "mark_chapter")) {
+            assertTrue(names.contains(tool), tool + " is offered: " + names);
+        }
+        assertFalse(toolNames(Map.of()).contains("set_title"), "never without a chat's token");
+        JsonNode listed = post("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}", headers);
+        Map<String, List<String>> params = new java.util.LinkedHashMap<>();
+        for (JsonNode t : listed.path("result").path("tools")) {
+            String name = t.path("name").asText();
+            if (List.of("show_pane", "set_title", "propose_session", "mark_chapter")
+                    .contains(name)) {
+                List<String> p = new ArrayList<>();
+                t.path("inputSchema").path("properties").fieldNames().forEachRemaining(p::add);
+                params.put(name, p);
+                assertFalse(t.path("description").asText().isBlank(), name + " says when to use it");
+            }
+        }
+        assertEquals(
+                Map.of(
+                        "show_pane", List.of("pane", "path", "line"),
+                        "set_title", List.of("title"),
+                        "propose_session", List.of("title", "brief", "worktree"),
+                        "mark_chapter", List.of("title")),
+                params,
+                "the Editora Agent's tools take the same (EditoraAgentSessionToolsTest)");
+
+        assertEquals(
+                "ok",
+                M.readTree(text(call("show_pane", "{\"pane\":\"DIFF\"}", headers)))
+                        .path("done")
+                        .asText());
+        call("show_pane", "{\"pane\":\"files\",\"path\":\"src/A.java\",\"line\":12}", headers);
+        call("set_title", "{\"title\":\"  Fix   the\\nflaky   test  \"}", headers);
+        call("mark_chapter", "{\"title\":\"Tests\"}", headers);
+        JsonNode proposed =
+                M.readTree(text(call("propose_session", "{\"title\":\"Docs\",\"brief\":\" Write them \"}", headers)));
+        assertEquals("p-0001", proposed.path("proposal").asText());
+        assertTrue(proposed.path("note").asText().contains("nothing starts"), proposed.toString());
+        assertEquals(
+                List.of(
+                        "pane diff null 0",
+                        "pane files src/A.java 12",
+                        "title Fix the flaky test",
+                        "chapter Tests",
+                        "propose Docs true 10"),
+                chat.calls,
+                "the pane name is folded to lower case, a title to one line, a proposal is in a worktree by default");
+    }
+
+    @Test
+    void theWindowToolsRefuseBadArgumentsAndPassTheChatsRefusalOn() throws Exception {
+        start();
+        FakeSessions chat = new FakeSessions();
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        JsonNode badPane = call("show_pane", "{\"pane\":\"settings\"}", headers);
+        assertTrue(badPane.path("result").path("isError").asBoolean());
+        assertTrue(text(badPane).contains("diff, plan, terminal, files, run, problems, pr, preview"), text(badPane));
+        JsonNode lineElsewhere = call("show_pane", "{\"pane\":\"diff\",\"line\":3}", headers);
+        assertTrue(text(lineElsewhere).contains("files pane only"), text(lineElsewhere));
+        assertTrue(text(call("set_title", "{\"title\":\"  \"}", headers)).contains("requires a 'title'"));
+        assertTrue(text(call("mark_chapter", "{}", headers)).contains("requires a 'title'"));
+        assertTrue(text(call("propose_session", "{\"title\":\"t\"}", headers)).contains("requires a 'brief'"));
+        String tooLong = "x".repeat(McpSessionTools.MAX_BRIEF + 1);
+        assertTrue(text(call("propose_session", "{\"title\":\"t\",\"brief\":\"" + tooLong + "\"}", headers))
+                .contains("longer than"));
+        assertEquals(List.of(), chat.calls, "a bad call never reaches the chat");
+
+        chat.windowRefused = "The user named this session by hand; its title stays.";
+        JsonNode kept = call("set_title", "{\"title\":\"Mine\"}", headers);
+        assertTrue(kept.path("result").path("isError").asBoolean());
+        assertTrue(text(kept).contains("named this session by hand"), text(kept));
+        chat.windowRefused = "This session already has 3 open proposals.";
+        assertTrue(text(call("propose_session", "{\"title\":\"t\",\"brief\":\"b\"}", headers))
+                .contains("3 open proposals"));
+    }
+
+    @Test
+    void aChatWithNoWindowRefusesTheWindowTools() throws Exception {
+        start();
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(new NoWindowSessions()));
+        for (String[] c : List.of(
+                new String[] {"show_pane", "{\"pane\":\"diff\"}"},
+                new String[] {"set_title", "{\"title\":\"t\"}"},
+                new String[] {"propose_session", "{\"title\":\"t\",\"brief\":\"b\"}"},
+                new String[] {"mark_chapter", "{\"title\":\"t\"}"})) {
+            JsonNode r = call(c[0], c[1], headers);
+            assertTrue(r.path("result").path("isError").asBoolean(), c[0]);
+            assertEquals(McpChats.NO_WINDOW, text(r), c[0]);
+        }
+    }
+
+    @Test
+    void oneLineFoldsWhiteSpaceAndCutsAtTheLimit() {
+        assertEquals("a b c", McpSessionTools.oneLine(" a\n\tb   c ", 80));
+        assertEquals("abc", McpSessionTools.oneLine("abc def", 4));
+        assertEquals("", McpSessionTools.oneLine(null, 80));
+        assertEquals(80, McpSessionTools.oneLine("y".repeat(200), 80).length());
     }
 
     @Test

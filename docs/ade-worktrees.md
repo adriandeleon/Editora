@@ -14,6 +14,7 @@ its own on `agent/<name>` by default. This document also covers the move of each
 | `AdeNewSessionDialog.Form` | The New session fields, holding an `AdeWorktreeChoice` |
 | `AdeTurnActions` | A turn summary's Keep All, Undo and Save All for an ADE chat, through the chat's own change sets |
 | `AgentSession` | Now owns its change sets, begins and ends its turns, and puts a file's text back (`putBack`) |
+| `AdeCommit` | Commit…: what is uncommitted, the drafted message, the question with the files ticked, the git it runs |
 
 All are in `com.editora.ui`. The worktree code reuses the IDE's worktree chats
 ([subsystems/ai.md](subsystems/ai.md#worktree-chats)): `AgentWorktrees.name`, `AgentWorktrees.place` and
@@ -306,6 +307,42 @@ A project holds at most `AdeWorktreeCap.CAP` (15) session worktrees. When a new 
 The cap counts records of the project with a worktree folder, so a worktree removed outside Editora still counts until
 its record is opened or archived.
 
+## Cleaning up
+
+**Clean Up Worktrees…** (G15 of [ade-ccd-gaps-2026-12-11.md](ade-ccd-gaps-2026-12-11.md); `ade.cleanupWorktrees`,
+Session menu → Worktrees and the palette) lists every agent worktree Editora made, across projects, and removes the
+ones you tick (`AdeWorktreeCleanupDialog`, `AdeWorktreeCleanup`).
+
+- **What is listed** (`AdeWorktreeCleanup.find`): for every repository a catalog record's folder or an IDE local
+  project is in, `git worktree list --porcelain` once, keeping the worktrees in a `<repository>-agent-<name>` folder
+  (`AgentWorktrees.placeNamed`), on an `agent/…` branch, or named by a record; plus each record's worktree no listing
+  named (its folder is gone, or its repository was not reached), so its record can let it go. Paths are compared real
+  (macOS's `/var` is `/private/var` to git). A worktree that no record names is *no session*: its session was deleted,
+  or it is an IDE worktree chat's.
+- **Columns**: the tick, the session (or *no session*), its state (no session, archived, pinned, running, in the
+  list), the branch (*detached HEAD* when none), the last change (the newer of the session's `updatedAt` and its HEAD's
+  commit time), the size, and what would go (`AdeWorktreeCleanup.wouldGo`: `AdeWorktreeFlow.holds`, and up to three
+  ignored files by name).
+- **Off the FX thread, as it arrives** (`OffFx`, site `AdeWorktreeCleanup.read`): the listing first (the rows appear),
+  then each worktree's state (`AdeWorktrees.state` and one `git log -1`), then each one's size (a `walkFileTree`, links
+  not followed). Each answer redraws its row. Closing the dialog sets `cancelled`, which the listing checks per
+  repository and the sizes per file. The footer adds up the sizes and the ticked ones', with *measuring…* until all are
+  in.
+- **Ticked when it opens** (`preselected`): a worktree that can be ticked, whose session is archived or gone, and that
+  loses nothing (`State.clean()`, or its folder is gone already). Ignored files alone do not stop it; they are named.
+  A worktree that holds work is never ticked for you; tick it and **Remove** asks once more, naming each with what goes
+  (a red **Delete Worktrees**, Cancel the default).
+- **Never tickable** (`blocked`, the row's and the tick's tooltip says why): a pinned or running session's (running as
+  the cap means it: live in a window, working or needing you), one an IDE window is open on or holds unsaved edits in,
+  and one being removed or made again now.
+- **Removal** (`AdeWorktreeFlow.removeEach`): the ticked ones one at a time, each the way archiving removes one
+  (`removeNow`: snapshot ref first, `--force` only for uncommitted files, the branch kept when it has commits of its
+  own), after checking `blocked` again. A worktree with no session goes through a record made for it
+  (`AdeWorktreeCleanup.recordFor`); nothing can reopen it, so the echo names its snapshot ref. A session's record drops
+  its worktree folder and keeps the snapshot, as after an archive. A line under the list says which one is going;
+  Cancel during a removal stops after the one under way (the dialog stays open till then); the dialog closes when it
+  is done, and the echo area says how many went.
+
 ## Change sets per chat
 
 Before M5, every chat in a window shared the window's turn change sets (`Ops.agentChanges`). Each `AgentSession` now
@@ -408,6 +445,41 @@ so `rev-list branch --not base` still counts them. `AdeReadyToMerge` asks `rev-l
 after it makes the chat ready to merge again (Linux re-check 2026-12-10, N1; the fix was first written in the merge
 rehearsal and lost in the master merge).
 
+## Commit
+
+Gap G3 of [ade-ccd-gaps-2026-12-11.md](ade-ccd-gaps-2026-12-11.md). **Commit…** (`ade.commit`) commits what the shown
+session changed on its branch, without taking anything back: in the header's Branch menu (a worktree session and a
+project-folder session alike), the Session menu's Branch submenu, the palette, and a recap button. Like the ways
+back it runs through `AdeWaysBackFlow` (`commit`): one at a time per window (it shares their busy guard), never while
+the session's turn runs (grayed with "The session is still working", `AdeHeaderActions.reason`), a prompt sent while
+it runs waits in the composer, and every git reading runs off the FX thread at `AdeWaysBackFlow.git`.
+
+**The plan** (`AdeCommit.plan`, blocking) uses the ways back's readings (`AdeWaysBack.top`, `identity`, `named`):
+the branch checked out, and `status --porcelain=v1 -z --untracked-files=all --no-renames`, so a staged rename is its
+two paths and both are committed. It refuses outside a repository, on a detached HEAD, with a conflict to resolve,
+with nothing to commit, and with no Git identity; the echo area says why and nothing is asked.
+
+**The question** (`AdeCommit.ask`, through `Dialogs.showAndWait`, so tests answer the real dialog) lists the files,
+each a ticked check box with what happened to it (new, changed, deleted), and the message in a text area: the
+session's title as the first line, cut at 72 characters, then the start of the last turn's reply (its `editora:ask`
+comment, code fences, heading marks and emphasis dropped; at most 600 characters, wrapped at 72), else the record's
+`lastRecap` (`AdeCommit.draft`). Under the field, "First line: N of 72 characters" turns to the warning colour past 72.
+A line names the files an IDE window holds unsaved under the folder (`AdeChatOwner.unsavedUnder`): the commit takes
+what is on disk. Commit is grayed while no file is ticked or the message is blank; Cancel holds the focus, as in the
+ways back's questions.
+
+**After the question** the flow asks again whether a turn started (W1), then reads the folder again
+(`AdeCommit.changedSince`): a ticked file that is no longer uncommitted, or a branch that moved, refuses and nothing is
+added or committed. Then two user commands run one after the other through the folder's own `GitService`
+(`Host.mutate` → `runWorktreeMutation`, the IDE's Commit's lane, the command log, hooks on): `git --literal-pathspecs
+add -A -- <files>`, and only when it went through, `git --literal-pathspecs commit -q -m <message> --only -- <files>`.
+`--only` commits exactly the files ticked: a file staged in the project folder and left unticked stays staged.
+There is no `--amend`, no `--no-verify` and no push. A failing pre-commit hook fails the commit: the echo area says
+it, and a dialog shows what Git and the hooks wrote (`AdeCommit.showFailure`, standard error then standard output).
+
+**Afterwards** the header reads its counts again and the Diff pane, when it shows this session, reads its files
+again (`AdePanes.branchChanged`), as after a merge. Local History is not touched: a commit changes no file.
+
 ## Hand off
 
 A live session moves between its project folder and a worktree, both ways, and goes on there: the same chat, the same
@@ -416,7 +488,7 @@ FX thread, and `AdeChatLifecycle.moveChat` moves the chat.
 
 - **Hand Off to Worktree** (`ade.session.handOffToWorktree`), from a project-folder session: makes a worktree on
   `agent/<name>` from the project's current branch (`AdeWorktrees.create`) and moves the uncommitted changes there,
-  the way the IDE's Move Chat to Worktree does (`GitBranchCoordinator.moveChangesToNewWorktree`): a tagged
+  the way the IDE's Hand Off to Worktree… does (`GitBranchCoordinator.moveChangesToNewWorktree`): a tagged
   `git stash push --include-untracked`, `git stash apply <sha>` in the worktree, then the entry dropped by its tag.
   If the apply fails, the worktree is removed and the changes are applied back; if even that fails, they stay in the
   stash under the named tag. A project with no commit, or already on an `agent/…` branch, is refused.
@@ -446,7 +518,9 @@ went.
   `AdeWaysBackFlow.git`). The snapshot is about eight git runs, once per removal; the restore about six, once per
   reopened archived session.
 - The cap check is a pass over the catalog's records when a session starts. It starts no process.
-- Ways back and Hand off run only on a command. Their merges are in memory (`merge-tree`), so they touch no working
+- Clean Up Worktrees… runs only on its command: one `git worktree list` per repository, two or three git runs and a
+  folder walk per worktree, all off the FX thread and stopped when the dialog closes.
+- Ways back, Commit and Hand off run only on a command. Their merges are in memory (`merge-tree`), so they touch no working
   tree until the last step.
 - The change-set move adds no work to a turn. The same `AgentChangeSets` calls run, on a different instance. The IDE
   panel's write path is unchanged.
@@ -463,12 +537,16 @@ went.
 | `AdeNewSessionBranchFxTest` | First prompt says what Enter does; the branch name is said before Start, with `-2` when taken, by date and short id for a Russian prompt, and as typed; the base lists the local branches with "main (checked out)" first, and a late read for another folder is dropped; the dialog falls back to the IDE's active project, then the one used last (W11, V11, W18, V6) |
 | `AdeWorktreeSnapshotsTest` | Against a real repository: a round trip with staged, unstaged and untracked files and a deleted branch; saving leaves the worktree, its index and the stash stack alone; a kept branch is checked out again; a gone or foreign ref and no repository refused; a taken folder or a failed restore keeps the snapshot and leaves no worktree or branch behind; a failed save stops the removal; a failed removal drops the snapshot; commits on a detached HEAD survive the removal and come back as HEAD, the branch untouched (W1), and the restore says it came back detached (W10); a second snapshot of one session does not overwrite the first (W5) |
 | `AdeWorktreeCapTest` | Under or at the cap asks nothing; over it, the oldest archived, idle or done sessions, just enough of them; never a pinned or running one; other projects and records without a worktree not counted; the question says which worktrees hold work (full review W4) |
+| `AdeWorktreeCleanupTest` | Against real repositories: every agent worktree of every repository the catalog or the IDE knows, once, with its newest record or none; a worktree Editora did not make left out; a record's worktree whose folder is gone listed; nothing once cancelled; the porcelain parsed, a detached HEAD with no branch; what is ticked for you (archived or gone, nothing to lose) and what never is; pinned, running, busy, IDE window and unsaved edits blocking; sizes, and a walk stopped when cancelled; what would go, ignored files named |
+| `AdeWorktreeCleanupFxTest` | The dialog over real worktrees: no git on the FX thread; the right rows ticked, a pinned row refusing a tick, work never ticked and saying what goes; the footer's totals; work asks first and No removes nothing; Remove one by one with a progress line, through the snapshot, the branch with its own commits kept, a no-session worktree's snapshot named; Cancel during a removal stops after the one under way |
 | `AdeWorktreeFlowFxTest` | The cap against real worktrees: one with an IDE window on it is not offered, the question names what one holds, and one whose chat came back during the question is skipped (full review W4) |
 | `AdeWaysBackTest` | Against real repositories: a merge commit into a base not checked out; a squash into a checked-out base, untracked files included; uncommitted files committed first; a cherry-pick keeps authors and skips an empty pick; a conflict refused for both, leaving no `MERGE_HEAD` or `CHERRY_PICK_HEAD` and the base clean; a dirty base checkout refused only on shared files; nothing to bring back, already merged, no base; the base moved between plan and land; push to a temporary bare remote |
 | `AdeHandOffTest` | To a worktree: the changes move and no stash entry is left; an `agent/…` branch and a non-repository refused. Back: commits and uncommitted files arrive unstaged; a dirty project folder and a conflict refused, the folder untouched |
 | `AdeWaysBackGitFailureTest` | Every git command of a merge, squash, cherry-pick, push plan and both Hand offs fails in turn: nothing throws, a way back that did not land leaves the base, its checkout and the repository as they were, and a Hand off that did not finish loses no change |
 | `AdeWaysBackFlowFxTest` | The flow with a recording host: a refusal, Cancel, a land failing after the worktree's files were committed, a git that throws, a failed push or commit before it, a second run while one runs, the Hand off flows' refusals, Cancel and failures; the question's words and the remembered merge style; a turn that starts while the question is up, files written meanwhile, and an uncommitted file edited before Push all refuse, and Push names its files (W1, W11); the commit message edited in the question committed first and starting the squash, a blank one the default, and an edited one still refused when the worktree changed while asked (W16) |
 | `AdeSessionHeaderFxTest` | The header for a worktree session and a project-folder session; counts against the base, refreshed once per burst; Review shows the Diff pane; merge (squash) marks the session merged and is remembered; conflicts refused before any question; push to a bare remote; Hand off both ways, a dirty project refused; a hand off that lands while its chat sits on the split view's other side shows the moved chat there; a recap reply pressed during a hand off waits in the composer; an agent that cannot move refused, its Branch menu row grayed with why; the Session menu grays the ways back that cannot act; after a squash the counts leave out what the base has and the note is muted; a narrow header keeps the branch and its menu, Review moving into the menu; every header control and Branch menu row has a name (ACC-01), a worktree with no known branch showing no empty link; no git on the FX thread; the branch link copies its name, the Branch menu offers Open PR… and Fix Checks only while a check fails (W17) |
+| `AdeCommitTest` | The draft (title then the last turn, wrapped and cut at 72, the agent's comment and Markdown marks gone; no title takes the first sentence; neither the default); the git it runs (literal paths, `--only`, never amend, no-verify or push); a failure's two streams; the plan against real repositories: new, changed, deleted and renamed files, nothing to commit, a detached HEAD, no repository, a conflict, a file changed since asked |
+| `AdeCommitFxTest` | The flow with a host running git as a user does: the draft read, a file unticked and the message edited land on the worktree's branch, the base unmoved; Cancel; nothing to commit asks nothing; a turn started while asked, and a file undone while asked, commit nothing; a failing pre-commit hook stops it and its output is shown; a second commit waits. In the window: Commit from the header's Branch menu in a worktree session reads the header again, from the palette in a project-folder session; grayed with why in the Session and Branch menus while a turn runs. The recap's Commit, Merge, New Side Session, Fix Checks and Archive buttons each go through their own question, or say why they cannot act |
 | `AgentChangeSetsPerChatFxTest` | Two chats keep separate change sets; undoing a turn in one leaves the other's file and turns alone; Keep All in one leaves the other's; the IDE panel's chat keeps the window's record |
 
 ## Not done here

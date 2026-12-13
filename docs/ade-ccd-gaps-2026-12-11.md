@@ -225,16 +225,20 @@ adl asked on 2026-12-11 for every gap to be fixed while away from the keyboard, 
 
 ## 5. Progress
 
+Every batch PR goes against `feat/ade`; each lists its own decisions under "Decisions (recommended, adl to
+confirm)" and flags the 10 machine-translated catalogs for native review.
+
 | Gap | Batch | PR | State |
 | --- | --- | --- | --- |
-| G1 | Auto-fix AF3, AF4 | — | its own session |
-| G2, G10 | Claude Code CLI | — | started |
-| G3 | Commit and recap actions | — | started |
-| G7, G9 | Agent window tools, transcript | — | started |
-| G5 | Images | — | started |
-| G4, G6 | Steering, rewind, fork | — | wave 2 |
-| G11, G15 | Sidebar, worktrees | — | wave 2 |
-| G12, G13, G16, G17 | Reach | — | wave 2 |
-| G14 | Settings | — | after #2348 |
-| G18 | Composer folder, first run | — | wave 2 |
+| G1 | Auto-fix AF3, AF4 | #2353, #2359 | AF3 merged; AF4 open |
+| — | Base test fix (AF3 race in `AdeAutofixScenarioFxTest`) | #2364 | open, merge first |
+| G2, G10 | Claude Code CLI | #2362 | open |
+| G3 | Commit and recap actions | #2366 | open |
+| G4, G6 | Steering, rewind, fork | #2370 | open, carries #2362 |
+| G5 | Images | #2363 | open; perf A/B to re-run on a quiet machine |
+| G7, G9 | Agent window tools, transcript | #2369 | open |
+| G11, G15 | Sidebar, worktrees | #2365 | open |
+| G12, G13, G16, G17 | Reach | #2361 | open |
+| G14, G18 | Settings, composer folder, first run | #2368 | open |
 | G8 | Remote chats (plan) | #2352 | [ade-remote.md](ade-remote.md), decisions for adl |
+| G19, G20 | Skills and plugins, hooks and UI mods | — | waiting, as decided |

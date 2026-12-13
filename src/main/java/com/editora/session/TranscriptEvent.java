@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import com.editora.agent.AcpJson;
+import com.editora.agent.TranscriptImage;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -41,15 +42,40 @@ public sealed interface TranscriptEvent {
     long NOW = 0;
 
     /**
+     * What one picture counts toward the model's memory bound: its bytes are not the model's (a log's file, or the
+     * pictures' own budget, {@link TranscriptImage#MEMORY_BUDGET}), only its card.
+     */
+    int IMAGE_CHARS = 256;
+
+    /**
      * The user's prompt, starting a turn. {@code context} is what the editor sent along with it (null for none);
      * {@code recall}: the view's Up key should offer it again (a reopened chat replaying its prompts). {@code turn}
      * is the turn it starts, counted by the model from 1 ({@link TranscriptModel#turn()}); 0 until the model numbers
      * it. Rewind to here names a prompt by it (docs/ade-transcript.md). {@code at} is when it was sent, in epoch
      * milliseconds: {@link #NOW} until the model stamps it, {@link #UNKNOWN_TIME} when not known (the hover row of a
-     * message, docs/agent-message-hover.md).
+     * message, docs/agent-message-hover.md). {@code images} are the pictures the user attached to it, shown as
+     * thumbnails on its card (docs/ade-transcript.md, "Images"). {@code autofix} is null for the user's own prompt; for
+     * one Auto-fix sent (docs/ade-autofix.md, "The transcript card"), what it was about: the pull request and the
+     * events, which head its card. An older build reads such a prompt from the log as the user's.
      */
-    record UserPrompt(String text, @Nullable String context, boolean recall, int turn, long at)
+    record UserPrompt(
+            String text,
+            @Nullable String context,
+            boolean recall,
+            int turn,
+            long at,
+            List<TranscriptImage> images,
+            @Nullable String autofix)
             implements TranscriptEvent {
+        public UserPrompt {
+            images = List.copyOf(images);
+        }
+
+        /** The user's prompt as turn {@code turn}, sent at {@code at}, with no pictures. */
+        public UserPrompt(String text, @Nullable String context, boolean recall, int turn, long at) {
+            this(text, context, recall, turn, at, List.of(), null);
+        }
+
         /** A prompt the model has not numbered or stamped yet: {@link TranscriptModel#add} does both. */
         public UserPrompt(String text, @Nullable String context, boolean recall) {
             this(text, context, recall, 0, NOW);
@@ -70,17 +96,32 @@ public sealed interface TranscriptEvent {
 
         /** This prompt as turn {@code number}. */
         public UserPrompt numbered(int number) {
-            return new UserPrompt(text, context, recall, number, at);
+            return new UserPrompt(text, context, recall, number, at, images, autofix);
         }
 
         /** This prompt as sent at {@code millis}. */
         public UserPrompt stamped(long millis) {
-            return new UserPrompt(text, context, recall, turn, millis);
+            return new UserPrompt(text, context, recall, turn, millis, images, autofix);
+        }
+
+        /** This prompt with {@code pictures} attached. */
+        public UserPrompt withImages(List<TranscriptImage> pictures) {
+            return new UserPrompt(text, context, recall, turn, at, pictures, autofix);
+        }
+
+        /** This prompt as one Auto-fix sent, about {@code about}. */
+        public UserPrompt byAutofix(String about) {
+            return new UserPrompt(text, context, recall, turn, at, images, about);
+        }
+
+        /** Whether Auto-fix sent it rather than the user. */
+        public boolean fromAutofix() {
+            return autofix != null;
         }
 
         @Override
         public int chars() {
-            return text.length() + (context == null ? 0 : context.length());
+            return text.length() + (context == null ? 0 : context.length()) + images.size() * IMAGE_CHARS;
         }
     }
 
@@ -149,7 +190,7 @@ public sealed interface TranscriptEvent {
                     n += line.text().length() + 1;
                 }
             }
-            return n;
+            return n + call.images().size() * IMAGE_CHARS;
         }
 
         /**
@@ -167,7 +208,8 @@ public sealed interface TranscriptEvent {
                     next.output().isEmpty() ? prev.output() : next.output(),
                     next.command() != null && !next.command().isBlank() ? next.command() : prev.command(),
                     next.diffs().isEmpty() ? prev.diffs() : next.diffs(),
-                    next.problems() != null ? next.problems() : prev.problems());
+                    next.problems() != null ? next.problems() : prev.problems(),
+                    next.images().isEmpty() ? prev.images() : next.images());
         }
     }
 
@@ -181,6 +223,17 @@ public sealed interface TranscriptEvent {
 
     /** A plain line (a note, "the agent stopped", a skipped attachment). */
     record Line(String text) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return text.length();
+        }
+    }
+
+    /**
+     * How an Auto-fix turn ended, read from the pull request after it (docs/ade-autofix.md, "The transcript card"): the
+     * head it pushed or no push, with the turns this hour; or why Auto-fix stopped ({@code stopped}).
+     */
+    record AutofixResult(String text, boolean stopped) implements TranscriptEvent {
         @Override
         public int chars() {
             return text.length();
@@ -213,6 +266,43 @@ public sealed interface TranscriptEvent {
         /** Whether the side session waits on you, rather than having ended its turn. */
         public boolean needsYou() {
             return status == SessionRecord.Status.NEEDS_YOU;
+        }
+    }
+
+    /**
+     * A chapter begins here (docs/ade-transcript.md, "Chapters"): its agent called {@code mark_chapter} with
+     * {@code title}; {@code at} is when, in epoch milliseconds ({@link #UNKNOWN_TIME}: not known).
+     */
+    record Chapter(String title, long at) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return title.length();
+        }
+    }
+
+    /**
+     * A side session started from this chat (docs/ade-side-sessions.md, "Linked side sessions"): one card in its
+     * parent's transcript, where it started, that shows the side session's state as it changes, as Claude Code Desktop
+     * shows a session it started. {@code childId} is its catalog id, {@code title} its title then, {@code at} when it
+     * started, in epoch milliseconds. Its state is read from the catalog, never stored here.
+     */
+    record SideStarted(String childId, String title, long at) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return title.length();
+        }
+    }
+
+    /**
+     * A side session the agent proposed with {@code propose_session} (docs/ade-side-sessions.md, "Proposals"): a card
+     * with Start and Dismiss that starts nothing until the user presses Start. {@code id} names it in its chat's record
+     * ({@link SessionExtras#proposals}), which says whether it is still open; {@code title}, {@code brief} and
+     * {@code worktree} are what it would start with; {@code at} when it was proposed.
+     */
+    record Proposal(String id, String title, String brief, boolean worktree, long at) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return title.length() + brief.length();
         }
     }
 

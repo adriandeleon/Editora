@@ -12,6 +12,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.MenuItem;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.HBox;
@@ -72,6 +73,14 @@ final class AdePrPane implements AdePane {
     private final Label note = new Label();
     private final SettingSwitch fixSwitch = new SettingSwitch();
     private final Label fixStatus = new Label();
+    /** Held: Fix anyway (uncommitted changes only) and Turn off; stopped by itself: Turn on again (D7). */
+    private final Button fixAnyway = new Button();
+
+    private final Button fixOff = new Button();
+    private final Button fixAgain = new Button();
+    private final HBox fixActions = new HBox(fixAnyway, fixOff, fixAgain);
+    /** The check row's Ignore for Auto-fix / Watch for Auto-fix. */
+    private @Nullable MenuItem ignoreRow;
     /** Set while {@link #draw} sets the switch: that is not the user flipping it. */
     private boolean drawing;
 
@@ -141,6 +150,12 @@ final class AdePrPane implements AdePane {
             }
         });
         fixStatus.getStyleClass().add("ade-autofix-status");
+        button(fixAnyway, "ade.autofix.fixAnyway", "ade.autofix.fixAnyway.tip", this::fixAnyway);
+        button(fixOff, "ade.autofix.turnOff", "ade.autofix.turnOff.tip", this::flip);
+        button(fixAgain, "ade.autofix.turnOnAgain", "ade.autofix.turnOnAgain.tip", this::flip);
+        UiZoom.spacing(fixActions, 8);
+        fixActions.getStyleClass().add("ade-autofix-actions");
+        visible(fixActions, false);
         HBox head = UiZoom.spacing(new HBox(where, fixSwitch, refresh, openInBrowser, openInIde), 8);
         head.setAlignment(Pos.CENTER_LEFT);
         head.getStyleClass().add("ade-folder-pane-head");
@@ -184,7 +199,9 @@ final class AdePrPane implements AdePane {
                 () -> checks.getSelectionModel().getSelectedItem() != null,
                 RowMenus.row(AdePanes.OPEN_SELECTED, Icons.problems(), this::openCheck),
                 RowMenus.row(AdePanes.COPY_SELECTED, "edit.copy", Icons.copy(), this::copyCheck),
-                RowMenus.row(AdePanes.ASK_AGENT, Icons.agent(), this::askAgent));
+                RowMenus.row(AdePanes.ASK_AGENT, Icons.agent(), this::askAgent),
+                ignoreRow = RowMenus.row(AdePanes.AUTOFIX_IGNORE_CHECK, null, this::ignoreCheck));
+        checks.getContextMenu().addEventHandler(javafx.stage.WindowEvent.WINDOW_SHOWING, e -> nameIgnoreRow());
         RowMenus.onCopyKey(checks, this::copyCheck);
         checks.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ENTER && checks.getSelectionModel().getSelectedItem() != null) {
@@ -206,6 +223,7 @@ final class AdePrPane implements AdePane {
                                 title,
                                 state,
                                 fixStatus,
+                                fixActions,
                                 branchLine,
                                 open,
                                 checksHeading,
@@ -433,6 +451,7 @@ final class AdePrPane implements AdePane {
         visible(fixSwitch, shownSwitch);
         if (fix == null || record == null || !shownSwitch) {
             show(fixStatus, "");
+            visible(fixActions, false);
             return;
         }
         boolean on = fix.on(record.id());
@@ -454,6 +473,73 @@ final class AdePrPane implements AdePane {
             line = why; // a disabled control shows no tooltip: the line says why it is off
         }
         show(fixStatus, line);
+        com.editora.session.AutofixRecord a = record.autofix();
+        boolean held = on && a != null && a.state() == com.editora.session.AutofixRecord.State.HELD;
+        boolean stopped = !on
+                && why.isEmpty()
+                && a != null
+                && a.state() == com.editora.session.AutofixRecord.State.STOPPED
+                && !a.reason().isEmpty();
+        visible(fixAnyway, held && a != null && a.reason().equals("ade.autofix.held.dirty"));
+        visible(fixOff, held);
+        visible(fixAgain, stopped);
+        visible(fixActions, held || stopped);
+    }
+
+    /** Fix anyway (D7): the shown chat's uncommitted changes do not hold Auto-fix's next turn. */
+    boolean fixAnyway() {
+        AdeAutofixSwitch fix = autofix;
+        SessionRecord r = shown.record();
+        if (fix == null || r == null || !fix.on(r.id())) {
+            return false;
+        }
+        fix.fixAnyway(r.id());
+        return true;
+    }
+
+    /** The selected check ignored by the shown chat's Auto-fix, or watched again (D12). */
+    boolean ignoreCheck() {
+        AdeAutofixSwitch fix = autofix;
+        SessionRecord r = shown.record();
+        ChecksParser.CheckRun c = checks.getSelectionModel().getSelectedItem();
+        if (fix == null || r == null || c == null) {
+            return false;
+        }
+        fix.ignoreCheck(r.id(), c.name(), !fix.ignores(r.id(), c.name()));
+        return true;
+    }
+
+    /** The check row's menu says Ignore or Watch, as the selected check stands. */
+    private void nameIgnoreRow() {
+        MenuItem row = ignoreRow;
+        AdeAutofixSwitch fix = autofix;
+        SessionRecord r = shown.record();
+        ChecksParser.CheckRun c = checks.getSelectionModel().getSelectedItem();
+        if (row != null) {
+            boolean ignored = fix != null && r != null && c != null && fix.ignores(r.id(), c.name());
+            row.setText(tr(ignored ? "ade.autofix.watchCheck" : "ade.autofix.ignoreCheck"));
+        }
+    }
+
+    /** The Ignore or Watch row's text as the menu last showed it (tests). */
+    String ignoreRowText() {
+        nameIgnoreRow();
+        MenuItem row = ignoreRow;
+        return row == null ? "" : row.getText();
+    }
+
+    /** Whether the held or stopped buttons show: Fix anyway, Turn off, Turn on again (tests). */
+    List<Boolean> autofixActions() {
+        return List.of(fixAnyway.isVisible(), fixOff.isVisible(), fixAgain.isVisible());
+    }
+
+    /** Selects check row {@code name} (tests). */
+    void selectCheck(String name) {
+        for (ChecksParser.CheckRun c : checks.getItems()) {
+            if (c.name().equals(name)) {
+                checks.getSelectionModel().select(c);
+            }
+        }
     }
 
     /** The user flipped the switch: Auto-fix on or off for the shown chat. */

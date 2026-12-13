@@ -29,8 +29,12 @@ import static com.editora.i18n.Messages.tr;
  *
  * <p>A <em>reply</em> button sends its text as the chat's next prompt ({@code reply}, else its label). A
  * <em>command</em> button runs the named ADE command only when it is on {@link #ALLOWED}: commands that show a side
- * pane, none that runs code or changes a file. Anything else the agent names is shown as text and never run. The
- * agent's text is never trusted further than that: labels and replies are cut to {@link #MAX_LABEL} and
+ * pane, and the {@link #ACTIONS}, each of which opens the same flow as its menu entry, one that asks first (Commit…,
+ * Open PR…, Merge into Base…), drafts a prompt it does not send (Fix Checks), or offers Undo (Archive). An action's
+ * button is labelled with Editora's own name for it, never the agent's, so a button cannot say one thing and do
+ * another; one that cannot act now is grayed, its tooltip saying why, and pressing it says why instead of running (gap
+ * G3 of docs/ade-ccd-gaps-2026-12-11.md, decision 2). Anything else the agent names is shown as text and never run.
+ * The agent's text is never trusted further than that: labels and replies are cut to {@link #MAX_LABEL} and
  * {@link #MAX_REPLY} characters.
  */
 final class AdeRecapAsker implements AdeTurnCards.Asker {
@@ -42,8 +46,24 @@ final class AdeRecapAsker implements AdeTurnCards.Asker {
      * The commands a recap button may run: the side panes' show commands ({@code tool.adeDiff} for Open Diff,
      * {@code tool.adePr} for Open PR, {@code tool.adeRunTest} for the Run / Test pane, …). Each only shows a pane.
      */
-    static final Set<String> ALLOWED =
+    static final Set<String> PANES =
             AdeWindowState.PANES.stream().map(AdeWindow::paneCommand).collect(Collectors.toUnmodifiableSet());
+
+    /**
+     * The window's actions a recap button may open, by their real command ids: Commit…, Open PR…, Merge into Base…,
+     * Fix Checks, Archive and New Side Session… Each runs the command its menu entry runs, which asks first.
+     */
+    static final Set<String> ACTIONS = Set.of(
+            AdeSessions.COMMIT,
+            AdeSessions.OPEN_PR,
+            AdeSessions.MERGE,
+            AdeSessions.FIX_CHECKS,
+            AdeSessions.ARCHIVE_SESSION,
+            AdeSessions.NEW_SIDE_SESSION);
+
+    /** Every command a recap button may run: {@link #PANES} and {@link #ACTIONS}. */
+    static final Set<String> ALLOWED =
+            java.util.stream.Stream.concat(PANES.stream(), ACTIONS.stream()).collect(Collectors.toUnmodifiableSet());
 
     /** Most characters of the reply searched for the offer: it must end the reply. */
     static final int TAIL = 4_000;
@@ -74,6 +94,14 @@ final class AdeRecapAsker implements AdeTurnCards.Asker {
 
         /** Runs allowed command {@code id}; false when the window has no such command. */
         boolean run(String id);
+
+        /** Why allowed command {@code id} cannot act on this chat now, or null: its button is grayed with it. */
+        default @Nullable String unavailable(String id) {
+            return null;
+        }
+
+        /** Says {@code text} in the window's echo area: why a grayed button did nothing. */
+        default void say(String text) {}
     }
 
     private final Host host;
@@ -126,8 +154,33 @@ final class AdeRecapAsker implements AdeTurnCards.Asker {
         if (!ALLOWED.contains(command)) {
             return AdeTurnCards.Action.text(b.label(), tr("ade.recap.notRun", command));
         }
-        return new AdeTurnCards.Action(
-                b.label(), () -> host.run(command), tr("ade.recap.commandHelp", tr("command." + command)));
+        if (!ACTIONS.contains(command)) {
+            return new AdeTurnCards.Action(
+                    b.label(), () -> host.run(command), tr("ade.recap.commandHelp", tr("command." + command)));
+        }
+        String label = actionLabel(command);
+        Runnable run = () -> {
+            String why = host.unavailable(command);
+            if (why != null) {
+                host.say(why); // pressed while grayed (a key, or the recap command): says why, runs nothing
+            } else {
+                host.run(command);
+            }
+        };
+        return new AdeTurnCards.Action(label, run, tr("ade.recap.help." + command), () -> host.unavailable(command));
+    }
+
+    /** Editora's own name for action {@code command} on a recap button: what its menu entry says. */
+    static String actionLabel(String command) {
+        return switch (command) {
+            case AdeSessions.COMMIT -> tr("ade.header.commit");
+            case AdeSessions.OPEN_PR -> tr("ade.pr.openPr");
+            case AdeSessions.MERGE -> tr("ade.recap.action.merge");
+            case AdeSessions.FIX_CHECKS -> tr("ade.header.fixChecks");
+            case AdeSessions.ARCHIVE_SESSION -> tr("ade.recap.action.archive");
+            case AdeSessions.NEW_SIDE_SESSION -> tr("ade.session.newSideSession");
+            default -> throw new IllegalArgumentException(command);
+        };
     }
 
     /** Whether a reply button sends what its label says: its text is the label, but for case and spaces. Pure. */

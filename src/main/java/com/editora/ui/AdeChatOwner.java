@@ -61,6 +61,11 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
         default com.editora.mcp.McpChats.@Nullable Sessions sessionTools(String chatId) {
             return null;
         }
+
+        /** Chat {@code chatId}'s extra folders ({@link AdeChatPlace.Owner#extraFolders}). None by default. */
+        default java.util.List<String> extraFolders(String chatId) {
+            return java.util.List.of();
+        }
     }
 
     private final WindowManager windows;
@@ -122,6 +127,18 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
     @Override
     public com.editora.mcp.McpChats.@Nullable Sessions sessionTools(String chatId) {
         return events.sessionTools(chatId);
+    }
+
+    /** The chat's extra folders that are trusted: one that is not is asked about now, as the main folder is (G16). */
+    @Override
+    public java.util.List<String> extraFolders(String chatId) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String f : events.extraFolders(chatId)) {
+            if (trust(Path.of(f))) {
+                out.add(f);
+            }
+        }
+        return out;
     }
 
     @Override
@@ -404,6 +421,24 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
             @Override
             public java.util.Set<String> sessionBranches() {
                 return AdeChatOwner.sessionBranches(shared);
+            }
+
+            @Override
+            public void mutate(
+                    Path top,
+                    String[] args,
+                    java.util.function.Consumer<com.editora.process.ProcessRunner.Result> done) {
+                // The folder's Git, as the IDE's Commit: hooks on, and in line with the folder's other Git work.
+                ProjectServicesRegistry.Lease lease = windows.projectServices().acquire(top, "ade:commit");
+                lease.services()
+                        .git()
+                        .runWorktreeMutation(
+                                top,
+                                r -> {
+                                    lease.close();
+                                    done.accept(r);
+                                },
+                                args);
             }
         };
     }

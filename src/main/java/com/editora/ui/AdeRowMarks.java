@@ -114,6 +114,46 @@ final class AdeRowMarks {
         return null;
     }
 
+    /**
+     * Auto-fix on the row (docs/ade-autofix.md, "The sidebar row"): a small wrench on the pull request's icon, plain
+     * while it watches, in a ring while an Auto-fix turn runs, struck through when it paused or stopped by itself.
+     */
+    enum Autofix {
+        NONE,
+        ON,
+        FIXING,
+        PAUSED,
+        STOPPED;
+
+        /** Chat {@code r}'s mark; {@code fixing}: an Auto-fix turn of it runs now. */
+        static Autofix of(SessionRecord r, boolean fixing) {
+            com.editora.session.AutofixRecord a = r.autofix();
+            if (a == null) {
+                return NONE;
+            }
+            if (!a.on()) {
+                return a.state() == com.editora.session.AutofixRecord.State.STOPPED
+                                && !a.reason().isEmpty()
+                        ? STOPPED
+                        : NONE; // turned off by the user: nothing to say
+            }
+            if (fixing) {
+                return FIXING;
+            }
+            return a.state() == com.editora.session.AutofixRecord.State.PAUSED ? PAUSED : ON;
+        }
+
+        /** The style class that draws it. */
+        String styleClass() {
+            return "ade-autofix-" + name().toLowerCase(Locale.ROOT);
+        }
+
+        /** What the row's tooltip and accessible text add; {@code ""} for none. */
+        String words() {
+            return this == NONE ? "" : tr("ade.autofix.row." + name().toLowerCase(Locale.ROOT));
+        }
+    }
+
     /** The dot at the row's end: what the chat is doing, else whether it is unread. */
     enum Dot {
         NONE,

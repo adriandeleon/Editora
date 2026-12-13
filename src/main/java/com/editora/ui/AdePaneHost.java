@@ -136,6 +136,26 @@ interface AdePaneHost {
         return null;
     }
 
+    /**
+     * The run configurations the IDE saved for the project at {@code project} (its windows' store, read from disk); empty
+     * when the folder is no IDE project: run configurations belong to projects (G13). Blocking: never on the FX thread.
+     */
+    default List<com.editora.config.RunConfiguration> runConfigurations(Path project) {
+        return List.of();
+    }
+
+    /**
+     * Starts {@code config} of the project at {@code project} in {@code folder} with no IDE window ({@link
+     * AdeConfigRuns}); {@code done} hears null once it started, else why not, on the FX thread. Refuses by default.
+     */
+    default void startConfiguration(
+            com.editora.config.RunConfiguration config,
+            Path project,
+            Path folder,
+            java.util.function.Consumer<@Nullable String> done) {
+        done.accept(com.editora.i18n.Messages.tr("ade.configs.cannotStart"));
+    }
+
     /** Where the Running section scans: never the FX thread in the app. {@link #io} by default. */
     default Executor scans() {
         return io();

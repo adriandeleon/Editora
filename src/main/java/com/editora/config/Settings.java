@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 221;
+    public static final int SCHEMA_VERSION = 218;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -673,6 +673,22 @@ public class Settings {
     private String adeNotifyDone = ADE_NOTIFY_NOT_VIEWING;
     /** When the ADE posts a desktop notification for a session whose turn failed. */
     private String adeNotifyFailed = ADE_NOTIFY_NOT_VIEWING;
+    /** Auto-fix turns per pull request in a rolling hour, 1 to 10 (docs/ade-autofix.md, D6). */
+    private int adeAutofixPerHour = ADE_AUTOFIX_PER_HOUR;
+    /** Auto-fix stops once the same check fails on this many heads it pushed, 2 to 10 (D6). */
+    private int adeAutofixStopAfter = ADE_AUTOFIX_STOP_AFTER;
+    /** Whether a merge conflict with the base wakes a chat Auto-fix watches (D1). */
+    private boolean adeAutofixConflicts = true;
+    /** Whose review comments wake a chat Auto-fix watches: one of {@link #ADE_AUTOFIX_COMMENT_CHOICES} (D2). */
+    private String adeAutofixComments = ADE_AUTOFIX_COMMENTS_WRITE;
+    /** Check names (globs, {@code *} and {@code ?}, comma-separated) Auto-fix never acts on, in every project (D12). */
+    private String adeAutofixIgnoredChecks = "";
+    /** Turn Auto-fix on for a pull request opened or adopted from the ADE (D11). */
+    private boolean adeAutofixNewPrs = false;
+    /** When the ADE posts a desktop notification for what Auto-fix did: pushed, held, paused or stopped. */
+    private String adeNotifyAutofix = ADE_NOTIFY_NOT_VIEWING;
+    /** When the ADE posts a desktop notification as an Auto-fix turn starts (never, by default). */
+    private String adeNotifyAutofixStarted = ADE_NOTIFY_OFF;
     /**
      * The mode a new ADE session starts in, by agent id ({@code claude-cli} → {@code auto}): the New session dialog's
      * last choice for that agent. An agent absent starts in its own default.
@@ -4384,6 +4400,100 @@ public class Settings {
 
     public void setAdeNotifyFailed(@Nullable String value) {
         this.adeNotifyFailed = adeNotifyOf(value);
+    }
+
+    /** Auto-fix's default turns per pull request in a rolling hour. */
+    public static final int ADE_AUTOFIX_PER_HOUR = 3;
+    /** Auto-fix's default count of pushed heads the same check may fail on before it stops. */
+    public static final int ADE_AUTOFIX_STOP_AFTER = 3;
+    /** No review comment wakes the chat. */
+    public static final String ADE_AUTOFIX_COMMENTS_OFF = "off";
+    /** Comments from people who can write to the repository wake it (the default). */
+    public static final String ADE_AUTOFIX_COMMENTS_WRITE = "writeAccess";
+    /** Comments from people who can write, and from apps, wake it. */
+    public static final String ADE_AUTOFIX_COMMENTS_APPS = "writeAccessAndApps";
+    /** The comment choices, in the order the Settings row and the palette list them. */
+    public static final List<String> ADE_AUTOFIX_COMMENT_CHOICES =
+            List.of(ADE_AUTOFIX_COMMENTS_OFF, ADE_AUTOFIX_COMMENTS_WRITE, ADE_AUTOFIX_COMMENTS_APPS);
+
+    public int getAdeAutofixPerHour() {
+        return Math.clamp(adeAutofixPerHour, 1, 10);
+    }
+
+    public void setAdeAutofixPerHour(int value) {
+        this.adeAutofixPerHour = Math.clamp(value, 1, 10);
+    }
+
+    public int getAdeAutofixStopAfter() {
+        return Math.clamp(adeAutofixStopAfter, 2, 10);
+    }
+
+    public void setAdeAutofixStopAfter(int value) {
+        this.adeAutofixStopAfter = Math.clamp(value, 2, 10);
+    }
+
+    public boolean isAdeAutofixConflicts() {
+        return adeAutofixConflicts;
+    }
+
+    public void setAdeAutofixConflicts(boolean value) {
+        this.adeAutofixConflicts = value;
+    }
+
+    public String getAdeAutofixComments() {
+        return ADE_AUTOFIX_COMMENT_CHOICES.contains(adeAutofixComments)
+                ? adeAutofixComments
+                : ADE_AUTOFIX_COMMENTS_WRITE;
+    }
+
+    public void setAdeAutofixComments(@Nullable String value) {
+        this.adeAutofixComments =
+                value != null && ADE_AUTOFIX_COMMENT_CHOICES.contains(value) ? value : ADE_AUTOFIX_COMMENTS_WRITE;
+    }
+
+    public String getAdeAutofixIgnoredChecks() {
+        return adeAutofixIgnoredChecks;
+    }
+
+    public void setAdeAutofixIgnoredChecks(@Nullable String value) {
+        this.adeAutofixIgnoredChecks = value == null ? "" : value.strip();
+    }
+
+    /** {@code value}, Settings' comma-separated globs, as a list without blanks. */
+    public static List<String> globsOf(String value) {
+        List<String> out = new ArrayList<>();
+        for (String g : value.split(",")) {
+            if (!g.isBlank()) {
+                out.add(g.strip());
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    public boolean isAdeAutofixNewPrs() {
+        return adeAutofixNewPrs;
+    }
+
+    public void setAdeAutofixNewPrs(boolean value) {
+        this.adeAutofixNewPrs = value;
+    }
+
+    public String getAdeNotifyAutofix() {
+        return adeNotifyOf(adeNotifyAutofix);
+    }
+
+    public void setAdeNotifyAutofix(@Nullable String value) {
+        this.adeNotifyAutofix = adeNotifyOf(value);
+    }
+
+    public String getAdeNotifyAutofixStarted() {
+        return adeNotifyAutofixStarted != null && ADE_NOTIFY_CHOICES.contains(adeNotifyAutofixStarted)
+                ? adeNotifyAutofixStarted
+                : ADE_NOTIFY_OFF;
+    }
+
+    public void setAdeNotifyAutofixStarted(@Nullable String value) {
+        this.adeNotifyAutofixStarted = value != null && ADE_NOTIFY_CHOICES.contains(value) ? value : ADE_NOTIFY_OFF;
     }
 
     /** The mode a new ADE session starts in, by agent id (the New session dialog's last choice). */

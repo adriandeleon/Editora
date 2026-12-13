@@ -246,13 +246,16 @@ class AdeSessionHeaderFxTest {
             assertEquals(
                     List.of(
                             AdeSessions.SESSION_REVIEW, // shown only while the button has given way
+                            AdeSessions.COMMIT,
                             AdeSessions.MERGE,
                             AdeSessions.CHERRY_PICK,
                             AdeSessions.PUSH,
                             AdeSessions.OPEN_PR, // in the Branch menu after Push (W17)
                             AdeSessions.FIX_CHECKS, // shown only while a check fails
                             AdeSessions.HAND_OFF_TO_PROJECT,
-                            AdeSessions.SESSION_OPEN_IN_IDE),
+                            AdeSessions.SESSION_OPEN_IN_IDE,
+                            AdeSessionFolders.ADD, // G16
+                            AdeMcpServers.COMMAND), // G17
                     commands(header));
             // The branch copies its name, with a word in the echo area; it opens no IDE window (W17).
             header.branchLink().fire();
@@ -291,7 +294,15 @@ class AdeSessionHeaderFxTest {
             assertEquals("", header.baseText(), "no base → branch");
             assertEquals("", header.countsText(), "no counts");
             assertFalse(header.reviewButton().isVisible());
-            assertEquals(List.of(AdeSessions.HAND_OFF_TO_WORKTREE, AdeSessions.SESSION_OPEN_IN_IDE), commands(header));
+            assertEquals(
+                    List.of(
+                            AdeSessions.COMMIT,
+                            AdeSessions.HAND_OFF_TO_WORKTREE,
+                            AdeSessions.SESSION_OPEN_IN_IDE,
+                            AdeSessionFolders.ADD, // G16
+                            AdeMcpServers.COMMAND), // G17
+                    commands(header),
+                    "a project-folder session commits too (G3)");
         });
         run(AdeSessions.MERGE);
         assertEquals(tr("ade.back.noWorktree"), echo(), "no way back without a worktree");

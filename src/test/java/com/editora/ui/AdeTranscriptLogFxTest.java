@@ -54,9 +54,9 @@ class AdeTranscriptLogFxTest {
     private final List<List<String>> lives = new ArrayList<>();
 
     private AdeTranscriptLog writer(TranscriptModel model) {
-        return new AdeTranscriptLog(model, s -> s.replace("sk-secret", "[hidden]"), (replay, live) -> {
-            replays.add(replay);
-            lives.add(live);
+        return new AdeTranscriptLog(model, s -> s.replace("sk-secret", "[hidden]"), batch -> {
+            replays.add(batch.replayLines());
+            lives.add(batch.liveLines());
         });
     }
 

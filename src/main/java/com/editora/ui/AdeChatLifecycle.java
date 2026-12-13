@@ -560,6 +560,14 @@ final class AdeChatLifecycle {
      * session's mode and model are its parent's, so they are not kept as the agent's start choices.
      */
     void start(AdeNewSessionDialog.Request request, @Nullable String parentId) {
+        start(request, parentId, null);
+    }
+
+    /**
+     * {@link #start(AdeNewSessionDialog.Request, String)}, titled {@code title} (null: from its first prompt): a
+     * proposal the user started (docs/ade-side-sessions.md, "Proposals") keeps the title its agent gave it.
+     */
+    void start(AdeNewSessionDialog.Request request, @Nullable String parentId, @Nullable String title) {
         if (disposed) {
             return; // a New session dialog answered after the window closed: nothing is started or remembered (L11)
         }
@@ -595,8 +603,8 @@ final class AdeChatLifecycle {
                             request.prompt(),
                             request.branchName(),
                             request.baseBranch(),
-                            made -> startIn(request, made, parentId, null, SessionRecord.StartedBy.USER, false),
-                            () -> startIn(request, null, parentId, null, SessionRecord.StartedBy.USER, false));
+                            made -> startIn(request, made, parentId, title, SessionRecord.StartedBy.USER, false),
+                            () -> startIn(request, null, parentId, title, SessionRecord.StartedBy.USER, false));
                 }
             };
             AdeWorktreeCap.Over over = AdeWorktreeCap.over(records.all(), folder, liveIds(), AdeWorktreeCap.CAP);
@@ -607,7 +615,7 @@ final class AdeChatLifecycle {
             }
             return;
         }
-        startIn(request, null, parentId, null, SessionRecord.StartedBy.USER, false);
+        startIn(request, null, parentId, title, SessionRecord.StartedBy.USER, false);
     }
 
     /**
@@ -672,7 +680,7 @@ final class AdeChatLifecycle {
     }
 
     /** The ids of the chats whose agent runs in a window (here, or an IDE window's): never offered by the cap. */
-    private Set<String> liveIds() {
+    Set<String> liveIds() {
         Set<String> out = new HashSet<>();
         chats.forEach((id, c) -> {
             if (c.ide != null
@@ -685,7 +693,7 @@ final class AdeChatLifecycle {
     }
 
     /** Records a session's worktree as {@code changed} has it (removed into a snapshot, or gone). */
-    private void worktreeChanged(SessionRecord changed) {
+    void worktreeChanged(SessionRecord changed) {
         records.update(
                 changed.id(),
                 r -> r.withWorktree(changed.worktreeFolder(), changed.branch(), changed.baseBranch())
@@ -728,6 +736,8 @@ final class AdeChatLifecycle {
                         : created.withWorktree(tree.folder().toString(), tree.branch(), tree.base())
                                 .withBaseTyped(!request.baseBranch().isBlank()))
                 .withModelAndMode(request.model(), request.mode())
+                .withExtraFolders(
+                        request.extraFolders().stream().map(Path::toString).toList())
                 .withParent(parentId, by);
         if (!records.isOpen()) {
             return null;
@@ -742,6 +752,10 @@ final class AdeChatLifecycle {
             }
         });
         records.added(record); // kept until the catalog lists it
+        AdeSideSessions family = side;
+        if (parentId != null && family != null) {
+            family.started(record); // its parent's transcript shows it, and its state as it goes
+        }
         if (!quiet) {
             host.selectWhenListed(record.id());
         }
@@ -1079,9 +1093,9 @@ final class AdeChatLifecycle {
                 ? known.title() // the chat keeps its name: the notes' turn has none
                 : AgentCoordinator.sessionLabel(text);
         if (byAutofix) {
-            // No prompt of the user's: Auto-fix started the turn, said as a line where a prompt would be (the card is
-            // AF4's). The prompt itself goes to the agent.
-            transcript.add(new TranscriptEvent.Line(tr("ade.autofix.woke")));
+            // Not the user's prompt: Auto-fix's, drawn as its card (docs/ade-autofix.md, "The transcript card"), its
+            // whole text folded under what it was about. Rewind to here works on it as on any prompt.
+            transcript.add(new TranscriptEvent.UserPrompt(text, null, false).byAutofix(chat.autofixAbout));
             records.update(
                     chat.id, r -> r.withStatus(SessionRecord.Status.WORKING).withUpdatedAt(System.currentTimeMillis()));
         } else if (woken) {
@@ -1090,7 +1104,8 @@ final class AdeChatLifecycle {
             records.update(
                     chat.id, r -> r.withStatus(SessionRecord.Status.WORKING).withUpdatedAt(System.currentTimeMillis()));
         } else {
-            transcript.add(new TranscriptEvent.UserPrompt(text, shownNote, false));
+            transcript.add(new TranscriptEvent.UserPrompt(text, shownNote, false)
+                    .withImages(AgentCoordinator.attachedImages(prompt.mentions())));
             if (transcript.title().isEmpty()) {
                 transcript.add(new TranscriptEvent.Title(label));
             }
@@ -1149,7 +1164,9 @@ final class AdeChatLifecycle {
                         // (a queued prompt) is done.
                         Platform.runLater(() -> sides.mayWake(chat.id));
                     }
-                    if (ended != SessionRecord.Status.IDLE) {
+                    // An Auto-fix turn's Done is said by Auto-fix itself once it read the pull request (pushed, or no
+                    // change), so nothing is posted twice; a failure is said as for any turn.
+                    if (ended != SessionRecord.Status.IDLE && !(autofixTurn && ended != SessionRecord.Status.FAILED)) {
                         attention.notice(
                                 chat,
                                 ended == SessionRecord.Status.FAILED
@@ -1177,7 +1194,7 @@ final class AdeChatLifecycle {
      * (D5). False when it cannot start now (a turn runs, it waits on the user, a hand off holds its prompts, its folder
      * is not trusted or its worktree was removed): Auto-fix tries again later. FX thread.
      */
-    boolean autofix(String id, String text) {
+    boolean autofix(String id, String text, String about) {
         SessionRecord known = records.record(id).orElse(null);
         if (disposed || known == null || known.archived() || worktrees.working(id)) {
             return false;
@@ -1228,6 +1245,7 @@ final class AdeChatLifecycle {
         }
         AgentPanel.Outgoing out = new AgentPanel.Outgoing(text, List.of(), false);
         chat.autofix = out;
+        chat.autofixAbout = about;
         sendTo(chat, out);
         return true;
     }
@@ -1464,7 +1482,11 @@ final class AdeChatLifecycle {
                 worktrees.offerRemoval(
                         r,
                         this::worktreeChanged,
-                        kept -> echo.get().sayWithAction(kept, tr("ade.undo"), undo)); // the Undo stays offered
+                        kept -> echo.get() // the Undo stays offered, and says it is the archive's (V7)
+                                .sayWithAction(
+                                        tr("ade.session.archivedKept", AdeSessionList.titleOf(r)),
+                                        tr("ade.undo"),
+                                        undo));
             }
         } else {
             echo.get().say(tr("ade.session.unarchived", AdeSessionList.titleOf(record)));

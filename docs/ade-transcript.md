@@ -21,13 +21,14 @@ Agent panel is the first one, through `AgentPanelView`. Both can show one chat a
 
 | Model event | What the transcript shows | Cell |
 |---|---|---|
-| `UserPrompt` | The prompt as a rounded card, with the context the editor sent under it, muted. Past `Prompt.FOLD_LINES` (15) lines or `FOLD_CHARS` (2,000) characters it shows its head only, with "Show the whole prompt (N lines)" and "Fold the prompt" (`AdeFoldedText`; only the shown text is built). Its context menu has Rewind to Here; ↶ shows only on a turn the chat's rewind book knows (`setRewindable`), greyed with the reason as its tooltip while a turn runs; a rewound prompt is dashed and muted, with "↶ Rewound" on it. The model numbers each prompt by the turn it starts (`turn`). | own (`.ade-prompt`) |
+| `UserPrompt` | The prompt as a rounded card, with its attached pictures as thumbnails ([Images](#images)) and the context the editor sent under it, muted. Past `Prompt.FOLD_LINES` (15) lines or `FOLD_CHARS` (2,000) characters it shows its head only, with "Show the whole prompt (N lines)" and "Fold the prompt" (`AdeFoldedText`; only the shown text is built). Its context menu has Rewind to Here; ↶ shows only on a turn the chat's rewind book knows (`setRewindable`), greyed with the reason as its tooltip while a turn runs; a rewound prompt is dashed and muted, with "↶ Rewound" on it. The model numbers each prompt by the turn it starts (`turn`). | own (`.ade-prompt`) |
 | `Rewound` | Marks the prompts of the rewound turns, and adds a line: "↶ Rewound turns 2 to 4: 3 files put back." | own |
 | `AgentText` | The reply as Markdown. Chunks join one entry until another entry follows or the turn ends. | `MarkdownRenderer` |
 | `Thought` | One closed line: "Thinking…", then "Thought for 4 s". Opening it shows the text. | `AgentThoughtBlock` |
-| `ToolCall` | One compact row per call: kind icon, title, diff badge and status glyph. An update changes the row in place. | `AgentToolCard` |
+| `ToolCall` | One compact row per call: kind icon, title, diff badge and status glyph. An update changes the row in place. Pictures it returned show as thumbnails under the row ([Images](#images)). | `AgentToolCard` |
 | `ToolLine`, `Line` | A muted line; a tool line gets the ⚙ glyph. | own |
 | `Failure` | "The turn failed", the message, and Retry when the turn can be sent again. Retry works once. | own (`.agent-error`) |
+| `Permission`, `PermissionSettled` of a question request | The question card ([Questions](#questions)): the agent's questions with their options, folded once answered to what was chosen. It waits on you as a permission does. | `AgentPermissionCard` with `AgentQuestionForm` |
 | `Permission`, `PermissionSettled` | The permission card. The first answer from any view wins. A plan request also makes the task list's plan wait. While the user reads further up, a new card does not scroll the view: "↓ Latest" turns amber, "↓ Waiting on you". | `AgentPermissionCard` |
 | `TurnSummary`, `TurnFiles` | One line of history: "✎ 2 files changed", the lines added and removed, and a link per file: the first `AgentTurnSummary.LINKS` (8), then "+N more", which shows the rest in place. While the wrap-up card shows the turn's files, the line leaves its links out (`AdeTurnCards.wrapUpSummaryId`). The turn's recap and buttons are the wrap-up card's. | own (`.ade-wrapup-line`) |
 | `Plan` | The pinned task list's live plan: "Tasks · 2 of 4", a progress bar, and one row per task (☐ ◐ ☑). | `AdeTurnCards` |
@@ -59,7 +60,13 @@ streaming render colours an open code fence from where its last pass ended ([Syn
 A streaming reply renders only its tail, as the IDE panel does (ADE review 2026-12-10, T3). At most every
 `AgentPanel.RENDER_INTERVAL_MILLIS`, `AgentStreamSplit.settledEnd` finds where the settled blocks end. The blocks
 settled since the last render are parsed and appended once, and only the open tail is parsed again. So a long reply
-is parsed about once over, not whole on every render. When the turn ends, the reply renders once more: only its tail,
+is parsed about once over, not whole on every render. The open tail is one block, though: a reply that is one long
+paragraph never settles and is rendered whole at each tick (about 35 MB of nodes and CSS at 51 KB). Two rules keep
+that from taking the FX thread over. A render due at once is posted (`FxThrottle`'s `deferImmediate`), never run
+inside the chunk that asked for it, so a chunk costs the same however long the reply (`AdeTranscriptCostFxTest`,
+`chunks_25_bytes_*`). And the interval counts from the end of the render before (`ThrottlePolicy.finished`): when a
+render took longer than the interval, the old start-stamped interval made every next chunk run one at once, back to
+back, inside the agent's events. When the turn ends, the reply renders once more: only its tail,
 unless `AgentStreamSplit.needsWholeRender` says the split would show it wrong (a reference-style link, a footnote),
 and then whole, off the FX thread. A reply keeps `AgentPanel.MAX_ENTRY_CHARS` characters and notes how many were cut.
 A long reply rebuilt after its node was let go shows a plain preview of its first `PREVIEW_CHARS` (4,000) characters
@@ -68,6 +75,75 @@ one (T6).
 
 The panel also wires inline-code paths and code-block actions (Insert, New Tab). That code is private in
 `AgentPanel` too. The ADE gets it when that code moves to a shared `Transcript` piece (`ade-ui-design.md`, item 4).
+
+### Images
+
+ADE vs Claude Code Desktop gap G5 ([ade-ccd-gaps-2026-12-11.md](ade-ccd-gaps-2026-12-11.md)). A picture in a
+transcript is a `com.editora.agent.TranscriptImage`: a reference to its bytes (in memory, a file, or not kept), its
+name, type, content hash, size and dimensions read from its header (`ImageHeader`: PNG, GIF, JPEG, BMP, WebP), never
+a decoded picture.
+
+**Where pictures come from.**
+
+| Source | Read by | Into |
+| --- | --- | --- |
+| An ACP `tool_call` / `tool_call_update` content item `{"type": "content", "content": {"type": "image", "data", "mimeType"}}`, or an MCP image block passed on as it is | `AcpJson.image`, on the agent's reader thread (base64 decoded and hashed there) | `AcpJson.ToolCall.images`, at most `MAX_IMAGES` (8) per call; merged like the other fields (an update with none keeps them) |
+| A Claude Code stream-json `tool_result`'s `image` blocks, the Messages API's (`source.type: base64`) or an MCP server's (`data`, `mimeType`) | `ClaudeStream.contentImages` | `ToolResult.images`, which `ClaudeUpdates.toolResult` sends on as ACP image content |
+| Editora's own `browser_screenshot` (`BrowserTools.screenshotResult`, an MCP image block) | either path above, whichever agent called it | the call's card |
+| A picture the user attached (`AgentMention` upload with a picture's extension) | `AgentCoordinator.attachedImages`, which reads nothing: a file reference | `UserPrompt.images` (the ADE's and the IDE panel's send) |
+
+Only `image/png`, `jpeg`, `gif`, `bmp` and `webp` are taken (an SVG is not: it could load more). A picture given by
+URL is never fetched. One past `TranscriptImage.MAX_BYTES` (20 MB) is "not kept". The Claude Code CLI's own replay
+file (`ClaudeTranscript`) leaves pictures out, so it stays within its 8 MB.
+
+**Memory.** A picture an agent sent is held in memory until its session's log keeps it (within `FLUSH_MILLIS`), then
+read from the log's file. Across every transcript at most `TranscriptImage.MEMORY_BUDGET` (64 MB) of pictures no log
+kept are held; past that the oldest are let go and show "not kept" (the IDE panel, which writes no log, relies on
+this). A picture counts `TranscriptEvent.IMAGE_CHARS` (256) toward the model's `MAX_CHARS`: its bytes are not the
+model's.
+
+**Thumbnails** (`AgentImages`, shared by `AgentToolCard`, the ADE's prompt card and the IDE panel's prompt bubble):
+
+- Under a tool row's head, shown whether the row is open or not (a screenshot is what the call was for); on a prompt
+  card under its text. At most `THUMB_WIDTH` × `THUMB_HEIGHT` (320 × 240) logical pixels, the aspect kept; the box is
+  sized from the header before the picture lands, so the transcript does not jump.
+- Decoded off the FX thread (`OffFx`, site `AgentImages.DECODE_SITE`; the read is `TranscriptImage.READ_SITE`), and
+  decoded small: JavaFX's decoder scales as it reads, to the box times the screen's output scale (at most 2). Kept by
+  picture, `CACHE_BYTES` (24 MB) of pixels, least recently used first, so a card built again shows at once; two cards
+  asking for one picture wait for one decode.
+- A button (`PressableBox`, a Tab stop): click, Enter or Space opens the viewer. Its accessible name is the file's name
+  for a prompt's picture, else the tool's title and "screenshot" (a title that says screenshot) or "image", numbered
+  when a call returned several. A picture not kept shows "name: not kept".
+
+**The viewer** (`AgentImageViewer`): a plain window owned by the one the thumbnail is in, with the owner's style
+sheets. The picture is decoded whole off the FX thread (at most `MAX_SIDE`, 8192 px, a side), fitted to the window
+with its aspect kept, and let go when the window closes. **Copy Image** (Shortcut+C) puts it on the clipboard as a
+picture; **Save As…** (Shortcut+S) writes the picture's own bytes off the FX thread; Esc closes. **Session: Open
+Latest Image** (`ade.transcript.openLatestImage`, palette only; the Session menu stays at 20 rows) opens the newest
+picture of the session shown (`TranscriptModel.lastImage`, kept as entries arrive); with none it is grayed and says so.
+
+**The log** keeps pictures by reference in a folder beside it: see "Transcript log" in
+[ade-sessions.md](ade-sessions.md#transcript-log). A closed session's thumbnails read from there.
+
+**Replies stay `DATA_ONLY`** (decision, for adl to confirm). A reply's `![](…)` loads only a `data:` URI. A local file
+from the session's folder was considered and left out: a path can name a network share (on Windows `\\host\share`
+is an outbound request that sends the user's credentials), a symlink can lead out of the folder, and checking that
+on every render adds disk reads to the streaming path. The agent's pictures reach the transcript as tool results
+instead.
+
+**Cost** (`AgentImagesFxTest.fiftyScreenshotsCostTheHeapLittle`, 2026-12-12, Linux, headless): fifty 1280 × 800
+screenshots in one session, every card built, took 22 MB more heap than fifty tool calls without them (4.4 MB →
+26.3 MB); decoded whole they would be 195 MB. The streaming path gains one empty-list check per tool update.
+
+Tests: `TranscriptImageTest` (header sizes, hash and size, let go once stored, bad and huge data, the user's file read
+only when asked, the memory budget, ACP image content), `ClaudeImagesTest` (stream-json in both shapes, a URL never
+fetched, into the call's images, the replay file without them), `BrowserScreenshotImageTest` (`browser_screenshot`'s
+picture through the CLI as is, as API blocks, and as ACP content, byte for byte), `TranscriptImageStoreTest` (once by
+hash, owner-only, the cap drops the oldest, lines name pictures and a reader finds them or says not kept, no path out
+of the folder, a session's delete deletes them, the merge keeps them, `lastImage`), `AgentImagesFxTest` (a thumbnail
+in a closed card, decoded small and never on the FX thread, not decoded again when rebuilt; the viewer opens, copies,
+saves, closes on Esc and lets go; a prompt's picture in the ADE and in the IDE panel; not kept; a closed session's
+pictures from its folder, deleted with it; Open Latest Image; the heap).
 
 ### File links
 
@@ -300,20 +376,49 @@ UX comparison item 8, M5's half. `AdeRecapAsker` makes the recap's question and 
 | Kind | Written as | Does |
 | --- | --- | --- |
 | Reply | `{"label": …, "reply": …}`; no `reply` sends the label | Sends the text as the chat's next prompt, through `AdeChatActions.sendAfterTurn`: now, or when a running turn ends |
-| Command on the allowlist | `{"label": …, "command": "tool.adeDiff"}` | Runs that ADE window command. A pane already shown takes the focus, so the command does not hide it |
+| A pane on the allowlist | `{"label": …, "command": "tool.adeDiff"}` | Runs that ADE window command. A pane already shown takes the focus, so the command does not hide it |
+| An action on the allowlist | `{"label": …, "command": "ade.commit"}` | Runs the command its menu entry runs, which asks first. The button shows Editora's own name for it, not the agent's label. Grayed with the reason when it cannot act now |
 | Any other command | `{"label": …, "command": "file.delete"}` | Shown as muted text (`.ade-box-offered`). Its tooltip and accessible help say why: "Offered by the agent, not run". It is never run |
 
-The allowlist (`AdeRecapAsker.ALLOWED`) is the side panes' show commands: `tool.adeDiff` (Open Diff), `tool.adePr`
-(Open PR), `tool.adeRunTest` (the Run / Test pane), `tool.adePlan`, `tool.adeTasks`, `tool.adeTerminal`,
-`tool.adeFiles` and `tool.adeProblems`. Each only shows a pane. None runs code or changes a file, so text the agent
-wrote can never start one by itself. The user still has to press it. A reply button only sends text to the agent,
+The allowlist (`AdeRecapAsker.ALLOWED`) is the side panes' show commands (`AdeRecapAsker.PANES`): `tool.adeDiff`
+(Open Diff), `tool.adePr` (Open PR), `tool.adeRunTest` (the Run / Test pane), `tool.adePlan`, `tool.adeTasks`,
+`tool.adeTerminal`, `tool.adeFiles` and `tool.adeProblems`, each of which only shows a pane; and since gap G3 of
+[ade-ccd-gaps-2026-12-11.md](ade-ccd-gaps-2026-12-11.md) (decision 2) six actions (`AdeRecapAsker.ACTIONS`):
+
+| Command | Button | What pressing it does |
+| --- | --- | --- |
+| `ade.commit` | Commit… | The Commit question: the files ticked and the message ([ade-worktrees.md](ade-worktrees.md#commit)) |
+| `ade.openPr` | Open PR… | The Open PR question, before anything is pushed or opened |
+| `ade.session.merge` | Merge into Base… | The ways back's question, before the base moves |
+| `ade.pr.fixChecks` | Fix Checks | A prompt about the failing checks in the composer, never sent by itself |
+| `ade.archiveSession` | Archive Session | Archive, as the menu's: Undo in the echo area; a running turn and the worktree's removal ask |
+| `ade.newSideSession` | New Side Session… | The New Side Session dialog, for its brief |
+
+None runs without its own question (Fix Checks only drafts, Archive offers Undo), so text the agent wrote can never
+change anything by itself, and the user still has to press the button. Push, Cherry-pick, Hand off and Delete are not
+on the list. An action's button is labelled with Editora's own name (`AdeRecapAsker.actionLabel`), so a button can
+never say one thing and do another. Its reason not to act now comes from the window
+(`AdeSessions.unavailableFor`: the header's reasons for the recap's own session, which in the split view may be the
+other side's, no pull request or no failing check, a pull request already open, a side session the catalog refuses).
+It is asked as the card shows, as the pointer comes to the buttons and as a button takes the focus
+(`AdeTurnCards.grayBlocked`). A grayed button stays a button, drawn at 45 % (`:blocked`), so its tooltip shows the
+reason and the keyboard reaches it; pressed, it says the reason in the echo area and runs nothing, and the recap
+commands' palette rows are grayed with the same reason (`AdeTurnCards.recapButtonBlocked`). Before running, the
+button makes the side that shows its session the focused one (`AdeChatActions.Host.focusOn`), so an action never
+acts on another session than the card's.
+
+An ADE chat's agent is told about the buttons in Editora's MCP server's instructions
+(`McpToolCatalog.RECAP_INSTRUCTIONS`, sent only to a chat's relay, beside the browser tools' word); an agent not
+offered Editora's tools learns it from the project's `AGENTS.md` or `CLAUDE.md`. A reply button only sends text to the agent,
 whose tool calls ask permission as usual. To have the tests run, an agent offers a reply ("Run the tests"), not a
 command. An allowed command that the window does not have yet says so in the echo area.
 
 A button's tooltip and accessible help say what it does: "Sends "…" as your next prompt" or "Runs Diff". A reply
 button whose text is not its label (but for case and spaces, `AdeRecapAsker.sendsLabel`) does not send it: the text
 goes into the composer for the user to read and send with Enter ("Puts "…" in the composer"). Up to 2,000 characters
-the agent wrote are never sent unseen (decision 7 of the 2026-12-11 UI/UX review). Tests: `AdeRecapAskerFxTest`.
+the agent wrote are never sent unseen (decision 7 of the 2026-12-11 UI/UX review). An action's tooltip says what it
+opens ("Opens Commit…: you see the files and the message, and nothing is committed until you say so"). Tests:
+`AdeRecapAskerFxTest`, and `AdeCommitFxTest` for the actions in a real window.
 
 ### Keyboard and access
 
@@ -513,6 +618,55 @@ reason…** opens a field: **Reject and send** denies once and sends the text as
 `AdeChatActions.sendAfterTurn` ("I rejected your last request. Do this instead: …"); Esc in the field closes it. An
 answered card folds to one line: ✓ or ✗, the answer, what was asked. Tests: `AdePermissionCardFxTest`.
 
+## Questions
+
+G2 of [ade-ccd-gaps-2026-12-11.md](ade-ccd-gaps-2026-12-11.md): the agent can ask the user multiple-choice
+questions, as Claude Code Desktop's `AskUserQuestion` does.
+
+**Wire.** ACP has no request for this, so a question is a `session/request_permission` whose params carry the
+questions in `_meta.questions` (`agent/AcpQuestions`: one to four, each `header`, `question`, two to four `options` of
+`label`, `description` and an optional `preview`, and `multiSelect`). It also has two plain options,
+`editora.question.answer` (`allow_once`) and `editora.question.decline` (`reject_once`), so a client that knows no
+questions can still decline. The answer is `editora.question.answer` with `_meta.answers`, question text to answer
+(a multi-select's labels joined with ", ", an Other answer as typed). Between the card and `AcpClient` the answer
+travels as the option id `editora.question.answer:{json}` (`AcpQuestions.answered`), the only thing a settled request
+carries through `TranscriptModel` and its views; `AcpJson.permissionOutcome` turns it into the option and its
+`_meta`.
+
+**Claude Code.** `ClaudeCli.command` no longer passes `--disallowed-tools AskUserQuestion`. The CLI asks for the tool
+through `--permission-prompt-tool stdio` like any permission (`can_use_tool`, with `requires_user_interaction`);
+`ClaudeCodeAgent.question` asks the client, then allows the tool with `updatedInput` = the input plus `answers`,
+which is what the Agent SDK's `canUseTool` returns and what the CLI took in the recording
+(`src/test/resources/com/editora/claudecli/ask-question.jsonl`, CLI 2.1.332: its tool result reads "Your questions
+have been answered: …"). A decline denies the tool, without interrupting the turn; a card the turn left unanswered
+denies and interrupts, as a permission does. AI actions (`ClaudeCli.actionCommand`) run with `--tools=`, so they have
+no `AskUserQuestion` to ask: there is no transcript to show a card in.
+
+**The card.** `AgentPermissionCard` shows a question request with `AgentQuestionForm` in place of its answers, in the
+ADE and the IDE panel alike: each question under its header chip, radio buttons (one answer) or check boxes (any
+number) with each option's description under it, **Other** with a field (typing picks it), and the preview of the
+option focused or picked under the options, in monospace (`.agent-tool-output`). ↑ ↓ move from option to option
+across the questions, Space picks or ticks, Enter picks and answers once every question has an answer (else goes on
+to the next question without one), Esc declines (in a non-empty Other field it goes back to Other first). **Answer**
+is offered only once every question has an answer. The grace period against a stray key holds as on a permission
+card. An answered card folds to one line, in both views: "✓ Color: Blue · Tests: Unit, FX", "✗ Declined: …" or "·
+Not answered, the turn ended: …".
+
+**Waiting on you.** A question is a pending permission request in `TranscriptModel`, so everything that counts those
+counts it: the sidebar's ! dot, Needs you, notifications, Go to Next Waiting, the working row's "Waiting on you" and
+"↓ Waiting on you". `AgentSession.requestPermission` sends a question straight to the card: no kept rule or mode
+answers it. `agent.permission.allow` and `.allowAlways` pass a question by; `agent.permission.reject` declines it.
+Alt+↑ / Alt+↓ reach the card (its copy text is the questions and answers) and put the focus on a waiting card's first
+option.
+
+**Log.** `TranscriptLog` writes a `question` line (its id, title and questions, redacted) and, when it is answered or
+declined, an `answered` line (the answers, redacted, or `declined`). `AdeChatLogs.feed` pairs each question with the
+next `answered` line of its id and shows the folded card; one with no answer shows "Not answered".
+
+Tests: `AgentQuestionCardFxTest` (render, keys, both views, fold, waiting, Alt+↓, log round trip),
+`ClaudeCodeAgentQuestionTest` (the recorded stream, the exact answer line written back, decline, cancel),
+`ClaudeCliTest` (no ban on the chat path).
+
 ## Keyboard
 
 The transcript is a focus stop. Page Up and Page Down scroll it. Ctrl+Home goes to the start and Ctrl+End to the end
@@ -537,6 +691,56 @@ markdown, a thought, a tool row's last title, a line and a failure. Copy is unav
 with no text yet. Copy Last Reply (`ade.transcript.copyLastReply`, in the command registry) copies the chat's
 last reply from anywhere in the window.
 
+## Chapters
+
+An agent marks a new phase of its work with the `mark_chapter` tool (docs/ade-side-sessions.md, "Window tools";
+G7 in docs/ade-ccd-gaps-2026-12-11.md). It becomes a `TranscriptEvent.Chapter`, drawn as a divider
+(`AdeTranscriptEntry.Chapter`, `.ade-chapter`): a rule each side of its title and the time it was marked, which a
+screen reader reads as "Chapter …". Chapters are written to the transcript log (`"type":"chapter"`), so a closed
+session shows them and Search Sessions finds their titles.
+
+The session header gets a **Chapters** button (`AdeChaptersButton`) once the transcript holds two chapters or more.
+It lists them, numbered, oldest first; a row scrolls its divider to the top, and the transcript stops following its
+end. The button follows the transcript it is given (`follow`): the focused side's header follows the live chat's
+transcript, and a closed session's line over its transcript has its own button. The find bar is not affected.
+
+## How much shows
+
+Three views (`SessionExtras.NORMAL`, `EVERY_STEP`, `SUMMARY`), chosen per session and kept in its record
+(`transcriptView` in `sessions/index.json`): Session ▸ Plan and Turn ▸ **Transcript View Normal**, **Transcript View Every Step** or **Transcript View Summary**
+(`ade.transcript.viewNormal`, `…viewEveryStep`, `…viewSummary`, toggles with a check mark), or **Next Transcript
+View** in the palette (`ade.transcript.view`), which goes Normal → Every step → Summary → Normal.
+
+- **Normal** is the transcript as it always was: each call a folded row that opens on a click.
+- **Every step** opens every tool call (`AgentToolCard.setDetail`, as the IDE panel's Show Every Step does). Only the
+  cards built now are touched; a card built later opens as it is built.
+- **Summary** folds each run of tool steps between two messages (tool calls, and an agent's tool lines) into one
+  line, "▸ N steps" (`AdeTranscriptEntry.Steps`, `.ade-steps`). A click, Enter or Space opens the run under its line
+  ("▾ N steps"), and again folds it. Find opens a folded run to show a match in it.
+
+**How a switch stays cheap.** The flow is fed from a JavaFX `FilteredList` over the entries. Each step knows its run
+(`AdeTranscriptEntry.steps`) as it is added, so the runs are plain data, kept whatever the view; their lines exist in
+the entries in every view but only Summary shows them. A switch into or out of Summary sets the filter's predicate
+once (one change to the flow), keeping the entry at the top where it was, or the end when the transcript follows it;
+Normal ↔ Every step changes no entry at all. Nothing off screen is built. `AdeTranscriptViewFxTest` times five
+switches on a 2,000-entry chat and counts the nodes they build (see the PR for the numbers).
+
+## Export
+
+Session ▸ Plan and Turn ▸ **Export Transcript…** (`ade.exportTranscript`) saves the shown session's transcript as a Markdown file
+where the user picks (the file name is the title's words, `fix-the-parser.md`); **Copy Transcript as Markdown**
+(`ade.copyTranscriptMarkdown`) puts the same text on the clipboard. Both read the session's transcript log
+(`sessions/<id>.jsonl`), so they work for a closed session without starting its agent, and an export holds only what
+the log holds: texts redacted as they were written. A live session's log is flushed first. The log is read and the
+file written off the FX thread (`AdeTranscriptExport.SITE`).
+
+`TranscriptMarkdown` makes the text: the title, a line saying when it was exported and that secrets were redacted;
+each prompt ("### You") and reply ("### Agent") with its time; thoughts, tool calls (title, status, command, files,
+output in a fence longer than any backtick run in it) and a plan's text as folded `<details>` blocks; a permission
+asked, how a plan was answered, a turn's files, a side session's note and a plain line as one line each; chapters as
+`##` headings; a proposal as a line with its brief folded. A tool call's later states are merged into its first
+place. The log keeps no pictures, so the export has no picture links.
+
 ## Not done here
 
 - **Header and composer.** The title, agent, model, mode, usage and context meter are window chrome, outside the
@@ -549,4 +753,10 @@ last reply from anywhere in the window.
 - **Rewinding the agent's own context.** No ACP agent can. The in-process Editora Agent could, because Editora holds
   its history.
 - **The IDE panel** keeps its own plan checklist and wrap-up card (see above).
-- **Step groups.** The panel folds quiet calls into one `AgentStepGroup` line. Here each call is its own row.
+- **Step groups.** The panel folds quiet calls into one `AgentStepGroup` line. Here each call is its own row in the
+  Normal view; the Summary view folds every run of steps (above), quiet or not.
+- **Chapters after a resume.** A resumed agent replays its own history, which holds no chapters or proposal cards:
+  the view shows them again only from the log (a closed session, or the next time the log is shown). The log keeps
+  them either way.
+- **Images in replies from files.** Replies keep `DATA_ONLY` (see [Images](#images)). A picture the agent sends as a
+  file card (Claude Code Desktop's) is not drawn: the agent's pictures come as tool results.

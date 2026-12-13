@@ -14,7 +14,9 @@ import java.util.Locale;
 import java.util.function.UnaryOperator;
 
 import com.editora.agent.AcpJson;
+import com.editora.agent.AcpQuestions;
 import com.editora.agent.DiffPreview;
+import com.editora.agent.TranscriptImage;
 import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -29,9 +31,10 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>What is kept: prompts, replies, thoughts, tool calls (their state when written; a later state of the same call
  * is another line, and a reader merges them), tool lines, lines, failures, permission requests, plans asked for
- * and how they were answered, turn summaries and rewinds; a prompt and a reply keep when they were shown ({@code "at"}). Not kept: the state (title, agent, model, mode, usage, plan), which the catalog record or the next turn
+ * and how they were answered, the agent's questions and how they were answered, turn summaries, rewinds, chapters and proposed side sessions; a prompt and a reply keep when they were shown ({@code "at"}). Not kept: the state (title, agent, model, mode, usage, plan), which the catalog record or the next turn
  * carries. Every text goes through the writer's redaction first ({@code redact}), so a secret an agent printed is not
- * kept on disk.
+ * kept on disk. A prompt's or a tool call's pictures are named, never held: each is a file in the session's picture
+ * folder, named by its content hash ({@link TranscriptImageStore}; docs/ade-transcript.md, "Images").
  *
  * <p>Appends only, never rewrites: a line that cannot be read back (a write cut short, a newer kind) is skipped. Pure
  * apart from {@link #append} and {@link #read}, which touch the disk; neither is for the FX thread.
@@ -48,7 +51,9 @@ public final class TranscriptLog {
     /**
      * One entry a reader shows for what has no event of its own: a permission request, a turn's changed files
      * ({@code files}), a plan asked for and how it was answered ({@code id} names the plan in the log; ADE UI/UX review
-     * 2026-12-11, C12).
+     * 2026-12-11, C12), the agent's questions ({@code question}: their JSON, {@link AcpQuestions#parse}) and how they
+     * were answered ({@code answered}: the option the card settled with, {@link AcpQuestions#answered} or
+     * {@link AcpQuestions#DECLINE_OPTION}).
      */
     public record Note(String kind, String text, long id, List<TranscriptEvent.FileChange> files) {
         public Note {
@@ -81,7 +86,11 @@ public final class TranscriptLog {
                 if (p.context() != null) {
                     n.put("context", redact.apply(p.context()));
                 }
+                if (p.autofix() != null) { // an older build reads it as the user's prompt
+                    n.put("origin", "autofix").put("about", redact.apply(p.autofix()));
+                }
                 putAt(n, p.at());
+                putImages(n, p.images());
             }
             case TranscriptEvent.AgentText t -> {
                 if (t.text().isEmpty()) {
@@ -99,7 +108,31 @@ public final class TranscriptLog {
             case TranscriptEvent.ToolCall c -> writeCall(n.put("type", "tool"), c.call(), redact);
             case TranscriptEvent.ToolLine l -> n.put("type", "toolLine").put("text", redact.apply(l.command()));
             case TranscriptEvent.Line l -> n.put("type", "line").put("text", redact.apply(l.text()));
+            case TranscriptEvent.AutofixResult r -> // an older build drops it
+                n.put("type", "autofixResult")
+                        .put("text", redact.apply(r.text()))
+                        .put("stopped", r.stopped());
             case TranscriptEvent.Failure f -> n.put("type", "failure").put("text", redact.apply(f.message()));
+            case TranscriptEvent.Permission p
+            when p.request().isQuestion() -> {
+                // The agent's questions: shown again as the question card, answered as it was ({@code answered}).
+                n.put("type", "question")
+                        .put("id", p.id())
+                        .put("title", redact.apply(p.request().title()));
+                n.set("questions", AcpQuestions.toJson(M, redacted(p.request().questions(), redact)));
+            }
+            case TranscriptEvent.PermissionSettled s
+            when AcpQuestions.answersOf(s.optionId()) != null || AcpQuestions.DECLINE_OPTION.equals(s.optionId()) -> {
+                // A question answered: what was picked, or that it was declined. Other settled requests: not kept.
+                n.put("type", "answered").put("id", s.id());
+                java.util.Map<String, String> answers = AcpQuestions.answersOf(s.optionId());
+                if (answers == null) {
+                    n.put("declined", true);
+                } else {
+                    ObjectNode a = n.putObject("answers");
+                    answers.forEach((q, answer) -> a.put(redact.apply(q), redact.apply(answer)));
+                }
+            }
             case TranscriptEvent.Permission p
             when isPlan(p.request()) -> {
                 // A plan to approve: shown again as its plan card, not "Asked for permission" (C12).
@@ -149,6 +182,23 @@ public final class TranscriptLog {
                     n.put("branch", note.branch());
                 }
             }
+            case TranscriptEvent.Chapter c -> {
+                n.put("type", "chapter").put("text", redact.apply(c.title()));
+                putAt(n, c.at());
+            }
+            case TranscriptEvent.Proposal p -> {
+                n.put("type", "proposal")
+                        .put("id", p.id())
+                        .put("title", redact.apply(p.title()))
+                        .put("text", redact.apply(p.brief()))
+                        .put("worktree", p.worktree());
+                putAt(n, p.at());
+            }
+            case TranscriptEvent.SideStarted started ->
+                n.put("type", "sideStarted")
+                        .put("child", started.childId())
+                        .put("title", redact.apply(started.title()))
+                        .put("at", started.at());
             default -> {
                 return null; // state, a settled permission, a clear: not entries of the log
             }
@@ -156,8 +206,120 @@ public final class TranscriptLog {
         return n.toString();
     }
 
+    /**
+     * Whether {@code event} is an entry the log keeps (what {@link #line} writes a line for), without making the line:
+     * cheap, and it reads no picture. Pure.
+     */
+    public static boolean keeps(TranscriptEvent event) {
+        return switch (event) {
+            case TranscriptEvent.AgentText t -> !t.text().isEmpty();
+            case TranscriptEvent.Thought t -> !t.text().isEmpty();
+            case TranscriptEvent.UserPrompt _,
+                    TranscriptEvent.ToolCall _,
+                    TranscriptEvent.ToolLine _,
+                    TranscriptEvent.Line _,
+                    TranscriptEvent.Failure _,
+                    TranscriptEvent.Permission _,
+                    TranscriptEvent.PlanWait _,
+                    TranscriptEvent.PlanAnswered _,
+                    TranscriptEvent.TurnSummary _,
+                    TranscriptEvent.TurnFiles _,
+                    TranscriptEvent.Rewound _,
+                    TranscriptEvent.AutofixResult _,
+                    TranscriptEvent.SideNote _,
+                    TranscriptEvent.SideStarted _,
+                    TranscriptEvent.Chapter _,
+                    TranscriptEvent.Proposal _ -> true;
+            // A question's answer, or that it was declined: other settled requests are not kept (as in line).
+            case TranscriptEvent.PermissionSettled s ->
+                AcpQuestions.answersOf(s.optionId()) != null || AcpQuestions.DECLINE_OPTION.equals(s.optionId());
+            default -> false;
+        };
+    }
+
+    /**
+     * Writes {@code images} as references ({@code "images"}): each its file's name in the session's picture folder (its
+     * content hash, {@link TranscriptImageStore}), type, size and dimensions; one not kept says so ({@code "kept":
+     * false}). Never the bytes: a log stays small (docs/ade-transcript.md, "Images"). A picture's hash must be known
+     * (the store ran first); one whose hash is not is written as not kept.
+     */
+    private static void putImages(ObjectNode n, List<TranscriptImage> images) {
+        if (images.isEmpty()) {
+            return;
+        }
+        ArrayNode out = n.putArray("images");
+        for (TranscriptImage image : images) {
+            ObjectNode o = out.addObject().put("type", image.mimeType());
+            if (!image.name().isEmpty()) {
+                o.put("name", image.name());
+            }
+            String hash = image.knownHash();
+            if (!image.kept() || hash == null) {
+                o.put("kept", false);
+                continue;
+            }
+            o.put("file", hash + "." + image.extension()).put("size", image.size());
+            if (image.width() > 0 && image.height() > 0) {
+                o.put("w", image.width()).put("h", image.height());
+            }
+        }
+    }
+
+    /** A picture's file name as a log writes it: its content hash (SHA-256, hex) and a known extension. */
+    private static final java.util.regex.Pattern IMAGE_FILE =
+            java.util.regex.Pattern.compile("[0-9a-f]{64}\\.(png|jpg|gif|bmp|webp)");
+
+    /**
+     * The pictures line {@code n} references, in folder {@code images} (null: not known, so each reads as not kept). A
+     * name that is not a content hash's is never resolved: a log line cannot point outside the folder.
+     */
+    private static List<TranscriptImage> readImages(JsonNode n, @Nullable Path images) {
+        JsonNode list = n.path("images");
+        if (!list.isArray() || list.isEmpty()) {
+            return List.of();
+        }
+        List<TranscriptImage> out = new ArrayList<>();
+        for (JsonNode o : list) {
+            String type = o.path("type").asText("image/png");
+            String name = o.path("name").asText("");
+            String file = o.path("file").asText("");
+            if (!o.path("kept").asBoolean(true) || !IMAGE_FILE.matcher(file).matches()) {
+                out.add(TranscriptImage.notKept(name, type));
+                continue;
+            }
+            out.add(TranscriptImage.stored(
+                    images == null ? null : images.resolve(file),
+                    name,
+                    type,
+                    file.substring(0, file.indexOf('.')),
+                    o.path("size").asLong(-1),
+                    o.path("w").asInt(0),
+                    o.path("h").asInt(0)));
+        }
+        return out;
+    }
+
+    /** {@code questions} with every text through {@code redact}. */
+    private static List<AcpQuestions.Question> redacted(
+            List<AcpQuestions.Question> questions, UnaryOperator<String> redact) {
+        List<AcpQuestions.Question> out = new ArrayList<>();
+        for (AcpQuestions.Question q : questions) {
+            List<AcpQuestions.Option> options = new ArrayList<>();
+            for (AcpQuestions.Option o : q.options()) {
+                options.add(new AcpQuestions.Option(
+                        redact.apply(o.label()),
+                        redact.apply(o.description()),
+                        o.preview() == null ? null : redact.apply(o.preview())));
+            }
+            out.add(new AcpQuestions.Question(
+                    redact.apply(q.header()), redact.apply(q.question()), options, q.multiSelect()));
+        }
+        return out;
+    }
+
     private static void writeCall(ObjectNode n, AcpJson.ToolCall call, UnaryOperator<String> redact) {
         n.put("id", call.id());
+        putImages(n, call.images());
         putIf(n, "title", call.title(), redact);
         putIf(n, "kind", call.kind(), s -> s);
         putIf(n, "status", call.status(), s -> s);
@@ -218,6 +380,14 @@ public final class TranscriptLog {
      * null for a line that cannot be read (cut short, of a kind this build does not know).
      */
     public static @Nullable Object parse(String text) {
+        return parse(text, null);
+    }
+
+    /**
+     * As {@link #parse(String)}, the pictures a line references read from folder {@code images}, the session's picture
+     * folder ({@link TranscriptImageStore#folderOf}); null: each shows as not kept.
+     */
+    public static @Nullable Object parse(String text, @Nullable Path images) {
         JsonNode n;
         try {
             n = M.readTree(text);
@@ -229,16 +399,36 @@ public final class TranscriptLog {
         }
         String s = n.path("text").asText("");
         return switch (n.path("type").asText("")) {
-            case "prompt" ->
-                TranscriptEvent.UserPrompt.sentAt(
-                        s, n.hasNonNull("context") ? n.get("context").asText() : null, true, at(n));
+            case "prompt" -> {
+                TranscriptEvent.UserPrompt p = TranscriptEvent.UserPrompt.sentAt(
+                                s, n.hasNonNull("context") ? n.get("context").asText() : null, true, at(n))
+                        .withImages(readImages(n, images));
+                yield "autofix".equals(n.path("origin").asText(""))
+                        ? p.byAutofix(n.path("about").asText(""))
+                        : p;
+            }
             case "reply" -> new TranscriptEvent.AgentText(s, at(n));
             case "thought" -> new TranscriptEvent.Thought(s);
-            case "tool" -> n.hasNonNull("id") ? new TranscriptEvent.ToolCall(readCall(n)) : null;
+            case "tool" -> n.hasNonNull("id") ? new TranscriptEvent.ToolCall(readCall(n, images)) : null;
             case "toolLine" -> new TranscriptEvent.ToolLine(s);
             case "line" -> new TranscriptEvent.Line(s);
+            case "autofixResult" ->
+                new TranscriptEvent.AutofixResult(s, n.path("stopped").asBoolean());
             case "failure" -> new TranscriptEvent.Failure(s, null);
             case "permission" -> new Note("permission", s);
+            case "question" ->
+                new Note(
+                        "question", n.path("questions").toString(), n.path("id").asLong(), List.of());
+            case "answered" -> {
+                java.util.Map<String, String> answers = new java.util.LinkedHashMap<>();
+                for (java.util.Map.Entry<String, JsonNode> e : n.path("answers").properties()) {
+                    answers.put(e.getKey(), e.getValue().asText(""));
+                }
+                String option = n.path("declined").asBoolean(false) || answers.isEmpty()
+                        ? AcpQuestions.DECLINE_OPTION
+                        : AcpQuestions.answered(answers);
+                yield new Note("answered", option, n.path("id").asLong(), List.of());
+            }
             case "summary" ->
                 new Note("summary", Integer.toString(n.path("files").asInt()));
             case "files" -> new Note("files", fileNames(n.path("files")), 0, fileChanges(n.path("files")));
@@ -255,6 +445,24 @@ public final class TranscriptLog {
             case "rewound" ->
                 new TranscriptEvent.Rewound(n.path("from").asInt(), n.path("to").asInt(), s);
             case "sideNote" -> sideNote(n, s);
+            case "chapter" -> new TranscriptEvent.Chapter(s, at(n));
+            case "proposal" ->
+                n.hasNonNull("id")
+                        ? new TranscriptEvent.Proposal(
+                                n.get("id").asText(),
+                                n.path("title").asText(""),
+                                s,
+                                n.path("worktree").asBoolean(true),
+                                at(n))
+                        : null;
+            // An older build skips this line (default), so a log stays readable after a downgrade.
+            case "sideStarted" ->
+                n.hasNonNull("child") && !n.path("child").asText("").isBlank()
+                        ? new TranscriptEvent.SideStarted(
+                                n.path("child").asText(),
+                                n.path("title").asText(""),
+                                n.path("at").asLong())
+                        : null;
             default -> null;
         };
     }
@@ -315,7 +523,7 @@ public final class TranscriptLog {
         return sb.toString();
     }
 
-    private static AcpJson.ToolCall readCall(JsonNode n) {
+    private static AcpJson.ToolCall readCall(JsonNode n, @Nullable Path images) {
         List<AcpJson.Location> locations = new ArrayList<>();
         for (JsonNode l : n.path("locations")) {
             locations.add(new AcpJson.Location(
@@ -349,7 +557,8 @@ public final class TranscriptLog {
                 n.path("output").asText(""),
                 text(n, "command"),
                 diffs,
-                null);
+                null,
+                readImages(n, images));
     }
 
     private static @Nullable String text(JsonNode n, String key) {
@@ -399,10 +608,11 @@ public final class TranscriptLog {
      */
     public static List<Object> read(Path file) throws IOException {
         List<Object> out = new ArrayList<>();
+        Path images = TranscriptImageStore.folderOf(file);
         try (BufferedReader r = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             for (String l; (l = r.readLine()) != null; ) {
                 if (!l.isBlank()) {
-                    Object shown = parse(l);
+                    Object shown = parse(l, images);
                     if (shown != null) {
                         out.add(shown);
                     }
@@ -461,6 +671,10 @@ public final class TranscriptLog {
                 case TranscriptEvent.Failure f -> {
                     kind = "line";
                     text = f.message();
+                }
+                case TranscriptEvent.Chapter c -> {
+                    kind = "line";
+                    text = c.title();
                 }
                 case Note note
                 when note.kind().equals("planAnswered") -> {

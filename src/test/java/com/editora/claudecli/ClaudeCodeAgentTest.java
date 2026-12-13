@@ -690,6 +690,56 @@ class ClaudeCodeAgentTest {
         }
     }
 
+    /**
+     * G16 and G17: a session's extra folders reach the CLI as {@code --add-dir}, and its MCP servers are read
+     * ({@code mcp_status}) and one turned off ({@code mcp_toggle}) through Editora's ACP extension methods.
+     */
+    @Test
+    void extraFoldersAreAddDirsAndTheMcpServersAreReadAndToggled() throws Exception {
+        Path other = Files.createDirectories(dir.resolve("other")).toAbsolutePath();
+        AcpClient client = start("mcp.jsonl");
+        try {
+            String sid = client.newSession(dir, List.of(), List.of(other.toString(), "relative/not/taken"))
+                    .get(60, TimeUnit.SECONDS)
+                    .sessionId();
+            String args = argv();
+            assertTrue(args.contains("--add-dir\n" + other + "\n"), args);
+            assertFalse(args.contains("relative/not/taken"), "only absolute folders: " + args);
+
+            JsonNode status = client.mcpStatus(sid).get(30, TimeUnit.SECONDS);
+            assertEquals(3, status.path("mcpServers").size());
+            assertEquals(
+                    "failed", status.path("mcpServers").get(1).path("status").asText());
+            assertEquals(
+                    "Connection closed",
+                    status.path("mcpServers").get(1).path("error").asText());
+
+            client.mcpToggle(sid, "notes", false).get(30, TimeUnit.SECONDS);
+            assertTrue(
+                    received().stream()
+                            .map(n -> n.path("request"))
+                            .anyMatch(r -> r.path("subtype").asText().equals("mcp_toggle")
+                                    && r.path("serverName").asText().equals("notes")
+                                    && !r.path("enabled").asBoolean(true)),
+                    "the CLI was asked to turn notes off");
+            assertEquals(
+                    "disabled",
+                    client.mcpStatus(sid)
+                            .get(30, TimeUnit.SECONDS)
+                            .path("mcpServers")
+                            .get(1)
+                            .path("status")
+                            .asText());
+
+            ExecutionException unknown = assertThrows(
+                    ExecutionException.class,
+                    () -> client.mcpStatus("no-such-session").get(30, TimeUnit.SECONDS));
+            assertTrue(String.valueOf(unknown.getCause().getMessage()).contains("Unknown session"), unknown::toString);
+        } finally {
+            client.dispose();
+        }
+    }
+
     @Test
     void aSignedOutCliSaysToSignInBeforeTheChatStarts() throws Exception {
         AcpClient client = start("text.jsonl", true, false, file -> null);

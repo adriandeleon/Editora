@@ -17,19 +17,59 @@ final class McpToolCatalog {
     /** Whether the client is an ADE chat's agent, offered the chat's browser tools ({@link McpChats#TOKEN_HEADER}). */
     private final boolean browser;
 
+    /** Whether the client is offered the chat's session and window tools ({@link McpChats#TOOLS}): its words on them. */
+    private final boolean sessionWords;
+
     McpToolCatalog(ObjectMapper m) {
         this(m, false);
     }
 
     McpToolCatalog(ObjectMapper m, boolean browser) {
-        this.m = m;
-        this.browser = browser;
+        this(m, browser, false);
     }
 
-    /** The instructions: {@link #INSTRUCTIONS}, and a word on the browser tools when they are offered. */
-    private String instructions() {
-        return browser ? INSTRUCTIONS + com.editora.browser.BrowserTools.INSTRUCTIONS : INSTRUCTIONS;
+    McpToolCatalog(ObjectMapper m, boolean browser, boolean sessionWords) {
+        this.m = m;
+        this.browser = browser;
+        this.sessionWords = sessionWords;
     }
+
+    /**
+     * The instructions: {@link #INSTRUCTIONS}; to an ADE chat's agent (the one offered the browser tools) a word on
+     * those tools and on the recap's buttons ({@link #RECAP_INSTRUCTIONS}); and one line per
+     * window tool ({@link #SESSION_INSTRUCTIONS}) when those are.
+     */
+    private String instructions() {
+        String s = browser
+                ? INSTRUCTIONS + com.editora.browser.BrowserTools.INSTRUCTIONS + RECAP_INSTRUCTIONS
+                : INSTRUCTIONS;
+        return sessionWords ? s + SESSION_INSTRUCTIONS : s;
+    }
+
+    /**
+     * When to use the window tools of an ADE chat's agent (docs/ade-ccd-gaps-2026-12-11.md, G7): one line each, since
+     * every session pays for them.
+     */
+    static final String SESSION_INSTRUCTIONS = "\n\nYou run in a session of Editora's ADE window. Its tools act on"
+            + " this session only:"
+            + "\n- show_pane: show the user a side pane (diff, plan, terminal, files at a line, run, problems, pr,"
+            + " preview) when they should look at it now, e.g. the Diff pane after a change worth reviewing;"
+            + "\n- set_title: give this session a short title once its task is clear (a title the user chose stays);"
+            + "\n- mark_chapter: start a chapter when the work moves to a new phase (exploring, building, testing);"
+            + "\n- propose_session: offer a follow-up task as a card the user may start later, instead of starting it;"
+            + "\n- start_session, send_to_session, list_sessions: side sessions the user agreed to, run beside this"
+            + " one.";
+
+    /**
+     * What an ADE chat's agent is told about the recap's buttons (docs/ade-transcript.md, "Recap buttons"; gap G3 of
+     * docs/ade-ccd-gaps-2026-12-11.md): the comment that offers them and the commands a button may open. Each command
+     * asks the user before anything changes; AdeRecapAsker shows any other as plain text.
+     */
+    static final String RECAP_INSTRUCTIONS = " To offer the user up to two buttons under your last reply of a turn, end"
+            + " it with <!-- editora:ask {\"question\": \"...\", \"buttons\": [{\"label\": \"...\", \"reply\":"
+            + " \"...\"}, {\"label\": \"Commit\", \"command\": \"ade.commit\"}]} -->: a reply button sends its"
+            + " text, and a command button opens ade.commit, ade.openPr, ade.session.merge, ade.pr.fixChecks,"
+            + " ade.archiveSession, ade.newSideSession or a pane such as tool.adeDiff, each asking the user first.";
 
     /** What the server tells a client it is for (both eras). */
     static final String INSTRUCTIONS = "Editora is the user's text editor, running on this computer. These tools see"
@@ -390,6 +430,10 @@ final class McpToolCatalog {
                 "note"));
         if (sessions) {
             sessionTools(tools);
+            windowTools(tools);
+        }
+        if (browser) {
+            tools.add(McpTerminals.schema(m)); // an ADE chat's agent: its folder's terminal, read-only (G12)
         }
         for (JsonNode t : tools) {
             annotate((ObjectNode) t);
@@ -409,8 +453,8 @@ final class McpToolCatalog {
     }
 
     /**
-     * The side-session tools (docs/ade-side-sessions.md, "Editora's MCP tools"): offered only to the agent of a chat
-     * the ADE runs, acting only within its family.
+     * The side-session tools (docs/ade-side-sessions.md, "Editora's MCP tools") and the window tools (G7): offered only
+     * to the agent of a chat the ADE runs, acting only within its family, the window tools only on its own chat.
      */
     private void sessionTools(ArrayNode tools) {
         ObjectNode start = obj();
@@ -456,6 +500,49 @@ final class McpToolCatalog {
                         + " status, branch, lines added and removed, pull request and the start of its last"
                         + " message.",
                 obj()));
+    }
+
+    /** The window tools (docs/ade-ccd-gaps-2026-12-11.md, G7 and G9): each acts on the calling session only. */
+    private void windowTools(ArrayNode tools) {
+        ObjectNode pane = obj();
+        ObjectNode which = strProp("The pane.");
+        ArrayNode names = which.putArray("enum");
+        McpChats.PANES.forEach(names::add);
+        pane.set("pane", which);
+        pane.set("path", strProp("files only: a file to show, absolute or relative to this session's folder."));
+        pane.set("line", intProp("files only: the 1-based line to show."));
+        tools.add(toolReq(
+                "show_pane",
+                "Show the user one of this session's side panes, when they should look at it now: the Diff pane"
+                        + " after a change worth reviewing, the Files pane at a file and line, Problems, Run, PR."
+                        + " It never moves the keyboard out of the composer while the user types.",
+                pane,
+                "pane"));
+        tools.add(toolReq(
+                "set_title",
+                "Give this session a short title (at most 80 characters) once its task is clear. A title the user set"
+                        + " by hand stays: the call then says so.",
+                obj().set("title", strProp("The title.")),
+                "title"));
+        ObjectNode propose = obj();
+        propose.set("title", strProp("A short title for the proposed side session."));
+        propose.set(
+                "brief", strProp("Its first prompt, standing on its own: the files, the task, what done looks like."));
+        propose.set("worktree", boolProp("Run it in a new Git worktree of its own (the default, true)."));
+        tools.add(toolReq(
+                "propose_session",
+                "Propose a follow-up task as a card in this session: it starts nothing until the user presses Start"
+                        + " (then it runs as a side session with the brief), and it waits up to 7 days. At most 3"
+                        + " open per session. Prefer it to start_session for work the user may want later.",
+                propose,
+                "title",
+                "brief"));
+        tools.add(toolReq(
+                "mark_chapter",
+                "Mark the start of a chapter in this session's transcript when the work moves to a new phase"
+                        + " (exploring, building, testing); the user can jump between chapters.",
+                obj().set("title", strProp("A short noun phrase, e.g. \"Test run\".")),
+                "title"));
     }
 
     /** How a tool behaves, for a client deciding what to ask the user first. */
@@ -508,6 +595,11 @@ final class McpToolCatalog {
             case "start_session" -> new Info("Start Side Session", Kind.COMMAND);
             case "send_to_session" -> new Info("Send to Session", Kind.COMMAND);
             case "list_sessions" -> new Info("List Sessions", Kind.READ);
+            case "show_pane" -> new Info("Show Pane", Kind.VIEW);
+            case "set_title" -> new Info("Set Session Title", Kind.VIEW);
+            case "propose_session" -> new Info("Propose Side Session", Kind.VIEW);
+            case "mark_chapter" -> new Info("Mark Chapter", Kind.VIEW);
+            case McpTerminals.TOOL -> new Info("Read Terminal", Kind.READ);
             default -> throw new IllegalStateException("No annotations for tool " + name);
         };
         tool.put("title", info.title());

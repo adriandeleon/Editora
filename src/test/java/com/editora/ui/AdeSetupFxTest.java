@@ -256,10 +256,14 @@ class AdeSetupFxTest {
         });
         Await.until(() -> onFx(() -> sessions.shownId() != null), "a session started in beta");
         String id = FxTestSupport.callOnFx(sessions::shownId);
+        // The record, not the chat: "no chat yet" is true at once under load, and archiving a session whose agent is
+        // still starting let the start show it again after the empty state.
         Await.until(
-                () -> onFx(() -> sessions.chat(id) == null
-                        || !sessions.chat(id).transcript().busy()),
-                "its turn ended");
+                () -> onFx(() -> sessions.catalog()
+                        .find(id)
+                        .map(x -> x.status() == SessionRecord.Status.DONE && x.acpSessionId() != null)
+                        .orElse(false)),
+                "its first turn ran");
         SessionRecord r = sessions.catalog().find(id).orElseThrow();
         FxTestSupport.runOnFx(() -> sessions.archive(r, true));
         // The empty state is made again in a scroll pane, whose content is a child once its skin is: wait for it.

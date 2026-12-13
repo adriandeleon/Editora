@@ -977,6 +977,111 @@ The Editora Agent's session tools (2026-12-11). Where this differs from the plan
   provider's prompt cache serves after the first request, as it does the rest of the tools. The descriptions were
   shortened from the MCP tools' (+2,519 bytes, 13 %) to keep it under 10 %.
 
+## As built (G7): window tools and proposals
+
+Four more tools for an ADE chat's agent (docs/ade-ccd-gaps-2026-12-11.md, G7), next to the three above, by the same
+path: `McpChats.TOOLS` lists seven, `McpToolCatalog.windowTools` holds their schemas (offered only with a chat's
+token), `McpSessionTools` checks their arguments, and `AdeSessionTools.forChat` answers them on the FX thread. The
+Editora Agent gets them as `SessionTools` entries with the same names, parameters and required fields. Each tool's
+description says when to use it, and the instructions the ADE's agents get carry one line per tool
+(`McpToolCatalog.SESSION_INSTRUCTIONS`). An older host that implements none of them answers each with a refusal
+(`McpChats.NO_WINDOW`).
+
+### Window tools
+
+| Tool | Arguments | What it does |
+| --- | --- | --- |
+| `show_pane` | `pane` (`diff`, `plan`, `terminal`, `files`, `run`, `problems`, `pr`, `preview`), `path`, `line` (Files only) | Shows that side pane for the calling session; Files goes to the file and line. Refused while the user looks at another session (the panes are that session's). Never moves the keyboard: the pane's command runs and the focus goes back where it was, so a composer being typed in keeps it. A path outside the session's folder, or no such file, is refused |
+| `set_title` | `title` | Renames the calling session: one line, at most 80 characters. Refused when the user named it by hand (`SessionExtras.titleSetByUser`, set by Rename/F2); the transcript shows "Renamed to …" |
+| `propose_session` | `title`, `brief`, `worktree` (default true) | A proposal card in the transcript (below). Starts nothing |
+| `mark_chapter` | `title` | A chapter divider in the transcript (docs/ade-transcript.md, "Chapters") |
+
+None of them names another session, so none can act on one: each acts on the caller, which the token (or, for the
+Editora Agent, the chat's own service) fixes, and each checks its caller first (window open, chat live here, not
+archived).
+
+### Proposals
+
+`propose_session` keeps a `SessionExtras.Proposal` (id, title, brief, worktree, when) in the calling chat's record
+and puts a `TranscriptEvent.Proposal` in its transcript, which the log keeps. `AdeProposalCard` draws it as the side
+note's card: "Proposed: title", where it would work, the brief folded past 160 characters with a link to show it
+whole, and **Start** (accent) and **Dismiss**, each with an accessible name that says which proposal.
+
+- **Nothing starts until Start.** Start is New Side Session from that chat (`AdeProposals.request`: the parent's
+  project, agent, model and mode, a new worktree from its branch when the proposal asks for one), the brief as its
+  first prompt and the proposal's title, started by the user and shown (`AdeChatLifecycle.start(request, parent,
+  title)`). The same checks as New Side Session apply: a chat that may not have side sessions says why.
+- **Kept until answered.** A proposal stays in the record until started or dismissed, so a closed session's card
+  still offers Start. A card whose proposal is no longer open is drawn as one muted line ("…: started",
+  "…: dismissed", "…: no longer open").
+- **Limits.** At most three open per chat (`SessionExtras.MAX_PROPOSALS`): a fourth is refused with the reason, and
+  the cap is checked again as the record is written. A proposal expires after seven days
+  (`SessionExtras.PROPOSAL_DAYS`); the sidebar's listing drops it from the record (`AdeProposals.listed`).
+- **In the sidebar.** Each open proposal is a dim row under its chat (`AdeSessionList.Proposed`, "Proposed:
+  title", "Waiting for Start or Dismiss"), after its side sessions. Selecting it shows the chat at the card; its
+  context menu has Start and Dismiss.
+- **Stored.** `titleSetByUser`, `transcriptView` and `proposals` are optional fields of a chat in
+  `sessions/index.json`, written only when set, with no schema bump (as `autofix` was): an older build dropping them
+  only lets the agent retitle a chat named by hand, shows Normal, and forgets open proposals.
+
+### Tests and cost (G7)
+
+- `McpChatsTest`: the four tools are listed and answered with a chat's token and never without; their parameters;
+  bad arguments are refused before the chat; a chat's refusal (a title named by hand, the cap) is the tool's error;
+  a host with no window refuses all four.
+- `EditoraAgentSessionToolsTest`: the Editora Agent's window tools take the MCP tools' parameters and required
+  fields and answer from the same service, refusals included.
+- `AdeProposalsTest`: a proposal is kept and starts nothing until Start, which starts the side session with the brief
+  and title; a second Start starts nothing; three open at most, an expired one makes room and never starts; Dismiss;
+  an archived chat's cards are closed; `show_pane`'s pane names and its confinement of a file to the session's
+  folder.
+- `AdeWindowToolsFxTest`: a real ADE window: `set_title` renames and says so, and a name set by hand stays;
+  `show_pane` shows the pane and leaves the keyboard in the composer, and is refused for a session not on screen;
+  `mark_chapter` adds the divider and the header's Chapters list; `propose_session` adds the card and the sidebar's
+  Proposed row, and Start starts the side session.
+- `SessionExtrasTest`: the extras round-trip through the index and are left out when unset; chapters and proposals
+  in the log, redacted.
+
+## As built (linked side sessions)
+
+The parent shows each side session where it started, with its state now (2026-12-12). Claude Code Desktop puts a card
+in the parent's transcript when a session starts another and keeps its state current there; before this, an ADE
+parent heard of a side session only when its turn ended or it waited on you (the note), so a side session that was
+still working showed only in the sidebar.
+
+- **The event.** `TranscriptEvent.SideStarted(childId, title, at)`, added by `AdeSideSessions.started` from
+  `AdeChatLifecycle.startIn` whenever a chat starts with a parent: New Side Session and the agent's `start_session`
+  (S3, S4) alike. It goes to the parent's live transcript, or to its log when the parent's agent is not running here.
+  It is not a note: not in `unheard`, never sent to the agent, no unread mark, no wake.
+- **In the log.** One line, `{"type":"sideStarted","child":…,"title":…,"at":…}`, the title redacted as every line
+  is. No state: the state is the catalog's, so a log read later never shows a stale one. A line with no chat is
+  dropped. An older build reads the line as an unknown type and skips it.
+- **The card.** `AdeSideLinkCard`: the ⑂ glyph, "Side session · title", the state, the branch, **Open** and **Open
+  Beside** (the note card's `Actions`, which gained `record(childId)`). States: working, needs you, done, failed, idle
+  (the catalog's status), archived, deleted, each led by its own glyph (ACC-05) and with its own style class. Needs
+  you is amber and failed red, as in the sidebar; working takes the accent; the rest are muted. A deleted side session's
+  buttons are disabled. A transcript with no window behind it (a past chat's log) says only that it started, with
+  no state and no buttons.
+- **Live.** `AdeTranscript.sideLinks` keeps the cards; `AdeSessions.listed`, run on every catalog listing, calls
+  `sideSessionsChanged` on the transcript of each side of the split view, which redraws each built card from the
+  record now. A card not built (scrolled far off) reads the record when it is built, and a parent shown later reads
+  it when its transcript is built. Copy and the accessible text say the state shown.
+- **The IDE's AI Agent panel** shows the event as one line, "Side session “…” started".
+
+### Tests and cost (linked side sessions)
+
+- `AdeSideLinkCardFxTest`: each state has its own words, glyph and class; a card follows the record through working,
+  needs you and deleted (its buttons disabled), and Open and Open Beside name the child; in a transcript the event
+  places one card that `sideSessionsChanged` redraws, and a transcript with no window shows no state and no buttons.
+- `TranscriptLogTest.aSideSessionStartedKeepsItsCardButNotItsState`: the line round-trips without a state, a line
+  without a chat is dropped, and the title is redacted.
+- `AdeSideSessionsFxTest` (the real window): New Side Session puts one card in the parent, and back on the parent
+  the card says the child is done. `AdeAgentSideSessionsFxTest`: the agent's `start_session` puts the card in the
+  shown parent, which turns to done while it is shown, from the catalog listing alone.
+- **Cost.** Per catalog listing, one record lookup per built card in the two shown transcripts, and nothing redrawn
+  when the state and branch are as shown; a chat with no side sessions loops over an empty list. Nothing on the
+  typing, rendering or startup path, and no class of it loads on an IDE-only start.
+
 ## Risks
 
 - **Fan-out and cost.** An agent that starts sessions freely multiplies tokens and processes. Mitigations: the start

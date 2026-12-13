@@ -6,6 +6,7 @@ import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
 import javafx.geometry.Pos;
+import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
@@ -21,6 +22,7 @@ import com.editora.agent.AcpJson;
 import com.editora.editor.PressableBox;
 import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
+import com.editora.session.SessionRecord;
 import com.editora.session.SubagentRun;
 import com.editora.session.TranscriptEvent;
 import org.jspecify.annotations.Nullable;
@@ -38,6 +40,13 @@ abstract sealed class AdeTranscriptEntry {
     /** The node showing it, or null while none is built. */
     @Nullable
     Node node;
+
+    /**
+     * The run of tool steps it belongs to (a tool call or a tool line), whose "N steps" line stands for it in the
+     * Summary view (docs/ade-transcript.md, "How much shows"); null for an entry that is no step.
+     */
+    @Nullable
+    Steps steps;
 
     /** Characters it holds, for the transcript's budget. */
     abstract int chars();
@@ -143,15 +152,43 @@ abstract sealed class AdeTranscriptEntry {
         }
 
         Prompt(String text, @Nullable String context, int turn, long at) {
+            this(text, context, turn, at, List.of(), null);
+        }
+
+        /** The pictures the user attached, shown as thumbnails on the card (docs/ade-transcript.md, "Images"). */
+        final List<com.editora.agent.TranscriptImage> images;
+
+        /**
+         * A prompt with the pictures the user attached; {@code autofix} non-null for one Auto-fix sent, drawn as its
+         * card: what it was about, and the whole prompt folded under "What Auto-fix sent" (docs/ade-autofix.md, "The
+         * transcript card").
+         */
+        Prompt(
+                String text,
+                @Nullable String context,
+                int turn,
+                long at,
+                List<com.editora.agent.TranscriptImage> images,
+                @Nullable String autofix) {
             this.text = capped(text);
             this.context = context;
             this.turn = turn;
             this.at = at;
+            this.images = List.copyOf(images);
+            this.autofix = autofix;
         }
+
+        /** What Auto-fix's prompt was about; null for the user's. */
+        final @Nullable String autofix;
+
+        /** Whether an Auto-fix card shows the prompt it sent (its fold is open). */
+        boolean sentOpen;
 
         @Override
         int chars() {
-            return text.length() + (context == null ? 0 : context.length());
+            return text.length()
+                    + (context == null ? 0 : context.length())
+                    + images.size() * TranscriptEvent.IMAGE_CHARS;
         }
 
         /** Marks it rewound, its node too when one is built. */
@@ -169,7 +206,10 @@ abstract sealed class AdeTranscriptEntry {
         Node build(AdeTranscript transcript) {
             VBox turnCard = UiZoom.spacing(new VBox(), 2);
             turnCard.getStyleClass().addAll("agent-user-turn", "ade-prompt");
-            if (AdeFoldedText.folds(text, FOLD_LINES, FOLD_CHARS)) {
+            String about = autofix;
+            if (about != null) {
+                autofixCard(turnCard, about);
+            } else if (AdeFoldedText.folds(text, FOLD_LINES, FOLD_CHARS)) {
                 // A long prompt (a log, a stack trace, a spec) is folded to its start: only that is put in a label
                 // (C1).
                 turnCard.getChildren()
@@ -188,6 +228,10 @@ abstract sealed class AdeTranscriptEntry {
                 body.setWrapText(true);
                 turnCard.getChildren().add(body);
             }
+            Node pictures = AgentImages.strip(images, null);
+            if (pictures != null) {
+                turnCard.getChildren().add(pictures);
+            }
             if (context != null && !context.isBlank()) {
                 Label ctx = new Label(context);
                 ctx.getStyleClass().add("agent-user-context");
@@ -198,8 +242,9 @@ abstract sealed class AdeTranscriptEntry {
             List<Button> actions = new ArrayList<>();
             actions.add(ChatMessageBar.action(Icons.copy(), tr("agent.copyMessage"), () -> RowMenus.copy(text)));
             Consumer<String> edit = transcript.onEditPrompt();
-            if (edit != null) {
-                actions.add(ChatMessageBar.action(Icons.edit(), tr("agent.message.edit"), () -> edit.accept(text)));
+            if (edit != null && autofix == null) { // Auto-fix's prompt is not the user's to edit and send again
+                actions.add(
+                        ChatMessageBar.action(Icons.edit(), tr("ade.message.copyToComposer"), () -> edit.accept(text)));
             }
             java.util.function.IntConsumer rewind = transcript.onRewind();
             Button rewindButton = null;
@@ -222,6 +267,68 @@ abstract sealed class AdeTranscriptEntry {
                 e.consume();
             });
             return entry;
+        }
+
+        /**
+         * Fills {@code turnCard} as Auto-fix's card: "⟳ Auto-fix · PR #12 · checks failed (build)" and, folded, what it
+         * sent. Its text is in a label only once opened.
+         */
+        private void autofixCard(VBox turnCard, String about) {
+            turnCard.getStyleClass().add("ade-autofix-card");
+            Label glyph = new Label("⟳");
+            glyph.getStyleClass().add("ade-box-glyph");
+            Label title = new Label(tr("ade.autofix.card.title", about));
+            title.getStyleClass().add("ade-box-title");
+            title.setWrapText(true);
+            HBox head = UiZoom.spacing(new HBox(glyph, title), 6);
+            head.setAlignment(Pos.CENTER_LEFT);
+            VBox sent = new VBox();
+            sent.getStyleClass().add("ade-autofix-sent");
+            Label chevron = new Label();
+            chevron.getStyleClass().add("agent-tool-chevron");
+            Label fold = new Label(tr("ade.autofix.card.sent"));
+            fold.getStyleClass().add("agent-tool-title");
+            PressableBox toggle = new PressableBox(() -> {
+                sentOpen = !sentOpen;
+                fillSent(sent);
+            });
+            toggle.getStyleClass().addAll("agent-tool-head", "ade-autofix-sent-head");
+            toggle.getChildren().addAll(chevron, fold);
+            toggle.setAlignment(Pos.CENTER_LEFT);
+            UiZoom.spacing(toggle, 6);
+            sent.getChildren().add(toggle);
+            turnCard.getChildren().addAll(head, sent);
+            turnCard.setAccessibleRole(AccessibleRole.TEXT);
+            turnCard.setAccessibleText(tr("ade.autofix.card.accessible", about));
+            fillSent(sent);
+        }
+
+        /** Shows what Auto-fix sent in {@code sent}, or folds it: the toggle stays, so its focus does. */
+        private void fillSent(VBox sent) {
+            if (!(sent.getChildren().getFirst() instanceof PressableBox toggle)
+                    || !(toggle.getChildren().getFirst() instanceof Label chevron)) {
+                return;
+            }
+            chevron.setText(sentOpen ? "▾" : "▸");
+            toggle.setAccessibleText(tr(sentOpen ? "ade.autofix.card.sent.open" : "ade.autofix.card.sent.folded"));
+            sent.getChildren().retainAll(toggle);
+            if (sentOpen) {
+                sent.getChildren()
+                        .add(new AdeFoldedText(
+                                        text,
+                                        false,
+                                        FOLD_LINES,
+                                        FOLD_CHARS,
+                                        AdeFoldedText.Words.PROMPT,
+                                        null,
+                                        "agent-user-text")
+                                .remembered(whole, open -> whole = open));
+            }
+        }
+
+        /** Whether this is Auto-fix's card and shows what it sent (tests). */
+        boolean showsSent() {
+            return sentOpen;
         }
 
         /** The prompt card in {@code entry} (the card and its hover row), or null when it is not a prompt's. */
@@ -553,6 +660,7 @@ abstract sealed class AdeTranscriptEntry {
                     recorded(() -> startedAt, () -> endedAt < 0 ? transcript.now() : endedAt),
                     transcript.onOpenLocation());
             card.getStyleClass().add("ade-tool");
+            card.setDetail(transcript.everyStep()); // the Every step view opens every call
             AcpJson.ToolCall now = state;
             if (now != null) {
                 card.apply(now);
@@ -943,6 +1051,41 @@ abstract sealed class AdeTranscriptEntry {
         }
     }
 
+    /**
+     * How an Auto-fix turn ended (docs/ade-autofix.md, "The transcript card"): "Result: pushed 4c1d2e0 (a fast-forward
+     * of 3f2a1c9) · 2 of 3 fixes this hour", or why Auto-fix stopped.
+     */
+    static final class AutofixResult extends AdeTranscriptEntry {
+        final String text;
+        final boolean stopped;
+
+        AutofixResult(String text, boolean stopped) {
+            this.text = capped(text);
+            this.stopped = stopped;
+        }
+
+        @Override
+        int chars() {
+            return text.length();
+        }
+
+        @Override
+        String copyText() {
+            return text;
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            Label label = new Label(tr("ade.autofix.card.result", text));
+            label.setWrapText(true);
+            label.getStyleClass().addAll("ade-line", "ade-autofix-result");
+            if (stopped) {
+                label.getStyleClass().add("ade-autofix-stopped");
+            }
+            return label;
+        }
+    }
+
     /** A side session's note ({@link AdeSideNoteCard}): its turn ended, or it waits on you. */
     static final class SideNote extends AdeTranscriptEntry {
         final TranscriptEvent.SideNote note;
@@ -978,6 +1121,56 @@ abstract sealed class AdeTranscriptEntry {
         @Override
         Node build(AdeTranscript transcript) {
             return AdeSideNoteCard.node(note, transcript.sideNoteActions(), answered);
+        }
+    }
+
+    /** A side session started from this chat ({@link AdeSideLinkCard}): its state, kept current. */
+    static final class SideLink extends AdeTranscriptEntry {
+        final TranscriptEvent.SideStarted event;
+
+        SideLink(TranscriptEvent.SideStarted event) {
+            this.event = event;
+        }
+
+        @Override
+        int chars() {
+            return event.chars();
+        }
+
+        /** The side session's record as the window reads it now; null without a window, or when it is deleted. */
+        private static @Nullable SessionRecord child(AdeTranscript transcript, String id) {
+            AdeSideNoteCard.Actions actions = transcript.sideNoteActions();
+            return actions == null ? null : actions.record(id).orElse(null);
+        }
+
+        /** The catalog changed: the card shows the side session's state now, when it is built. */
+        void refresh(AdeTranscript transcript) {
+            if (node instanceof VBox card) {
+                SessionRecord child = child(transcript, event.childId());
+                AdeSideLinkCard.show(
+                        card,
+                        event,
+                        transcript.sideNoteActions() == null
+                                ? AdeSideLinkCard.State.UNKNOWN
+                                : AdeSideLinkCard.stateOf(child),
+                        child);
+            }
+        }
+
+        /** Copy says the state the card shows. */
+        private AdeSideLinkCard.State shownState = AdeSideLinkCard.State.UNKNOWN;
+
+        @Override
+        String copyText() {
+            return AdeSideLinkCard.line(event, node instanceof VBox card ? AdeSideLinkCard.shown(card) : shownState);
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            SessionRecord child = child(transcript, event.childId());
+            VBox card = AdeSideLinkCard.build(event, transcript.sideNoteActions(), child);
+            shownState = AdeSideLinkCard.shown(card);
+            return card;
         }
     }
 
@@ -1087,11 +1280,44 @@ abstract sealed class AdeTranscriptEntry {
             return null;
         }
 
-        /** A plan's card copies the plan (MENU-05); a permission card holds buttons of its own. */
+        /**
+         * A plan's card copies the plan (MENU-05), a question card its questions and the answers given; a permission
+         * card holds buttons of its own. Text to copy also puts a card on the keyboard's way (Alt+↑ / Alt+↓, T11).
+         */
         @Override
         @Nullable
         String copyText() {
+            if (request.isQuestion()) {
+                return questionText();
+            }
             return plan ? AdePlanApproval.planText(request) : null;
+        }
+
+        /** The questions, each with its answer once answered. */
+        private String questionText() {
+            java.util.Map<String, String> answers = com.editora.agent.AcpQuestions.answersOf(optionId);
+            StringBuilder sb = new StringBuilder();
+            for (com.editora.agent.AcpQuestions.Question q : request.questions()) {
+                if (sb.length() > 0) {
+                    sb.append('\n');
+                }
+                sb.append(q.question());
+                String a = answers == null ? null : answers.get(q.question());
+                if (a != null) {
+                    sb.append(" → ").append(a);
+                }
+            }
+            return sb.toString();
+        }
+
+        /** Puts the keyboard on a waiting question's first option (Alt+↑ / Alt+↓ came to it). */
+        void focusQuestion() {
+            if (!settled
+                    && node instanceof AgentPermissionCard card
+                    && card.questionForm() instanceof AgentQuestionForm form
+                    && form.firstStop() instanceof Node first) {
+                first.requestFocus();
+            }
         }
 
         void settle(@Nullable String option) {
@@ -1293,6 +1519,139 @@ abstract sealed class AdeTranscriptEntry {
         @Override
         Node build(AdeTranscript transcript) {
             return cards.wrapUp();
+        }
+    }
+
+    /**
+     * A chapter's divider (docs/ade-transcript.md, "Chapters"): a rule with its title and the time it began. The
+     * session header's Chapters list jumps to it.
+     */
+    static final class Chapter extends AdeTranscriptEntry {
+        final String title;
+        final long at;
+
+        Chapter(String title, long at) {
+            this.title = title;
+            this.at = at;
+        }
+
+        @Override
+        int chars() {
+            return title.length();
+        }
+
+        @Override
+        String copyText() {
+            return title;
+        }
+
+        /** "Tests · 14:02", or the title alone when the time is not known. */
+        String label() {
+            if (at <= 0) {
+                return title;
+            }
+            String when = ChatMessageBar.timeText(
+                    at,
+                    System.currentTimeMillis(),
+                    java.time.ZoneId.systemDefault(),
+                    java.util.Locale.getDefault(java.util.Locale.Category.FORMAT));
+            return when.isEmpty() ? title : title + " · " + when;
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            javafx.scene.control.Separator before = new javafx.scene.control.Separator();
+            javafx.scene.control.Separator after = new javafx.scene.control.Separator();
+            HBox.setHgrow(after, javafx.scene.layout.Priority.ALWAYS);
+            UiZoom.prefWidth(before, 16);
+            before.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+            Label name = new Label(label());
+            name.getStyleClass().add("ade-chapter-title");
+            name.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+            HBox row = UiZoom.spacing(new HBox(before, name, after), 8);
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.getStyleClass().add("ade-chapter");
+            row.setAccessibleRole(javafx.scene.AccessibleRole.TEXT);
+            row.setAccessibleText(tr("ade.chapter.accessible", label()));
+            return row;
+        }
+    }
+
+    /** A side session the agent proposed ({@link AdeProposalCard}): Start and Dismiss while it is open. */
+    static final class ProposalCard extends AdeTranscriptEntry {
+        final TranscriptEvent.Proposal proposal;
+
+        /** How it ended while shown here; null: as its chat's record says. */
+        AdeProposalCard.@Nullable Outcome ended;
+
+        ProposalCard(TranscriptEvent.Proposal proposal) {
+            this.proposal = proposal;
+        }
+
+        @Override
+        int chars() {
+            return proposal.chars();
+        }
+
+        @Override
+        String copyText() {
+            AdeProposalCard.Outcome done = ended;
+            return done == null ? AdeProposalCard.line(proposal) : AdeProposalCard.endedLine(proposal, done);
+        }
+
+        /** It was started or dismissed: its card folds to its line, in place when built. */
+        void settle(AdeProposalCard.Outcome outcome) {
+            ended = outcome;
+            if (node instanceof VBox card) {
+                AdeProposalCard.settle(card, proposal, outcome);
+            }
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            return AdeProposalCard.build(proposal, transcript.proposalActions(), ended);
+        }
+    }
+
+    /**
+     * A run of tool steps between messages, as the Summary view shows it (docs/ade-transcript.md, "How much shows"): one
+     * line, "▸ 4 steps", that opens to the steps under it on a click, Enter or Space. In the other views it is not
+     * shown at all.
+     */
+    static final class Steps extends AdeTranscriptEntry {
+        /** How many steps it stands for. */
+        int count;
+
+        /** Its steps show under it (Summary view only). */
+        boolean open;
+
+        /** It was dropped from the start of a long transcript: its steps show as in the other views. */
+        boolean dropped;
+
+        @Override
+        int chars() {
+            return 0;
+        }
+
+        String text() {
+            return tr(open ? "ade.steps.open" : "ade.steps.folded", count);
+        }
+
+        /** Its line follows its count and state, in place when built. */
+        void refresh() {
+            if (node instanceof Button b) {
+                b.setText(text());
+                b.setAccessibleText(text());
+            }
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            Button b = new Button(text());
+            b.getStyleClass().addAll("ade-steps", "flat");
+            b.setAccessibleText(text());
+            b.setOnAction(e -> transcript.toggleSteps(this)); // a click, Enter or Space, as a tool row's head
+            return b;
         }
     }
 }
