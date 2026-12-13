@@ -392,10 +392,10 @@ class AdeTranscriptFxTest {
                     time,
                     java.util.Objects.requireNonNull(ChatMessageBar.time(bar)).getText());
             assertEquals(
-                    List.of(tr("agent.copyMessage"), tr("agent.message.edit"), tr("ade.rewind.button")),
+                    List.of(tr("agent.copyMessage"), tr("ade.message.copyToComposer"), tr("ade.rewind.button")),
                     buttonNames(bar));
             for (Node n : ((Parent) bar).getChildrenUnmodifiable()) {
-                if (n instanceof Button b && tr("agent.message.edit").equals(b.getAccessibleText())) {
+                if (n instanceof Button b && tr("ade.message.copyToComposer").equals(b.getAccessibleText())) {
                     b.fire();
                 }
             }

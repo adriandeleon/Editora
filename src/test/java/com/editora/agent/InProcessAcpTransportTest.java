@@ -178,6 +178,64 @@ class InProcessAcpTransportTest {
         }
     }
 
+    /**
+     * An in-process agent closes its output before it marks itself ended, so for a moment its connection still says it
+     * is alive after the client's reader has failed what was pending and reported the exit. A request made in that
+     * moment was written and then waited for good: {@code anAgentThatStopsByItselfReportsACleanExit} timed out in a
+     * full verify (2026-12-12). This connection stays "alive" for ever after its output ends, to hold that moment open.
+     */
+    @Test
+    void aRequestMadeAfterTheAgentsOutputEndedFailsInsteadOfWaiting(@TempDir Path dir) throws Exception {
+        RecordingHost host = new RecordingHost();
+        AcpTransport stillAlive = new AcpTransport() {
+            @Override
+            public AcpTransport.Connection open(Path cwd) {
+                return new AcpTransport.Connection() {
+                    @Override
+                    public java.io.InputStream input() {
+                        return java.io.InputStream.nullInputStream(); // the output has ended
+                    }
+
+                    @Override
+                    public java.io.OutputStream output() {
+                        return java.io.OutputStream.nullOutputStream(); // writes still go somewhere
+                    }
+
+                    @Override
+                    public boolean isAlive() {
+                        return true;
+                    }
+
+                    @Override
+                    public int exitCode() {
+                        return 0;
+                    }
+
+                    @Override
+                    public void kill() {}
+
+                    @Override
+                    public CompletableFuture<Void> ended() {
+                        return new CompletableFuture<>();
+                    }
+                };
+            }
+
+            @Override
+            public String describe() {
+                return "still alive";
+            }
+        };
+        AcpClient client = new AcpClient(stillAlive, dir, host);
+        try {
+            assertTrue(client.start());
+            assertEquals(0, host.exit.get(30, TimeUnit.SECONDS));
+            assertThrows(ExecutionException.class, () -> client.initialize().get(30, TimeUnit.SECONDS));
+        } finally {
+            client.dispose();
+        }
+    }
+
     /** Stop and New Chat dispose a client mid-turn: the agent must end, and the host must not hear an "exit". */
     @Test
     void disposeStopsTheAgentWithoutReportingAnExit(@TempDir Path dir) throws Exception {

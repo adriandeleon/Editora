@@ -229,6 +229,11 @@ class AdeSideSessionsFxTest {
             assertTrue(header.sideSessionsMenu().isVisible());
             assertEquals(1, header.sideSessionsMenu().getItems().size());
             assertTrue(header.sideSessionsMenu().getText().contains(tr("ade.header.sideSessions.done", 1)));
+            assertEquals( // a pattern, not "⑂ " glued in code (UI/UX review 2026-12-11, W15)
+                    tr(
+                            "ade.header.sideSessions.button",
+                            header.sideSessionsMenu().getAccessibleText()),
+                    header.sideSessionsMenu().getText());
             sessions.send("and now? #echo");
         });
         Await.until(

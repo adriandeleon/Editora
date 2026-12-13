@@ -1338,7 +1338,11 @@ final class AdeChatLifecycle {
                 worktrees.offerRemoval(
                         r,
                         this::worktreeChanged,
-                        kept -> echo.get().sayWithAction(kept, tr("ade.undo"), undo)); // the Undo stays offered
+                        kept -> echo.get() // the Undo stays offered, and says it is the archive's (V7)
+                                .sayWithAction(
+                                        tr("ade.session.archivedKept", AdeSessionList.titleOf(r)),
+                                        tr("ade.undo"),
+                                        undo));
             }
         } else {
             echo.get().say(tr("ade.session.unarchived", AdeSessionList.titleOf(record)));

@@ -99,6 +99,12 @@ public final class AcpClient {
     private final ObjectMapper mapper = new ObjectMapper();
     private final AtomicLong nextId = new AtomicLong(1);
     private final Map<Long, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
+    /**
+     * Set by the reader once the agent's output has ended, before it fails what is pending: a request made after that
+     * failure would wait for an answer that cannot come. The connection may still say it is alive for a moment (an
+     * in-process agent closes its output before it marks itself ended), so this, not {@code isAlive}, decides.
+     */
+    private volatile boolean readerEnded;
     /** Agent→client requests run here so a slow handler can't stall the read loop. */
     private final ExecutorService requestExec = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "acp-agent-request");
@@ -345,6 +351,9 @@ public final class AcpClient {
         if (!send(AcpJson.request(mapper, id, method, params))) {
             pending.remove(id);
             f.completeExceptionally(new IOException("Agent process is not running"));
+        } else if (readerEnded && pending.remove(id) != null) {
+            // The reader already failed what was pending, and nothing will answer this one.
+            f.completeExceptionally(new IOException("Agent process exited"));
         }
         return f;
     }
@@ -382,6 +391,7 @@ public final class AcpClient {
     // --- incoming -----------------------------------------------------------------------------------
 
     private void startReader(AcpTransport.Connection c) {
+        readerEnded = false;
         Thread t = new Thread(
                 () -> {
                     try (BufferedReader r =
@@ -395,6 +405,7 @@ public final class AcpClient {
                     } catch (IOException ignored) {
                         // stream closed — the process exited (or we disposed it).
                     }
+                    readerEnded = true; // before failPending: a request made after it fails itself
                     failPending(new IOException("Agent process exited"));
                     if (!disposed) {
                         host.onExit(c.exitCode());
