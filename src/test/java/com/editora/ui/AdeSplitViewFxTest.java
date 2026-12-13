@@ -526,7 +526,9 @@ class AdeSplitViewFxTest {
                                 >= AdeWindowState.DEFAULT_WIDTH - 1),
                 "the window laid out at its default width");
         FxTestSupport.runOnFx(() -> {
-            assertNotNull(ade().paneShown(), "a side pane is open, as by default");
+            ade().registry().run("tool.adeDiff"); // P7: closed by default, opened here
+            assertNotNull(ade().paneShown(), "a side pane is open");
+            assertFalse(ade().paneOverlaid(), "docked at the default width");
             ade().registry().run(AdeSessions.TOGGLE_SPLIT);
             sessions.list().select(first);
         });
@@ -547,8 +549,12 @@ class AdeSplitViewFxTest {
         });
     }
 
+    /**
+     * Below 1,100 px the side pane lies over the transcript (P7 of docs/ade-redesign-proposals-2026-12-12.md) and takes
+     * no room from it, so opening the split keeps it laid over, with nothing to say; both sides fit.
+     */
     @Test
-    void aWindowTooNarrowForBothSidesAndThePaneHidesThePaneSayingSo() throws Exception {
+    void aWindowTooNarrowForBothSidesKeepsThePaneLaidOver() throws Exception {
         start();
         AdeSessions sessions = openAde();
         String first = startChat(sessions, project, "first #echo");
@@ -564,13 +570,20 @@ class AdeSplitViewFxTest {
                         < 1),
                 "the window laid out 1000 px wide");
         FxTestSupport.runOnFx(() -> {
-            assertNotNull(ade().paneShown());
+            ade().registry().run("tool.adeDiff");
+            assertEquals("diff", ade().paneShown());
+            assertTrue(ade().paneOverlaid(), "laid over the transcript below 1,100 px");
             ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            assertEquals("diff", ade().paneShown(), "it takes no room from the two sides: it stays");
+            assertTrue(ade().paneOverlaid());
             sessions.list().select(first);
-            assertNull(ade().paneShown(), "no room for both sides beside the pane (M6 S2)");
-            assertTrue(
+            assertNull(ade().paneShown(), "the first session's pane, which it left closed");
+            ade().registry().run("tool.adeDiff");
+            assertEquals("diff", ade().paneShown(), "opened beside the two sides, laid over");
+            assertTrue(ade().paneOverlaid());
+            assertFalse(
                     ade().messages().stream().anyMatch(m -> m.text().equals(tr("ade.split.paneHidden"))),
-                    "and says so");
+                    "nothing hidden, nothing said");
         });
         Await.until(
                 () -> onFx(() -> fits(sessions, sessions.split().left())

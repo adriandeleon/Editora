@@ -289,6 +289,7 @@ class AdePlanActionsFxTest {
         awaitState(sessions, AdeTurnCards.State.PLAN);
         FxTestSupport.runOnFx(() -> {
             AdeController ade = fx.ade();
+            ade.registry().run("tool.adePlan"); // the side pane starts closed (P7); a closed one is not in the cycle
             AdeTurnCards cards = sessions.view().turnCards();
             Region box = cards.taskCard();
             sessions.list().focusList();

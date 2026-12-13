@@ -14,6 +14,81 @@ from a stripe of eight pane buttons. All eight work:
 
 The visual design is in [ade-ui-design.md](ade-ui-design.md) (Layout, Keyboard).
 
+## The rail and each session's pane (P7)
+
+P7 of [the redesign proposals](ade-redesign-proposals-2026-12-12.md), "A side pane that earns its space", on top of
+everything below. Decision D3: the side pane never opens by itself; a badge on the rail says there is something to
+see.
+
+![The rail with the pane closed: Diff, Plan, Run and Problems badges, light](images/ade-redesign-2026-12-12/p7-rail-closed-light.png)
+
+![The same, dark](images/ade-redesign-2026-12-12/p7-rail-closed-dark.png)
+
+**Closed by default.** `AdeController` builds the window with the column out of the split, whatever `paneVisible`
+says, and the transcript takes the width. The ADE UI/UX review's V5 (the first session shown in a window with no saved
+state opened the Diff pane) is gone, and nothing else opens the pane on agent activity: a file change, a tool call or
+a turn's end only changes a badge. What opens it: a rail button, a `tool.ade*` chord or menu row, a row's PR icon, the
+header's Review, a file link in the transcript, Run's Open, the PR banner, and the agent's own `show_pane` tool (an
+explicit request, which its permission rules govern).
+
+**Each session's pane.** `AdePanes` tells the window when it follows another session (`Panes.setOnSession`, by record
+id, never for none). `AdeController.sessionShown` keeps the session left (`AdeWindowState.rememberPane`: which pane,
+open or closed, its width) and shows the new one's as it was left: open on its pane at its width, or closed. A
+session the window has no memory of starts closed, except the window's first, which keeps what the user opened before
+any session showed. A chat that goes from its preview to open, or through the empty state for a moment while another
+shows, is the same id and changes nothing. With the split view open, the focused side's session decides, as the panes
+follow it.
+
+`ade-state.json` keeps them in `sessionPanes` (schema 6, additive), at most 500, the oldest dropped. A file an older
+build wrote (no `sessionPanes`) gives the chat it kept (`splitChats[0]`) the window's `pane`, `paneVisible` and
+`paneWidth`, so a pane left open stays open. `pane`, `paneVisible` and `paneWidth` are still written, for an older
+build, from the shown session's.
+
+**Overlay when narrow.** Below `AdeWindowState.OVERLAY_BELOW` (1,100 px, scaled by the UI zoom) the column is not
+put in the split: it goes into a `StackPane` over it (`.ade-pane-overlay`), aligned right, at its kept width but
+leaving 48 px of the transcript, with a shadow on its edge and no scrim. Esc in the pane (with no modifier, and only
+when nothing in the pane took it first), or a press anywhere outside it in the middle column, closes it; the press
+still acts. The window's width listener moves an open pane between the two places as the window crosses the width,
+keeping the focus. A pane laid over cannot be resized by dragging; it keeps the width it had docked. It takes no room from the
+transcript, so opening the split view does not hide it (the docked pane still makes room for the two composers, M6
+S2).
+
+**The rail's badges** (`AdePaneBadges`, made by `AdePanes.railBadges()` for the window's panes):
+
+| Pane | Badge | Source |
+|---|---|---|
+| Diff | Files to review, an accent pill | `AgentChangeSets.toReview()`: the files the kept turns wrote since you last kept them, from two counters per file, no text read; told by `addWatcher`, beside the chat's own `setOnChanged` listener (the header's and the Diff pane's), never in its place |
+| Problems | Errors and warnings in the files this session changed, amber, red with an error | the touched files (`AdeTouchedFiles`) and the folder's diagnostics, only when its services are live already (`AdePaneHost.liveServices`: no lease taken, none started); looked for again when a turn ends |
+| Run | A green dot | an `execute` tool call in progress, or the folder's windowless test run running |
+| PR | A dot by the checks: green passing, amber pending, red failing, accent with none | the window's `AdePrWatch`, which follows the shown session already (`AdePaneBadges.pr`) |
+| Plan | done/total, a quiet pill | the transcript's `lastPlan()` |
+
+Preview keeps its own count of errors and failed requests (B4). Each badge's words follow the pane's name and chord in
+the button's tooltip and accessible name (`ade.rail.named`), never colour alone (ACC-05).
+
+**Cost.** No pane is built to count: the badges follow the shown session with one transcript view, which ignores all
+but tool calls, `Busy`, `Plan` and `Cleared`, and the touched-files reader the Problems pane uses. They take no lease,
+start no service and run no timer. Changes from any thread (an agent's write, a diagnostics report) are counted once
+per pulse (`recountSoon`). `AdeSidePaneRailFxTest.theBadgesSayWhatEachClosedPaneHas` asserts one count for four
+events in a pulse and that no pane was built. A running app the agent left in the background is not badged: only the
+Run pane's scan finds it, and it runs only while the pane shows.
+
+**Empty panes offer the next action.** Diff: "No changes yet." (`ade.diff.noChanges`). Run, with no test run: **Run
+Tests** in the accent and, when the project has a configuration the ADE starts (`AdeConfigSection.startable`), **Run
+App**, which starts the first one (`startFirst`); the heading's small Run Tests hides meanwhile. PR: **Open PR…** shows
+only once the branch has commits ahead of its base (or before the branch is read). Preview already focused its address
+and offered the running apps' addresses; Problems already said "No problems in the files this session changed";
+Terminal opens a shell; Files lists the folder.
+
+Plan and Tasks were merged in batch F6 (W19, below): one pane, `tool.adeTasks` kept.
+
+| Test | What it covers |
+| --- | --- |
+| `AdeSidePaneRailFxTest` | A new window and a new session start closed (the first session no longer opens Diff); a file change badges Diff and opens nothing, a keep clears it, a write after brings it back; the Plan, Run and Problems badges, their colours and words, one count per pulse, no pane built; the PR dot's colours; each session's pane and width restored on switch and saved; below 1,100 px the pane lies over, Esc and a click outside close it, it docks at 1,300 px and lies over again at 1,000; every `tool.ade*` command opens its pane; the empty Diff and Run panes |
+| `AdeConfigSectionFxTest` | Run App starts the first configuration the ADE starts, in the chat's folder, and hides with none |
+| `AdePrFxTest` | Open PR is offered only when the branch has commits |
+| `AdeSidePanesFxTest` | An older build's `ade-state.json` (schema 5, Tasks pane open) opens the kept chat on the Plan pane |
+
 ## ADE UI/UX review 2026-12-11 (batch F6)
 
 What the review's side-pane findings changed; the sections below describe the panes as they were built, with these
@@ -79,8 +154,9 @@ is loaded only when an ADE window opens (`AdeClassesNotLoadedTest`).
   `tool.adeProblems`, `tool.adePr`, `tool.adePreview`, and `tool.adeTasks`, which shows Plan (TABS-13; the Preview pane is
   [ade-browser.md](ade-browser.md#as-built-b2)'s). Running a pane's command shows that pane and moves the focus into it.
   Running it again while that pane shows and has the focus hides the column, and the focus goes back to the
-  transcript column (TABS-19); while it shows without the focus, it moves the focus into it (W21). The pane and whether the column shows are kept in `ade-state.json` (`pane`,
-  `paneVisible`, already in schema 1), so the window opens the way it was left (TABS-15).
+  transcript column (TABS-19); while it shows without the focus, it moves the focus into it (W21). Each session's pane,
+  open or closed, and its width are kept in `ade-state.json` (`sessionPanes`, schema 6), so a session shows its pane
+  the way it was left (TABS-15; P7, above).
 - **The sessions decide which chat the panes follow.** `AdeSessions` calls `AdePanes.followChat(context)` with the shown
   chat when it shows one, and `follow(null)` when it shows a closed chat, the empty state, or the window closes. An
   `AdePane.Context` is the chat's `TranscriptModel` plus what a pane may need beyond it: the folder it works in (its

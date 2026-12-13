@@ -32,6 +32,14 @@ interface AdePaneHost {
      */
     ProjectServicesRegistry.@Nullable Lease lease(Path folder);
 
+    /**
+     * {@code folder}'s services when something holds them already (an agent's tools, a pane on screen), without
+     * taking a lease or starting any: what the rail's badges read (P7). Null when none are live, the default.
+     */
+    default com.editora.project.@Nullable ProjectServices liveServices(Path folder) {
+        return null;
+    }
+
     /** Opens {@code file} at {@code line} (1-based; 0 for none) in the IDE window on {@code folder}. */
     void openInIde(Path folder, Path file, int line);
 

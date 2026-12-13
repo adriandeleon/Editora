@@ -220,6 +220,14 @@ public interface AdeWindow {
 
         /** The keymap or the language changed: the stripe's names and chords follow (TBAR-03, TBAR-12). */
         default void settingsApplied() {}
+
+        /**
+         * Sets who hears that the panes follow another session: its catalog record id, each time it changes to another
+         * session (never for none). The window shows that session's pane as it was left, or closes it for a session
+         * it has no memory of (P7 of docs/ade-redesign-proposals-2026-12-12.md). Told at once of the session followed
+         * now, when there is one.
+         */
+        default void setOnSession(Consumer<String> session) {}
     }
 
     /** The window's echo area, at the left of its status bar (WIN-16). */

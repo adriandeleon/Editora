@@ -98,6 +98,15 @@ final class AdeRunTestPane extends AdeFolderPane {
     /** Run Tests: the folder's tests, windowlessly, as the agent's {@code run_tests} runs them (W24). */
     private final Button runTests = new Button();
 
+    /**
+     * The empty pane's next actions (P7 of docs/ade-redesign-proposals-2026-12-12.md): with no test run yet, Run Tests
+     * and, when the project has a configuration the ADE starts, Run App, in place of the heading's small Run Tests.
+     */
+    private final HBox nextActions;
+
+    private final Button runTestsNow = new Button();
+    private final Button runApp = new Button();
+
     /** Why Run Tests did not start a run (the test runner is off, no build…), until the next run is drawn. */
     private final Label runNote = new Label();
 
@@ -149,6 +158,21 @@ final class AdeRunTestPane extends AdeFolderPane {
         runTests.disableProperty().bind(running);
         testsRow = UiZoom.spacing(new HBox(testsHeading, runTests), 8);
         testsRow.setAlignment(Pos.CENTER_LEFT);
+        runTestsNow.setText(tr("ade.runTestPane.runTests"));
+        runTestsNow.getStyleClass().add("accent");
+        runTestsNow.setMinWidth(Region.USE_PREF_SIZE);
+        ControlNames.tip(runTestsNow, tr("ade.runTestPane.runTests.tip"));
+        runTestsNow.setOnAction(e -> runTests());
+        runApp.setText(tr("ade.runTestPane.runApp"));
+        runApp.setMinWidth(Region.USE_PREF_SIZE);
+        ControlNames.tip(runApp, tr("ade.runTestPane.runApp.tip"));
+        runApp.setOnAction(e -> configs.startFirst());
+        runApp.visibleProperty().bind(configs.startable);
+        runApp.managedProperty().bind(configs.startable);
+        nextActions = new HBox(runTestsNow, runApp);
+        nextActions.setAlignment(Pos.CENTER_LEFT);
+        nextActions.getStyleClass().add("ade-next-actions");
+        shown(nextActions, false);
         runNote.getStyleClass().add("ade-placeholder");
         runNote.setWrapText(true);
         runNote.setFocusTraversable(true); // reachable, so a screen reader reads why nothing ran
@@ -196,7 +220,18 @@ final class AdeRunTestPane extends AdeFolderPane {
         detail.setPrefRowCount(6);
         detail.getStyleClass().add("ade-run-detail");
         VBox.setVgrow(list, Priority.ALWAYS);
-        root.getChildren().addAll(apps.view, configs.view, testsRow, runNote, summary, task, list, detail, askButton);
+        root.getChildren()
+                .addAll(
+                        apps.view,
+                        configs.view,
+                        testsRow,
+                        runNote,
+                        summary,
+                        nextActions,
+                        task,
+                        list,
+                        detail,
+                        askButton);
         throttle.setOnFinished(e -> drawNow());
         enter();
     }
@@ -339,6 +374,9 @@ final class AdeRunTestPane extends AdeFolderPane {
         shown = run;
         running.set(run != null && run.running());
         shown(list, run != null); // no run: the summary's one line, no empty list under it (V9)
+        // No run yet: the next actions, Run Tests and Run App, in place of the heading's small Run Tests (P7).
+        shown(nextActions, run == null && folder != null);
+        shown(runTests, run != null);
         summary.getStyleClass().removeAll("ade-run-running", "ade-run-passed", "ade-run-failed", "ade-run-none");
         if (run == null) {
             summary.getStyleClass().add("ade-run-none"); // plain text, not a run's bold result line (re-check F5)
@@ -435,6 +473,11 @@ final class AdeRunTestPane extends AdeFolderPane {
         String where = source == null ? null : relative(source) + (row.line() > 0 ? ":" + row.line() : "");
         ask.accept(AdeAskAgent.test(row.name(), where, row.message(), row.stack()));
         return true;
+    }
+
+    /** The empty pane's Run Tests and Run App, while they show (tests). */
+    List<Button> nextActions() {
+        return nextActions.isManaged() ? List.of(runTestsNow, runApp) : List.of();
     }
 
     /**
