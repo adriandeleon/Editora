@@ -581,15 +581,25 @@ Each chat this window runs writes what its transcript shows to `sessions/<id>.js
 (`SessionCatalog.transcriptFile`; ADE review 2026-12-10, U17). `AdeChatLogs` holds one window's logs.
 
 - **Writing.** `AdeTranscriptLog` is a view of the chat's `TranscriptModel`, made with the chat (`AdeChatLogs.track`).
-  It keeps entries as they come, a reply's chunks joined and a call's updates merged, and hands them over as lines
-  (`TranscriptLog.line`): at once for the first of a burst, then at most every `FLUSH_MILLIS` (5 s), at a turn's
-  end, and as the window closes (`flushAll`). The lines are appended on the catalog's write chain, off the FX thread,
-  to a file made `rw-------` on POSIX. A chat the catalog no longer has gets nothing: a delete removed its log, and a
+  It keeps entries as they come, a reply's chunks joined and a call's updates merged, and hands them over as a
+  `Batch` of entries: at once for the first of a burst, then at most every `FLUSH_MILLIS` (5 s), at a turn's
+  end, and as the window closes (`flushAll`). On the catalog's write chain, off the FX thread, the batch's pictures
+  are kept first (`TranscriptImageStore`, below), then its lines are made (`TranscriptLog.line`, redacted there) and
+  appended to a file made `rw-------` on POSIX. A chat the catalog no longer has gets nothing: a delete removed its log, and a
   late write must not bring it back.
 - **What is kept.** Prompts, replies, thoughts, tool calls (title, kind, status, command, output, locations, diffs),
   tool lines, lines, failures, permission requests (their title), turn summaries and files, rewinds. Not the state:
   title, agent, model, mode, usage, plan. Every text goes through `SecretRedactor` first: the API keys of every AI
   provider in the settings, secret-named environment variables, well-known token formats.
+- **Pictures** (ADE vs Claude Code Desktop gap G5; docs/ade-transcript.md, "Images"). A prompt's or a tool call's
+  pictures are kept once each in `sessions/<id>.images/` (`SessionCatalog.imagesFolder`), the folder `rwx------`
+  and each file `rw-------` on POSIX, named by the picture's SHA-256 and its type's extension: the same screenshot
+  twice is one file. The line holds `"images": [{"file", "type", "name", "size", "w", "h"}]`, or `"kept": false`;
+  never the bytes. Once kept, the picture is read from its file and let go from memory (`TranscriptImage.storedAt`).
+  A session keeps at most `TranscriptImageStore.CAP` (200 MB): the files written or shown longest ago go first, and
+  their entries show "not kept". A reader resolves only names that are a content hash's, inside the folder, so a
+  line cannot point elsewhere. Deleting the chat deletes the folder (`SessionCatalog.deleteAll`). Pictures are not
+  redacted.
 - **Replays.** A clear starts a replay (a resume whose agent plays the chat again). What comes until the resume ends
   is written only when the log is empty, so a chat resumed after a relaunch is not written twice, and a chat from
   before the logs gets one from its agent's replay.

@@ -16,6 +16,7 @@ import java.util.logging.Logger;
 import javafx.stage.Window;
 
 import com.editora.agent.AcpJson;
+import com.editora.agent.TranscriptImage;
 import com.editora.ai.AiProvider;
 import com.editora.config.Settings;
 import com.editora.harness.SecretRedactor;
@@ -24,6 +25,7 @@ import com.editora.perf.OffFx;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
+import com.editora.session.TranscriptImageStore;
 import com.editora.session.TranscriptLog;
 import com.editora.session.TranscriptModel;
 import org.jspecify.annotations.Nullable;
@@ -131,9 +133,7 @@ final class AdeChatLogs {
         if (writers.containsKey(model)) {
             return;
         }
-        writers.put(
-                model,
-                new AdeTranscriptLog(model, redact, (replay, live) -> host.onCatalog(c -> write(c, id, replay, live))));
+        writers.put(model, new AdeTranscriptLog(model, redact, batch -> host.onCatalog(c -> write(c, id, batch))));
     }
 
     /**
@@ -154,6 +154,25 @@ final class AdeChatLogs {
         for (AdeTranscriptLog w : List.copyOf(writers.values())) {
             w.flush();
         }
+    }
+
+    /**
+     * Writes {@code batch} to chat {@code id}'s log: its pictures kept in the chat's picture folder first
+     * ({@link TranscriptImageStore}), then its lines, which name them. Nothing for a chat the catalog no longer has.
+     * The catalog's write chain.
+     */
+    static void write(SessionCatalog catalog, String id, AdeTranscriptLog.Batch batch) {
+        if (catalog.find(id).isEmpty() || !SessionRecord.isValidId(id)) {
+            return;
+        }
+        List<TranscriptImage> images = batch.images();
+        if (!images.isEmpty()) {
+            Path folder = catalog.imagesFolder(id);
+            for (TranscriptImage image : images) {
+                TranscriptImageStore.store(folder, image);
+            }
+        }
+        write(catalog, id, batch.replayLines(), batch.liveLines());
     }
 
     /**

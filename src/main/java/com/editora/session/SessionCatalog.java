@@ -279,6 +279,16 @@ public final class SessionCatalog {
     }
 
     /**
+     * Where chat {@code id}'s pictures live: {@code sessions/<id>.images}, beside its log ({@link TranscriptImageStore}),
+     * and removed with the chat.
+     *
+     * @throws IllegalArgumentException when {@code id} is not a valid session id
+     */
+    public Path imagesFolder(String id) {
+        return TranscriptImageStore.folderOf(transcriptFile(id));
+    }
+
+    /**
      * Every chat, archived ones included, most recently updated first. Never waits for a write under way: a change
      * shows as soon as it is made, before it is on disk.
      */
@@ -481,6 +491,7 @@ public final class SessionCatalog {
                 for (String id : removed) {
                     try {
                         files.deleteIfExists(transcriptFile(id));
+                        TranscriptImageStore.deleteFolder(imagesFolder(id)); // its pictures go with it
                     } catch (IOException e) {
                         saveFailures.accept(e);
                     }

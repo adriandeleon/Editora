@@ -6210,6 +6210,25 @@
 .agent-panel .agent-tool-card.completed .agent-tool-status { -fx-text-fill: -state-green; }
 .agent-panel .agent-tool-card.failed .agent-tool-status { -fx-text-fill: -state-red; }
 .agent-panel .agent-tool-body { -fx-padding: 0 8 6 26; }
+/* Pictures in the transcript (a tool's screenshot, a prompt's attachment): thumbnails that open the picture whole.
+   Under a tool card's head, open or not; on a prompt card under its text. The focus ring is the accent's, as a
+   button's (docs/ade-transcript.md, "Images"). */
+.agent-panel .agent-tool-card > .agent-image-strip { -fx-padding: 2 8 6 26; }
+.agent-panel .agent-user-turn > .agent-image-strip { -fx-padding: 4 0 2 0; }
+.agent-panel .agent-image-thumb {
+    -fx-cursor: hand;
+    -fx-padding: 2;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-border-color: -color-border-muted;
+    -fx-border-width: 1;
+}
+.agent-panel .agent-image-thumb:hover { -fx-border-color: -color-border-default; }
+.agent-panel .agent-image-thumb:focused { -fx-border-color: -color-accent-emphasis; -fx-border-width: 2; -fx-padding: 1; }
+.agent-panel .agent-image-frame { -fx-background-color: -color-bg-subtle; -fx-background-radius: 4; }
+.agent-panel .agent-image-placeholder { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; -fx-padding: 4; }
+.agent-image-viewer-canvas { -fx-background-color: -color-bg-inset; }
+.agent-image-viewer-status { -fx-text-fill: -color-fg-muted; }
 .agent-panel .agent-tool-location {
     -fx-text-fill: -color-accent-fg;
     -fx-cursor: hand;

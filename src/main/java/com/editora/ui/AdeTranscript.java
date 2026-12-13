@@ -636,7 +636,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         switch (event) {
             case TranscriptEvent.UserPrompt p -> {
                 closeOpen();
-                add(new AdeTranscriptEntry.Prompt(p.text(), p.context(), p.turn(), p.at(), p.autofix()));
+                add(new AdeTranscriptEntry.Prompt(p.text(), p.context(), p.turn(), p.at(), p.images(), p.autofix()));
                 retryable = null;
                 cards.turnStarted(); // a plan, and a wrap-up, are their turn's
                 turnStartedAt = p.at() > 0 ? p.at() : 0;

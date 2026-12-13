@@ -74,6 +74,11 @@ final class AgentToolCard extends VBox {
     private String output = "";
     private List<DiffPreview> diffs = List.of();
     private AcpJson.@Nullable Problems problems;
+    /** The pictures it returned (a screenshot), shown as thumbnails under the head, open or not. */
+    private List<com.editora.agent.TranscriptImage> images = List.of();
+    /** The thumbnails of {@link #images}, or null for none. */
+    private @Nullable Node imageStrip;
+
     private boolean expanded;
     /** Every step is shown (Agent: Show Every Step): the body shows, whatever its own open state. */
     private boolean detail;
@@ -202,6 +207,10 @@ final class AgentToolCard extends VBox {
         if (call.problems() != null) {
             problems = call.problems();
         }
+        if (!call.images().isEmpty() && !call.images().equals(images)) {
+            images = call.images();
+            showImages();
+        }
         if (call.status() != null && !call.status().isEmpty() && !call.status().equals(status)) {
             status = call.status();
             if (finished(status) && elapsedNanos < 0) {
@@ -212,6 +221,26 @@ final class AgentToolCard extends VBox {
             }
         }
         refresh();
+    }
+
+    /**
+     * Shows {@link #images} as thumbnails under the head (docs/ade-transcript.md, "Images"): a screenshot is what the
+     * call is for, so it shows without opening the card. Named by the call's title.
+     */
+    private void showImages() {
+        if (imageStrip != null) {
+            getChildren().remove(imageStrip);
+        }
+        imageStrip = AgentImages.strip(images, titleText.isEmpty() ? tr("agent.tool.untitled") : firstLine(titleText));
+        if (imageStrip != null) {
+            getChildren().add(1, imageStrip);
+        }
+    }
+
+    /** The thumbnails it shows, or null for none (tests). */
+    @Nullable
+    Node imageStrip() {
+        return imageStrip;
     }
 
     /** Marks a call the agent never finished (the turn ended or was stopped) as stopped, not running forever. */

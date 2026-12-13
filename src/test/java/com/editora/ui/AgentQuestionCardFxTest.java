@@ -296,9 +296,9 @@ class AgentQuestionCardFxTest {
         List<String> lines = new ArrayList<>();
         FxTestSupport.runOnFx(() -> {
             TranscriptModel model = new TranscriptModel();
-            AdeTranscriptLog log = new AdeTranscriptLog(model, s -> s.replace("sk-secret", "[hidden]"), (r, l) -> {
-                lines.addAll(r);
-                lines.addAll(l);
+            AdeTranscriptLog log = new AdeTranscriptLog(model, s -> s.replace("sk-secret", "[hidden]"), batch -> {
+                lines.addAll(batch.replayLines());
+                lines.addAll(batch.liveLines());
             });
             model.add(new TranscriptEvent.Busy(true));
             Map<String, String> answers = new LinkedHashMap<>();

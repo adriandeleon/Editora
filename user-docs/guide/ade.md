@@ -322,6 +322,28 @@ secret-named environment variables and well-known token formats are hidden
 before anything is written. Deleting the session deletes its log. A session from
 before Editora kept logs shows its title and **Open** only.
 
+The pictures a session shows (a tool's screenshot, a picture you attached) are
+kept once each beside its log, in `sessions/<id>.images`, readable by you
+alone, so a closed session still shows them. Pictures are kept as they are:
+nothing is hidden in them. A session keeps at most 200 MB of pictures; past
+that its oldest go, and their place in the transcript says **not kept**.
+Deleting the session deletes them.
+
+### Pictures in the transcript
+
+When a tool returns a picture, such as the screenshot the agent takes with the
+Preview pane's browser tools, it shows as a thumbnail under the tool's row,
+without opening the row. A picture you attach to a prompt shows on the prompt.
+Click a thumbnail, or Tab to it and press Enter or Space, to open the picture
+full size in a window of its own: it fits the window, **Copy Image** (`Ctrl+C`)
+copies it, **Save As…** (`Ctrl+S`) saves it, and Esc closes it.
+**Session: Open Latest Image** in the Command Palette opens the newest picture of
+the session shown. The IDE's AI Agent panel shows the same thumbnails.
+
+Images in the agent's replies still load only when they are inside the reply
+itself: a picture at a web address, or a file the reply names, shows as its
+alt text and address, and nothing is fetched.
+
 ### Finding in sessions
 
 **Find in Transcript** (your keymap's find key, `Ctrl+F` or `⌘F`, anywhere in the
@@ -736,7 +758,8 @@ As in the IDE's agent panel:
 - Click **Attach files…**, paste files or a picture, or drop files on the field
   to attach them.
   Each shows as a chip over the field; × or Backspace in an empty field takes it
-  off. The prompt in the transcript says what went with it.
+  off. The prompt in the transcript says what went with it, and shows an
+  attached picture as a thumbnail.
 - Type `/` for Editora's own commands first: `/new` (a new session), `/side`
   (a side session from this one), `/model`, `/mode`, `/review` and `/undo`
   (the last turn's changes), `/rewind` (to an earlier prompt) and `/copy` (the
@@ -1478,7 +1501,8 @@ Keys inside a focused list or field:
 | Sessions list | Enter opens, F2 renames, Delete (`⌘⌫` on a Mac) archives (deletes an archived session), ↑ ↓ skip the headings, typing goes to the filter and Backspace edits it, Shift+F10 or the Menu key opens the row menu |
 | Composer | Enter sends (queues while a turn runs), Shift+Enter adds a line, Esc stops (and pauses the queue), `@` mentions, `/` commands, ↑ ↓ earlier prompts |
 | Diff pane | K keeps, U undoes, Alt+↓ / Alt+↑ next / previous hunk, Enter opens in the IDE |
-| Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter or Space opens a tool call; Alt+↑ / Alt+↓ move to the previous / next card, the Menu key opens its menu, Esc lets go; Ctrl+F (your keymap's find) finds in it |
+| Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter or Space opens a tool call or a picture's thumbnail; Alt+↑ / Alt+↓ move to the previous / next card, the Menu key opens its menu, Esc lets go; Ctrl+F (your keymap's find) finds in it |
+| Picture viewer | Ctrl+C copies the picture, Ctrl+S saves it, Esc closes |
 | Permission card | ↑ ↓ choose, Enter answers, Esc denies |
 | New session dialog | Space or Enter flips the **Own worktree** switch |
 
