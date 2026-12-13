@@ -600,17 +600,31 @@ final class AgentSession implements AcpClient.Host {
      * thread.
      */
     CompletableFuture<String> send(String label, String composed, List<AgentMention> attached) {
+        return send(label, composed, attached, null);
+    }
+
+    /**
+     * As {@link #send(String, String, List)}, the prompt sent under uuid {@code messageId} to an agent that keeps its
+     * messages under one (the Claude Code CLI: {@link AcpClient#steers}; others are sent none), null for none.
+     */
+    CompletableFuture<String> send(
+            String label, String composed, List<AgentMention> attached, @Nullable String messageId) {
         long now = Instant.now().getEpochSecond();
         dispatch.set(DISPATCH_WAITING);
         return ensureSession()
-                .thenCompose(sid -> sendIn(sid, now, label, composed, attached))
+                .thenCompose(sid -> sendIn(sid, now, label, composed, attached, messageId))
                 // Before the caller hears the turn's end, so its next send starts from nothing on its way.
                 .whenComplete((stopReason, error) -> dispatch.set(DISPATCH_NONE));
     }
 
     /** {@link #send} once session {@code sid} is up. */
     private CompletableFuture<String> sendIn(
-            String sid, long now, String label, String composed, List<AgentMention> attached) {
+            String sid,
+            long now,
+            String label,
+            String composed,
+            List<AgentMention> attached,
+            @Nullable String messageId) {
         // Persist for resume as soon as the session exists — before the turn completes, so a crash mid-turn
         // still leaves the session resumable. Title (from the first prompt) is set once by the store; later
         // prompts only bump ordering/timestamp. rememberSession mutates an ObservableList, so it must run on the
@@ -625,18 +639,114 @@ final class AgentSession implements AcpClient.Host {
             return CompletableFuture.<String>failedFuture(new IOException(tr("status.agent.noSession")));
         }
         if (attached.isEmpty()) {
-            return prompted(() -> c.prompt(sid, composed));
+            return prompted(() -> c.prompt(sid, composed, List.of(), messageId));
         }
         // Problems, a diff and the like are read from the window and git off the FX thread.
+        return attachments(c, attached, folder)
+                .thenCompose(blocks -> prompted(() -> c.prompt(sid, composed, blocks, messageId)));
+    }
+
+    /** What {@code attached} sends to {@code c}'s agent, read by the place off the FX thread; a skip says why. */
+    private CompletableFuture<List<AcpJson.Attachment>> attachments(
+            AcpClient c, List<AgentMention> attached, @Nullable Path folder) {
         return place.attachments(
-                        attached,
-                        folder,
-                        c.acceptsImages(),
-                        note -> Platform.runLater(() -> {
-                            transcript.add(new TranscriptEvent.Line(note));
-                            host.setStatus(note);
-                        }))
-                .thenCompose(blocks -> prompted(() -> c.prompt(sid, composed, blocks)));
+                attached,
+                folder,
+                c.acceptsImages(),
+                note -> Platform.runLater(() -> {
+                    transcript.add(new TranscriptEvent.Line(note));
+                    host.setStatus(note);
+                }));
+    }
+
+    /**
+     * Whether this session's agent takes a prompt during a turn at all (the Claude Code CLI; known from the agent once
+     * it runs): its queued prompts offer Send during turn while one runs. {@link #canSteer} says whether one can go now.
+     */
+    boolean takesPromptsDuringTurn() {
+        AcpClient c = client;
+        return c != null && sessionId != null ? c.steers() : agent().claudeCli();
+    }
+
+    /**
+     * Whether a prompt can go into the turn that runs now ({@link #steer}): a turn runs, and its agent takes a message
+     * during one (the Claude Code CLI; ACP has no such message, so others take a prompt only between turns). FX thread.
+     */
+    boolean canSteer() {
+        AcpClient c = client;
+        return c != null && c.steers() && sessionId != null && transcript.busy() && resuming == null;
+    }
+
+    /**
+     * Writes {@code composed} (and what it attaches) into the turn that runs, under uuid {@code messageId}: the agent
+     * takes it in at its next step, and the turn ends once it is answered too (G4). Completes once written; fails when
+     * the turn ended first or the agent takes no message during a turn, and the caller sends it as a prompt then.
+     */
+    CompletableFuture<Void> steer(String composed, List<AgentMention> attached, String messageId) {
+        AcpClient c = client;
+        String sid = sessionId;
+        if (c == null || sid == null) {
+            return CompletableFuture.failedFuture(new IOException(tr("status.agent.noSession")));
+        }
+        if (attached.isEmpty()) {
+            return c.steer(sid, composed, List.of(), messageId);
+        }
+        return attachments(c, attached, sessionFolder).thenCompose(blocks -> c.steer(sid, composed, blocks, messageId));
+    }
+
+    /**
+     * Whether Rewind to here can take this session's agent back too (G6): its agent rewinds its conversation (the
+     * Claude Code CLI). A released session's is known by its agent, and done as it resumes.
+     */
+    boolean rewindsConversation() {
+        AcpClient c = client;
+        return c != null && sessionId != null && c.isAlive()
+                ? c.rewindsConversation()
+                : agentRewinds || agent().claudeCli();
+    }
+
+    /** Whether the agent this session last ran said it rewinds its conversation; kept once it is let go. */
+    private volatile boolean agentRewinds;
+
+    /** A rewind of the conversation that waits for the session to resume ({@link #rewindConversation}); or null. */
+    private AcpClient.@Nullable ConversationRewind pendingRewind;
+
+    /**
+     * Rewinds the agent's conversation to before prompt turn {@code turn}: the agent resumes it at the last message
+     * before that prompt ({@link TranscriptModel#resumePoint}), so it no longer has the turns from there. A session
+     * whose agent was let go does it as it resumes. Completes with true once done, false once it waits for the resume;
+     * fails when the point is not known or the agent refused. FX thread.
+     */
+    CompletableFuture<Boolean> rewindConversation(int turn) {
+        String point = transcript.resumePoint(turn);
+        if (point == null) {
+            return CompletableFuture.failedFuture(new IOException(tr("ade.rewind.conversation.unknown")));
+        }
+        AcpClient.ConversationRewind rewind = new AcpClient.ConversationRewind(
+                point.equals(TranscriptModel.CONVERSATION_START) ? null : point, transcript.promptMessageId(turn));
+        AcpClient c = client;
+        String sid = sessionId;
+        if (c == null || sid == null || !c.isAlive()) {
+            pendingRewind = rewind; // done as the session resumes, before its next prompt goes
+            return CompletableFuture.completedFuture(false);
+        }
+        return c.rewindConversation(sid, rewind).thenApply(v -> true);
+    }
+
+    /** Whether a rewind of the conversation waits for this session to resume (tests). */
+    boolean rewindWaits() {
+        return pendingRewind != null;
+    }
+
+    /** The chat whose conversation a new session starts as a copy of (its agent session id), or null. */
+    private @Nullable String forkFrom;
+
+    /**
+     * Starts this session, when its agent first starts, as a copy of agent session {@code parentSessionId}'s
+     * conversation (a side session that forks its parent, G6; the Claude Code CLI only). FX thread.
+     */
+    void forkFrom(@Nullable String parentSessionId) {
+        forkFrom = parentSessionId;
     }
 
     /** Sends the turn's prompt with {@code prompt}, unless Stop came first: then the turn ends {@code cancelled}. */
@@ -812,7 +922,18 @@ final class AgentSession implements AcpClient.Host {
                         // take the turn numbers they had, which this session's rewind book knows them by.
                         post((Runnable) () -> replaceKeptTranscript(entry.label()));
                     }
-                    return fresh.resumeSession(entry.sessionId(), folder, tools, extra);
+                    AcpClient.ConversationRewind rewind = fresh.rewindsConversation() ? pendingRewind : null;
+                    return fresh.resumeSession(entry.sessionId(), folder, tools, extra, rewind)
+                            .thenApply(info -> {
+                                if (rewind != null) {
+                                    Platform.runLater(() -> {
+                                        if (pendingRewind == rewind) {
+                                            pendingRewind = null; // the agent resumed rewound
+                                        }
+                                    });
+                                }
+                                return info;
+                            });
                 })
                 .whenComplete((sid, error) -> post((Runnable) () -> {
                     replaying = false; // after the replayed updates, which the inbox applies first
@@ -896,7 +1017,22 @@ final class AgentSession implements AcpClient.Host {
         Path cwd = startFolder(); // null: a private folder, made as the agent starts
         List<AcpJson.McpServer> tools = ops.editoraTools(); // on the FX thread: it reads settings
         List<String> extra = ops.extraFolders();
-        return openSession(cwd, (fresh, folder) -> fresh.newSession(folder, tools, extra));
+        String fork = forkFrom;
+        return openSession(cwd, (fresh, folder) -> {
+            if (fork != null && !fresh.forks()) {
+                return CompletableFuture.failedFuture(new IOException(tr("ade.sideStart.forkUnsupported")));
+            }
+            return fresh.newSession(folder, tools, extra, fork).thenApply(info -> {
+                if (fork != null) {
+                    Platform.runLater(() -> {
+                        if (forkFrom == fork) {
+                            forkFrom = null; // copied: the session is its own from here
+                        }
+                    });
+                }
+                return info;
+            });
+        });
     }
 
     /**
@@ -1245,6 +1381,7 @@ final class AgentSession implements AcpClient.Host {
         sessionFolder = folder;
         sessionProject = project;
         client = fresh;
+        agentRewinds = fresh.rewindsConversation(); // known still once its agent is let go (G6)
         sessionId = info.sessionId();
         models = info.models();
         modes = info.modes();
@@ -1468,9 +1605,11 @@ final class AgentSession implements AcpClient.Host {
                             null,
                             about == null,
                             matched == null ? TranscriptEvent.UNKNOWN_TIME : matched.at());
-                    transcript.add(about == null ? shown : shown.byAutofix(about));
+                    TranscriptEvent.UserPrompt sent = shown.sentAs(update.messageId(), update.duringTurn());
+                    transcript.add(about == null ? sent : sent.byAutofix(about));
                 }
             }
+            case MESSAGE_MARK -> transcript.add(new TranscriptEvent.MessageMark(update.text()));
             case PLAN -> transcript.add(new TranscriptEvent.Plan(update.planEntries()));
             case MODE_CHANGED -> {
                 currentModeId = update.text();
@@ -1514,7 +1653,7 @@ final class AgentSession implements AcpClient.Host {
      */
     private static boolean replays(AcpJson.Update update) {
         return switch (update.kind()) {
-            case AGENT_MESSAGE, AGENT_THOUGHT, TOOL_CALL, TOOL_CALL_UPDATE, PLAN, SUBAGENT -> true;
+            case AGENT_MESSAGE, AGENT_THOUGHT, TOOL_CALL, TOOL_CALL_UPDATE, PLAN, SUBAGENT, MESSAGE_MARK -> true;
             case USER_MESSAGE -> !update.text().isBlank();
             case MODE_CHANGED, OTHER -> false;
         };

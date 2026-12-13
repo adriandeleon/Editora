@@ -400,4 +400,45 @@ class TranscriptModelTest {
                 "Edit".length() + "out".length() + "sed".length() + "A.java".length() + 4,
                 new TranscriptEvent.ToolCall(call).chars());
     }
+
+    @Test
+    void aPromptSentDuringATurnJoinsItAndARewindResumesAtTheLastMessageBeforeAPrompt() {
+        TranscriptModel model = new TranscriptModel(InstantSource.fixed(Instant.ofEpochMilli(T0)));
+        model.add(new TranscriptEvent.UserPrompt("one", null, false).sentAs("p-1", false));
+        model.add(new TranscriptEvent.AgentText("A"));
+        model.add(new TranscriptEvent.MessageMark("m-1"));
+        model.add(new TranscriptEvent.UserPrompt("also", null, false).sentAs("p-1b", true));
+        model.add(new TranscriptEvent.MessageMark("m-2"));
+        model.add(new TranscriptEvent.UserPrompt("two", null, false).sentAs("p-2", false));
+        model.add(new TranscriptEvent.AgentText("B"));
+        model.add(new TranscriptEvent.MessageMark("m-3"));
+
+        assertEquals(2, model.turn(), "the prompt sent during turn 1 started none");
+        List<Integer> turns = model.entries().stream()
+                .filter(e -> e instanceof TranscriptEvent.UserPrompt)
+                .map(e -> ((TranscriptEvent.UserPrompt) e).turn())
+                .toList();
+        assertEquals(List.of(1, 1, 2), turns);
+        assertEquals(
+                TranscriptModel.CONVERSATION_START,
+                model.resumePoint(1),
+                "nothing before it: a rewind to the first prompt starts the conversation again");
+        assertEquals("m-2", model.resumePoint(2), "after the message that answered the prompt sent during turn 1");
+        assertEquals("p-2", model.promptMessageId(2));
+        assertNull(model.resumePoint(3), "no such turn");
+        assertTrue(
+                model.entries().stream().noneMatch(e -> e instanceof TranscriptEvent.MessageMark),
+                "marks take no room from what the chat shows");
+        model.restartTurns();
+        assertNull(model.resumePoint(2), "a replay numbers its prompts again, and names their points again");
+    }
+
+    @Test
+    void aRewindPointIsNotKnownWhenAnEarlierTurnLeftNoMark() {
+        TranscriptModel model = new TranscriptModel(InstantSource.fixed(Instant.ofEpochMilli(T0)));
+        model.add(new TranscriptEvent.UserPrompt("one", null, false)); // from a log written before marks were kept
+        model.add(new TranscriptEvent.AgentText("A"));
+        model.add(new TranscriptEvent.UserPrompt("two", null, false).sentAs("p-2", false));
+        assertNull(model.resumePoint(2));
+    }
 }

@@ -489,7 +489,11 @@ the palette, or **New Side Session…** on a session's row menu. The New session
 dialog opens filled from the parent: its project, agent, model and mode, and
 a new worktree cut from the parent's branch. A line names the parent. When
 the parent's worktree has uncommitted files, a line says so: they stay
-there, and the side session starts from the parent's last commit. A session
+there, and the side session starts from the parent's last commit. For a
+Claude Code parent, **Start with this session's conversation** (off by
+default) starts the side session's agent with a copy of the parent's
+conversation so far, then your first prompt; it runs in its own worktree, and
+the parent's conversation is not changed. Its transcript says so. A session
 that is archived, or that is itself a side session of a side session,
 starts none, and the status bar says why.
 
@@ -505,7 +509,9 @@ mode or a less permissive one it asked for, never a more permissive one. It
 is not opened for you: it appears under its parent in the sidebar. An agent
 cannot start one when the session already has four side sessions working or
 waiting on you, from a side session of a side session, or past the project's
-worktree limit; the transcript says why. The agent can also send its side
+worktree limit; the transcript says why. A Claude Code agent may ask for the
+side session to start with this session's conversation (`context: "fork"`);
+other agents cannot, and are told why. The agent can also send its side
 sessions messages (marked as from the parent's agent, not from you), and list
 them. A side session's agent can send its parent a message, which arrives as
 a note. Only you answer a side session's permission cards, stop, archive,
@@ -791,7 +797,7 @@ The prompt box under the transcript:
 
 | Key | Does |
 | --- | --- |
-| Enter | Send the prompt (**Send**); while a turn runs, queue it |
+| Enter | Send the prompt (**Send**); while a turn runs, queue it (or, in a Claude Code session, send it into the turn: see [The queue](#the-queue)) |
 | Shift+Enter | A new line |
 | Esc | Stop the running turn (**Stop**); queued prompts wait |
 | `@` | Mention a file, a symbol or the Git changes |
@@ -838,6 +844,24 @@ Send while the agent works and the prompt waits in a queue over the field; it
 goes when the turn ends, one at a time, in order. Each queued prompt has
 **Send now** (stop the turn and send this one first), **Edit** (back into the
 field) and **Remove**.
+
+**Send during turn.** In a Claude Code session, a queued prompt also has
+**Send during turn** while a turn runs. The prompt goes to the agent at once,
+without stopping it: the agent takes it in at its next step (after the tool it
+is running, say) and the turn goes on with it. The transcript shows it as your
+prompt, marked **Sent during the turn**, and the agent's reply follows it. What
+you attached or mentioned goes with it, as with any prompt. If the turn ends
+before the agent takes it, the prompt goes back to the front of the queue and is
+sent as the next turn. A prompt sent during a turn is part of that turn: rewind
+to the turn's own prompt to take it back. From the keyboard, **Session: Send
+First Queued Prompt During the Turn** in the command palette does the same for
+the first queued prompt.
+
+To make Enter do this for every prompt you send while a turn runs, set
+**Settings → AI → ADE → While a turn runs, Enter** to **Sends it during the
+turn** (the default is **Queues the prompt**). Other agents have no way to take
+a prompt during a turn: their queued prompts have no **Send during turn**,
+**Send now**'s tooltip says why, and Enter always queues.
 
 **Stop** (or Esc) pauses the queue: the turn ends, the queued prompts stay,
 and **Queue paused** shows over them; nothing is sent. A turn that fails pauses
@@ -991,9 +1015,18 @@ pick one.
   transcript says which, and the prompts are not marked: run **Rewind to
   Here…** again for the rest.
 
-The agent does not forget those turns: agents have no way to take them back.
-Your next prompt tells it which files were put back, and that note shows under
-the prompt. While a turn runs, **↶** is grayed and its tooltip says why: stop
+**In a Claude Code session**, the question offers two answers:
+
+- **Files and Conversation** (the default) puts the files back and takes the
+  agent back too: it forgets those turns, as if they had not run. The
+  transcript says **The agent's conversation was rewound too**. A session whose
+  agent was let go while idle is rewound as it resumes.
+- **Files Only** puts the files back and leaves the agent remembering the turns,
+  as with other agents.
+
+**With other agents** (and with **Files Only**), the agent does not forget those
+turns: those agents have no way to take them back. Your next prompt tells it
+which files were put back, and that note shows under the prompt. While a turn runs, **↶** is grayed and its tooltip says why: stop
 the turn first, or let it end. A prompt that ran before the session was opened in
 this window (one its log or its agent shows again) has no **↶**: Editora has
 no record of what it changed.

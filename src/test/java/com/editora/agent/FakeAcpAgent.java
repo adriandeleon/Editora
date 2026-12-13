@@ -36,7 +36,10 @@ import org.jspecify.annotations.Nullable;
  * {@code session/resume}, as the Claude Code CLI wrapper did: ADE review 2026-12-10, L2), {@code plan} (a plan mode among the modes, the session in it; every prompt is answered with
  * {@code MODE[<mode>] PROMPT[[<text>]]}, so a test sees both), {@code replay <file>} (each turn is played from a
  * fixture file: see {@link Replay}; the screenshot harness's ADE pictures use it), {@code effort} (as
- * {@code configopts}, with an effort level as a {@code thought_level} option: Low, Medium, High).
+ * {@code configopts}, with an effort level as a {@code thought_level} option: Low, Medium, High), {@code steer} (it
+ * says Editora's {@code steer}, {@code rewind} and {@code fork} as the Claude Code CLI agent does: a message written
+ * during a {@code #hang} turn is answered {@code STEERED[[<text>|<messageId>]]} and ends it, each ended turn names a
+ * message, and a rewind or a fork is written to {@link #REWOUND} or {@link #FORKED} in its folder).
  *
  * <p>Editora's MCP server, as the session offered it: {@code #mcp} answers {@code MCP[[<mcpServers>]]} (the last
  * {@code session/new}, {@code session/resume} or {@code session/load}'s; each started with its {@code env}), {@code
@@ -239,6 +242,7 @@ public final class FakeAcpAgent {
     }
 
     private void run(String scenario, java.io.InputStream input) throws Exception {
+        names = scenario.equals("steer");
         BufferedReader in = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
         String session = "sess-1";
         String model = "m1";
@@ -310,6 +314,14 @@ public final class FakeAcpAgent {
                     ObjectNode init = M.createObjectNode().put("protocolVersion", 1);
                     if (scenario.equals("load")) {
                         init.putObject("agentCapabilities").put("loadSession", true);
+                    } else if (scenario.equals("steer")) {
+                        // Editora's own, as the Claude Code CLI agent says them (G4, G6).
+                        init.putObject("agentCapabilities")
+                                .putObject("_meta")
+                                .putObject("editora")
+                                .put("steer", true)
+                                .put("rewind", true)
+                                .put("fork", true);
                     }
                     result(id, init);
                 }
@@ -322,6 +334,13 @@ public final class FakeAcpAgent {
                 }
                 case "session/new" -> {
                     mcpServers = params.path("mcpServers");
+                    String fork = params.path("_meta")
+                            .path("editora")
+                            .path("forkFrom")
+                            .asText("");
+                    if (!fork.isEmpty()) {
+                        note(FORKED, fork);
+                    }
                     if (params.hasNonNull("cwd")) {
                         sessionCwd = Path.of(params.path("cwd").asText());
                     }
@@ -338,6 +357,13 @@ public final class FakeAcpAgent {
                 }
                 case "session/resume" -> {
                     mcpServers = params.path("mcpServers");
+                    JsonNode rewind = params.path("_meta").path("editora").path("rewind");
+                    if (rewind.isObject()) {
+                        note(
+                                REWOUND,
+                                "resume:" + rewind.path("resumeAt").asText("") + "|"
+                                        + rewind.path("prompt").asText(""));
+                    }
                     if (scenario.equals("resumefail")) {
                         error(id, "unknown session");
                     } else {
@@ -385,6 +411,7 @@ public final class FakeAcpAgent {
                 case "session/prompt" -> {
                     String text = params.path("prompt").path(0).path("text").asText();
                     lastPrompt = params.path("prompt");
+                    turnSession = session;
                     if (scenario.equals("plan")) {
                         chunk(session, "MODE[" + mode + "] PROMPT[[" + text.replace("\n", "⏎") + "]]");
                     }
@@ -396,9 +423,58 @@ public final class FakeAcpAgent {
                         promptId = id; // answered later: by a cancel, or by the reply to a request of ours
                     }
                 }
+                case "_editora/session/steer" -> {
+                    if (promptId == null) {
+                        error(id, "No turn is running in this chat.");
+                    } else {
+                        String text = params.path("prompt").path(0).path("text").asText();
+                        String messageId = params.path("_meta")
+                                .path("editora")
+                                .path("messageId")
+                                .asText("");
+                        result(id, M.createObjectNode());
+                        chunk(session, "STEERED[[" + text + "|" + messageId + "]]");
+                        endTurn(promptId, "end_turn"); // the turn that waited ends with the message it took
+                        promptId = null;
+                    }
+                }
+                case "_editora/session/rewind" -> {
+                    note(
+                            REWOUND,
+                            "rewind:" + params.path("resumeAt").asText("") + "|"
+                                    + params.path("prompt").asText(""));
+                    result(id, M.createObjectNode());
+                }
                 default -> error(id, "unsupported: " + method);
             }
         }
+    }
+
+    /** {@code steer}: where {@code _editora/session/rewind} (or a resume with a rewind) is written, in the folder. */
+    public static final String REWOUND = "fake-agent-rewound.txt";
+
+    /** {@code steer}: where a {@code session/new} that forks another session writes that session's id. */
+    public static final String FORKED = "fake-agent-forked.txt";
+
+    /** Writes {@code text} to {@code file} in the agent's folder, for a test to read. */
+    private void note(String file, String text) {
+        try {
+            java.nio.file.Files.writeString(workDir.resolve(file), text, StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    /** The session of the last {@code session/prompt}: whose reply {@link #endTurn} names ({@code steer}). */
+    private @Nullable String turnSession;
+
+    /** Whether ended turns name their reply ({@code steer}). */
+    private boolean names;
+
+    /** Names the agent's last message, as the Claude Code CLI agent does ({@code _editora_message}). */
+    private void mark(String session) {
+        String messageId = java.util.UUID.randomUUID().toString();
+        update(session, "_editora_message", u -> u.put("messageId", messageId));
     }
 
     /** Replays a stored chat as updates: one prompt and its reply, which names the session. */
@@ -1084,6 +1160,10 @@ public final class FakeAcpAgent {
     }
 
     private void endTurn(JsonNode id, String stopReason) {
+        String session = turnSession;
+        if (names && id != null && session != null) {
+            mark(session); // the turn's reply is named before the turn ends, as the Claude Code CLI agent does
+        }
         if (id != null) {
             result(id, M.createObjectNode().put("stopReason", stopReason));
         }

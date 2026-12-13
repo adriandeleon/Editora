@@ -720,7 +720,13 @@ final class SettingCommands {
                         Settings.ADE_NOTIFY_CHOICES,
                         "settings.adeNotifyAutofixStarted.",
                         Settings::getAdeNotifyAutofixStarted,
-                        Settings::setAdeNotifyAutofixStarted));
+                        Settings::setAdeNotifyAutofixStarted),
+                choice(
+                        key("settings.adeEnterDuringTurn"),
+                        Settings.ADE_ENTER_CHOICES,
+                        "settings.adeEnterDuringTurn.",
+                        Settings::getAdeEnterDuringTurn,
+                        Settings::setAdeEnterDuringTurn));
     }
 
     private static List<Item> collab() {

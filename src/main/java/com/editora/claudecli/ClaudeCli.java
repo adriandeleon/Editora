@@ -188,6 +188,10 @@ public final class ClaudeCli {
      * Claude Code's system prompt ({@code --append-system-prompt-file}), or null for none. {@code guarded}: Auto-fix is
      * on for the chat, so {@link com.editora.agent.AgentGuards#CLI_DENY} are denied too (docs/ade-autofix.md, D5).
      * {@code effort} is the effort level ({@code --effort}, one of {@link #EFFORTS}), or null for the CLI's own default.
+     * {@code resumeAt} is a message of the session to resume at ({@code --resume-session-at}: what came after it is
+     * left out, docs/ade-sessions.md, "Rewinding the conversation"), or null for all of it. {@code forkFrom} is
+     * another session to start as a copy of ({@code --resume} it with {@code --fork-session}, the copy named
+     * {@code sessionId}; docs/ade-side-sessions.md, "Fork"), or null.
      */
     public record Launch(
             String sessionId,
@@ -198,10 +202,52 @@ public final class ClaudeCli {
             @Nullable String appendPromptFile,
             boolean guarded,
             @Nullable String effort,
-            List<String> addDirs) {
+            List<String> addDirs,
+            @Nullable String resumeAt,
+            @Nullable String forkFrom) {
 
         public Launch {
             addDirs = List.copyOf(addDirs);
+        }
+
+        /** A launch with {@code addDirs} as extra folders, starting the session from its start or its end. */
+        public Launch(
+                String sessionId,
+                boolean resume,
+                Mode mode,
+                String model,
+                @Nullable String mcpConfig,
+                @Nullable String appendPromptFile,
+                boolean guarded,
+                @Nullable String effort,
+                List<String> addDirs) {
+            this(sessionId, resume, mode, model, mcpConfig, appendPromptFile, guarded, effort, addDirs, null, null);
+        }
+
+        /** A launch with no extra folders that resumes at {@code resumeAt} or forks {@code forkFrom}. */
+        public Launch(
+                String sessionId,
+                boolean resume,
+                Mode mode,
+                String model,
+                @Nullable String mcpConfig,
+                @Nullable String appendPromptFile,
+                boolean guarded,
+                @Nullable String effort,
+                @Nullable String resumeAt,
+                @Nullable String forkFrom) {
+            this(
+                    sessionId,
+                    resume,
+                    mode,
+                    model,
+                    mcpConfig,
+                    appendPromptFile,
+                    guarded,
+                    effort,
+                    List.of(),
+                    resumeAt,
+                    forkFrom);
         }
 
         /** A launch at {@code effort}, with no extra folders. */
@@ -276,7 +322,10 @@ public final class ClaudeCli {
      * The argv that runs {@code binary} as the agent of one chat: print mode over stream-json both ways, partial
      * messages, permission prompts and the before-write hook answered by Editora ({@code --permission-prompt-tool
      * stdio}), the chat's id (a new one, or {@code --resume}), its mode and model, and Editora's tools as an MCP
-     * server, and its effort level when one was picked ({@code --effort}). {@code AskUserQuestion} comes as a
+     * server, and its effort level when one was picked ({@code --effort}). The CLI echoes each user message it takes
+     * ({@code --replay-user-messages}), so a message written during a turn is known to be taken in. A chat rewound
+     * resumes at a message ({@code --resume-session-at}); a fork resumes another session as a copy named by the chat's
+     * id ({@code --resume <other> --fork-session --session-id <id>}). {@code AskUserQuestion} comes as a
      * {@code can_use_tool} like any permission, and the transcript's question card answers it (docs/ade-transcript.md,
      * "Questions"). {@code extra} (the rest of the user's command setting) goes right after the program. A Windows
      * {@code .cmd} runs through {@code cmd /c}.
@@ -299,6 +348,7 @@ public final class ClaudeCli {
                 "stream-json",
                 "--verbose",
                 "--include-partial-messages",
+                "--replay-user-messages",
                 "--permission-prompt-tool",
                 "stdio",
                 "--permission-mode",
@@ -314,8 +364,17 @@ public final class ClaudeCli {
             argv.add("--add-dir");
             argv.add(dir);
         }
-        argv.add(launch.resume() ? "--resume" : "--session-id");
-        argv.add(launch.sessionId());
+        if (launch.forkFrom() != null) {
+            argv.addAll(List.of("--resume", launch.forkFrom()));
+            resumeAt(argv, launch);
+            argv.addAll(List.of("--fork-session", "--session-id", launch.sessionId()));
+        } else {
+            argv.add(launch.resume() ? "--resume" : "--session-id");
+            argv.add(launch.sessionId());
+            if (launch.resume()) {
+                resumeAt(argv, launch);
+            }
+        }
         if (!launch.model().isBlank()) {
             argv.add("--model");
             argv.add(launch.model());
@@ -334,6 +393,16 @@ public final class ClaudeCli {
             argv.add(launch.appendPromptFile());
         }
         return argv;
+    }
+
+    /**
+     * {@code --resume-session-at} when the launch names a message to resume at. {@code --resume-drops-turn} is left
+     * out: it only makes the CLI check that what is left out is one turn, and a rewind may leave out several.
+     */
+    private static void resumeAt(List<String> argv, Launch launch) {
+        if (launch.resumeAt() != null) {
+            argv.addAll(List.of("--resume-session-at", launch.resumeAt()));
+        }
     }
 
     /**

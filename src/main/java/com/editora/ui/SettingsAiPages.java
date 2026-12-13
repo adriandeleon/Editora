@@ -480,6 +480,15 @@ final class SettingsAiPages {
                 Settings::isAdeKeepAwake,
                 Settings::setAdeKeepAwake,
                 "ade agentic sessions keep awake sleep suspend power computer machine working turn");
+        w.choiceRow(
+                ade,
+                Category.AGENT,
+                "adeEnterDuringTurn",
+                true,
+                Settings.ADE_ENTER_CHOICES,
+                Settings::getAdeEnterDuringTurn,
+                Settings::setAdeEnterDuringTurn,
+                adeKeys + "enter send queue steer during turn running claude code interrupt correct");
         this.adeCard = ade.box();
         // Auto-fix (docs/ade-autofix.md): what wakes a watched chat, its caps, and its notices.
         Card fix = w.card(p, tr("settings.agent.autofix.title"));

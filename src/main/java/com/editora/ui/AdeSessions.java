@@ -106,6 +106,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** Rewind to here, for the prompt picked (docs/ade-transcript.md); no default chord. */
     static final String REWIND = "ade.rewind";
 
+    /** Send during turn on the shown session's first queued prompt (G4): the palette's way to the row's button. */
+    static final String SEND_DURING_TURN = "ade.sendDuringTurn";
+
     /** Search Sessions: words found in every chat's transcript log (ADE review 2026-12-10, U16). */
     static final String SEARCH_SESSIONS = "ade.searchSessions";
 
@@ -784,6 +787,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             registry.register(Command.of(GO_TO_SESSION + n, () -> attention.goToSession(nth)));
         }
         registry.register(Command.of(REWIND, chatActions::rewindShown));
+        registry.register(Command.of(SEND_DURING_TURN, chatActions::sendDuringTurnShown));
         registry.register(Command.of(SEND, () -> sides.focused.composer.submit())); // the focused side's composer
         registry.register(Command.of(TOGGLE_SPLIT, this::toggleSplit));
         registry.register(Command.of(ALLOW, () -> answer("allow_once")));
@@ -1951,6 +1955,19 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public boolean steer(
+                    AdeChat chat,
+                    AgentPanel.Outgoing prompt,
+                    java.util.function.Consumer<AgentPanel.Outgoing> notTaken) {
+                return lifecycle.steer(chat, prompt, notTaken);
+            }
+
+            @Override
+            public boolean enterSteers() {
+                return Settings.ADE_ENTER_STEER.equals(shared.getSettings().getAdeEnterDuringTurn());
+            }
+
+            @Override
             public void giveBack(AdeChat chat, String prompt) {
                 lifecycle.giveBack(chat, prompt);
             }
@@ -2575,7 +2592,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                             : known;
                 },
                 firstRun,
-                new AdeNewSessionDialog.Side(AdeSessionList.titleOf(offer.parent()), offer.parentTree()));
+                new AdeNewSessionDialog.Side(
+                        AdeSessionList.titleOf(offer.parent()),
+                        offer.parentTree(),
+                        // Start with this session's conversation (G6): a Claude Code parent that has an agent session.
+                        offer.agent().claudeCli() ? offer.parent().acpSessionId() : null));
     }
 
     /** What every chat this window runs asks of the window (tests: a chat's place built by hand). */

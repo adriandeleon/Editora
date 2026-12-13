@@ -44,6 +44,7 @@ final class AgentPanelView implements TranscriptView {
                 }
             }
             case TranscriptEvent.AgentText t -> panel.appendChunk(t.text(), t.at());
+            case TranscriptEvent.MessageMark m -> {} // where a rewind resumes: the panel has no Rewind
             case TranscriptEvent.Thought t -> panel.appendThought(t.text());
             case TranscriptEvent.ToolCall c -> panel.toolCall(c.call());
             case TranscriptEvent.ToolLine l -> panel.appendToolLine(l.command());

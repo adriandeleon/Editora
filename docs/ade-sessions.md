@@ -498,8 +498,23 @@ While a turn runs, Send queues the prompt (decision 3 of the 2026-12-10 review) 
 (`AdeChatActions.queue`), shown as rows over the field: the text (or its attachments), **Send now**, **Edit** and
 **Remove**. As the turn ends (`Busy(false)` in the transcript) the first queued prompt goes, one turn each, in order.
 
-- **Send now** stops the running turn and sends that prompt first. ACP has no way to add to a turn that runs, so
-  "steering" is stop-and-send: the agent sees the stopped turn and then the new prompt.
+- **Send now** stops the running turn and sends that prompt first. ACP has no way to add to a turn that runs, so for
+  an ACP agent "steering" is stop-and-send: the agent sees the stopped turn and then the new prompt. Its tooltip says
+  so (`ade.queue.sendNow.betweenTurns`) for any agent but the Claude Code CLI.
+- **Send during turn** (G4, the Claude Code CLI only: `AcpClient.steers()`, from `agentCapabilities._meta.editora.steer`
+  at `initialize`) shows on a row while a turn runs (`AdeComposer.setBusy` shows and hides it). It takes the prompt off
+  the queue and sends it into the turn (`AdeChatLifecycle.steer` → `AgentSession.steer` → `AcpClient.steer`, Editora's
+  `_editora/session/steer` method): `ClaudeCodeAgent` writes it to the CLI's stdin at once, under a uuid the ADE gave
+  it (`_meta.editora.messageId`). The transcript shows it at once as a `UserPrompt` with `duringTurn` (a caption "Sent
+  during the turn"; it joins the running turn's number, starts none, and has no ↶). Attachments and mentions are read
+  as a prompt's are. The CLI (2.1.332, recorded in `steer.jsonl` and `steer-queued.jsonl`) either folds it into the
+  running turn at its next step (one `result` naming both messages in `user_message_uuids`) or runs it as a turn of
+  its own right after (a second `result`); the agent keeps the ACP turn open until every message written for it is
+  answered (`Chat.awaiting`), so the reply binds to the turn the ADE shows. A turn that ended before the write is
+  refused (`No turn is running`): the prompt goes back to the front of the queue and is sent as the next turn.
+- **Enter during a turn** follows the setting `adeEnterDuringTurn` (Settings → AI → ADE, "While a turn runs, Enter":
+  `queue`, the default, or `steer`; schema 218): with `steer`, Send in a Claude Code session sends into the turn as
+  **Send during turn** does, and Send's tooltip says so (`ade.composer.steer.tooltip`). Other agents always queue.
 - **Stop pauses the queue** (decision 1 of the UI/UX review of 2026-12-11, C14). Stop, Esc and **Session: Stop** call
   `AdeChatActions.pause` before stopping the turn: the rows stay under "Queue paused" and nothing is sent as the
   stopped turn ends. A turn that fails pauses the queue too (the `Failure` event, heard just after the turn's
@@ -616,6 +631,37 @@ servers' idle eviction (`SessionTable`) is per server and per window.
   `session/load` does (ADE review 2026-12-10, L2). The Claude Code CLI's processes are tracked in `ProcessRegistry`
   as agents while they run (L5).
 
+## Rewinding the conversation
+
+Rewind to here (`AdeRewind`, docs/ade-transcript.md) puts files back. In a Claude Code session it can take the agent
+back too (G6): the question is a choice (`AdeRewind.scopeQuestion`, `AdeChatActions.askScope`) of **Files and
+Conversation** (the default) and **Files Only**; other agents keep the yes-or-no question and the note to the agent.
+
+- **Message ids.** Each prompt goes with a uuid the ADE makes (`_meta.editora.messageId` on `session/prompt`, sent only
+  to an agent that `steers()`); the CLI keeps the user message under it (`uuid` on the stream-json line) and echoes it
+  (`--replay-user-messages`). `ClaudeCodeAgent` names each of the CLI's own top-level messages (assistant messages and
+  tool results) to the ADE with an `_editora_message` update (`UpdateKind.MESSAGE_MARK`, `TranscriptEvent.MessageMark`).
+  Marks are not transcript entries: the model keeps only the last one before each prompt (`resumePoints`), and the
+  log writes one a turn (`{"type":"mark","id":…}`, the last before the next prompt or the turn's end;
+  `AdeTranscriptLog.pendingMark`), so a long chat pays nothing for them. Prompts keep their uuid as `id` (and `during`)
+  in the log, so a reopened chat still knows them.
+- **The point.** `TranscriptModel.resumePoint(turn)` is the last mark before that turn's prompt; the chat's first prompt
+  gives `CONVERSATION_START`; a prompt whose earlier turns left no mark (a log from before marks were kept) gives null,
+  and the conversation is not rewound (the transcript says so and the note goes as with Files Only).
+- **Done after the files.** Only when every file went back: then `AgentSession.rewindConversation` sends
+  `_editora/session/rewind {resumeAt, prompt}`. The agent stops the CLI and starts it again with `--resume <session>
+  --resume-session-at <resumeAt>` (the CLI keeps the chain up to and including that message; a later plain `--resume`
+  follows the new leaf). A rewind to before the first prompt starts a new CLI session (`cliSession` in the agent's
+  kept transcript), since the first prompt has no message before it. `--resume-drops-turn` is not used: it checks that
+  exactly one turn is dropped, and a rewind may drop several. The transcript adds "The agent's conversation was rewound
+  too", and no note goes with the next prompt. A failure falls back to the note.
+- **A released session** keeps the rewind (`AgentSession.pendingRewind`) and passes it with the resume
+  (`_meta.editora.rewind` on `session/load`): the agent's replay then leaves the rewound prompts out
+  (`ClaudeTranscript.shown`), and its CLI resumes at the point.
+- **Kept by the agent.** `claude-cli-chats/<id>.jsonl` keeps an `_editora_rewind` marker (and `_editora_fork` for a
+  fork): until the next prompt is taken (its echo), every start of the chat's CLI resumes at the point, so a restart
+  in between (an effort change, a crash, a relaunch) does not undo the rewind.
+
 ## Transcript log
 
 Each chat this window runs writes what its transcript shows to `sessions/<id>.jsonl`
@@ -628,7 +674,8 @@ Each chat this window runs writes what its transcript shows to `sessions/<id>.js
   are kept first (`TranscriptImageStore`, below), then its lines are made (`TranscriptLog.line`, redacted there) and
   appended to a file made `rw-------` on POSIX. A chat the catalog no longer has gets nothing: a delete removed its log, and a
   late write must not bring it back.
-- **What is kept.** Prompts, replies, thoughts, tool calls (title, kind, status, command, output, locations, diffs),
+- **What is kept.** Prompts (with the uuid the agent keeps each under and whether it was sent during a turn), message
+  marks (where a rewind of the conversation resumes), replies, thoughts, tool calls (title, kind, status, command, output, locations, diffs),
   tool lines, lines, failures, permission requests (their title), turn summaries and files, rewinds. Not the state:
   title, agent, model, mode, usage, plan. Every text goes through `SecretRedactor` first: the API keys of every AI
   provider in the settings, secret-named environment variables, well-known token formats.
