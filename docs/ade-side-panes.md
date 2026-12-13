@@ -447,7 +447,8 @@ It opens from:
 
 - the session header's **Review** and **Session: Review Changes** (`ade.session.review`), which now toggle review
   mode (open, then back);
-- a turn summary's **Review** (`ade.turn.review`), which opens it on that turn's changes;
+- a turn summary's **Review** (`ade.turn.review`), which opens it on that turn's changes, and a file chip in the turn's footer (P2) then
+  selects that file in review mode's diff;
 - the Diff pane's **Open review** button (an icon at the end of its tools row, named "Open review");
 - the ship track's **Review** and **Committed** steps (see [ade-ui-design.md](ade-ui-design.md#the-ship-track)).
 

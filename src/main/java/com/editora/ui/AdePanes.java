@@ -780,10 +780,13 @@ final class AdePanes implements AdeWindow.Panes {
 
     /**
      * Selects {@code file}'s row in the Diff pane once it shows: a turn footer's file chip, after the turn's Review
-     * opened the pane on that turn (P2). Nothing when the Diff pane is not shown.
+     * opened the pane on that turn (P2), or review mode's diff since the turn's Review opens review mode (P8). Nothing
+     * when neither shows.
      */
     void selectFile(Path file) {
-        if (shownPane() instanceof AdeDiffPane diff) {
+        // Review mode's diff while it shows: the turn's Review opened it, not the Diff pane (P8).
+        AdePane target = review instanceof AdeReviewMode mode ? mode.diff() : shownPane();
+        if (target instanceof AdeDiffPane diff) {
             diff.selectFile(file);
         }
     }

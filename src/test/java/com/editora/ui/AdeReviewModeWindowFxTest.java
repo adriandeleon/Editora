@@ -167,6 +167,28 @@ class AdeReviewModeWindowFxTest {
     }
 
     /**
+     * A turn footer's file chip (P2) selects its file in the diff after the turn's Review. Since P8 that Review opens
+     * review mode, not the Diff pane, and the chip selected nothing: it looked for a shown Diff pane only.
+     */
+    @Test
+    void aFileChipSelectsItsFileInReviewModesDiff() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord r = start(sessions, "chip-me");
+        Path tree = Path.of(java.util.Objects.requireNonNull(r.worktreeFolder()));
+        write(tree, "a.txt", "one, fixed\n");
+        write(tree, "new.txt", "new\n");
+        run(AdeSessions.SESSION_REVIEW);
+        AdeReviewMode mode = awaitReview(sessions, 2);
+        Path wanted = tree.resolve("new.txt").toAbsolutePath().normalize();
+        FxTestSupport.runOnFx(() -> sessions.sidePanes().selectFile(wanted));
+        Await.until(
+                () -> onFx(
+                        () -> mode.diff().list().getSelectionModel().getSelectedItem() instanceof AdeDiffPane.FileRow f
+                                && f.file().equals(wanted)),
+                "the chip's file selected in review mode's diff");
+    }
+
+    /**
      * C opens the comment field focused, so what is typed next goes into it. It asked for the focus one runnable later,
      * before the list had laid the field into its cell and given it a skin, and the focus stayed on the list: the
      * typed comment went nowhere and Ctrl+Enter stored nothing (seen in the P8 screenshot run).

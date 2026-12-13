@@ -619,7 +619,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
 
     /**
      * Selects {@code file}'s row: now, when the list shows it and is not being read; else when the next reading shows
-     * (a turn footer's file chip, after the turn's Review, P2).
+     * (a turn footer's file chip, after the turn's Review, P2; review mode's file list, P8).
      */
     void selectFile(Path file) {
         Path wanted = file.toAbsolutePath().normalize();
@@ -638,25 +638,6 @@ final class AdeDiffPane implements AdePane, TranscriptView {
 
     /** The file whose row the next reading selects (a transcript's file link), or null. */
     private @Nullable Path wantedFile;
-
-    /**
-     * Selects {@code file}'s row and scrolls it to the top (review mode's file list, P8); while a reading is under way
-     * and the file is not listed yet, once that reading lands. False when it is not listed.
-     */
-    boolean selectFile(Path file) {
-        List<Row> rows = list.getItems();
-        for (int i = 0; i < rows.size(); i++) {
-            if (rows.get(i) instanceof FileRow f && f.file().equals(file)) {
-                list.getSelectionModel().select(i);
-                list.scrollTo(i);
-                return true;
-            }
-        }
-        if (reading.get()) {
-            wantedFile = file;
-        }
-        return false;
-    }
 
     /** Pure: review mode's line-number gutter, right-aligned in five columns ("" for a removed line's). */
     static String wideGutter(int number) {
