@@ -125,12 +125,12 @@ when you ask (see [Side panes](#side-panes)).
 
 While the ADE has no session at all, its middle column lists your **recent
 projects**: up to eight IDE projects, the one you used most recently first,
-each with its folder and the branch it has checked out. Pick one to start a
-session in it (the New session dialog opens on that project, the keys in
-**First prompt**), or **Other folder…** for any other folder. Tab reaches each
+each with its folder and the branch it has checked out, under the start
+screen's box (see [Starting one](#starting-one)). Pick one to choose it there,
+the keys in the box, or **Other folder…** for any other folder. Tab reaches each
 row, and while the keys are in the list, `1` to `9` press the numbered rows.
 A screen reader reads each row as its project, folder and branch. The list goes
-once you have a session; **New session** is always there.
+once you have a session; the start screen is always there.
 
 ## The window
 
@@ -172,10 +172,39 @@ in.
 
 ### Starting one
 
+With no session open, the middle column asks **What should the agent do?**
+Type the task in its box and press **Enter** (**Shift+Enter** adds a line).
+The chips under the box say where and with what it runs; click one to change
+it:
+
+- **The project**: your IDE projects, the other folders your sessions use,
+  then **Other folder…**. It starts on the project of the row you are on in
+  the sidebar, else on the one the IDE has active or you used last.
+- **from main**: the branch a new worktree starts from. It shows while the
+  worktree is on.
+- **New worktree** / **In the folder**: whether the session gets a Git
+  worktree of its own (see [Worktrees](#worktrees)). It shows only for a folder
+  in a Git repository, and it starts as you left it in that folder.
+- **The agent**: one of the agents set up in **Settings → AI Agent**; one not
+  found on this computer says so.
+- **Model** and **mode**: they show once the agent has offered some.
+
+The session starts as the dialog below would start it, and the keys go to its
+box. **Start from an issue…** lists your repository's open issues on GitHub or
+GitLab; pick one and its title and link go into the box, and the session's
+branch is named after it. Under the box are the sessions that **need you** and
+your **recent sessions**; click one to open it.
+
 Press **New session** in the sidebar, or `Ctrl+Shift+N` (**Agent: New
-Session**; `Ctrl+Alt+J` in the IntelliJ IDEA keymap, `⇧⌘U` on a Mac).
+Session**; `Ctrl+Alt+J` in the IntelliJ IDEA keymap, `⇧⌘U` on a Mac), to show
+the start screen from anywhere, even over a session you have open; **Esc**, or
+the link at its top, takes you back to that session.
 `Ctrl+Shift+U` works too, except in a text field on Linux, where the input
-method takes it for typing a Unicode character. The dialog asks for:
+method takes it for typing a Unicode character.
+
+**More options…** under the box, or **New Session with All Options…** in the
+command palette, opens the New session dialog with what you typed. It asks
+for:
 
 - **Project folder**: your IDE projects by name, in the sidebar's order, then
   the other folders your sessions use, then **None** for a private, empty folder

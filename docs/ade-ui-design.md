@@ -22,7 +22,7 @@ on it is the CUA keymap's. The app shows the active keymap's chord there (KBD-13
 | 4e | [PaneRunTest](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-PaneRunTest) | The last run, test tree with failures first, and the failure with Ask agent to fix. |
 | 4f | [PanePR](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-PanePR) | PR with CI checks (Forge layer, ChecksPoll), a failed shard, Ask agent to fix, and Re-run failed. |
 | 5 | [NewSession](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-NewSession) | New session dialog. Fields: project, worktree switch with base branch and branch name, agent, model, approval mode, first prompt. |
-| 6 | [Empty](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-Empty) | First run: the ways in with their chords, recent projects (1–9), and the agents found on this machine. |
+| 6 | [Empty](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-Empty) | First run: the ways in with their chords, recent projects (1–9), and the agents found on this machine. Since P5 the start screen ("Start screen", below). |
 | 7 | [Split](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-Split) | Two sessions side by side. One is working and one is waiting on its card. |
 | 8 | [SideBySide](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-SideBySide) | ADE and IDE windows side by side. Clicking a diff line opens the IDE at `FindBar.java:142`. |
 
@@ -279,8 +279,39 @@ out the bar again (`typingLaysTheBarOutOnlyWhenTheButtonFlips`).
 tooltip), then Send now · Edit · Remove (and Send during turn in a Claude Code session) as quiet text buttons; "Queue
 paused" over them while Stop or a failed turn holds them. The plan limit line (⚠, amber or red) stays over the card.
 
-**Not done here.** The `@` list keeps its look; the start screen's composer (P5) and the IDE panel's composer (D5) take
-this card later. The ring is the composer's own; the header's usage ring (P9) is separate.
+**Not done here.** The `@` list keeps its look; the IDE panel's composer (D5) takes this card later (the start
+screen's took it in P5, below). The ring is the composer's own; the header's usage ring (P9) is separate.
+
+## Start screen
+
+Since 2026-12-13 (P5 of [the redesign proposals](ade-redesign-proposals-2026-12-12.md); behaviour in
+[ade-sessions.md](ade-sessions.md), "New session"). The middle column with no session is `AdeStartScreen`, which took
+the place of the empty state's New session button and of the dialog as the first step. `AdeStartScreenFxTest` pins it.
+
+![The start screen over an open session: the back link, the title, the composer card with project, base, worktree and agent chips, then Needs you and Recent sessions](images/ade-redesign-2026-12-12/p5-over-after-light.png)
+
+Before and after, light and dark: first launch
+([before](images/ade-redesign-2026-12-12/p5-first-before-light.png),
+[after](images/ade-redesign-2026-12-12/p5-first-after-light.png)), with recent sessions and none open
+([before](images/ade-redesign-2026-12-12/p5-recent-before-light.png),
+[after](images/ade-redesign-2026-12-12/p5-recent-after-light.png)), and New Session over an open session (before: the
+dialog, [before](images/ade-redesign-2026-12-12/p5-over-before-light.png),
+[after](images/ade-redesign-2026-12-12/p5-over-after-light.png)); the `-dark` files beside them. They come from
+`scripts/screenshots/docs11/ade-start.txt` (the "before" from the same steps on the base, the dialog by `winshot`).
+
+**From the top**, in one 640 px column centred in a scroll pane: the back link ("← Back to “title”", only over a
+session); the title "What should the agent do?" at 17 px bold; the composer card, P4's `ade-composer-card` with the
+field at 14.5 px and four rows tall, and its bar: the chips (`ade-composer-chip` pills, menus opening downward) in a
+wrapping row, the round Send (P4's `ade-composer-send`, ↑) at the right. The worktree toggle is a pill in the accent's
+subtle tone while on ("New worktree"), quiet while off ("In the folder"). A risky mode chip carries ⚠ and the amber of
+`ade-composer-chip-warn`. Under the card, one line: **Start from an issue…** (a quiet text button) at the left, **More
+options…** (a link) at the right; the folder-gone error under that. Then the sections, each with a small bold title:
+Needs you, Recent sessions; each card is a flat button with the state glyph (the accent while working, amber for needs
+you, red for failed), the title, and a muted line "project · state · age". Then the first run's pieces as they were:
+Turn on AI, the recent projects, the agents found, the keymap question.
+
+**One main action.** Send is the accent; while AI is off Turn on AI is the one accent button and Send is disabled. The
+rules are under `/* P5 start screen` at the end of `ade.css`.
 
 ## Reusing the IDE agent cells
 

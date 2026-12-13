@@ -1136,7 +1136,6 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     public List<@Nullable String> menuRows() {
         List<@Nullable String> rows = new ArrayList<>();
         rows.add(NEW_SESSION);
-        rows.add(NEW_SESSION_DIALOG);
         rows.add(NEW_SIDE_SESSION);
         rows.add(OPEN_SESSION);
         rows.add(null);
