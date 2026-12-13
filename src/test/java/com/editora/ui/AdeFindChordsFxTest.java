@@ -326,7 +326,8 @@ class AdeFindChordsFxTest {
             Button send = FxTestSupport.field(composer, "action");
             String sendTip = ControlNames.tipText(send);
             assertTrue(sendTip.startsWith(tr("ade.composer.send.tooltip")), sendTip);
-            assertTrue(sendTip.contains("Enter"), "Send names its key: " + sendTip);
+            // The key as the platform writes it: Enter on Windows and Linux, ↩ on macOS.
+            assertTrue(sendTip.contains(KeymapManager.isMac() ? "↩" : "Enter"), "Send names its key: " + sendTip);
         });
     }
 
