@@ -99,12 +99,12 @@ Ctrl+Alt chords are safe on Windows layouts that type with AltGr. On macOS, Ctrl
 | `window.openAde` (IDE) / `ade.showIde` (ADE) | Ctrl+Alt+A | ⌘⌥A | `C-x 5 a` | Flip between the two windows |
 | `tool.adeDiff` … `tool.adePreview` | Ctrl+Alt+1 … 8 | ⌘⌥1 … 8 | `C-M-1` … `C-M-8` | A side pane, in the stripe's order: Diff, Plan, Terminal, Files, Run/Test, Problems, PR, Preview (TABS-13). Shows it; focuses it when it shows but the focus is elsewhere; hides it from inside it (ADE UI/UX review 2026-12-11, W20/W21). `tool.adeTasks` has no key: it shows the Plan pane, which holds the earlier task lists (W19) |
 | (in the Preview pane's page) | Shift+Esc | ⇧Esc | Shift+Esc | Leave the page for its address: every other key goes to the page, as in a terminal (KBD-15) |
-| `ade.openInIde` | Ctrl+Alt+I | ⌘⌥I | `C-x 5 i` | Open the focused line or hunk in the IDE |
+| `ade.openInIde` | — | — | — | Open the focused line or hunk in the IDE. Designed as Ctrl+Alt+I, ⌘⌥I, `C-x 5 i`; no keymap has it yet |
 | `ade.nextWaiting` | Ctrl+Alt+W | ⌘⌥W | `C-M-w` | Go to the next session waiting on you |
 | `agent.permission.allow` | Ctrl+Alt+Y | ⌘⌥Y | `C-M-y` | Allow once (in the IDE too) |
 | `agent.permission.allowAlways` | Ctrl+Alt+Shift+Y | ⌘⌥⇧Y | `C-M-S-y` | Always for this session |
 | `agent.permission.reject` | Ctrl+Alt+X | ⌘⌥X | `C-M-x` | Deny |
-| `ade.wrapUp.primary` | Ctrl+Alt+G | ⌘⌥G | `C-M-g` | The wrap-up card's first button |
+| `ade.wrapUp.primary` | — | — | — | The wrap-up card's first button. Designed as Ctrl+Alt+G, ⌘⌥G, `C-M-g`; no keymap has it yet |
 | `ade.toggleUnread` | Ctrl+Alt+U | ⌘⌥U | `C-M-u` | Mark read / unread |
 | `ade.togglePin` | Ctrl+Alt+Shift+P | ⌘⌥⇧P | `C-M-S-p` | Pin / unpin |
 | `ade.toggleSplit` | Ctrl+Alt+\\ | ⌘⌥\\ | `C-M-\` | Open or close the split view |

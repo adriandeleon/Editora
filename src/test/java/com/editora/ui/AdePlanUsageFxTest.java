@@ -59,8 +59,8 @@ class AdePlanUsageFxTest {
         FxTestSupport.awaitFxCondition(() -> u.view().isVisible(), "the footer shows");
         String folded = FxTestSupport.callOnFx(u::text);
         assertEquals(
-                tr("ade.planUsage.short.session") + " " + tr("ade.context.percent", 34L) + " · "
-                        + tr("ade.planUsage.short.week") + " " + tr("ade.context.percent", 59L),
+                tr("ade.planUsage.share", tr("ade.planUsage.short.session"), tr("ade.context.percent", 34L)) + " · "
+                        + tr("ade.planUsage.share", tr("ade.planUsage.short.week"), tr("ade.context.percent", 59L)),
                 folded);
         assertTrue(
                 FxTestSupport.callOnFx(() -> u.toggle().getAccessibleText())

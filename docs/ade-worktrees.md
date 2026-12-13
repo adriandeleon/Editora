@@ -359,7 +359,7 @@ FX thread, and `AdeChatLifecycle.moveChat` moves the chat.
 
 - **Hand Off to Worktree** (`ade.session.handOffToWorktree`), from a project-folder session: makes a worktree on
   `agent/<name>` from the project's current branch (`AdeWorktrees.create`) and moves the uncommitted changes there,
-  the way the IDE's Move Chat to Worktree does (`GitBranchCoordinator.moveChangesToNewWorktree`): a tagged
+  the way the IDE's Hand Off to Worktree… does (`GitBranchCoordinator.moveChangesToNewWorktree`): a tagged
   `git stash push --include-untracked`, `git stash apply <sha>` in the worktree, then the entry dropped by its tag.
   If the apply fails, the worktree is removed and the changes are applied back; if even that fails, they stay in the
   stash under the named tag. A project with no commit, or already on an `agent/…` branch, is refused.

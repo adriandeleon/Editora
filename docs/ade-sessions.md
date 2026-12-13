@@ -5,6 +5,12 @@ made an empty ADE window. This half fills it with agent chats. A chat can be cre
 archived and deleted with only the ADE open. A chat that an IDE window runs is shown live in the ADE from that
 window's own session.
 
+**One word (decision 2, UI/UX review 2026-12-11, W2).** What the user reads in the ADE says *session*: the IDE's AI
+Agent panel says *chat* for the same thing, and the guide says once that a session is the ADE's name for an agent
+chat. The code and these notes keep *chat* where it names the catalog record or the IDE's list. `AdeCatalogToneTest`
+fails when an ADE-only key (`ade.*`, `command.ade.*`, `command.tool.ade*`) says chat in any of the 11 catalogs; a key
+the IDE shows too is worded for both windows.
+
 The design is in [ade-ui-design.md](ade-ui-design.md). The pieces are in `com.editora.ui`, because `AgentSession`
 and `AgentCoordinator` are package-private there.
 
@@ -62,7 +68,7 @@ Every catalog write, the IDE's and the ADE's, is a task on one ordered chain:
 The IDE adds its chats to the catalog too. `AgentOpsHost.rememberSession` runs one task on the chain that finds the
 catalog record with that ACP session id and touches it, or adds one. Two quick remembers of the same chat (a
 resume, then its first prompt) therefore leave one record. A chat remembered in another folder than its record's
-(Agent: Move Chat to Worktree) gets that folder as its worktree folder, so the worktree's window finds it. A chat in
+(Agent: Hand Off to Worktree…) gets that folder as its worktree folder, so the worktree's window finds it. A chat in
 a private folder is stored with an empty folder and shows under **No project**.
 
 ## The IDE's Chats list is the same catalog
