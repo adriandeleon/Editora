@@ -43,6 +43,15 @@ class AdeProposalsTest {
         final List<String> said = new ArrayList<>();
         final List<String> started = new ArrayList<>();
         AdeNewSessionDialog.@Nullable Request lastRequest;
+        /** Writes held until {@link #land}, as the window's run off the FX thread. */
+        boolean deferred;
+
+        final List<Runnable> held = new ArrayList<>();
+
+        void land() {
+            held.forEach(Runnable::run);
+            held.clear();
+        }
 
         @Override
         public Optional<SessionRecord> record(String id) {
@@ -56,7 +65,12 @@ class AdeProposalsTest {
 
         @Override
         public void update(String id, UnaryOperator<SessionRecord> change) {
-            records.computeIfPresent(id, (k, r) -> change.apply(r));
+            Runnable write = () -> records.computeIfPresent(id, (k, r) -> change.apply(r));
+            if (deferred) {
+                held.add(write);
+            } else {
+                write.run();
+            }
         }
 
         @Override
@@ -110,6 +124,31 @@ class AdeProposalsTest {
         proposals.start(parent.id(), event.id());
         assertEquals(1, host.started.size(), "a second Start starts nothing");
         assertEquals(tr("ade.proposal.gone"), host.said.getLast());
+    }
+
+    /**
+     * The window writes a record off the FX thread, so an agent proposing several at once is checked against a record
+     * that does not hold the last ones yet: the cap counts those too. It let a fourth through on CI.
+     */
+    @Test
+    void theCapCountsProposalsWhoseWriteHasNotLanded() {
+        SessionRecord parent = chat();
+        host.deferred = true;
+        List<String> ids = new ArrayList<>();
+        for (int i = 0; i < SessionExtras.MAX_PROPOSALS; i++) {
+            assertNull(proposals.refusal(host.records.get(parent.id())), "proposal " + i);
+            ids.add(proposals.propose(parent.id(), "T" + i, "B" + i, false).id());
+        }
+        assertEquals(List.of(), host.records.get(parent.id()).extras().proposals(), "none written yet");
+        assertNotNull(proposals.refusal(host.records.get(parent.id())), "a fourth is refused before the writes land");
+
+        host.land();
+        assertEquals(3, host.records.get(parent.id()).extras().proposals().size());
+        assertNotNull(proposals.refusal(host.records.get(parent.id())), "and after");
+
+        proposals.dismiss(parent.id(), ids.getFirst());
+        host.land();
+        assertNull(proposals.refusal(host.records.get(parent.id())), "a dismissed one makes room");
     }
 
     @Test

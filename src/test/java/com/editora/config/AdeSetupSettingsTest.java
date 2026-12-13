@@ -13,8 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The ADE's setup settings (ADE vs Claude Code Desktop, G14; docs/ade-worktrees.md, "The branch prefix"): the branch
  * prefix of a new session's worktree, {@code agent/} by default and possibly empty, and archive on merge, on by default
- * as the ADE always archived. Both are kept across a restart; a file from before them (v220) reads as the defaults; a
- * v221 file an older build set aside is restored with both when this build runs again.
+ * as the ADE always archived. Both are kept across a restart; a file from before them (v218) reads as the defaults; a
+ * v219 file an older build set aside is restored with both when this build runs again.
  */
 class AdeSetupSettingsTest {
 
