@@ -87,6 +87,16 @@ interface AdePrHost {
     /** Opens {@code file} at {@code line} (1-based) in the IDE window on {@code folder}. */
     void openInIde(Path folder, Path file, int line);
 
+    /**
+     * The open issues of {@code folder}'s repository on {@code forge}, at most {@code limit}, as the forge's client
+     * lists them (the start screen's Start from an issue, P5 of docs/ade-redesign-proposals-2026-12-12.md); none when it
+     * cannot tell. FX thread answer. A host that lists none answers at once.
+     */
+    default void openIssues(
+            Path folder, Forge forge, int limit, Consumer<List<com.editora.github.IssueListParser.Issue>> done) {
+        done.accept(List.of());
+    }
+
     /** Stops what the host keeps (the forge services' threads). */
     default void dispose() {}
 }

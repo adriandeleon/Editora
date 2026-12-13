@@ -45,6 +45,16 @@ final class FakePrHost implements AdePrHost {
         done.accept(where);
     }
 
+    /** The open issues {@link #openIssues} answers (the start screen's Start from an issue, P5). */
+    volatile List<com.editora.github.IssueListParser.Issue> issues = List.of();
+
+    @Override
+    public void openIssues(
+            Path folder, Forge forge, int limit, Consumer<List<com.editora.github.IssueListParser.Issue>> done) {
+        calls.add("issues " + forge.id());
+        done.accept(issues);
+    }
+
     @Override
     public void status(Path folder, Forge forge, int number, boolean threads, Consumer<AdePr.Status> done) {
         calls.add("status " + number + (threads ? " threads" : ""));

@@ -64,6 +64,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     /** Command ids of the window's session commands; titles are {@code command.<id>}. */
     static final String NEW_SESSION = "agent.newSession";
+    /**
+     * The New session dialog, the full keyboard form (P5): New Session itself shows the start screen. No default chord;
+     * the Session menu, the palette and the start screen's More options….
+     */
+    static final String NEW_SESSION_DIALOG = "ade.newSessionDialog";
     /** New Side Session on the chat shown (docs/ade-side-sessions.md, "Starting a side session"); no default chord. */
     static final String NEW_SIDE_SESSION = "ade.newSideSession";
 
@@ -340,6 +345,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** The ADE window's project, from {@code --project} or the IDE window that opened it; null for none. */
     private final Supplier<@Nullable Path> windowProject;
 
+    /** Git and the Forge layer, as the PR pane has them: the start screen lists a project's open issues with it. */
+    private final AdePrHost forge;
+
     AdeSessions(WindowManager windows, SharedConfig shared, KeymapManager keymap, Supplier<@Nullable Path> project) {
         this.windowProject = project;
         this.windows = windows;
@@ -453,6 +461,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         });
         Function<WindowManager, AdePrHost> fake = prHostForTest;
         AdePrHost prHost = fake != null ? fake.apply(windows) : new AdePrServices(windows, shared::getSettings);
+        this.forge = prHost; // the start screen's Start from an issue asks it too (P5)
         this.pr = new AdeSessionPr(
                 prHost, shared, keymap, chats, sides, panes, () -> attention.windowFocused.getAsBoolean(), prHost());
         // Every chat's turn end, shown or not: Auto-fix reads its pull request; an Auto-fix turn's row stops ringing.
@@ -603,6 +612,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             fillRecent(); // the first run's recent projects come, or go with the first session (G18)
         }
         attention.listed(records.all()); // the header's waiting count and the title bar's (W5)
+        startScreensListed(); // its Needs you and Recent sessions (P5)
         readyToMerge.update(records.all());
         sideSessions.listed(); // a side session's turn end now shows: its parent may be woken (D7)
         proposals.listed(records.all()); // a proposal past its seven days goes (G7)
@@ -773,6 +783,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         this.registry = registry;
         switches.register(registry);
         registry.register(Command.of(NEW_SESSION, this::newSession));
+        registry.register(Command.of(NEW_SESSION_DIALOG, this::newSessionDialog));
         registry.register(Command.of(NEW_SIDE_SESSION, () -> sideSessions.newSideSession(shownOrSelected())));
         registry.register(Command.of(FOCUS_CHAT, attention::focusChat));
         registry.register(Command.of(PREVIOUS_CHAT, () -> step(-1)));
@@ -1676,8 +1687,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             return;
         }
         AdeTranscript old = sides.focused.view;
-        if (old != null && sides.focused.shownChat == chat && sides.focused.center.getCenter() != null) {
-            return; // already shown
+        if (old != null && sides.focused.shownChat == chat && sides.focused.center.getCenter() == old) {
+            return; // already shown (not while the start screen covers it: P5)
         }
         if (old != null) {
             old.detach();
@@ -1911,21 +1922,145 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         recent.setManaged(false);
         recentProjects = recent;
         firstRunShown = false;
-        VBox box = AdeEmptyStates.empty(
-                keymap.displayChord(NEW_SESSION),
-                this::newSession,
-                keymapCard,
+        // The start screen (P5): what the empty state was, with the composer to start a session by typing.
+        AdeStartScreen screen = startScreen();
+        screen.uncover();
+        screen.refreshPlaces(places(null, false));
+        screen.firstRun(
                 firstRun.card(true, tools -> echo.say(tr(tools ? "ade.ai.turnedOnWithTools" : "ade.ai.turnedOn"))),
+                recent,
                 firstRun.agentsLine(),
-                recent);
+                keymapCard);
+        screen.sessions(records.all(), System.currentTimeMillis());
         fillRecent();
         sides.focused.center.setTop(null);
-        sides.focused.center.setCenter(box);
+        sides.focused.center.setCenter(screen);
         sides.focused.center.setBottom(null);
         showInTitle(null);
         chatLineFollows();
         splitTitles();
         idle.changed();
+    }
+
+    /** Each side's start screen, by the side's middle column: made the first time it shows, kept after (P5). */
+    private final Map<BorderPane, AdeStartScreen> startScreens = new java.util.IdentityHashMap<>();
+
+    /** The focused side's start screen. */
+    AdeStartScreen startScreen() {
+        return startScreens.computeIfAbsent(sides.focused.center, side -> {
+            Settings s = shared.getSettings();
+            AdeNewSessionDialog.StartModel model = new AdeNewSessionDialog.StartModel(
+                    places(null, false),
+                    AcpAgentRegistry.from(s.getAgentClient()),
+                    folder -> AdeWorktreeChoice.remembered(records.all(), folder)
+                            .withPrefix(AgentWorktrees.prefixOf(shared.getSettings())),
+                    agent -> AdeAgentChoices.offer(shared.getSettings(), agent));
+            return new AdeStartScreen(startHost(), model, firstRun);
+        });
+    }
+
+    /** What the start screens ask of the window (P5). */
+    private AdeStartScreen.Host startHost() {
+        return new AdeStartScreen.Host() {
+            @Override
+            public AdeNewSessionDialog.Places places() {
+                return AdeSessions.this.places(null, false);
+            }
+
+            @Override
+            public void start(AdeNewSessionDialog.Request request) {
+                AdeSessions.this.start(request);
+            }
+
+            @Override
+            public void moreOptions(AdeNewSessionDialog.Places offered, AcpAgentRegistry.AgentDef agent, String draft) {
+                askInDialog(new AdeNewSessionDialog.Places(offered.choices(), offered.chosen(), true), agent, draft);
+            }
+
+            @Override
+            public void open(SessionRecord record) {
+                openFromStart(record);
+            }
+
+            @Override
+            public java.io.@Nullable File chooseFolder() {
+                return AdeSessions.this.chooseFolder.apply(window);
+            }
+
+            @Override
+            public @Nullable List<String> agentsFound() {
+                return firstRun.found();
+            }
+
+            @Override
+            public void where(Path folder, Consumer<AdePr.Where> done) {
+                forge.where(folder, done);
+            }
+
+            @Override
+            public void openIssues(
+                    Path folder,
+                    com.editora.github.Forge on,
+                    Consumer<List<com.editora.github.IssueListParser.Issue>> done) {
+                forge.openIssues(folder, on, AdeStartScreen.ISSUES, done);
+            }
+        };
+    }
+
+    /** The catalog was listed: each start screen shown lists its sessions again (P5). */
+    private void startScreensListed() {
+        long now = System.currentTimeMillis();
+        for (AdeStartScreen screen : startScreens.values()) {
+            if (screen.getScene() != null) {
+                screen.sessions(records.all(), now);
+            }
+        }
+    }
+
+    /**
+     * A session card of the start screen: shows {@code record} as its sidebar row does, and the keyboard goes to its
+     * composer (or the list, for a session not running). The session the screen covers comes back as it was.
+     */
+    private void openFromStart(SessionRecord record) {
+        AdeStartScreen screen = startScreens.get(sides.focused.center);
+        if (screen != null && screen.covering() && record.id().equals(sides.focused.shownId)) {
+            screen.goBack();
+            return;
+        }
+        SessionRecord selected = list.selected();
+        if (selected != null && selected.id().equals(record.id())) {
+            show(record(record.id()).orElse(record)); // selected already: the list hears no change
+        } else if (!list.select(record.id())) {
+            show(record(record.id()).orElse(record)); // a filter hides its row
+        }
+        attention.focusChat();
+    }
+
+    /**
+     * New Session (P5): the start screen in the focused side, on {@code places}' project, the keyboard in its field.
+     * Over a session shown there it covers it until a session starts or Esc puts it back.
+     */
+    private void showStart(AdeNewSessionDialog.Places places) {
+        AdeStartScreen screen = startScreen();
+        String shown = sides.focused.shownId;
+        if (shown == null) {
+            if (sides.focused.center.getCenter() != screen) {
+                showEmpty();
+            }
+        } else {
+            BorderPane side = sides.focused.center;
+            AdeComposer composer = sides.focused.composer;
+            String title = record(shown).map(AdeSessionList::titleOf).orElse(tr("ade.session.untitled"));
+            screen.sessions(records.all(), System.currentTimeMillis());
+            screen.dropRecentProjects(); // the first run's list, from an empty state shown before any session (G18)
+            screen.cover(side, title, () -> {
+                if (side.getBottom() == composer) {
+                    composer.focusInput();
+                }
+            });
+        }
+        screen.choose(places);
+        screen.focusInput();
     }
 
     @Override
@@ -2049,7 +2184,40 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         newSession(places(null, list.headingFocused()));
     }
 
+    /**
+     * New Session on {@code places}' project: the start screen (P5), or, with the test seam set, its answer, as the
+     * user's would be.
+     */
     private void newSession(AdeNewSessionDialog.Places places) {
+        if (!records.isOpen()) {
+            echo.say(tr("ade.catalog.opening"));
+            return;
+        }
+        lastPlaces = places;
+        Function<List<Path>, Optional<AdeNewSessionDialog.Request>> asked = askNewSession;
+        if (asked != null) {
+            asked.apply(places.folders()).ifPresent(this::start);
+            return;
+        }
+        showStart(places);
+    }
+
+    /** {@code ade.newSessionDialog}: the New session dialog, the full keyboard form (P5). */
+    void newSessionDialog() {
+        if (!records.isOpen()) {
+            echo.say(tr("ade.catalog.opening"));
+            records.retryIfFailed();
+            return;
+        }
+        askInDialog(places(null, true), null, "");
+    }
+
+    /**
+     * The New session dialog on {@code places}, with {@code agent} (null: the settings' agent) and First prompt holding
+     * {@code draft}; its Start starts the session ({@link #start}). The test seam answers in its place.
+     */
+    private void askInDialog(
+            AdeNewSessionDialog.Places places, AcpAgentRegistry.@Nullable AgentDef agent, String draft) {
         if (!records.isOpen()) {
             echo.say(tr("ade.catalog.opening"));
             return;
@@ -2061,11 +2229,15 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 : AdeNewSessionDialog.ask(
                         window,
                         places,
-                        AcpAgentRegistry.from(shared.getSettings().getAgentClient()),
+                        agent != null
+                                ? agent
+                                : AcpAgentRegistry.from(shared.getSettings().getAgentClient()),
                         folder -> AdeWorktreeChoice.remembered(records.all(), folder)
                                 .withPrefix(AgentWorktrees.prefixOf(shared.getSettings())),
-                        agent -> AdeAgentChoices.offer(shared.getSettings(), agent),
-                        firstRun);
+                        a -> AdeAgentChoices.offer(shared.getSettings(), a),
+                        firstRun,
+                        null,
+                        draft);
         request.ifPresent(this::start);
     }
 

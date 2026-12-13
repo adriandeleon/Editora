@@ -1091,6 +1091,47 @@
 /* The plan limit line over the card: amber near a limit, red at it, ⚠ in its words (ACC-05). */
 .ade-composer-limit-warn { -fx-text-fill: -state-amber; -fx-font-size: 12px; -fx-padding: 0 0 0 4; }
 .ade-composer-limit-warn.ade-composer-limit-danger { -fx-text-fill: -state-red; }
+/* P5 start screen (docs/ade-ui-design.md, "Start screen"): the middle column with no session, and over one after New
+   Session. A title, then P4's composer card, larger: the field, then a bar of chips (project, base branch, New
+   worktree or In the folder, agent, model, mode) and the round Send. Under it Start from an issue and More options…,
+   then Needs you and Recent sessions as quiet cards on the paper, each led by its state glyph (in words too, ACC-05). */
+.ade-start .ade-start-title { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-start-card { -fx-padding: 12 8 8 12; }
+.ade-start-card .ade-start-input { -fx-font-size: 14.5px; }
+.toggle-button.ade-start-worktree {
+    -fx-background-color: -ade-frame;
+    -fx-background-insets: 0;
+    -fx-background-radius: 1em;
+    -fx-border-color: transparent;
+    -fx-border-radius: 1em;
+    -fx-padding: 4 12 4 12;
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-fg-muted;
+    -fx-effect: null;
+}
+.toggle-button.ade-start-worktree:hover { -fx-background-color: -color-bg-inset; -fx-text-fill: -color-fg-default; }
+.toggle-button.ade-start-worktree:selected { -fx-background-color: -color-accent-subtle; -fx-text-fill: -color-accent-fg; }
+.toggle-button.ade-start-worktree:focus-visible { -fx-border-color: -focus-ring; }
+.ade-start-links .hyperlink, .ade-start-back { -fx-font-size: 12px; }
+.ade-start-back { -fx-text-fill: -color-fg-muted; }
+.button.ade-start-issue { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; -fx-padding: 2 8 2 8; }
+.button.ade-start-issue:hover { -fx-text-fill: -color-fg-default; }
+.ade-start-section-title { -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; -fx-padding: 8 0 2 8; }
+.button.ade-start-session {
+    -fx-background-color: transparent;
+    -fx-background-radius: 8;
+    -fx-border-color: transparent;
+    -fx-padding: 4 8 4 8;
+}
+.button.ade-start-session:hover { -fx-background-color: -ade-frame; }
+.button.ade-start-session:focus-visible { -fx-border-color: -focus-ring; -fx-border-radius: 8; }
+.ade-start-session-title { -fx-font-size: 13.5px; -fx-text-fill: -color-fg-default; }
+.ade-start-session-meta { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-start-session-glyph { -fx-font-size: 13.5px; -fx-text-fill: -color-fg-muted; }
+.ade-start-session-glyph.state-working { -fx-text-fill: -color-accent-emphasis; }
+.ade-start-session-glyph.state-needs-you { -fx-text-fill: -state-amber; }
+.ade-start-session-glyph.state-failed { -fx-text-fill: -state-red; }
+
 /* ---- P12 density (docs/ade-ui-design.md, "Density and reading width"): Settings' "Density" puts .ade-compact on the
    window's root (.ade-window) while it is Compact, and these rules tighten the spacing of the sidebar's rows, the
    transcript, the header, the composer, the rail and the status bar; nothing is set per node. Comfortable is the
@@ -1117,5 +1158,6 @@
 .ade-compact .ade-session-header .button.ade-header-review { -fx-padding: 2 8 2 8; }
 .ade-compact .ade-composer { -fx-padding: 2 16 8 16; }
 .ade-compact .ade-composer-card { -fx-padding: 4 8 4 12; }
+.ade-compact .ade-composer-card.ade-start-card { -fx-padding: 8 8 4 12; }
 .ade-compact .tool-stripe.ade-pane-stripe { -fx-padding: 4 2 4 2; -fx-spacing: 4; }
 .ade-compact .ade-status-bar { -fx-padding: 2 12 2 12; }
