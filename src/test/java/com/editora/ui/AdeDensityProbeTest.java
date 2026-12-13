@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Timeout;
  * <p>Run: {@code mvn test -Dtest=AdeDensityProbeTest -Dgroups=probe -Dade.density.probe=true}
  */
 @Tag("probe")
+@Tag("fx")
 class AdeDensityProbeTest {
 
     private static final int ROUNDS = 7;
