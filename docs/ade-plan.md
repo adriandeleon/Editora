@@ -188,7 +188,8 @@ Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08 (item
 
 Later: Auto-fix on CI failure, conflicts and review comments (planned in [ade-autofix.md](ade-autofix.md)), side
 sessions (planned in [ade-side-sessions.md](ade-side-sessions.md)), a browser preview pane, plugin-contributed ADE
-panes (additive API level, gated on `apiVersion`).
+panes (additive API level, gated on `apiVersion`). Debugging from the ADE, with a per-folder debugger and its own Debug
+pane, is designed in [ade-debugger.md](ade-debugger.md) (T1 of the IDE tools plan; decisions await adl).
 
 ## Branches and pull requests
 
