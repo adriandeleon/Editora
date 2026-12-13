@@ -50,15 +50,80 @@ It is one row of about 44 px:
 | Title | the session's title, 15 px bold | A click, Enter, Space or F2 edits it in place: Enter saves (as a title set by hand, so the agent's own title leaves it), Esc cancels, leaving the field saves. Session ▸ Rename Session… still asks in a dialog. A long title ends in "…"; its tooltip keeps it whole. |
 | Breadcrumb | `project · branch ← base` (a project-folder session: `project · branch`) | Opens the Branch actions: Copy Branch Name (the old branch link, also a command, `ade.session.copyBranch`), Commit…, Merge, Cherry-pick, Push, Open PR…, Fix Checks (only while a check fails), the hand-offs, Open in IDE. Its tooltip says where the session works ("Worktree on X, cut from Y."), which the status bar no longer repeats. |
 | State pill (`AdeStatePill`) | Working with the turn's time, Needs you, Done, Failed, Idle | The record's status, in the colours of the table below. The clock ticks once a second only while the session works and the header shows; it changes its own label alone (a `SteadyLabelBox`), so a tick lays out nothing else. |
+| Ship track (`AdeShipTrack`, P8) | Review · Committed · PR open · Merged, after the pill | A worktree session only. See "The ship track" below. |
 | Usage ring (`AdeUsageRing`) | the share of the Claude plan's window nearest its limit | Shown only for a session whose agent bills the plan (C16); its tooltip has every window's figure. The sidebar's foot keeps its full display. |
-| Review | Review with a badge counting the files changed against the base | Opens the Diff pane's review. The `+N −M` counts are in its tooltip and in the header's accessible text. |
+| Review | Review with a badge counting the files changed against the base | Opens review mode over the middle column (P8; again goes back). The `+N −M` counts are in its tooltip and in the header's accessible text. |
 | ⋯ | every action the header has | Rename Session, Review, the Branch submenu, the Chapters submenu, the parent and the side sessions, Add Folder…, Tools and MCP Servers…. Each row runs the command the Session menu and the palette run, with its chord. |
 
 The title wins the width: it keeps 40 % of the row (its whole text, when that is shorter) before the breadcrumb gets
 any. The breadcrumb shrinks first: its branch is cut in the middle (`agent/fi…ar-wait`), then `← base` goes, then the
 project; its tooltip and accessible text keep it whole. Narrower still (a split view's side), the header gives way: the
-merged note, the usage ring, the side sessions and the parent, then Review (still in ⋯). The state pill and ⋯ always
-stay.
+merged note, the ship track (to its current step's chip alone), the usage ring, the side sessions and the parent, then
+Review (still in ⋯). The state pill and ⋯ always stay, and so does the current step's chip.
+
+### The ship track
+
+Since 2026-12-13 (P8 of [the redesign proposals](ade-redesign-proposals-2026-12-12.md), "Review mode and a ship
+track"). A worktree session's header says where its branch is on its way to merged, after the state pill:
+
+![The ship track at the full width, light](images/ade-redesign-2026-12-12/p8-track-wide-light.png)
+
+The pill is the first step, **Working**; the four after it are small round chips (`AdeShipTrack`). A step passed is the
+accent's tint with the accent's ink, the step now is the accent with its emphasis ink, a step to come is the frame's
+tone with muted ink. Each chip's accessible text says its place in words ("Review: now", "Committed: not yet"), and the
+track's says "Ship track: Committed, step 3 of 5", so colour is never the only signal (ACC-05).
+
+The step is worked out each time, never stored (`AdeShipTrack.current`):
+
+| Step | When |
+|---|---|
+| Working | a turn runs or waits on you; or nothing is changed yet |
+| Review | files are changed against the base and some are uncommitted |
+| Committed | files are changed against the base, every one committed |
+| PR open | the session's pull request is open, a draft, or not read yet |
+| Merged | the pull request merged, or the branch went back into its base from the header with nothing changed since |
+
+A closed pull request goes back to what the branch holds. The files come from the header's own count against the base;
+how many are uncommitted is a second `git` read against `HEAD`, made only when the first found something, at the same
+quiet moments as the counts (`AdeSessionHeader.refresh`). The pull request is the sidebar row's, as the window's watch
+last read it: a new read of the watch moves the track (`AdeSessionHeader.prChanged`) with no read of its own.
+
+**Review** and **Committed** open review mode; **PR open** and **Merged** open the PR pane. The chips are out of the
+Tab order: the header's Review, ⋯ and the commands reach the same. A project-folder session has no track: it has no
+branch of its own to ship.
+
+Narrow, the title still wins: the track gives way as the header's other parts do, but to the current step's chip
+alone rather than to nothing (nothing while the step is Working, which the pill already says).
+
+![The ship track collapsed to its current step in a narrow header, light](images/ade-redesign-2026-12-12/p8-track-narrow-light.png)
+
+### Review mode
+
+Since 2026-12-13 (P8, decision D4). Review in the header, a turn's Review, the Diff pane's Open review and the track's
+Review step lay review mode over the middle column: the files on the frame at the left, the wide diff on the paper,
+and a summary column on the frame at the right with Send N comments, Mark all reviewed, the drafted commit message,
+and Commit…, Push… and Open PR…. The side pane column closes while it shows and comes back as it was on Esc; the
+sidebar and the rail stay. What each column does is in [ade-side-panes.md](ade-side-panes.md#review-mode-p8).
+
+![Review mode with a comment under its line, light](images/ade-redesign-2026-12-12/p8-review-light.png)
+
+![Review mode, dark](images/ade-redesign-2026-12-12/p8-review-dark.png)
+
+The summary column alone, light and dark: the last reply's summary, Send N comments (accent once one waits), Mark all
+reviewed, the drafted commit message with Draft again, then Commit… (accent), Push… and Open PR….
+
+![The summary and commit column, light](images/ade-redesign-2026-12-12/p8-commit-light.png)
+![The summary and commit column, dark](images/ade-redesign-2026-12-12/p8-commit-dark.png)
+
+Review mode's diff lines carry their number in the new text at the head of the line's own gutter (`  23 + `), not in
+a label beside it: a line stays one node, as in the Diff pane, so a wide cell costs no more to build. Measured on a
+5,550-line diff (50 files, 200 hunks), median of 7, four rounds: scrolling through it takes 1,008–1,063 ms in review
+mode against 1,010–1,052 ms in the Diff pane; opening takes 49–59 ms against 32–45 ms, the difference being review
+mode's own columns (the wide diff alone opens in 36–42 ms). A first cut with a gutter label and a row box per line
+scrolled 40 % slower.
+
+A review comment under its line is drawn in the keyboard's periwinkle wash (`-state-key-bg`, with a `-state-key` rule
+on its left), as the mock-up's comment bubble: periwinkle is for keys and for review comments, never for state.
 
 ### Status of a session
 
@@ -137,7 +202,7 @@ bundled themes all draw the ADE. Two names on `.root` in `app.css` give the surf
 | `-ade-paper` | `-color-bg-default` (white in Editora Light, Ink #1B1E2A in Editora Dark) | the transcript, the composer, the side pane |
 
 The accent (Caret teal) marks the one main action of a region and live work. Periwinkle (`-state-key`) is for keys
-alone: a chord chip.
+(a chord chip) and, since P8, for a review comment under its line in review mode.
 
 **One surface per region.** Regions are parted by tone, never by a border line. A list or tree inside a region draws
 no border and no ground of its own: the sessions list is the sidebar, the Diff pane's list is the pane. Two papers side
@@ -362,6 +427,64 @@ Turn on AI, the recent projects, the agents found, the keymap question.
 
 **One main action.** Send is the accent; while AI is off Turn on AI is the one accent button and Send is disabled. The
 rules are under `/* P5 start screen` at the end of `ade.css`.
+
+## Motion
+
+Since 2026-12-13 (P11 of [the redesign proposals](ade-redesign-proposals-2026-12-12.md), "Liveness you can feel"). The
+window shows that the agent works with one calm pulse, never with movement: nothing slides or jumps, and a change in the
+background is said once. `AdeMotion` is where every animation of the window starts; `AdeLivenessFxTest` pins what
+follows, and `AdeLivenessCostProbeTest` measures what it costs.
+
+![A session at work: its row's ring and the header's state pill at the dim end of the pulse, light](images/ade-redesign-2026-12-12/p11-working-light.png)
+
+**One clock per window.** `AdeMotion.Clock` is a single `Timeline` at 12.5 frames a second (`AdeMotion.FRAME`, 80 ms),
+owned by `AdeSessions` and shared by everything that moves while the agent works. Its clients are the sessions list
+(one client for every working row, however many: the list writes the pulse to the cells it has, so the clock holds no
+node), each session header's state pill, and the rows that flash. It runs only while it has a client, the window it
+follows can be seen (showing, not iconified) and motion is not reduced; otherwise it stops by itself, and the
+transcript's own once-a-second clocks are untouched.
+
+| What | How | Length |
+|---|---|---|
+| A working row's ring, the header's state glyph | opacity between 1 and 0.35, one beat for all (`AdeMotion.pulseLevel`) | a beat of 2.4 s, while it works |
+| A background session that finished | its row tinted with the accent (`-state-accent-bg`), behind the row's words, once | 0.15 s up, 0.45 s held, 0.9 s down |
+| … that failed, or began waiting on you | the same, in red (`-state-red-bg`) or amber (`-state-amber-bg`) | the same |
+| A new transcript entry at the end (a prompt, a reply, the work line, the footer) | fades in (`AdeMotion.appear`) | 140 ms |
+| The decision dock | fades in and rises 6 px | 140 ms |
+
+**Calm, not noisy.** Only the glyph pulses, never the words beside it; a flash changes no layout (it is the opacity of
+a tint under the row) and never scrolls the list to the row; the session the window shows (either side of the split
+view) does not flash, since its change is in front of the user. An entry fades in only while the transcript follows
+its end: once the user scrolls up to read, what arrives below neither moves the view nor fades in when they come back
+to it. Opacity and translation lay nothing out.
+
+![A background session's row flashing as its turn finishes, dark](images/ade-redesign-2026-12-12/p11-flash-done-dark.png)
+
+**Reduced motion.** **Settings → AI Agent → ADE sessions → Reduce motion in the ADE** (`adeReduceMotion`, off) turns
+every animation above into its end state at once, and so does the system's reduced-motion setting
+(`Platform.getPreferences().isReducedMotion()`, read by `Motion`) while it is off. Turned on mid-animation, the pulse
+stops at full opacity, a flash ends and a fade shows its node in place. The transcript's ticker then shows a still
+ring for its spinner (ACC-04, Pauta 6.2.0). Not yet covered: the rail's busy badge and the IDE's own spinners, which
+are the IDE's `RunPanel.busySpinner`.
+
+**Streaming.** Measured for P11 on P2's path: as a reply streams in 7-character chunks across a bold run, a list and a
+code block, it never gets shorter between frames once its first render landed; that first render may settle the first
+line by 1 px, while the reply is fading in (`AdeLivenessFxTest.aStreamedReplyNeverShrinksAsItGrows`). Nothing was
+changed there.
+
+**Cost.** The pulse adds frames only where nothing else moved: with the shown session working, the ticker's spinner
+already draws every frame. `AdeLivenessCostProbeTest` (opt-in, `-Dade.liveness.probe=true`), median of three runs on
+the headless test platform, per 10 s of an idle window:
+
+| Window | FX CPU before → after | Frames with a change | FX allocation |
+|---|---|---|---|
+| 1 session working, shown | 1,232 → 1,205 ms | 624 → 624 | 2.0 → 1.8 MB |
+| 10 working, one shown | 1,142 → 1,347 ms | 623 → 624 | 5.4 → 5.4 MB |
+| 10 working in the background, an idle one shown | 151 → 373 ms | 11 → 127 | 4.9 → 4.9 MB |
+| the same, reduced motion | 151 → 149 ms | 11 → 11 | 4.9 → 5.1 MB |
+
+The background case is the pulse itself, about 12.5 frames a second; the clock started at 20 a second and was lowered
+to 12.5 for it (185 frames and 390 ms in one run at 20). The runs vary by about 20 % on a shared machine. Hidden, minimised or with nothing working, the clock does not run.
 
 ## Reusing the IDE agent cells
 

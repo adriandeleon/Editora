@@ -6,6 +6,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.LongSupplier;
@@ -142,6 +143,16 @@ public final class AdeTranscript extends VBox implements TranscriptView {
      * the turn's work.
      */
     private final com.editora.editor.PressableBox busyRow;
+    /** The ticker's turning spinner; under reduced motion {@link #busyStill} shows in its place (P11, ACC-04). */
+    private final ProgressIndicator busySpinner;
+    /** The working ring that does not turn: the ticker's glyph under reduced motion, as a sidebar row draws it. */
+    private final Label busyStill = new Label();
+    /**
+     * Entries added live while the transcript follows its end: each fades in as its node is first built (P11), never
+     * one the user reads further up for. Emptied once they scroll up.
+     */
+    private final Set<AdeTranscriptEntry> appearing =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     /** The ticker's words. */
     private final Label working;
     /** The ticker's chevron: ▸ while the turn's work is folded, ▾ while it is open; empty before its first step. */
@@ -351,6 +362,9 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         spinner.getStyleClass().add("ade-busy-spinner");
         UiZoom.prefSize(spinner, 14, 14);
         spinner.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        busySpinner = spinner;
+        busyStill.getStyleClass().addAll("ade-dot", "ade-dot-working", "ade-busy-still");
+        busyStill.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         working = new Label(tr("agent.running"));
         working.getStyleClass().add("ade-busy-text");
         working.setMinWidth(0);
@@ -360,7 +374,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         tickerChevron.getStyleClass().addAll("agent-tool-chevron", "ade-ticker-chevron");
         tickerChevron.setMinWidth(Region.USE_PREF_SIZE);
         busyRow = new com.editora.editor.PressableBox(this::toggleRunningWork);
-        busyRow.getChildren().addAll(tickerChevron, spinner, working);
+        busyRow.getChildren().addAll(tickerChevron, spinner, busyStill, working);
         UiZoom.spacing(busyRow, 6);
         busyRow.getStyleClass().addAll("ade-busy", "ade-ticker");
         busyRow.setAlignment(Pos.CENTER_LEFT);
@@ -1274,6 +1288,28 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     private void showBusy(boolean on) {
         busyRow.setVisible(on);
         busyRow.setManaged(on);
+        motionChanged();
+    }
+
+    /**
+     * Reduced motion turned on or off (Settings, or the system's): the ticker's spinner turns, or a still ring shows in
+     * its place (P11; ACC-04, Pauta 6.2.0). FX thread.
+     */
+    void motionChanged() {
+        boolean still = AdeMotion.reduced();
+        if (busySpinner.isVisible() == still) {
+            busySpinner.setVisible(!still); // hidden, it does not turn
+            busySpinner.setManaged(!still);
+        }
+        if (busyStill.isVisible() != still) {
+            busyStill.setVisible(still);
+            busyStill.setManaged(still);
+        }
+    }
+
+    /** Whether the ticker's spinner turns (false: the still ring shows; tests). */
+    boolean spinnerTurns() {
+        return busySpinner.isVisible();
     }
 
     /**
@@ -1398,6 +1434,9 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     /** Whether the transcript follows its end; following again takes the pill away. */
     private void setFollowing(boolean on) {
         following = on;
+        if (!on) {
+            appearing.clear(); // read further up: what arrives below shows as it is, when scrolled to (P11)
+        }
         if (on && unseen) {
             unseen = false;
             showLatest();
@@ -1506,6 +1545,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         textChanged();
         trim();
         if (following) {
+            appearing.add(entry); // fades in as it is built at the end (P11); not one built further up
             scrollToEnd();
         } else {
             arrived();
@@ -2027,6 +2067,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     private void forget(AdeTranscriptEntry gone) {
         built.remove(gone);
         gone.node = null;
+        appearing.remove(gone);
         switch (gone) {
             case AdeTranscriptEntry.Tool t -> tools.remove(t.id, t);
             case AdeTranscriptEntry.Permission p -> {
@@ -2086,6 +2127,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             e.node = null;
         }
         built.clear();
+        appearing.clear();
         tools.clear();
         permissions.clear();
         decisions.clear();
@@ -2191,6 +2233,9 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         }
         if (fresh && entry == cursor) {
             node.pseudoClassStateChanged(CURSOR, true);
+        }
+        if (appearing.remove(entry) && fresh) {
+            AdeMotion.appear(node, false); // new at the end: a short fade, nothing moved (P11)
         }
         if (entry == findHit && !node.getStyleClass().contains(FIND_HIT)) {
             node.getStyleClass().add(FIND_HIT); // rebuilt since it was found

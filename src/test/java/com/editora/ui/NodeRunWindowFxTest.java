@@ -161,12 +161,17 @@ class NodeRunWindowFxTest {
             FxTestSupport.runOnFx(() -> registry.run("file.run"));
 
             TreeView<TestNode> tree = FxTestSupport.field(c.testRunCoordinator.panel(), "tree");
+            // TAP says "not ok" first and the failure's message in the YAML block after it: the status lands a
+            // delta before the message, so wait for both (reading in between failed under load).
             await(
-                    "both tests to finish",
+                    "both tests to finish, the failure with its message",
                     () -> tests(tree.getRoot()).stream()
-                                    .filter(n -> n.status().isTerminal())
-                                    .count()
-                            == 2);
+                                            .filter(n -> n.status().isTerminal())
+                                            .count()
+                                    == 2
+                            && tests(tree.getRoot()).stream()
+                                    .filter(n -> n.status() == TestStatus.FAILED)
+                                    .allMatch(n -> n.failureMessage() != null));
             List<TestNode> tests = FxTestSupport.callOnFx(() -> tests(tree.getRoot()));
             TestNode adds = only(tests, "adds");
             TestNode wrong = only(tests, "subtracts wrongly");

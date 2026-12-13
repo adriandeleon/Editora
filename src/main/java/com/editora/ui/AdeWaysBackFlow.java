@@ -395,6 +395,21 @@ final class AdeWaysBackFlow {
             Supplier<@Nullable String> stillFree,
             Consumer<Committed> committed,
             Runnable finished) {
+        commit(folder, AdeCommit.draft(title, summary), unsaved, stillFree, committed, finished);
+    }
+
+    /**
+     * As {@link #commit(Path, String, String, int, Supplier, Consumer, Runnable)}, the dialog's message being
+     * {@code message} as written (review mode's commit message, P8): the dialog still asks, the files ticked and the
+     * message there to edit.
+     */
+    void commit(
+            Path folder,
+            String message,
+            int unsaved,
+            Supplier<@Nullable String> stillFree,
+            Consumer<Committed> committed,
+            Runnable finished) {
         if (!start(finished)) {
             return;
         }
@@ -409,7 +424,7 @@ final class AdeWaysBackFlow {
             }
             host.echo().say(null);
             Optional<AdeCommit.Answer> chosen =
-                    AdeCommit.ask(host.window(), new AdeCommit.Words(plan, AdeCommit.draft(title, summary), unsaved));
+                    AdeCommit.ask(host.window(), new AdeCommit.Words(plan, message, unsaved));
             if (chosen.isEmpty()) {
                 done();
                 host.echo().say(tr("ade.commit.cancelled"));

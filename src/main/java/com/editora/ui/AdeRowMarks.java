@@ -161,7 +161,7 @@ final class AdeRowMarks {
         NONE,
         /** A turn ended that you have not looked at: a filled dot. */
         UNREAD,
-        /** A turn runs: an open ring, as a spinner draws it (it does not turn: no row has a timer). */
+        /** A turn runs: an open ring, as a spinner draws it; it does not turn, it pulses on the window's clock (P11). */
         WORKING,
         /** The chat waits on your answer: "!" in an amber dot. */
         NEEDS_YOU,
