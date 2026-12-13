@@ -276,7 +276,8 @@ class AdeSessionHeaderFxTest {
         assertEquals(before + 1, (int) FxTestSupport.callOnFx(header::reads), "one read for the whole burst");
 
         run(AdeSessions.SESSION_REVIEW);
-        assertEquals("diff", FxTestSupport.callOnFx(() -> sessions.sidePanes().shown()), "Review shows the Diff pane");
+        // P8 (decision D4): Review opens review mode over the middle column; the Diff pane stays the quick glance.
+        assertNotNull(FxTestSupport.callOnFx(sessions::reviewShown), "Review opens review mode");
     }
 
     @Test
