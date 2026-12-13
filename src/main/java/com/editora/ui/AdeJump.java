@@ -3,7 +3,13 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 
+import com.editora.perf.BlockingSites;
+import com.editora.search.SearchQuery;
+import com.editora.search.SearchService;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
@@ -16,7 +22,14 @@ import static com.editora.i18n.Messages.tr;
  * the window lists, the active ones first and the archived ones marked; the projects and folders a new session can start
  * in; and the places in the sessions' transcript logs that hold the words typed ({@link AdeTranscriptSearch}, off the
  * FX thread). Choosing a session shows it, a project starts the New session flow in it, and a place shows its session
- * with the transcript's find bar on the words there. FX thread, but for the search it hands out.
+ * with the transcript's find bar on the words there.
+ *
+ * <p>It also lists the shown session's folder (its worktree, else its project; T5 of docs/ade-ide-tools.md, D7): its
+ * <b>files</b> whose names match ({@link AdeJumpFolder#files}, the Files pane filter's walk) and, from
+ * {@link PaletteJump#MIN_TEXT} characters on, the lines <b>in the code</b> that hold the words, found by a
+ * {@link SearchService} of its own. Each runs off the FX thread once a query is typed and stops at the next character.
+ * Choosing one shows the file in the Files pane's viewer, at the line with the words marked; Alt+Enter adds it to the
+ * composer as an {@code @} mention. FX thread, but for the searches it hands out.
  */
 final class AdeJump implements PaletteJump.Source {
 
@@ -47,9 +60,35 @@ final class AdeJump implements PaletteJump.Source {
 
         /** Starts the New session flow in {@code group}'s project or folder. */
         void newSessionIn(AdeSessionList.Group group);
+
+        /** The shown session's folder: its worktree, else its project; null when none shows or it is not local. */
+        @Nullable
+        Path folder();
+
+        /**
+         * Shows {@code file} in the Files pane's viewer at {@code line} (1-based; 0: its top), with {@code length}
+         * characters from {@code column} (1-based) marked.
+         */
+        void openFile(Path file, int line, int column, int length);
+
+        /** Adds {@code mention} to the shown session's composer, as the {@code @} list does. */
+        void mention(AgentMention mention);
     }
 
     private final Host host;
+
+    /** The search of the folder's code: made the first time words are looked for, ended with the window. */
+    private @Nullable SearchService service;
+
+    private SearchService.@Nullable Channel channel;
+
+    /** Guards {@link #lastSent}: which code search the channel runs, so a stale one never cancels a newer. */
+    private final Object sending = new Object();
+
+    /** The number of the code search last sent to the service; each search gets the next from {@link #codeSearches}. */
+    private long lastSent;
+
+    private long codeSearches;
 
     AdeJump(Host host) {
         this.host = host;
@@ -134,6 +173,130 @@ final class AdeJump implements PaletteJump.Source {
             return null;
         }
         return emit -> AdeTranscriptSearch.search(targets, query, places -> emit.accept(rowsOf(places)));
+    }
+
+    @Override
+    public PaletteJump.@Nullable TextSearch files(String query) {
+        Path folder = host.folder();
+        if (folder == null) {
+            return null;
+        }
+        return emit -> emit.accept(fileRows(
+                AdeJumpFolder.files(folder, query, () -> Thread.currentThread().isInterrupted())));
+    }
+
+    /** The rows of the files found: each shows its file in the Files pane, Alt+Enter mentions it. Any thread. */
+    private List<PaletteJump.Row> fileRows(List<AdeJumpFolder.FileHit> hits) {
+        List<PaletteJump.Row> out = new ArrayList<>(hits.size());
+        for (AdeJumpFolder.FileHit h : hits) {
+            AgentMention mention = new AgentMention(AgentMention.Kind.FILE, h.name(), h.folder(), h.file(), 0, null);
+            out.add(new PaletteJump.Row(
+                    PaletteJump.Kind.FILE,
+                    "jump.file." + h.rel(),
+                    h.name(),
+                    h.folder(),
+                    false,
+                    -1,
+                    -1,
+                    h.rel(),
+                    () -> host.openFile(h.file(), 0, 0, 0),
+                    () -> host.mention(mention)));
+        }
+        return out;
+    }
+
+    @Override
+    public PaletteJump.@Nullable TextSearch code(String query) {
+        Path folder = host.folder();
+        if (folder == null) {
+            return null;
+        }
+        SearchService made = service;
+        SearchService.Channel line = channel;
+        if (made == null || line == null) {
+            made = new SearchService(); // the Java walker, gitignore applied: as the windowless find_in_files
+            line = made.newChannel();
+            service = made;
+            channel = line;
+        }
+        SearchService searching = made;
+        SearchService.Channel on = line;
+        long mine = ++codeSearches;
+        return emit -> {
+            SearchService.Outcome outcome = searchCode(searching, on, mine, folder, query);
+            if (!Thread.currentThread().isInterrupted()) {
+                emit.accept(codeRows(AdeJumpFolder.lines(folder, outcome)));
+            }
+        };
+    }
+
+    /**
+     * Searches {@code folder}'s files for {@code query} (case ignored, as typed) on {@code on}, waiting for the answer;
+     * a newer search on the channel drops this one. Interrupted (the next character, or the card closed), it cancels
+     * its search unless a newer one was sent since. Off the FX thread.
+     */
+    private SearchService.Outcome searchCode(
+            SearchService searching, SearchService.Channel on, long mine, Path folder, String query) {
+        BlockingSites.enter(AdeJumpFolder.CODE_SITE);
+        SearchService.Outcome none = new SearchService.Outcome(List.of(), 0, 0, false);
+        CompletableFuture<SearchService.Outcome> answer = new CompletableFuture<>();
+        synchronized (sending) {
+            if (Thread.currentThread().isInterrupted()) {
+                return none;
+            }
+            searching.search(
+                    on,
+                    new SearchQuery(query.strip(), false, false, false),
+                    folder,
+                    Map.of(),
+                    List.of(),
+                    List.of(),
+                    answer::complete,
+                    () -> answer.complete(none));
+            lastSent = mine;
+        }
+        try {
+            return answer.get();
+        } catch (InterruptedException e) {
+            synchronized (sending) {
+                if (lastSent == mine) {
+                    searching.cancel(on); // the channel still runs this one: nobody reads its answer now
+                }
+            }
+            Thread.currentThread().interrupt();
+            return none;
+        } catch (ExecutionException e) {
+            return none;
+        }
+    }
+
+    /** The rows of the lines found: each shows its file at the line, the words marked; Alt+Enter mentions it. */
+    private List<PaletteJump.Row> codeRows(List<AdeJumpFolder.CodeHit> hits) {
+        List<PaletteJump.Row> out = new ArrayList<>(hits.size());
+        for (AdeJumpFolder.CodeHit h : hits) {
+            AgentMention mention =
+                    new AgentMention(AgentMention.Kind.FILE, h.title(), h.folder(), h.file(), h.line(), null);
+            out.add(new PaletteJump.Row(
+                    PaletteJump.Kind.CODE,
+                    "jump.code." + h.rel() + ":" + h.line() + ":" + h.column(),
+                    h.title(),
+                    h.snippet(),
+                    false,
+                    h.markFrom(),
+                    h.markTo(),
+                    "",
+                    () -> host.openFile(h.file(), h.line(), h.column(), h.length()),
+                    () -> host.mention(mention)));
+        }
+        return out;
+    }
+
+    /** Ends the search of the folder's code: the window closed. */
+    void dispose() {
+        SearchService made = service;
+        if (made != null) {
+            made.shutdown();
+        }
     }
 
     /** The rows of the places found; each shows its session at the place. Any thread. */

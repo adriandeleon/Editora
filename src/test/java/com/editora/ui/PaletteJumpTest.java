@@ -6,6 +6,7 @@ import com.editora.command.Command;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -64,6 +65,17 @@ class PaletteJumpTest {
         assertTrue(!PaletteJump.scopeOf("ab").searchesText(), "two characters search no transcript");
         assertTrue(!PaletteJump.scopeOf("#abc").searchesText(), "a session query searches no transcript");
         assertTrue(PaletteJump.scopeOf("\"abc").searchesText());
+    }
+
+    @Test
+    void theShownSessionsFilesAreSearchedOnceAQueryIsTypedAndItsCodeFromThreeCharacters() {
+        assertFalse(PaletteJump.scopeOf("").searchesFiles(), "nothing typed: no walk");
+        assertTrue(PaletteJump.scopeOf("a").searchesFiles());
+        assertFalse(PaletteJump.scopeOf("ab").searchesCode(), "two characters search no code");
+        assertTrue(PaletteJump.scopeOf("abc").searchesCode());
+        assertFalse(PaletteJump.scopeOf("#abc").searchesFiles(), "a session query walks no folder");
+        assertFalse(PaletteJump.scopeOf("\"abc").searchesCode(), "the transcript sigil searches the transcripts only");
+        assertFalse(PaletteJump.scopeOf(">abc").searchesFiles());
     }
 
     @Test

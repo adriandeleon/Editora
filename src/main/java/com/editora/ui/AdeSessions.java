@@ -1026,6 +1026,32 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public void newSessionIn(AdeSessionList.Group group) {
                 AdeSessions.this.newSessionIn(group);
             }
+
+            @Override
+            public @Nullable Path folder() {
+                SessionRecord r = shownRecord();
+                return r == null ? null : AdeChat.folderOf(r);
+            }
+
+            @Override
+            public void openFile(Path file, int line, int column, int length) {
+                // The Files pane, through the window's own command as the agent's show_pane does, then the file.
+                CommandRegistry commands = registry;
+                if (commands != null && !"files".equals(panes.shown())) {
+                    commands.run(AdeWindow.paneCommand("files"));
+                }
+                panes.revealFile(file, line, column, length);
+            }
+
+            @Override
+            public void mention(AgentMention mention) {
+                if (sides.focused.shownId == null) {
+                    echo.say(tr("ade.session.noneOpen"));
+                    return;
+                }
+                sides.focused.composer.addMention(mention);
+                sides.focused.composer.focusInput();
+            }
         };
     }
 
@@ -1387,6 +1413,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         steps.run(sides::clearParked);
         steps.run(idle::stop);
         steps.run(panes::dispose);
+        AdeJump jumped = jump;
+        if (jumped != null) {
+            steps.run(jumped::dispose); // the jump's search of the folder's code (T5)
+        }
         steps.run(paneServices::dispose);
         steps.run(readyToMerge::dispose);
         steps.run(planUsage::dispose);

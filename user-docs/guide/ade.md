@@ -435,13 +435,25 @@ projects and the window's commands, best match first as you type: "login" finds
 the session about the login form, "quit" finds Quit. Archived sessions come after
 the others and say **Archived**. From three letters on it also looks through every
 session's transcript, and the places it finds appear under the rest as they come in,
-each with its session's title and the line around the words. Pressing Enter:
+each with its session's title and the line around the words.
+
+Jump To… also looks in the folder of the session you are looking at (its
+worktree, or else its project). Under **File** it lists the files whose names
+match what you typed, leaving out what the folder's `.gitignore` ignores; from
+three letters on, under **Code**, it lists the lines of those files that hold the
+words, each with its file name, line number and the words marked. Pressing Enter:
 
 - on a session shows it;
 - on a project starts a new session there;
 - on a command runs it;
+- on a file shows it in the **Files** pane;
+- on a line of code shows its file in the **Files** pane at that line, with the
+  words selected;
 - on a place in a transcript shows that session, scrolled to the message, with the
   find bar open on the words there.
+
+`Alt+Enter` (`⌥↩` on a Mac) on a file or a line of code adds it to your prompt
+as an `@` mention instead, so you can point the agent at it.
 
 Start the query with `>` for commands only, `#` for sessions, `@` for projects or
 `"` for transcript text only. Press the key again, or Esc, to close it. The

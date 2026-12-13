@@ -18,8 +18,9 @@ import org.jspecify.annotations.Nullable;
  * What a {@link CommandPalette} lists besides its commands when it opens to jump: the ADE window's Ctrl+K (P10 of
  * docs/ade-redesign-proposals-2026-12-12.md). Sessions, projects and commands are ranked together as the user types;
  * the words of every session's transcript are searched off the FX thread once the query has {@link #MIN_TEXT} characters,
- * and their places stream in under them. A leading sigil narrows the list to one kind ({@link #scopeOf}), as Search
- * Everywhere's do.
+ * and their places stream in under them. The ADE also lists the shown session's files and the lines of its code that hold
+ * the words (T5 of docs/ade-ide-tools.md), searched off the FX thread in the same way, each in its own section. A
+ * leading sigil narrows the list to one kind ({@link #scopeOf}), as Search Everywhere's do.
  *
  * <p>A window that never calls {@link CommandPalette#setJumpSource} lists commands only, as before.
  */
@@ -37,6 +38,10 @@ public final class PaletteJump {
         PROJECT,
         /** One of the window's commands. */
         COMMAND,
+        /** A file in the shown session's folder: choosing it shows it in the Files pane's viewer. */
+        FILE,
+        /** A line of code in the shown session's folder holding the words: choosing it shows the file at the line. */
+        CODE,
         /** A place in a session's transcript: choosing it shows the session there. */
         TEXT
     }
@@ -53,6 +58,8 @@ public final class PaletteJump {
      * @param markFrom where in {@code detail} the words found start, or -1 (a place's snippet)
      * @param markTo where they end
      * @param match what a query is matched against besides the title (a session's project and branch)
+     * @param mention what Alt+Enter does with it: adds it to the composer as an {@code @} mention (a file, a line of
+     *     code); null for a row that cannot be mentioned
      */
     public record Row(
             Kind kind,
@@ -63,8 +70,23 @@ public final class PaletteJump {
             int markFrom,
             int markTo,
             String match,
-            Runnable open)
+            Runnable open,
+            @Nullable Runnable mention)
             implements Command {
+
+        /** A row Alt+Enter does nothing to. */
+        public Row(
+                Kind kind,
+                String id,
+                String title,
+                String detail,
+                boolean archived,
+                int markFrom,
+                int markTo,
+                String match,
+                Runnable open) {
+            this(kind, id, title, detail, archived, markFrom, markTo, match, open, null);
+        }
 
         /** A session, project or command row: no snippet to mark. */
         public static Row of(Kind kind, String id, String title, String detail, boolean archived, Runnable open) {
@@ -101,6 +123,22 @@ public final class PaletteJump {
          */
         @Nullable
         TextSearch text(String query);
+
+        /**
+         * A search of the file names in the shown session's folder for {@code query} (not empty), run off the FX
+         * thread. Null when there is no folder to search (and for a source that lists no files).
+         */
+        default @Nullable TextSearch files(String query) {
+            return null;
+        }
+
+        /**
+         * A search of the text of the files in the shown session's folder for {@code query} (at least {@link #MIN_TEXT}
+         * characters), run off the FX thread. Null when there is no folder to search.
+         */
+        default @Nullable TextSearch code(String query) {
+            return null;
+        }
     }
 
     /** A search of the transcripts, safe to run on another thread. */
@@ -126,6 +164,16 @@ public final class PaletteJump {
         /** Whether the transcripts are searched for this query. */
         public boolean searchesText() {
             return lists(Kind.TEXT) && query.length() >= MIN_TEXT;
+        }
+
+        /** Whether the file names of the shown session's folder are searched for this query: any query typed. */
+        public boolean searchesFiles() {
+            return lists(Kind.FILE) && !query.isEmpty();
+        }
+
+        /** Whether the text of the shown session's files is searched for this query: as the transcripts are. */
+        public boolean searchesCode() {
+            return lists(Kind.CODE) && query.length() >= MIN_TEXT;
         }
     }
 
@@ -274,13 +322,30 @@ public final class PaletteJump {
     /** The name of the threads the transcripts are searched on. */
     static final String TEXT_THREAD = "jump-text";
 
+    /** The name of the threads the shown session's file names are searched on. */
+    static final String FILES_THREAD = "jump-files";
+
+    /** The name of the threads the shown session's code is searched on. */
+    static final String CODE_THREAD = "jump-code";
+
     /**
      * Runs one {@link TextSearch} at a time off the FX thread and hands its batches back on it: a newer search, or
      * {@link #cancel}, interrupts the one running, and none of its batches arrives after that. FX thread.
      */
     static final class Streamer {
+        private final String thread;
         private long generation;
         private @Nullable FutureTask<Void> running;
+
+        /** A streamer of the transcripts' places. */
+        Streamer() {
+            this(TEXT_THREAD);
+        }
+
+        /** A streamer whose searches run on threads named {@code thread}. */
+        Streamer(String thread) {
+            this.thread = thread;
+        }
 
         /** Starts {@code search}; {@code onBatch} gets each batch on the FX thread, {@code onDone} once at its end. */
         void start(TextSearch search, Consumer<List<Row>> onBatch, Runnable onDone) {
@@ -301,7 +366,7 @@ public final class PaletteJump {
                             });
                         } catch (RuntimeException e) {
                             // A log that cannot be searched must not end the palette's work silently.
-                            LOG.log(Level.WARNING, "The search of the transcripts failed", e);
+                            LOG.log(Level.WARNING, "The jump's search failed (" + thread + ")", e);
                         } finally {
                             OffFx.onFx(() -> {
                                 if (mine == generation) {
@@ -313,7 +378,7 @@ public final class PaletteJump {
                     },
                     null);
             running = task;
-            OffFx.start(TEXT_THREAD, task);
+            OffFx.start(thread, task);
         }
 
         /** Stops the search running, if any: it is interrupted and nothing more of it arrives. */
