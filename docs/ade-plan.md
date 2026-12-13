@@ -280,6 +280,8 @@ The [UX comparison](ade-ux-comparison-2026-12.md) reversed none of 1–7 and sha
 - [ade-redesign-proposals-2026-12-12.md](ade-redesign-proposals-2026-12-12.md) — UI/UX redesign: twelve proposals
   (P1–P12) in four phases — visual system, decision dock, one header, turns, composer card, start screen, sidebar
   rows, side pane, review mode, Ctrl+K, liveness, density; decisions D1–D6 accepted 2026-12-12.
+- [ade-acp-v2.md](ade-acp-v2.md) — plan: ACP v2 in Editora (no client `fs/*`, turn state, config options); how
+  agent edits keep their before-write copy, steps V0–V4, decisions D1–D8 for adl; nothing built.
 - [ade-remote.md](ade-remote.md) — plan: ADE sessions on SSH, WSL and container folders (gap G8): agents on the target,
   MCP over a reverse forward, worktrees and panes on the host; decisions for adl, nothing built.
 
