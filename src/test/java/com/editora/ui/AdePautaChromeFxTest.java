@@ -400,7 +400,9 @@ class AdePautaChromeFxTest {
                             com.editora.i18n.Messages.tr("ade.menu.branch"),
                             com.editora.i18n.Messages.tr("ade.menu.pr"),
                             com.editora.i18n.Messages.tr("ade.menu.cards"),
-                            com.editora.i18n.Messages.tr("ade.menu.agent")),
+                            com.editora.i18n.Messages.tr("ade.menu.agent"),
+                            com.editora.i18n.Messages.tr("ade.menu.worktrees"),
+                            com.editora.i18n.Messages.tr("ade.menu.goTo")),
                     java.util.List.copyOf(subs.keySet()));
             // Review, Commit… (G3), Merge, Cherry-pick, Push, both hand-offs and Open in IDE.
             assertEquals(
@@ -419,6 +421,14 @@ class AdePautaChromeFxTest {
             // Choose Mode, Next Mode, Choose Model (docs/ade-sessions.md, "Mode and model").
             assertEquals(
                     3, subs.get(com.editora.i18n.Messages.tr("ade.menu.agent")).size(), subs.toString());
+            // Clean Up Worktrees… (G15 of docs/ade-ccd-gaps-2026-12-11.md).
+            assertEquals(
+                    1,
+                    subs.get(com.editora.i18n.Messages.tr("ade.menu.worktrees")).size(),
+                    subs.toString());
+            // Previous, Next, Next Waiting and Focus Session: moved under Go To to make room for G11's rows.
+            assertEquals(
+                    4, subs.get(com.editora.i18n.Messages.tr("ade.menu.goTo")).size(), subs.toString());
         });
     }
 

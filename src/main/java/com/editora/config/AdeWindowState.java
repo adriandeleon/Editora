@@ -18,7 +18,7 @@ import org.jspecify.annotations.Nullable;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class AdeWindowState {
 
-    public static final int SCHEMA_VERSION = 4;
+    public static final int SCHEMA_VERSION = 5;
 
     /** The window's size when nothing was saved, and the bounds a saved size is clamped to. */
     public static final double DEFAULT_WIDTH = 1280;
@@ -113,6 +113,12 @@ public class AdeWindowState {
     public List<String> collapsedGroups = List.of();
     /** Whether the sidebar's All projects heading is open; it starts folded (decision 1). */
     public boolean allProjectsOpen;
+
+    /**
+     * Whether the sidebar's Hide done switch is on: sessions marked done leave the list (G11). Optional, with no schema
+     * bump: an older build ignores it, and a file without it reads as off.
+     */
+    public boolean hideDoneSessions;
 
     /**
      * Brings every value into the range the window can use: a size or width outside its bounds is clamped, a

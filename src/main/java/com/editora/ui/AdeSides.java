@@ -96,6 +96,7 @@ final class AdeSides {
             stop.run();
         }
         parked.shownId = null;
+        parked.previousId = null;
         parked.shownChat = null;
         parked.header.show(null, null);
         parked.center.setTop(null);

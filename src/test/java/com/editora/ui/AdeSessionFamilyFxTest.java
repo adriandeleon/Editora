@@ -222,9 +222,14 @@ class AdeSessionFamilyFxTest {
                         .map(MenuItem::getText)
                         .filter(t -> t != null)
                         .toList();
-                assertEquals(tr("ade.session.newSideSession"), rows.get(1), "after Open");
+                assertEquals(tr("ade.session.openBeside"), rows.get(1), "after Open");
+                assertEquals(tr("ade.session.newSideSession"), rows.get(2), "after Open Beside");
                 assertTrue(rows.contains(tr("ade.sessions.menu.hideSideSessions")));
-                list.menu().getItems().get(1).fire();
+                list.menu().getItems().stream()
+                        .filter(i -> tr("ade.session.newSideSession").equals(i.getText()))
+                        .findFirst()
+                        .orElseThrow()
+                        .fire();
                 assertEquals(List.of("plan"), heard.sideSessions);
                 list.menu().getItems().stream()
                         .filter(i -> tr("ade.sessions.menu.hideSideSessions").equals(i.getText()))

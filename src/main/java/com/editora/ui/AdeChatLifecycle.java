@@ -646,7 +646,7 @@ final class AdeChatLifecycle {
     }
 
     /** The ids of the chats whose agent runs in a window (here, or an IDE window's): never offered by the cap. */
-    private Set<String> liveIds() {
+    Set<String> liveIds() {
         Set<String> out = new HashSet<>();
         chats.forEach((id, c) -> {
             if (c.ide != null
@@ -659,7 +659,7 @@ final class AdeChatLifecycle {
     }
 
     /** Records a session's worktree as {@code changed} has it (removed into a snapshot, or gone). */
-    private void worktreeChanged(SessionRecord changed) {
+    void worktreeChanged(SessionRecord changed) {
         records.update(
                 changed.id(),
                 r -> r.withWorktree(changed.worktreeFolder(), changed.branch(), changed.baseBranch())
