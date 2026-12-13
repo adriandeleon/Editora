@@ -56,6 +56,7 @@ class AdeSessionListFxTest {
                 .map(row -> switch (row) {
                     case AdeSessionList.Group g -> "# " + g.name();
                     case AdeSessionList.Item i -> i.record().title();
+                    case AdeSessionList.Proposed p -> "proposed " + p.proposal().title();
                 })
                 .toList();
     }

@@ -415,9 +415,10 @@ class AdePautaChromeFxTest {
             // Off Auto-fix for Every Session (AF4).
             assertEquals(
                     6, subs.get(com.editora.i18n.Messages.tr("ade.menu.pr")).size(), subs.toString());
-            // The cards' seven, Rewind to Here (side sessions S2) and Find in Transcript (ADE review 2026-12-10, U16).
+            // The cards' seven, Rewind to Here (side sessions S2), Find in Transcript (ADE review 2026-12-10, U16),
+            // and the transcript's three views, Export Transcript… and Copy as Markdown (G9).
             assertEquals(
-                    9, subs.get(com.editora.i18n.Messages.tr("ade.menu.cards")).size(), subs.toString());
+                    14, subs.get(com.editora.i18n.Messages.tr("ade.menu.cards")).size(), subs.toString());
             // Choose Mode, Next Mode, Choose Model (docs/ade-sessions.md, "Mode and model"), then Tools and MCP Servers
             // (G17), Add Folder and Remove Folder (G16).
             assertEquals(

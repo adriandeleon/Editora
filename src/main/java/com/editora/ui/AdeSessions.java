@@ -38,6 +38,7 @@ import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionCatalogs;
+import com.editora.session.SessionExtras;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
@@ -110,6 +111,20 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     /** Find in the shown transcript, the IDE's find bar (ADE review 2026-12-10, U16). */
     static final String FIND_IN_TRANSCRIPT = "ade.transcript.find";
+    /**
+     * The shown transcript's next view, Normal → Every step → Summary (docs/ade-transcript.md, "How much shows"), for
+     * the palette; the Session menu's View rows pick one.
+     */
+    static final String TRANSCRIPT_VIEW = "ade.transcript.view";
+    /** The View rows: the shown transcript as always, every tool call open, or tool runs folded to "N steps". */
+    static final String VIEW_NORMAL = "ade.transcript.viewNormal";
+
+    static final String VIEW_EVERY_STEP = "ade.transcript.viewEveryStep";
+    static final String VIEW_SUMMARY = "ade.transcript.viewSummary";
+    /** Export Transcript…: the shown session as Markdown, saved where the user picks (docs/ade-transcript.md). */
+    static final String EXPORT_TRANSCRIPT = "ade.exportTranscript";
+    /** Copy as Markdown: the shown session's transcript as Markdown, on the clipboard. */
+    static final String COPY_TRANSCRIPT_MARKDOWN = "ade.copyTranscriptMarkdown";
 
     /**
      * Opens the newest picture of the session shown (a tool's screenshot, a prompt's attachment) in the image viewer
@@ -197,6 +212,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     /** What the chats' agents do with side sessions through Editora's MCP tools (S3). */
     final AdeSessionTools sessionTools;
+
+    /** The side sessions agents proposed: their cards' Start and Dismiss, kept in the records (G7). */
+    final AdeProposals proposals;
+
+    /** Export Transcript… and Copy as Markdown (G9); its {@code chooser} and {@code clipboard} are test seams. */
+    final AdeTranscriptExport export;
 
     /** The shown session's extra folders (G16) and its Tools popover (G17). */
     final AdeSessionFolders folders;
@@ -397,7 +418,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 lifecycleHost());
         this.sideSessions = new AdeSideSessions(sideSessionsHost());
         lifecycle.sideSessions(sideSessions);
+        this.proposals = new AdeProposals(proposalsHost());
         this.sessionTools = new AdeSessionTools(sessionToolsHost());
+        this.export = new AdeTranscriptExport(exportHost());
         this.folders = new AdeSessionFolders(new AdeSessionFoldersHost(this));
         this.mcpServers = new AdeMcpServers(new AdeSessionFoldersHost.Tools(this));
         // The IDE's projects are the sidebar's tree: read now, and again whenever the list changes (an add, a remove or
@@ -548,6 +571,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         attention.listed(records.all()); // the header's waiting count and the title bar's (W5)
         readyToMerge.update(records.all());
         sideSessions.listed(); // a side session's turn end now shows: its parent may be woken (D7)
+        proposals.listed(records.all()); // a proposal past its seven days goes (G7)
         for (AdeChatSide side : List.of(sides.focused, sides.parked)) { // its started cards show the state now
             AdeTranscript view = side.view;
             if (view != null) {
@@ -730,6 +754,19 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         registry.register(Command.of(SHOW_ARCHIVED, list::toggleArchived));
         registry.register(Command.of(SEARCH_SESSIONS, logs::searchSessions));
         registry.register(Command.of(FIND_IN_TRANSCRIPT, this::findInShown));
+        registry.register(Command.of(TRANSCRIPT_VIEW, this::nextTranscriptView));
+        registry.register(Command.toggle(
+                VIEW_NORMAL, () -> shownView().equals(SessionExtras.NORMAL), () -> setShownView(SessionExtras.NORMAL)));
+        registry.register(Command.toggle(
+                VIEW_EVERY_STEP,
+                () -> shownView().equals(SessionExtras.EVERY_STEP),
+                () -> setShownView(SessionExtras.EVERY_STEP)));
+        registry.register(Command.toggle(
+                VIEW_SUMMARY,
+                () -> shownView().equals(SessionExtras.SUMMARY),
+                () -> setShownView(SessionExtras.SUMMARY)));
+        registry.register(Command.of(EXPORT_TRANSCRIPT, () -> export.export(shownRecord())));
+        registry.register(Command.of(COPY_TRANSCRIPT_MARKDOWN, () -> export.copy(shownRecord())));
         registry.register(Command.of(NEW_SESSION_HERE, () -> onGroup(this::newSessionIn)));
         registry.register(Command.of(OPEN_GROUP_IN_IDE, () -> onGroup(this::openGroupInIde)));
         registry.register(Command.of(TOGGLE_GROUP, () -> {
@@ -1095,6 +1132,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         cards.addAll(List.of(REVIEW_TURN, UNDO_TURN, RETRY_TURN, REWIND)); // Rewind here keeps the menu at 20 rows
         cards.add(null);
         cards.add(FIND_IN_TRANSCRIPT);
+        cards.add(null); // the transcript's view, its export and copy (G9), here so the Session menu keeps 20 rows
+        cards.addAll(List.of(VIEW_NORMAL, VIEW_EVERY_STEP, VIEW_SUMMARY));
+        cards.add(null);
+        cards.addAll(List.of(EXPORT_TRANSCRIPT, COPY_TRANSCRIPT_MARKDOWN));
         return List.of(
                 new AdeChrome.MenuDef(BRANCH_MENU, branch),
                 new AdeChrome.MenuDef(
@@ -1338,6 +1379,25 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public void showProposal(SessionRecord parent, String proposalId) {
+                show(parent);
+                AdeTranscript view = shownTranscript();
+                if (view != null) {
+                    view.jumpToProposal(proposalId);
+                }
+            }
+
+            @Override
+            public void startProposal(SessionRecord parent, String proposalId) {
+                proposals.start(parent.id(), proposalId);
+            }
+
+            @Override
+            public void dismissProposal(SessionRecord parent, String proposalId) {
+                proposals.dismiss(parent.id(), proposalId);
+            }
+
+            @Override
             public void showPr(SessionRecord record) {
                 // The row was selected, so the chat is shown and the watch follows it: the PR pane shows its pull
                 // request.
@@ -1512,6 +1572,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         transcript.setOnOpenLink(this::openLink);
         transcript.setPlanHost(chatActions.planHost(chat));
         transcript.setSideNoteActions(sideNoteActions());
+        transcript.setProposalActions(proposals.actionsFor(chat.id)); // Start and Dismiss on a proposal (G7)
+        transcript.setView(record.extras().transcriptView()); // as the session was last shown (G9)
         transcript.setOnRewind(turn -> chatActions.rewind(chat, turn));
         transcript.setRewindable(
                 turn -> { // ↶ only for turns the rewind book knows (ADE UI/UX review, C7)
@@ -1554,6 +1616,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         sides.focused.center.setBottom(sides.focused.composer);
         AdePane.Context context = chat.context(record);
         sides.focused.header.show(record, context.folder()); // this side's header
+        sides.focused.header.chapters().follow(transcript); // its Chapters list (G9)
         // On the other side's chat, followFocused points the panes and the watch at the focused side's.
         if (!sides.inParked()) {
             panes.followChat(context);
@@ -1600,8 +1663,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         sides.focused.shows(record.id());
         // Shown read-only from its transcript log; Open, or a first prompt, resumes it (U17).
         // Open reads the record again: a pick on the chips since it showed is in it.
+        sides.focused.header.chapters().follow(null); // the closed view's own line has its Chapters list
         AdePastChat past =
-                logs.closedView(record, () -> open(record(record.id()).orElse(record)));
+                logs.closedView(record, () -> open(record(record.id()).orElse(record)), view -> {
+                    view.setView(record.extras().transcriptView());
+                    view.setProposalActions(proposals.actionsFor(record.id()));
+                });
         VBox.setVgrow(past, Priority.ALWAYS);
         sides.focused.center.setTop(null);
         sides.focused.center.setCenter(past);
@@ -2445,6 +2512,40 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public void noteToParent(String childId, String message) {
                 sideSessions.messageToParent(childId, message);
             }
+
+            @Override
+            public boolean panesFollow(String id) {
+                return id.equals(sides.focused.shownId) && sides.focused.view != null;
+            }
+
+            @Override
+            public void showPane(String pane) {
+                CommandRegistry commands = registry;
+                if (commands == null || pane.equals(panes.shown())) {
+                    return;
+                }
+                javafx.scene.Scene scene = list.getScene();
+                javafx.scene.Node keys = scene == null ? null : scene.getFocusOwner();
+                commands.run(AdeWindow.paneCommand(pane));
+                if (keys != null && keys.getScene() == scene) {
+                    keys.requestFocus(); // the pane's command focuses it: the keyboard goes back to where it was
+                }
+            }
+
+            @Override
+            public void revealFile(Path file, int line) {
+                panes.revealFile(file, line);
+            }
+
+            @Override
+            public void retitle(String id, String title) {
+                record(id).ifPresent(r -> AdeSessions.this.retitle(r, title, false));
+            }
+
+            @Override
+            public AdeProposals proposals() {
+                return proposals;
+            }
         };
     }
 
@@ -2506,15 +2607,166 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         owner.promptText(tr("ade.session.rename.title"), tr("ade.session.rename.label"), titleOf(record), name -> {
             String clean = name == null ? "" : name.strip();
             if (!clean.isEmpty()) {
-                if (records.isOpen()) {
-                    SessionCatalogs.of(shared).run(c -> c.rename(record.id(), clean));
-                    String acpId = record.acpSessionId();
-                    if (acpId != null) { // the mirror an older build reads after a downgrade (docs/ade-sessions.md)
-                        shared.agentSessions(h -> h.rename(acpId, clean));
-                    }
-                }
+                retitle(record, clean, true); // named by hand: the agent's set_title leaves it alone (G7)
             }
         });
+    }
+
+    /**
+     * Retitles {@code record} {@code title}: in the catalog, and in the mirror an older build reads after a downgrade
+     * (docs/ade-sessions.md). {@code byUser}: named by hand (Rename), which the agent's {@code set_title} then leaves
+     * alone; else the agent's, which never overwrites one named by hand.
+     */
+    void retitle(SessionRecord record, String title, boolean byUser) {
+        if (!records.isOpen()) {
+            return;
+        }
+        SessionCatalogs.of(shared)
+                .run(c -> c.update(record.id(), r -> {
+                    if (!byUser && r.titleSetByUser()) {
+                        return r; // named by hand meanwhile: it stays
+                    }
+                    SessionRecord named = r.withTitle(title);
+                    return byUser ? named.withExtras(named.extras().withTitleSetByUser(true)) : named;
+                }));
+        String acpId = record.acpSessionId();
+        if (acpId != null) {
+            shared.agentSessions(h -> h.rename(acpId, title));
+        }
+    }
+
+    // --- the transcript's view and export (docs/ade-transcript.md; G9) ---------------------------------------
+
+    /** The shown session's record (the focused side's), or null for none. */
+    private @Nullable SessionRecord shownRecord() {
+        String id = sides.focused.shownId;
+        return id == null ? null : record(id).orElse(null);
+    }
+
+    /** The transcript the focused side shows: a live chat's, or a closed one's once its log is read; or null. */
+    @Nullable
+    AdeTranscript shownTranscript() {
+        AdeTranscript view = sides.focused.view;
+        if (view != null) {
+            return view;
+        }
+        return sides.focused.center.getCenter() instanceof AdePastChat past ? past.transcript() : null;
+    }
+
+    /** How the shown transcript shows (Normal when none shows). */
+    String shownView() {
+        AdeTranscript view = shownTranscript();
+        if (view != null) {
+            return view.view();
+        }
+        SessionRecord r = shownRecord();
+        return r == null ? SessionExtras.NORMAL : r.extras().transcriptView();
+    }
+
+    /** {@code ade.transcript.view}: the shown transcript's next view, Normal → Every step → Summary → Normal. */
+    void nextTranscriptView() {
+        List<String> views = SessionExtras.VIEWS;
+        setShownView(views.get((views.indexOf(shownView()) + 1) % views.size()));
+    }
+
+    /** Shows the shown session's transcript in {@code view}, remembered for that session. */
+    void setShownView(String view) {
+        SessionRecord r = shownRecord();
+        if (r == null) {
+            echo.say(tr("ade.session.noneOpen"));
+            return;
+        }
+        AdeTranscript t = shownTranscript();
+        if (t != null) {
+            t.setView(view);
+        }
+        if (!r.extras().transcriptView().equals(view)) {
+            update(r.id(), x -> x.withExtras(x.extras().withTranscriptView(view)));
+        }
+        echo.say(tr("ade.transcript.viewSaid", tr("ade.transcript.view." + view)));
+    }
+
+    /** What an export needs of the window. */
+    private AdeTranscriptExport.Host exportHost() {
+        return new AdeTranscriptExport.Host() {
+            @Override
+            public @Nullable Path logOf(String id) {
+                return logs.fileOf(id);
+            }
+
+            @Override
+            public void flushThen(Runnable then) {
+                logs.flushAll();
+                afterWrites(() -> Platform.runLater(then));
+            }
+
+            @Override
+            public String titleOf(SessionRecord r) {
+                return AdeSessions.titleOf(r);
+            }
+
+            @Override
+            public @Nullable Window window() {
+                return window;
+            }
+
+            @Override
+            public void say(String text) {
+                echo.say(text);
+            }
+
+            @Override
+            public void error(String text) {
+                echo.error(text);
+            }
+        };
+    }
+
+    /** What proposals need of the window. */
+    private AdeProposals.Host proposalsHost() {
+        return new AdeProposals.Host() {
+            @Override
+            public Optional<SessionRecord> record(String id) {
+                return AdeSessions.this.record(id);
+            }
+
+            @Override
+            public @Nullable SessionCatalog catalog() {
+                return records.catalog();
+            }
+
+            @Override
+            public void update(String id, UnaryOperator<SessionRecord> change) {
+                AdeSessions.this.update(id, change);
+            }
+
+            @Override
+            public void start(AdeNewSessionDialog.Request request, String parentId, String title) {
+                lifecycle.start(request, parentId, title);
+            }
+
+            @Override
+            public void say(String text) {
+                echo.say(text);
+            }
+
+            @Override
+            public List<AdeTranscript> transcripts(String id) {
+                List<AdeTranscript> out = new ArrayList<>(2);
+                for (AdeChatSide side : List.of(sides.focused, sides.parked)) {
+                    if (id.equals(side.shownId)) {
+                        AdeTranscript view = side.view;
+                        if (view == null && side.center.getCenter() instanceof AdePastChat past) {
+                            view = past.transcript();
+                        }
+                        if (view != null) {
+                            out.add(view);
+                        }
+                    }
+                }
+                return out;
+            }
+        };
     }
 
     /** Archives {@code record}, or brings it back ({@link AdeChatLifecycle#archive}). */

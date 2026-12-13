@@ -116,6 +116,9 @@ final class AdeSessionHeader extends HBox {
     /** Where a compact pull-request state would go; empty while AdePrBanner, under the header, shows it. */
     private final HBox prSlot = new HBox();
 
+    /** The shown transcript's chapters, a menu that jumps to one (docs/ade-transcript.md, "Chapters"). */
+    private final AdeChaptersButton chapters = new AdeChaptersButton();
+
     private final Button review = new Button(tr("ade.header.review"));
     private final MenuButton more = new MenuButton(tr("ade.header.more"));
     /** Review in the Branch menu, shown while the header is too narrow for the button. */
@@ -202,6 +205,7 @@ final class AdeSessionHeader extends HBox {
                         sideSessions,
                         grow,
                         prSlot,
+                        chapters,
                         review,
                         more);
         setAlignment(Pos.CENTER_LEFT);
@@ -209,6 +213,11 @@ final class AdeSessionHeader extends HBox {
         UiZoom.padding(this, 4, 12, 4, 12);
         quiet.setOnFinished(e -> refresh());
         show(null, null);
+    }
+
+    /** The Chapters button, which follows the transcript shown under the header. */
+    AdeChaptersButton chapters() {
+        return chapters;
     }
 
     /**

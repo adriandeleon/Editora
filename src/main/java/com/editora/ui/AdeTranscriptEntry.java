@@ -41,6 +41,13 @@ abstract sealed class AdeTranscriptEntry {
     @Nullable
     Node node;
 
+    /**
+     * The run of tool steps it belongs to (a tool call or a tool line), whose "N steps" line stands for it in the
+     * Summary view (docs/ade-transcript.md, "How much shows"); null for an entry that is no step.
+     */
+    @Nullable
+    Steps steps;
+
     /** Characters it holds, for the transcript's budget. */
     abstract int chars();
 
@@ -653,6 +660,7 @@ abstract sealed class AdeTranscriptEntry {
                     recorded(() -> startedAt, () -> endedAt < 0 ? transcript.now() : endedAt),
                     transcript.onOpenLocation());
             card.getStyleClass().add("ade-tool");
+            card.setDetail(transcript.everyStep()); // the Every step view opens every call
             AcpJson.ToolCall now = state;
             if (now != null) {
                 card.apply(now);
@@ -1511,6 +1519,139 @@ abstract sealed class AdeTranscriptEntry {
         @Override
         Node build(AdeTranscript transcript) {
             return cards.wrapUp();
+        }
+    }
+
+    /**
+     * A chapter's divider (docs/ade-transcript.md, "Chapters"): a rule with its title and the time it began. The
+     * session header's Chapters list jumps to it.
+     */
+    static final class Chapter extends AdeTranscriptEntry {
+        final String title;
+        final long at;
+
+        Chapter(String title, long at) {
+            this.title = title;
+            this.at = at;
+        }
+
+        @Override
+        int chars() {
+            return title.length();
+        }
+
+        @Override
+        String copyText() {
+            return title;
+        }
+
+        /** "Tests · 14:02", or the title alone when the time is not known. */
+        String label() {
+            if (at <= 0) {
+                return title;
+            }
+            String when = ChatMessageBar.timeText(
+                    at,
+                    System.currentTimeMillis(),
+                    java.time.ZoneId.systemDefault(),
+                    java.util.Locale.getDefault(java.util.Locale.Category.FORMAT));
+            return when.isEmpty() ? title : title + " · " + when;
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            javafx.scene.control.Separator before = new javafx.scene.control.Separator();
+            javafx.scene.control.Separator after = new javafx.scene.control.Separator();
+            HBox.setHgrow(after, javafx.scene.layout.Priority.ALWAYS);
+            UiZoom.prefWidth(before, 16);
+            before.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+            Label name = new Label(label());
+            name.getStyleClass().add("ade-chapter-title");
+            name.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+            HBox row = UiZoom.spacing(new HBox(before, name, after), 8);
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.getStyleClass().add("ade-chapter");
+            row.setAccessibleRole(javafx.scene.AccessibleRole.TEXT);
+            row.setAccessibleText(tr("ade.chapter.accessible", label()));
+            return row;
+        }
+    }
+
+    /** A side session the agent proposed ({@link AdeProposalCard}): Start and Dismiss while it is open. */
+    static final class ProposalCard extends AdeTranscriptEntry {
+        final TranscriptEvent.Proposal proposal;
+
+        /** How it ended while shown here; null: as its chat's record says. */
+        AdeProposalCard.@Nullable Outcome ended;
+
+        ProposalCard(TranscriptEvent.Proposal proposal) {
+            this.proposal = proposal;
+        }
+
+        @Override
+        int chars() {
+            return proposal.chars();
+        }
+
+        @Override
+        String copyText() {
+            AdeProposalCard.Outcome done = ended;
+            return done == null ? AdeProposalCard.line(proposal) : AdeProposalCard.endedLine(proposal, done);
+        }
+
+        /** It was started or dismissed: its card folds to its line, in place when built. */
+        void settle(AdeProposalCard.Outcome outcome) {
+            ended = outcome;
+            if (node instanceof VBox card) {
+                AdeProposalCard.settle(card, proposal, outcome);
+            }
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            return AdeProposalCard.build(proposal, transcript.proposalActions(), ended);
+        }
+    }
+
+    /**
+     * A run of tool steps between messages, as the Summary view shows it (docs/ade-transcript.md, "How much shows"): one
+     * line, "▸ 4 steps", that opens to the steps under it on a click, Enter or Space. In the other views it is not
+     * shown at all.
+     */
+    static final class Steps extends AdeTranscriptEntry {
+        /** How many steps it stands for. */
+        int count;
+
+        /** Its steps show under it (Summary view only). */
+        boolean open;
+
+        /** It was dropped from the start of a long transcript: its steps show as in the other views. */
+        boolean dropped;
+
+        @Override
+        int chars() {
+            return 0;
+        }
+
+        String text() {
+            return tr(open ? "ade.steps.open" : "ade.steps.folded", count);
+        }
+
+        /** Its line follows its count and state, in place when built. */
+        void refresh() {
+            if (node instanceof Button b) {
+                b.setText(text());
+                b.setAccessibleText(text());
+            }
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            Button b = new Button(text());
+            b.getStyleClass().addAll("ade-steps", "flat");
+            b.setAccessibleText(text());
+            b.setOnAction(e -> transcript.toggleSteps(this)); // a click, Enter or Space, as a tool row's head
+            return b;
         }
     }
 }

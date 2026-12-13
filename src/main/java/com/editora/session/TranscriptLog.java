@@ -31,7 +31,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>What is kept: prompts, replies, thoughts, tool calls (their state when written; a later state of the same call
  * is another line, and a reader merges them), tool lines, lines, failures, permission requests, plans asked for
- * and how they were answered, the agent's questions and how they were answered, turn summaries and rewinds; a prompt and a reply keep when they were shown ({@code "at"}). Not kept: the state (title, agent, model, mode, usage, plan), which the catalog record or the next turn
+ * and how they were answered, the agent's questions and how they were answered, turn summaries, rewinds, chapters and proposed side sessions; a prompt and a reply keep when they were shown ({@code "at"}). Not kept: the state (title, agent, model, mode, usage, plan), which the catalog record or the next turn
  * carries. Every text goes through the writer's redaction first ({@code redact}), so a secret an agent printed is not
  * kept on disk. A prompt's or a tool call's pictures are named, never held: each is a file in the session's picture
  * folder, named by its content hash ({@link TranscriptImageStore}; docs/ade-transcript.md, "Images").
@@ -182,6 +182,18 @@ public final class TranscriptLog {
                     n.put("branch", note.branch());
                 }
             }
+            case TranscriptEvent.Chapter c -> {
+                n.put("type", "chapter").put("text", redact.apply(c.title()));
+                putAt(n, c.at());
+            }
+            case TranscriptEvent.Proposal p -> {
+                n.put("type", "proposal")
+                        .put("id", p.id())
+                        .put("title", redact.apply(p.title()))
+                        .put("text", redact.apply(p.brief()))
+                        .put("worktree", p.worktree());
+                putAt(n, p.at());
+            }
             case TranscriptEvent.SideStarted started ->
                 n.put("type", "sideStarted")
                         .put("child", started.childId())
@@ -215,7 +227,9 @@ public final class TranscriptLog {
                     TranscriptEvent.Rewound _,
                     TranscriptEvent.AutofixResult _,
                     TranscriptEvent.SideNote _,
-                    TranscriptEvent.SideStarted _ -> true;
+                    TranscriptEvent.SideStarted _,
+                    TranscriptEvent.Chapter _,
+                    TranscriptEvent.Proposal _ -> true;
             // A question's answer, or that it was declined: other settled requests are not kept (as in line).
             case TranscriptEvent.PermissionSettled s ->
                 AcpQuestions.answersOf(s.optionId()) != null || AcpQuestions.DECLINE_OPTION.equals(s.optionId());
@@ -431,6 +445,16 @@ public final class TranscriptLog {
             case "rewound" ->
                 new TranscriptEvent.Rewound(n.path("from").asInt(), n.path("to").asInt(), s);
             case "sideNote" -> sideNote(n, s);
+            case "chapter" -> new TranscriptEvent.Chapter(s, at(n));
+            case "proposal" ->
+                n.hasNonNull("id")
+                        ? new TranscriptEvent.Proposal(
+                                n.get("id").asText(),
+                                n.path("title").asText(""),
+                                s,
+                                n.path("worktree").asBoolean(true),
+                                at(n))
+                        : null;
             // An older build skips this line (default), so a log stays readable after a downgrade.
             case "sideStarted" ->
                 n.hasNonNull("child") && !n.path("child").asText("").isBlank()
@@ -647,6 +671,10 @@ public final class TranscriptLog {
                 case TranscriptEvent.Failure f -> {
                     kind = "line";
                     text = f.message();
+                }
+                case TranscriptEvent.Chapter c -> {
+                    kind = "line";
+                    text = c.title();
                 }
                 case Note note
                 when note.kind().equals("planAnswered") -> {

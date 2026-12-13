@@ -254,6 +254,8 @@ class TranscriptLogTest {
                 new TranscriptEvent.Line("a line"),
                 new TranscriptEvent.AutofixResult("pushed abc123", false),
                 new TranscriptEvent.SideStarted("child", "Side", 10),
+                new TranscriptEvent.Chapter("Tests", 10),
+                new TranscriptEvent.Proposal("p1", "Side", "brief", true, 10),
                 new TranscriptEvent.PermissionSettled(1, com.editora.agent.AcpQuestions.DECLINE_OPTION),
                 new TranscriptEvent.PermissionSettled(
                         2, com.editora.agent.AcpQuestions.answered(java.util.Map.of("Q?", "A"))),

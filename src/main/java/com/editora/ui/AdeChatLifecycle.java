@@ -549,6 +549,14 @@ final class AdeChatLifecycle {
      * session's mode and model are its parent's, so they are not kept as the agent's start choices.
      */
     void start(AdeNewSessionDialog.Request request, @Nullable String parentId) {
+        start(request, parentId, null);
+    }
+
+    /**
+     * {@link #start(AdeNewSessionDialog.Request, String)}, titled {@code title} (null: from its first prompt): a
+     * proposal the user started (docs/ade-side-sessions.md, "Proposals") keeps the title its agent gave it.
+     */
+    void start(AdeNewSessionDialog.Request request, @Nullable String parentId, @Nullable String title) {
         if (disposed) {
             return; // a New session dialog answered after the window closed: nothing is started or remembered (L11)
         }
@@ -569,8 +577,8 @@ final class AdeChatLifecycle {
                             request.prompt(),
                             request.branchName(),
                             request.baseBranch(),
-                            made -> startIn(request, made, parentId, null, SessionRecord.StartedBy.USER, false),
-                            () -> startIn(request, null, parentId, null, SessionRecord.StartedBy.USER, false));
+                            made -> startIn(request, made, parentId, title, SessionRecord.StartedBy.USER, false),
+                            () -> startIn(request, null, parentId, title, SessionRecord.StartedBy.USER, false));
                 }
             };
             AdeWorktreeCap.Over over = AdeWorktreeCap.over(records.all(), folder, liveIds(), AdeWorktreeCap.CAP);
@@ -581,7 +589,7 @@ final class AdeChatLifecycle {
             }
             return;
         }
-        startIn(request, null, parentId, null, SessionRecord.StartedBy.USER, false);
+        startIn(request, null, parentId, title, SessionRecord.StartedBy.USER, false);
     }
 
     /**

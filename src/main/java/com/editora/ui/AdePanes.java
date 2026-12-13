@@ -648,6 +648,13 @@ final class AdePanes implements AdeWindow.Panes {
         }
     }
 
+    /** Shows {@code file} at {@code line} in the Files pane, when it is the pane on screen (the agent's show_pane). */
+    void revealFile(Path file, int line) {
+        if (shownPane() instanceof AdeFilesPane files) {
+            files.reveal(file, line);
+        }
+    }
+
     /** The window closed: no pane listens to a chat any more, and every pane's shells end. */
     void dispose() {
         disposed = true;

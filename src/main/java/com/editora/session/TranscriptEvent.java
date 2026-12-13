@@ -270,6 +270,17 @@ public sealed interface TranscriptEvent {
     }
 
     /**
+     * A chapter begins here (docs/ade-transcript.md, "Chapters"): its agent called {@code mark_chapter} with
+     * {@code title}; {@code at} is when, in epoch milliseconds ({@link #UNKNOWN_TIME}: not known).
+     */
+    record Chapter(String title, long at) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return title.length();
+        }
+    }
+
+    /**
      * A side session started from this chat (docs/ade-side-sessions.md, "Linked side sessions"): one card in its
      * parent's transcript, where it started, that shows the side session's state as it changes, as Claude Code Desktop
      * shows a session it started. {@code childId} is its catalog id, {@code title} its title then, {@code at} when it
@@ -279,6 +290,19 @@ public sealed interface TranscriptEvent {
         @Override
         public int chars() {
             return title.length();
+        }
+    }
+
+    /**
+     * A side session the agent proposed with {@code propose_session} (docs/ade-side-sessions.md, "Proposals"): a card
+     * with Start and Dismiss that starts nothing until the user presses Start. {@code id} names it in its chat's record
+     * ({@link SessionExtras#proposals}), which says whether it is still open; {@code title}, {@code brief} and
+     * {@code worktree} are what it would start with; {@code at} when it was proposed.
+     */
+    record Proposal(String id, String title, String brief, boolean worktree, long at) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return title.length() + brief.length();
         }
     }
 

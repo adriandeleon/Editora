@@ -51,6 +51,7 @@ class AdeSessionDoneTest {
                         (i.nest().depth() > 0 ? "  " : "")
                                 + (i.nest().muted() ? "~" : "")
                                 + i.record().title();
+                    case AdeSessionList.Proposed q -> "? " + q.proposal().title();
                 })
                 .toList();
     }
