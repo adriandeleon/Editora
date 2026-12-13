@@ -46,7 +46,6 @@ import com.editora.completion.CompletionProvider;
 import com.editora.completion.CompletionSource;
 import com.editora.config.Bookmark;
 import com.editora.config.Breakpoint;
-import com.editora.config.FileIdentity;
 import com.editora.config.PersonalNote;
 import com.editora.diagram.DiagramKind;
 import com.editora.editops.Indenter;
@@ -109,7 +108,9 @@ import com.editora.editor.undo.CompletionUndoManager;
 import com.editora.editor.undo.UndoHistory;
 import com.editora.editorconfig.EditorConfigCharset;
 import com.editora.editorconfig.EditorConfigProperties;
+import com.editora.fold.FoldRegions;
 import com.editora.http.HttpScriptLines;
+import com.editora.io.FileIdentity;
 import com.editora.logviewer.LogFilter;
 import com.editora.logviewer.LogLevel;
 import com.editora.logviewer.LogQuery;
@@ -125,7 +126,6 @@ import com.editora.structured.DtdDeclarations;
 import com.editora.structured.StructuredParser;
 import com.editora.test.JavaTestScanner;
 import com.editora.text.ColorSwatch;
-import com.editora.text.FoldRegions;
 import com.editora.text.LanguageRegistry;
 import com.editora.text.LspDiagnostic;
 import com.editora.text.LspTextEdit;
@@ -3302,7 +3302,7 @@ public class EditorBuffer implements TabContent {
     }
 
     /** Content-hash file identity of this buffer's file (for notes); {@code null} when the buffer is unsaved. */
-    public com.editora.config.@Nullable FileIdentity fileIdentity() {
+    public com.editora.io.@Nullable FileIdentity fileIdentity() {
         return path == null ? null : FileIdentity.of(path);
     }
 

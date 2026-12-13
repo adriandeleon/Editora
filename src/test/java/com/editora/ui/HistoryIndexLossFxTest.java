@@ -7,10 +7,10 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-import com.editora.config.HistoryRevision;
 import com.editora.config.SharedConfig;
 import com.editora.config.migration.ConfigLoadProblem;
 import com.editora.history.HistoryBlobStore;
+import com.editora.history.HistoryRevision;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.io.TempDir;

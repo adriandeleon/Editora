@@ -12,9 +12,9 @@ import java.util.function.Supplier;
 
 import javafx.stage.Window;
 
-import com.editora.config.PathKeys;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
+import com.editora.io.PathKeys;
 import com.editora.process.BlockingTasks;
 import com.editora.process.ListeningScan;
 import com.editora.process.ProcessKind;

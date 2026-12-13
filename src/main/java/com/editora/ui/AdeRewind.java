@@ -12,8 +12,8 @@ import java.util.stream.Collectors;
 
 import javafx.application.Platform;
 
-import com.editora.config.HistoryRevision;
 import com.editora.editops.LineEndings;
+import com.editora.history.HistoryRevision;
 import com.editora.perf.OffFx;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;

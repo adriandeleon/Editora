@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.function.UnaryOperator;
 
 import com.editora.agent.AcpAgentRegistry;
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
 

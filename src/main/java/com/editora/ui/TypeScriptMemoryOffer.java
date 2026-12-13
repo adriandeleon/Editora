@@ -10,7 +10,7 @@ import java.util.function.Supplier;
 
 import javafx.application.Platform;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.config.Settings;
 import com.editora.lsp.TypeScriptServer;
 

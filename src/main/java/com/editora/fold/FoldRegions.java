@@ -1,4 +1,4 @@
-package com.editora.text;
+package com.editora.fold;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -19,6 +19,9 @@ import com.editora.http.HttpFile;
 import com.editora.markdown.MarkdownBlocks;
 import com.editora.markdown.MarkdownLine;
 import com.editora.markdown.MarkdownOutline;
+import com.editora.text.HtmlElements;
+import com.editora.text.LanguageRegistry;
+import com.editora.text.UserLanguages;
 import com.editora.typst.TypstOutline;
 import org.jspecify.annotations.Nullable;
 

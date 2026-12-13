@@ -4,7 +4,7 @@ import java.util.Collection;
 import java.util.List;
 
 import com.editora.editor.highlight.TextMateHighlighter.Symbol;
-import com.editora.text.FoldRegions.Region;
+import com.editora.fold.FoldRegions.Region;
 import org.fxmisc.richtext.model.ReadOnlyStyledDocument;
 import org.fxmisc.richtext.model.SegmentOps;
 import org.fxmisc.richtext.model.StyledDocument;

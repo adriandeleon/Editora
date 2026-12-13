@@ -274,7 +274,7 @@ class AdeStartScreenFxTest {
                 a -> AdeNewSessionDialog.Offer.NONE));
         Await.until(() -> onFx(model::checked), "the folder checked");
         FxTestSupport.runOnFx(() -> assertEquals(
-                tr("ade.newSession.folderGone", com.editora.config.PathDisplay.collapseHome(gone.toString())),
+                tr("ade.newSession.folderGone", com.editora.base.PathDisplay.collapseHome(gone.toString())),
                 model.blocked()));
     }
 

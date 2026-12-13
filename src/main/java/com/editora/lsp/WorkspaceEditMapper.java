@@ -11,7 +11,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 
-import com.editora.config.PathKeys;
+import com.editora.io.PathKeys;
 import com.editora.process.ExecTargets;
 import com.editora.text.LspTextEdit;
 import org.eclipse.lsp4j.CreateFile;

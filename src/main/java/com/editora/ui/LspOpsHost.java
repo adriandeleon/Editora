@@ -6,8 +6,8 @@ import java.util.function.Consumer;
 
 import javafx.scene.control.Tab;
 
+import com.editora.base.PathDisplay;
 import com.editora.config.ConfigManager;
-import com.editora.config.PathDisplay;
 import com.editora.editor.EditorBuffer;
 import org.jspecify.annotations.Nullable;
 

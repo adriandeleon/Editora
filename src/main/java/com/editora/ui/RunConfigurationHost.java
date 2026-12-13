@@ -8,10 +8,10 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.stage.Stage;
 
+import com.editora.base.PathDisplay;
 import com.editora.build.SpringBoot;
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;
-import com.editora.config.PathDisplay;
 import com.editora.config.RunConfiguration;
 import com.editora.editor.EditorBuffer;
 import org.jspecify.annotations.Nullable;

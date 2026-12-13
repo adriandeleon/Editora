@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.editora.editor.fold.FoldManager;
-import com.editora.text.FoldRegions.Region;
+import com.editora.fold.FoldRegions.Region;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;

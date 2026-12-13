@@ -22,8 +22,6 @@ import java.util.function.Supplier;
 import javafx.application.Platform;
 
 import com.editora.agent.AcpFsGuard;
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
 import com.editora.config.ProjectReviewFile;
 import com.editora.config.ReviewAuthor;
 import com.editora.config.ReviewComment;
@@ -35,7 +33,9 @@ import com.editora.editops.LineEndings;
 import com.editora.git.GitService;
 import com.editora.git.GitStatus;
 import com.editora.history.HistoryQueries;
+import com.editora.history.HistoryRevision;
 import com.editora.io.PathContainment;
+import com.editora.io.PathKeys;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspServerRegistry;
 import com.editora.lsp.SpringBootUpgrade;

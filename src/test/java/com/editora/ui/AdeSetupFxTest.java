@@ -18,7 +18,7 @@ import javafx.scene.layout.VBox;
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.config.Project;
 import com.editora.config.Settings;
 import com.editora.session.SessionRecord;

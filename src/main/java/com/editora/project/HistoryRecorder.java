@@ -10,11 +10,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
 import com.editora.history.HistoryMoves;
 import com.editora.history.HistoryRetention;
+import com.editora.history.HistoryRevision;
 import com.editora.history.HistoryService;
+import com.editora.io.PathKeys;
 import com.editora.text.EncryptedNames;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;

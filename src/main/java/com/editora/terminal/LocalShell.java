@@ -13,7 +13,7 @@ import java.util.Set;
 
 import com.editora.base.AppInfo;
 import com.editora.base.Os;
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.perf.BlockingSites;
 import com.editora.process.ProcessRunner;
 import com.pty4j.PtyProcess;

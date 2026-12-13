@@ -15,8 +15,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
 import javafx.stage.Window;
 
+import com.editora.base.PathDisplay;
 import com.editora.command.CommandRegistry;
-import com.editora.config.PathDisplay;
 import com.editora.editor.EditorBuffer;
 import com.editora.editorconfig.EditorConfig;
 import org.junit.jupiter.api.Assumptions;

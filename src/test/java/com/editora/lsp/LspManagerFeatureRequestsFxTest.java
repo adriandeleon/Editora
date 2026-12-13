@@ -17,8 +17,8 @@ import java.util.function.Consumer;
 import javafx.application.Platform;
 
 import com.editora.completion.CompletionResult;
-import com.editora.config.PathKeys;
-import com.editora.text.FoldRegions;
+import com.editora.fold.FoldRegions;
+import com.editora.io.PathKeys;
 import com.editora.text.LspTextEdit;
 import com.editora.text.OccurrenceSpan;
 import com.editora.text.SemanticToken;

@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.TreeMap;
 
 import com.editora.config.migration.ConfigSchema;
+import com.editora.macro.MacroStore;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionRecord;
 import com.fasterxml.jackson.databind.JavaType;

@@ -1,4 +1,4 @@
-package com.editora.config;
+package com.editora.macro;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -6,8 +6,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-import com.editora.macro.Macro;
-import com.editora.macro.MacroStep;
+import com.editora.config.SharedConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

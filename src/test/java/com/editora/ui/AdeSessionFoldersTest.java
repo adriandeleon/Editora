@@ -133,7 +133,7 @@ class AdeSessionFoldersTest {
         assertEquals(
                 tr(
                         "ade.folders.addedAfterTurn",
-                        com.editora.config.PathDisplay.collapseHome(
+                        com.editora.base.PathDisplay.collapseHome(
                                 tmp.resolve("docs").toString())),
                 host.said.getLast());
         assertTrue(

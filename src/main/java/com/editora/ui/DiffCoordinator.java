@@ -34,7 +34,7 @@ import javafx.scene.input.Clipboard;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.config.SharedConfig;
 import com.editora.diff.BinaryDiff;
 import com.editora.diff.BlobRewrite;

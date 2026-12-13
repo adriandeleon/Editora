@@ -12,9 +12,9 @@ import java.util.function.Function;
 import javafx.application.Platform;
 import javafx.scene.control.Tab;
 
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 import com.editora.git.GitService;
+import com.editora.io.PathKeys;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 

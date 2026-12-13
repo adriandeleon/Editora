@@ -8,11 +8,11 @@ import java.util.List;
 import javafx.scene.control.TextArea;
 
 import com.editora.config.ConfigManager;
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 import com.editora.history.HistoryBlobStore;
+import com.editora.history.HistoryRevision;
 import com.editora.http.HttpClientService;
+import com.editora.io.PathKeys;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;

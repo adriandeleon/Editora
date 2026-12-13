@@ -27,11 +27,11 @@ import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.util.Duration;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.editops.Commenter;
+import com.editora.fold.FoldRegions.Region;
 import com.editora.lsp.SymbolNode;
 import com.editora.maven.PomFiles;
-import com.editora.text.FoldRegions.Region;
 import com.editora.text.LanguageRegistry;
 import org.jspecify.annotations.Nullable;
 

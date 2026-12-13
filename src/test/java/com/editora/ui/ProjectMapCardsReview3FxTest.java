@@ -34,8 +34,8 @@ import javafx.stage.Stage;
 
 import com.editora.command.KeyDispatcher;
 import com.editora.editor.ControlNames;
+import com.editora.fold.FoldRegions;
 import com.editora.i18n.Messages;
-import com.editora.text.FoldRegions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;

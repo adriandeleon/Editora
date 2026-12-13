@@ -953,7 +953,7 @@ public final class PluginInstaller {
         return dash < 0 || dash + 1 >= v.length() ? "" : v.substring(dash + 1);
     }
 
-    /** SHA-256 of the bytes as lowercase hex (mirrors {@code config.FileIdentity.sha256}). */
+    /** SHA-256 of the bytes as lowercase hex (mirrors {@code io.FileIdentity.sha256}). */
     static String sha256(byte[] bytes) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);

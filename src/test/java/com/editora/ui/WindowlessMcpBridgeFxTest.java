@@ -7,10 +7,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-import com.editora.config.HistoryRevision;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.git.GitService;
+import com.editora.history.HistoryRevision;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
@@ -113,7 +113,7 @@ class WindowlessMcpBridgeFxTest {
         assertNotNull(c);
         assertEquals("one\ntwo\n", c.text());
         assertFalse(c.dirty());
-        assertTrue(services.served().knows(com.editora.config.PathKeys.key(f), "one\ntwo\n"), "remembered as read");
+        assertTrue(services.served().knows(com.editora.io.PathKeys.key(f), "one\ntwo\n"), "remembered as read");
         IllegalStateException e = assertThrows(IllegalStateException.class, () -> bridge.readBuffer(null));
         assertTrue(e.getMessage().contains("Name a file"), e.getMessage());
         Path outside = Files.writeString(tmp.resolve("outside.txt"), "x");

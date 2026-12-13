@@ -1,11 +1,11 @@
-package com.editora.text;
+package com.editora.fold;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 
-import com.editora.text.FoldRegions.Region;
+import com.editora.fold.FoldRegions.Region;
 
 /**
  * Elixir's foldable regions: every {@code do … end} and {@code fn … end} block, multi-line {@code [ ]} and

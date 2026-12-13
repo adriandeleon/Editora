@@ -38,8 +38,8 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 import com.editora.agent.AcpAgentRegistry;
+import com.editora.base.PathDisplay;
 import com.editora.command.KeyDispatcher;
-import com.editora.config.PathDisplay;
 import com.editora.config.Project;
 import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;

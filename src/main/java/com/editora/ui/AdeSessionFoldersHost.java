@@ -10,7 +10,7 @@ import javafx.scene.Node;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Window;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.config.Settings;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;

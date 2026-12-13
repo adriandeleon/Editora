@@ -7,10 +7,10 @@ import java.util.concurrent.CountDownLatch;
 
 import javafx.scene.control.Tab;
 
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 import com.editora.git.GitChangeBars;
 import com.editora.git.GitService;
+import com.editora.io.PathKeys;
 import com.editora.vfs.EmbeddedSftpFixture;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;

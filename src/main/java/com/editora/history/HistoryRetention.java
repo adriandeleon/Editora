@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
 
-import com.editora.config.HistoryRevision;
 import org.jspecify.annotations.Nullable;
 
 /**

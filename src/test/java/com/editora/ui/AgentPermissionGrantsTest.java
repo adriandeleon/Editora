@@ -8,8 +8,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import com.editora.agent.AcpJson;
 import com.editora.agent.PermissionScopes;
-import com.editora.config.PathKeys;
 import com.editora.config.Settings;
+import com.editora.io.PathKeys;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

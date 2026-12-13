@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
 
-import com.editora.config.HistoryRevision;
+import com.editora.history.HistoryRevision;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
 import org.jspecify.annotations.Nullable;

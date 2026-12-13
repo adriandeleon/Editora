@@ -23,6 +23,7 @@ import javafx.util.Duration;
 import atlantafx.base.theme.Styles;
 import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
+import com.editora.config.UrlCredentials;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.github.GitHubService;
@@ -141,10 +142,10 @@ final class SettingsSyncPage {
         removeSecret.setOnAction(e -> {
             String stored = config.getSettings().getSyncRepoUrl();
             // The password or token is kept nowhere else: asked before it goes (a URL without one loses nothing).
-            if (SyncEngine.hasCredentials(stored) && !Confirm.ask(w.stage, removeCredentialsQuestion())) {
+            if (UrlCredentials.hasCredentials(stored) && !Confirm.ask(w.stage, removeCredentialsQuestion())) {
                 return;
             }
-            String clean = SyncEngine.withoutCredentials(stored);
+            String clean = UrlCredentials.withoutCredentials(stored);
             config.getSettings().setSyncRepoUrl(clean);
             urlField.setText(clean);
             syncSettingsChanged(); // saves; the clone's remote is rewritten at the next sync
@@ -170,12 +171,12 @@ final class SettingsSyncPage {
         UiZoom.prefWidth(syncUrlField, SettingsWindow.REPO_URL_FIELD_WIDTH);
         // A password or token in the URL would be stored in plain text: refused, with the reason, until removed.
         syncUrlField.textProperty().addListener((o, was, now) -> {
-            boolean secret = SyncEngine.hasCredentials(now);
+            boolean secret = UrlCredentials.hasCredentials(now);
             urlField.pseudoClassStateChanged(Styles.STATE_DANGER, secret);
             ControlNames.tip(urlField, secret ? tr("settings.sync.repo.credentials") : null);
         });
         w.commitOnEnterOrBlur(syncUrlField, settings::getSyncRepoUrl, text -> {
-            if (SyncEngine.hasCredentials(text)) {
+            if (UrlCredentials.hasCredentials(text)) {
                 showSyncNotice(tr("settings.sync.repo.credentials"));
                 return;
             }
@@ -459,7 +460,7 @@ final class SettingsSyncPage {
         syncAnywayButton.setManaged(needsConfirmation);
         syncCancelButton.setVisible(syncChecking || syncing);
         syncCancelButton.setManaged(syncChecking || syncing);
-        boolean secret = SyncEngine.hasCredentials(settings.getSyncRepoUrl())
+        boolean secret = UrlCredentials.hasCredentials(settings.getSyncRepoUrl())
                 && settingsSync != null
                 && !settingsSync.storedCredentialsKept;
         syncCredentialsWarning.setVisible(secret);
@@ -517,7 +518,7 @@ final class SettingsSyncPage {
         if (syncUrlField == null || syncBranchField == null) {
             return; // Connect is a button on the page that makes both
         }
-        if (SyncEngine.hasCredentials(syncUrlField.getText())) {
+        if (UrlCredentials.hasCredentials(syncUrlField.getText())) {
             showSyncNotice(tr("settings.sync.repo.credentials")); // the stored URL is not the one shown
             return;
         }

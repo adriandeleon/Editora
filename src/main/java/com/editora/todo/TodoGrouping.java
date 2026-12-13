@@ -9,7 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import org.jspecify.annotations.Nullable;
 
 /**

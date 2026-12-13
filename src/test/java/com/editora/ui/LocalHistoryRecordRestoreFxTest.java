@@ -19,12 +19,12 @@ import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 import com.editora.history.HistoryBlobStore;
 import com.editora.history.HistoryRetention;
+import com.editora.history.HistoryRevision;
 import com.editora.history.HistoryService;
+import com.editora.io.PathKeys;
 import com.editora.testkit.UnwritableDirs;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;

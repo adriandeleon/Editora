@@ -7,10 +7,10 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 
+import com.editora.process.PidMarkStream;
 import com.editora.process.PosixShell;
 import com.editora.process.TerminalChannel;
 import com.editora.process.TerminalSpec;
-import com.editora.terminal.PidMarkStream;
 import org.apache.sshd.client.channel.ChannelExec;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.channel.PtyChannelConfiguration;

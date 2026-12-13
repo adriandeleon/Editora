@@ -1,4 +1,4 @@
-package com.editora.terminal;
+package com.editora.process;
 
 import java.io.ByteArrayOutputStream;
 import java.io.FilterInputStream;
@@ -7,7 +7,6 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.function.LongConsumer;
 
-import com.editora.process.PosixShell;
 import org.jspecify.annotations.Nullable;
 
 /**

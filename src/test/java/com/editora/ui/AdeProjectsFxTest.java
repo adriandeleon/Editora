@@ -277,7 +277,7 @@ class AdeProjectsFxTest {
                             .toList(),
                     "no project is always offered, last");
             assertEquals("Editora", form.folder.getConverter().toString(form.folder.getValue()));
-            String where = com.editora.config.PathDisplay.collapseHome(editora.toString());
+            String where = com.editora.base.PathDisplay.collapseHome(editora.toString());
             assertEquals(
                     com.editora.i18n.Messages.tr("ade.newSession.projectNamed", "Editora", where),
                     form.folder.getAccessibleText());

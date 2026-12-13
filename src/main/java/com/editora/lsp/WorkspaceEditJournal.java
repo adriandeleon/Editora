@@ -17,7 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-import com.editora.config.PathKeys;
+import com.editora.io.PathKeys;
 import com.editora.perf.BlockingSites;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;

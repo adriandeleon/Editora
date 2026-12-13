@@ -1,4 +1,4 @@
-package com.editora.config;
+package com.editora.io;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
+import com.editora.config.PersonalNote;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 /**
@@ -14,7 +15,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  * path, size, last-modified time, and a content hash. Matching follows the priority canonical path →
  * content hash → similar path (same name + size), per the SDD.
  *
- * <p>A Jackson-serialized record ({@code com.editora.config} is opened to jackson.databind). Hashing reads
+ * <p>A Jackson-serialized record ({@code com.editora.io} is opened to jackson.databind). Hashing reads
  * the file, so compute it off the FX thread; files larger than {@link #MAX_HASH_BYTES} are not hashed
  * (empty hash) and fall back to path/size matching.
  */
@@ -46,7 +47,7 @@ public record FileIdentity(String path, String canonicalPath, long size, long la
 
     /**
      * As {@link #of} without reading the file: path, canonical path, size and modification time, with an empty
-     * hash. For a lookup that needs the hash only in a rare case ({@code PathKeys.findKeyByIdentity}), with
+     * hash. For a lookup that needs the hash only in a rare case ({@code NoteKeys.findKeyByIdentity}), with
      * {@link #hashOf} computing it when it does.
      */
     public static FileIdentity unhashed(Path p) {

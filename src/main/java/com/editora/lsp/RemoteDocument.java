@@ -5,7 +5,7 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
-import com.editora.text.FoldRegions;
+import com.editora.fold.FoldRegions;
 import com.editora.text.LspDiagnostic;
 import com.editora.text.LspTextEdit;
 import com.editora.text.OccurrenceSpan;

@@ -1,4 +1,4 @@
-package com.editora.config;
+package com.editora.history;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -21,9 +21,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * three are empty/false on every other revision and on rows written before index schema 3; they are left
  * out of the JSON then.
  *
- * <p>A Jackson-serialized record; the {@code com.editora.config} package is already opened to
- * jackson.databind in {@code module-info.java} (see {@link Breakpoint}). Timestamps are {@code long}
- * epoch millis so the default mapper needs no jsr310 module.
+ * <p>A Jackson-serialized record; {@code module-info.java} opens the {@code com.editora.history} package to
+ * jackson.databind for it. Timestamps are {@code long} epoch millis so the default mapper needs no jsr310 module.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record HistoryRevision(

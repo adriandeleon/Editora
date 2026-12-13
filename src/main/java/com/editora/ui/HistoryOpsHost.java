@@ -2,8 +2,8 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
+import com.editora.io.PathKeys;
 import org.jspecify.annotations.Nullable;
 
 /**

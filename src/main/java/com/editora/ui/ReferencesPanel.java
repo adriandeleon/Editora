@@ -23,7 +23,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.editor.UiZoom;
 import org.fxmisc.richtext.model.StyleSpan;
 import org.jspecify.annotations.Nullable;

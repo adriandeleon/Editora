@@ -27,7 +27,7 @@ import javafx.stage.Window;
 import javafx.util.StringConverter;
 
 import com.editora.agent.AcpAgentRegistry;
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;

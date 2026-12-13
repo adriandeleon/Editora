@@ -6,8 +6,8 @@ import javafx.application.Platform;
 import javafx.scene.control.Tab;
 import javafx.stage.Window;
 
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
+import com.editora.io.PathKeys;
 import org.jspecify.annotations.Nullable;
 
 /**

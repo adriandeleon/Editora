@@ -10,8 +10,8 @@ import javafx.stage.Stage;
 import javafx.util.Duration;
 
 import com.editora.command.KeymapManager;
-import com.editora.config.PathKeys;
 import com.editora.config.SharedConfig;
+import com.editora.io.PathKeys;
 import com.editora.perf.AfterFirstPaint;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionCatalogs;

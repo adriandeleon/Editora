@@ -335,7 +335,7 @@ final class ReviewCoordinator {
                 "review-rename",
                 () -> {
                     String from = RenamedFileState.formerCanonicalKey(old, true); // after the move: it is gone
-                    String to = com.editora.config.PathKeys.canonicalKey(target);
+                    String to = com.editora.io.PathKeys.canonicalKey(target);
                     List<String> keys = new ArrayList<>(repoKeys);
                     Path above = project ? ProjectReviewFile.rootAbove(target) : null;
                     if (above != null && !keys.contains(ReviewKeys.repoKey(above))) {

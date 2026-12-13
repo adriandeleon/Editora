@@ -86,12 +86,12 @@ import javafx.util.Duration;
 
 import com.editora.command.KeyDispatcher;
 import com.editora.command.KeymapManager;
-import com.editora.config.PathKeys;
 import com.editora.editor.ControlNames;
 import com.editora.editor.ThemeProbes;
 import com.editora.editor.UiZoom;
 import com.editora.git.GitFileStatus;
 import com.editora.git.GitRecentChanges;
+import com.editora.io.PathKeys;
 import com.editora.search.FuzzyMatch;
 import com.editora.ui.ProjectMapView.FlowDirection;
 import com.editora.vfs.Vfs;

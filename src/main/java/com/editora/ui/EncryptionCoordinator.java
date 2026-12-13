@@ -41,7 +41,6 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 
-import com.editora.config.PathKeys;
 import com.editora.config.Settings;
 import com.editora.crypto.EncryptedFiles;
 import com.editora.crypto.Gpg;
@@ -54,6 +53,7 @@ import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
 import com.editora.editor.crypto.EncryptionState;
 import com.editora.editorconfig.EditorConfigProperties;
+import com.editora.io.PathKeys;
 import com.editora.io.Trash;
 import com.editora.plugin.RetiredPlugins;
 import com.editora.process.ProcessRunner;

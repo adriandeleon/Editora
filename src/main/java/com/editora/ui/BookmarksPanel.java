@@ -37,15 +37,15 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Text;
 
+import com.editora.base.PathDisplay;
 import com.editora.command.KeyDispatcher;
 import com.editora.config.Bookmark;
 import com.editora.config.BookmarkMnemonics;
-import com.editora.config.PathDisplay;
-import com.editora.config.PathKeys;
 import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
 import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
+import com.editora.io.PathKeys;
 import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 

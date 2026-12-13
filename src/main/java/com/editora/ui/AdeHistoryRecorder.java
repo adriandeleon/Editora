@@ -8,13 +8,13 @@ import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
 import com.editora.config.Project;
 import com.editora.config.SharedConfig;
 import com.editora.crypto.EncryptedFiles;
 import com.editora.history.HistoryMoves;
 import com.editora.history.HistoryRetention;
+import com.editora.history.HistoryRevision;
+import com.editora.io.PathKeys;
 import com.editora.text.EncryptedNames;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;

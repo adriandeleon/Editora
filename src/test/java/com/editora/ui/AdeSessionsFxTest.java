@@ -17,9 +17,9 @@ import javafx.scene.control.TextInputDialog;
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
+import com.editora.history.HistoryRevision;
 import com.editora.io.AtomicFileWrite;
+import com.editora.io.PathKeys;
 import com.editora.mcp.McpBridge;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionRecord;
@@ -983,7 +983,7 @@ class AdeSessionsFxTest {
         FxTestSupport.runOnFx(() -> assertNull(sessions.shownId(), "no chat starts"));
         assertTrue(startDisabled[0], "Start waits for a folder");
         assertTrue(
-                said[0].contains(com.editora.config.PathDisplay.collapseHome(file.toString())),
+                said[0].contains(com.editora.base.PathDisplay.collapseHome(file.toString())),
                 "the dialog says what is wrong: " + said[0]);
         Dialogs.answerWith(asked -> {
             ComboBox<AdeNewSessionDialog.Choice> folder = (ComboBox<AdeNewSessionDialog.Choice>)

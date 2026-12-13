@@ -97,9 +97,11 @@ module com.editora {
     // The keychain bindings (secrets/) pass JNA Structures, which JNA reads and writes by reflection.
     opens com.editora.secrets to
             com.sun.jna;
-    // The Recycle Bin binding (io/WindowsRecycleBin) passes a JNA Structure too.
+    // The Recycle Bin binding (io/WindowsRecycleBin) passes a JNA Structure too; Jackson reads and writes the
+    // FileIdentity records kept in the session and the per-project stores.
     opens com.editora.io to
-            com.sun.jna;
+            com.sun.jna,
+            com.fasterxml.jackson.databind;
     opens com.editora to
             javafx.fxml;
     opens com.editora.ui to
@@ -113,7 +115,9 @@ module com.editora {
     opens com.editora.externaltool to
             com.fasterxml.jackson.databind; // ExternalTool POJO in settings.json (externalTools array)
     opens com.editora.macro to
-            com.fasterxml.jackson.databind; // Macro/MacroStep records in macros.json
+            com.fasterxml.jackson.databind; // Macro/MacroStep records and the MacroStore in macros.json
+    opens com.editora.history to
+            com.fasterxml.jackson.databind; // HistoryRevision records in Local History's index.json
     opens com.editora.snippet to
             com.fasterxml.jackson.databind; // UserSnippetFile/SnippetJson POJOs in snippets/<lang>.json
     // Jackson reflects on the plugin manifest DTO (PluginManifest); the public plugin API also lives here.

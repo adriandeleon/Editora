@@ -28,9 +28,9 @@ import javafx.scene.layout.StackPane;
 import javafx.stage.Window;
 import javafx.stage.WindowEvent;
 
+import com.editora.base.PathDisplay;
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;
-import com.editora.config.PathDisplay;
 import com.editora.editor.EditorBuffer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
