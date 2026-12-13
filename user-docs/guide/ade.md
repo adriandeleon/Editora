@@ -139,7 +139,10 @@ is nothing in it yet; the first session you open opens it.
   (*hello — calc*, or *hello — No project*). While sessions wait on you, an amber
   **⚠ 2 waiting** pill sits beside **Show IDE window** and the window's title
   starts with *(2 waiting)*, so the taskbar shows it too; click the pill to go
-  to the next one (**Session: Go to Next Waiting on You**).
+  to the next one (**Session: Go to Next Waiting on You**). The count also
+  shows on Editora's icon in the macOS Dock and in Linux docks that draw counts
+  (Ubuntu's, Dash to Dock, KDE); on Windows the taskbar button flashes when a
+  session starts waiting while the window is behind others.
 - **The status bar** shows messages on its left, in amber when a session waits on
   you and in red for an error. **View → Message Log** keeps them all.
 

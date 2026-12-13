@@ -289,6 +289,25 @@ UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-20
   the window. `AdeController` shows it as the header's amber **⚠ N waiting** pill (`.ade-needs-you-pill`, running
   `ade.nextWaiting`, its tooltip naming the chord) and leads the window title with *(N waiting)*
   (`ade.windowTitle.waiting`), so the taskbar says it with the window behind others. Nothing at none.
+- **The app icon's badge** (`badge.AppBadge`), as Claude Code Desktop shows it: the waiting count of every ADE
+  window together on the app's dock or taskbar icon. `AdeController.showWaiting` reports its window's count, and
+  `gone` takes it off when the window closes or the app quits. The OS is called only when the total changes, and the
+  calls are bound on the first count, so a run where nothing waits pays nothing.
+  - **Linux**: the `com.canonical.Unity.LauncherEntry.Update` signal (`count`, `count-visible`) for
+    `application://editora-Editora.desktop`, the installed package's entry, which the running window is bound to by
+    its `StartupWMClass` (`-Deditora.desktopId=` names another). Ubuntu's dock, Dash to Dock, KDE's task manager and
+    Plank draw it; plain GNOME Shell draws none. Sent through libsystemd's sd-bus with FFM (`LinuxLauncherEntry`), on
+    a connection opened once on the badge's own thread and kept: a dock files a badge under its sender's bus name and
+    drops it when that name goes (Dash to Dock's `launcherAPI.js`), so a one-off `gdbus emit` would never show, and
+    a kept connection takes the badge with it however the app ends.
+  - **macOS**: `[[NSApp dockTile] setBadgeLabel:]` through the Objective-C runtime with FFM (`MacDockBadge`), on the
+    FX thread, which is AppKit's main thread; "99+" past 99. AWT runs headless here, so `java.awt.Taskbar` cannot.
+    Not yet run on a Mac.
+  - **Windows** has no number on a taskbar button. When a window's count grows while it is not in front, its button
+    flashes until it is (`FlashWindowEx` with `FLASHW_TRAY | FLASHW_TIMERNOFG`, `WindowsTaskbarFlash`; the HWND is
+    Glass's, found by the window's title). The title's *(N waiting)* is the number there.
+  - A failed call never reaches the window: it is logged once at INFO, and the icon shows nothing. The tests run with
+    `editora.appBadge=off` (pom.xml), so no test badges the developer's dock; `AppBadgeTest` drives a fake OS.
 - **Notifications**: for the chats the ADE runs, a desktop notification when one starts waiting on you (once per
   wait), ends its turn, or fails. Each kind has its own setting (`adeNotifyNeedsYou`, `adeNotifyDone`,
   `adeNotifyFailed`): `off`, `notViewing` (the default: unless the ADE window has the focus and shows that chat, on
