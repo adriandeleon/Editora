@@ -34,19 +34,6 @@
     -fx-border-insets: 0 0 0 12;
 }
 .agent-panel .ade-subagent-text { -fx-padding: 0 8 8 24; -fx-text-fill: -color-fg-default; }
-.ade-composer .agent-chip {
-    -fx-background-color: -color-bg-subtle;
-    -fx-border-color: -color-border-muted;
-    -fx-border-radius: 8;
-    -fx-background-radius: 8;
-    -fx-padding: 2 2 2 8;
-}
-.ade-composer .agent-chip-label { -fx-font-size: 12px; -fx-text-fill: -color-fg-default; }
-.ade-composer .agent-chip-remove {
-    -fx-padding: 0 4 0 4;
-    -fx-font-size: 12px;
-    -fx-text-fill: -color-fg-muted;
-}
 .ade-composer .agent-suggestions {
     -fx-border-color: -color-border-default;
     -fx-border-radius: 8;
@@ -250,9 +237,6 @@
 .ade-title {
     -fx-font-weight: bold;
     -fx-font-size: 15px;
-}
-.ade-project {
-    -fx-text-fill: -color-fg-muted;
 }
 /* "⚠ 2 waiting": the sessions waiting on you, in the header; runs Go to Next Waiting (ADE UI/UX review, W5). */
 .button.ade-needs-you-pill {
@@ -566,19 +550,79 @@
     -fx-border-color: -state-accent transparent -color-border-default transparent;
     -fx-border-width: 3 0 1 0;
 }
-/* The session header over the transcript (docs/ade-sessions.md, "The session header"): project, base → branch, +N −M.
-   The counts are words as well as colours (ACC-05): "+12 −3". */
+/* The session header over the transcript (docs/ade-sessions.md, "The session header"): title, breadcrumb, state,
+   usage, Review and ⋯ (P9, below). */
 .ade-session-header { -fx-background-color: -ade-paper; }
-.ade-header-project { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
-.ade-header-base, .ade-header-arrow { -fx-text-fill: -color-fg-muted; }
-.ade-header-branch { -fx-padding: 0; }
-.ade-header-counts { -fx-text-fill: -color-fg-muted; -fx-font-family: monospace; }
 /* The side sessions in a chat's header: the parent's menu and a side session's link back (docs/ade-side-sessions.md). */
 .ade-header-side-sessions { -fx-padding: 0 4 0 4; }
 .ade-header-parent { -fx-text-fill: -color-fg-muted; -fx-padding: 0 4 0 4; }
 .ade-header-parent:hover { -fx-text-fill: -color-accent-fg; }
 /* Gone back into the base: a fact about the branch, not a pass or a find, so not green (ICON-18). */
 .ade-header-went-back { -fx-text-fill: -color-fg-muted; -fx-font-style: italic; }
+/* P9 header (docs/ade-ui-design.md, "The session header"): one row on the paper, the one place for the session. The
+   title in the title size, edited in place; the chips (the breadcrumb, the state pill) on the frame's tone, fully
+   round; Review on the frame with its count in the accent; ⋯ an icon button. Each state has its own glyph as well as
+   its colour (ACC-05): amber is "needs you", red "failed", the accent live work, the rest muted (ICON-18). */
+.ade-session-header .ade-header-title {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-fg-default;
+    -fx-cursor: text;
+    -fx-padding: 2 4 2 4;
+    -fx-background-radius: 8;
+}
+.ade-session-header .ade-header-title:hover { -fx-background-color: -ade-frame; }
+.ade-session-header .ade-header-title:focused { -fx-background-color: -state-sel; }
+.ade-session-header .ade-header-title-field { -fx-font-size: 15px; -fx-font-weight: bold; }
+.menu-button.ade-header-crumb {
+    -fx-background-color: -ade-frame;
+    -fx-background-radius: 1em;
+    -fx-padding: 2 8 2 8;
+}
+.menu-button.ade-header-crumb:hover,
+.menu-button.ade-header-crumb:showing { -fx-background-color: -color-neutral-muted; }
+.menu-button.ade-header-crumb > .label { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; -fx-padding: 0; }
+.ade-header-crumb > .arrow-button,
+.ade-header-more > .arrow-button { -fx-padding: 0; }
+.ade-header-crumb > .arrow-button > .arrow,
+.ade-header-more > .arrow-button > .arrow { -fx-padding: 0; visibility: hidden; }
+.ade-state-pill {
+    -fx-background-color: -ade-frame;
+    -fx-background-radius: 1em;
+    -fx-padding: 2 8 2 8;
+}
+.ade-state-pill .ade-state-glyph,
+.ade-state-pill .ade-state-text { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-state-pill.ade-state-working { -fx-background-color: -state-accent-bg; }
+.ade-state-pill.ade-state-working .ade-state-glyph,
+.ade-state-pill.ade-state-working .ade-state-text { -fx-text-fill: -state-accent; }
+.ade-state-pill.ade-state-needs-you { -fx-background-color: -state-amber-bg; }
+.ade-state-pill.ade-state-needs-you .ade-state-glyph,
+.ade-state-pill.ade-state-needs-you .ade-state-text { -fx-text-fill: -state-amber; }
+.ade-state-pill.ade-state-failed { -fx-background-color: -state-red-bg; }
+.ade-state-pill.ade-state-failed .ade-state-glyph,
+.ade-state-pill.ade-state-failed .ade-state-text { -fx-text-fill: -state-red; }
+.ade-usage-ring { -fx-padding: 4; }
+.ade-usage-ring-track { -fx-fill: transparent; -fx-stroke: -color-neutral-muted; -fx-stroke-width: 2.5; }
+.ade-usage-ring-used { -fx-fill: transparent; -fx-stroke: -state-accent; -fx-stroke-width: 2.5; }
+.ade-usage-ring.plan-warn .ade-usage-ring-used { -fx-stroke: -state-amber; }
+.ade-usage-ring.plan-danger .ade-usage-ring-used { -fx-stroke: -state-red; }
+.button.ade-header-review {
+    -fx-background-color: -ade-frame;
+    -fx-background-radius: 8;
+    -fx-padding: 4 12 4 12;
+    -fx-graphic-text-gap: 8;
+}
+.button.ade-header-review:hover { -fx-background-color: -color-neutral-muted; }
+.ade-header-review-count {
+    -fx-background-color: -color-accent-emphasis;
+    -fx-text-fill: -color-fg-emphasis;
+    -fx-background-radius: 1em;
+    -fx-padding: 0 4 0 4;
+    -fx-min-width: 16;
+    -fx-alignment: center;
+    -fx-font-size: 12px;
+}
 /* The side panes (docs/ade-side-panes.md): Plan and Tasks. A task's status is a glyph of its own shape as well as a
    colour (ACC-05); a priority is a word in a neutral pill, never a colour alone. */
 /* ADE Diff pane: the agent's changes or the branch, per file, with Keep/Undo per hunk. */
@@ -726,10 +770,6 @@
     -fx-background-radius: 8 8 0 0;
     -fx-padding: 8 8 8 12;
 }
-.ade-composer:docked .ade-composer-input,
-.ade-composer:docked .ade-composer-input .content {
-    -fx-background-radius: 0 0 8 8;
-}
 .ade-dock-scroll,
 .ade-dock-scroll > .viewport { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
 .ade-dock .ade-dock-card { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 0; }
@@ -759,41 +799,6 @@
 .ade-decision-record .ade-decision-time { -fx-text-fill: -color-fg-muted; }
 .ade-decision-record:waiting .ade-decision-glyph,
 .ade-decision-record:waiting .ade-decision-words { -fx-fill: -state-amber-emphasis; -fx-text-fill: -state-amber-emphasis; }
-.ade-composer-agent { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
-/* The composer's model and mode chips (docs/ade-sessions.md, "Mode and model"): a pill like the header's, muted; a mode
-   that skips approval prompts is amber and marked ⚠ in its text too (ACC-05). */
-.menu-button.ade-composer-chip {
-    -fx-background-color: transparent;
-    -fx-background-radius: 1em;
-    -fx-border-color: -color-border-default;
-    -fx-border-radius: 1em;
-    -fx-padding: 2 4 2 8;
-    -fx-font-size: 12px;
-}
-.menu-button.ade-composer-chip > .label { -fx-text-fill: -color-fg-muted; }
-.menu-button.ade-composer-chip:hover > .label { -fx-text-fill: -color-fg-default; }
-.menu-button.ade-composer-chip:focus-visible { -fx-border-color: -focus-ring; }
-.menu-button.ade-composer-chip.ade-composer-chip-warn { -fx-border-color: -state-amber; }
-.menu-button.ade-composer-chip.ade-composer-chip-warn > .label { -fx-text-fill: -state-amber; }
-/* The composer's queue (ADE review 2026-12-10, decision 3): a row per prompt waiting for the turn, amber-edged as the
-   IDE panel's queued chip, with Send now, Edit and Remove. */
-.ade-queue-row {
-    -fx-background-color: -ade-frame;
-    -fx-border-color: transparent;
-    -fx-border-radius: 8;
-    -fx-background-radius: 8;
-    -fx-padding: 2 4 2 8;
-}
-.ade-queue-text { -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }
-/* "Queue paused" over the rows while Stop or a failed turn holds them (UI/UX review 2026-12-11, C14). */
-.ade-queue-paused { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
-.ade-queue-button,
-.ade-composer-attach { -fx-text-fill: -color-fg-muted; -fx-padding: 2 8 2 8; }
-/* The context meter (U5): a thin bar and its share; amber from 80 %, red near full. */
-.ade-context-meter { -fx-pref-height: 6; }
-.ade-context-meter.context-warn > .bar { -fx-background-color: -state-amber; }
-.ade-context-meter.context-danger > .bar { -fx-background-color: -state-red; }
-.ade-context-label { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
 /* The plan usage limits at the sidebar's foot (docs/ade-plan-usage.md): a folded line with a thin bar, rows per
    window when unfolded; amber past a warning threshold, red at the limit, each said in words too (ACC-05). */
 .ade-plan-usage { -fx-padding: 8 0 0 0; }
@@ -810,9 +815,6 @@
 .ade-plan-usage-bar > .track { -fx-background-color: -color-neutral-muted; -fx-background-insets: 0; }
 .ade-plan-usage-bar.plan-warn > .bar { -fx-background-color: -state-amber; }
 .ade-plan-usage-bar.plan-danger > .bar { -fx-background-color: -state-red; }
-/* The composer's plan limit line over the field: amber near a limit, red at it. */
-.ade-composer-limit-warn { -fx-text-fill: -state-amber; -fx-font-size: 12px; }
-.ade-composer-limit-warn.ade-composer-limit-danger { -fx-text-fill: -state-red; }
 /* The PR and checks banner over the transcript, and the PR pane (docs/ade-side-panes.md, "The PR pane"). */
 .ade-pr-banner { -fx-background-color: -ade-frame; }
 .ade-pr-banner-glyph { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; }
@@ -828,7 +830,6 @@
 .ade-check-pass { -fx-text-fill: -state-green; }
 /* Pending, cancelled and skipped checks take the muted ink: none of them is broken or a warning (ICON-18). */
 .ade-check-pending, .ade-check-cancel, .ade-check-skipping { -fx-text-fill: -color-fg-muted; }
-.ade-chat-title { -fx-text-fill: -color-fg-default; }
 .ade-echo-action { -fx-padding: 0; }
 /* ---- P1 visual system: icon buttons, the empty states, and region edges (docs/ade-ui-design.md, "Visual system").
    Last in the sheet so these win a tie with the rules above. ---- */
@@ -898,3 +899,135 @@
 .ade-side-pane.ade-pane-overlay { -fx-effect: dropshadow(gaussian, -shadow-card, 16, 0.12, -4, 0); }
 /* An empty pane offers its next action (the Run pane's Run Tests and Run App), not a sentence alone. */
 .ade-next-actions { -fx-padding: 8 0 8 0; -fx-spacing: 8; }
+/* ---- P4 composer (docs/ade-ui-design.md, "Composer"): one rounded card on the paper with a hairline ring, 12 px
+   radius. In it: what is attached as chips, the borderless field, then a bar of chips (+, place, agent, model, mode,
+   effort), the context ring and one round button (Send, Stop, Queue). The queued prompts sit over the card as compact
+   rows. While the decision dock is up (P3) the card's top corners go square and the dock's round ones join it. ---- */
+.ade-composer-card {
+    -fx-background-color: -ade-paper;
+    -fx-background-radius: 12;
+    -fx-border-color: -color-border-default;
+    -fx-border-radius: 12;
+    -fx-padding: 8 8 8 12;
+}
+/* The card draws the focus ring while its field is focused: the field itself is borderless (ICON-12, one ring). */
+.ade-composer-card:field-focus { -fx-border-color: -focus-ring; }
+.ade-composer:docked .ade-composer-card {
+    -fx-background-radius: 0 0 12 12;
+    -fx-border-radius: 0 0 12 12;
+}
+.ade-composer .ade-dock { -fx-background-radius: 12 12 0 0; }
+.ade-composer-card .ade-composer-input,
+.ade-composer-card .ade-composer-input:focused,
+.ade-composer-card .ade-composer-input .content,
+.ade-composer-card .ade-composer-input .scroll-pane,
+.ade-composer-card .ade-composer-input .scroll-pane > .viewport {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-width: 0;
+    -fx-effect: null;
+}
+.ade-composer-card .ade-composer-input { -fx-padding: 0; -fx-font-size: 14.5px; }
+/* The placeholder stays while the field has the focus, as it usually does: it is what the field is for. */
+.ade-composer-card .ade-composer-input,
+.ade-composer-card .ade-composer-input:focused { -fx-prompt-text-fill: -color-fg-muted; }
+.ade-composer-card .ade-composer-input .content { -fx-padding: 4 0 4 0; }
+.ade-composer-card .ade-composer-input:focus-visible { -fx-border-width: 0; }
+/* What is attached, over the field: quiet chips on the frame's tone, a × to take each off. */
+.ade-composer .agent-chip {
+    -fx-background-color: -ade-frame;
+    -fx-border-color: transparent;
+    -fx-background-radius: 1em;
+    -fx-border-radius: 1em;
+    -fx-padding: 2 2 2 8;
+}
+.ade-composer .agent-chip-label { -fx-font-size: 12px; -fx-text-fill: -color-fg-default; }
+.ade-composer .agent-chip-remove {
+    -fx-padding: 0 4 0 4;
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-fg-muted;
+}
+/* The bar's chips: pills on the frame's tone, muted text, no dropdown-button chrome, a small caret. A mode that skips
+   approval prompts is amber and marked ⚠ in its text too (ACC-05). */
+.menu-button.ade-composer-chip,
+.label.ade-composer-agent {
+    -fx-background-color: -ade-frame;
+    -fx-background-insets: 0;
+    -fx-background-radius: 1em;
+    -fx-border-color: transparent;
+    -fx-border-radius: 1em;
+    -fx-padding: 4 8 4 8;
+    -fx-font-size: 12px;
+    -fx-effect: null;
+}
+.menu-button.ade-composer-chip { -fx-padding: 0 8 0 4; }
+.menu-button.ade-composer-chip > .label { -fx-text-fill: -color-fg-muted; -fx-padding: 4 0 4 4; }
+.label.ade-composer-agent { -fx-text-fill: -color-fg-muted; }
+.menu-button.ade-composer-chip:hover { -fx-background-color: -color-bg-inset; }
+.menu-button.ade-composer-chip:hover > .label { -fx-text-fill: -color-fg-default; }
+.menu-button.ade-composer-chip > .arrow-button { -fx-background-color: transparent; -fx-padding: 0 0 0 4; }
+.menu-button.ade-composer-chip > .arrow-button > .arrow {
+    -fx-background-color: -color-fg-muted;
+    -fx-padding: 2 4 2 4;
+    -fx-scale-x: 0.75;
+    -fx-scale-y: 0.75;
+}
+.menu-button.ade-composer-chip:focus-visible { -fx-border-color: -focus-ring; }
+.menu-button.ade-composer-chip.ade-composer-chip-warn { -fx-background-color: -state-amber-bg; }
+.menu-button.ade-composer-chip.ade-composer-chip-warn > .label { -fx-text-fill: -state-amber-emphasis; }
+.menu-button.ade-composer-chip.ade-composer-chip-warn > .arrow-button > .arrow { -fx-background-color: -state-amber-emphasis; }
+/* The add button: the + glyph, muted, round on hover. */
+.button.ade-composer-add {
+    -fx-background-radius: 1em;
+    -fx-padding: 4;
+    -fx-min-width: 28;
+    -fx-min-height: 28;
+}
+.button.ade-composer-add .icon-line { -fx-stroke: -color-fg-muted; -fx-stroke-width: 1.5; }
+.button.ade-composer-add:hover .icon-line { -fx-stroke: -color-fg-default; }
+/* The context ring: a thin track and the share in use, the accent, amber from 80 %, red near full. */
+.ade-context-ring-track { -fx-fill: transparent; -fx-stroke: -color-border-default; -fx-stroke-width: 2.5; }
+.ade-context-ring-fill {
+    -fx-fill: transparent;
+    -fx-stroke: -color-accent-emphasis;
+    -fx-stroke-width: 2.5;
+    -fx-stroke-line-cap: butt;
+}
+.ade-context-ring.context-warn .ade-context-ring-fill { -fx-stroke: -state-amber; }
+.ade-context-ring.context-danger .ade-context-ring-fill { -fx-stroke: -state-red; }
+/* The one round button: the accent, its glyph in the on-accent ink; one size in its three states. */
+.button.ade-composer-send {
+    -fx-background-color: -color-accent-emphasis;
+    -fx-background-insets: 0;
+    -fx-background-radius: 1em;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+    -fx-min-width: 28;
+    -fx-pref-width: 28;
+    -fx-max-width: 28;
+    -fx-min-height: 28;
+    -fx-pref-height: 28;
+    -fx-max-height: 28;
+    -fx-effect: null;
+}
+.button.ade-composer-send:hover { -fx-background-color: -color-accent-fg; }
+.button.ade-composer-send:disabled { -fx-opacity: 0.5; }
+.button.ade-composer-send .icon-line { -fx-stroke: -color-fg-emphasis; -fx-stroke-width: 1.8; }
+.button.ade-composer-send .ade-glyph-stop .icon-line { -fx-fill: -color-fg-emphasis; }
+/* The queued prompts over the card (ADE review 2026-12-10, decision 3): compact rows on the frame's tone, the prompt
+   cut to one line, then Send now · Edit · Remove as quiet text buttons. */
+.ade-queue-row {
+    -fx-background-color: -ade-frame;
+    -fx-border-color: transparent;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 0 4 0 12;
+}
+.ade-queue-text { -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }
+/* "Queue paused" over the rows while Stop or a failed turn holds them (UI/UX review 2026-12-11, C14). */
+.ade-queue-paused { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; -fx-padding: 0 0 0 4; }
+.button.ade-queue-button { -fx-text-fill: -color-fg-muted; -fx-padding: 2 8 2 8; -fx-font-size: 12px; }
+.button.ade-queue-button:hover { -fx-text-fill: -color-fg-default; }
+/* The plan limit line over the card: amber near a limit, red at it, ⚠ in its words (ACC-05). */
+.ade-composer-limit-warn { -fx-text-fill: -state-amber; -fx-font-size: 12px; -fx-padding: 0 0 0 4; }
+.ade-composer-limit-warn.ade-composer-limit-danger { -fx-text-fill: -state-red; }

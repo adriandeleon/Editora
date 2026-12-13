@@ -23,7 +23,7 @@ and `AgentCoordinator` are package-private there.
 | `AdeSessionList` | The sidebar: the IDE's projects with their chats, Needs you, Other folders, a filter, the archived view |
 | `AdeProjects` | Which IDE project a chat belongs to: the longest project root holding its folder, real paths compared |
 | `AdeReadyToMerge` | Which done chats are ready to merge: git asked off the FX thread, once per chat state |
-| `AdeComposer` | The prompt box under the transcript: Send (or queue), Stop, mention chips, the queue's rows, the context meter, the effort, model and mode chips, the agent's name |
+| `AdeComposer` | The prompt box under the transcript, one card (P4): mention chips, the field, a bar with +, the agent, effort, model and mode chips, the context ring and one round Send / Stop / Queue button; the queue's rows over it |
 | `AgentPromptAssist` | What both composers (`AgentPanel`'s and `AdeComposer`) share: the `@` and `/` list, mention chips, attachments (picker, paste, drop), prompt history |
 | `AdeMentions` | The ADE composer's `@` source: a chat folder's Git changes, files and symbols, walked off the FX thread |
 | `AdeNewSessionDialog` | New session: folder, agent, first prompt |
@@ -40,6 +40,7 @@ and `AgentCoordinator` are package-private there.
 | `AdeChatActions` | What a chat's transcript asks: Rewind to here, the recap's buttons, the plan actions |
 | `AdeSessionPr` | The shown chat's pull request: the watch, banner, Open PR, Fix checks, archive on merge |
 | `AdeHeaderActions` | The session header's commands: Review, Open in IDE, Commit, the ways back, Hand off, and why not |
+| `AdeStatePill`, `AdeUsageRing` | The session header's state pill (with the working clock) and the plan's usage ring (P9) |
 | `AdeHistoryRecorder` | Local History for an agent's writes to closed files, with no IDE window |
 
 `AdeController` (in `com.editora.ade`) only knows the `Content` interface, which has the sidebar, the centre
@@ -280,25 +281,40 @@ is titled **Toggle Sessions List**, after the sidebar's heading.
 
 ## The session header
 
-One line over the shown chat's transcript (`AdeSessionHeader`):
+One row over the shown session's transcript (`AdeSessionHeader`), since P9 of the redesign the one place that names
+the session ([ade-ui-design.md](ade-ui-design.md#the-session-header) has the parts and a picture): the title, edited
+in place (a click, Enter, Space or F2; Enter saves through `Host.rename`, as a title set by hand; Esc cancels), the
+breadcrumb chip, the state pill (`AdeStatePill`), the usage ring (`AdeUsageRing`, from `AdePlanUsage.ring`), Review
+with its badge, and **⋯**.
 
-- **A worktree session**: the project's name, the base branch, an arrow, the worktree's branch, and +N −M: lines
-  added and removed against the base, uncommitted files included. It is the same comparison as the Diff pane's
-  branch scope (`GitService.workingChanges`), so the numbers match what Review shows.
+- **A worktree session**: the breadcrumb says `project · branch ← base`. The header counts +N −M: lines added and
+  removed against the base, uncommitted files included, and the files they are in. It is the same comparison as the
+  Diff pane's branch scope (`GitService.workingChanges`), so the numbers match what Review shows. Review's badge is
+  the number of files; the +N −M are in its tooltip and the header's accessible text.
   Both read with `skipLanded` (`ChangesBase(base, true, true)`, `AdeSessionHeader.countedFrom`): after a squash or a
   cherry-pick the branch's commits are still not in the base as commits, though their changes are, so a file whose
   text the base's tip already has is left out: `+0 −0` until there is new work (M6 smoke S12).
-- **A project-folder session**: the project's name and its current branch, nothing more.
+- **A project-folder session**: the breadcrumb says `project · branch`, the branch checked out there.
 
-The branch is a link: it copies the branch's name, and the echo area says so (`Host.copy`). It opened the folder in an
-IDE window, as the Branch menu's Open in IDE beside it does, so two "branch" controls did one thing (UI/UX review
-2026-12-11, W17). **Review** (`ade.session.review`) shows the Diff pane. The **Branch** menu holds **Commit…**
-(`ade.commit`, on every session: [ade-worktrees.md](ade-worktrees.md#commit)), Merge into Base,
-Cherry-pick onto Base, Push, **Open PR…** (`ade.openPr`), **Fix Checks** (`ade.pr.fixChecks`, shown only while a check of
-the session's pull request fails: `Host.checksFailing`, read as the menu opens), Hand Off to Project Folder and Open in
-IDE on a worktree session, and Commit…, Hand Off to Worktree and Open in IDE on a project-folder session. Each row is tagged with its command (MENU-05). The ways back and Hand off are in
+The breadcrumb's tooltip says where the session works ("Worktree on agent/x, cut from main."), which the worktree flow
+no longer leaves in the echo area: the line goes to the Message Log alone (`AdeWindow.Echo.note`). The breadcrumb opens
+the **Branch** menu: **Copy Branch Name** (`ade.session.copyBranch`; it was the branch link, which copied the name, and
+the echo area says so through `Host.copy`), **Commit…** (`ade.commit`, on every session:
+[ade-worktrees.md](ade-worktrees.md#commit)), Merge into Base, Cherry-pick onto Base, Push, **Open PR…**
+(`ade.openPr`), **Fix Checks** (`ade.pr.fixChecks`, shown only while a check of the session's pull request fails:
+`Host.checksFailing`, read as the menu opens), Hand Off to Project Folder and Open in IDE on a worktree session, and
+Copy Branch Name, Commit…, Hand Off to Worktree and Open in IDE on a project-folder session. **Review**
+(`ade.session.review`) shows the Diff pane. **⋯** holds every action of the header: Rename Session (tagged with
+`ade.renameSession`, but it edits the title in place), Review, the Branch menu as a submenu, the Chapters (the
+transcript's chapter list, as a submenu), the parent and the side sessions, **Add Folder…** and **Tools and MCP
+Servers…**. Each row is tagged with its command (MENU-05). The ways back and Hand off are in
 [ade-worktrees.md](ade-worktrees.md). After a merge, squash or cherry-pick, the header adds a muted note (not green: it
 is not a pass, ICON-18): "Merged into main", "Squashed into main" or "Cherry-picked onto main".
+
+The state pill reads the record's status. A working session's clock counts from the record's `updatedAt` when the
+header first sees it working (a turn's start writes the record) and keeps that start while the same session stays
+working; it ticks once a second only while the header shows a working session, and changes only its own label (a
+`SteadyLabelBox`), so the header is not laid out again per tick (`AdeOneHeaderFxTest.theClockLaysOutItsLabelAloneNotTheHeader`).
 
 A row that cannot act now is grayed with the reason (KBD-04): the none-open, no-worktree, turn-running, wrong-way,
 agent-cannot-move and already-under-way refusals come from one place, `AdeHeaderActions.reason` (and
@@ -311,11 +327,13 @@ to the menu bar (`MainMenuBar.setMoreReasons`). A grayed Session row chosen anyw
 area instead of running; the command run another way says the reason itself. On the macOS system menu bar the rows
 are only disabled.
 
-When the header is narrow (a split view's side, a small window) its parts give way in this order: the merged note,
-the counts, the base with its arrow, Review (its row then shows first in the Branch menu), and the project. The branch,
-the header's main fact, shrinks last, to an ellipsis, and the Branch menu always stays; the header's minimum width is
-the two of them, so a narrow side never clips them. The counts take no focus: the header's accessible text says them
-after where the chat works.
+The title wins the width (review of #2380): it keeps `TITLE_SHARE` (40 %) of the row, or its whole text when that is
+shorter, before the breadcrumb gets any. The breadcrumb's text is cut to what is left (`AdeSessionHeader.crumbFits`):
+the branch cut in the middle down to 12 characters, then without `← base`, then the branch alone. The layout pass sizes
+the chip to that text and gives the title the rest, so the box never shrinks the parts alike (which cut the chip to
+"…"). When the header is narrower still (a split view's side, a small window) its parts give way in this order: the
+merged note, the usage ring, the side sessions and the parent, then Review (still in ⋯). The state pill and ⋯ always
+stay, and the header's minimum width keeps them, so a narrow side never clips them. The counts take no focus: the header's accessible text says them after where the session works.
 
 The counts are read off the FX thread through the folder's project services, never per event:
 
@@ -476,11 +494,11 @@ A shown chat is an `AdeTranscript` (see [ade-transcript.md](ade-transcript.md)) 
 with the composer under it.
 
 - Enter sends. Shift+Enter adds a line. Esc stops a running turn.
-- **The bar under the field** names the agent and holds the context meter, Attach files, the effort, model and mode
-  chips, Stop and Send. Where it is short (a side pane open, a split view side), it gives way in steps
-  (`AdeComposer.Bar`, Windows smoke 2026-12-11, L3). First, Attach files shows its clip alone, named by its tooltip
-  and accessible text. Then the agent's name is hidden; the chat's sidebar row names the agent too. The chips and
-  Send are never cut short, and neither is anything else. Each step comes back once there is room.
+- **The bar inside the card** (P4, [ade-ui-design.md](ade-ui-design.md#composer)) holds + (Attach files…, Attach
+  image…, Mention a file), the place chip before the first prompt, the agent's chip, the model, mode and effort chips,
+  the context ring and the one round button (Send, Stop, Queue). Where it is short (a side pane open, a split view
+  side), the agent's chip is hidden (`AdeComposer.Bar`, Windows smoke 2026-12-11, L3); the chat's sidebar row names
+  the agent too. Nothing else gives way and nothing is cut short; the chip comes back once there is room.
 - **A draft per chat.** What the composer holds belongs to the chat shown: showing another chat (or none) keeps it
   with its chat, and showing that chat again puts it back (`AdeSessions.keepDraft` / `restoreDraft`). A side the split
   view closes keeps its draft the same way. Drafts last for the window's life; they are not stored in the record
@@ -511,7 +529,7 @@ The ADE composer and the IDE's agent panel share their prompt helpers, `AgentPro
   While a folder's first walk runs, the list's last row says "Finding files in {folder}…"; a session with no folder
   says to attach files instead (`AdeMentions.note`, `AgentPromptAssist.setMentionNote`; UI/UX review 2026-12-11, C18).
   Choosing such a note row closes the list and attaches nothing.
-- **Attachments.** **Attach files…** (a file picker; a clip icon from `Icons.attach`, alone on a short bar), a paste of files or of a picture, and a drop on the field add a chip.
+- **Attachments.** **+ → Attach files…** (a file picker) or **Attach image…** (images only), a paste of files or of a picture, and a drop on the field add a chip.
   What a prompt attaches goes as the IDE's does (`AgentCoordinator.readAttachments`, off the FX thread in
   `AdeChatPlace.attachments`): a file or a symbol as a link the agent reads, a picture as an image when the agent
   takes images, the Git changes as text. The prompt's card says what went with it ("Attached: …"). Chips not sent
@@ -774,7 +792,7 @@ the branch is named from the first prompt when it is sent.
 ## Mode and model
 
 The composer carries the chat's **model** and **mode** (the permission mode: Ask, Edit, Plan, Auto for Claude Code;
-whatever an ACP agent advertises) as two chips beside Send (`AdeChoiceChip`, worked out by `AdeAgentChoices`). Each
+whatever an ACP agent advertises) as two chips on the composer card's bar (`AdeChoiceChip`, worked out by `AdeAgentChoices`). Each
 lists the agent's own choices, `AgentSession.models()` / `modes()`, with the one in force ticked; a pick calls
 `setModel` / `setMode`. Nothing is hard-coded but the Claude Code CLI's four modes, offered before it ever ran.
 

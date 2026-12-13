@@ -322,6 +322,14 @@ public final class AdeChrome {
             log.add(text, severity, System.currentTimeMillis());
         }
 
+        /**
+         * Keeps {@code text} in the Message Log only, the line left as it is: a fact the window shows elsewhere (the
+         * session header's breadcrumb, P9). The Message Log still has every message (DIAG-01).
+         */
+        public void note(String text) {
+            log.add(text, MessageLog.Severity.INFO, System.currentTimeMillis());
+        }
+
         /** The line's text. */
         public String text() {
             String t = line.getText();

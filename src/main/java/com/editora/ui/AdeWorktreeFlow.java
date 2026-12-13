@@ -199,7 +199,10 @@ final class AdeWorktreeFlow {
                 shared.saveTrust();
                 trusted.accept(done.folder());
             }
-            echo.get().say(tr("ade.worktree.made", done.branch(), done.base()));
+            // The session header's breadcrumb says where the session works (its tooltip is this line): the status bar
+            // does not repeat it, the Message Log keeps it (P9).
+            echo.get().unsay(tr("ade.worktree.making"));
+            echo.get().note(tr("ade.worktree.made", done.branch(), done.base()));
             made.accept(done);
         });
     }

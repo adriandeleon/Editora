@@ -84,12 +84,4 @@ class AdeControllerLayoutTest {
         assertEquals(728, at[1], EPS);
         assertTrue(Double.isNaN(at[2]) && Double.isNaN(at[3]), "centred");
     }
-
-    @Test
-    void theChatTitleHasASeparatorOnlyAfterAProjectName() {
-        assertEquals("· Fix the build", AdeController.headerChat("proj", "Fix the build"));
-        assertEquals("Fix the build", AdeController.headerChat(null, "Fix the build"));
-        assertEquals("Fix the build", AdeController.headerChat("", "Fix the build"));
-        assertEquals("", AdeController.headerChat("proj", ""));
-    }
 }

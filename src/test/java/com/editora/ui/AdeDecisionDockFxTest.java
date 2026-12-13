@@ -115,6 +115,10 @@ class AdeDecisionDockFxTest {
             stages.add(stage);
             t.attach();
             composer.setDock(t.dock());
+            // The dock's scroll pane takes the content only once it has a skin, which the first CSS pass makes. A
+            // test's next block may run before any pulse (a loaded full run): the plan's actions set as its content
+            // were then in no scene ("Implement is shown, in the dock" failed). Skin it here, as that pulse would.
+            stage.getScene().getRoot().applyCss();
             return new Side(t, composer, sent);
         });
     }
@@ -321,6 +325,9 @@ class AdeDecisionDockFxTest {
             model.askPermission(AdePlanApprovalTest.planRequest(AdePlanApprovalTest.CLAUDE, "1. Read"), heard::set);
             AdeTurnCards cards = side.transcript().turnCards();
             assertTrue(side.dock().waits());
+            // The dock's scroll pane parents the plan only once it has its skin, which a CSS pass gives it (the next
+            // pulse in the app); without this the test hung on whether a pulse came between two runOnFx calls.
+            side.composer().applyCss();
             assertNotNull(cards.implementButton().getScene(), "Implement is shown, in the dock");
             boolean inDock = false;
             for (Node n = cards.implementButton(); n != null; n = n.getParent()) {

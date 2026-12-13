@@ -244,6 +244,15 @@ public interface AdeWindow {
         default void warn(String text) {
             say(text);
         }
+
+        /**
+         * Keeps {@code text} in the Message Log without showing it on the line: a fact the session header shows already
+         * ("Worktree on agent/x, cut from main." is the breadcrumb's tooltip; P9). Said on the line where there is no
+         * header to show it.
+         */
+        default void note(String text) {
+            say(text);
+        }
     }
 
     /**
