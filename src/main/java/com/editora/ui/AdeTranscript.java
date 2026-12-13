@@ -152,6 +152,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     private final Map<Long, AdeTranscriptEntry.PlanWait> planWaits = new HashMap<>();
     /** The needs-you note of each side session that waits on you, by its id: its next note answers it (C29). */
     private final Map<String, AdeTranscriptEntry.SideNote> waitingNotes = new HashMap<>();
+    /** The cards of the side sessions this chat started, kept current by {@link #sideSessionsChanged}. */
+    private final List<AdeTranscriptEntry.SideLink> sideLinks = new ArrayList<>();
     /** The subagent cards, by run (child session) id (docs/ade-side-sessions.md, A2). */
     private final Map<String, AdeTranscriptEntry.Run> runs = new HashMap<>();
     /** The subagent cards, by the id of the tool call that started each: that call's updates are the card's. */
@@ -191,8 +193,14 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     /** Characters parsed by the streaming renders and the finished reply's render (tests: no O(n²) re-parse). */
     private long charsParsed;
 
+    /**
+     * Paces the streaming reply's renders. A render due at once is posted, never run inside the chunk that asked for
+     * it: a chunk costs the same however long the reply, the chunks queued with it are in the render, and a render of
+     * a long reply (a paragraph never settles, so each render builds it whole) is not charged to the agent's event.
+     * The interval counts from the end of the render before, so renders never run back to back.
+     */
     private final FxThrottle renderThrottle =
-            new FxThrottle(AgentPanel.RENDER_INTERVAL_MILLIS, false, this::renderStreaming);
+            new FxThrottle(AgentPanel.RENDER_INTERVAL_MILLIS, true, this::renderStreaming);
     /** The streaming renders' parses: the latest wins. */
     private final LatestOnly streamParse = new LatestOnly(
             task -> OffFx.then(
@@ -311,6 +319,21 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     /** Gives the note cards of side sessions their buttons (docs/ade-side-sessions.md); before they are built. */
     void setSideNoteActions(AdeSideNoteCard.@Nullable Actions actions) {
         this.sideNotes = actions;
+    }
+
+    /**
+     * The catalog changed: each card of a side session this chat started shows that session's state now. A card not
+     * built (scrolled far off) reads it when it is built. FX thread.
+     */
+    void sideSessionsChanged() {
+        for (AdeTranscriptEntry.SideLink link : sideLinks) {
+            link.refresh(this);
+        }
+    }
+
+    /** The cards of the side sessions this chat started, in order (tests). */
+    List<AdeTranscriptEntry.SideLink> sideLinks() {
+        return List.copyOf(sideLinks);
     }
 
     AdeSideNoteCard.@Nullable Actions sideNoteActions() {
@@ -646,6 +669,12 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 if (n.needsYou()) {
                     waitingNotes.put(n.childId(), entry);
                 }
+                add(entry);
+            }
+            case TranscriptEvent.SideStarted s -> {
+                closeOpen();
+                AdeTranscriptEntry.SideLink entry = new AdeTranscriptEntry.SideLink(s);
+                sideLinks.add(entry);
                 add(entry);
             }
             case TranscriptEvent.Failure f -> {
@@ -1337,6 +1366,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         linksHidden = null;
         planWaits.clear();
         waitingNotes.clear();
+        sideLinks.clear();
         runs.clear();
         runsByCall.clear();
         cursor = null;

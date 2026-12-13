@@ -297,13 +297,13 @@ final class AdePlanUsage {
         for (String id : List.of(ClaudePlanUsage.FIVE_HOUR, ClaudePlanUsage.SEVEN_DAY)) {
             ClaudePlanUsage.Window w = s.window(id);
             if (w != null) {
-                parts.add(shortTitle(id) + " " + share(w, now));
+                parts.add(tr("ade.planUsage.share", shortTitle(id), share(w, now)));
             }
         }
         if (parts.isEmpty()) {
             ClaudePlanUsage.Window w = s.headline(now);
             if (w != null) {
-                parts.add(shortTitle(w.id()) + " " + share(w, now));
+                parts.add(tr("ade.planUsage.share", shortTitle(w.id()), share(w, now)));
             }
         }
         return String.join(" · ", parts);
@@ -354,7 +354,10 @@ final class AdePlanUsage {
         if (time.toLocalDate().equals(now.atZone(zone).toLocalDate())) {
             return clock;
         }
-        return DateTimeFormatter.ofPattern("EEE", locale).format(time) + " " + clock;
+        return tr(
+                "ade.planUsage.dayTime",
+                DateTimeFormatter.ofPattern("EEE", locale).format(time),
+                clock);
     }
 
     /** "Updated 3 minutes ago, from Claude Code's answers". Pure. */

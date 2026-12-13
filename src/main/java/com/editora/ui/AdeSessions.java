@@ -492,6 +492,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         attention.listed(records.all()); // the header's waiting count and the title bar's (W5)
         readyToMerge.update(records.all());
         sideSessions.listed(); // a side session's turn end now shows: its parent may be woken (D7)
+        for (AdeChatSide side : List.of(sides.focused, sides.parked)) { // its started cards show the state now
+            AdeTranscript view = side.view;
+            if (view != null) {
+                view.sideSessionsChanged();
+            }
+        }
         pr.listed(records.all()); // Auto-fix: a switch kept on resumes; archived or deleted chats stop
         String pending = selectWhenListed;
         if (pending != null && list.selectNew(pending)) { // a filter that hides it is cleared (V4)
@@ -1872,6 +1878,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             @Override
             public void openBeside(String childId) {
                 openSide(childId, true);
+            }
+
+            @Override
+            public java.util.Optional<SessionRecord> record(String childId) {
+                return AdeSessions.this.record(childId);
             }
 
             @Override

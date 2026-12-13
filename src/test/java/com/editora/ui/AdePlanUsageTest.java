@@ -68,18 +68,40 @@ class AdePlanUsageTest {
                 "allowed",
                 window(ClaudePlanUsage.SEVEN_DAY, 0.59, later, "allowed"),
                 window(ClaudePlanUsage.FIVE_HOUR, 0.344, later, "allowed"));
+        // Each share is the catalog's pattern, not a name and a figure glued in code (UI/UX review 2026-12-11, C31).
         assertEquals(
-                tr("ade.planUsage.short.session") + " " + tr("ade.context.percent", 34L) + " · "
-                        + tr("ade.planUsage.short.week") + " " + tr("ade.context.percent", 59L),
+                tr("ade.planUsage.share", tr("ade.planUsage.short.session"), tr("ade.context.percent", 34L)) + " · "
+                        + tr("ade.planUsage.share", tr("ade.planUsage.short.week"), tr("ade.context.percent", 59L)),
                 AdePlanUsage.summary(both, NOW),
                 "the session first, whatever the CLI's order");
         ClaudePlanUsage.Snapshot other = snapshot("allowed", window("seven_day_sonnet", 0.2, later, "allowed"));
         assertEquals(
-                AdePlanUsage.title("seven_day_sonnet") + " " + tr("ade.context.percent", 20L),
+                tr("ade.planUsage.share", AdePlanUsage.title("seven_day_sonnet"), tr("ade.context.percent", 20L)),
                 AdePlanUsage.summary(other, NOW));
         ClaudePlanUsage.Snapshot reset =
                 snapshot("allowed", window(ClaudePlanUsage.FIVE_HOUR, 0.9, NOW.minusSeconds(1), "allowed"));
-        assertEquals(tr("ade.planUsage.short.session") + " —", AdePlanUsage.summary(reset, NOW));
+        assertEquals(
+                tr("ade.planUsage.share", tr("ade.planUsage.short.session"), "—"), AdePlanUsage.summary(reset, NOW));
+    }
+
+    /** UI/UX review 2026-12-11, C31: a weekday and a time are the catalog's pattern, in the language's order. */
+    @Test
+    void aDatedResetIsTheCatalogsPattern() {
+        Instant monday = Instant.parse("2026-12-14T10:00:00Z");
+        String clock = AdePlanUsage.resetTime(Instant.parse("2026-12-11T10:00:00Z"), NOW, UTC, US);
+        assertEquals(tr("ade.planUsage.dayTime", "Mon", clock), AdePlanUsage.resetTime(monday, NOW, UTC, US));
+    }
+
+    /**
+     * UI/UX review 2026-12-11, W14 and C23: Claude's 5-hour window is not called a "session" (the ADE's word for an agent
+     * conversation), and its limits are "Claude usage", not "plan", which names plan mode.
+     */
+    @Test
+    void claudesWindowsAreLimitsNotSessions() {
+        assertEquals("5-hour limit", AdePlanUsage.title(ClaudePlanUsage.FIVE_HOUR));
+        assertEquals("Weekly limit (all models)", AdePlanUsage.title(ClaudePlanUsage.SEVEN_DAY));
+        assertEquals("5 h", AdePlanUsage.shortTitle(ClaudePlanUsage.FIVE_HOUR));
+        assertEquals("Claude usage", tr("ade.planUsage.title"));
     }
 
     @Test
