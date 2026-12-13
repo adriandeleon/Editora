@@ -136,6 +136,8 @@ abstract sealed class AdeTranscriptEntry {
         final int turn;
         /** When it was sent, epoch milliseconds; not known when not above 0. */
         final long at;
+        /** Sent while the turn ran, into it (G4): marked so, and never a turn of its own to rewind to. */
+        final boolean duringTurn;
 
         boolean rewound;
         /** Whether a long prompt was shown whole (C1): a node built again shows it as it was left. */
@@ -152,17 +154,17 @@ abstract sealed class AdeTranscriptEntry {
         }
 
         Prompt(String text, @Nullable String context, int turn, long at) {
-            this(text, context, turn, at, List.of(), null);
+            this(text, context, turn, at, List.of(), null, false);
+        }
+
+        Prompt(String text, @Nullable String context, int turn, long at, boolean duringTurn) {
+            this(text, context, turn, at, List.of(), null, duringTurn);
         }
 
         /** The pictures the user attached, shown as thumbnails on the card (docs/ade-transcript.md, "Images"). */
         final List<com.editora.agent.TranscriptImage> images;
 
-        /**
-         * A prompt with the pictures the user attached; {@code autofix} non-null for one Auto-fix sent, drawn as its
-         * card: what it was about, and the whole prompt folded under "What Auto-fix sent" (docs/ade-autofix.md, "The
-         * transcript card").
-         */
+        /** A prompt with the pictures the user attached; {@code autofix} as below. Not sent during a turn. */
         Prompt(
                 String text,
                 @Nullable String context,
@@ -170,10 +172,27 @@ abstract sealed class AdeTranscriptEntry {
                 long at,
                 List<com.editora.agent.TranscriptImage> images,
                 @Nullable String autofix) {
+            this(text, context, turn, at, images, autofix, false);
+        }
+
+        /**
+         * A prompt with the pictures the user attached; {@code autofix} non-null for one Auto-fix sent, drawn as its
+         * card: what it was about, and the whole prompt folded under "What Auto-fix sent" (docs/ade-autofix.md, "The
+         * transcript card"); {@code duringTurn} for one sent into the running turn (G4).
+         */
+        Prompt(
+                String text,
+                @Nullable String context,
+                int turn,
+                long at,
+                List<com.editora.agent.TranscriptImage> images,
+                @Nullable String autofix,
+                boolean duringTurn) {
             this.text = capped(text);
             this.context = context;
             this.turn = turn;
             this.at = at;
+            this.duringTurn = duringTurn;
             this.images = List.copyOf(images);
             this.autofix = autofix;
         }
@@ -238,6 +257,12 @@ abstract sealed class AdeTranscriptEntry {
                 ctx.setWrapText(true);
                 turnCard.getChildren().add(ctx);
             }
+            if (duringTurn) {
+                Label during = new Label(tr("ade.prompt.duringTurn"));
+                during.getStyleClass().addAll("agent-user-context", "ade-prompt-during");
+                com.editora.editor.ControlNames.tip(during, tr("ade.prompt.duringTurn.tip"));
+                turnCard.getChildren().add(during);
+            }
             // Its hover row (docs/agent-message-hover.md): when it was sent, Copy, Edit and Rewind to here.
             List<Button> actions = new ArrayList<>();
             actions.add(ChatMessageBar.action(Icons.copy(), tr("agent.copyMessage"), () -> RowMenus.copy(text)));
@@ -248,7 +273,7 @@ abstract sealed class AdeTranscriptEntry {
             }
             java.util.function.IntConsumer rewind = transcript.onRewind();
             Button rewindButton = null;
-            if (rewind != null && turn > 0 && !rewound) {
+            if (rewind != null && turn > 0 && !rewound && !duringTurn) {
                 rewindButton = rewindButton(() -> rewind.accept(turn));
                 actions.add(rewindButton);
             }
@@ -398,10 +423,12 @@ abstract sealed class AdeTranscriptEntry {
                     item,
                     rewound
                             ? "ade.rewind.why.rewound"
-                            : rewind == null || !transcript.rewindable(turn)
-                                    ? "ade.rewind.why.unknown"
-                                    : transcript.busy() ? "ade.rewind.why.busy" : null);
-            if (rewind != null) {
+                            : duringTurn
+                                    ? "ade.rewind.why.duringTurn"
+                                    : rewind == null || !transcript.rewindable(turn)
+                                            ? "ade.rewind.why.unknown"
+                                            : transcript.busy() ? "ade.rewind.why.busy" : null);
+            if (rewind != null && !duringTurn) {
                 item.setOnAction(e -> rewind.accept(turn));
             }
             return new ContextMenu(item, copyRow());

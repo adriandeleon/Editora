@@ -480,6 +480,15 @@ final class SettingsAiPages {
                 Settings::isAdeKeepAwake,
                 Settings::setAdeKeepAwake,
                 "ade agentic sessions keep awake sleep suspend power computer machine working turn");
+        w.choiceRow(
+                ade,
+                Category.AGENT,
+                "adeEnterDuringTurn",
+                true,
+                Settings.ADE_ENTER_CHOICES,
+                Settings::getAdeEnterDuringTurn,
+                Settings::setAdeEnterDuringTurn,
+                adeKeys + "enter send queue steer during turn running claude code interrupt correct");
         // A new session's worktree branch: agent/ by default, any Git ref prefix, none too (G14).
         w.textRow(
                 ade,

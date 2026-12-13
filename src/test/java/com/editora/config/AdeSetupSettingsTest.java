@@ -63,7 +63,7 @@ class AdeSetupSettingsTest {
     void aSettingsFileFromBeforeThemReadsAsTheDefaults() throws Exception {
         Files.writeString(
                 dir.resolve("settings.json"),
-                "{\"schemaVersion\": 217, \"keymap\": \"emacs\", \"adeKeepAwake\": false}");
+                "{\"schemaVersion\": 218, \"keymap\": \"emacs\", \"adeKeepAwake\": false}");
         ConfigManager manager = new ConfigManager(dir);
         try {
             Settings read = manager.load();
@@ -71,7 +71,7 @@ class AdeSetupSettingsTest {
             assertTrue(read.isAdeArchiveOnMerge());
             assertFalse(read.isAdeKeepAwake(), "the user's other choices are kept");
             assertEquals("emacs", read.getKeymap());
-            assertTrue(Settings.SCHEMA_VERSION >= 218, "v217 → v218 added them");
+            assertTrue(Settings.SCHEMA_VERSION >= 219, "v218 → v219 added them");
         } finally {
             manager.shared().shutdown();
         }
@@ -79,17 +79,17 @@ class AdeSetupSettingsTest {
 
     @Test
     void aCopyAnOlderBuildSetAsideIsRestoredWithBoth() throws Exception {
-        // An older build (v217) ran once: it moved this build's file aside and started from defaults.
+        // An older build (v218) ran once: it moved this build's file aside and started from defaults.
         Files.writeString(
-                dir.resolve("settings.json.v218.bak"),
-                "{\"schemaVersion\": 218, \"adeBranchPrefix\": \"me/\", \"adeArchiveOnMerge\": false}");
-        Files.writeString(dir.resolve("settings.json"), "{\"schemaVersion\": 217}");
+                dir.resolve("settings.json.v219.bak"),
+                "{\"schemaVersion\": 219, \"adeBranchPrefix\": \"me/\", \"adeArchiveOnMerge\": false}");
+        Files.writeString(dir.resolve("settings.json"), "{\"schemaVersion\": 218}");
         ConfigManager manager = new ConfigManager(dir);
         try {
             Settings read = manager.load();
             assertEquals("me/", read.getAdeBranchPrefix());
             assertFalse(read.isAdeArchiveOnMerge());
-            assertFalse(Files.exists(dir.resolve("settings.json.v218.bak")), "moved back in place");
+            assertFalse(Files.exists(dir.resolve("settings.json.v219.bak")), "moved back in place");
         } finally {
             manager.shared().shutdown();
         }

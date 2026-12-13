@@ -425,4 +425,19 @@ class AcpJsonTest {
         org.junit.jupiter.api.Assertions.assertEquals(
                 0, AcpJson.newSessionParams(m, "/r").get("mcpServers").size());
     }
+
+    @Test
+    void aPromptsUuidAndAMessagesNameAreRead() throws Exception {
+        AcpJson.Update prompt = AcpJson.parseUpdate(m.readTree("""
+                {"sessionId":"s1","update":{"sessionUpdate":"user_message_chunk",
+                 "content":{"type":"text","text":"also"},
+                 "_meta":{"editora":{"messageId":"p-1","duringTurn":true}}}}"""));
+        assertEquals(AcpJson.UpdateKind.USER_MESSAGE, prompt.kind());
+        assertEquals("p-1", prompt.messageId());
+        assertTrue(prompt.duringTurn());
+        AcpJson.Update mark = AcpJson.parseUpdate(m.readTree("""
+                {"sessionId":"s1","update":{"sessionUpdate":"_editora_message","messageId":"m-1"}}"""));
+        assertEquals(AcpJson.UpdateKind.MESSAGE_MARK, mark.kind());
+        assertEquals("m-1", mark.text());
+    }
 }

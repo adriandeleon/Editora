@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 218;
+    public static final int SCHEMA_VERSION = 219;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -660,6 +660,11 @@ public class Settings {
     private boolean adeAutoAdvance = true;
     /** The ADE keeps the computer from sleeping while one of its sessions works (docs/ade-sessions.md). */
     private boolean adeKeepAwake = true;
+    /**
+     * What Enter (Send) does in a Claude Code session of the ADE while a turn runs: {@link #ADE_ENTER_QUEUE} (the
+     * prompt waits for the turn to end) or {@link #ADE_ENTER_STEER} (it goes into the turn; docs/ade-sessions.md).
+     */
+    private String adeEnterDuringTurn = ADE_ENTER_QUEUE;
     /**
      * What the branch of a new ADE session's worktree starts with ({@code agent/fix-login}); may be empty. Only new
      * worktrees take it: a session finds its own by the branch its record names (docs/ade-worktrees.md).
@@ -4337,6 +4342,22 @@ public class Settings {
 
     public void setAdeKeepAwake(boolean adeKeepAwake) {
         this.adeKeepAwake = adeKeepAwake;
+    }
+
+    /** Enter while a turn runs queues the prompt for after it (the default). */
+    public static final String ADE_ENTER_QUEUE = "queue";
+    /** Enter while a turn runs sends the prompt into it, in a session whose agent takes one (the Claude Code CLI). */
+    public static final String ADE_ENTER_STEER = "steer";
+    /** What Enter while a turn runs may do, in the order the Settings row and the palette list them. */
+    public static final List<String> ADE_ENTER_CHOICES = List.of(ADE_ENTER_QUEUE, ADE_ENTER_STEER);
+
+    /** What Enter does while a turn runs: one of {@link #ADE_ENTER_CHOICES}. */
+    public String getAdeEnterDuringTurn() {
+        return ADE_ENTER_CHOICES.contains(adeEnterDuringTurn) ? adeEnterDuringTurn : ADE_ENTER_QUEUE;
+    }
+
+    public void setAdeEnterDuringTurn(@Nullable String value) {
+        this.adeEnterDuringTurn = value != null && ADE_ENTER_CHOICES.contains(value) ? value : ADE_ENTER_QUEUE;
     }
 
     /** The branch prefix a new ADE session's worktree gets when none is set: {@code agent/}. */

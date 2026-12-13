@@ -146,4 +146,17 @@ class AdeSessionToolsTest {
         assertEquals("relative", AdeSessionTools.relation(child, sibling));
         assertEquals("child", AdeSessionTools.relation(top, child));
     }
+
+    /** G6: only a Claude Code session forks, into its own agent session; any other agent is refused with the reason. */
+    @Test
+    void aForkCopiesAClaudeCodeSessionsConversationOnly() {
+        SessionRecord cli = chat("cli").withAcpSessionId("cli-session");
+        assertEquals("cli-session", AdeSessionTools.forkSource(cli, "fork"));
+        assertEquals("cli-session", AdeSessionTools.forkSource(cli, "FORK"));
+        assertEquals(null, AdeSessionTools.forkSource(cli, "fresh"), "fresh: the brief alone");
+        assertEquals(null, AdeSessionTools.forkSource(chat("new"), "fork"), "no conversation yet");
+        SessionRecord acp = SessionRecord.create("claude", "/p", "acp", 1_000).withAcpSessionId("acp-session");
+        assertEquals(null, AdeSessionTools.forkSource(acp, "fork"), "Claude Code's ACP adapter cannot fork");
+        assertTrue(AdeSessionTools.Why.FORK.agentWords.contains("only in a Claude Code session"));
+    }
 }

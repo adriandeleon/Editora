@@ -56,7 +56,10 @@ public sealed interface TranscriptEvent {
      * message, docs/agent-message-hover.md). {@code images} are the pictures the user attached to it, shown as
      * thumbnails on its card (docs/ade-transcript.md, "Images"). {@code autofix} is null for the user's own prompt; for
      * one Auto-fix sent (docs/ade-autofix.md, "The transcript card"), what it was about: the pull request and the
-     * events, which head its card. An older build reads such a prompt from the log as the user's.
+     * events, which head its card. An older build reads such a prompt from the log as the user's. {@code messageId} is
+     * the uuid the message was sent under, for an agent that keeps it (the Claude Code CLI), else null;
+     * {@code duringTurn}: it was sent while a turn ran, into that turn (G4), so it starts no turn of its own and takes
+     * the number of the turn it joined.
      */
     record UserPrompt(
             String text,
@@ -65,15 +68,29 @@ public sealed interface TranscriptEvent {
             int turn,
             long at,
             List<TranscriptImage> images,
-            @Nullable String autofix)
+            @Nullable String autofix,
+            @Nullable String messageId,
+            boolean duringTurn)
             implements TranscriptEvent {
         public UserPrompt {
             images = List.copyOf(images);
         }
 
-        /** The user's prompt as turn {@code turn}, sent at {@code at}, with no pictures. */
+        /** The user's prompt as turn {@code turn}, sent at {@code at}, with no pictures, sent between turns. */
         public UserPrompt(String text, @Nullable String context, boolean recall, int turn, long at) {
-            this(text, context, recall, turn, at, List.of(), null);
+            this(text, context, recall, turn, at, List.of(), null, null, false);
+        }
+
+        /** A prompt with {@code images}, from Auto-fix when {@code autofix} is set, with no message id. */
+        public UserPrompt(
+                String text,
+                @Nullable String context,
+                boolean recall,
+                int turn,
+                long at,
+                List<TranscriptImage> images,
+                @Nullable String autofix) {
+            this(text, context, recall, turn, at, images, autofix, null, false);
         }
 
         /** A prompt the model has not numbered or stamped yet: {@link TranscriptModel#add} does both. */
@@ -96,22 +113,27 @@ public sealed interface TranscriptEvent {
 
         /** This prompt as turn {@code number}. */
         public UserPrompt numbered(int number) {
-            return new UserPrompt(text, context, recall, number, at, images, autofix);
+            return new UserPrompt(text, context, recall, number, at, images, autofix, messageId, duringTurn);
         }
 
         /** This prompt as sent at {@code millis}. */
         public UserPrompt stamped(long millis) {
-            return new UserPrompt(text, context, recall, turn, millis, images, autofix);
+            return new UserPrompt(text, context, recall, turn, millis, images, autofix, messageId, duringTurn);
+        }
+
+        /** This prompt sent under uuid {@code id} (null: none), during a turn when {@code during}. */
+        public UserPrompt sentAs(@Nullable String id, boolean during) {
+            return new UserPrompt(text, context, recall, turn, at, images, autofix, id, during);
         }
 
         /** This prompt with {@code pictures} attached. */
         public UserPrompt withImages(List<TranscriptImage> pictures) {
-            return new UserPrompt(text, context, recall, turn, at, pictures, autofix);
+            return new UserPrompt(text, context, recall, turn, at, pictures, autofix, messageId, duringTurn);
         }
 
         /** This prompt as one Auto-fix sent, about {@code about}. */
         public UserPrompt byAutofix(String about) {
-            return new UserPrompt(text, context, recall, turn, at, images, about);
+            return new UserPrompt(text, context, recall, turn, at, images, about, messageId, duringTurn);
         }
 
         /** Whether Auto-fix sent it rather than the user. */
@@ -136,6 +158,13 @@ public sealed interface TranscriptEvent {
             return note.length();
         }
     }
+
+    /**
+     * The uuid of a message of the agent's conversation, shown just before (a reply, a tool's result), for an agent
+     * that names them (the Claude Code CLI): Rewind to here resumes the conversation at the last one before the prompt
+     * it rewinds to (docs/ade-sessions.md, "Rewinding the conversation"). An entry nothing draws; the log keeps it.
+     */
+    record MessageMark(String id) implements TranscriptEvent {}
 
     /**
      * A chunk of the agent's reply. The model joins neighbouring chunks into one entry, which keeps the first chunk's

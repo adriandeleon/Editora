@@ -63,6 +63,17 @@ final class AdeComposer extends VBox {
 
         /** Drops {@code prompt}. */
         void remove(AgentPanel.Outgoing prompt);
+
+        /** Sends {@code prompt} into the turn that runs, which goes on with it (G4). */
+        default void sendDuringTurn(AgentPanel.Outgoing prompt) {}
+
+        /**
+         * Whether the chat's agent takes a prompt during a turn (the Claude Code CLI): its rows offer Send during turn
+         * while one runs. Another agent's rows say, on Send now, that it takes a prompt only between turns.
+         */
+        default boolean steers() {
+            return false;
+        }
     }
 
     /** Share of the context window in use from which the meter warns (ADE review 2026-12-10, U5). */
@@ -488,12 +499,25 @@ final class AdeComposer extends VBox {
     void setBusy(boolean on) {
         busy = on;
         action.setText(tr("ade.composer.send"));
-        String tip = CommandTips.withKey(tr(on ? "ade.composer.queue.tooltip" : "ade.composer.send.tooltip"), "enter");
+        String tip = CommandTips.withKey(
+                tr(
+                        !on
+                                ? "ade.composer.send.tooltip"
+                                : steersOnEnter.getAsBoolean()
+                                        ? "ade.composer.steer.tooltip"
+                                        : "ade.composer.queue.tooltip"),
+                "enter");
         ControlNames.tip(action, tip);
         action.setAccessibleText(tip);
         stopButton.setVisible(on);
         if (!on) {
             setStopping(false); // the turn ended: whatever Stop waited for is over
+        }
+        for (Node row : queueRows.getChildren()) {
+            if (row.lookup(".ade-queue-steer") instanceof Button steer) {
+                steer.setVisible(on); // into a turn only while one runs
+                steer.setManaged(on);
+            }
         }
     }
 
@@ -659,6 +683,17 @@ final class AdeComposer extends VBox {
         this.queue = onQueue;
     }
 
+    /** Whether Send (Enter) while a turn runs sends into the turn (G4, the setting) rather than queue: its tooltip. */
+    private java.util.function.BooleanSupplier steersOnEnter = () -> false;
+
+    /** Sets whether Send while a turn runs goes into the turn: Send's tooltip says which. */
+    void setSteersOnEnter(java.util.function.BooleanSupplier steers) {
+        this.steersOnEnter = steers;
+        if (busy) {
+            setBusy(true);
+        }
+    }
+
     /** Sets what runs once Send has sent a prompt (not queued it). */
     void setAfterSend(Runnable then) {
         this.afterSend = then;
@@ -714,10 +749,28 @@ final class AdeComposer extends VBox {
         text.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(text, Priority.ALWAYS);
         LazyTooltip.install(text, prompt::text);
-        Button now = queueButton("ade.queue.sendNow", "ade.queue.sendNow.tip", flat, () -> actions.sendNow(prompt));
+        boolean steers = actions.steers();
+        Button now = queueButton(
+                "ade.queue.sendNow",
+                steers ? "ade.queue.sendNow.tip" : "ade.queue.sendNow.betweenTurns",
+                flat,
+                () -> actions.sendNow(prompt));
         Button edit = queueButton("ade.queue.edit", "ade.queue.edit.tip", flat, () -> actions.edit(prompt));
         Button remove = queueButton("ade.queue.remove", "ade.queue.remove.tip", flat, () -> actions.remove(prompt));
-        HBox row = UiZoom.spacing(new HBox(text, now, edit, remove), 4);
+        HBox row = UiZoom.spacing(new HBox(text), 4);
+        if (steers) {
+            // G4: into the turn that runs, which goes on with it; Send now still stops it and sends this first.
+            Button during = queueButton(
+                    "ade.queue.sendDuringTurn",
+                    "ade.queue.sendDuringTurn.tip",
+                    flat,
+                    () -> actions.sendDuringTurn(prompt));
+            during.getStyleClass().add("ade-queue-steer");
+            during.setVisible(busy);
+            during.setManaged(busy);
+            row.getChildren().add(during);
+        }
+        row.getChildren().addAll(now, edit, remove);
         row.getStyleClass().add("ade-queue-row");
         row.setAlignment(Pos.CENTER_LEFT);
         row.setAccessibleText(tr("ade.queue.accessible", place, flat));

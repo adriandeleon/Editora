@@ -760,6 +760,15 @@ final class AdeChatLifecycle {
             host.selectWhenListed(record.id());
         }
         AdeChat chat = chat(record.id(), folder, request.agent(), request.model(), request.mode());
+        String fork = request.forkFrom();
+        if (fork != null && chat.session != null) {
+            // Its agent starts as a copy of the parent's conversation, in its own folder (G6).
+            chat.session.forkFrom(fork);
+            String parentTitle = parentId == null
+                    ? ""
+                    : records.record(parentId).map(AdeSessionList::titleOf).orElse("");
+            chat.session.transcript().add(new TranscriptEvent.Line(tr("ade.newSideSession.forked", parentTitle)));
+        }
         if (tree != null && tree.baseChanges() > 0 && chat.session != null) {
             // Not a failure: the worktree starts from the base's last commit, without the project's uncommitted work.
             chat.session
@@ -964,6 +973,43 @@ final class AdeChatLifecycle {
         }
     }
 
+    /**
+     * Sends {@code prompt} into {@code chat}'s running turn (G4): its agent takes it in at its next step, and the turn
+     * goes on with it. The transcript shows it at once, marked "sent during the turn"; what it attached goes as a
+     * prompt's does. False, and nothing sent, when the chat cannot take it now: no turn runs, its agent takes no
+     * message during one (any agent but the Claude Code CLI), an IDE window runs it, or a hand off holds its prompts.
+     * A turn that ended before the agent got it hands {@code prompt} to {@code notTaken} (the queue takes it). FX thread.
+     */
+    boolean steer(AdeChat chat, AgentPanel.Outgoing prompt, Consumer<AgentPanel.Outgoing> notTaken) {
+        AgentSession session = chat.session;
+        if (disposed
+                || session == null
+                || chat.ide != null
+                || headerActions.holdsPrompts(chat.id) != null
+                || !session.canSteer()) {
+            return false;
+        }
+        String messageId = java.util.UUID.randomUUID().toString();
+        String attached = AgentCoordinator.attachedLine(prompt.mentions()).strip();
+        TranscriptModel transcript = session.transcript();
+        transcript.add(new TranscriptEvent.UserPrompt(prompt.text(), attached.isEmpty() ? null : attached, false)
+                .sentAs(messageId, true));
+        if (side != null) {
+            side.userPrompted(chat.id); // the user is back: notes may start turns again
+        }
+        session.steer(prompt.text(), prompt.mentions(), messageId)
+                .whenComplete((v, error) -> Platform.runLater(() -> {
+                    if (error == null) {
+                        echo.get().say(tr("ade.steer.sent"));
+                        return;
+                    }
+                    // The turn ended first: the prompt waits in the queue, to go as a turn of its own.
+                    transcript.add(new TranscriptEvent.Line(tr("ade.steer.notTaken")));
+                    notTaken.accept(prompt);
+                }));
+        return true;
+    }
+
     /** Sends {@code text} to {@code chat}, shown or not (a plan comment sent as its turn ends). FX thread. */
     void sendTo(AdeChat chat, String text) {
         sendTo(chat, new AgentPanel.Outgoing(text, List.of(), false));
@@ -1089,6 +1135,9 @@ final class AdeChatLifecycle {
         }
         String shownNote =
                 attachedNote.isEmpty() ? rewound : rewound == null ? attachedNote : rewound + "\n" + attachedNote;
+        // The prompt's uuid: an agent that keeps its messages under one of Editora's (the Claude Code CLI) gets it,
+        // and Rewind to here names the prompt by it (G6). Sent only to such an agent (AcpClient.prompt).
+        String messageId = java.util.UUID.randomUUID().toString();
         String label = woken && known != null && !known.title().isBlank()
                 ? known.title() // the chat keeps its name: the notes' turn has none
                 : AgentCoordinator.sessionLabel(text);
@@ -1105,7 +1154,8 @@ final class AdeChatLifecycle {
                     chat.id, r -> r.withStatus(SessionRecord.Status.WORKING).withUpdatedAt(System.currentTimeMillis()));
         } else {
             transcript.add(new TranscriptEvent.UserPrompt(text, shownNote, false)
-                    .withImages(AgentCoordinator.attachedImages(prompt.mentions())));
+                    .withImages(AgentCoordinator.attachedImages(prompt.mentions()))
+                    .sentAs(messageId, false));
             if (transcript.title().isEmpty()) {
                 transcript.add(new TranscriptEvent.Title(label));
             }
@@ -1121,7 +1171,7 @@ final class AdeChatLifecycle {
         if (notes != null && side != null) {
             side.heard(chat.id, notes.upTo()); // sent with this prompt: not again
         }
-        session.send(label, note == null ? text : note + "\n\n" + text, prompt.mentions())
+        session.send(label, note == null ? text : note + "\n\n" + text, prompt.mentions(), messageId)
                 .whenComplete((stopReason, error) -> Platform.runLater(() -> {
                     session.drainInbox(); // what the agent wrote before the turn ended is shown before its end
                     session.busy(false);

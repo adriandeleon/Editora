@@ -722,6 +722,12 @@ final class SettingCommands {
                         "settings.adeNotifyAutofixStarted.",
                         Settings::getAdeNotifyAutofixStarted,
                         Settings::setAdeNotifyAutofixStarted),
+                choice(
+                        key("settings.adeEnterDuringTurn"),
+                        Settings.ADE_ENTER_CHOICES,
+                        "settings.adeEnterDuringTurn.",
+                        Settings::getAdeEnterDuringTurn,
+                        Settings::setAdeEnterDuringTurn),
                 text(
                         key("settings.adeBranchPrefix"),
                         Settings::getAdeBranchPrefix,

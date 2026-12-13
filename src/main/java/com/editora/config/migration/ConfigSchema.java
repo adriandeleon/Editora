@@ -566,10 +566,14 @@ public enum ConfigSchema {
                     // adeNotifyAutofix ("notViewing"), adeNotifyAutofixStarted ("off") — Auto-fix's settings
                     // (docs/ade-autofix.md, AF4). Additive: absent is the default, which is what Auto-fix did before.
                     Map.entry(216, (Migration) ConfigMigrations::identity),
-                    // v217→218: + adeBranchPrefix ("agent/") and adeArchiveOnMerge (on) — the branch prefix of a new
+                    // v217→218: + adeEnterDuringTurn ("queue") — what Enter does in a Claude Code session of the ADE
+                    // while a turn runs: queue the prompt, or send it into the turn (G4). Additive: absent is the
+                    // default.
+                    Map.entry(217, (Migration) ConfigMigrations::identity),
+                    // v218→219: + adeBranchPrefix ("agent/") and adeArchiveOnMerge (on) — the branch prefix of a new
                     // ADE session's worktree, and whether a session is archived when its pull request merges, as it
                     // always was (ADE vs Claude Code Desktop, G14). Additive: absent is the default.
-                    Map.entry(217, (Migration) ConfigMigrations::identity)),
+                    Map.entry(218, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without

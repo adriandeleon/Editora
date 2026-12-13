@@ -578,4 +578,97 @@ class AdeComposerFxTest {
         }
         return null;
     }
+
+    /** G4: a Claude Code session's queued row offers Send during turn while a turn runs; Send now still stops it. */
+    @Test
+    void aSteeringSessionsRowOffersSendDuringTurnWhileATurnRuns() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeComposer composer = new AdeComposer(p -> {}, () -> {});
+            composer.setBusy(true);
+            AgentPanel.Outgoing queued = new AgentPanel.Outgoing("and the tests", List.of(), false);
+            List<String> acted = new ArrayList<>();
+            composer.showQueue(List.of(queued), false, new AdeComposer.QueueActions() {
+                @Override
+                public void sendNow(AgentPanel.Outgoing prompt) {
+                    acted.add("now");
+                }
+
+                @Override
+                public void edit(AgentPanel.Outgoing prompt) {}
+
+                @Override
+                public void remove(AgentPanel.Outgoing prompt) {}
+
+                @Override
+                public void sendDuringTurn(AgentPanel.Outgoing prompt) {
+                    acted.add("during " + prompt.text());
+                }
+
+                @Override
+                public boolean steers() {
+                    return true;
+                }
+            });
+            List<Button> buttons = buttonsOf(composer.queueRows().getFirst());
+            assertEquals(
+                    List.of(
+                            tr("ade.queue.sendDuringTurn"),
+                            tr("ade.queue.sendNow"),
+                            tr("ade.queue.edit"),
+                            tr("ade.queue.remove")),
+                    buttons.stream().map(Button::getText).toList());
+            Button during = buttons.getFirst();
+            assertTrue(during.isVisible());
+            assertEquals(tr("ade.queue.sendDuringTurn.tip"), com.editora.editor.ControlNames.tipText(during));
+            assertTrue(during.getAccessibleText().contains("and the tests"), "named with its prompt");
+            during.fire();
+            buttons.get(1).fire();
+            assertEquals(List.of("during and the tests", "now"), acted, "Send now keeps stop-and-send");
+
+            composer.setBusy(false);
+            assertFalse(during.isVisible(), "into a turn only while one runs");
+            assertFalse(during.isManaged());
+            composer.setBusy(true);
+            assertTrue(during.isVisible());
+        });
+    }
+
+    /** G4: another agent's row has no Send during turn, and Send now says why. */
+    @Test
+    void anotherAgentsRowSaysItTakesPromptsOnlyBetweenTurns() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeComposer composer = new AdeComposer(p -> {}, () -> {});
+            composer.setBusy(true);
+            AgentPanel.Outgoing queued = new AgentPanel.Outgoing("later", List.of(), false);
+            composer.showQueue(List.of(queued), false, noQueueActions());
+            List<Button> buttons = buttonsOf(composer.queueRows().getFirst());
+            assertEquals(
+                    List.of(tr("ade.queue.sendNow"), tr("ade.queue.edit"), tr("ade.queue.remove")),
+                    buttons.stream().map(Button::getText).toList());
+            assertEquals(
+                    tr("ade.queue.sendNow.betweenTurns"), com.editora.editor.ControlNames.tipText(buttons.getFirst()));
+        });
+    }
+
+    /** G4: with the setting on, Send while a turn runs says it goes into the turn. */
+    @Test
+    void sendsTooltipSaysWhereEnterPutsAPromptWhileATurnRuns() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeComposer composer = new AdeComposer(p -> {}, () -> {});
+            Button send = FxTestSupport.field(composer, "action");
+            composer.setBusy(true);
+            assertTrue(String.valueOf(com.editora.editor.ControlNames.tipText(send))
+                    .startsWith(tr("ade.composer.queue.tooltip")));
+            composer.setSteersOnEnter(() -> true);
+            assertTrue(String.valueOf(com.editora.editor.ControlNames.tipText(send))
+                    .startsWith(tr("ade.composer.steer.tooltip")));
+        });
+    }
+
+    private static List<Button> buttonsOf(HBox row) {
+        return row.getChildren().stream()
+                .filter(Button.class::isInstance)
+                .map(Button.class::cast)
+                .toList();
+    }
 }

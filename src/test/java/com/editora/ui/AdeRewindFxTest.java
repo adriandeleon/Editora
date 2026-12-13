@@ -49,7 +49,7 @@ class AdeRewindFxTest {
     }
 
     /** A chat whose files live in memory: what a turn writes, what a rewind puts back. */
-    static final class Chat implements AdeRewind.Host {
+    static class Chat implements AdeRewind.Host {
         final AtomicLong clock = new AtomicLong(1_000);
         final TranscriptModel model = new TranscriptModel();
         AgentChangeSets changes = new AgentChangeSets(clock::get);
@@ -416,5 +416,126 @@ class AdeRewindFxTest {
 
     private static HistoryRevision rev(long at) {
         return new HistoryRevision(A.toString(), at, 1, "sha" + at, HistoryRevision.REASON_AGENT);
+    }
+
+    /** A Claude Code chat (G6): its agent can be rewound too, and the question offers that first. */
+    static final class ConversationChat extends Chat {
+        AdeRewind.@Nullable Scope scope = AdeRewind.Scope.FILES_AND_CONVERSATION;
+        final List<Confirm.Choice> scopes = new ArrayList<>();
+        final List<Integer> conversationRewinds = new ArrayList<>();
+        CompletableFuture<Boolean> conversation = CompletableFuture.completedFuture(true);
+
+        @Override
+        public boolean rewindsConversation() {
+            return true;
+        }
+
+        @Override
+        public AdeRewind.@Nullable Scope askScope(Confirm.Choice question) {
+            scopes.add(question);
+            filesWhenAsked = new LinkedHashMap<>(files);
+            return scope;
+        }
+
+        @Override
+        public CompletableFuture<Boolean> rewindConversation(int turn) {
+            conversationRewinds.add(turn);
+            return conversation;
+        }
+
+        List<String> lines() {
+            return model.entries().stream()
+                    .filter(e -> e instanceof TranscriptEvent.Line)
+                    .map(e -> ((TranscriptEvent.Line) e).text())
+                    .toList();
+        }
+    }
+
+    private static ConversationChat conversationChat() {
+        ConversationChat c = new ConversationChat();
+        c.files.put(A, "a0");
+        c.files.put(B, "b0");
+        return c;
+    }
+
+    @Test
+    void filesAndConversationIsTheFirstAnswerAndRewindsTheAgentToo() throws Exception {
+        ConversationChat c = conversationChat();
+        c.turn("Fix A", Map.of(A, "a1"));
+        c.turn("Fix B", Map.of(B, "b1"));
+        FxTestSupport.runOnFx(() -> AdeRewind.rewind(c, 2));
+        FxTestSupport.drainFx();
+
+        assertTrue(c.asked.isEmpty(), "asked as a choice, not a yes or no");
+        assertEquals(1, c.scopes.size());
+        Confirm.Choice q = c.scopes.getFirst();
+        assertEquals(
+                List.of(tr("ade.rewind.scope.conversation"), tr("ade.rewind.scope.files")),
+                q.answers(),
+                "Files and Conversation first: the default");
+        assertTrue(q.message().contains(tr("ade.rewind.scope.explain")), q.message());
+        assertFalse(q.message().contains(tr("ade.rewind.context")), "not the Files only words: " + q.message());
+        assertEquals("b1", c.filesWhenAsked.get(B), "nothing changed before the answer");
+
+        assertEquals("b0", c.files.get(B));
+        assertEquals("a1", c.files.get(A), "turn 1 is not rewound");
+        assertEquals(List.of(2), c.conversationRewinds);
+        assertEquals("Fix B", c.refilled);
+        assertNull(c.note, "the agent forgets the turn: it needs no note of what was put back");
+        assertTrue(
+                c.lines().contains(tr("ade.rewind.conversation.done")),
+                c.lines().toString());
+    }
+
+    @Test
+    void filesOnlyLeavesTheAgentsConversationAndTellsItWhatWasPutBack() throws Exception {
+        ConversationChat c = conversationChat();
+        c.scope = AdeRewind.Scope.FILES;
+        c.turn("Fix A", Map.of(A, "a1"));
+        FxTestSupport.runOnFx(() -> AdeRewind.rewind(c, 1));
+        FxTestSupport.drainFx();
+
+        assertEquals("a0", c.files.get(A));
+        assertTrue(c.conversationRewinds.isEmpty());
+        assertEquals(tr("ade.rewind.agent.put", tr("ade.rewind.agent.turn", 1), 1, A.toString()), c.note);
+    }
+
+    @Test
+    void aCancelledChoiceRewindsNothing() throws Exception {
+        ConversationChat c = conversationChat();
+        c.scope = null;
+        c.turn("Fix A", Map.of(A, "a1"));
+        FxTestSupport.runOnFx(() -> AdeRewind.rewind(c, 1));
+        FxTestSupport.drainFx();
+
+        assertEquals("a1", c.files.get(A));
+        assertTrue(c.conversationRewinds.isEmpty());
+        assertTrue(c.rewinds().isEmpty());
+    }
+
+    @Test
+    void aConversationTheAgentCannotRewindFallsBackToTheNote() throws Exception {
+        ConversationChat c = conversationChat();
+        c.conversation = CompletableFuture.failedFuture(new java.io.IOException("the CLI did not start"));
+        c.turn("Fix A", Map.of(A, "a1"));
+        FxTestSupport.runOnFx(() -> AdeRewind.rewind(c, 1));
+        FxTestSupport.awaitFxCondition(() -> c.note != null, "the note");
+
+        assertEquals("a0", c.files.get(A), "the files are back all the same");
+        assertEquals(tr("ade.rewind.agent.put", tr("ade.rewind.agent.turn", 1), 1, A.toString()), c.note);
+        assertTrue(
+                c.lines().contains(tr("ade.rewind.conversation.failed", "the CLI did not start")),
+                c.lines().toString());
+    }
+
+    @Test
+    void aReleasedSessionsConversationIsRewoundAsItResumes() throws Exception {
+        ConversationChat c = conversationChat();
+        c.conversation = CompletableFuture.completedFuture(false);
+        c.turn("Fix A", Map.of(A, "a1"));
+        FxTestSupport.runOnFx(() -> AdeRewind.rewind(c, 1));
+        FxTestSupport.awaitFxCondition(
+                () -> c.lines().contains(tr("ade.rewind.conversation.pending")), "the pending line");
+        assertNull(c.note);
     }
 }
