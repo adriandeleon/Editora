@@ -53,6 +53,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     its tooltip; the empty transcript is one calm column with one main button and its keys as a chip. The ADE's rules
     moved out of `app.css` into `ade.css`, built only on the theme's colours, so every bundled theme draws it
     ([docs/ade-ui-design.md](docs/ade-ui-design.md#visual-system)).
+  - **One header (redesign P9).** The title bar no longer repeats the session: it keeps the menu, the ADE mark, the
+    waiting count and Show IDE window. The session header is one row: the title, which a click, Enter or F2 edits in
+    place (Enter saves, Esc cancels); a `project · branch ← base` chip that opens the branch's actions, **Copy Branch
+    Name** among them, and says where the session works in its tooltip (the status bar no longer does); a state pill
+    (Working with the turn's time, Needs you, Done, Failed, Idle); a small ring of the Claude plan's usage; **Review**
+    with the number of files changed; and **⋯** with every other action of the header, each with its command and keys
+    ([docs/ade-ui-design.md](docs/ade-ui-design.md#the-session-header)).
   - **Opening it.** `editora --ade [--project DIR]`, or **Window → Open ADE** (Ctrl+Alt+A, ⌘⌥A on macOS, `C-x 5 a` in
     Emacs) in the IDE; the same keys or **Show IDE Window** go back. Settings → Workspace → **Start with** picks what
     a launch opens: the IDE (the default), the ADE or both. The app quits when its last window of either kind closes,
