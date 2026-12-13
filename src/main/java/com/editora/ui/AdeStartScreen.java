@@ -1,0 +1,814 @@
+package com.editora.ui;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
+
+import javafx.geometry.Pos;
+import javafx.geometry.Side;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.ContentDisplay;
+import javafx.scene.control.Hyperlink;
+import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+
+import com.editora.agent.AcpAgentRegistry;
+import com.editora.config.PathDisplay;
+import com.editora.editor.ControlNames;
+import com.editora.editor.UiZoom;
+import com.editora.github.Forge;
+import com.editora.github.IssueListParser;
+import com.editora.session.SessionRecord;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * The ADE's start screen (P5 of docs/ade-redesign-proposals-2026-12-12.md; docs/ade-sessions.md, "New session"): what
+ * the middle column shows with no session, and what New Session ({@code agent.newSession}, Ctrl+Shift+N) brings over
+ * an open one until a session starts or Esc goes back. Starting a session is typing: a title, "What should the agent
+ * do?", and a large composer card in P4's look, its field first, then a bar of chips: the project, the base branch,
+ * New worktree or In the folder, the agent, and its model and mode when it has offered some. Enter starts the session
+ * with that prompt through the one start path the New session dialog uses ({@link AdeNewSessionDialog.StartModel},
+ * then {@link Host#start}): the same checks, the trust question, the worktree cap and the same errors. More options…
+ * opens the dialog, the full keyboard form, with what was typed.
+ *
+ * <p>Under the card: the sessions that need you, the recent ones (up to {@link #RECENT}; a click opens one), and the
+ * first run's cards as the empty state had them: Turn on AI (U1), the recent projects (G18), the agents found on this
+ * computer and, on an ADE-only first launch, the keymap question. The screen keeps what was typed and chosen while it is
+ * shown again (a settings change, a listing): one per side of the split view. FX thread.
+ */
+final class AdeStartScreen extends VBox {
+
+    /** Most sessions in Recent sessions, and in Needs you. */
+    static final int RECENT = 5;
+
+    /** How wide the column grows, at 100 % zoom: the composer's card is the screen's widest part. */
+    static final double COLUMN_WIDTH = 640;
+
+    /** What the screen asks of the window. */
+    interface Host {
+        /** What the project chip offers, and its choice: the sidebar's projects and folders, as the dialog's. */
+        AdeNewSessionDialog.Places places();
+
+        /** Starts the session {@code request} asks for, as the dialog's Start does ({@link AdeSessions#start}). */
+        void start(AdeNewSessionDialog.Request request);
+
+        /** More options…: the New session dialog on {@code places} with {@code agent}, First prompt holding {@code draft}. */
+        void moreOptions(AdeNewSessionDialog.Places places, AcpAgentRegistry.AgentDef agent, String draft);
+
+        /** Opens {@code record}, as a click on its row does. */
+        void open(SessionRecord record);
+
+        /** Asks for a folder the project chip does not list (Other folder…); null when none is picked. */
+        java.io.@Nullable File chooseFolder();
+
+        /** The agents found on this computer, by display name; null while not looked for yet. */
+        @Nullable
+        List<String> agentsFound();
+
+        /** Which forge {@code folder}'s repository is on, and whether its client is there and signed in. */
+        void where(Path folder, Consumer<AdePr.Where> done);
+
+        /** The open issues of {@code folder}'s repository on {@code forge}, at most {@link #ISSUES}; none when unknown. */
+        void openIssues(Path folder, Forge forge, Consumer<List<IssueListParser.Issue>> done);
+    }
+
+    /** Most issues Start from an issue lists. */
+    static final int ISSUES = 30;
+
+    private final Host host;
+    private final AdeNewSessionDialog.StartModel model;
+    private final AdeFirstRun firstRun;
+
+    private final Label title = new Label(tr("ade.start.title"));
+    /** Back to the session the screen covers (Esc), shown only while it covers one. */
+    private final Hyperlink back = new Hyperlink();
+
+    private final VBox aiSlot = new VBox();
+    private final VBox card = new VBox();
+    final TextArea input = new TextArea();
+    final MenuButton project = new MenuButton();
+    final MenuButton branch = new MenuButton();
+    final ToggleButton worktree = new ToggleButton();
+    final MenuButton agent = new MenuButton();
+    final MenuButton modelChip = new MenuButton();
+    final MenuButton modeChip = new MenuButton();
+    final Button send = new Button();
+    /** The chosen folder is gone (L5): said under the card; nothing starts until another is chosen. */
+    final Label error = new Label();
+
+    final Hyperlink moreOptions = new Hyperlink(tr("ade.start.moreOptions"));
+    /**
+     * Start from an issue (round-2 idea 10): shown for a project in a Git repository; it lists the open issues on its
+     * forge, and the one picked goes into the field and names the branch.
+     */
+    final Button fromIssue = new Button(tr("ade.start.issue"));
+    /** The issues listed under {@link #fromIssue}, built as they come. */
+    final javafx.scene.control.ContextMenu issueMenu = new javafx.scene.control.ContextMenu();
+
+    final VBox needsYou = new VBox();
+    final VBox recent = new VBox();
+    private final VBox firstRunSlot = new VBox();
+    private final VBox agentsSlot = new VBox();
+    private final VBox keymapSlot = new VBox();
+    private final VBox column = new VBox();
+
+    /** Puts back what the screen covers (Esc, Back); null while it covers nothing. */
+    private @Nullable Runnable goBack;
+    /** What the session cards last showed, so a listing that changed none of them builds none again. */
+    private String shownKey = "";
+
+    private static final javafx.css.PseudoClass FIELD_FOCUS = javafx.css.PseudoClass.getPseudoClass("field-focus");
+
+    AdeStartScreen(Host host, AdeNewSessionDialog.StartModel model, AdeFirstRun firstRun) {
+        this.host = host;
+        this.model = model;
+        this.firstRun = firstRun;
+        getStyleClass().addAll("ade-empty-column", "ade-start");
+        title.getStyleClass().addAll("ade-empty-title", "ade-start-title");
+        title.setWrapText(true);
+        title.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        back.getStyleClass().add("ade-start-back");
+        back.setVisible(false);
+        back.managedProperty().bind(back.visibleProperty());
+        back.setOnAction(e -> goBack());
+
+        input.getStyleClass().addAll("ade-composer-input", "ade-start-input");
+        input.setWrapText(true);
+        input.setPrefRowCount(4);
+        input.setPromptText(tr("ade.start.prompt"));
+        input.setAccessibleText(tr("ade.start.accessible"));
+        ControlNames.tip(input, tr("ade.start.input.tooltip"));
+        input.setAccessibleHelp(tr("ade.start.input.tooltip"));
+        input.addEventFilter(KeyEvent.KEY_PRESSED, this::onKey);
+        com.editora.command.TextInputKeymap.installShared(input); // the keymap's editing keys, as the composer's
+        input.focusedProperty().addListener((o, was, now) -> card.pseudoClassStateChanged(FIELD_FOCUS, now));
+        // Send follows whether something is written: only when that flips, never per key.
+        input.textProperty().addListener((o, was, now) -> {
+            if (was == null || was.isBlank() != (now == null || now.isBlank())) {
+                refreshSend();
+            }
+        });
+
+        for (MenuButton chip : List.of(project, branch, agent, modelChip, modeChip)) {
+            chip.getStyleClass().addAll("ade-composer-chip", "ade-start-chip");
+            chip.setPopupSide(Side.BOTTOM); // the card is in the middle of the column: its menus open under it
+            chip.setMinWidth(Region.USE_PREF_SIZE);
+            chip.setMaxWidth(UiZoom.px(260));
+            chip.managedProperty().bind(chip.visibleProperty());
+        }
+        project.getStyleClass().add("ade-start-project");
+        branch.getStyleClass().add("ade-start-branch");
+        agent.getStyleClass().add("ade-start-agent");
+        modelChip.getStyleClass().add("ade-start-model");
+        modeChip.getStyleClass().add("ade-start-mode");
+        // The agent's menu marks the agents not found here, once they were looked for: built as it opens.
+        agent.setOnShowing(e -> fillAgents());
+        worktree.getStyleClass().addAll("ade-start-chip", "ade-start-worktree");
+        worktree.setMinWidth(Region.USE_PREF_SIZE);
+        worktree.managedProperty().bind(worktree.visibleProperty());
+        worktree.setOnAction(e -> model.worktree(worktree.isSelected()));
+        FlowPane chips = new FlowPane(UiZoom.px(4), UiZoom.px(4));
+        chips.getStyleClass().add("ade-start-chips");
+        chips.getChildren().addAll(project, branch, worktree, agent, modelChip, modeChip);
+        chips.setMinWidth(0);
+        chips.setPrefWrapLength(UiZoom.px(480));
+        HBox.setHgrow(chips, Priority.ALWAYS);
+        send.getStyleClass().addAll("ade-composer-send", "ade-composer-action", "ade-start-send");
+        send.setGraphic(glyph("M8 12.8V3.6M4.2 7.4L8 3.6l3.8 3.8"));
+        send.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+        Icons.name(send, tr("ade.start.send"));
+        send.setMinWidth(Region.USE_PREF_SIZE);
+        send.setOnAction(e -> start());
+        HBox bar = UiZoom.spacing(new HBox(chips, send), 4);
+        bar.setAlignment(Pos.BOTTOM_LEFT);
+        bar.getStyleClass().addAll("ade-composer-bar", "ade-start-bar");
+        card.getStyleClass().addAll("ade-composer-card", "ade-start-card");
+        card.getChildren().addAll(input, bar);
+        UiZoom.spacing(card, 6);
+        card.setMaxWidth(Double.MAX_VALUE);
+
+        error.getStyleClass().add("ade-new-session-error");
+        error.setWrapText(true);
+        error.setVisible(false);
+        error.managedProperty().bind(error.visibleProperty());
+        moreOptions.getStyleClass().add("ade-start-more");
+        moreOptions.setOnAction(e -> host.moreOptions(model.places(), model.agent(), input.getText()));
+        ControlNames.tip(moreOptions, tr("ade.start.moreOptions.tip"));
+        fromIssue.getStyleClass().addAll("flat", "ade-start-issue");
+        fromIssue.setVisible(false);
+        fromIssue.managedProperty().bind(fromIssue.visibleProperty());
+        fromIssue.setOnAction(e -> listIssues());
+        issueMenu.getStyleClass().add("ade-start-issue-menu");
+        Region gap = new Region();
+        HBox.setHgrow(gap, Priority.ALWAYS);
+        HBox links = new HBox(fromIssue, gap, moreOptions);
+        links.setAlignment(Pos.CENTER_RIGHT);
+        links.getStyleClass().add("ade-start-links");
+
+        for (VBox section : List.of(needsYou, recent)) {
+            section.getStyleClass().add("ade-start-section");
+            UiZoom.spacing(section, 4);
+            section.setVisible(false);
+            section.managedProperty().bind(section.visibleProperty());
+            section.setFillWidth(true);
+        }
+        needsYou.getStyleClass().add("ade-start-needs-you");
+        recent.getStyleClass().add("ade-start-recent");
+        for (VBox slot : List.of(aiSlot, firstRunSlot, agentsSlot, keymapSlot)) {
+            slot.setAlignment(Pos.CENTER);
+            slot.setManaged(false);
+            slot.visibleProperty().bind(slot.managedProperty()); // an unmanaged slot would draw at the column's corner
+        }
+
+        column.getChildren()
+                .addAll(
+                        back,
+                        title,
+                        aiSlot,
+                        card,
+                        error,
+                        links,
+                        needsYou,
+                        recent,
+                        firstRunSlot,
+                        agentsSlot,
+                        keymapSlot);
+        column.setFillWidth(true);
+        column.setAlignment(Pos.CENTER);
+        column.getStyleClass().addAll(AdeEmptyStates.EMPTY, "ade-start-column");
+        UiZoom.spacing(column, 12);
+        UiZoom.padding(column, 24);
+        UiZoom.maxWidth(column, COLUMN_WIDTH + 48);
+        // Centred in the middle column, at most COLUMN_WIDTH wide; it scrolls on a short window (C30).
+        VBox centre = new VBox(column);
+        centre.setAlignment(Pos.CENTER);
+        centre.setFillWidth(false);
+        column.prefWidthProperty()
+                .bind(javafx.beans.binding.Bindings.createDoubleBinding(
+                        () -> Math.min(centre.getWidth(), UiZoom.px(COLUMN_WIDTH + 48)), centre.widthProperty()));
+        javafx.scene.control.ScrollPane scroll = new javafx.scene.control.ScrollPane(centre);
+        scroll.setFitToWidth(true);
+        scroll.getStyleClass().addAll("ade-empty-scroll", "edge-to-edge");
+        scroll.setHbarPolicy(javafx.scene.control.ScrollPane.ScrollBarPolicy.NEVER);
+        centre.minHeightProperty()
+                .bind(javafx.beans.binding.Bindings.createDoubleBinding(
+                        () -> scroll.getViewportBounds().getHeight(), scroll.viewportBoundsProperty()));
+        getChildren().add(scroll);
+        VBox.setVgrow(scroll, Priority.ALWAYS);
+        addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.ESCAPE && goBack != null && !e.isShortcutDown() && !e.isAltDown()) {
+                e.consume();
+                goBack();
+            }
+        });
+
+        firstRun.onProperty().addListener((o, was, now) -> refreshSend());
+        model.onChange(this::showModel);
+        showModel();
+    }
+
+    /** A kit line glyph for the round button, filled by the sheet as the composer's Send. */
+    private static Node glyph(String path) {
+        Node g = Icons.line(path);
+        g.getStyleClass().add("ade-glyph-send");
+        return g;
+    }
+
+    // --- keys and the start --------------------------------------------------------------------------------------
+
+    private void onKey(KeyEvent e) {
+        if (e.getCode() != KeyCode.ENTER || e.isAltDown()) {
+            return;
+        }
+        e.consume();
+        if (e.isShiftDown() && !e.isShortcutDown()) {
+            input.replaceSelection("\n");
+        } else {
+            start();
+        }
+    }
+
+    /**
+     * Starts the session: the prompt typed, with the chips' choices, as the dialog's Start would. Nothing while Send is
+     * disabled (nothing typed, the folder gone, AI off: its card says so over the composer).
+     */
+    void start() {
+        refreshSend();
+        if (send.isDisabled()) {
+            return;
+        }
+        AdeNewSessionDialog.Request request = model.request(input.getText());
+        input.clear(); // the prompt went with the request: a worktree that cannot be made offers it back (echo area)
+        model.branchName("");
+        host.start(request);
+    }
+
+    /** Whether Send can start now: something typed, a folder that is there, AI on. */
+    private void refreshSend() {
+        String text = input.getText();
+        boolean can = text != null && !text.isBlank() && model.blocked() == null && firstRun.isOn();
+        send.setDisable(!can);
+    }
+
+    // --- the chips -----------------------------------------------------------------------------------------------
+
+    /** Shows the model's choices on the chips, and its folder check's answer under the card. */
+    private void showModel() {
+        AdeNewSessionDialog.Choice chosen = model.chosen();
+        Path folder = chosen.folder();
+        // A project by its name; another folder by its last name, not its whole path (the tooltip and menu say it).
+        project.setText(
+                chosen.project() || folder == null ? chosen.name() : AdeSessionList.folderName(folder.toString()));
+        String where = folder == null ? chosen.name() : PathDisplay.collapseHome(folder.toString());
+        String projectTip = tr("ade.start.project.tip", where);
+        ControlNames.tip(project, projectTip);
+        project.setAccessibleText(tr("ade.start.project.accessible", project.getText(), where));
+        ToggleGroup projects = new ToggleGroup();
+        List<MenuItem> rows = new ArrayList<>();
+        for (AdeNewSessionDialog.Choice c : model.places().choices()) {
+            RadioMenuItem row = new RadioMenuItem(c.name());
+            row.setToggleGroup(projects);
+            row.setSelected(c.equals(chosen));
+            row.setOnAction(e -> model.choose(c));
+            rows.add(row);
+        }
+        MenuItem other = new MenuItem(tr("ade.newSession.otherFolder"));
+        other.setOnAction(e -> {
+            java.io.File picked = host.chooseFolder();
+            if (picked != null) {
+                model.pick(picked.toPath().toAbsolutePath().normalize());
+            }
+        });
+        rows.add(new SeparatorMenuItem());
+        rows.add(other);
+        project.getItems().setAll(rows);
+
+        boolean git = model.git();
+        worktree.setVisible(git);
+        worktree.setSelected(model.worktree());
+        String name = model.branchName();
+        worktree.setText(
+                !model.worktree()
+                        ? tr("ade.start.inFolder")
+                        : name.isEmpty() ? tr("ade.place.worktree") : tr("ade.start.worktreeNamed", name));
+        String treeTip = tr(model.worktree() ? "ade.start.worktree.tip.on" : "ade.start.worktree.tip.off");
+        ControlNames.tip(worktree, treeTip);
+        worktree.setAccessibleText(worktree.getText());
+        worktree.setAccessibleHelp(treeTip);
+
+        AdeWorktreeChoice.Branches known = model.branches();
+        branch.setVisible(git && model.worktree());
+        String from = model.base().isEmpty() ? known.current() : model.base();
+        branch.setText(from.isEmpty() ? tr("ade.start.branch.current") : tr("ade.start.branch.from", from));
+        String branchTip = tr("ade.start.branch.tip");
+        ControlNames.tip(branch, branchTip);
+        branch.setAccessibleText(tr("ade.start.branch.accessible", branch.getText()));
+        branch.setAccessibleHelp(branchTip);
+        ToggleGroup bases = new ToggleGroup();
+        List<MenuItem> baseRows = new ArrayList<>();
+        for (String b : AdePlaceChip.baseRows(known)) {
+            RadioMenuItem row = new RadioMenuItem(
+                    b.isEmpty()
+                            ? known.current().isEmpty()
+                                    ? tr("ade.newSession.baseCurrent")
+                                    : tr("ade.newSession.baseCheckedOut", known.current())
+                            : b);
+            row.setToggleGroup(bases);
+            row.setSelected(b.equals(model.base()));
+            row.setOnAction(e -> model.base(b));
+            baseRows.add(row);
+        }
+        branch.getItems().setAll(baseRows);
+
+        AcpAgentRegistry.AgentDef def = model.agent();
+        agent.setText(def.displayName());
+        ControlNames.tip(agent, tr("ade.start.agent.tip", def.displayName()));
+        agent.setAccessibleText(tr("ade.start.agent.accessible", def.displayName()));
+        fillAgents();
+
+        AdeNewSessionDialog.Offer offer = model.offer();
+        fillChoices(modelChip, offer.models(), model.model(), false);
+        fillChoices(modeChip, offer.modes(), model.mode(), true);
+
+        showIssueButton(folder, git);
+
+        String why = model.blocked();
+        error.setText(why == null ? "" : why);
+        error.setVisible(why != null);
+        refreshSend();
+    }
+
+    /** The agent chip's menu: every agent, those not found on this computer marked so once they were looked for. */
+    private void fillAgents() {
+        List<String> found = host.agentsFound();
+        ToggleGroup group = new ToggleGroup();
+        List<MenuItem> rows = new ArrayList<>();
+        for (AcpAgentRegistry.AgentDef a : AcpAgentRegistry.all()) {
+            boolean missing = found != null && !a.inProcess() && !found.contains(a.displayName());
+            RadioMenuItem row =
+                    new RadioMenuItem(missing ? tr("ade.start.agentNotFound", a.displayName()) : a.displayName());
+            row.setToggleGroup(group);
+            row.setSelected(a.id().equals(model.agent().id()));
+            row.setOnAction(e -> model.agent(a));
+            rows.add(row);
+        }
+        agent.getItems().setAll(rows);
+    }
+
+    /**
+     * A model or mode chip: what the agent last offered, after its default, the choice ticked; hidden while it has
+     * offered none (as the dialog says, they are known once the agent has run in the ADE). A mode that skips approval
+     * prompts is amber and marked ⚠ (ACC-05).
+     */
+    private void fillChoices(
+            MenuButton chip, List<AdeAgentChoices.Option> known, @Nullable String chosen, boolean mode) {
+        chip.setVisible(!known.isEmpty());
+        if (known.isEmpty()) {
+            chip.getItems().clear();
+            return;
+        }
+        List<AdeAgentChoices.Option> items = AdeAgentChoices.withDefault(known);
+        String id = chosen == null ? "" : chosen;
+        if (!id.isEmpty() && items.stream().noneMatch(i -> i.id().equals(id))) {
+            items.add(new AdeAgentChoices.Option(id, id, ""));
+        }
+        AdeAgentChoices.Option current =
+                items.stream().filter(i -> i.id().equals(id)).findFirst().orElse(items.getFirst());
+        boolean risky = mode && AdeAgentChoices.risky(current.id());
+        chip.setText(risky ? "⚠ " + current.name() : current.name());
+        chip.getStyleClass().remove("ade-composer-chip-warn");
+        if (risky) {
+            chip.getStyleClass().add("ade-composer-chip-warn");
+        }
+        String kind = mode ? "mode" : "model";
+        ControlNames.tip(chip, tr("ade.choice." + kind + ".tip", current.name()));
+        chip.setAccessibleText(tr("ade.choice." + kind + ".accessible", current.name()));
+        ToggleGroup group = new ToggleGroup();
+        List<MenuItem> rows = new ArrayList<>();
+        for (AdeAgentChoices.Option o : items) {
+            RadioMenuItem row = new RadioMenuItem(AdeChoiceChip.itemText(o, mode && AdeAgentChoices.risky(o.id())));
+            row.setToggleGroup(group);
+            row.setSelected(o == current);
+            row.setOnAction(e -> {
+                if (mode) {
+                    model.mode(o.id());
+                } else {
+                    model.model(o.id());
+                }
+            });
+            rows.add(row);
+        }
+        chip.getItems().setAll(rows);
+    }
+
+    // --- Start from an issue ---------------------------------------------------------------------------------------
+
+    /**
+     * Start from an issue shows for a project in a Git repository: issues live on its forge. Nothing is asked of the
+     * forge until it is pressed, so showing the screen spawns no client.
+     */
+    private void showIssueButton(@Nullable Path folder, boolean git) {
+        boolean shown = folder != null && git;
+        fromIssue.setVisible(shown);
+        ControlNames.tip(fromIssue, tr("ade.start.issue.tip"));
+        fromIssue.setAccessibleHelp(tr("ade.start.issue.tip"));
+    }
+
+    /**
+     * Lists the project's open issues under the button: which forge its repository is on first, then its open issues
+     * there; a pick goes into the field ({@link #useIssue}). A forge whose client is missing or signed out says so in the
+     * list's one row, as the PR pane says it.
+     */
+    void listIssues() {
+        Path folder = model.chosen().folder();
+        if (folder == null) {
+            return;
+        }
+        host.where(folder, where -> {
+            if (!folder.equals(model.chosen().folder())) {
+                return; // another project was chosen meanwhile
+            }
+            Forge forge = where.forge();
+            if (forge == null || !where.ready()) {
+                showIssueRows(
+                        List.of(com.editora.editor.RowReasons.placeholder(new MenuItem(AdePr.problemText(where)))));
+                return;
+            }
+            host.openIssues(folder, forge, issues -> {
+                if (!folder.equals(model.chosen().folder())) {
+                    return;
+                }
+                List<MenuItem> rows = new ArrayList<>();
+                for (IssueListParser.Issue issue : issues) {
+                    MenuItem row =
+                            new MenuItem(tr("ade.start.issue.row", String.valueOf(issue.number()), issue.title()));
+                    row.setOnAction(e -> useIssue(issue));
+                    rows.add(row);
+                }
+                if (rows.isEmpty()) {
+                    rows.add(com.editora.editor.RowReasons.placeholder(
+                            new MenuItem(tr("ade.start.issue.none", forge.displayName()))));
+                }
+                showIssueRows(rows);
+            });
+        });
+    }
+
+    private void showIssueRows(List<MenuItem> rows) {
+        issueMenu.getItems().setAll(rows);
+        if (fromIssue.getScene() != null && fromIssue.getScene().getWindow() != null) {
+            issueMenu.show(fromIssue, Side.BOTTOM, 0, 0);
+        }
+    }
+
+    /**
+     * Puts {@code issue} into the field as an editable block over what was typed (its number, title and address: the
+     * agent reads the rest with the forge's client), names the branch after it ({@code issue-12-fix-the-cart}) and
+     * turns the worktree on, as a branch named for the issue wants one; the keyboard goes to the field.
+     */
+    void useIssue(IssueListParser.Issue issue) {
+        String typed = input.getText() == null ? "" : input.getText().strip();
+        String block = tr("ade.start.issuePrompt", String.valueOf(issue.number()), issue.title(), issue.url())
+                .strip();
+        input.setText(typed.isEmpty() ? block + "\n\n" : block + "\n\n" + typed);
+        model.branchName(issueBranch(issue));
+        if (model.git()) {
+            model.worktree(true);
+        }
+        focusInput();
+    }
+
+    /** The branch an issue names: {@code issue-12-} and its title's first words ({@link AgentWorktrees#name}). Pure. */
+    static String issueBranch(IssueListParser.Issue issue) {
+        return "issue-" + issue.number() + "-" + AgentWorktrees.name(issue.title());
+    }
+
+    // --- what the window tells it ----------------------------------------------------------------------------------
+
+    /** New Session from {@code places}: its project chosen (a heading's +, a recent project, the sidebar's row). */
+    void choose(AdeNewSessionDialog.Places places) {
+        model.places(places);
+    }
+
+    /** The sidebar's projects changed, or the screen shows again: the choice stays when they still list it. */
+    void refreshPlaces(AdeNewSessionDialog.Places places) {
+        model.refresh(places);
+    }
+
+    /**
+     * The first run's parts, as the empty state had them: {@code aiCard} while AI is off, {@code recentProjects} (G18),
+     * {@code agents} (the agents found here) and {@code keymapCard} on an ADE-only first launch; null for none.
+     */
+    void firstRun(
+            @Nullable Region aiCard,
+            @Nullable Region recentProjects,
+            @Nullable Region agents,
+            @Nullable Region keymapCard) {
+        set(aiSlot, aiCard);
+        set(firstRunSlot, recentProjects);
+        set(agentsSlot, agents);
+        set(keymapSlot, keymapCard);
+        refreshSend();
+    }
+
+    /** The first run's recent projects go (G18): a session exists, so the screen shown over it lists none. */
+    void dropRecentProjects() {
+        set(firstRunSlot, null);
+    }
+
+    /** Puts {@code part} in {@code slot}, or empties it; the slot takes room only while its part does. */
+    private static void set(VBox slot, @Nullable Region part) {
+        slot.managedProperty().unbind();
+        if (part == null) {
+            slot.getChildren().clear();
+            slot.setManaged(false);
+            return;
+        }
+        if (part.getMaxWidth() <= 0 || part.getMaxWidth() > UiZoom.px(COLUMN_WIDTH)) {
+            UiZoom.maxWidth(part, COLUMN_WIDTH);
+        }
+        slot.getChildren().setAll(part);
+        slot.managedProperty().bind(part.managedProperty()); // the recent projects come and go in place (G18)
+    }
+
+    /**
+     * The catalog's sessions as now ({@code records}): Needs you lists those waiting on an answer, Recent sessions the
+     * others last used, newest first, {@link #RECENT} at most each, archived ones left out. Built again only when what
+     * they show changed.
+     */
+    void sessions(List<SessionRecord> records, long nowMillis) {
+        List<SessionRecord> live = records.stream()
+                .filter(r -> !r.archived())
+                .sorted(Comparator.comparingLong(SessionRecord::updatedAt).reversed())
+                .toList();
+        List<SessionRecord> waiting = live.stream()
+                .filter(r -> r.status() == SessionRecord.Status.NEEDS_YOU)
+                .limit(RECENT)
+                .toList();
+        List<SessionRecord> last = live.stream()
+                .filter(r -> r.status() != SessionRecord.Status.NEEDS_YOU)
+                .limit(RECENT)
+                .toList();
+        StringBuilder key = new StringBuilder();
+        for (SessionRecord r : waiting) {
+            key.append(cardKey(r, nowMillis)).append('\n');
+        }
+        key.append("--\n");
+        for (SessionRecord r : last) {
+            key.append(cardKey(r, nowMillis)).append('\n');
+        }
+        if (key.toString().equals(shownKey)) {
+            return;
+        }
+        shownKey = key.toString();
+        fill(needsYou, tr("ade.start.needsYou"), waiting, nowMillis);
+        fill(recent, tr("ade.start.recent"), last, nowMillis);
+    }
+
+    /** What a card shows of {@code r}: when any of it changes, the cards are built again. */
+    private static String cardKey(SessionRecord r, long nowMillis) {
+        return r.id()
+                + '|'
+                + r.title()
+                + '|'
+                + r.status()
+                + '|'
+                + r.projectFolder()
+                + '|'
+                + AgentCoordinator.relativeTimeLabel(r.updatedAt() / 1000, nowMillis / 1000);
+    }
+
+    private void fill(VBox section, String heading, List<SessionRecord> records, long nowMillis) {
+        section.getChildren().clear();
+        section.setVisible(!records.isEmpty());
+        if (records.isEmpty()) {
+            return;
+        }
+        Label head = new Label(heading);
+        head.getStyleClass().add("ade-start-section-title");
+        section.getChildren().add(head);
+        for (SessionRecord r : records) {
+            section.getChildren().add(card(r, nowMillis));
+        }
+    }
+
+    /** A session's card: its title, then its project, state and age; a click (or Enter, Space) opens it. */
+    private Button card(SessionRecord r, long nowMillis) {
+        Label name = new Label(AdeSessionList.titleOf(r));
+        name.getStyleClass().add("ade-start-session-title");
+        name.setMinWidth(0);
+        String place = AdeSessionList.folderName(r.projectFolder());
+        String state = tr("ade.state." + stateKey(r.status()));
+        String age = AgentCoordinator.relativeTimeLabel(r.updatedAt() / 1000, nowMillis / 1000);
+        Label meta = new Label(tr("ade.start.session.meta", place, state, age));
+        meta.getStyleClass().add("ade-start-session-meta");
+        meta.setMinWidth(0);
+        VBox words = new VBox(name, meta);
+        words.setMinWidth(0);
+        Label glyph = new Label(glyphOf(r.status()));
+        glyph.getStyleClass().addAll("ade-start-session-glyph", "state-" + stateKey(r.status()));
+        glyph.setMinWidth(Region.USE_PREF_SIZE);
+        HBox row = UiZoom.spacing(new HBox(glyph, words), 8);
+        row.setAlignment(Pos.CENTER_LEFT);
+        Button card = new Button();
+        card.setGraphic(row);
+        card.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+        card.getStyleClass().addAll("flat", "ade-start-session");
+        card.setMaxWidth(Double.MAX_VALUE);
+        card.setAlignment(Pos.CENTER_LEFT);
+        card.setUserData(r.id());
+        String said = tr("ade.start.session.accessible", AdeSessionList.titleOf(r), place, state, age);
+        card.setAccessibleText(said);
+        ControlNames.tip(card, said);
+        card.setOnAction(e -> host.open(r));
+        return card;
+    }
+
+    /** The {@code ade.state.*} key's last part for {@code s}. */
+    private static String stateKey(SessionRecord.Status s) {
+        return switch (s) {
+            case NEEDS_YOU -> "needsYou";
+            default -> s.name().toLowerCase(Locale.ROOT);
+        };
+    }
+
+    /** The card's state glyph, in its words too (ACC-05): the sidebar rows' shapes. */
+    private static String glyphOf(SessionRecord.Status s) {
+        return switch (s) {
+            case WORKING -> "◌";
+            case NEEDS_YOU -> "⚠";
+            case DONE -> "✓";
+            case FAILED -> "×";
+            case IDLE -> "○";
+        };
+    }
+
+    // --- covering a session ----------------------------------------------------------------------------------------
+
+    /**
+     * Shows the screen over what {@code side} shows (an open session, called {@code sessionTitle}): its header, the
+     * transcript and the composer go until Esc or Back puts them back ({@code then} runs after, the keyboard to the
+     * composer), or a session is shown or started there.
+     */
+    void cover(BorderPane side, String sessionTitle, Runnable then) {
+        if (side.getCenter() == this) {
+            return;
+        }
+        Node top = side.getTop();
+        Node centre = side.getCenter();
+        Node bottom = side.getBottom();
+        side.setTop(null);
+        side.setBottom(null);
+        side.setCenter(this);
+        back.setText(tr("ade.start.back", sessionTitle));
+        ControlNames.tip(back, tr("ade.start.back.tip"));
+        back.setVisible(true);
+        goBack = () -> {
+            if (side.getCenter() == this) {
+                side.setTop(top);
+                side.setCenter(centre);
+                side.setBottom(bottom);
+                then.run();
+            }
+        };
+    }
+
+    /** The screen shows as the side's own (no session there): nothing to go back to. */
+    void uncover() {
+        goBack = null;
+        back.setVisible(false);
+    }
+
+    /** Puts back what the screen covers, when it covers something (Esc, Back). */
+    void goBack() {
+        Runnable r = goBack;
+        uncover();
+        if (r != null) {
+            r.run();
+        }
+    }
+
+    /** Whether the screen covers a session (Esc goes back to it). */
+    boolean covering() {
+        return goBack != null;
+    }
+
+    /** Puts the keyboard in the field, as New Session does. */
+    void focusInput() {
+        input.requestFocus();
+        input.end();
+    }
+
+    /** The start's choices (tests). */
+    AdeNewSessionDialog.StartModel model() {
+        return model;
+    }
+
+    /** The card (tests). */
+    VBox card() {
+        return card;
+    }
+
+    /** Back to the covered session (tests). */
+    Hyperlink backLink() {
+        return back;
+    }
+
+    /** The session cards shown (tests): Needs you's first, then Recent sessions'. */
+    List<Button> sessionCards() {
+        List<Button> out = new ArrayList<>();
+        for (VBox section : List.of(needsYou, recent)) {
+            for (Node n : section.getChildren()) {
+                if (n instanceof Button b) {
+                    out.add(b);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** The column of the title, the card and the sections (tests). */
+    VBox column() {
+        return column;
+    }
+}

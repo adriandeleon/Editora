@@ -268,8 +268,8 @@ class AdeSetupFxTest {
         FxTestSupport.runOnFx(() -> sessions.archive(r, true));
         // The empty state is made again in a scroll pane, whose content is a child once its skin is: wait for it.
         Await.until(
-                () -> onFx(() -> sessions.shownId() == null && find(sessions.center(), "ade-new-session") != null),
-                "archived: the empty state again, New session always there");
+                () -> onFx(() -> sessions.shownId() == null && find(sessions.center(), "ade-start-title") != null),
+                "archived: the start screen again (P5)");
         FxTestSupport.runOnFx(
                 () -> assertNull(find(sessions.center(), "ade-recent"), "a session exists, archived: no first run"));
     }
