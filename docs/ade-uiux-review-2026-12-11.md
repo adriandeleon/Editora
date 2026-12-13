@@ -76,7 +76,12 @@ Duplicates between the two code reads are merged: C8 into W6, C23 into W19 and W
    Keep and Undo.
 10. **Agent-written buttons (C22, decision 7).** Show what a recap button sends; put a long reply in the composer.
 
-### Decisions for adl
+### Decisions (confirmed by adl, 2026-12-12)
+
+adl confirmed all seven decisions as the fix pass took them, which is the recommendation in each case. For decision 4,
+Tasks merged into Plan (decision 3), so the stripe and the `Ctrl+Alt+1…8` chords now follow one order: Diff, Plan,
+Terminal, Files, Run, Problems, PR, Preview, in all nine keymaps. `tool.adeTasks` stays as an alias that opens Plan.
+The fix PRs were #2342, #2343, #2344, #2345, #2347, #2348 and #2360.
 
 1. **Stop with prompts queued (C14).** Today Stop ends the turn and the queue sends the next prompt at once (seen in
    the walk, shot 06). Recommendation: Stop pauses the queue, the rows stay with "Queue paused", and **Send now** goes
