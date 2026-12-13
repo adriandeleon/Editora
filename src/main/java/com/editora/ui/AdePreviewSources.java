@@ -78,25 +78,46 @@ final class AdePreviewSources {
         }
         String path = u.getPath() == null ? "" : u.getPath();
         if (path.startsWith("/@fs/")) { // Vite's way to serve a file by its absolute path
-            Path file = inside(root, Path.of(path.substring("/@fs".length())));
+            URI fs = viteFile(path);
+            Path file = fs == null ? null : inside(root, pathOf(fs));
             return file == null ? null : new Source(file, line);
         }
         String rel = path.replaceFirst("^/+", "");
         if (rel.isEmpty() || rel.endsWith("/")) {
             return null;
         }
-        Path direct = inside(root, root.resolve(rel));
-        if (direct != null) {
-            return new Source(direct, line);
+        try {
+            Path direct = inside(root, root.resolve(rel));
+            if (direct != null) {
+                return new Source(direct, line);
+            }
+            Path found = byEnd(root, rel);
+            return found == null ? null : new Source(found, line);
+        } catch (java.nio.file.InvalidPathException e) {
+            return null; // a name this computer's files cannot have (Windows: a '<', a ':' inside it)
         }
-        Path found = byEnd(root, rel);
-        return found == null ? null : new Source(found, line);
+    }
+
+    /**
+     * The {@code file:} address of Vite's {@code /@fs/<absolute path>} ({@code /@fs/home/me/x.js}; on Windows {@code
+     * /@fs/C:/Users/me/x.js}), or null when it is none. Read as an address, not by {@code Path.of} on its text: on
+     * Windows {@code /C:/Users/...} is no path. Pure.
+     */
+    static @Nullable URI viteFile(String path) {
+        if (!path.startsWith("/@fs/")) {
+            return null;
+        }
+        try {
+            return new URI("file", null, path.substring("/@fs".length()), null, null);
+        } catch (URISyntaxException e) {
+            return null;
+        }
     }
 
     private static @Nullable Path pathOf(URI u) {
         try {
             return Path.of(u);
-        } catch (IllegalArgumentException | java.nio.file.FileSystemNotFoundException e) {
+        } catch (IllegalArgumentException | java.nio.file.FileSystemNotFoundException | SecurityException e) {
             return null;
         }
     }
