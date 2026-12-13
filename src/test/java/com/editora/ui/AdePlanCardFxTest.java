@@ -245,7 +245,7 @@ class AdePlanCardFxTest {
             assertEquals(AdeTurnCards.State.DONE, again.turnCards().state());
             AdePlanCard card = assertInstanceOf(AdePlanCard.class, again.nodeFor(planEntry(again)));
             assertEquals(tr("ade.box.rejected"), card.titleText());
-            assertTrue(again.turnCards().wrapUpText().endsWith(tr("ade.box.rejected")));
+            assertTrue(again.turnCards().recapText().endsWith(tr("ade.box.rejected")));
         });
     }
 

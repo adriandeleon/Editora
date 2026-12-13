@@ -81,25 +81,15 @@
 .ade-transcript .ade-tool:hover { -fx-background-color: -color-bg-subtle; }
 .ade-transcript .ade-line { -fx-text-fill: -color-fg-muted; }
 .ade-transcript .ade-tool-line { -fx-padding: 0 0 0 8; }
-/* A turn that changed files, as one line of history; its recap and buttons are the wrap-up card's. */
-.ade-transcript .ade-wrapup-line { -fx-padding: 0 0 0 8; }
-.ade-transcript .ade-wrapup-count { -fx-text-fill: -color-fg-muted; }
 .ade-transcript .ade-empty-title { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-transcript .ade-empty-lead { -fx-text-fill: -color-fg-muted; -fx-text-alignment: center; }
 /* The turn's two cards. The task list is pinned over the transcript: the live plan, or a plan waiting for approval.
-   The wrap-up card ends the transcript once the turn is over: the recap, a question and its buttons. Accent while a
+   The recap sits in the last turn's footer once the turn is over: a question and its buttons. Accent while a
    turn works or waits; muted once it is done, since a finished turn proves nothing (ICON-18: green only says
    verified); the danger colour when it failed. The glyph's shape says the state as well as its colour (ACC-05). */
 .ade-transcript .ade-box { -fx-padding: 8 16 8 16; }
 .ade-transcript .ade-task-card {
     -fx-background-color: -ade-frame;
-}
-.ade-transcript .ade-wrapup-card {
-    -fx-background-color: -ade-frame;
-    -fx-background-radius: 8;
-    -fx-border-color: transparent;
-    -fx-border-radius: 8;
-    -fx-padding: 8 12 8 12;
 }
 .ade-transcript .ade-box-ask { -fx-padding: 2 0 0 20; }
 .ade-transcript .ade-box-title { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
@@ -188,7 +178,7 @@
 }
 .ade-transcript .button.ade-steps:hover { -fx-text-fill: -color-fg-default; }
 /* The card the keyboard is on (Alt+↑ / Alt+↓, T11): its menu opens with the Menu key. */
-.ade-transcript .ade-prompt-entry:cursor > .ade-prompt,
+.ade-transcript .ade-prompt-entry:cursor > .ade-bubble-row > .ade-prompt,
 .ade-transcript .ade-tool:cursor,
 .ade-transcript .ade-reply-card:cursor > .ade-reply,
 .ade-transcript .ade-line:cursor,
@@ -870,6 +860,54 @@
 }
 /* The side pane's column: its title row and the pane under it on the one paper. */
 .ade-side-pane .ade-panes { -fx-background-color: -ade-paper; }
+/* P2 turns (docs/ade-transcript.md, "Turns"; docs/ade-ui-design.md, "Turns"): each turn is the prompt as a quiet bubble
+   at the column's end, the agent's work as one muted line that opens to its steps, the answer as prose, and one footer
+   with the files it changed, Review, Undo, how long it took and Copy. The ticker under the transcript says what a
+   running turn does now. */
+.ade-transcript .ade-prompt {
+    -fx-background-color: -ade-frame;
+    -fx-background-radius: 8 8 4 8;
+    -fx-border-radius: 8 8 4 8;
+}
+.ade-transcript .ade-work {
+    -fx-padding: 2 4 2 4;
+    -fx-background-radius: 8;
+    -fx-cursor: hand;
+}
+.ade-transcript .ade-work:hover { -fx-background-color: -color-bg-subtle; }
+.ade-transcript .ade-work:focused { -fx-background-color: -color-bg-subtle; -fx-border-color: -state-accent; -fx-border-radius: 8; }
+.ade-transcript .ade-work-chevron,
+.ade-transcript .ade-ticker-chevron { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-transcript .ade-work-text .ade-work-words { -fx-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-transcript .ade-work-text .ade-work-code { -fx-fill: -color-fg-default; -fx-font-family: "JetBrains Mono"; -fx-font-size: 12px; }
+.ade-transcript .ade-work:failed .ade-work-glyph { -fx-text-fill: -state-red; -fx-font-weight: bold; -fx-font-size: 12px; }
+.ade-transcript .ade-work:failed .ade-work-text .ade-work-words { -fx-fill: -state-red; }
+.ade-transcript .ade-work-rule {
+    -fx-pref-height: 1;
+    -fx-max-height: 1;
+    -fx-background-color: -color-border-muted;
+}
+.ade-transcript .ade-ticker { -fx-padding: 4 16 8 16; -fx-cursor: hand; }
+.ade-transcript .ade-ticker:focused .ade-busy-text { -fx-underline: true; }
+.ade-transcript .ade-turn-footer { -fx-padding: 4 0 8 0; }
+.ade-transcript .ade-footer-row .button.ade-file-chip {
+    -fx-background-color: -ade-frame;
+    -fx-background-radius: 8;
+    -fx-border-color: transparent;
+    -fx-padding: 2 8 2 8;
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-fg-default;
+}
+.ade-transcript .ade-footer-row .button.ade-file-chip:hover { -fx-background-color: -color-bg-subtle; }
+.ade-transcript .ade-footer-row .button.ade-file-chip-more { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-footer-row .button.ade-footer-action { -fx-font-size: 12px; }
+.ade-transcript .ade-footer-meta { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-transcript .ade-footer-copy { -fx-opacity: 0.7; }
+.ade-transcript .ade-footer-copy:hover,
+.ade-transcript .ade-footer-copy:focused { -fx-opacity: 1; }
+.ade-transcript .ade-recap .ade-box-ask { -fx-padding: 0; }
+.ade-transcript .ade-recap-line { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-transcript .ade-recap-line:failed { -fx-text-fill: -state-red; }
 /* P7 side pane (docs/ade-redesign-proposals-2026-12-12.md; docs/ade-side-panes.md, "The rail"). The rail's badges say
    what a closed pane has for the session shown: a count in a pill (Diff in the accent, Problems amber or red with an
    error), done/total for the plan in a quiet pill, and a dot for a run (green) or the pull request's checks (green,

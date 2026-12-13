@@ -62,6 +62,9 @@ class AdeTranscriptFxTest {
     private AdeTranscript shown(TranscriptModel model) throws Exception {
         AdeTranscript view = FxTestSupport.callOnFx(() -> {
             AdeTranscript t = new AdeTranscript(model, location -> {});
+            // These tests are about the cards: each turn's work shows open, as with the setting on (P2's own tests
+            // are AdeTurnsFxTest).
+            t.setAlwaysExpandWork(true);
             Stage stage = new Stage();
             stage.setScene(new Scene(new StackPane(t), 900, 700));
             stage.show();
@@ -73,10 +76,10 @@ class AdeTranscriptFxTest {
         return view;
     }
 
-    /** Waits for the flow to lay out a cell for every entry (each test's chat fits in its window). */
+    /** Waits for the flow to lay out a cell for every entry shown (each test's chat fits in its window). */
     private static void awaitBuilt(AdeTranscript view) throws InterruptedException {
         FxTestSupport.awaitFxCondition(
-                () -> view.entries().stream().allMatch(e -> e.node != null), "a cell for every entry");
+                () -> view.shownEntries().stream().allMatch(e -> e.node != null), "a cell for every entry shown");
     }
 
     static AcpJson.ToolCall call(String id, String title, String status) {
@@ -150,9 +153,8 @@ class AdeTranscriptFxTest {
             assertEquals(1, retried.get());
             assertTrue(retry.isDisabled());
 
-            // The turn summary: one line of history, its file linked.
-            String line = textOf(entries.get(7).node);
-            assertTrue(line.contains(tr("agent.summary.files", 1)) && line.contains("Main.java"), line);
+            // The turn summary: data for the turn's footer, never shown itself (P2).
+            assertFalse(view.shownEntries().contains(entries.get(7)));
 
             // The plan, live in the pinned task list, and the working row.
             AdeTurnCards box = view.turnCards();
@@ -169,11 +171,16 @@ class AdeTranscriptFxTest {
             AdeTurnCards box = view.turnCards();
             assertEquals(AdeTurnCards.State.DONE, box.state());
             assertFalse(box.open(), "the task list folds to its line once the turn ends");
-            assertTrue(view.wrapUpLast(), "the wrap-up card ends the transcript");
-            // The recap's buttons are the wrap-up's Review and Undo; Keep All stays on the IDE panel's card.
+            assertTrue(view.footerLast(), "the turn's footer ends the transcript");
+            // The footer's buttons are Review and Undo; Keep All stays on the IDE panel's card.
             assertEquals(
                     List.of(tr("agent.summary.review"), tr("agent.summary.undo")),
-                    box.askButtons().stream().map(Button::getText).toList());
+                    AdeTurnsFxTest.footerActions(view).stream()
+                            .map(Button::getText)
+                            .toList());
+            assertEquals(
+                    List.of("Main.java"),
+                    AdeTurnsFxTest.chips(view).stream().map(Button::getText).toList());
             assertEquals(0, kept.get());
         });
     }
@@ -195,14 +202,15 @@ class AdeTranscriptFxTest {
         FxTestSupport.runOnFx(() -> model.add(new TranscriptEvent.Busy(false)));
         FxTestSupport.awaitFxCondition(() -> !view.rendering(), "the finished reply's render");
         FxTestSupport.runOnFx(() -> {
-            assertEquals(3, view.entries().size(), "the prompt, the reply and the turn's wrap-up card");
-            assertInstanceOf(AdeTranscriptEntry.WrapUp.class, view.entries().getLast());
+            assertEquals(2, view.entries().size(), "the prompt and the reply");
+            assertTrue(view.footerLast(), "then the turn's footer");
             AdeTranscriptEntry.Reply reply =
                     (AdeTranscriptEntry.Reply) view.entries().get(1);
             assertFalse(reply.open, "the turn ended: the next chunk starts a new reply");
             model.add(new TranscriptEvent.AgentText("Next."));
-            assertEquals(4, view.entries().size());
-            assertInstanceOf(AdeTranscriptEntry.Reply.class, view.entries().get(2), "above the wrap-up card");
+            assertEquals(3, view.entries().size());
+            assertInstanceOf(AdeTranscriptEntry.Reply.class, view.entries().get(2));
+            assertTrue(view.footerLast(), "above the footer");
         });
     }
 
@@ -559,8 +567,11 @@ class AdeTranscriptFxTest {
         FxTestSupport.runOnFx(() -> {
             assertEquals(
                     List.of(tr("agent.summary.review"), tr("agent.summary.undo")),
-                    view.turnCards().askButtons().stream().map(Button::getText).toList());
-            names.scene(view.getScene(), "a chat's transcript, Review and Undo");
+                    AdeTurnsFxTest.footerActions(view).stream()
+                            .map(Button::getText)
+                            .toList(),
+                    "the turn's footer: Review and Undo (P2)");
+            names.scene(view.getScene(), "a chat's transcript, its work line, footer, Review and Undo");
             AdeTranscriptEntry.Prompt prompt =
                     (AdeTranscriptEntry.Prompt) view.entries().get(0);
             names.rows(prompt.menu(view).getItems(), "a prompt card's menu");

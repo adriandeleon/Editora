@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 219;
+    public static final int SCHEMA_VERSION = 220;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -660,6 +660,11 @@ public class Settings {
     private boolean adeAutoAdvance = true;
     /** The ADE keeps the computer from sleeping while one of its sessions works (docs/ade-sessions.md). */
     private boolean adeKeepAwake = true;
+    /**
+     * Every turn's work shows open in the ADE transcript, while it runs and once it ended; off (the default) a finished
+     * turn's work folds to its one line (docs/ade-transcript.md, "Turns"; P2 of the ADE redesign, D1).
+     */
+    private boolean adeAlwaysExpandWork;
     /**
      * What Enter (Send) does in a Claude Code session of the ADE while a turn runs: {@link #ADE_ENTER_QUEUE} (the
      * prompt waits for the turn to end) or {@link #ADE_ENTER_STEER} (it goes into the turn; docs/ade-sessions.md).
@@ -4342,6 +4347,14 @@ public class Settings {
 
     public void setAdeKeepAwake(boolean adeKeepAwake) {
         this.adeKeepAwake = adeKeepAwake;
+    }
+
+    public boolean isAdeAlwaysExpandWork() {
+        return adeAlwaysExpandWork;
+    }
+
+    public void setAdeAlwaysExpandWork(boolean adeAlwaysExpandWork) {
+        this.adeAlwaysExpandWork = adeAlwaysExpandWork;
     }
 
     /** Enter while a turn runs queues the prompt for after it (the default). */

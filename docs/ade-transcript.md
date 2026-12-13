@@ -30,9 +30,9 @@ Agent panel is the first one, through `AgentPanelView`. Both can show one chat a
 | `Failure` | "The turn failed", the message, and Retry when the turn can be sent again. Retry works once. | own (`.agent-error`) |
 | `Permission`, `PermissionSettled` of a question request | The question card ([Questions](#questions)): the agent's questions with their options, folded once answered to what was chosen. It waits on you as a permission does. | `AgentPermissionCard` with `AgentQuestionForm` |
 | `Permission`, `PermissionSettled` | One line (`AdeDecisionRecord`): "! Waiting: …", then how and when it was answered. The card itself waits in the decision dock over the composer (`AdeDecisionDock`, [ade-ui-design.md](ade-ui-design.md#decision-dock), P3). The first answer from any view wins. A plan request also makes the task list's plan wait. While the user reads further up, a new card does not scroll the view: "↓ Latest" turns amber, "↓ Waiting on you". | `AdeDecisionRecord`, `AdeDecisionDock`, `AgentPermissionCard` |
-| `TurnSummary`, `TurnFiles` | One line of history: "✎ 2 files changed", the lines added and removed, and a link per file: the first `AgentTurnSummary.LINKS` (8), then "+N more", which shows the rest in place. While the wrap-up card shows the turn's files, the line leaves its links out (`AdeTurnCards.wrapUpSummaryId`). The turn's recap and buttons are the wrap-up card's. | own (`.ade-wrapup-line`) |
+| `TurnSummary`, `TurnFiles` | Nothing of its own: the turn's footer shows the files as chips, "Foo.java +3 −1", the first `AgentTurnSummary.LINKS` (8), then "+N more", with Review and Undo ([Turns](#turns)). | — (data for `.ade-turn-footer`) |
 | `Plan` | The pinned task list's live plan: "Tasks · 2 of 4", a progress bar, and one row per task (☐ ◐ ☑). | `AdeTurnCards` |
-| `Busy` | A spinner and "Working · 1 min 12 s" under the last entry, counted from the turn's prompt and ticked once a second while the view is attached; "Waiting on you" while a permission or a plan waits. When the turn ends, the reply and thought close, unfinished calls show stopped, the task list folds to its line, and the wrap-up card ends the transcript. | own |
+| `Busy` | The ticker under the last entry: a spinner and what the agent does now, how long the turn has run and its steps ("Editing README.md · 0:07 · 3 steps"), ticked once a second while the view is attached; "Waiting on you" while a permission or a plan waits. When the turn ends, the reply and thought close, unfinished calls show stopped, the task list folds to its line, the turn's work folds to its line, and its footer ends the transcript ([Turns](#turns)). | own (`.ade-ticker`) |
 | `Cleared` | Everything goes. | — |
 | `Title` | Kept for the window's header (`title()`). | — |
 | `ModeLabel` | Nothing shown; the task list checks whether a plan mode it waits on was left. | — |
@@ -42,11 +42,11 @@ The root has the `agent-panel` style class as well as `ade-transcript`. The shar
 `app.css`, as `ade-ui-design.md` (Reusing the IDE agent cells, item 1) planned. The `.ade-*` rules after them set what
 the ADE draws its own way:
 
-- the prompt card;
+- the prompt bubble;
 - the tool rows: no box, just a rule on the left;
-- the wrap-up line;
-- the task list and the wrap-up card;
-- the working row.
+- each turn's work line and footer ([Turns](#turns));
+- the task list and the recap;
+- the ticker.
 
 They use only theme roles (`-color-*`) and the state colours (`-state-accent`), so Editora Light, Editora Dark and
 every other theme work.
@@ -147,7 +147,7 @@ pictures from its folder, deleted with it; Open Latest Image; the heap).
 
 ### File links
 
-A file link in an entry (a tool card's location, a turn line, the wrap-up card) goes through
+A file link in an entry (a tool card's location, a reply's path) goes through
 `AdeTranscript.openLocation`. It first asks `setOnShowChange`: in a session's own transcript, `AdeSessions.showChange`
 shows the Diff pane on that file (`AdePanes.reviewFile` → `AdeDiffPane.reviewFile`, which selects its row once the
 agent changes are read) when the agent changed it since the last review. A file it does not take, and any link
@@ -239,7 +239,67 @@ both lists where it is; the word an untagged block is given), `AgentPanelStreamF
 its node in place, and Insert inserts what it shows now), `CodeSniffTest`
 (what plainly is JSON, XML or HTML, and what is not; the cache's bound).
 
-## The task list and the wrap-up card
+## Turns
+
+P2 of [ade-redesign-proposals-2026-12-12.md](ade-redesign-proposals-2026-12-12.md) ("Turns, not logs"): each turn
+reads as three parts and a footer, so a long session is a list of questions and answers rather than a log of every
+call.
+
+| Running, Editora Light | Finished, Editora Light | Opened, Editora Light |
+|---|---|---|
+| ![Running](images/ade-redesign-2026-12-12/p2-running-after-light.png) | ![Finished](images/ade-redesign-2026-12-12/p2-done-after-light.png) | ![Opened](images/ade-redesign-2026-12-12/p2-open-after-light.png) |
+| **Running, Editora Dark** | **Finished, Editora Dark** | **Opened, Editora Dark** |
+| ![Running](images/ade-redesign-2026-12-12/p2-running-after-dark.png) | ![Finished](images/ade-redesign-2026-12-12/p2-done-after-dark.png) | ![Opened](images/ade-redesign-2026-12-12/p2-open-after-dark.png) |
+
+1. **The prompt** is a quiet bubble at the column's end (`AdeTranscriptEntry.BubbleRow`): the frame colour, no border,
+   rounded 8 px with a 4 px corner at the bottom end, as wide as its text wants and at most `BUBBLE_SHARE` (80 %) of
+   the column. Its hover row (time, Copy, Edit, Rewind; [agent-message-hover.md](agent-message-hover.md)) is under it.
+2. **The work** is one line under the prompt (`AdeTranscriptEntry.Work`): its tool calls, thoughts, subagent cards
+   and tool lines are its members, each still an entry of its own in the flow, shown only while the work is open.
+   - **While the turn runs**, the work shows as the ticker under the transcript (`busyRow`, outside the flow): what
+     the agent does now, from the call that runs ("Reading A.java", "Editing README.md", "Running `mvn test`",
+     "Searching", "Subagent: Explore the code"), its thinking ("Thinking") or its answer ("Writing the answer"), then
+     the turn's time ("0:07") and its steps. Its words change in place, on the tick and when a call starts or ends:
+     never per output chunk, and no entry of the flow is laid out for it. A click, Enter or Space on the ticker opens
+     the work, whose line then shows "Working · 3 steps" over its cards.
+   - **Once the turn ended**, the line says what it did, counted by tool kind (`AdeWorkSummary`): "Worked 41 s · read
+     3 files · ran `mvn test` · edited 1 file". Files are counted once each; a single command is named (cut to 40
+     characters), more are counted; searches, fetches, deletes, moves, subagents and other steps are counted when
+     there are any. The time runs from the turn's `Busy(true)` to its `Busy(false)`, thinking included
+     (`TranscriptModel.turnMillis`, kept for the newest `MAX_TURN_TIMES` turns); a turn read from a log says
+     "Worked".
+   - **Folded or open.** A finished turn's work folds to its line (D1). It stays open when Settings → AI → ADE → Always
+     expand the agent's work (`adeAlwaysExpandWork`, off) is on (then a running turn's work shows open too), when the
+     user opened it, or when one of its calls failed: then the line ends "1 step failed" in the danger colour with ✗,
+     and the failed card shows open (it opens itself on `failed`). The user's own choice holds against the setting and
+     the turn's end. The line is a Tab stop: click, Enter or Space opens or folds it; with Alt+↑/↓ on it, Right opens
+     and Left folds. Find opens a folded work to show a match in it. The Every step view shows every turn's work open;
+     the Summary view folds the steps of an open work into "N steps" lines as before.
+3. **The answer** is the reply as prose, in a column at most `AdeTranscript.COLUMN_WIDTH` (720 px at 100 %,
+   `UiZoom`) wide, centred in a wider window; every entry and the ticker share it, and a code block takes all of it.
+   The replies of a turn stay in the flow, between its work line and its footer.
+4. **The footer** (`AdeTranscriptEntry.Footer`) ends each finished turn: a chip per changed file ("Foo.java +3 −1",
+   "new" for a created file; the first 8, then "+N more"), **Review** and **Undo** (the turn's `TurnActions`), how long
+   it took, and Copy (the turn's answer, as Markdown). A chip runs the turn's Review, which shows the Diff pane on that
+   turn's changes (`AdeDiffPane.review(turn)`), then selects the file there (`AdeTranscript.setOnSelectChange`,
+   `AdePanes.selectFile`). A turn read from a closed session's log has chips that open the file and no Review or Undo
+   (C12). The latest footer holds the recap ([The task list and the recap](#the-task-list-and-the-recap)); what comes
+   after the turn ended and before the next began (its files, a failure, a rewind's line) goes above it. The footer
+   replaced the "N files changed" line and the wrap-up card, which said the same thing twice.
+
+**Where the turns come from.** Live, a turn begins with `Busy(true)` (the ADE's own sends it before the prompt) or its
+prompt, and ends with `Busy(false)`; its `TurnSummary` comes just after, into the footer just made. A replay has no
+turn ends (`Busy` is state), so a prompt ends the turn before it, and the attach ends the last one when the agent is
+not at work. A turn with no prompt (an Auto-fix turn, a side session's nudge) has its work line where its first step
+came.
+
+**Cost.** Grouping changes no entry: the work line, the footer and the "N steps" lines are the view's own entries,
+counted outside the model's bound (`viewLines`), and folding is the flow's filter. A new call or thought adds one entry
+(hidden while the work is folded, so not built); the ticker's words are a label outside the flow. A reply's chunks take
+the streaming path of [A long chat stays fast](#a-long-chat-stays-fast) unchanged. Measured in
+[the numbers](#turns-cost).
+
+## The task list and the recap
 
 A turn has two cards (`AdeTurnCards`), as [ade-ui-design.md](ade-ui-design.md) drew them. adl chose them over one
 end-of-transcript box on 2026-12-09. The box had been built from the UX comparison's item 8.
@@ -247,22 +307,20 @@ end-of-transcript box on 2026-12-09. The box had been built from the UX comparis
 - **The task list** is pinned over the transcript, above its scrolling list, so the plan stays in view while the
   transcript scrolls. It shows only while the turn has a task list. The plan that waits for the user is not on it: it
   is the plan card in the transcript (see [The plan card](#the-plan-card)).
-- **The wrap-up card** is the transcript's last entry once a turn ends (`AdeTranscriptEntry.WrapUp`). What the turn
-  says after its end goes above it, such as the files it changed or a failure that comes after `Busy(false)`. The next
-  turn takes it away.
+- **The recap** (`AdeTurnCards.recapBox`) is in the footer of the turn that ended last ([Turns](#turns)): what the
+  footer does not say itself. The next turn takes it away.
 
-| State | When | Task list | Wrap-up card |
+| State | When | Task list | Recap |
 | --- | --- | --- | --- |
 | Hidden | No turn yet; or a turn works and has no plan (the working row says so) | — | — |
 | Working | A turn works and the agent sent a plan | ◐ "Tasks · 2 of 4", a progress bar, one row per task with its glyph (☐ ◐ ☑) and status colour. Open while tasks are left | — |
 | Plan | The agent's plan waits for the user (see Plan actions) | The tasks, if any, open; the plan card holds ◇ "Plan ready for review · 3 tasks" and Implement, Approve only, Reject, Open plan, More | — |
-| Done | The turn ended | Folded to its line, ☑ when every task is done, muted | ✓ "Done" (✗ "Failed"), "Tasks: 3 of 4 done", "2 files changed" with +N −M, what was answered on a plan; then at most one question and two buttons |
+| Done | The turn ended | Folded to its line, ☑ when every task is done, muted | "Failed" when it failed, "Tasks · 3 of 4", what was answered on a plan; then at most one question and two buttons. Nothing when there is none of that: the footer says the files, Review, Undo and the time |
 
 - **Folding.** Each card's head (chevron, glyph, title) is a button: Enter, Space or a click folds or opens it.
   - The task list opens by itself while tasks are left, opens for a plan that waits, and folds to its line when the
     turn ends. A choice the user made holds until the state changes (a turn ends, a plan comes to wait) or the next
     plan starts.
-  - The wrap-up card's head opens the changed files, with their links.
 - **Colours.** Accent while a turn works or a plan waits. Muted once the turn is done, because a finished turn proves
   nothing: green only says "verified" (ICON-18). Danger when it failed.
 - **The recap's question and buttons.** `AdeTurnCards.Asker` gets a `Recap` and returns an `Ask`.
@@ -272,11 +330,11 @@ end-of-transcript box on 2026-12-09. The box had been built from the UX comparis
     third.
   - It is asked once per recap that changes, never per transcript event.
   - The ADE sets `AdeRecapAsker` on every chat ([Recap buttons](#recap-buttons)). `WRAP_UP` (Review and Undo when the
-    turn changed files) is the default and the asker's fallback.
+    turn changed files) is the default and the asker's fallback. The footer draws the turn's own Review and Undo, so
+    the recap does not draw them twice; `ade.recap.first`/`second` still press them.
   - Keep All and Save All stay on the IDE panel's wrap-up card. In the ADE they belong with the Diff pane's Mark as
     reviewed (M4, UX comparison item 3).
-- **Older turns.** The wrap-up card is the latest turn's. A turn that changed files leaves one line in the
-  transcript's history (`.ade-wrapup-line`), with its counts and file links, and no buttons.
+- **Older turns.** Each finished turn keeps its footer, with its chips, Review and Undo; the recap is the latest's.
 - **Data.** The cards read only model events the transcript already gets: `Plan`, `Busy`, `UserPrompt`, `Failure`,
   `Permission`, `PermissionSettled`, `PlanWait`, `PlanAnswered`, `TurnSummary`, `TurnFiles`, `Cleared`. The Plan and Tasks panes
   read the same events, so all three show the same plan ([ade-side-panes.md](ade-side-panes.md)).
@@ -297,7 +355,7 @@ ACP has no message for "approve this plan". Agents use one of two things it does
   Open plan still work. Implement answers a request with `allow_once` for the same reason: approving a plan never
   widens what the agent may do without asking. "Implement with auto-accept" is the request's own card in the
   transcript, or the mode picker.
-- **An agent with neither** never has a plan waiting. Its plan shows live while it works, and the wrap-up card follows
+- **An agent with neither** never has a plan waiting. Its plan shows live while it works, and the recap follows
   the recap.
 - **The answer is the chat's.** A request answered on the task list is settled in the model, so the card in the transcript
   and the IDE panel show it answered; one answered on a card makes the task list stop waiting. The task list keeps the card's
@@ -425,10 +483,12 @@ opens ("Opens Commit…: you see the files and the message, and nothing is commi
 - The task list is a region of its own in the window's region cycle (`window.other`, Alt+PgDn / Alt+PgUp, `C-x o`):
   sidebar → transcript → task list → side pane, while it shows (`AdeWindow.Content.taskCard`, ACC-06). The cycle
   focuses its head. It sits inside the transcript column, so the column's own stop skips it.
-- The wrap-up card is in the transcript's flow: Tab reaches its head and buttons.
-  With no files to fold, its head is text (`AccessibleRole.TEXT`), not a Tab stop that does nothing (T10).
-- Each head is a button named by its title. Its help is "Press to fold", "Press to show the tasks" or "Press to show
-  the files". The cards are named "Task list" and "Turn recap". Implement,
+- A turn's work line and footer are in the transcript's flow: Tab reaches the line, the chips, Review, Undo and Copy.
+  The line is a button named by its words ("…. A step failed." when one did); its help says Enter or Space opens or
+  folds it. A chip is named "Foo.java, 3 lines added, 1 removed"; the footer "End of the turn". The ticker is a Tab
+  stop once the turn has a step, named by its words.
+- Each head is a button named by its title. Its help is "Press to fold" or "Press to show the tasks". The task list
+  is named "Task list" and the recap "Turn recap". Implement,
   Approve only, Reject and Open plan are buttons in the Tab order, named by their text; a disabled one says why on a line beside
   them and in its accessible help (KBD-04). Reject's comment field is named; Enter sends, Esc goes back to the buttons.
 - The state is never colour alone (ACC-05): each state has its own glyph (◐ ◇ ☑ ✓ ✗) and each task its own (☐ ◐ ☑).
@@ -437,9 +497,9 @@ opens ("Opens Commit…: you see the files and the message, and nothing is commi
   | Command | Runs | Session menu |
   | --- | --- | --- |
   | `ade.plan.implement`, `ade.plan.approveOnly`, `ade.plan.reject`, `ade.plan.open` | Implement, Approve only, Reject (the comment field, focused) and Open plan | yes |
-  | `ade.turn.review`, `ade.turn.undo` | The wrap-up card's Review and Undo, from the turn's `TurnActions`, whatever the `Asker` drew | yes |
+  | `ade.turn.review`, `ade.turn.undo` | The last turn's Review and Undo (its footer's), from the turn's `TurnActions`, whatever the `Asker` drew | yes |
   | `ade.turn.retry` | The last turn's failure's Retry, once; the next turn drops it | yes |
-  | `ade.recap.first`, `ade.recap.second` | The wrap-up card's first and second button, the agent's own included | palette only |
+  | `ade.recap.first`, `ade.recap.second` | The recap's first and second button, the agent's own included (Review and Undo, drawn on the footer, count) | palette only |
 
   Each acts only while its card shows. Otherwise its menu row and its palette line are grayed and say why
   (`AdeWindow.Content.unavailable`, KBD-04), and running it says the same in the echo area. The transcript tells
@@ -450,7 +510,8 @@ opens ("Opens Commit…: you see the files and the message, and nothing is commi
 
 | Test | What it covers |
 | --- | --- |
-| `AdeTurnCardsFxTest` | Where each card shows (the task list pinned over the flow; the wrap-up card the last entry, above-it lines, gone with the next turn, after a replay, after a clear); the states as a turn runs, ends, fails and clears; the live plan; folding; the recap's files, Review and Undo, the `Asker` hook and its two-button limit; no rows built or asks while folded or hidden; Implement, Approve only, Reject with a comment and Open plan for a plan request and for a plan mode; the grace period; no safe mode to implement in; an agent with neither; names and focus |
+| `AdeTurnsFxTest` | P2's turns: the prompt bubble (its share of the column, its end, its corner); a finished turn's work folded to one line with its counts; the ticker's words changing in place, with no layout of the flow on a tick; the work line opening to its cards and folding again; the setting opening the work while it runs and after; a failed call keeping the work open with ✗ and its card open; one footer with chips, Review and Undo and no second summary; a chip running its own turn's Review and selecting its file; the answer column's width and centre; the IDE panel unchanged; the summary's counts |
+| `AdeTurnCardsFxTest` | Where each card shows (the task list pinned over the flow; the footer the last entry, above-it lines, the recap gone with the next turn, after a replay, after a clear); the states as a turn runs, ends, fails and clears; the live plan; folding; the recap's line, Review and Undo on the footer, the `Asker` hook and its two-button limit; no rows built or asks while folded or hidden; Implement, Approve only, Reject with a comment and Open plan for a plan request and for a plan mode; the grace period; no safe mode to implement in; an agent with neither; names and focus |
 | `AdePlanActionsFxTest` | Against `FakeAcpAgent` in the ADE window: Implement leaves a plan mode and the agent gets "Implement the plan." in Code; a Claude Code style request rejected with a comment, then implemented; Open plan shows the plan's text; a Plan pane comment about the selected task reaches the agent; the region cycle reaches the task list, and the transcript's stop never lands in it |
 | `AdeCardCommandsFxTest` | Every card button is a registered command with a Session menu row (the recap buttons palette-only), grayed with its reason while its card does not show; Implement, Approve only, Reject, Open plan, Review and Retry run from their commands; Retry is the last turn's only |
 | `AdePlanApprovalTest` | Which requests and modes are a plan waiting, and which answer and mode each action picks |
@@ -582,6 +643,33 @@ diff lines toward `MAX_CHARS`, and the model keeps one merged state per call, no
 | Entries holding a node after jumping to the start, the middle and the end | 117 | `NODE_CACHE` (120) |
 | Entries after 24,000 more arrive live | 20,001 | `MAX_ENTRIES`, and the earlier-turns line |
 | Attaching late to the 20,000-entry chat | 10–17 ms | printed, not budgeted |
+
+### Turns' cost
+
+P2 ([Turns](#turns)) measured with a probe run against `origin/feat/ade` (before) and this branch (after), 2026-12-13,
+Linux, headless, 900×700, the shared build machine under load; medians of 5 rounds after 2 warm-up rounds, FX-thread
+CPU and allocation from `ThreadMXBean`, pulse layout time from the scene's pulse listeners:
+
+| Stream 1,000 reply chunks into a 5,000-entry chat | Before | After |
+|---|---|---|
+| Wall time | 867 ms | 781 ms |
+| FX-thread CPU | 610 ms | 457 ms |
+| FX-thread allocation | 304 MB | 304 MB |
+| Layout time in pulses (sum / longest) | 414 / 159 ms | 323 / 133 ms |
+
+| A whole turn live: 30 thought chunks, 40 calls (each pending, then done, with 3 reply chunks), 300 reply chunks, its end | Before | After |
+|---|---|---|
+| Wall time | 431 ms | 384 ms |
+| FX-thread CPU | 287 ms | 183 ms |
+| FX-thread allocation | 107 MB | 94 MB |
+| Layout time in pulses (sum / longest) | 190 / 49 ms | 106 / 25 ms |
+
+The stream's allocation is the same: a reply's chunks take #2358's path unchanged
+(`aStreamedChunkCostsTheSameHoweverLongTheReply` still holds). The turn costs less because its calls and thoughts are
+folded under the work line while it runs, so their cards are not built; the ticker's words are a label outside the
+flow (`AdeTurnsFxTest.theTickerSaysWhatTheTurnDoesInPlace` checks a tick leaves the flow laid out). The machine's load
+moved the before runs more than the after ones (the stream's CPU spread was 483–803 ms before), so read the stream's
+gain as "no worse".
 
 ### The cards' cost
 
