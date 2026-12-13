@@ -150,7 +150,7 @@ public final class PerfProbe {
                 "-Xshare:auto",
                 "-XX:TieredStopAtLevel=1",
                 "-cp",
-                System.getProperty("java.class.path"),
+                absoluteClassPath(),
                 StreamAgent.class.getName());
         StringBuilder cmd = new StringBuilder();
         for (String a : argv) {
@@ -159,6 +159,22 @@ public final class PerfProbe {
         String json = cmd.toString().replace("\\", "\\\\").replace("\"", "\\\"");
         return d.substring(0, d.length() - 1) + (d.length() > 2 ? "," : "")
                 + "\"aiEnabled\":true,\"agentSupport\":true,\"agentCommand\":\"" + json + "\"}";
+    }
+
+    /**
+     * This probe's class path with every entry made absolute. The agent process starts in the probe's project folder,
+     * where a relative entry finds nothing: the agent then never answers, and the turn ends at once with nothing to
+     * measure.
+     */
+    static String absoluteClassPath() {
+        StringBuilder cp = new StringBuilder();
+        for (String e : System.getProperty("java.class.path").split(java.io.File.pathSeparator)) {
+            if (!e.isEmpty()) {
+                cp.append(cp.length() > 0 ? java.io.File.pathSeparator : "")
+                        .append(Path.of(e).toAbsolutePath());
+            }
+        }
+        return cp.toString();
     }
 
     /** {@code FxWindowFixture.create(dir, zen, expert, simple, targets[, noSession], onBuilt)}, whichever exists. */
@@ -562,15 +578,21 @@ public final class PerfProbe {
         Thread.sleep(500);
         s.stop();
         double paced = chunks * 5.0; // the agent's own pacing
+        double cpuMs = (cpu() - cpu0) / 1e6;
+        double allocKbPerChunk = (fxAllocated() - alloc0) / 1024.0 / chunks;
+        long chars = FxTestSupport.callOnFx(() -> (Long) FxTestSupport.call(
+                FxTestSupport.call(coordinator, "panel", new Class<?>[] {}), "transcriptChars", new Class<?>[] {}));
+        if (chars < chunks * 6L) { // each chunk is six words
+            throw new IllegalStateException("the agent streamed " + chars + " characters for " + chunks
+                    + " chunks: it did not answer (see the agent's stderr), so there is nothing to measure");
+        }
         out("[agent %d] turn %.0f ms (paced %.0f), FX busy %.1f ms (%.3f ms/chunk), CPU %.0f ms, FX alloc %.1f KB/chunk, frames %d, pulses %d, chars %d",
-                chunks, turnMs, paced, s.busyMs(), s.busyMs() / chunks, (cpu() - cpu0) / 1e6,
-                (fxAllocated() - alloc0) / 1024.0 / chunks, frames.get(), pulses.get(),
-                FxTestSupport.callOnFx(() -> (Long) FxTestSupport.call(
-                        FxTestSupport.call(coordinator, "panel", new Class<?>[] {}), "transcriptChars", new Class<?>[] {})));
+                chunks, turnMs, paced, s.busyMs(), s.busyMs() / chunks, cpuMs, allocKbPerChunk, frames.get(),
+                pulses.get(), chars);
         metric("agent.turn_overrun_ms", Math.max(0, turnMs - paced));
         metric("agent.fx_ms_per_100_chunks", s.busyMs() / chunks * 100);
-        metric("agent.cpu_ms_per_100_chunks", (cpu() - cpu0) / 1e6 / chunks * 100);
-        metric("agent.fx_alloc_kb_per_chunk", (fxAllocated() - alloc0) / 1024.0 / chunks);
+        metric("agent.cpu_ms_per_100_chunks", cpuMs / chunks * 100);
+        metric("agent.fx_alloc_kb_per_chunk", allocKbPerChunk);
         metric("agent.frames_per_100_chunks", frames.get() * 100.0 / chunks);
         metric("agent.longest_stall_ms", s.longestMs());
         s.report("[agent " + chunks + "]", chunks);
