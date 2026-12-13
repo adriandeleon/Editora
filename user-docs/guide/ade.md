@@ -116,9 +116,10 @@ already had for that folder is the one used, and it stays.
   working asks first (**Close and stop**), and so does archiving a working
   session (**Archive and stop**); the sessions stay in the list.
 
-The ADE remembers its size, place, column widths and the side pane you left
-open. The first time, the side pane is closed until a session shows, as there
-is nothing in it yet; the first session you open opens it.
+The ADE remembers its size, place and column widths, and for each session the
+side pane you left open and its width. The side pane starts closed, so the
+transcript has the room: a new session starts with it closed, and it opens only
+when you ask (see [Side panes](#side-panes)).
 
 ### The first run
 
@@ -143,7 +144,8 @@ once you have a session; **New session** is always there.
   With the [split view](#two-sessions-side-by-side) open, it shows two sessions
   side by side, each with its own header.
 - **The side pane** on the right shows one pane at a time, chosen from the
-  stripe of buttons at the window's right edge.
+  rail of buttons at the window's right edge. It is closed until you open it;
+  the rail's badges say what each pane has meanwhile.
 - **The header** carries the menus (File, Session, View, Window, Help), the
   title, the **Alpha** pill and **Show IDE window**. On a Mac the menus are on
   the system menu bar. The title names the session you have open and its project
@@ -1263,9 +1265,10 @@ same way.
 
 ## Side panes
 
-The stripe at the window's right edge has a button per pane, in the order of
+The rail at the window's right edge has a button per pane, in the order of
 their keys: Diff, Plan, Terminal, Files, Run, Problems, PR and Preview
-(`Ctrl+Alt+1` … `8`). Press one to show that pane and move into it; press the
+(`Ctrl+Alt+1` … `8`). Point at a button to see its pane's name and key. Press
+one to show that pane and move into it; press the
 button of the pane shown to hide the column and go back to the transcript. The
 **×** in the pane's title row hides it too. A pane's key moves into it when it
 shows but the keyboard is elsewhere, and hides it when the keyboard is already
@@ -1273,6 +1276,33 @@ in it. **Window → Side Panes** and the command palette (**Side Pane: Diff**,
 **Side Pane: Plan**, …) do the same. The panes follow the session open in the
 transcript; the folder panes follow the folder it works in (its worktree, else
 its project).
+
+The side pane is closed until you open it, and it never opens by itself when
+the agent changes a file or runs something. Instead, while it is closed, the
+rail's buttons carry badges about the session you are looking at:
+
+- **Diff**: how many files the agent changed that you have not kept yet.
+- **Problems**: how many errors and warnings the language servers found in the
+  files this session changed; amber for warnings, red once there is an error.
+- **Run**: a green dot while the agent runs a command or the folder's tests run.
+- **PR**: a dot for the pull request's checks: green when they pass, amber while
+  they run, red when one fails.
+- **Plan**: how many tasks of the plan are done, as *2/5*.
+
+The button's tooltip says the same in words. Each session remembers its own
+side pane: whether it was open, which pane, and how wide. Switch sessions and
+each comes back as you left it; a new session starts with the pane closed.
+
+In a window narrower than 1,100 pixels the side pane lies over the transcript
+from the right instead of squeezing it. **Esc**, or a click outside it, closes
+it (in the Terminal and Preview panes, Esc goes to the shell or the page
+first). Widen the window and it sits beside the transcript again.
+
+A pane with nothing in it yet offers what to do next: the Run pane, before any
+run, has **Run Tests** and, when the project has a run configuration the ADE
+can start, **Run App**; the PR pane offers **Open PR…** once the session's
+branch has commits; Preview puts the keys in its address field and offers the
+address of an app that runs from the folder.
 
 The agent of the session you are looking at can show you a pane when you
 should look at it, such as the Diff after a change, or a file at a line in

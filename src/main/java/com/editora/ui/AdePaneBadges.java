@@ -1,0 +1,334 @@
+package com.editora.ui;
+
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import javafx.application.Platform;
+
+import com.editora.agent.AcpJson;
+import com.editora.project.ProjectDiagnostics;
+import com.editora.project.ProjectServices;
+import com.editora.project.TestRunTracker;
+import com.editora.session.TranscriptEvent;
+import com.editora.session.TranscriptModel;
+import com.editora.session.TranscriptView;
+import com.editora.text.LspDiagnostic;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * What the ADE rail's badges say about the session shown, with the side pane closed (P7 of
+ * docs/ade-redesign-proposals-2026-12-12.md, decision D3: a badge on the rail, never a pane that opens by itself):
+ *
+ * <ul>
+ *   <li><b>Diff</b>: the files the agent wrote since you last kept them ({@link AgentChangeSets#toReview}), a count in
+ *       the accent;
+ *   <li><b>Problems</b>: the errors and warnings in the files this session changed, from the folder's diagnostics when
+ *       its services are live already, a count in red with an error, else amber;
+ *   <li><b>Run</b>: a green dot while the agent runs a command or the folder's tests run;
+ *   <li><b>PR</b>: a dot coloured by the pull request's checks (green passing, amber pending, red failing, the accent
+ *       with none);
+ *   <li><b>Plan</b>: done/total of the current plan.
+ * </ul>
+ *
+ * <p>Cheap by design: no pane is built to count, nothing is read from the disk but a touched file's diagnostics key
+ * (once), no lease is taken and no timer runs. One transcript view (and the touched-files reader) per shown session,
+ * whose events cost a type check; the counts are drawn once per pulse however many changes come. FX thread, but
+ * {@link #recountSoon} may be called from any thread (an agent's write).
+ */
+final class AdePaneBadges implements TranscriptView {
+
+    /** A badge's colour, each a state token of ade.css. */
+    enum Tone {
+        ACCENT,
+        AMBER,
+        RED,
+        GREEN,
+        MUTED;
+
+        /**
+         * The style class that colours it, named for what the colour means (ICON-18, {@code StyleColourGuardTest}): a
+         * warning or a wait, an error, a pass or a run.
+         */
+        String styleClass() {
+            return switch (this) {
+                case AMBER -> "ade-rail-warn";
+                case RED -> "ade-rail-error";
+                case GREEN -> "ade-rail-pass";
+                default -> "ade-rail-" + name().toLowerCase(Locale.ROOT);
+            };
+        }
+    }
+
+    /**
+     * One badge: {@code text} in a pill, or a dot when it is empty; {@code said}, its words for the button's tooltip and
+     * a screen reader (never its colour alone, ACC-05).
+     */
+    record Badge(String text, Tone tone, String said) {
+        boolean dot() {
+            return text.isEmpty();
+        }
+    }
+
+    private final AdePaneHost host;
+    private final Runnable changed;
+    private final Map<String, Badge> badges = new HashMap<>();
+
+    private @Nullable TranscriptModel model;
+    private @Nullable Path folder;
+    private @Nullable AgentChangeSets changes;
+    private @Nullable ProjectServices services;
+    private @Nullable Runnable unwatchDiagnostics;
+    private @Nullable Runnable unwatchTests;
+    private final AdeTouchedFiles touched = new AdeTouchedFiles(file -> recountSoon());
+    /** The agent's commands that run now, by tool call id. */
+    private final Set<String> commands = new HashSet<>();
+    /** Each touched file's diagnostics key, worked out once per session followed (the Problems pane's way). */
+    private final Map<Path, Path> keys = new HashMap<>();
+
+    private AdeRowMarks.@Nullable Pr pr;
+    private final AtomicBoolean queued = new AtomicBoolean();
+    private boolean replaying;
+    /** How many times the badges were counted (tests: one per pulse, not one per event). */
+    private int counts;
+
+    /** Badges read through {@code host}; {@code changed} runs when one of them changed. */
+    AdePaneBadges(AdePaneHost host, Runnable changed) {
+        this.host = host;
+        this.changed = changed;
+    }
+
+    /** Pane {@code pane}'s badge now, or null for none. */
+    @Nullable
+    Badge badge(String pane) {
+        return badges.get(pane);
+    }
+
+    /** Listens to the window's PR watch, which follows the session shown itself. */
+    Runnable watch(AdePrWatch watch) {
+        return watch.listen(s -> {
+            AdeRowMarks.Pr next = AdeRowMarks.of(s);
+            if (!Objects.equals(next, pr)) {
+                pr = next;
+                recountSoon();
+            }
+        });
+    }
+
+    /** What the followed chat's change sets tell: count again, once per pulse. */
+    private final Runnable onChanges = this::recountSoon;
+
+    /** Follows {@code chat} (null: none): lets go of the one before, then counts the new one's at once. */
+    void follow(AdePane.@Nullable Context chat) {
+        TranscriptModel old = model;
+        if (old != null) {
+            old.detach(this);
+        }
+        touched.follow(null, null);
+        AgentChangeSets oldChanges = changes;
+        if (oldChanges != null) {
+            oldChanges.removeWatcher(onChanges);
+        }
+        unwatchServices();
+        commands.clear();
+        keys.clear();
+        model = chat == null ? null : chat.transcript();
+        folder = chat == null ? null : chat.folder();
+        AgentSession session = chat == null ? null : chat.session();
+        changes = session == null ? null : session.changes();
+        TranscriptModel now = model;
+        if (now != null) {
+            replaying = true;
+            try {
+                now.attach(this); // the replay rebuilds the running commands, quietly
+            } finally {
+                replaying = false;
+            }
+            touched.follow(now, folder);
+        }
+        AgentChangeSets c = changes;
+        if (c != null) {
+            // A watcher beside the chat's own listener (the header's, the Diff pane's), never in its place. It runs on
+            // the agent's thread, under its lock: it only queues a count.
+            c.addWatcher(onChanges);
+        }
+        watchServices();
+        recount();
+    }
+
+    /** The folder's services, when something holds them already: its diagnostics and test runs are watched. */
+    private void watchServices() {
+        Path f = folder;
+        ProjectServices live = f == null ? null : host.liveServices(f);
+        if (live == null || live == services) {
+            return;
+        }
+        unwatchServices();
+        services = live;
+        unwatchDiagnostics = live.diagnostics().watch(this::recountSoon);
+        unwatchTests = live.watchTests(this::recountSoon);
+    }
+
+    private void unwatchServices() {
+        Runnable d = unwatchDiagnostics;
+        Runnable t = unwatchTests;
+        unwatchDiagnostics = null;
+        unwatchTests = null;
+        services = null;
+        if (d != null) {
+            d.run();
+        }
+        if (t != null) {
+            t.run();
+        }
+    }
+
+    @Override
+    public void apply(TranscriptEvent event) {
+        if (event instanceof TranscriptEvent.ToolCall(AcpJson.ToolCall call)) {
+            String status = call.status() == null ? "" : call.status();
+            boolean ended = status.equals("completed") || status.equals("failed");
+            boolean changedRun =
+                    ended ? commands.remove(call.id()) : "execute".equals(call.kind()) && commands.add(call.id());
+            if (changedRun && !replaying) {
+                recountSoon();
+            }
+        } else if (event instanceof TranscriptEvent.Busy busy && !busy.busy()) {
+            commands.clear(); // the turn ended: none of its commands runs on
+            if (!replaying) {
+                watchServices(); // the agent's tools may have started the folder's services in the turn
+                recountSoon();
+            }
+        } else if (event instanceof TranscriptEvent.Cleared) {
+            commands.clear();
+            if (!replaying) {
+                recountSoon();
+            }
+        } else if (event instanceof TranscriptEvent.Plan && !replaying) {
+            recountSoon();
+        }
+    }
+
+    /** Counts once, on the FX thread, for every change heard until then. Any thread. */
+    void recountSoon() {
+        if (queued.compareAndSet(false, true)) {
+            Platform.runLater(() -> {
+                queued.set(false);
+                recount();
+            });
+        }
+    }
+
+    /** Counts every badge now and tells the stripe when one changed. FX thread. */
+    void recount() {
+        counts++;
+        Map<String, Badge> next = new HashMap<>();
+        TranscriptModel m = model;
+        put(next, "plan", m == null ? null : plan(m.lastPlan()));
+        AgentChangeSets c = changes;
+        int review = c == null ? 0 : c.toReview();
+        if (review > 0) {
+            next.put("diff", new Badge(count(review), Tone.ACCENT, tr("ade.rail.diff", review)));
+        }
+        put(next, "problems", problems());
+        boolean tests = false;
+        ProjectServices s = services;
+        TestRunTracker runs = s == null ? null : s.testsIfBuilt();
+        if (runs != null) {
+            Boolean running = runs.read(r -> r.isRunning());
+            tests = running != null && running;
+        }
+        if (m != null && (!commands.isEmpty() || tests)) {
+            next.put("runTest", new Badge("", Tone.GREEN, tr(tests ? "ade.rail.testsRun" : "ade.rail.running")));
+        }
+        put(next, "pr", m == null ? null : pr(pr));
+        if (!next.equals(badges)) {
+            badges.clear();
+            badges.putAll(next);
+            changed.run();
+        }
+    }
+
+    private static void put(Map<String, Badge> into, String pane, @Nullable Badge badge) {
+        if (badge != null) {
+            into.put(pane, badge);
+        }
+    }
+
+    /**
+     * An open or draft pull request's dot, coloured by its checks: green passing, amber pending, red failing, the
+     * accent with none; its words are the sidebar row's tooltip. Null with none, or one merged or closed. Pure.
+     */
+    static @Nullable Badge pr(AdeRowMarks.@Nullable Pr p) {
+        if (p == null || (p.state() != AdeRowMarks.PrState.OPEN && p.state() != AdeRowMarks.PrState.DRAFT)) {
+            return null;
+        }
+        Tone tone = switch (p.checks()) {
+            case PASSING -> Tone.GREEN;
+            case PENDING -> Tone.AMBER;
+            case FAILING -> Tone.RED;
+            case NONE -> Tone.ACCENT;
+        };
+        return new Badge("", tone, p.tooltip());
+    }
+
+    /** "2/5" for the plan's done and total tasks; null with no plan. */
+    private static @Nullable Badge plan(TranscriptModel.@Nullable PlanRun run) {
+        if (run == null || run.entries().isEmpty()) {
+            return null;
+        }
+        int done = 0;
+        for (AcpJson.PlanEntry e : run.entries()) {
+            if ("completed".equals(e.status())) {
+                done++;
+            }
+        }
+        int total = run.entries().size();
+        return new Badge(done + "/" + total, Tone.MUTED, tr("ade.rail.plan", done, total));
+    }
+
+    /** The errors and warnings in the touched files, red with an error; null with none or nothing that checks. */
+    private @Nullable Badge problems() {
+        ProjectServices s = services;
+        if (s == null || touched.files().isEmpty()) {
+            return null;
+        }
+        ProjectDiagnostics diagnostics = s.diagnostics();
+        int errors = 0;
+        int warnings = 0;
+        for (Path file : touched.files()) {
+            Path key = keys.get(file);
+            if (key == null) {
+                key = ProjectDiagnostics.keyOf(file);
+                if (key != null) {
+                    keys.put(file, key);
+                }
+            }
+            for (LspDiagnostic d : key == null ? diagnostics.of(file) : diagnostics.ofKey(key)) {
+                switch (d.severity()) {
+                    case ERROR -> errors++;
+                    case WARNING -> warnings++;
+                    default -> {}
+                }
+            }
+        }
+        int n = errors + warnings;
+        return n == 0 ? null : new Badge(count(n), errors > 0 ? Tone.RED : Tone.AMBER, tr("ade.rail.problems", n));
+    }
+
+    private static String count(int n) {
+        return n > 99 ? "99+" : String.valueOf(n);
+    }
+
+    /** How many counts ran (tests). */
+    int counts() {
+        return counts;
+    }
+}

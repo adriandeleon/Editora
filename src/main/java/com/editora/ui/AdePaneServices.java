@@ -76,6 +76,11 @@ final class AdePaneServices implements AdePaneHost {
     }
 
     @Override
+    public com.editora.project.@Nullable ProjectServices liveServices(Path folder) {
+        return windows.projectServices().live(folder);
+    }
+
+    @Override
     public void openInIde(Path folder, Path file, int line) {
         windows.inIdeOn(folder, c -> c.openAndNavigate(file, Math.max(1, line)));
     }

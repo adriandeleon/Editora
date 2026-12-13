@@ -114,6 +114,8 @@ done, failed, a pull request) and again with the keyboard's row showing its acti
 before and after pictures (`docs/images/ade-redesign-2026-12-12/p6-*.png`). `docs11/ade-turns.txt` takes the
 transcript's turns, one at work and one finished, folded and opened (`clicksel .ade-work`), for the redesign's P2
 pictures (`p2-*.png`); `retext` rewrites a `TextFlow`'s runs too, such as the work line's "Worked 0 s".
+`docs11/ade-rail.txt` shows the side pane closed with the rail's badges, open, laid over the transcript at 1,000 px,
+and the empty Run and Diff panes; it made P7's pictures (`p7-*.png` there).
 
 | Op | Meaning |
 | --- | --- |
