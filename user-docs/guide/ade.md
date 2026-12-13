@@ -166,6 +166,25 @@ lists your sessions and projects with them. **Help** has the **ADE User Guide** 
 Shortcuts** and **Report a Problem…**, which work with no IDE window open. `Alt+PgDn` and `Alt+PgUp` (`C-x o` and `C-x O` in
 Emacs) move the focus between the sidebar, the transcript and the side pane.
 
+### Density, reading width and zoom
+
+**Settings → AI → ADE** has two choices for how the window reads:
+
+- **Density**: **Comfortable** (the default) or **Compact**, which tightens the
+  sidebar's rows, the transcript, the headers, the composer and the side pane's
+  rail, so more fits on a small screen. **View → Toggle Compact Density** flips
+  it too, and every ADE window follows.
+- **Reading width**: how wide the agent's answers run. **Narrow** (600 px),
+  **Normal** (720 px, the default), **Wide** (960 px) or **Full** (the
+  transcript's whole width). Your prompt, the line that sums up the agent's work
+  and the code blocks stay in the same column.
+
+`Ctrl+=`, `Ctrl+-` and `Ctrl+0` (your keymap's text zoom keys) zoom the window
+in, out and back to 100 %, as **View → Zoom In Interface**, **Zoom Out Interface** and **Reset Interface Zoom**
+do. The zoom is Editora's one UI zoom, so the IDE window's menus and panels grow
+with it; in the IDE window those keys still zoom the editor's text. The reading
+width grows with the zoom: Normal at 125 % is 900 px wide.
+
 ## Sessions
 
 A session is one agent conversation: its transcript, its agent and the folder it works

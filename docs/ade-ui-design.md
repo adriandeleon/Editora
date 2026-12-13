@@ -169,7 +169,8 @@ the first launch's keymap question).
 
 Since 2026-12-13 (P2 of [the redesign proposals](ade-redesign-proposals-2026-12-12.md), "Turns, not logs"). Each turn
 of the transcript reads as three parts and a footer, in a reading column at most 720 px wide (`AdeTranscript.
-COLUMN_WIDTH`, scaled by `UiZoom`), centred on the paper. [ade-transcript.md](ade-transcript.md#turns) has the
+COLUMN_WIDTH`, scaled by `UiZoom`; Settings' "Reading width" changes it since P12, see
+[Density and reading width](#density-and-reading-width)), centred on the paper. [ade-transcript.md](ade-transcript.md#turns) has the
 behaviour; `AdeTurnsFxTest` pins it.
 
 ![A finished turn, folded, light](images/ade-redesign-2026-12-12/p2-done-after-light.png)
@@ -188,6 +189,71 @@ Open, the tool cards, thoughts and subagent cards show under it as before.
 **The footer** is one row: a chip per changed file (frame tone, 8 px radius, its name and +N −M), Review and Undo as
 small buttons, the time in meta type, and a quiet Copy icon. The latest turn's footer has the recap over the row when
 there is something to say (a failure, the tasks, how a plan was answered, the agent's question and buttons).
+
+## Density and reading width
+
+Since 2026-12-13 (P12 of [the redesign proposals](ade-redesign-proposals-2026-12-12.md), "Density and reading width").
+Two choices under Settings → AI → ADE, kept in `settings.json` (schema 221, additive): `adeDensity` and
+`adeReadingWidth`. `AdeDensityFxTest`, `AdeReadingWidthFxTest` and `AdeDensitySettingTest` pin them.
+
+![The same session in Comfortable, light](images/ade-redesign-2026-12-12/p12-comfortable-light.png)
+
+![The same session in Compact, light](images/ade-redesign-2026-12-12/p12-compact-light.png)
+
+**Density.** Comfortable (the default, the spacing above) or Compact. Compact is one style class, `ade-compact`, on the
+window's root (`AdeController.applyDensity`); its rules are the `/* P12 density */` block at the end of `ade.css`, so
+no node's code knows the density. Compact halves the vertical padding of the sidebar's rows, the transcript's entries,
+the prompt's bubble, the footer, the ticker, the window's header, the session header (its minimum height 44 → 36 px),
+the composer and its card, the side pane's rail and the status bar. Indents, widths, type sizes and radii stay; the
+grid stays 4/8 px. View ▸ Toggle Compact Density (`ade.toggleDensity`, also in the palette) flips it and saves it;
+every ADE window follows. Where code sets a padding (`UiZoom.padding`), the block also states the Comfortable value,
+because a CSS rule that stops matching returns a property to its initial value, not to the code's.
+
+**Reading width.** Narrow (600 px), Normal (720 px, the default, P2's column), Wide (960 px) or Full (the
+transcript's width). `Settings.adeReadingColumn` gives the width; `AdeTranscript.setReadingWidth` sets it on every
+entry built and on the ticker, and an entry built later takes it. The width is logical: it follows the UI zoom
+(`UiZoom.follow`), so Normal at 125 % is 900 px and Wide 1,200 px. The prompt's bubble keeps its 80 % of the same
+column; the work line and the footer keep to it. The answer's text takes the whole column: the Markdown renderer's own
+860 px cap (the IDE panel's) is lifted in the transcript, so Wide and Full widen the prose, not only its row.
+
+![Wide at 125 % zoom, light](images/ade-redesign-2026-12-12/p12-wide-125-light.png)
+
+**Code blocks and tool output stay in the column.** No setting lets them run wider: a wide block scrolls inside the
+column, and Full is the choice for whoever wants long lines. One rule for everything in a turn keeps the column's
+edge straight.
+
+**Zoom keys.** In the ADE the keymap's text zoom keys (Ctrl+= / Ctrl+- / Ctrl+0 in CUA, each keymap's own elsewhere)
+run `view.uiZoomIn` / `Out` / `Reset`, shown on those rows of the View menu and the palette. The IDE window keeps
+them for its editor text. The UI zoom is one setting for the app (`UiZoom` scales every window's sheets), so zooming
+in the ADE zooms the IDE's chrome too; a zoom of the ADE alone would need a per-window `UiZoom`, which it does not have.
+
+**One ring.** The composer's context ring is `AdeUsageRing.context()`, the class the session header's plan usage ring
+is: a fixed 18 px face (track and arc, unmanaged, so a new share redraws and lays nothing out), a tone class swapped
+for the old one (`plan-warn` / `plan-danger`, `context-warn` / `context-danger`), and its words as tooltip and
+accessible text. The composer's nested `ContextRing` is gone; so is its tooltip that kept the words of its first hover.
+
+**Cost.** A density change restyles the window once; nothing runs per event. Measured with `AdeDensityProbeTest`
+(opt-in), 2026-12-13, Linux, headless, 900×700, a 5,000-entry chat, the shared build machine under load; medians of 7
+rounds after 3 warm-up rounds, the two densities alternating round by round:
+
+Two runs of each branch, interleaved (this branch, base, this branch, base); each cell is run 1 / run 2. Before is the branch's base (`ef08ad82f`), where `ade-compact` matches no rule, so its two rows are the same window measured twice: their spread is the noise.
+
+| Stream 1,000 reply chunks into a 5,000-entry chat | Before | Before, class set (no rules) | After, Comfortable | After, Compact |
+|---|---|---|---|---|
+| Wall time | 1,663 / 1,682 ms | 1,650 / 1,643 ms | 1,632 / 1,664 ms | 1,632 / 1,684 ms |
+| FX-thread CPU | 317 / 341 ms | 258 / 340 ms | 206 / 284 ms | 197 / 331 ms |
+| FX-thread allocation | 245 / 243 MB | 245 / 246 MB | 245 / 245 MB | 245 / 246 MB |
+| Layout time in pulses (sum / longest) | 154 / 21, 168 / 25 ms | 142 / 20, 148 / 14 ms | 120 / 12, 159 / 18 ms | 115 / 10, 164 / 25 ms |
+
+| Scroll 200 steps of 120 px from the start | Before | Before, class set (no rules) | After, Comfortable | After, Compact |
+|---|---|---|---|---|
+| Wall time | 3,199 / 3,196 ms | 3,195 / 3,198 ms | 3,199 / 3,198 ms | 3,195 / 3,198 ms |
+| FX-thread CPU | 34 / 44 ms | 34 / 44 ms | 29 / 44 ms | 29 / 40 ms |
+| FX-thread allocation | 2 / 2 MB | 2 / 2 MB | 2 / 2 MB | 2 / 2 MB |
+| Layout time in pulses (sum / longest) | 22 / 1, 28 / 1 ms | 21 / 0, 28 / 0 ms | 19 / 0, 31 / 0 ms | 16 / 0, 27 / 0 ms |
+
+No row is worse than before. Wall time is bound by the pulses the probe waits for. Compact against Comfortable moves −4 % and +17 % in the stream's CPU across the two runs; the base's two identical rows moved −19 % and 0 %, so that is the machine's noise (the shared build machine had other builds running). Allocation, the steadiest figure, is the same everywhere: a density is a restyle, nothing per event.
+
 
 ## The side pane and its rail
 
@@ -316,7 +382,7 @@ one waits), with Enter, Shift+Enter, `@`, `/` and Esc in its tooltip; then the b
 | Place | `AdePlaceChip`, before the first prompt only (G18) |
 | Agent | A chip that names the agent. Not a picker: a session keeps its agent. Its tooltip says so |
 | Model, mode, effort | `AdeChoiceChip`: pills on the frame's tone, no dropdown-button chrome, a small caret, the menu opening upward. The effort chip says what it is ("Effort: High") and shows only while the agent offers levels (its ACP `thought_level` option) |
-| Context ring | `AdeComposer.ContextRing`, 18 px: an arc filled clockwise by the share in use; the accent, amber (`context-warn`) from 80 %, red (`context-danger`) from 95 %. Its tooltip and accessible text say the share, the tokens and the session's cost. A fixed size: a new share redraws the arc and lays nothing out |
+| Context ring | `AdeUsageRing.context()` (the header's ring class since P12), 18 px: an arc filled clockwise by the share in use; the accent, amber (`context-warn`) from 80 %, red (`context-danger`) from 95 %. Its tooltip and accessible text say the share, the tokens and the session's cost. A fixed size: a new share redraws the arc and lays nothing out |
 | The round button | One button in the accent (`AdeComposer.Action`): **Send** (↑) while no turn runs; **Stop** (■) while one runs and nothing is written or attached; **Queue** (↑ with a small stack) once something is. Queue queues, or sends into the turn where the G4 setting says so (then it reads Send). Its words are its text, shown only as its name: its tooltip and accessible text carry them and the key (Enter, or Esc for Stop, TBAR-01). A Stop that waits for the agent to start shows Stopping… and is disabled |
 
 When the bar is short (a side pane, a split view side) the agent's chip goes first; nothing on the bar is cut short.
@@ -330,7 +396,7 @@ tooltip), then Send now · Edit · Remove (and Send during turn in a Claude Code
 paused" over them while Stop or a failed turn holds them. The plan limit line (⚠, amber or red) stays over the card.
 
 **Not done here.** The `@` list keeps its look; the IDE panel's composer (D5) takes this card later (the start
-screen's took it in P5, below). The ring is the composer's own; the header's usage ring (P9) is separate.
+screen's took it in P5, below). The context ring and the header's usage ring (P9) are one class since P12 (`AdeUsageRing`, below).
 
 ## Start screen
 
@@ -456,7 +522,8 @@ These keys are not chords, so the pane may print them as hints (KBD-13).
 - **New session dialog:** Enter starts, Esc cancels, Space flips the worktree switch (KBD-18).
 - **Empty state:** 1–9 open a recent project (WELC-08).
 - **Everywhere:** Ctrl+F opens the find bar over a transcript, terminal or viewer (FIND-01). Ctrl+= / Ctrl+- /
-  Ctrl+0 zoom the content.
+  Ctrl+0 (the keymap's text zoom keys) zoom the window: in the ADE they run the UI zoom's commands (`KEY_ALIASES`,
+  P12), as the ADE has no editor text to zoom.
 
 ## Pauta 6.2.0 rules the window must meet
 

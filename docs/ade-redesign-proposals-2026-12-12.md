@@ -178,6 +178,11 @@ shift while streaming.
 Comfortable or Compact density for the sidebar and transcript, a transcript text size independent of UI zoom, and a
 reading-width setting (narrow, wide, full). Defaults: Comfortable, 14.5 px, narrow.
 
+Built 2026-12-13 ([ade-ui-design.md](ade-ui-design.md#density-and-reading-width)): Density (Comfortable, Compact) and
+Reading width (Narrow 600, Normal 720, Wide 960, Full), the column following the UI zoom. Two changes from the
+proposal: the default width is Normal, P2's 720 px column, so the window looks as it did; and the transcript's text
+size still follows the UI zoom (no separate size), which keeps one zoom for the whole window.
+
 ## Plan
 
 Rough sizes: S ≈ 2 days, M ≈ 1 week, L ≈ 2 weeks. One PR per proposal against `feat/ade`, each with its Fx layout

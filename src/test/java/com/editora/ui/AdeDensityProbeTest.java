@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Timeout;
  * docs/ade-redesign-proposals-2026-12-12.md); the numbers are in docs/ade-ui-design.md ("Density and reading width").
  * A 5,000-entry chat in a 900×700 window with the ADE's sheets, its root in Comfortable or in Compact
  * ({@code ade-compact}): 1,000 reply chunks streamed into it (P2's stream probe), then 200 scroll steps from its start.
- * Prints the median of 5 rounds after 2 warm-up rounds: wall time, FX-thread CPU and allocation, and layout time in
+ * Prints the median of 7 rounds after 3 warm-up rounds, the modes alternating: wall time, FX-thread CPU and allocation, and layout time in
  * pulses. Run against the base branch too (the class is ignored there, so both rows read as Comfortable).
  *
  * <p>Run: {@code mvn test -Dtest=AdeDensityProbeTest -Dgroups=probe -Dade.density.probe=true}
@@ -32,8 +32,8 @@ import org.junit.jupiter.api.Timeout;
 @Tag("probe")
 class AdeDensityProbeTest {
 
-    private static final int ROUNDS = 5;
-    private static final int WARM = 2;
+    private static final int ROUNDS = 7;
+    private static final int WARM = 3;
 
     @BeforeAll
     static void boot() throws Exception {
@@ -44,19 +44,22 @@ class AdeDensityProbeTest {
     @Timeout(1200)
     void streamAndScrollInComfortableAndCompact() throws Exception {
         Assumptions.assumeTrue(Boolean.getBoolean("ade.density.probe"), "opt-in: -Dade.density.probe=true");
-        for (boolean compact : new boolean[] {false, true}) {
-            List<long[]> stream = new ArrayList<>();
-            List<long[]> scroll = new ArrayList<>();
-            for (int round = 0; round < WARM + ROUNDS; round++) {
-                long[][] r = round(compact);
+        // The two modes alternate round by round, so the JIT's warm-up and the machine's load fall on both alike.
+        List<List<long[]>> stream = List.of(new ArrayList<>(), new ArrayList<>());
+        List<List<long[]>> scroll = List.of(new ArrayList<>(), new ArrayList<>());
+        for (int round = 0; round < WARM + ROUNDS; round++) {
+            for (int mode = 0; mode < 2; mode++) {
+                long[][] r = round(mode == 1);
                 if (round >= WARM) {
-                    stream.add(r[0]);
-                    scroll.add(r[1]);
+                    stream.get(mode).add(r[0]);
+                    scroll.get(mode).add(r[1]);
                 }
             }
-            String mode = compact ? "compact" : "comfortable";
-            print(mode + " stream 1,000 chunks", stream);
-            print(mode + " scroll 200 steps", scroll);
+        }
+        for (int mode = 0; mode < 2; mode++) {
+            String name = mode == 1 ? "compact" : "comfortable";
+            print(name + " stream 1,000 chunks", stream.get(mode));
+            print(name + " scroll 200 steps", scroll.get(mode));
         }
     }
 
