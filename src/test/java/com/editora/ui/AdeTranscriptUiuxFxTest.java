@@ -22,7 +22,6 @@ import javafx.stage.Stage;
 
 import com.editora.agent.AcpJson;
 import com.editora.editor.ControlNames;
-import com.editora.editor.PressableLabel;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
@@ -68,6 +67,7 @@ class AdeTranscriptUiuxFxTest {
             throws Exception {
         return FxTestSupport.callOnFx(() -> {
             AdeTranscript t = new AdeTranscript(model, location -> {});
+            t.setAlwaysExpandWork(true); // these are about the cards in a turn's open work (P2)
             setUp.accept(t);
             Stage stage = new Stage();
             stage.setScene(new Scene(new StackPane(t), 900, 500));
@@ -88,13 +88,12 @@ class AdeTranscriptUiuxFxTest {
         OnFx.pulses(1);
         return FxTestSupport.callOnFx(() -> {
             view.flow().layout();
-            List<E> found = view.entries().stream()
-                    .filter(type::isInstance)
-                    .map(type::cast)
-                    .toList();
+            List<AdeTranscriptEntry> shown = view.shownEntries();
+            List<E> found =
+                    shown.stream().filter(type::isInstance).map(type::cast).toList();
             assertFalse(found.isEmpty(), "no " + type.getSimpleName());
             E e = last ? found.getLast() : found.getFirst();
-            view.flow().show(view.entries().indexOf(e));
+            view.flow().show(shown.indexOf(e));
             view.flow().layout();
             return e;
         });
@@ -321,7 +320,7 @@ class AdeTranscriptUiuxFxTest {
     // --- C5 --------------------------------------------------------------------------------------------------
 
     @Test
-    void aTurnLineShowsTheFirstFileLinksThenMore() throws Exception {
+    void aTurnFooterShowsTheFirstFileChipsThenMore() throws Exception {
         TranscriptModel model = new TranscriptModel();
         List<TranscriptEvent.FileChange> files = new ArrayList<>();
         for (int i = 0; i < 20; i++) {
@@ -332,38 +331,15 @@ class AdeTranscriptUiuxFxTest {
             model.add(new TranscriptEvent.UserPrompt("Rename", null, false));
             long id = model.turnSummary(20, AdeTranscriptFxTest.actions(() -> {}));
             model.turnFiles(id, files);
-            model.add(new TranscriptEvent.UserPrompt("Next", null, false)); // the wrap-up goes: the line has its links
+            model.add(new TranscriptEvent.UserPrompt("Next", null, false)); // the turn before ends here
         });
-        AdeTranscriptEntry.Summary summary = entry(view, AdeTranscriptEntry.Summary.class, false);
+        AdeTranscriptEntry.Footer footer = entry(view, AdeTranscriptEntry.Footer.class, false);
         FxTestSupport.runOnFx(() -> {
-            assertFalse(summary.linksHidden);
-            javafx.scene.layout.FlowPane line = assertInstanceOf(javafx.scene.layout.FlowPane.class, summary.node);
-            assertEquals(AgentTurnSummary.LINKS + 2, line.getChildren().size(), "its head, 8 files and \"+12 more\"");
-            PressableLabel more =
-                    assertInstanceOf(PressableLabel.class, line.getChildren().getLast());
+            assertEquals(AgentTurnSummary.LINKS, AdeTurnsFxTest.chips(footer).size(), "8 files");
+            Button more = AdeTurnsFxTest.more(footer);
             assertEquals(tr("agent.summary.moreFiles", 12), more.getText());
             more.fire();
-            assertEquals(21, line.getChildren().size(), "its head and every file");
-        });
-    }
-
-    @Test
-    void theWrapUpCardShowsAFinishedTurnsFilesAndItsLineThenLeavesThemOut() throws Exception {
-        TranscriptModel model = new TranscriptModel();
-        AdeTranscript view = shown(model);
-        FxTestSupport.runOnFx(() -> {
-            model.add(new TranscriptEvent.Busy(true));
-            model.add(new TranscriptEvent.UserPrompt("Rename", null, false));
-            long id = model.turnSummary(1, AdeTranscriptFxTest.actions(() -> {}));
-            model.turnFiles(id, List.of(new TranscriptEvent.FileChange(Path.of("/p/A.java"), false, 1, 0)));
-            model.add(new TranscriptEvent.Busy(false));
-        });
-        AdeTranscriptEntry.Summary summary = entry(view, AdeTranscriptEntry.Summary.class, false);
-        FxTestSupport.runOnFx(() -> {
-            assertTrue(view.turnCards().wrapUpSummaryId() >= 0, "the wrap-up card shows the turn's files");
-            assertTrue(summary.linksHidden, "so its line leaves them out");
-            model.add(new TranscriptEvent.UserPrompt("Next", null, false));
-            assertFalse(summary.linksHidden, "the next turn: the wrap-up goes, the line has its links again");
+            assertEquals(20, AdeTurnsFxTest.chips(footer).size(), "every file");
         });
     }
 
@@ -408,10 +384,10 @@ class AdeTranscriptUiuxFxTest {
         FxTestSupport.runOnFx(() -> {
             model.add(new TranscriptEvent.UserPrompt("Fix", null, false));
             model.add(new TranscriptEvent.Busy(true));
-            assertEquals(tr("ade.busy.working", "0 s"), view.busyText());
+            assertEquals(tr("ade.ticker.working") + " · 0:00", view.busyText());
         });
         now.addAndGet(72_000);
-        String later = tr("ade.busy.working", "1 min 12 s");
+        String later = tr("ade.ticker.working") + " · 1:12";
         FxTestSupport.awaitFxCondition(() -> view.busyText().equals(later), "the row ticks once a second");
         FxTestSupport.runOnFx(() -> {
             model.askPermission(
@@ -425,8 +401,8 @@ class AdeTranscriptUiuxFxTest {
         assertEquals("0 s", AdeTranscript.elapsed(-5));
         assertEquals("12 s", AdeTranscript.elapsed(12_900));
         assertEquals("1 min 0 s", AdeTranscript.elapsed(60_000));
-        assertEquals(tr("agent.running"), AdeTranscript.busyText(false, -1), "no start known: the old words");
-        assertEquals(tr("ade.busy.waiting"), AdeTranscript.busyText(true, 5_000));
+        assertEquals("Working", AdeTranscript.tickerText("Working", -1, 0), "no start known, no step yet");
+        assertEquals("Reading A.java · 1:05 · 3 steps", AdeTranscript.tickerText("Reading A.java", 65_000, 3));
     }
 
     // --- C10 -------------------------------------------------------------------------------------------------

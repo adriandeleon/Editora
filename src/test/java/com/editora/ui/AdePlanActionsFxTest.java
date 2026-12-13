@@ -178,7 +178,7 @@ class AdePlanActionsFxTest {
         FxTestSupport.runOnFx(() -> {
             AdeTurnCards box = box(sessions);
             assertNull(box.waiting(), "no plan waits on a failed turn");
-            assertTrue(box.wrapUpText().contains(tr("ade.box.failed")), box.wrapUpText());
+            assertTrue(box.recapText().contains(tr("ade.box.failed")), box.recapText());
             assertNull(session.modeId());
 
             boolean[] ran = {false};

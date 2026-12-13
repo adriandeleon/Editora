@@ -325,7 +325,7 @@ session starts with what its log showed. An agent that sends the old conversatio
 back as it resumes shows that instead. The model and mode chips under it show
 what the session will start with; a pick there applies as it resumes. In a closed
 session, a plan you were asked to approve shows as its plan card, saying how you
-answered it, and a turn's changed files are links.
+answered it, and a turn's footer chips open the files it changed.
 
 Each session started in the ADE writes what its transcript shows to a log in your
 Editora folder, `sessions/<id>.jsonl`, readable by you alone. API keys,
@@ -974,20 +974,40 @@ Click it, or press Enter on it, to go to the end. A very long session keeps its
 newest turns in view; its first line then says the earlier ones are not shown,
 and **Search Sessions** finds them in the log.
 
-While a turn runs, the line under the last entry says how long it has worked
-(*Working · 1 min 12 s*), or *Waiting on you* while a permission or a plan
-waits for your answer.
+#### Turns
+
+Each turn of a session reads as four parts, in a column about as wide as a
+page:
+
+1. **Your prompt**, as a bubble on the right.
+2. **What the agent did**, as one line. While the turn runs, the line under
+   the transcript says what the agent is doing now, how long the turn has run
+   and how many steps it took (*Editing README.md · 0:07 · 3 steps*), or
+   *Waiting on you* while a permission or a plan waits for your answer. Once
+   the turn ends, the line says what it did, for example *Worked 41 s · read 3
+   files · ran `mvn test` · edited 1 file*. Click the line, or Tab to it and
+   press Enter or Space, to see the agent's tool calls, thoughts and subagents
+   under it; do it again to fold them.
+3. **The agent's answer.**
+4. **A footer**: a chip for each file the turn changed, with the lines added
+   and removed, then **Review**, **Undo**, how long the turn took, and a copy
+   button for the answer. Click a chip to see that file's change from this turn
+   in the [Diff](#diff) pane.
+
+When one of the agent's steps failed, the line shows ✗ and says so, and the
+steps stay open at the one that failed. To see every turn's steps open, while
+it runs and after, turn on **Always expand the agent's work** in **Settings →
+AI Agent → ADE sessions**. **Transcript View Every Step** shows them all open
+too.
 
 A long prompt (past 15 lines or 2,000 characters) shows its first lines, with
 **Show the whole prompt** under it, and **Fold the prompt** folds it again.
 
-A file's link in the transcript (in a tool's card, the turn's summary line or
-the wrap-up card) shows that file in the [Diff](#diff) pane when the agent
-changed it and you have not reviewed it yet; any other file opens in an IDE
-window. Shift+click, or Shift+Enter, always opens it in an IDE window. A turn
-that changed many files shows the first eight, then **+N more**, which shows
-the rest. While the wrap-up card shows a turn's files, the turn's summary line
-above it leaves them out.
+A file's link in the transcript (in a tool's card or a reply) shows that file
+in the [Diff](#diff) pane when the agent changed it and you have not reviewed
+it yet; any other file opens in an IDE window. Shift+click, or Shift+Enter,
+always opens it in an IDE window. A turn that changed many files shows the
+first eight chips in its footer, then **+N more**, which shows the rest.
 
 Code in the transcript is in your editor theme's syntax colours: the lines a
 Write or Edit card shows (in the file's language, removed lines too, each still
@@ -1067,16 +1087,18 @@ no record of what it changed.
 
 ### The recap's buttons
 
-When a turn ends, a wrap-up card ends the transcript: whether the turn
-finished, its tasks, and the files it changed. When the turn changed files, it
-also has **Review** and **Undo**. The next prompt takes the card away.
+When a turn ends, its footer ends the transcript. Over the footer of the last
+turn, a recap says what the footer does not: that the turn failed, how many of
+its tasks are done, and how you answered its plan. The next prompt takes the
+recap away; each turn keeps its footer.
 
-Every button on the plan card and the wrap-up card is also a command in the
+Every button on the plan card and the footer is also a command in the
 Command Palette and the **Session** menu: **Implement the Plan**, **Approve the
 Plan Only**, **Reject the Plan…**, **Open the Plan**, **Review the Last
 Turn**, **Undo the Last Turn…** and **Retry the Failed Turn**. The palette also
-has **Run Recap Action 1** and **Run Recap Action 2**, the wrap-up card's first
-and second buttons. **Implement the
+has **Run Recap Action 1** and **Run Recap Action 2**, the recap's first
+and second buttons (the last turn's **Review** and **Undo** when the agent
+offers none of its own). **Implement the
 Plan** (`Ctrl+Alt+Shift+I`) and **Reject the Plan…** (`Ctrl+Alt+Shift+X`) have
 keys; the others have none of their own, and you can give them some in your
 [keymap](/docs/keymaps). While a

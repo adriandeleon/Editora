@@ -69,6 +69,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     between them. The transcript keeps one line where it was asked ("✓ Allowed `mvn test` once · 14:02"). The chords
     and the sidebar's Needs you work as before, and the IDE's AI Agent panel keeps its cards
     ([docs/ade-ui-design.md](docs/ade-ui-design.md#decision-dock)).
+  - **Turns, not logs (redesign P2).** Each turn of a session reads as four parts in a column about a page wide: the
+    prompt as a bubble on the right; what the agent did as one line ("Worked 41 s · read 3 files · ran `mvn test` ·
+    edited 1 file") that opens to its tool calls, thoughts and subagents; the answer; and one footer with a chip per
+    changed file (+N −M; a click shows that file's change from that turn in the Diff pane), **Review**, **Undo**, how
+    long it took and Copy. While a turn runs, the line under the transcript says what the agent is doing now ("Editing
+    README.md · 0:07 · 3 steps"). A turn whose step failed keeps its steps open, with ✗ on its line. The footer
+    replaces the "N files changed" line and the wrap-up card. **Settings → AI → ADE → Always expand the agent's work**
+    (off) shows every turn's steps open. The IDE's AI Agent panel is unchanged
+    ([docs/ade-transcript.md](docs/ade-transcript.md#turns)).
   - **Opening it.** `editora --ade [--project DIR]`, or **Window → Open ADE** (Ctrl+Alt+A, ⌘⌥A on macOS, `C-x 5 a` in
     Emacs) in the IDE; the same keys or **Show IDE Window** go back. Settings → Workspace → **Start with** picks what
     a launch opens: the IDE (the default), the ADE or both. The app quits when its last window of either kind closes,

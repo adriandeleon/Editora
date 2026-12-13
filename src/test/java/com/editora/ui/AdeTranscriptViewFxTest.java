@@ -74,6 +74,7 @@ class AdeTranscriptViewFxTest {
             throws Exception {
         AdeTranscript view = FxTestSupport.callOnFx(() -> {
             AdeTranscript t = new AdeTranscript(model, location -> {});
+            t.setAlwaysExpandWork(true); // the views are about the steps of a turn's open work (P2)
             prepare.accept(t);
             Stage s = new Stage();
             s.setScene(new Scene(new StackPane(t), 900, 700));

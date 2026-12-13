@@ -108,7 +108,7 @@ bundled themes all draw the ADE. Two names on `.root` in `app.css` give the surf
 
 | Token | Is | Carries |
 |---|---|---|
-| `-ade-frame` | `-color-bg-subtle` (Porcelain #F4F5F9 in Editora Light) | the header, the sessions sidebar, the pane stripe, the status bar, the gutters between columns, and cards on the paper (the prompt, the task list, the wrap-up card, a Diff hunk) |
+| `-ade-frame` | `-color-bg-subtle` (Porcelain #F4F5F9 in Editora Light) | the header, the sessions sidebar, the pane stripe, the status bar, the gutters between columns, and cards on the paper (the prompt bubble, the task list, a turn footer's file chips, a Diff hunk) |
 | `-ade-paper` | `-color-bg-default` (white in Editora Light, Ink #1B1E2A in Editora Dark) | the transcript, the composer, the side pane |
 
 The accent (Caret teal) marks the one main action of a region and live work. Periwinkle (`-state-key`) is for keys
@@ -127,7 +127,7 @@ own size, on `.ade-window`), 14.5 px for the transcript's body (prompts and repl
 a column's, an empty state's). They are pixels in `ade.css`, and `UiZoom` scales every length of the sheet, so they
 follow the UI zoom. A glyph mark sized by its row's text (the row's dot) keeps an em size.
 
-**Radii.** 8 px. A key cap (the Go to Session digit, a chord chip) has 4 px; a pill (the waiting count, "↓ Latest")
+**Radii.** 8 px. A key cap (the Go to Session digit, a chord chip) has 4 px, and so has the prompt bubble's corner at its bottom end; a pill (the waiting count, "↓ Latest")
 is fully round.
 
 **Icon buttons.** A toolbar action with an obvious glyph is an icon button (`AdeChrome.ICON_BUTTON`): the sidebar's
@@ -138,6 +138,30 @@ window is reached by its command, menu row and the palette (KBD-15).
 **Empty states.** A calm column centred on the paper, at most 520 px wide: a title, one muted sentence, one main
 button in the accent with its chord beside it as a chip, then the quieter extras (recent projects, the agents found,
 the first launch's keymap question).
+
+## Turns
+
+Since 2026-12-13 (P2 of [the redesign proposals](ade-redesign-proposals-2026-12-12.md), "Turns, not logs"). Each turn
+of the transcript reads as three parts and a footer, in a reading column at most 720 px wide (`AdeTranscript.
+COLUMN_WIDTH`, scaled by `UiZoom`), centred on the paper. [ade-transcript.md](ade-transcript.md#turns) has the
+behaviour; `AdeTurnsFxTest` pins it.
+
+![A finished turn, folded, light](images/ade-redesign-2026-12-12/p2-done-after-light.png)
+
+**The prompt** is a quiet bubble at the column's end: the frame tone, no border, the 8 px radius with a 4 px corner at
+the bottom end (the one exception to the radii above), at most 80 % of the column. Its hover row is under it.
+
+**The work** is one muted 12 px line under the prompt: a chevron, the words, and a hairline rule to the column's
+end. Running, it is the ticker under the transcript: the accent spinner, what the agent does now, the turn's clock and
+its steps ("Editing README.md · 0:07 · 3 steps"). Finished, "Worked 41 s · read 3 files · ran `mvn test` · edited 1
+file", a command in the monospace face. A failed call turns the line's words the danger colour, with ✗ before them.
+Open, the tool cards, thoughts and subagent cards show under it as before.
+
+**The answer** is the reply's prose at 14.5 px in the column; a code block takes the column's width.
+
+**The footer** is one row: a chip per changed file (frame tone, 8 px radius, its name and +N −M), Review and Undo as
+small buttons, the time in meta type, and a quiet Copy icon. The latest turn's footer has the recap over the row when
+there is something to say (a failure, the tasks, how a plan was answered, the agent's question and buttons).
 
 ## Decision dock
 
@@ -367,8 +391,9 @@ for every Editora change still hold too.
 1. **One end-of-turn box, or a pinned task list plus a wrap-up card?** The UX comparison
    (`docs/ade-ux-comparison-2026-12.md`, [PR 2155](https://github.com/adriandeleon/Editora/pull/2155)) suggested one
    box at the end of the transcript, as Claude Code does, and it was built (PR #2194). **Settled 2026-12-09 by adl:
-   the two cells.** The task list is pinned over the transcript and the wrap-up card is the transcript's last entry
-   ([ade-transcript.md](ade-transcript.md), The task list and the wrap-up card).
+   the two cells.** The task list is pinned over the transcript and the wrap-up card is the transcript's last entry.
+   Since P2 (2026-12-13) the wrap-up card is each turn's footer, with the recap in the latest
+   ([ade-transcript.md](ade-transcript.md#turns)).
 2. **Group the sidebar by project or by state?** **Settled 2026-12-09 by adl: by project.** Waiting sessions come
    first in their group and show in the header count, and Ctrl+Alt+W jumps to them. The status grouping the
    comparison suggested ("Needs you" on top, then Working, Ready to merge, and Done) was one click away (PR #2206)
