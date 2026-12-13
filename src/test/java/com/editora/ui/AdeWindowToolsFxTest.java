@@ -248,7 +248,15 @@ class AdeWindowToolsFxTest {
                 .toList());
         assertEquals(List.of(tr("ade.proposal.start"), tr("ade.proposal.dismiss")), rows);
         FxTestSupport.runOnFx(() -> sessions.list().menu().getItems().get(1).fire());
-        assertNull(record(sessions, id).extras().proposal(row.proposal().id()), "Dismiss on the row drops it");
+        // The record is written off the FX thread: wait for the write, not for the next FX pulse.
+        Await.until(
+                () -> onFx(() -> sessions.catalog()
+                                .find(id)
+                                .orElseThrow()
+                                .extras()
+                                .proposal(row.proposal().id())
+                        == null),
+                "Dismiss on the row drops it");
         Await.until(
                 () -> onFx(() -> sessions.list().rows().stream()
                                 .filter(AdeSessionList.Proposed.class::isInstance)

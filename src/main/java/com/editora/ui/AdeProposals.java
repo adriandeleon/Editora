@@ -1,7 +1,11 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.LongSupplier;
@@ -49,6 +53,13 @@ final class AdeProposals {
     private final Host host;
     private final LongSupplier clock;
 
+    /**
+     * Proposals made here whose write to the record may not have landed yet, by chat: {@link Host#update} writes off
+     * the FX thread, so a record read right after a proposal may not hold it. The cap counts these too, or an agent
+     * that proposes several at once gets past it. Each goes once its record shows it, or once started or dismissed.
+     */
+    private final Map<String, Map<String, SessionExtras.Proposal>> sent = new HashMap<>();
+
     AdeProposals(Host host) {
         this(host, System::currentTimeMillis);
     }
@@ -84,9 +95,33 @@ final class AdeProposals {
         return null;
     }
 
-    /** {@code r}'s proposals still open now: not expired. */
+    /** {@code r}'s proposals still open now (not expired), with those made here that its record does not hold yet. */
     List<SessionExtras.Proposal> open(SessionRecord r) {
-        return r.extras().withoutExpired(clock.getAsLong()).proposals();
+        long now = clock.getAsLong();
+        List<SessionExtras.Proposal> kept = r.extras().withoutExpired(now).proposals();
+        Map<String, SessionExtras.Proposal> inFlight = sent.get(r.id());
+        if (inFlight == null) {
+            return kept;
+        }
+        for (SessionExtras.Proposal p : kept) {
+            inFlight.remove(p.id()); // written: the record counts it now
+        }
+        inFlight.values().removeIf(p -> p.expired(now));
+        if (inFlight.isEmpty()) {
+            sent.remove(r.id());
+            return kept;
+        }
+        List<SessionExtras.Proposal> out = new ArrayList<>(kept);
+        out.addAll(inFlight.values());
+        return out;
+    }
+
+    /** Proposal {@code id} of chat {@code chatId} was started or dismissed: no longer counted as on its way. */
+    private void forget(String chatId, String id) {
+        Map<String, SessionExtras.Proposal> inFlight = sent.get(chatId);
+        if (inFlight != null && inFlight.remove(id) != null && inFlight.isEmpty()) {
+            sent.remove(chatId);
+        }
     }
 
     /**
@@ -96,6 +131,10 @@ final class AdeProposals {
     TranscriptEvent.Proposal propose(String callerId, String title, String brief, boolean worktree) {
         long now = clock.getAsLong();
         SessionExtras.Proposal p = new SessionExtras.Proposal(newId(), title, brief, worktree, now);
+        SessionRecord seen = host.record(callerId).orElse(null);
+        if (seen != null && open(seen).size() < SessionExtras.MAX_PROPOSALS) { // past the cap its write drops it too
+            sent.computeIfAbsent(callerId, k -> new LinkedHashMap<>()).put(p.id(), p);
+        }
         host.update(callerId, r -> {
             SessionExtras kept = r.extras().withoutExpired(now);
             return kept.proposals().size() >= SessionExtras.MAX_PROPOSALS
@@ -150,6 +189,7 @@ final class AdeProposals {
             host.say(AdeSideSessions.refusal(parent, refused.get()));
             return;
         }
+        forget(chatId, id);
         host.update(chatId, r -> r.withExtras(r.extras().withoutProposal(id)));
         settle(chatId, id, AdeProposalCard.Outcome.STARTED);
         host.start(request(parent, p), parent.id(), p.title());
@@ -157,6 +197,7 @@ final class AdeProposals {
 
     /** Dismisses proposal {@code id} of chat {@code chatId}: it goes from the record, and its card folds. */
     void dismiss(String chatId, String id) {
+        forget(chatId, id);
         host.update(chatId, r -> r.withExtras(r.extras().withoutProposal(id)));
         settle(chatId, id, AdeProposalCard.Outcome.DISMISSED);
         host.say(tr("ade.proposal.dismissed"));

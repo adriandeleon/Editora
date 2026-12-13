@@ -69,8 +69,9 @@ class AdeCatalogToneTest {
 
     /**
      * Each catalog's word for "chat", as its ADE strings used it before the sweep. Chinese 对话 also makes "dialog"
-     * (对话框) and "transcript" (对话记录), which are not a chat; Russian чат is matched at a word's start only, so
-     * "начать" (to start) is no hit.
+     * (对话框), "transcript" (对话记录) and the agent's "conversation" (对话历史: what Rewind and a forked side session
+     * take along), which are not a chat; Russian чат is matched at a word's start only, so "начать" (to start) is no
+     * hit.
      */
     private static final Map<String, Pattern> CHAT = Map.ofEntries(
             Map.entry("", word("\\bchats?\\b")),
@@ -83,7 +84,7 @@ class AdeCatalogToneTest {
             Map.entry("_pl", word("\\bczat")),
             Map.entry("_pt", word("\\bchats?\\b")),
             Map.entry("_ru", word("(?<![а-яё])чат")),
-            Map.entry("_zh", word("聊天|对话(?!框|记录)")));
+            Map.entry("_zh", word("聊天|对话(?!框|记录|历史)")));
 
     private static Pattern word(String regex) {
         return Pattern.compile(regex, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
