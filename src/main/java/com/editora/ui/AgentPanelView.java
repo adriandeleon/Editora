@@ -8,6 +8,8 @@ import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
 import com.editora.session.TranscriptView;
 
+import static com.editora.i18n.Messages.tr;
+
 /**
  * Shows a {@link TranscriptModel} in an {@link AgentPanel}: each event becomes the panel call that draws it. A
  * permission card answered here settles the request in the model (the first answer from any view wins), and one
@@ -46,6 +48,7 @@ final class AgentPanelView implements TranscriptView {
             case TranscriptEvent.ToolCall c -> panel.toolCall(c.call());
             case TranscriptEvent.ToolLine l -> panel.appendToolLine(l.command());
             case TranscriptEvent.Line l -> panel.appendLine(l.text());
+            case TranscriptEvent.AutofixResult r -> panel.appendLine(tr("ade.autofix.card.result", r.text()));
             // The panel draws no note card (the ADE's, docs/ade-side-sessions.md): a line saying whose turn ended.
             case TranscriptEvent.SideNote n -> panel.appendLine(AdeSideNoteCard.line(n));
             case TranscriptEvent.SideStarted s ->

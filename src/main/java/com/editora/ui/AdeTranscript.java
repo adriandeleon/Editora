@@ -632,7 +632,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         switch (event) {
             case TranscriptEvent.UserPrompt p -> {
                 closeOpen();
-                add(new AdeTranscriptEntry.Prompt(p.text(), p.context(), p.turn(), p.at()));
+                add(new AdeTranscriptEntry.Prompt(p.text(), p.context(), p.turn(), p.at(), p.autofix()));
                 retryable = null;
                 cards.turnStarted(); // a plan, and a wrap-up, are their turn's
                 turnStartedAt = p.at() > 0 ? p.at() : 0;
@@ -657,6 +657,10 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             case TranscriptEvent.Line l -> {
                 closeOpen();
                 add(new AdeTranscriptEntry.Line(l.text(), false));
+            }
+            case TranscriptEvent.AutofixResult r -> {
+                closeOpen();
+                add(new AdeTranscriptEntry.AutofixResult(r.text(), r.stopped()));
             }
             case TranscriptEvent.SideNote n -> {
                 closeOpen();

@@ -109,6 +109,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     static final String REFRESH_PR = "ade.pr.refresh";
     /** Auto-fix for the shown chat's pull request, on or off (docs/ade-autofix.md). No default chord. */
     static final String AUTOFIX_TOGGLE = "ade.autofix.toggle";
+    /** Fix anyway (D7): the shown chat's uncommitted changes do not hold Auto-fix's next turn. No default chord. */
+    static final String AUTOFIX_FIX_ANYWAY = "ade.autofix.fixAnyway";
+    /** Turn off Auto-fix for every chat ("stop everything"). No default chord. */
+    static final String AUTOFIX_TURN_OFF_ALL = "ade.autofix.turnOffAll";
 
     // The task list's and the wrap-up card's buttons, as commands (KBD-01; docs/ade-transcript.md, "Keyboard and
     // access"). No default chords. Each acts only while its card shows, and its menu row and palette line say why not.
@@ -373,7 +377,13 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         AdePrHost prHost = fake != null ? fake.apply(windows) : new AdePrServices(windows, shared::getSettings);
         this.pr = new AdeSessionPr(
                 prHost, shared, keymap, chats, sides, panes, () -> attention.windowFocused.getAsBoolean(), prHost());
-        lifecycle.onTurnEnded(pr::anyTurnEnded); // every chat's, shown or not: Auto-fix reads its pull request
+        // Every chat's turn end, shown or not: Auto-fix reads its pull request; an Auto-fix turn's row stops ringing.
+        lifecycle.onTurnEnded((id, autofixEnded) -> {
+            if (autofixEnded != null) {
+                list.setAutofixFixing(id, false);
+            }
+            pr.anyTurnEnded(id, autofixEnded);
+        });
         this.prWatch = pr.watch;
         prWatch.listen(list::prSeen); // the sidebar row's pull request icon: what the watch read, no read of its own
         this.openPr = pr.open;
@@ -703,6 +713,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         registry.register(Command.of(FIX_CHECKS, pr::fixChecks));
         registry.register(Command.of(REFRESH_PR, prWatch::refresh));
         registry.register(Command.of(AUTOFIX_TOGGLE, pr::toggleAutofix));
+        registry.register(Command.of(AUTOFIX_FIX_ANYWAY, pr::fixAnyway));
+        registry.register(Command.of(AUTOFIX_TURN_OFF_ALL, pr::turnOffAllAutofix));
         registry.register(Command.of(
                 SELECT_MODE, () -> onFocusedChat(c -> choices.choose(c, AdeAgentChoices.Kind.MODE))));
         registry.register(Command.of(
@@ -940,7 +952,14 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         return List.of(
                 new AdeChrome.MenuDef(BRANCH_MENU, branch),
                 new AdeChrome.MenuDef(
-                        PR_MENU, new ArrayList<>(List.of(OPEN_PR, FIX_CHECKS, REFRESH_PR, AUTOFIX_TOGGLE))),
+                        PR_MENU,
+                        new ArrayList<>(List.of(
+                                OPEN_PR,
+                                FIX_CHECKS,
+                                REFRESH_PR,
+                                AUTOFIX_TOGGLE,
+                                AUTOFIX_FIX_ANYWAY,
+                                AUTOFIX_TURN_OFF_ALL))),
                 new AdeChrome.MenuDef(CARDS_MENU, cards),
                 new AdeChrome.MenuDef(AGENT_MENU, agentRows()));
     }
@@ -1116,6 +1135,13 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             @Override
             public void toggleUnread(SessionRecord record) {
                 update(record.id(), x -> x.withUnread(!x.unread()));
+            }
+
+            @Override
+            public void toggleAutofix(SessionRecord record) {
+                if (record.id().equals(shownId())) {
+                    pr.toggleAutofix();
+                }
             }
 
             @Override
@@ -2192,17 +2218,17 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
-            public boolean fire(String id, String prompt) {
-                return lifecycle.autofix(id, prompt);
+            public boolean fire(String id, String prompt, String about) {
+                boolean started = lifecycle.autofix(id, prompt, about);
+                if (started) {
+                    list.setAutofixFixing(id, true);
+                }
+                return started;
             }
 
             @Override
-            public void notify(String id, String text) {
-                echo.say(text); // a desktop notification comes with AF4
-                AdeChat chat = chats.get(id);
-                if (chat != null && chat.session != null) {
-                    chat.transcript().add(new TranscriptEvent.Line(text));
-                }
+            public void notice(String id, AdeAutofix.Notice kind, String text) {
+                autofixNotice(id, kind, text);
             }
 
             @Override
@@ -2210,6 +2236,36 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 return AdeChatLogs.redactor(shared.getSettings()).apply(text);
             }
         };
+    }
+
+    /**
+     * What Auto-fix did for chat {@code id} by itself (docs/ade-autofix.md, "Notifications"): a desktop notification
+     * as Settings say; a turn's result or a stop as the result line in the chat, when it is open here; a stop also in
+     * the echo area; and a hold or a stop marks the chat unread unless you look at it.
+     */
+    void autofixNotice(String id, AdeAutofix.Notice kind, String text) {
+        String title = record(id).map(AdeSessionList::titleOf).orElse("");
+        String said = switch (kind) {
+            case STOPPED -> tr("ade.autofix.status.stopped", text);
+            default -> text;
+        };
+        if (kind == AdeAutofix.Notice.STOPPED) {
+            echo.say(tr("ade.autofix.notify.stopped", title, text));
+        }
+        if (kind == AdeAutofix.Notice.PUSHED
+                || kind == AdeAutofix.Notice.NO_CHANGE
+                || kind == AdeAutofix.Notice.STOPPED) {
+            AdeChat chat = chats.get(id);
+            if (chat != null && chat.session != null) {
+                chat.transcript()
+                        .add(new TranscriptEvent.AutofixResult(
+                                said, kind != AdeAutofix.Notice.PUSHED && kind != AdeAutofix.Notice.NO_CHANGE));
+            }
+        }
+        if ((kind == AdeAutofix.Notice.HELD || kind == AdeAutofix.Notice.STOPPED) && !attention.viewing(id)) {
+            records.update(id, r -> r.withUnread(true));
+        }
+        attention.autofix(id, kind == AdeAutofix.Notice.STARTED, said);
     }
 
     /**

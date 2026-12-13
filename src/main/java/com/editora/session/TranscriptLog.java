@@ -81,6 +81,9 @@ public final class TranscriptLog {
                 if (p.context() != null) {
                     n.put("context", redact.apply(p.context()));
                 }
+                if (p.autofix() != null) { // an older build reads it as the user's prompt
+                    n.put("origin", "autofix").put("about", redact.apply(p.autofix()));
+                }
                 putAt(n, p.at());
             }
             case TranscriptEvent.AgentText t -> {
@@ -99,6 +102,10 @@ public final class TranscriptLog {
             case TranscriptEvent.ToolCall c -> writeCall(n.put("type", "tool"), c.call(), redact);
             case TranscriptEvent.ToolLine l -> n.put("type", "toolLine").put("text", redact.apply(l.command()));
             case TranscriptEvent.Line l -> n.put("type", "line").put("text", redact.apply(l.text()));
+            case TranscriptEvent.AutofixResult r -> // an older build drops it
+                n.put("type", "autofixResult")
+                        .put("text", redact.apply(r.text()))
+                        .put("stopped", r.stopped());
             case TranscriptEvent.Failure f -> n.put("type", "failure").put("text", redact.apply(f.message()));
             case TranscriptEvent.Permission p
             when isPlan(p.request()) -> {
@@ -234,14 +241,20 @@ public final class TranscriptLog {
         }
         String s = n.path("text").asText("");
         return switch (n.path("type").asText("")) {
-            case "prompt" ->
-                TranscriptEvent.UserPrompt.sentAt(
+            case "prompt" -> {
+                TranscriptEvent.UserPrompt p = TranscriptEvent.UserPrompt.sentAt(
                         s, n.hasNonNull("context") ? n.get("context").asText() : null, true, at(n));
+                yield "autofix".equals(n.path("origin").asText(""))
+                        ? p.byAutofix(n.path("about").asText(""))
+                        : p;
+            }
             case "reply" -> new TranscriptEvent.AgentText(s, at(n));
             case "thought" -> new TranscriptEvent.Thought(s);
             case "tool" -> n.hasNonNull("id") ? new TranscriptEvent.ToolCall(readCall(n)) : null;
             case "toolLine" -> new TranscriptEvent.ToolLine(s);
             case "line" -> new TranscriptEvent.Line(s);
+            case "autofixResult" ->
+                new TranscriptEvent.AutofixResult(s, n.path("stopped").asBoolean());
             case "failure" -> new TranscriptEvent.Failure(s, null);
             case "permission" -> new Note("permission", s);
             case "summary" ->

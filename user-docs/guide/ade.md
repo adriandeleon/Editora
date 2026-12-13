@@ -1165,11 +1165,19 @@ the line says until when Auto-fix waits.
 
 When it finds something, Auto-fix starts a turn in the session with what
 happened: the failed checks with the end of their logs, the files in conflict
-with the base, or the new comments. The turn starts with the line "Auto-fix
-started this turn". The logs and comments are passed to the agent as data, not
-as instructions, and secrets in the logs are hidden first. The agent fixes, runs
-the narrowest check, commits and pushes, in the session's own mode: in Ask or Edit
-it still asks you first.
+with the base, or the new comments. The logs and comments are passed to the
+agent as data, not as instructions, and secrets in the logs are hidden first.
+The agent fixes, runs the narrowest check, commits and pushes, in the session's own
+mode: in Ask or Edit it still asks you first.
+
+The turn's prompt is not drawn as yours. It is an **Auto-fix card**, ⟳ Auto-fix
+with what woke it ("PR #12 · checks failed (build)"), and **What Auto-fix sent**
+folded under it: press it to read the whole prompt, logs and comments included.
+The card has Copy and Rewind to Here, but no Edit, and Up in the composer skips
+it. When Auto-fix has read the pull request again after the turn, a **Result**
+line follows it: the commit it pushed (and whether that was a fast-forward), "no
+push", or why Auto-fix stopped, with how many of the hour's fixes are used. A
+chat log keeps both; an older Editora shows the card as a plain prompt.
 
 Auto-fix waits for you:
 
@@ -1177,6 +1185,11 @@ Auto-fix waits for you:
   queued, which always go first;
 - while the worktree has uncommitted changes: commit or stash them first;
 - while the folder is on another branch than the pull request's.
+
+While it waits on uncommitted changes, the PR pane offers **Fix anyway**, which
+lets one turn go with the changed files named to the agent (it commits only what
+the fix needs), and **Turn off**. **Session: Auto-fix Anyway** in the command
+palette does the same.
 
 A session whose agent was let go while idle, or that was never opened since the
 ADE started, is resumed for the turn.
@@ -1202,7 +1215,39 @@ be turned on, and the line says why, when there is no open pull request, when
 `gh` or `glab` is missing or not signed in, in Plan mode, in a mode that never
 asks, or when another session already runs Auto-fix for the same pull request.
 
-The switch is kept with the session: when the ADE opens again, Auto-fix resumes
+After a stop the PR pane offers **Turn on again**; what Auto-fix handled stays
+handled. To stop it everywhere at once, **Session: Turn Off Auto-fix for Every
+Session**. A check you never want acted on: right-click its row in the PR pane
+and choose **Ignore for Auto-fix** (**Watch for Auto-fix** undoes it). The session
+keeps the list.
+
+The sidebar shows Auto-fix as a small wrench at the top right of the row's pull
+request icon: plain while it watches, ringed while its turn runs, struck through
+when it is paused or stopped. The row's tooltip and what a screen reader says
+end with "Auto-fix on", "fixing", "paused" or "stopped", and the row's menu has
+an **Auto-fix** item. A hold or a stop marks the session unread. The banner above
+the chat ends with "Auto-fix on", and its **Fix checks** says that Auto-fix acts
+by itself.
+
+Desktop notifications: what Auto-fix did (a push, no push, a hold, a pause, a
+stop, a rate-limit wait of more than an hour) is posted when you are not looking
+at the session; the "done" of its turn is not posted as well. That it started a
+turn is not posted unless you ask for it.
+
+In **Settings ▸ AI Agent**, the **Auto-fix** group sets:
+
+| Setting | Default |
+| --- | --- |
+| Auto-fix turns per pull request in an hour (1–10) | 3 |
+| Stop when the same check fails after this many fixes (2–10) | 3 |
+| Act on merge conflicts | On |
+| Act on review comments from | People who can write to the repository |
+| Checks Auto-fix never acts on (names, `*` and `?` allowed, for every project) | None |
+| Turn Auto-fix on for new pull requests (opened or adopted from the ADE) | Off |
+| Notify me about what Auto-fix did | When I am not looking at it |
+| Notify me when Auto-fix starts a turn | Never |
+
+The switch is kept with the chat: when the ADE opens again, Auto-fix resumes
 where it was. An IDE window on its own watches nothing.
 
 ### Preview
