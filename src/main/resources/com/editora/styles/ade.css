@@ -592,11 +592,21 @@
 .ade-state-pill.ade-state-failed { -fx-background-color: -state-red-bg; }
 .ade-state-pill.ade-state-failed .ade-state-glyph,
 .ade-state-pill.ade-state-failed .ade-state-text { -fx-text-fill: -state-red; }
+/* The ADE's one ring (AdeUsageRing, P12): the plan's usage here in the header, the context in use on the composer's
+   bar (.ade-context-ring, no padding). A thin track and the share in the accent; amber near a limit, red at it. */
 .ade-usage-ring { -fx-padding: 4; }
-.ade-usage-ring-track { -fx-fill: transparent; -fx-stroke: -color-neutral-muted; -fx-stroke-width: 2.5; }
-.ade-usage-ring-used { -fx-fill: transparent; -fx-stroke: -state-accent; -fx-stroke-width: 2.5; }
-.ade-usage-ring.plan-warn .ade-usage-ring-used { -fx-stroke: -state-amber; }
-.ade-usage-ring.plan-danger .ade-usage-ring-used { -fx-stroke: -state-red; }
+.ade-usage-ring.ade-context-ring { -fx-padding: 0; }
+.ade-usage-ring-track { -fx-fill: transparent; -fx-stroke: -color-border-default; -fx-stroke-width: 2.5; }
+.ade-usage-ring-used {
+    -fx-fill: transparent;
+    -fx-stroke: -color-accent-emphasis;
+    -fx-stroke-width: 2.5;
+    -fx-stroke-line-cap: butt;
+}
+.ade-usage-ring.plan-warn .ade-usage-ring-used,
+.ade-usage-ring.context-warn .ade-usage-ring-used { -fx-stroke: -state-amber; }
+.ade-usage-ring.plan-danger .ade-usage-ring-used,
+.ade-usage-ring.context-danger .ade-usage-ring-used { -fx-stroke: -state-red; }
 .button.ade-header-review {
     -fx-background-color: -ade-frame;
     -fx-background-radius: 8;
@@ -1044,16 +1054,7 @@
 }
 .button.ade-composer-add .icon-line { -fx-stroke: -color-fg-muted; -fx-stroke-width: 1.5; }
 .button.ade-composer-add:hover .icon-line { -fx-stroke: -color-fg-default; }
-/* The context ring: a thin track and the share in use, the accent, amber from 80 %, red near full. */
-.ade-context-ring-track { -fx-fill: transparent; -fx-stroke: -color-border-default; -fx-stroke-width: 2.5; }
-.ade-context-ring-fill {
-    -fx-fill: transparent;
-    -fx-stroke: -color-accent-emphasis;
-    -fx-stroke-width: 2.5;
-    -fx-stroke-line-cap: butt;
-}
-.ade-context-ring.context-warn .ade-context-ring-fill { -fx-stroke: -state-amber; }
-.ade-context-ring.context-danger .ade-context-ring-fill { -fx-stroke: -state-red; }
+/* The context ring is the ADE's one ring (AdeUsageRing): its rules are with the header's, above. */
 /* The one round button: the accent, its glyph in the on-accent ink; one size in its three states. */
 .button.ade-composer-send {
     -fx-background-color: -color-accent-emphasis;
@@ -1090,3 +1091,27 @@
 /* The plan limit line over the card: amber near a limit, red at it, ⚠ in its words (ACC-05). */
 .ade-composer-limit-warn { -fx-text-fill: -state-amber; -fx-font-size: 12px; -fx-padding: 0 0 0 4; }
 .ade-composer-limit-warn.ade-composer-limit-danger { -fx-text-fill: -state-red; }
+/* ---- P12 density (docs/ade-ui-design.md, "Density and reading width"): Settings' "Density" puts .ade-compact on the
+   window's root (.ade-window) while it is Compact, and these rules tighten the spacing of the sidebar's rows, the
+   transcript, the header, the composer, the rail and the status bar; nothing is set per node. Comfortable is the
+   spacing above. Where the code sets a padding or a gap, the same value is written here too: a rule that stops matching
+   gives a node its initial value, not the code's, so Compact turned off must find Comfortable's rule. Still on the
+   4/8 grid, 2 px as the half step of a dense row. ---- */
+.ade-session-header { -fx-padding: 4 12 4 16; -fx-min-height: 44; }
+.ade-composer { -fx-padding: 4 16 12 16; }
+.ade-compact .ade-sessions .list-cell { -fx-padding: 2 8 2 8; }
+.ade-compact .ade-sessions .ade-session-group-cell { -fx-padding: 8 8 2 8; }
+.ade-compact .ade-transcript .ade-entry { -fx-padding: 2 16 2 16; }
+.ade-compact .ade-transcript .ade-prompt { -fx-padding: 4 12 4 12; }
+.ade-compact .ade-transcript .ade-reply .markdown-preview { -fx-spacing: 4; }
+.ade-compact .ade-transcript .ade-reply .markdown-preview-wrap,
+.ade-compact .ade-transcript .ade-reply-plain { -fx-padding: 2 2 2 2; }
+.ade-compact .ade-transcript .ade-turn-footer { -fx-padding: 2 0 4 0; }
+.ade-compact .ade-transcript .ade-ticker { -fx-padding: 2 16 4 16; }
+.ade-compact .ade-header { -fx-padding: 2 8 2 12; }
+.ade-compact .ade-session-header { -fx-padding: 2 12 2 16; -fx-min-height: 36; }
+.ade-compact .ade-session-header .button.ade-header-review { -fx-padding: 2 8 2 8; }
+.ade-compact .ade-composer { -fx-padding: 2 16 8 16; }
+.ade-compact .ade-composer-card { -fx-padding: 4 8 4 12; }
+.ade-compact .tool-stripe.ade-pane-stripe { -fx-padding: 4 2 4 2; -fx-spacing: 4; }
+.ade-compact .ade-status-bar { -fx-padding: 2 12 2 12; }

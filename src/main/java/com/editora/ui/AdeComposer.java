@@ -24,13 +24,9 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.scene.shape.Arc;
-import javafx.scene.shape.ArcType;
-import javafx.scene.shape.Circle;
 import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 import javafx.stage.FileChooser;
@@ -123,9 +119,6 @@ final class AdeComposer extends VBox {
     /** The most rows the field grows to while its column's height is not known yet. */
     static final int MAX_ROWS_UNSIZED = 12;
 
-    /** The context ring's outer size, before the UI zoom. */
-    static final double RING_SIZE = 18;
-
     /** The image files Attach image… offers. */
     static final List<String> IMAGE_PATTERNS =
             List.of("*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.bmp", "*.PNG", "*.JPG", "*.JPEG");
@@ -160,8 +153,8 @@ final class AdeComposer extends VBox {
     private final Label agent = new Label();
     private final FlowPane chips = new FlowPane();
     private final VBox queueRows = new VBox();
-    /** The context ring (U5, P4): the share of the context in use, its words in the tooltip. */
-    private final ContextRing ring = new ContextRing();
+    /** The context ring (U5, P4): the share of the context in use, its words in the tooltip; the ADE's one ring (P12). */
+    private final AdeUsageRing ring = AdeUsageRing.context();
 
     private final Bar bar = new Bar();
     /** What the ring stands for in short: the share in use ("40%"), or the usage line without a context size. */
@@ -308,9 +301,6 @@ final class AdeComposer extends VBox {
         UiZoom.spacing(queueRows, 4);
         queueRows.managedProperty().bind(queueRows.visibleProperty());
         queueRows.setVisible(false);
-        ring.managedProperty().bind(ring.visibleProperty());
-        ring.setVisible(false);
-        LazyTooltip.install(ring, this::meterTip);
         // Files dropped on the composer are attached, as on the IDE's panel.
         addEventHandler(DragEvent.DRAG_OVER, e -> {
             if (e.getDragboard().hasFiles()) {
@@ -459,59 +449,6 @@ final class AdeComposer extends VBox {
         private void squeeze(boolean on) {
             squeezed = on;
             agent.setVisible(!on && !agent.getText().isEmpty());
-        }
-    }
-
-    /**
-     * The context ring (U5, P4): a thin circle, filled clockwise from the top by the share of the context in use; the
-     * accent, amber from {@link #CONTEXT_WARN}, red from {@link #CONTEXT_DANGER} ({@code context-warn}, {@code
-     * context-danger}). The share and the tokens are its tooltip and accessible text, so it never rests on colour
-     * (ACC-05). A fixed size: a new share redraws the arc and lays nothing out.
-     */
-    static final class ContextRing extends Pane {
-        private final Circle track = new Circle();
-        private final Arc fill = new Arc();
-
-        ContextRing() {
-            getStyleClass().add("ade-context-ring");
-            track.getStyleClass().add("ade-context-ring-track");
-            fill.getStyleClass().add("ade-context-ring-fill");
-            fill.setType(ArcType.OPEN);
-            fill.setStartAngle(90);
-            double size = UiZoom.px(RING_SIZE);
-            double r = size / 2 - UiZoom.px(2);
-            for (javafx.scene.shape.Shape s : List.of(track, fill)) {
-                s.setManaged(false);
-            }
-            track.setCenterX(size / 2);
-            track.setCenterY(size / 2);
-            track.setRadius(r);
-            fill.setCenterX(size / 2);
-            fill.setCenterY(size / 2);
-            fill.setRadiusX(r);
-            fill.setRadiusY(r);
-            getChildren().addAll(track, fill);
-            setMinSize(size, size);
-            setPrefSize(size, size);
-            setMaxSize(size, size);
-            setFocusTraversable(false);
-            setAccessibleRole(javafx.scene.AccessibleRole.TEXT);
-        }
-
-        /** Fills {@code share} (0–1) of the ring, its colour by the thresholds. */
-        void show(double share) {
-            fill.setLength(-360 * Math.clamp(share, 0, 1));
-            getStyleClass().removeAll("context-warn", "context-danger");
-            if (share >= CONTEXT_DANGER) {
-                getStyleClass().add("context-danger");
-            } else if (share >= CONTEXT_WARN) {
-                getStyleClass().add("context-warn");
-            }
-        }
-
-        /** The arc's length in degrees, negative as it runs clockwise (tests). */
-        double arcLength() {
-            return fill.getLength();
         }
     }
 
@@ -1214,24 +1151,28 @@ final class AdeComposer extends VBox {
     }
 
     /** The context ring (tests). */
-    ContextRing ring() {
+    AdeUsageRing ring() {
         return ring;
     }
 
     private void refreshMeter() {
         boolean sized = contextSize > 0;
         String used = usage;
-        ring.setVisible(sized || used != null);
-        if (!ring.isVisible()) {
-            ring.show(0);
+        if (!sized && used == null) {
+            ring.set(0, null, null); // no figures: hidden
             ringText = "";
             return;
         }
         // Without a context size the ring stays empty and its tooltip says the usage.
         double fill = sized ? Math.min(1, (double) contextUsed / contextSize) : 0;
-        ring.show(fill);
+        ring.set(fill, contextTone(fill), meterTip());
         ringText = sized ? tr("ade.context.percent", Math.round(100 * fill)) : used == null ? "" : used;
-        ring.setAccessibleText(meterTip());
+    }
+
+    /** The ring's colour for {@code share} of the context in use: red from {@link #CONTEXT_DANGER}, amber from {@link
+     * #CONTEXT_WARN}, else the accent (null). Pure. */
+    static @Nullable String contextTone(double share) {
+        return share >= CONTEXT_DANGER ? "context-danger" : share >= CONTEXT_WARN ? "context-warn" : null;
     }
 
     private String meterTip() {

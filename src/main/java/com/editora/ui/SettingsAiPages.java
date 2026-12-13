@@ -488,6 +488,26 @@ final class SettingsAiPages {
                 Settings::isAdeAlwaysExpandWork,
                 Settings::setAdeAlwaysExpandWork,
                 "ade agentic sessions transcript turn work steps tools expand open fold collapse always show");
+        // P12: the window's spacing and the transcript's reading column (docs/ade-ui-design.md, "Density and reading
+        // width").
+        w.choiceRow(
+                ade,
+                Category.AGENT,
+                "adeDensity",
+                true,
+                Settings.ADE_DENSITY_CHOICES,
+                Settings::getAdeDensity,
+                Settings::setAdeDensity,
+                adeKeys + "density compact comfortable dense tight spacing padding rows sidebar transcript");
+        w.choiceRow(
+                ade,
+                Category.AGENT,
+                "adeReadingWidth",
+                true,
+                Settings.ADE_READING_WIDTH_CHOICES,
+                Settings::getAdeReadingWidth,
+                Settings::setAdeReadingWidth,
+                adeKeys + "reading width column narrow normal wide full transcript answer measure line length");
         w.choiceRow(
                 ade,
                 Category.AGENT,

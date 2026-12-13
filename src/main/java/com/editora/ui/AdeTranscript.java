@@ -81,6 +81,13 @@ public final class AdeTranscript extends VBox implements TranscriptView {
      */
     static final double COLUMN_WIDTH = 720;
 
+    /**
+     * The reading column in force, in logical pixels at 100 % zoom: {@link #COLUMN_WIDTH} unless Settings' "Reading
+     * width" says otherwise ({@link #setReadingWidth}, P12); {@link Double#MAX_VALUE} for its Full width. Every entry's
+     * node and the ticker are at most its width at the UI zoom now, so the column grows with the zoom.
+     */
+    private double column = COLUMN_WIDTH;
+
     private final TranscriptModel model;
     private final Consumer<AcpJson.Location> onOpenLocation;
     private @Nullable Consumer<String> onOpenLink;
@@ -364,7 +371,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         UiZoom.spacing(busyRow, 6);
         busyRow.getStyleClass().addAll("ade-busy", "ade-ticker");
         busyRow.setAlignment(Pos.CENTER_LEFT);
-        UiZoom.maxWidth(busyRow, COLUMN_WIDTH);
+        UiZoom.follow(busyRow, "maxWidth", () -> busyRow.setMaxWidth(columnPx()));
         showBusy(false);
 
         // A file link shows the file's change in the Diff pane when it has one; Shift+click or Shift+Enter opens it in
@@ -1702,6 +1709,36 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         showTicker();
     }
 
+    /**
+     * Settings' "Reading width" (P12): the reading column at most {@code logical} pixels wide at 100 % zoom (600, 720,
+     * 960; {@link Double#MAX_VALUE} for the transcript's whole width). The nodes built take it at once, the ticker too;
+     * the others as they are built. The prompt's bubble keeps its share of the column, and a code block and a tool's
+     * output stay in it.
+     */
+    void setReadingWidth(double logical) {
+        if (logical <= 0 || column == logical) {
+            return;
+        }
+        column = logical;
+        double px = columnPx();
+        for (AdeTranscriptEntry e : built.keySet()) {
+            if (e.node instanceof Region region) {
+                region.setMaxWidth(px);
+            }
+        }
+        busyRow.setMaxWidth(px);
+    }
+
+    /** The reading column in force, in logical pixels at 100 % zoom ({@link Double#MAX_VALUE}: the whole width). */
+    double readingWidth() {
+        return column;
+    }
+
+    /** The reading column's width at the UI zoom now: the most an entry's node and the ticker take. */
+    private double columnPx() {
+        return column == Double.MAX_VALUE ? Double.MAX_VALUE : UiZoom.px(column);
+    }
+
     /** Whether Settings' "Always expand the agent's work" is on here (tests). */
     boolean alwaysExpandWork() {
         return alwaysExpand;
@@ -2181,7 +2218,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         if (fresh) {
             nodesBuilt++;
             if (node instanceof Region region) {
-                UiZoom.maxWidth(region, COLUMN_WIDTH); // the reading column (P2)
+                // The reading column (P2), at the reading width and the UI zoom in force (P12).
+                UiZoom.follow(region, "maxWidth", () -> region.setMaxWidth(columnPx()));
                 region.setMinWidth(0);
             }
             if (entry instanceof AdeTranscriptEntry.Reply reply

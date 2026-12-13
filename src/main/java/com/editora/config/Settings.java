@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 220;
+    public static final int SCHEMA_VERSION = 221;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -665,6 +665,17 @@ public class Settings {
      * turn's work folds to its one line (docs/ade-transcript.md, "Turns"; P2 of the ADE redesign, D1).
      */
     private boolean adeAlwaysExpandWork;
+    /**
+     * How tightly the ADE window is spaced: {@link #ADE_DENSITY_COMFORTABLE} (the default) or {@link
+     * #ADE_DENSITY_COMPACT}, tighter rows in the sidebar, the transcript, the header, the composer and the rail
+     * (docs/ade-ui-design.md, "Density and reading width"; P12 of the ADE redesign).
+     */
+    private String adeDensity = ADE_DENSITY_COMFORTABLE;
+    /**
+     * How wide the ADE transcript's reading column is at most, before the UI zoom: one of {@link
+     * #ADE_READING_WIDTH_CHOICES}, {@link #ADE_READING_NORMAL} (720 px) by default (P12 of the ADE redesign).
+     */
+    private String adeReadingWidth = ADE_READING_NORMAL;
     /**
      * What Enter (Send) does in a Claude Code session of the ADE while a turn runs: {@link #ADE_ENTER_QUEUE} (the
      * prompt waits for the turn to end) or {@link #ADE_ENTER_STEER} (it goes into the turn; docs/ade-sessions.md).
@@ -4355,6 +4366,56 @@ public class Settings {
 
     public void setAdeAlwaysExpandWork(boolean adeAlwaysExpandWork) {
         this.adeAlwaysExpandWork = adeAlwaysExpandWork;
+    }
+
+    /** The ADE's spacing as it always was (the default). */
+    public static final String ADE_DENSITY_COMFORTABLE = "comfortable";
+    /** The ADE's tighter spacing: more rows and more of the transcript on the screen. */
+    public static final String ADE_DENSITY_COMPACT = "compact";
+    /** The ADE's densities, in the order the Settings row and the palette list them. */
+    public static final List<String> ADE_DENSITY_CHOICES = List.of(ADE_DENSITY_COMFORTABLE, ADE_DENSITY_COMPACT);
+
+    /** The ADE window's density: one of {@link #ADE_DENSITY_CHOICES}. */
+    public String getAdeDensity() {
+        return ADE_DENSITY_CHOICES.contains(adeDensity) ? adeDensity : ADE_DENSITY_COMFORTABLE;
+    }
+
+    public void setAdeDensity(@Nullable String value) {
+        this.adeDensity = value != null && ADE_DENSITY_CHOICES.contains(value) ? value : ADE_DENSITY_COMFORTABLE;
+    }
+
+    /** The ADE transcript's reading column at 600 px. */
+    public static final String ADE_READING_NARROW = "narrow";
+    /** The ADE transcript's reading column at 720 px (the default). */
+    public static final String ADE_READING_NORMAL = "normal";
+    /** The ADE transcript's reading column at 960 px. */
+    public static final String ADE_READING_WIDE = "wide";
+    /** The ADE transcript's reading column as wide as the transcript. */
+    public static final String ADE_READING_FULL = "full";
+    /** The ADE's reading widths, narrowest first, as the Settings row and the palette list them. */
+    public static final List<String> ADE_READING_WIDTH_CHOICES =
+            List.of(ADE_READING_NARROW, ADE_READING_NORMAL, ADE_READING_WIDE, ADE_READING_FULL);
+
+    /** The ADE transcript's reading width: one of {@link #ADE_READING_WIDTH_CHOICES}. */
+    public String getAdeReadingWidth() {
+        return ADE_READING_WIDTH_CHOICES.contains(adeReadingWidth) ? adeReadingWidth : ADE_READING_NORMAL;
+    }
+
+    public void setAdeReadingWidth(@Nullable String value) {
+        this.adeReadingWidth = value != null && ADE_READING_WIDTH_CHOICES.contains(value) ? value : ADE_READING_NORMAL;
+    }
+
+    /**
+     * The reading column's width in logical pixels at 100 % zoom for {@code choice}: 600, 720, 960, or
+     * {@link Double#MAX_VALUE} for {@link #ADE_READING_FULL}; an unknown choice is {@link #ADE_READING_NORMAL}'s. Pure.
+     */
+    public static double adeReadingColumn(@Nullable String choice) {
+        return switch (choice == null ? ADE_READING_NORMAL : choice) {
+            case ADE_READING_NARROW -> 600;
+            case ADE_READING_WIDE -> 960;
+            case ADE_READING_FULL -> Double.MAX_VALUE;
+            default -> 720;
+        };
     }
 
     /** Enter while a turn runs queues the prompt for after it (the default). */

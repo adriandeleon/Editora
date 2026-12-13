@@ -687,6 +687,18 @@ final class SettingCommands {
                 flag("settings.adeAutoAdvance", Settings::isAdeAutoAdvance, Settings::setAdeAutoAdvance),
                 flag("settings.adeKeepAwake", Settings::isAdeKeepAwake, Settings::setAdeKeepAwake),
                 flag("settings.adeAlwaysExpandWork", Settings::isAdeAlwaysExpandWork, Settings::setAdeAlwaysExpandWork),
+                choice(
+                        key("settings.adeDensity"),
+                        Settings.ADE_DENSITY_CHOICES,
+                        "settings.adeDensity.",
+                        Settings::getAdeDensity,
+                        Settings::setAdeDensity),
+                choice(
+                        key("settings.adeReadingWidth"),
+                        Settings.ADE_READING_WIDTH_CHOICES,
+                        "settings.adeReadingWidth.",
+                        Settings::getAdeReadingWidth,
+                        Settings::setAdeReadingWidth),
                 number(
                         key("settings.adeAutofixPerHour"),
                         Settings::getAdeAutofixPerHour,

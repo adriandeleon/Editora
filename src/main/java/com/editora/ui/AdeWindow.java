@@ -66,6 +66,12 @@ public interface AdeWindow {
 
         /** Shows an IDE window, opening one when none is, and its Settings on AI Agent ▸ ADE sessions (W4). */
         default void showAdeSettingsInIde() {}
+
+        /**
+         * The window changed a setting in the shared settings (its View ▸ Toggle Compact Density, P12): saved and
+         * applied in every window, an open Settings window included, as a Settings row's change is.
+         */
+        default void settingChanged() {}
     }
 
     /**

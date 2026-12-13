@@ -577,7 +577,11 @@ public enum ConfigSchema {
                     // v219→220: + adeAlwaysExpandWork (off) — a finished turn's work folds to its one line in the ADE
                     // transcript; on, every turn's work shows open (ADE redesign P2, D1). Additive: absent is the
                     // default.
-                    Map.entry(219, (Migration) ConfigMigrations::identity)),
+                    Map.entry(219, (Migration) ConfigMigrations::identity),
+                    // v220→221: + adeDensity ("comfortable") and adeReadingWidth ("normal") — the ADE window's
+                    // spacing and its transcript's reading column (ADE redesign P12). Additive: absent is the default,
+                    // which is how the window looked before.
+                    Map.entry(220, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without
