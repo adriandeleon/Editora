@@ -467,7 +467,7 @@ class AdeSideSessionsFxTest {
             assertEquals(child, sessions.shownId());
             sessions.list().select(parent);
             actions.openBeside(child);
-            assertTrue(((AdeSplitView) sessions.center()).isOpen(), "the split opened for it");
+            assertTrue(sessions.split().isOpen(), "the split opened for it");
             actions.review(child);
             assertFalse(sessions.openSide("no-such-chat", false));
         });

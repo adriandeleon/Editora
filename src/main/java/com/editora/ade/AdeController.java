@@ -222,6 +222,15 @@ public final class AdeController implements AdeWindow {
     /** The session whose side pane shows, by record id; null before the first (P7). */
     private @Nullable String paneSession;
 
+    /** Whether review mode shows over the middle column (P8): the side pane column is then closed. */
+    private boolean reviewing;
+
+    /**
+     * The side pane that was open as review mode opened, which comes back as it closes; null for none (P8). Switching
+     * sessions meanwhile sets it to the new session's own.
+     */
+    private @Nullable String paneBeforeReview;
+
     /**
      * Whether the user has dragged a divider. Until then the side columns are set from the saved widths whenever the
      * split's width changes: on Windows at 200 % the split is first laid out narrower than the window it ends up in.
@@ -440,6 +449,7 @@ public final class AdeController implements AdeWindow {
         bar.node().getStyleClass().add("ade-menu-bar");
         this.menus = bar;
         filled.setOnAvailabilityChanged(bar::refreshEnablement);
+        filled.setOnReviewMode(this::reviewMode);
         HBox header = header();
         BorderPane root = new BorderPane(over);
         root.setRight(stripe);
@@ -1144,9 +1154,10 @@ public final class AdeController implements AdeWindow {
         if (session != null) {
             rememberPane(session);
         }
-        s.pane = state.pane;
+        String before = paneBeforeReview;
+        s.pane = reviewing && before != null ? before : state.pane;
         s.sidebarVisible = state.sidebarVisible;
-        s.paneVisible = paneOpen();
+        s.paneVisible = reviewing ? before != null : paneOpen(); // review mode is not kept (P8)
         s.sessionPanes = state.sessionPanes == null ? null : new java.util.LinkedHashMap<>(state.sessionPanes);
         s.statusBarVisible = state.statusBarVisible;
         s.maximized = stage.isMaximized();
@@ -1358,6 +1369,12 @@ public final class AdeController implements AdeWindow {
         if (column == null || split == null || sides == null || !AdeWindowState.PANES.contains(pane)) {
             return;
         }
+        Content filled = content;
+        if (reviewing && filled != null) {
+            // A pane asked for in review mode: the review closes, and the pane asked for opens (P8).
+            paneBeforeReview = null;
+            filled.closeReviewMode();
+        }
         boolean shown = paneOpen();
         // The columns keep the widths they have now, dragged or not.
         state.sidebarWidth = shownWidth(sidebar, state.sidebarWidth);
@@ -1537,6 +1554,15 @@ public final class AdeController implements AdeWindow {
         if (kept == null && was == null) {
             return; // the first session: the pane the user opened before any session stays as it is
         }
+        if (reviewing) {
+            // Review mode keeps the column closed: this session's own pane comes back as the review closes (P8).
+            paneBeforeReview = kept != null && kept.open ? kept.pane : null;
+            if (kept != null) {
+                state.pane = kept.pane;
+                state.paneWidth = kept.width;
+            }
+            return;
+        }
         state.sidebarWidth = shownWidth(sidebar, state.sidebarWidth);
         if (kept != null && kept.open) {
             state.paneWidth = kept.width;
@@ -1557,7 +1583,43 @@ public final class AdeController implements AdeWindow {
 
     /** Keeps session {@code id}'s pane as it is now: which, whether open, and its width (P7). */
     private void rememberPane(String id) {
+        String before = paneBeforeReview;
+        if (reviewing) {
+            // Closed for the review only: the session keeps the pane it had open (P8).
+            state.rememberPane(
+                    id, before != null ? before : state.pane, before != null, shownWidth(sidePane, state.paneWidth));
+            return;
+        }
         state.rememberPane(id, state.pane, paneOpen(), shownWidth(sidePane, state.paneWidth));
+    }
+
+    /**
+     * Review mode opened ({@code on}) or closed over the middle column (P8, decision D4): the side pane column closes
+     * while it shows, and the pane that was open comes back as it closes. The rail stays, to open a pane (which closes
+     * the review).
+     */
+    private void reviewMode(boolean on) {
+        if (on == reviewing) {
+            return;
+        }
+        if (on) {
+            paneBeforeReview = paneOpen() ? state.pane : null;
+            hidePane();
+            reviewing = true;
+            return;
+        }
+        reviewing = false;
+        String back = paneBeforeReview;
+        paneBeforeReview = null;
+        if (back != null) {
+            state.sidebarWidth = shownWidth(sidebar, state.sidebarWidth);
+            openPane(back);
+        }
+    }
+
+    /** Whether review mode shows over the middle column (tests). */
+    public boolean reviewing() {
+        return reviewing;
     }
 
     /** The side pane on screen, or {@code null} when the column is hidden. */

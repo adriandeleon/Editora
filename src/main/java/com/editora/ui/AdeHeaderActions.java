@@ -271,6 +271,14 @@ final class AdeHeaderActions {
      * turn. Refused while its turn runs; never pushes. Afterwards the header's counts and the Diff pane read again.
      */
     void commit() {
+        commit(null);
+    }
+
+    /**
+     * Commit… with {@code message} as the dialog's message (review mode's, P8), or the draft from the session's title
+     * and the agent's last answer (null). The same refusals and the same dialog as the header's Commit.
+     */
+    void commit(@Nullable String message) {
         String why = whyNot(AdeSessions.COMMIT);
         if (why != null) {
             host.echo().say(why);
@@ -287,8 +295,10 @@ final class AdeHeaderActions {
         goingBack = chat.id; // a prompt sent meanwhile waits, as during a way back (W1)
         waysBack.commit(
                 folder,
-                AdeSessionList.titleOf(r),
-                reply != null && !reply.isBlank() ? reply : r.lastRecap(),
+                message != null
+                        ? message
+                        : AdeCommit.draft(
+                                AdeSessionList.titleOf(r), reply != null && !reply.isBlank() ? reply : r.lastRecap()),
                 owner.unsavedUnder(folder),
                 () -> chat.transcript().busy() ? tr("ade.back.turnRunning") : null,
                 done -> {
