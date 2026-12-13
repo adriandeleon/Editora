@@ -150,6 +150,30 @@ class AdePrFxTest {
         });
     }
 
+    /**
+     * P7 of docs/ade-redesign-proposals-2026-12-12.md: the empty PR pane offers Open PR as its next action only when
+     * the branch has commits to propose; with none ahead of its base it shows the branch alone.
+     */
+    @Test
+    void openPrIsOfferedOnlyWhenTheBranchHasCommits() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdePrWatch w = watch();
+            AdePrPane pane = new AdePrPane(w, host, s -> {});
+            pane.follow(new TranscriptModel());
+            java.util.function.BooleanSupplier offered = () -> pane.view().lookupAll(".button").stream()
+                    .anyMatch(n -> n.isVisible()
+                            && n instanceof javafx.scene.control.Button b
+                            && b.getText().equals(tr("ade.pr.openPr")));
+            host.branch = new AdePr.Branch(null, "agent/fix", "main", 0, 0, "", 0, "origin", "");
+            w.follow(chat(0), FOLDER);
+            assertFalse(offered.getAsBoolean(), "no commit to propose: no Open PR");
+            host.branch = new AdePr.Branch(null, "agent/fix", "main", 1, 0, "", 0, "origin", "");
+            w.refresh();
+            assertTrue(offered.getAsBoolean(), "a commit ahead: Open PR");
+            w.dispose();
+        });
+    }
+
     @Test
     void withAPullRequestThePaneShowsItsTitleStateChecksAndComments() throws Exception {
         FxTestSupport.runOnFx(() -> {

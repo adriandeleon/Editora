@@ -54,6 +54,12 @@ final class AdeConfigSection {
     /** What runs once a configuration started: the Running section looks again. */
     private Runnable started = () -> {};
 
+    /**
+     * Whether a configuration the ADE starts is listed: the Run pane's empty state offers Run App then (P7 of
+     * docs/ade-redesign-proposals-2026-12-12.md).
+     */
+    final javafx.beans.property.ReadOnlyBooleanWrapper startable = new javafx.beans.property.ReadOnlyBooleanWrapper();
+
     AdeConfigSection(AdePaneHost host) {
         this.host = host;
         heading.setText(tr("ade.configs.heading"));
@@ -93,6 +99,7 @@ final class AdeConfigSection {
         rows.getChildren().clear();
         showNote("");
         AdeFolderPane.shown(view, false);
+        startable.set(false);
     }
 
     /** Reads the project's configurations again, off the FX thread. */
@@ -132,6 +139,17 @@ final class AdeConfigSection {
         }
         rows.getChildren().setAll(boxes);
         AdeFolderPane.shown(view, !configs.isEmpty());
+        startable.set(configs.stream().anyMatch(c -> AdeConfigRuns.ideOnly(c) == null));
+    }
+
+    /** Run App (P7): starts the first configuration the ADE starts; false when there is none. */
+    boolean startFirst() {
+        for (Row row : shown) {
+            if (AdeConfigRuns.ideOnly(row.config) == null) {
+                return startConfig(row.config);
+            }
+        }
+        return false;
     }
 
     private void showNote(String text) {

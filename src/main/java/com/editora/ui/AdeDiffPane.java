@@ -683,9 +683,8 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         }
         AgentSession session = c.session();
         AgentChangeSets changes = session == null ? null : session.changes();
-        if (session == null
-                || changes == null
-                || (c.folder() == null && changes.turns().isEmpty())) {
+        if (session == null || changes == null || changes.turns().isEmpty()) {
+            // Nothing changed yet: "No changes yet.", and nothing else (P7), not "No agent change is left to review".
             show(List.of(), tr(nothingKept(c)), "");
             return;
         }

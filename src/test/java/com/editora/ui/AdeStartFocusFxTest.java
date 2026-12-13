@@ -182,14 +182,18 @@ class AdeStartFocusFxTest {
         awaitTurnEnded(sessions);
     }
 
+    /**
+     * A first launch has the side pane closed, and since P7 of docs/ade-redesign-proposals-2026-12-12.md (decision D3)
+     * the first session no longer opens it (the ADE UI/UX review's V5 did): the keyboard stays in the composer.
+     */
     @Test
-    void aFirstLaunchHasTheSidePaneClosedUntilASessionShows() throws Exception {
+    void aFirstLaunchHasTheSidePaneClosedAndTheFirstSessionLeavesItClosed() throws Exception {
         AdeSessions sessions = openAde(false);
         FxTestSupport.runOnFx(() -> assertNull(fx.ade().paneShown(), "nothing to show in it yet"));
         startFromTheButton(sessions, "Trim the spaces #echo", false);
         FxTestSupport.runOnFx(() -> {
-            assertNotNull(fx.ade().paneShown(), "the first session opens it");
-            assertTrue(inComposer(sessions), "and the keyboard stays in the composer: " + focusOwner());
+            assertNull(fx.ade().paneShown(), "the first session leaves it closed (D3)");
+            assertTrue(inComposer(sessions), "the keyboard stays in the composer: " + focusOwner());
         });
         awaitTurnEnded(sessions);
     }

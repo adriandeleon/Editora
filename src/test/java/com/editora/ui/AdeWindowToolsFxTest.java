@@ -175,10 +175,11 @@ class AdeWindowToolsFxTest {
 
         String second = startChat(sessions, "two"); // now on screen
         assertEquals(second, FxTestSupport.callOnFx(sessions::shownId));
+        assertNull(FxTestSupport.callOnFx(panes::shown), "a new session starts with the pane closed (P7)");
         McpChats.Reply<String> elsewhere = firstTools.showPane("diff", null, 0);
         assertNull(elsewhere.value(), "a session not on screen shows nothing");
         assertTrue(String.valueOf(elsewhere.refusal()).contains("another session"), elsewhere.refusal());
-        assertEquals("runTest", FxTestSupport.callOnFx(panes::shown));
+        assertNull(FxTestSupport.callOnFx(panes::shown), "still closed: the first session's call showed nothing");
     }
 
     @Test

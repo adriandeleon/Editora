@@ -168,4 +168,34 @@ class AdeConfigSectionFxTest {
         FxTestSupport.runOnFx(section::stop);
         assertFalse(FxTestSupport.callOnFx(() -> section.startConfig(config("Serve", "shell", "x"))));
     }
+
+    /**
+     * P7 of docs/ade-redesign-proposals-2026-12-12.md: the empty Run pane offers Run App when the project has a
+     * configuration the ADE starts, and Run App starts the first such one in the chat's folder.
+     */
+    @Test
+    void theEmptyRunPanesRunAppStartsTheFirstConfigurationItCan() throws Exception {
+        Host host = new Host();
+        host.configs = List.of(config("App", "java", ""), config("Serve", "shell", "serve.sh"));
+        Path folder = Path.of("/w/app");
+        AdeRunTestPane pane = FxTestSupport.callOnFx(() -> {
+            AdeRunTestPane p = new AdeRunTestPane(host);
+            p.follow(new com.editora.session.TranscriptModel(), folder);
+            return p;
+        });
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            List<Button> actions = pane.nextActions();
+            assertEquals(2, actions.size(), "no test run yet: Run Tests and Run App");
+            Button runApp = actions.get(1);
+            assertEquals(tr("ade.runTestPane.runApp"), runApp.getText());
+            assertTrue(runApp.isVisible(), "a configuration the ADE starts: Run App shows");
+            runApp.fire();
+        });
+        assertEquals(List.of("Serve in app"), host.started, "the first one it can start, in the chat's folder");
+        host.configs = List.of(config("App", "java", ""));
+        FxTestSupport.runOnFx(() -> pane.follow(new com.editora.session.TranscriptModel(), Path.of("/w/other")));
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> assertFalse(pane.nextActions().get(1).isVisible(), "none it starts: no Run App"));
+    }
 }

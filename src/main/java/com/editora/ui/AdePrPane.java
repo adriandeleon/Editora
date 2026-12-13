@@ -416,7 +416,14 @@ final class AdePrPane implements AdePane {
         boolean noRemote = w != null && w.problem() == AdePr.Problem.NO_REMOTE;
         // The note says what the folder lacks (no remote, no forge, …): the branch line does not say it again (S10).
         show(branchLine, branchText(b, noRemote));
-        boolean canOpen = record != null && s.folder() != null && !has && record.prNumber() == 0 && !s.reading();
+        // Offered when the branch has commits to propose (P7: an empty pane offers its next action); a branch not read
+        // yet keeps it, and Open PR says what is missing.
+        boolean canOpen = record != null
+                && s.folder() != null
+                && !has
+                && record.prNumber() == 0
+                && !s.reading()
+                && (b == null || b.ahead() > 0);
         open.setVisible(canOpen);
         open.setManaged(canOpen);
         open.setDisable(whereMissing); // it could only say the note's problem again (S10)

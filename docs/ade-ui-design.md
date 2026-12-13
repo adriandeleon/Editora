@@ -32,8 +32,10 @@ The dark versions are on the canvas's Dark page, at the same places.
 
 The window has three columns: the sessions sidebar (260 px; the IDE's projects as headings, each with its sessions,
 under a Needs you group, see [ade-projects.md](ade-projects.md)), the transcript (fluid, 640 px minimum), and one
-side pane (420–560 px) next to a stripe of 8 pane buttons. The header bar carries the menu (WIN-03), the
-session's title, the waiting count, and Show IDE window. The status bar's left side is the echo area (WIN-16).
+side pane (420–560 px) next to a rail of 8 pane buttons. Since P7 the side pane is closed until asked for, each session
+keeps its own, and below 1,100 px it lies over the transcript instead of squeezing it (see "The side pane and its
+rail" below). The header bar carries the menu (WIN-03), the session's title, the waiting count, and Show IDE window.
+The status bar's left side is the echo area (WIN-16).
 
 ### Status of a session
 
@@ -138,6 +140,35 @@ window is reached by its command, menu row and the palette (KBD-15).
 **Empty states.** A calm column centred on the paper, at most 520 px wide: a title, one muted sentence, one main
 button in the accent with its chord beside it as a chip, then the quieter extras (recent projects, the agents found,
 the first launch's keymap question).
+
+## The side pane and its rail
+
+Since 2026-12-13 (P7 of [the redesign proposals](ade-redesign-proposals-2026-12-12.md), decision D3). The full
+behaviour is in [ade-side-panes.md](ade-side-panes.md#the-rail-and-each-sessions-pane-p7).
+
+![The rail's badges with the side pane closed, light](images/ade-redesign-2026-12-12/p7-rail-closed-light.png)
+
+- **Closed by default.** A new window and a new session show no pane: the transcript has the width. The pane opens
+  on a rail button, its chord or its menu row, and never by itself, not on a file change or any other agent activity
+  (D3); the rail's badge says there is something to see.
+- **The rail.** The stripe of pane buttons on the frame. A button's badge, at its top right, says what its closed pane
+  has for the session shown: a count in an accent pill (Diff, the files to review), a count in an amber pill, red
+  with an error (Problems), done/total in a quiet pill (Plan), a green dot (Run, while the agent runs a command or the
+  tests run) or a dot coloured by the pull request's checks (PR: green passing, amber pending, red failing, the
+  accent with none). The badge's words are in the button's tooltip and accessible name, after the pane's name and
+  chord (ACC-05: never colour alone). A badge changes in place, with no motion; P11 owns motion.
+- **One pane per session.** Each session keeps its pane open or closed, which pane, and its width; switching sessions
+  restores them. `ade-state.json` keeps them (`sessionPanes`, schema 6).
+- **Narrow windows.** Below 1,100 px of window width the pane lies over the transcript from the right, with a shadow on
+  its edge and no scrim; the transcript keeps its width. Esc in the pane, or a click outside it, closes it. At 1,100 px
+  or more it docks beside the transcript in the split, as before.
+
+![The side pane over the transcript in a narrow window, dark](images/ade-redesign-2026-12-12/p7-narrow-overlay-dark.png)
+
+- **Empty panes offer the next action.** Diff says "No changes yet."; the Run pane with no run offers **Run Tests**
+  and, when the project has a run configuration the ADE starts, **Run App**; the PR pane offers **Open PR…** once the
+  branch has commits; Preview focuses its address field and offers the running apps' addresses; Problems says "No
+  problems in the files this session changed"; Terminal opens a shell; Files lists the folder.
 
 ## Decision dock
 

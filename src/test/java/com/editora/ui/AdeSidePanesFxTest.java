@@ -188,24 +188,37 @@ class AdeSidePanesFxTest {
         });
     }
 
-    /** W19: an ade-state.json saved with the Tasks pane shown opens on the Plan pane. */
+    /**
+     * W19: an ade-state.json saved with the Tasks pane shown opens on the Plan pane. P7: a file an older build wrote
+     * (schema 5, no {@code sessionPanes}) still loads, and the chat it kept shows the pane it left open.
+     */
     @Test
     void aStateSavedOnTheTasksPaneOpensOnThePlanPane() throws Exception {
-        openAde();
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "look");
+        Await.until(() -> onFx(() -> !sessions.chat(id).transcript().busy()), "the first turn ended");
         FxTestSupport.runOnFx(() -> ade().close());
         assertTrue(fx.shared.flushWrites());
         Path state = fx.shared.getAdeStateFile();
         String json = Files.readString(state);
-        // The column was shown when it was saved: a fresh window keeps it closed until a session shows (V5).
+        assertTrue(json.contains("\"sessionPanes\""), json);
+        // As an older build wrote it: schema 5, no sessionPanes, the Tasks pane shown.
         Files.writeString(
                 state,
-                json.replaceAll("\"pane\"\\s*:\\s*\"[a-zA-Z]+\"", "\"pane\": \"tasks\"")
+                json.replaceAll("(?s),?\\s*\"sessionPanes\"\\s*:\\s*\\{.*?\\}\\s*\\}", "")
+                        .replaceAll("\"schemaVersion\"\\s*:\\s*\\d+", "\"schemaVersion\": 5")
+                        .replaceAll("\"pane\"\\s*:\\s*\"[a-zA-Z]+\"", "\"pane\": \"tasks\"")
                         .replaceAll("\"paneVisible\"\\s*:\\s*false", "\"paneVisible\": true"));
-        assertEquals("plan", fx.shared.readAdeState().pane);
-        assertTrue(fx.shared.readAdeState().paneVisible);
+        assertFalse(Files.readString(state).contains("sessionPanes"), Files.readString(state));
+        AdeWindowState read = fx.shared.readAdeState();
+        assertEquals("plan", read.pane);
+        assertTrue(read.paneVisible);
+        assertEquals(id, read.splitChats.getFirst(), "the chat it kept");
+        assertNotNull(read.paneOf(id), "the kept chat gets the window's pane");
+        assertTrue(read.paneOf(id).open);
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
         Await.until(() -> onFx(() -> ade() != null && ade().isBuilt()), "the ADE opened again");
-        FxTestSupport.runOnFx(() -> assertEquals("plan", ade().paneShown()));
+        Await.until(() -> onFx(() -> "plan".equals(ade().paneShown())), "the kept chat shows the Plan pane");
     }
 
     @Test
@@ -305,6 +318,11 @@ class AdeSidePanesFxTest {
         });
 
         String second = startChat(sessions, "second");
+        // A new session starts with the pane closed (P7): it is opened on it.
+        FxTestSupport.runOnFx(() -> {
+            assertNull(ade().paneShown(), "the new session starts closed");
+            ade().registry().run("tool.adePlan");
+        });
         TranscriptModel secondModel =
                 FxTestSupport.callOnFx(() -> sessions.chat(second).transcript());
         FxTestSupport.runOnFx(() -> {
