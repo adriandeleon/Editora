@@ -418,18 +418,53 @@ class AdeSidePanesFxTest {
         for (String tool :
                 List.of(AdePaneHost.TERMINAL, AdePaneHost.TEST_RESULTS, AdePaneHost.PROBLEMS, AdePaneHost.PROJECT)) {
             FxTestSupport.runOnFx(() -> host.showInIde(folder, tool));
-            Await.until(
-                    () -> onFx(() -> fx.windowManager.liveControllers().stream().anyMatch(c -> {
-                        ToolWindow tw = switch (tool) {
-                            case AdePaneHost.TERMINAL -> c.terminalToolWindow;
-                            case AdePaneHost.TEST_RESULTS -> c.testResultsToolWindow;
-                            case AdePaneHost.PROBLEMS -> c.problemsToolWindow;
-                            default -> c.projectToolWindow;
-                        };
-                        return host.ideWindowOn(folder) && tw != null && c.toolWindows.isOpen(tw);
-                    })),
-                    tool + " opens in the IDE window on the folder");
+            // CI's macOS lane, 2026-12-13: Problems did not open in 30 s, once, and passed on a rerun. It would not
+            // fail again here or on Linux, so the failure says what each window had open, and what the check threw.
+            Throwable[] threw = new Throwable[1];
+            boolean open = Await.holdsWithin(
+                    () -> {
+                        try {
+                            return FxTestSupport.callOnFx(() -> fx.windowManager.liveControllers().stream()
+                                    .anyMatch(c -> host.ideWindowOn(folder)
+                                            && toolWindow(c, tool) != null
+                                            && c.toolWindows.isOpen(toolWindow(c, tool))));
+                        } catch (Exception | AssertionError e) {
+                            threw[0] = e;
+                            return false;
+                        }
+                    },
+                    Await.DEFAULT_TIMEOUT);
+            if (!open) {
+                throw new AssertionError(
+                        tool + " did not open in the IDE window on the folder: "
+                                + FxTestSupport.callOnFx(() -> windowsOpen(folder, host)),
+                        threw[0]);
+            }
         }
+    }
+
+    private static @Nullable ToolWindow toolWindow(MainController c, String tool) {
+        return switch (tool) {
+            case AdePaneHost.TERMINAL -> c.terminalToolWindow;
+            case AdePaneHost.TEST_RESULTS -> c.testResultsToolWindow;
+            case AdePaneHost.PROBLEMS -> c.problemsToolWindow;
+            default -> c.projectToolWindow;
+        };
+    }
+
+    /** Each live window's project root and open tool windows, for a failure message. FX thread. */
+    private String windowsOpen(Path folder, AdePaneHost host) {
+        StringBuilder out = new StringBuilder("ideWindowOn=" + host.ideWindowOn(folder));
+        for (MainController c : fx.windowManager.liveControllers()) {
+            out.append("; window on ").append(c.windowProjectRoot()).append(" has ");
+            out.append(
+                    c.toolWindows == null
+                            ? "no tool windows yet"
+                            : c.toolWindows.getOpenToolWindows().stream()
+                                    .map(ToolWindow::getId)
+                                    .toList());
+        }
+        return out.toString();
     }
 
     /**
