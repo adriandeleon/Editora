@@ -267,7 +267,13 @@ class AdePlanCardFxTest {
             assertEquals(1, host.composerFocused);
         });
         FxTestSupport.runOnFx(() -> {
-            // Answered with the focus elsewhere: it stays where it was.
+            // Answered with the focus elsewhere: it stays where it was. The test's host takes no focus for the
+            // composer, and the dock shows the same plan buttons again for the next plan (P3). The scene lets go of
+            // a focus owner taken out of it only at its next pulse; with no pulse between the two blocks (a loaded
+            // full run) the reused Approve only button still held the focus once docked again. So the focus is put
+            // elsewhere here, as the composer would have taken it.
+            view.requestFocus();
+            assertNotSame(view.turnCards().approveOnlyButton(), view.getScene().getFocusOwner());
             planModeTurn(model, "1. Read");
             pastGrace();
             assertTrue(view.turnCards().reject(""));
