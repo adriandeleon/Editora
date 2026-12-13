@@ -497,7 +497,7 @@ class AdeSidePanesFxTest {
 
     /**
      * F4 of the 2026-12-11 re-check, adl's decision: the chat chords reach the window from the Terminal pane, so
-     * Ctrl+Shift+N (New session in the CUA keymap) opens New Session there instead of going to the shell.
+     * Ctrl+Shift+N (New session in the CUA keymap; ⇧⌘U on macOS) opens New Session there instead of going to the shell.
      */
     @Test
     void ctrlShiftNInTheTerminalPaneOpensNewSession() throws Exception {
@@ -505,7 +505,10 @@ class AdeSidePanesFxTest {
         assertEquals(1, newSessionsAskedFromTheTerminal(sessions), "Ctrl+Shift+N opened New Session");
     }
 
-    /** F4: a {@code -agent.newSession} entry in Settings → Terminal → Commands that reach Editora keeps it with the shell. */
+    /**
+     * F4: a {@code -agent.newSession} entry in Settings → Terminal → Commands that reach Editora keeps it with the shell,
+     * on macOS too, where every other Cmd chord reaches Editora.
+     */
     @Test
     void aMinusEntryKeepsCtrlShiftNWithTheShell() throws Exception {
         AdeSessions sessions = openAde(s -> {
@@ -516,7 +519,10 @@ class AdeSidePanesFxTest {
         assertEquals(0, newSessionsAskedFromTheTerminal(sessions), "the chord stayed with the shell");
     }
 
-    /** Starts a chat, shows its Terminal pane, presses Ctrl+Shift+N in the shell and counts New Session's dialogs. */
+    /**
+     * Starts a chat, shows its Terminal pane, presses New Session's chord in the shell (Ctrl+Shift+N, ⇧⌘U on macOS) and
+     * counts New Session's dialogs.
+     */
     private int newSessionsAskedFromTheTerminal(AdeSessions sessions) throws Exception {
         startChat(sessions, "look");
         FxTestSupport.runOnFx(() -> ade().registry().run("tool.adeTerminal"));
@@ -533,17 +539,19 @@ class AdeSidePanesFxTest {
                 return Optional.empty();
             };
             Node shell = terminal.shownTerminal().activeView();
+            // New Session's chord in the cua keymap: Ctrl+Shift+N, and ⇧⌘U on macOS (cua.mac.json).
+            boolean mac = com.editora.command.KeymapManager.isMac();
             Event.fireEvent(
                     shell,
                     new javafx.scene.input.KeyEvent(
                             javafx.scene.input.KeyEvent.KEY_PRESSED,
                             "",
                             "",
-                            javafx.scene.input.KeyCode.N,
+                            mac ? javafx.scene.input.KeyCode.U : javafx.scene.input.KeyCode.N,
                             true,
-                            true,
+                            !mac,
                             false,
-                            false));
+                            mac));
         });
         FxTestSupport.drainFx();
         return asked.get();
