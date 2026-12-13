@@ -115,7 +115,9 @@ before and after pictures (`docs/images/ade-redesign-2026-12-12/p6-*.png`). `doc
 transcript's turns, one at work and one finished, folded and opened (`clicksel .ade-work`), for the redesign's P2
 pictures (`p2-*.png`); `retext` rewrites a `TextFlow`'s runs too, such as the work line's "Worked 0 s".
 `docs11/ade-rail.txt` shows the side pane closed with the rail's badges, open, laid over the transcript at 1,000 px,
-and the empty Run and Diff panes; it made P7's pictures (`p7-*.png` there).
+and the empty Run and Diff panes; it made P7's pictures (`p7-*.png` there). `docs11/ade-jump.txt` opens
+Jump To… (`aderun ade.jump`) over three sessions, one archived, and types words their transcripts hold; it made the
+P10 pictures (`p10-*.png`, the harness's `.dark.png` renamed `-dark.png`).
 
 | Op | Meaning |
 | --- | --- |
