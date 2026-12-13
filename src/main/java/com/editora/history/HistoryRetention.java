@@ -368,6 +368,40 @@ public final class HistoryRetention {
         return totalBytes(bucket) > maxTotalBytes && storedBytes(bucket) > maxTotalBytes;
     }
 
+    /**
+     * Files {@code rev} under {@code key} in {@code bucket} as a recorded revision is: folded into the file's list
+     * ({@link #fold}), the list pruned by {@code policy}, then the project's byte budget enforced across the bucket.
+     * False when the bucket already held a row with this text (nothing changed, nothing to save). Mutates
+     * {@code bucket}; the caller persists it. Shared by a window's {@code HistoryCoordinator} and the windowless
+     * recorder of ADE M2, so both keep a revision the same way.
+     */
+    public static boolean file(
+            Map<String, List<HistoryRevision>> bucket,
+            String key,
+            HistoryRevision rev,
+            RetentionPolicy policy,
+            long now) {
+        List<HistoryRevision> current = bucket.getOrDefault(key, List.of());
+        List<HistoryRevision> updated = fold(current, rev, AUTOSAVE_COALESCE_MILLIS);
+        if (updated == current) {
+            return false;
+        }
+        bucket.put(key, prune(updated, policy.maxPerFile(), policy.maxAgeMillis(), now));
+        // Nearly every record leaves the project inside its budget, and then there is nothing to rebuild.
+        long budget = policy.maxTotalBytesPerProject();
+        if (exceedsBudget(bucket, budget)) {
+            // A file over its share gives up its own older revisions first (see enforceProjectBudget).
+            Map<String, List<HistoryRevision>> wanted = enforceProjectBudget(bucket, budget);
+            bucket.keySet().removeIf(file -> !wanted.containsKey(file));
+            wanted.forEach((file, revisions) -> {
+                if (!revisions.equals(bucket.get(file))) {
+                    bucket.put(file, revisions);
+                }
+            });
+        }
+        return true;
+    }
+
     /** How close together automatic saves are folded into one revision (see {@link #replacesNewestAutosave}). */
     public static final long AUTOSAVE_COALESCE_MILLIS = 5 * 60_000L;
 

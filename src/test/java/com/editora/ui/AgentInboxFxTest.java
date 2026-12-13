@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -53,6 +54,14 @@ class AgentInboxFxTest {
         Path root;
 
         boolean trusted = true;
+
+        /** Every activity the session reported, in order: its text, or "" for none. */
+        final List<String> activity = new ArrayList<>();
+
+        @Override
+        public void agentActivity(String text, boolean needsYou) {
+            activity.add(text == null ? "" : text);
+        }
 
         @Override
         public boolean trustForAgent(Path root) {
@@ -118,6 +127,106 @@ class AgentInboxFxTest {
             }
         }
         return out.toString();
+    }
+
+    @Test
+    void aNewSessionNeverShowsTheOldReplysTailThatWasStillQueued() throws Exception {
+        // ADE review 2026-12, L10: dispose left the inbox as it was, so a drain already scheduled added the old
+        // agent's last chunks to the transcript New Session had just cleared.
+        Host host = new Host();
+        host.settings.setAiEnabled(true);
+        host.settings.setAgentSupport(true);
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            AgentCoordinator coordinator = new AgentCoordinator(host, new Ops());
+            async.onClose(coordinator::shutdown);
+            FxTestSupport.runOnFx(() -> {
+                coordinator.panel();
+                coordinator.onUpdate(update(AcpJson.UpdateKind.AGENT_MESSAGE, "the old reply's tail"));
+                coordinator.newSession(); // before the drain the update asked for runs
+            });
+            async.awaitFx();
+            FxTestSupport.runOnFx(() -> assertTrue(
+                    coordinator.transcript().entries().stream()
+                            .noneMatch(e -> e instanceof com.editora.session.TranscriptEvent.AgentText),
+                    "the new chat is empty: " + coordinator.transcript().entries()));
+        }
+    }
+
+    @Test
+    void whatARunDroppedByTheBoundsStillSendsIsLetGo() throws Exception {
+        // Review of #2288: once the bounds dropped a run, what its child session still sent was the chat's own reply,
+        // and its next subagent_update made a new run.
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            AgentCoordinator coordinator = new AgentCoordinator(new Host(), new Ops());
+            async.onClose(coordinator::shutdown);
+            AcpJson.SubagentPatch running =
+                    new AcpJson.SubagentPatch("s/a", "Scan", "", true, "running", null, null, true, null);
+            FxTestSupport.runOnFx(() -> {
+                coordinator.panel();
+                coordinator.onUpdate(
+                        new AcpJson.Update("s", AcpJson.UpdateKind.SUBAGENT, "", List.of(), null, running, null));
+            });
+            async.awaitFx();
+            FxTestSupport.runOnFx(() -> {
+                com.editora.session.TranscriptModel t = coordinator.transcript();
+                assertTrue(t.hasRun("s/a"));
+                for (int i = 0; i < com.editora.session.TranscriptModel.MAX_ENTRIES; i++) {
+                    t.add(new com.editora.session.TranscriptEvent.Line("line " + i));
+                }
+                assertFalse(t.hasRun("s/a"), "the bounds dropped it");
+                coordinator.onUpdate(new AcpJson.Update("s/a", AcpJson.UpdateKind.AGENT_MESSAGE, "LATE", List.of()));
+                coordinator.onUpdate(new AcpJson.Update(
+                        "s",
+                        AcpJson.UpdateKind.SUBAGENT,
+                        "",
+                        List.of(),
+                        null,
+                        new AcpJson.SubagentPatch("s/a", null, null, true, "idle", "end_turn", null, null, null),
+                        null));
+            });
+            async.awaitFx();
+            FxTestSupport.runOnFx(() -> {
+                com.editora.session.TranscriptModel t = coordinator.transcript();
+                assertTrue(
+                        t.entries().stream()
+                                .noneMatch(e -> e instanceof com.editora.session.TranscriptEvent.AgentText a
+                                        && a.text().contains("LATE")),
+                        "not the chat's own reply");
+                assertFalse(t.hasRun("s/a"), "not a new run");
+            });
+        }
+    }
+
+    @Test
+    void aPermissionCancelledAsTheTurnEndsReportsNoWorkAfterIt() throws Exception {
+        // ADE review 2026-12, L11: busy(false) cancelled the waiting permission before the transcript said the turn
+        // was over, so the answer's callback still read it busy and reported "working" after the turn.
+        Ops ops = new Ops();
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            AgentCoordinator coordinator = new AgentCoordinator(new Host(), ops);
+            async.onClose(coordinator::shutdown);
+            FxTestSupport.runOnFx(() -> {
+                coordinator.panel();
+                coordinator.session().busy(true);
+            });
+            var answer = coordinator
+                    .session()
+                    .requestPermission(new AcpJson.PermissionRequest(
+                            "Edit", List.of(new AcpJson.PermissionOption("a", "Allow", "allow_once")), null));
+            async.awaitFx();
+            int before = FxTestSupport.callOnFx(() -> {
+                assertEquals(1, coordinator.transcript().pendingPermissions());
+                int at = ops.activity.size();
+                coordinator.session().busy(false);
+                return at;
+            });
+            assertTrue(answer.isDone(), "the turn's end cancelled the request");
+            List<String> after =
+                    FxTestSupport.callOnFx(() -> List.copyOf(ops.activity.subList(before, ops.activity.size())));
+            assertTrue(
+                    after.stream().noneMatch(a -> a.equals(com.editora.i18n.Messages.tr("statusbar.agent.working"))),
+                    "nothing says working once the turn ended: " + after);
+        }
     }
 
     @Test

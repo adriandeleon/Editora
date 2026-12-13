@@ -107,6 +107,8 @@ class RemoteJdtlsFxTest {
             default -> null;
         });
         manager = new LspManager((file, diagnostics) -> {}, (type, message) -> {});
+        // this machine's config folder: its shared library index is for local servers only
+        manager.setJdtlsWorkspaceBase(base.resolve("local-config/jdtls-workspaces"));
         manager.configure(true, Map.of("java", "/opt/local-only/jdtls"));
         manager.setDebugBundles(List.of("/opt/local-only/com.microsoft.java.debug.plugin.jar"));
     }
@@ -184,6 +186,9 @@ class RemoteJdtlsFxTest {
         assertEquals(workspace.toString(), argv.get(data + 1));
         assertTrue(Files.isDirectory(workspace), "the workspace is made on the host");
         assertTrue(argv.contains("--jvm-arg=-Djava.lsp.joinOnCompletion=true"), argv.toString());
+        assertFalse(
+                argv.stream().anyMatch(a -> a.contains(JavaServerEnvironment.SHARED_INDEX_PROPERTY)),
+                "this machine's shared index folder means nothing on the host: " + argv);
 
         JsonObject options = logged("initialize").getAsJsonObject("params").getAsJsonObject("initializationOptions");
         String runtimes = options.getAsJsonObject("settings")

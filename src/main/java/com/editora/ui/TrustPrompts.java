@@ -114,6 +114,20 @@ final class TrustPrompts {
         return finish(confirm, owner, trust);
     }
 
+    /**
+     * The prompt before the AI Agent starts in an agent worktree of the untrusted {@code project} (ADE, U6): asked
+     * once, about the project, whose trust its agent worktrees then inherit, instead of once per worktree folder.
+     */
+    static Prompt agentProject(@Nullable Window owner, Path project) {
+        Path name = project.getFileName();
+        ButtonType trust = new ButtonType(tr("dialog.projectTrust.accept"), ButtonBar.ButtonData.OK_DONE);
+        Alert confirm = Dialogs.styled(new Alert(
+                Alert.AlertType.WARNING, tr("dialog.projectTrust.body", project.toString()), Dialogs.cancel(), trust));
+        confirm.setTitle(tr("dialog.trust.title"));
+        confirm.setHeaderText(tr("dialog.projectTrust.header", name == null ? project.toString() : name.toString()));
+        return finish(confirm, owner, trust);
+    }
+
     private static Prompt finish(Alert confirm, @Nullable Window owner, ButtonType trust) {
         if (owner != null) {
             confirm.initOwner(owner);

@@ -2801,17 +2801,16 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     }
 
     /**
-     * Cancels {@code key} on {@link #watchWork}; a key whose watcher {@link #dispose()} is closing at that moment goes
-     * with the watcher. The JDK's Linux watcher throws {@link ClosedWatchServiceException} from
-     * {@link WatchKey#cancel()} then (the key was still valid when asked, and the cancel reached the watcher's own
-     * thread behind the close), and a window closed while its watches were being changed sent it, uncaught, out of
-     * the {@code project-watch} thread.
+     * Cancels {@code key}. A key whose service {@link #dispose} is closing meanwhile throws {@link
+     * ClosedWatchServiceException} from {@code cancel()} (the JDK's poller answers every request with it once it shuts
+     * down), which reached the uncaught-exception handler on the watch worker; the service's close cancels the key
+     * anyway.
      */
-    private static void cancelWatch(WatchKey key) {
+    static void cancelWatch(WatchKey key) {
         try {
             key.cancel();
-        } catch (ClosedWatchServiceException closedMeanwhile) {
-            // closing the watcher cancelled every key it had
+        } catch (ClosedWatchServiceException closing) {
+            // the service is closing: its keys go with it
         }
     }
 

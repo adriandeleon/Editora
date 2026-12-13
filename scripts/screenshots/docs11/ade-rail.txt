@@ -1,0 +1,39 @@
+# The ADE's side pane and its rail (P7 of docs/ade-redesign-proposals-2026-12-12.md; docs/ade-ui-design.md, "The side
+# pane and its rail"): a finished worktree chat with the pane closed and the rail's badges (files to review, the plan
+# done, the pull request's checks pending), the same with Diff open, then the window at 1,000 px with the pane laid
+# over the transcript, and a chat with nothing changed: the empty Run and Diff panes. Played by the stand-in agent
+# from fixtures/ade-agent.jsonl; the worktree is beside the workspace (Shoot removes it before each run).
+#@ trust ..
+#@ timeout 420
+set spellCheck false
+set updateCheck false
+set lspSupport false
+set lspInstallPrompts false
+set keymap "cua"
+fakeagent ${fixtures}/fixtures/ade-agent.jsonl
+adefakepr
+size 1440 860
+start
+ade ${workspace}
+adestart ${workspace}|no||Explain how Local History stores its snapshots
+adewait DONE ^Explain
+adestart ${workspace}|yes|shelf-trim|Trim the spaces around item names and quantities in the shelf sample
+adewait DONE ^Trim
+adepr OPEN 12 pending ^Trim
+adeopen ^Trim
+wait 800
+shot ${out}/p7-rail-closed${suffix}.png
+adepane diff
+shot ${out}/p7-open${suffix}.png
+size 1000 760
+wait 800
+shot ${out}/p7-narrow-overlay${suffix}.png
+size 1440 860
+adeopen ^Explain
+adepane runTest
+shot ${out}/p7-empty-run${suffix}.png
+adepane diff
+# The session's own changes (Since review): it made none.
+click Since review
+wait 1200
+shot ${out}/p7-empty-diff${suffix}.png

@@ -33,7 +33,56 @@ class MenuRowCommandCoverageTest {
 
     /** {@code File}: how many untagged rows it may build, and why each is outside the rule or reached otherwise. */
     private static final Map<String, Allowed> ALLOWED = Map.ofEntries(
+            allow(
+                    "AdeSessionHeader",
+                    4,
+                    "a row per side session (in its menu and in ⋯), the parent's row and a row per chapter (⋯) name a"
+                            + " chat or a chapter, as the sidebar's rows do: a chat is no command"),
+            allow(
+                    "AdeSessionList",
+                    3,
+                    "Show or Hide Side Sessions folds the selected family, as Left and Right on its row and its chevron do."
+                            + " Start and Dismiss on a Proposed row act on that one proposal, as its card's buttons do: a"
+                            + " proposal is no command (G7)"),
+            allow(
+                    "AdeChaptersButton",
+                    1,
+                    "a row per chapter names that chapter, as the session rows name a chat: a chapter is no command (G9)"),
+            allow(
+                    "AdePreviewPane",
+                    2,
+                    "the size list's rows pick a size (Fit, Phone, Tablet, Desktop), a value as in the combo box the"
+                            + " menu replaced; its Colour scheme heading is a disabled label. The scheme rows are"
+                            + " tagged (ade.preview.scheme*)"),
+            allow(
+                    "AgentPermissionCard",
+                    1,
+                    "the decision dock's Allow… rows are the request's other answers (Allow for this session, Always"
+                            + " allow in this project, the agent's own options), as the panel card's buttons are: an"
+                            + " answer to one request is no command; the chords answer the docked request (P3)"),
+            allow(
+                    "AdeComposer",
+                    3,
+                    "the composer's + menu (P4) acts on the prompt being written: Attach files… and Attach image… open a"
+                            + " file chooser for it, as the IDE panel's Attach button does (no command), and Mention a"
+                            + " file types @ in the field, which the key itself does; the + button is in the Tab order"),
             allow("HttpVariableFixes", 1, "a row per fix names the fix; lsp.codeActions offers the same fixes"),
+            allow(
+                    "ReviewScopeBar",
+                    1,
+                    "a row per scope of a narrow review switch, as the segments it stands in for: a scope is no command"),
+            allow(
+                    "AdeTranscriptEntry",
+                    2,
+                    "Rewind to Here on a prompt card rewinds that prompt; ade.rewind (Session menu) asks which prompt in a"
+                            + " picker, so it is no exact equivalent to tag (MENU-15). Copy on a card copies that card"
+                            + " (ade.transcript.copyLastReply copies the latest reply from the keys)"),
+            allow(
+                    "AdeTurnCards",
+                    1,
+                    "the plan card's More lists the agent's own answers to its plan request, a row per option it sent,"
+                            + " in its words: an option is no command (ade.plan.implement, approveOnly and reject cover the"
+                            + " usual answers)"),
             allow(
                     "AgentPanel",
                     1,
@@ -45,6 +94,25 @@ class MenuRowCommandCoverageTest {
                             + " same); a worktree chat's Merge and Remove Worktree act on its branch and folder"),
             allow("BufferSpell", 3, "two disabled placeholders; a suggestion names a word (spell.correctWord)"),
             allow("SnippetSession", 1, "the choice list of a snippet placeholder: a picker"),
+            allow(
+                    "AdeChoiceChip",
+                    1,
+                    "a row per mode or model the agent offers: a value, not a command; agent.selectMode and"
+                            + " agent.selectModel pick from the same list in a picker"),
+            allow(
+                    "AdePlaceChip",
+                    4,
+                    "where a session runs, before its first prompt: the project folder, a new worktree or a base"
+                            + " branch, values of one choice as the mode and model chips' rows are, and the bases'"
+                            + " heading (a placeholder); ade.session.choosePlace opens the same menu from the keys"),
+            allow(
+                    "AdeStartScreen",
+                    8,
+                    "the start screen's chips (P5) pick values of the session about to start, as the New session"
+                            + " dialog's combo boxes they stand in for: a project row per folder and Other folder…, a"
+                            + " base branch per row, an agent, a model and a mode per row; Start from an issue's rows"
+                            + " name one issue each, with a placeholder when there is none or the forge is not ready."
+                            + " ade.newSessionDialog opens all of them from the keys"),
             allow("TerminalView", 1, "the menu's row helper: the window ties each row (setRowTagger)"),
             allow(
                     "DebugEvaluateWindow",

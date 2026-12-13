@@ -106,4 +106,17 @@ class McpConnectCommandTest {
                 // the directory as an absolute path: on Windows "/tmp/not-default" is D:\tmp\not-default
                 java.util.List.of("--config-dir", dir.toAbsolutePath().toString()), cmd.subList(mcp + 1, cmd.size()));
     }
+
+    /** An agent session's relay names the folder it works in, so the calls that name no file are about it. */
+    @org.junit.jupiter.api.Test
+    void anAgentSessionsRelayNamesItsFolder() {
+        java.nio.file.Path dir = java.nio.file.Path.of("/tmp/not-default");
+        java.nio.file.Path root = java.nio.file.Path.of("/work/repo/../repo");
+        java.util.List<String> cmd = McpConnectCommand.relayCommand(dir, root);
+        org.junit.jupiter.api.Assertions.assertEquals(
+                java.util.List.of("--root", root.toAbsolutePath().normalize().toString()),
+                cmd.subList(cmd.size() - 2, cmd.size()));
+        org.junit.jupiter.api.Assertions.assertEquals(
+                McpConnectCommand.relayCommand(dir), McpConnectCommand.relayCommand(dir, null), "no folder, no --root");
+    }
 }

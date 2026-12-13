@@ -756,6 +756,12 @@
                         <editora.updateCheck>off</editora.updateCheck>
                         <!-- No test puts a notification on the developer's desktop (DesktopNotifier.PROPERTY). -->
                         <editora.desktopNotifications>off</editora.desktopNotifications>
+                        <!-- No test keeps the developer's machine awake (SleepInhibitor.PROPERTY); the power tests
+                             build their own inhibitors. -->
+                        <editora.keepAwake>off</editora.keepAwake>
+                        <!-- No test puts a count on the developer's dock (AppBadge.PROPERTY); the badge tests build
+                             their own. -->
+                        <editora.appBadge>off</editora.appBadge>
                         <!-- No test reaches the developer's real keychain: AI keys stay in the test's settings.json
                              (SecretStores.PROPERTY). The keychain tests use a fake store. -->
                         <editora.secretStore>none</editora.secretStore>
@@ -785,6 +791,15 @@
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>${jacoco.version}</version>
+                <configuration>
+                    <excludes>
+                        <!-- Windows-only native code (kernel32 through FFM): CI measures coverage on Linux, where it
+                             cannot run, so it would only drag its package under the floor. Its pure layouts stay
+                             measured (WindowsPipeLaunch); it is measured on Windows, where the browser tests run it
+                             (docs/ade-browser.md, "As built (D7)"). Add nothing here that Linux can run. -->
+                        <exclude>com/editora/browser/WindowsPipeNative*</exclude>
+                    </excludes>
+                </configuration>
                 <executions>
                     <execution>
                         <id>jacoco-prepare-agent</id>
@@ -986,6 +1001,7 @@
                                 <rule>
                                     <element>PACKAGE</element>
                                     <includes>
+                                        <include>com.editora.browser</include>
                                         <include>com.editora.plugin</include>
                                     </includes>
                                     <limits>

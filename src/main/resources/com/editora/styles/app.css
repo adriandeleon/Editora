@@ -463,7 +463,6 @@
     -fx-background-color: -color-bg-default;
 }
 
-
 .structure-tree {
     -fx-background-color: transparent;
     -fx-border-width: 0;
@@ -3563,6 +3562,17 @@
     -fx-font-size: 10px;
     -fx-font-weight: bold;
 }
+/* A number on a stripe button's corner (the ADE Preview pane's errors and failed requests): the same pill as the
+   unread-error badge, smaller, so it reads as "something to look at" without hiding the icon. */
+.tool-stripe-problem-count {
+    -fx-background-color: -state-red-emphasis;
+    -fx-text-fill: -color-fg-emphasis;
+    -fx-background-radius: 6;
+    -fx-padding: 0 3 0 3;
+    -fx-font-size: 9px;
+    -fx-font-weight: bold;
+}
+
 .message-log-error {
     -fx-text-fill: -state-red;
 }
@@ -6128,9 +6138,13 @@
 .agent-panel .agent-message .markdown-preview-wrap { -fx-padding: 6 8 4 8; -fx-background-color: transparent; }
 .agent-panel .agent-message .markdown-preview { -fx-padding: 0; -fx-spacing: 10; -fx-background-color: transparent; }
 
-/* AI Agent: a reply's Copy button, over its top right corner while the pointer is over the reply. */
-.agent-panel .agent-copy-button { -fx-padding: 2 4 2 4; -fx-opacity: 0.75; }
-.agent-panel .agent-copy-button:hover { -fx-opacity: 1; }
+/* A chat message's hover row, in the AI Agent panel and the ADE (docs/agent-message-hover.md): when it was sent and
+   its buttons, under the message, shown while the pointer is over it. Muted until a button is pointed at. */
+.chat-message-bar { -fx-padding: 0 4 0 4; -fx-min-height: 22; }
+.chat-message-bar .chat-message-time { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; -fx-padding: 0 4 0 4; }
+.chat-message-bar .chat-message-action { -fx-padding: 2 4 2 4; -fx-opacity: 0.75; }
+.chat-message-bar .chat-message-action:hover,
+.chat-message-bar .chat-message-action:focused { -fx-opacity: 1; }
 
 /* AI Agent tool calls: a one-line card (chevron, kind icon, title, status) over a body that opens on demand.
    The status colours are the state colours: green done, red failed, accent running, muted stopped. */
@@ -6185,6 +6199,25 @@
 .agent-panel .agent-tool-card.completed .agent-tool-status { -fx-text-fill: -state-green; }
 .agent-panel .agent-tool-card.failed .agent-tool-status { -fx-text-fill: -state-red; }
 .agent-panel .agent-tool-body { -fx-padding: 0 8 6 26; }
+/* Pictures in the transcript (a tool's screenshot, a prompt's attachment): thumbnails that open the picture whole.
+   Under a tool card's head, open or not; on a prompt card under its text. The focus ring is the accent's, as a
+   button's (docs/ade-transcript.md, "Images"). */
+.agent-panel .agent-tool-card > .agent-image-strip { -fx-padding: 2 8 6 26; }
+.agent-panel .agent-user-turn > .agent-image-strip { -fx-padding: 4 0 2 0; }
+.agent-panel .agent-image-thumb {
+    -fx-cursor: hand;
+    -fx-padding: 2;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-border-color: -color-border-muted;
+    -fx-border-width: 1;
+}
+.agent-panel .agent-image-thumb:hover { -fx-border-color: -color-border-default; }
+.agent-panel .agent-image-thumb:focused { -fx-border-color: -color-accent-emphasis; -fx-border-width: 2; -fx-padding: 1; }
+.agent-panel .agent-image-frame { -fx-background-color: -color-bg-subtle; -fx-background-radius: 4; }
+.agent-panel .agent-image-placeholder { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; -fx-padding: 4; }
+.agent-image-viewer-canvas { -fx-background-color: -color-bg-inset; }
+.agent-image-viewer-status { -fx-text-fill: -color-fg-muted; }
 .agent-panel .agent-tool-location {
     -fx-text-fill: -color-accent-fg;
     -fx-cursor: hand;
@@ -6197,6 +6230,22 @@
     -fx-text-fill: -color-fg-muted;
 }
 .agent-panel .agent-tool-none { -fx-text-fill: -color-fg-muted; }
+/* A subagent's card (docs/ade-side-sessions.md, A2): a tool card whose head names the subagent, over its latest step
+   or its report; open in the ADE, its steps follow it indented, with a rule on their left. */
+.agent-panel .agent-subagent-state { -fx-text-fill: -color-accent-fg; }
+.agent-panel .agent-subagent-card.completed .agent-subagent-state,
+.agent-panel .agent-subagent-card.completed .agent-tool-status { -fx-text-fill: -state-green; }
+.agent-panel .agent-subagent-card.failed .agent-subagent-state,
+.agent-panel .agent-subagent-card.failed .agent-tool-status { -fx-text-fill: -state-red; }
+.agent-panel .agent-subagent-card.waiting { -fx-border-color: -color-accent-emphasis; }
+.agent-panel .agent-subagent-card.cancelled .agent-subagent-state { -fx-text-fill: -color-fg-muted; }
+.agent-panel .agent-subagent-line {
+    -fx-padding: 0 8 4 26;
+    -fx-text-fill: -color-fg-muted;
+    -fx-font-size: 0.9em;
+}
+.agent-panel .agent-subagent-show { -fx-padding: 0 8 4 26; }
+.agent-panel .agent-subagent-stop { -fx-padding: 0 6 0 6; }
 
 /* AI Agent: a change to one file — its name, "+3 −1", and its first changed lines on the state colours' grounds. */
 .agent-panel .agent-diff {
@@ -6251,6 +6300,28 @@
 .agent-panel .agent-permission-title { -fx-text-fill: -color-fg-default; }
 .agent-panel .agent-permission-hint { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.85em; }
 .agent-panel .agent-permission-outcome { -fx-text-fill: -color-fg-muted; }
+/* The answers, one under another (the scope menu): left-aligned, full width, ↑ ↓ move between them. */
+.agent-panel .agent-permission-option { -fx-alignment: center-left; }
+.agent-panel .agent-permission-rule { -fx-text-fill: -color-fg-muted; }
+/* The question card (the agent's AskUserQuestion): each question under its header chip, its options with what they
+   mean under them, a preview in monospace, then Answer and Decline. */
+.agent-panel .agent-question-chip {
+    -fx-background-color: -color-bg-subtle;
+    -fx-border-color: -color-accent-emphasis;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 0 6 0 6;
+    -fx-font-size: 0.85em;
+    -fx-text-fill: -color-fg-default;
+}
+.agent-panel .agent-question-text { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-question-option { -fx-padding: 0 0 0 4; }
+.agent-panel .agent-question-description { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; -fx-padding: 0 0 0 24; }
+.agent-panel .agent-question-preview {
+    -fx-background-color: -color-bg-default;
+    -fx-border-color: -color-border-muted;
+    -fx-padding: 6;
+}
 
 /* AI Agent: the bar that ends a turn that changed files. */
 .agent-panel .agent-turn-summary {
@@ -6975,7 +7046,6 @@
     -fx-stroke: -state-amber;
 }
 
-
 .html-preview-toggle .icon-line { -fx-stroke: -color-fg-muted; }
 .html-preview-toggle:hover .icon-line { -fx-stroke: -color-accent-fg; }
 .zen-exit .icon-line { -fx-stroke: -color-fg-muted; }
@@ -7368,7 +7438,6 @@
 .settings-footer {
     -fx-border-width: 0;
 }
-
 
 /* One ground for the whole window: rail, page and footer all sit on -color-bg-subtle, and the white
    cards are the only raised surface. Previously the rail was bg-default, so the window read as two
@@ -7896,3 +7965,34 @@
 }
 .review-scope-segment:hover { -fx-text-fill: -color-fg-default; }
 .review-scope-segment:selected { -fx-background-color: -state-sel; -fx-text-fill: -color-accent-fg; }
+
+/* A chat row's state glyph (docs/ade-sessions.md, "The sidebar's rows"; AdeRowIndicators): the pull request's
+   icon, then a dot, or "…" under the pointer. Each state has its own shape as well as its colour (ACC-05): open is the
+   arrow back into the base, merged the curve into it, closed a cross, draft dots, a pull request not read yet in this
+   window the open one dashed; ready to merge is a check badge. The dot: unread a filled dot, working a ring, waiting on
+   you "!" and failed "×" in a dot. The pull request hues follow GitHub's and the app theme's ground, as the Git olive
+   and violet do (StyleContrastTest: 3:1 on every bundled theme's default and subtle grounds). */
+.root {
+    -ade-pr-open: ladder(-color-bg-default, #56d364 0%, #3fb950 49%, #1a7f37 50%);
+    -ade-pr-merged: ladder(-color-bg-default, #bc8cff 0%, #a371f7 49%, #8250df 50%);
+    -ade-pr-closed: ladder(-color-bg-default, #ff7b72 0%, #f85149 49%, #cf222e 50%);
+    -ade-pr-draft: -color-fg-muted;
+    -ade-dot-unread: ladder(-color-bg-default, #79c0ff 0%, #4493f8 49%, #0969da 50%);
+    -ade-dot-working: -color-fg-muted;
+    /* Auto-fix's wrench on the pull request's icon (docs/ade-autofix.md): amber, its own hue beside the PR's. */
+    -ade-autofix: ladder(-color-bg-default, #e3b341 0%, #d29922 49%, #9a6700 50%);
+    /* The project dots on the ADE sidebar's headings (P6 of docs/ade-redesign-proposals-2026-12-12.md): six hues a
+       project keeps from its path's hash, none of them a state's (amber waits, red failed, green verified, violet ready,
+       periwinkle a key), each a ladder of the ground (StyleContrastTest: 3:1 on every bundled theme). */
+    -ade-project-0: ladder(-color-bg-default, #3fc1ad 0%, #3fc1ad 49%, #0e7d6f 50%);
+    -ade-project-1: ladder(-color-bg-default, #6fa3f7 0%, #6fa3f7 49%, #2563c9 50%);
+    -ade-project-2: ladder(-color-bg-default, #ef7ab6 0%, #ef7ab6 49%, #b4387a 50%);
+    -ade-project-3: ladder(-color-bg-default, #b3c450 0%, #b3c450 49%, #6b7a12 50%);
+    -ade-project-4: ladder(-color-bg-default, #4cc3e6 0%, #4cc3e6 49%, #0f7799 50%);
+    -ade-project-5: ladder(-color-bg-default, #d6a26e 0%, #d6a26e 49%, #8a5a2b 50%);
+    /* The ADE's two surfaces (ade.css, "Visual system"): the paper of the transcript and the side pane, and the frame
+       around them (header, sidebar, stripe, status bar). Here, on .root, so a dialog or a pane shown alone has them. */
+    -ade-paper: -color-bg-default;
+    -ade-frame: -color-bg-subtle;
+}
+

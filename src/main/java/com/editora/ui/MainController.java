@@ -40,6 +40,7 @@ import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
+import javafx.stage.Window;
 
 import com.editora.build.BuildTool;
 import com.editora.command.CommandRegistry;
@@ -70,6 +71,7 @@ import com.editora.lsp.LspManager;
 import com.editora.lsp.RootResolver;
 import com.editora.mcp.McpBridge;
 import com.editora.plugin.PluginManager;
+import com.editora.project.ProjectServicesRegistry;
 import com.editora.snippet.SnippetManager;
 import com.editora.template.TemplateRegistry;
 import com.editora.text.LspDiagnostic;
@@ -1096,6 +1098,7 @@ public class MainController implements McpBridge {
         settingsWindow.setSettingsSync(windowManager == null ? null : windowManager.settingsSync());
         this.windowProject = project;
         this.projectKey = project == null ? "" : project.id();
+        adoptProjectServices(windowManager, project);
         recovery.attach(windowManager == null ? null : windowManager.recovery());
         setProjectRoot(project == null ? null : project.rootPath());
         if (containerCoordinator != null) {
@@ -1121,6 +1124,41 @@ public class MainController implements McpBridge {
         runConfigurations.refreshRunConfigs();
         runConfigurations.makeSpringBootConfigIfNone(); // a Spring Boot project opened with none is given one
         mcpSupport.refreshClaudeIde(); // the lock file Claude Code finds this window by names its folder
+    }
+
+    /**
+     * This window's lease on its project folder's services (ADE M2), or null: no project, a remote one, or no
+     * window manager (tests). Released when the window closes ({@code WindowLifecycle}).
+     */
+    ProjectServicesRegistry.@Nullable Lease projectServicesLease;
+
+    /**
+     * Takes a lease on {@code project}'s folder services and points this window's Git at the folder's shared
+     * service, so an agent session on the same folder and this window run one {@code GitService}. A local project
+     * only: a remote root is not a folder of this machine.
+     */
+    private void adoptProjectServices(@Nullable WindowManager windowManager, @Nullable Project project) {
+        ProjectServicesRegistry.Lease previous = projectServicesLease;
+        projectServicesLease = null;
+        Path root = project == null || project.remote() ? null : project.rootPath();
+        if (windowManager != null && project != null && root != null) {
+            ProjectServicesRegistry.Lease lease =
+                    windowManager.projectServices().acquire(root, "window:" + project.id());
+            projectServicesLease = lease;
+            git.adoptProjectServices(lease.services());
+        }
+        if (previous != null) {
+            previous.close();
+        }
+    }
+
+    /** Releases {@link #projectServicesLease} (window close); the set closes once its last lease has been idle. */
+    void releaseProjectServices() {
+        ProjectServicesRegistry.Lease lease = projectServicesLease;
+        projectServicesLease = null;
+        if (lease != null) {
+            lease.close();
+        }
     }
 
     /** What the Project tree is rooted at: the built panel's own root, else the one recorded for its build. */
@@ -2795,6 +2833,11 @@ public class MainController implements McpBridge {
 
     boolean onQuit() {
         return lifecycle.onQuit();
+    }
+
+    /** The quit, its question asked from {@code askFrom}: the ADE window, when the quit came from there. */
+    boolean onQuit(@Nullable Window askFrom) {
+        return lifecycle.onQuit(askFrom);
     }
 
     // --- Kept for callers and tests that reach these by name; the code is in WindowGates ---

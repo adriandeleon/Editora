@@ -61,6 +61,15 @@ class GlabJsonTest {
         assertEquals("07c80cf7", refs.baseSha());
         assertNull(GlabJson.mergeRequest("{\"message\":\"404 Not found\"}"));
         assertNull(GlabJson.mergeRequest("not json"));
+        assertFalse(d.draft());
+        assertTrue(
+                GlabJson.mergeRequest(MR.replace("\"draft\":false", "\"draft\":true"))
+                        .draft(),
+                "a draft MR");
+        assertTrue(
+                GlabJson.mergeRequest(MR.replace("\"work_in_progress\":false", "\"work_in_progress\":true"))
+                        .draft(),
+                "work_in_progress is a draft");
     }
 
     @Test

@@ -1,0 +1,974 @@
+package com.editora.ui;
+
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Consumer;
+
+import javafx.css.PseudoClass;
+import javafx.geometry.Pos;
+import javafx.scene.AccessibleRole;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.ProgressIndicator;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+
+import com.editora.command.Command;
+import com.editora.command.CommandRegistry;
+import com.editora.command.KeymapManager;
+import com.editora.config.AdeWindowState;
+import com.editora.editor.MenuChords;
+import com.editora.editor.UiZoom;
+import com.editora.session.SessionRecord;
+import com.editora.session.TranscriptModel;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * The ADE window's side panes (docs/ade-side-panes.md): the column that shows one pane under its title, and the stripe
+ * of pane buttons beside it. The window says which pane is on screen ({@link #show}); the sessions say which chat is
+ * shown and the folder it works in ({@link #follow}). Only the pane on screen follows that chat's
+ * {@link TranscriptModel} and folder: every other pane, and every pane while the column is hidden, is attached to no
+ * model, watches nothing, and does no work per event.
+ *
+ * <p>A pane is built the first time it shows (PERF-14/15). All eight are real: Diff, Plan (with the task lists the
+ * Tasks pane had, W19), Terminal, Files, Run, Problems, PR (built only once {@link #prParts} gave it its parts) and
+ * Preview. A pane that needs more than the transcript and folder (the Diff pane) gets the chat's whole
+ * {@link AdePane.Context}.
+ *
+ * <p>The column's title row has a hide button, and a press of the open pane's stripe button hides the column, as the
+ * IDE's tool windows do (W21). A failing test, a problem or a failed check is handed to the agent with
+ * {@link #ASK_AGENT}: the pane drafts a prompt in the session's composer, which the user reads and sends (W24). FX
+ * thread.
+ */
+final class AdePanes implements AdeWindow.Panes {
+
+    private static final PseudoClass OPEN = PseudoClass.getPseudoClass("open");
+
+    /** Command ids of the panes' own commands; the panes' row menus run them. Titles are {@code command.<id>}. */
+    static final String COPY_TASK = "ade.plan.copyTask";
+
+    static final String COPY_PLAN = "ade.plan.copyPlan";
+    static final String COPY_TASK_LIST = "ade.tasks.copyList";
+    /** The folder panes' commands: each acts on the pane that shows. */
+    static final String OPEN_IN_IDE = "ade.pane.openInIde";
+
+    static final String OPEN_SELECTED = "ade.pane.openSelected";
+    static final String COPY_SELECTED = "ade.pane.copySelected";
+    static final String REFRESH_FILES = "ade.files.refresh";
+    static final String OPEN_IN_PREVIEW = "ade.files.openInPreview";
+    /**
+     * Copies the last reply of the chat shown, as Markdown: the transcript cards' Copy row (MENU-05) from the keyboard
+     * and the palette (KBD-01). Registered with the panes' commands, which act on the same chat, until the session
+     * commands leave {@code AdeSessions}.
+     */
+    static final String COPY_LAST_REPLY = "ade.transcript.copyLastReply";
+
+    /**
+     * Ask the Agent (W24): the row selected in the pane shown — a failing test with its stack, a problem with its file
+     * and line, a failed check with its log — drafted as a prompt in the shown session's composer, never sent.
+     */
+    static final String ASK_AGENT = "ade.pane.askAgent";
+
+    /** Ignore for Auto-fix (D12): the check selected in the PR pane, or Watch for Auto-fix when it is ignored. */
+    static final String AUTOFIX_IGNORE_CHECK = "ade.autofix.ignoreCheckRow";
+
+    /** The terminal's way out (Shift+Escape in most keymaps): it always reaches the window from a shell. */
+    static final String TERMINAL_OUT = "terminal.focusEditor";
+
+    private final KeymapManager keymap;
+    private final AdePaneHost host;
+    /** What the Diff pane needs from the window; null builds it as a placeholder (tests of other panes). */
+    private final AdeDiffPane.@Nullable Host diffHost;
+
+    private @Nullable CommandRegistry registry;
+    private final BorderPane column = new BorderPane();
+    private final Label heading = new Label();
+    /** The column's hide button, at the right of its title (W21). */
+    private final Button hide = new Button();
+
+    /** What hides the column: the window's (W21); nothing until it is set (tests of the panes alone). */
+    private Runnable onHide = () -> {};
+
+    /** Where Attach Selection to Prompt puts terminal text: the shown session's composer (G12); null: nothing taken. */
+    private Consumer<@Nullable AgentMention> attachToPrompt = mention -> {};
+
+    /** Where Ask the Agent puts its prompt: the shown session's composer, as a draft (W24). */
+    private Consumer<String> askAgent = prompt -> {};
+
+    private final Map<String, AdePane> built = new LinkedHashMap<>();
+    private final Map<String, Button> buttons = new LinkedHashMap<>();
+    /** Each stripe button's busy badge, shown while its pane has something under way (TABS-22). */
+    private final Map<String, ProgressIndicator> badges = new LinkedHashMap<>();
+
+    /** The number badges of the stripe buttons whose pane counts something ({@link AdePane#count}), once built. */
+    private final Map<String, Label> counts = new LinkedHashMap<>();
+
+    /** The rail's badges for the session shown (P7); null until the window asks for them ({@link #railBadges}). */
+    private @Nullable AdePaneBadges rail;
+
+    /** Each stripe button's rail badge (P7): a count, a short text or a dot, hidden while its pane has none. */
+    private final Map<String, Label> railBadges = new LinkedHashMap<>();
+
+    /** Who hears that the panes follow another session (the window, P7). */
+    private Consumer<String> onSession = id -> {};
+
+    /** The session followed last, by record id; null before the first. */
+    private @Nullable String sessionId;
+
+    private @Nullable String shown;
+    private AdePane.@Nullable Context chat;
+    /** What the PR pane reads and does; null builds it as a placeholder (tests of other panes). */
+    private @Nullable AdePrWatch prWatch;
+
+    private @Nullable AdePrHost prHost;
+    private @Nullable Consumer<AdePrWatch.Snapshot> openPr;
+    private @Nullable AdeAutofixSwitch autofix;
+    private boolean disposed;
+    /** Where a comment written on the Plan pane goes: to the chat shown's agent, as a prompt. */
+    private Consumer<String> planComments = prompt -> {};
+
+    /** Panes with no folder services, IDE or shells (tests of the Plan and Tasks panes). */
+    AdePanes(KeymapManager keymap) {
+        this(keymap, AdePaneHost.NONE, null);
+    }
+
+    /** Panes with the Diff pane's window parts and no folder services (tests of the Diff pane). */
+    AdePanes(KeymapManager keymap, AdeDiffPane.@Nullable Host diffHost) {
+        this(keymap, AdePaneHost.NONE, diffHost);
+    }
+
+    /** Panes with folder services, IDE and shells, and no Diff pane (tests of the folder panes). */
+    AdePanes(KeymapManager keymap, AdePaneHost host) {
+        this(keymap, host, null);
+    }
+
+    AdePanes(KeymapManager keymap, AdePaneHost host, AdeDiffPane.@Nullable Host diffHost) {
+        this.keymap = keymap;
+        this.host = host;
+        this.diffHost = diffHost;
+        heading.getStyleClass().add("ade-column-title");
+        heading.setMaxWidth(Double.MAX_VALUE);
+        heading.setMinWidth(0);
+        HBox.setHgrow(heading, Priority.ALWAYS);
+        hide.setGraphic(Icons.closeSmall());
+        hide.getStyleClass().addAll("button-icon", "flat", "ade-pane-hide");
+        hide.setFocusTraversable(false); // a toolbar's button: the pane's key and the stripe reach it too (TBAR-02)
+        hide.setOnAction(e -> onHide.run());
+        nameHide();
+        HBox title = UiZoom.spacing(new HBox(heading, hide), 6);
+        title.setAlignment(Pos.CENTER_LEFT);
+        column.setTop(UiZoom.padding(title, 12, 8, 4, 12));
+        column.getStyleClass().add("ade-panes");
+        column.setAccessibleRole(AccessibleRole.PARENT);
+        // A pane taller than the column never draws past it: over the window's title bar, or under the composer.
+        javafx.scene.shape.Rectangle clip = new javafx.scene.shape.Rectangle();
+        clip.widthProperty().bind(column.widthProperty());
+        clip.heightProperty().bind(column.heightProperty());
+        column.setClip(clip);
+    }
+
+    /**
+     * Gives the PR pane its parts: the window's {@link AdePrWatch} of the shown chat, the host it opens the IDE
+     * through, Open PR, and the Auto-fix switches. Before it is built.
+     */
+    void prParts(
+            AdePrWatch watch, AdePrHost host, Consumer<AdePrWatch.Snapshot> open, @Nullable AdeAutofixSwitch autofix) {
+        this.prWatch = watch;
+        this.prHost = host;
+        this.openPr = open;
+        this.autofix = autofix;
+        AdePaneBadges badges = rail;
+        if (badges != null) {
+            badges.watch(watch);
+        }
+    }
+
+    /**
+     * Gives the stripe its rail badges (P7 of docs/ade-redesign-proposals-2026-12-12.md): what the Diff, Problems,
+     * Run, PR and Plan panes have for the session shown, read cheaply while they are closed ({@link AdePaneBadges}).
+     * The window's panes have them; tests of a pane alone do not, so the panes' transcript views are all they count.
+     */
+    void railBadges() {
+        if (rail != null) {
+            return;
+        }
+        AdePaneBadges badges = new AdePaneBadges(host, this::drawRail);
+        rail = badges;
+        AdePrWatch watch = prWatch;
+        if (watch != null) {
+            badges.watch(watch);
+        }
+        badges.follow(chat);
+    }
+
+    /** The rail's badges, or null when the panes have none (tests). */
+    @Nullable
+    AdePaneBadges rail() {
+        return rail;
+    }
+
+    @Override
+    public Region view() {
+        return column;
+    }
+
+    @Override
+    public Region stripe(Consumer<String> press) {
+        VBox stripe = UiZoom.spacing(new VBox(), 8);
+        stripe.getStyleClass().addAll("tool-stripe", "tool-stripe-vertical", "tool-stripe-right");
+        stripe.setAlignment(Pos.TOP_CENTER);
+        stripe.setAccessibleRole(AccessibleRole.TOOL_BAR);
+        stripe.setAccessibleText(tr("ade.panes.stripe"));
+        for (String pane : AdeWindowState.PANES) {
+            Button button = new Button();
+            button.setGraphic(badged(pane, icon(pane)));
+            button.getStyleClass().addAll("tool-stripe-button", "flat", "ade-pane-button");
+            button.setFocusTraversable(false); // TBAR-02: its command and the Window menu reach it
+            name(pane, button);
+            button.setOnAction(e -> press(pane, press));
+            button.setContextMenu(stripeMenu(pane, press));
+            button.pseudoClassStateChanged(OPEN, pane.equals(shown));
+            buttons.put(pane, button);
+            stripe.getChildren().add(button);
+        }
+        return stripe;
+    }
+
+    /**
+     * {@code icon} with a small spinner on its lower-right corner while pane {@code pane} has something under way
+     * (TABS-22, M6 audit P11), laid over the icon so the button keeps its size, as the IDE's stripe does.
+     */
+    private Node badged(String pane, Node icon) {
+        StackPane box = new StackPane(icon);
+        Label railBadge = new Label();
+        railBadge.getStyleClass().add("ade-rail-badge");
+        railBadge.setMouseTransparent(true);
+        railBadge.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        railBadge.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        UiZoom.follow(railBadge, () -> {
+            railBadge.setTranslateX(UiZoom.px(2));
+            railBadge.setTranslateY(UiZoom.px(-6));
+        });
+        StackPane.setAlignment(railBadge, Pos.TOP_RIGHT);
+        railBadge.setVisible(false);
+        box.getChildren().add(railBadge);
+        railBadges.put(pane, railBadge);
+        ProgressIndicator badge = RunPanel.busySpinner();
+        badge.getStyleClass().add("tool-stripe-busy");
+        UiZoom.minSize(badge, 12, 12);
+        UiZoom.prefSize(badge, 12, 12);
+        UiZoom.maxSize(badge, 12, 12);
+        badge.setMouseTransparent(true);
+        UiZoom.follow(badge, () -> {
+            badge.setTranslateX(UiZoom.px(5));
+            badge.setTranslateY(UiZoom.px(5));
+        });
+        StackPane.setAlignment(badge, Pos.BOTTOM_RIGHT);
+        badge.setManaged(true);
+        badge.setVisible(false); // hidden, it stops animating; bound to its pane's busy once the pane is built
+        box.getChildren().add(badge);
+        badges.put(pane, badge);
+        return box;
+    }
+
+    /**
+     * Pane {@code pane}'s number on its stripe button's upper-right corner while its {@link AdePane#count} is above
+     * zero, and in the button's name for a screen reader. Made when the pane is first built: a pane that counts nothing
+     * adds nothing to the stripe.
+     */
+    private void countBadge(String pane, AdePane built, ProgressIndicator busyBadge) {
+        javafx.beans.value.ObservableIntegerValue n = built.count();
+        if (n == null || !(busyBadge.getParent() instanceof StackPane box)) {
+            return;
+        }
+        Label count = new Label();
+        count.getStyleClass().add("tool-stripe-problem-count");
+        count.setMouseTransparent(true);
+        count.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        UiZoom.follow(count, () -> {
+            count.setTranslateX(UiZoom.px(6));
+            count.setTranslateY(UiZoom.px(-6));
+        });
+        StackPane.setAlignment(count, Pos.TOP_RIGHT);
+        Runnable show = () -> {
+            int c = n.get();
+            count.setText(c > 99 ? "99+" : String.valueOf(c));
+            count.setVisible(c > 0);
+            Button button = buttons.get(pane);
+            if (button != null) {
+                name(pane, button);
+            }
+        };
+        n.addListener((o, was, now) -> show.run());
+        box.getChildren().add(count);
+        counts.put(pane, count);
+        show.run();
+    }
+
+    /**
+     * A stripe button's right-click menu (TBAR-12): Hide while its pane shows, else Show, with the chord of the pane's
+     * {@code tool.ade*} command. TBAR-12's Open in Split has no place here: the window shows one pane at a time.
+     */
+    private ContextMenu stripeMenu(String pane, Consumer<String> press) {
+        MenuItem toggle = MenuChords.tag(new MenuItem(), AdeWindow.paneCommand(pane));
+        toggle.setOnAction(e -> press(pane, press));
+        ContextMenu menu = new ContextMenu(toggle);
+        menu.setOnShowing(e -> toggle.setText(tr(pane.equals(shown) ? "toolwindow.hide" : "ade.pane.menu.show")));
+        return menu;
+    }
+
+    /**
+     * A press of pane {@code pane}'s stripe button, or its menu row: hides the column when the pane shows, as the IDE's
+     * stripe does, else runs the pane's command ({@code press}). The command alone would focus a shown pane that does
+     * not have the focus (W21), and a stripe button never has it.
+     */
+    private void press(String pane, Consumer<String> press) {
+        if (pane.equals(shown)) {
+            onHide.run();
+        } else {
+            press.accept(pane);
+        }
+    }
+
+    @Override
+    public void setOnHide(Runnable hide) {
+        this.onHide = hide;
+    }
+
+    /** The hide button's tooltip and name: Hide, with the shown pane's key, which hides it from inside it (W21). */
+    private void nameHide() {
+        String pane = shown;
+        String chord = pane == null ? null : keymap.displayChord(AdeWindow.paneCommand(pane));
+        Icons.name(hide, CommandTips.withChord(tr("ade.pane.hide"), chord));
+    }
+
+    /** A stripe button's tooltip and accessible name: its pane's title and the chord of the command that toggles it. */
+    private void name(String pane, Button button) {
+        String name = CommandTips.withChord(paneTitle(pane), keymap.displayChord(AdeWindow.paneCommand(pane)));
+        AdePane built = this.built.get(pane);
+        javafx.beans.value.ObservableIntegerValue n = built == null ? null : built.count();
+        if (n != null && n.get() > 0) {
+            name = tr("ade.pane.count", name, n.get());
+        }
+        AdePaneBadges badges = rail;
+        AdePaneBadges.Badge badge = badges == null ? null : badges.badge(pane);
+        if (badge != null) {
+            name = tr("ade.rail.named", name, badge.said()); // in words, not by its colour alone (ACC-05)
+        }
+        Icons.name(button, name);
+    }
+
+    /**
+     * Draws the rail's badges as {@link #rail} counts them now: each button's pill, text or dot, coloured by its tone,
+     * and its name. A static change; P11 owns any motion. FX thread.
+     */
+    private void drawRail() {
+        AdePaneBadges badges = rail;
+        for (Map.Entry<String, Label> e : railBadges.entrySet()) {
+            Label label = e.getValue();
+            AdePaneBadges.Badge badge = badges == null ? null : badges.badge(e.getKey());
+            label.setVisible(badge != null);
+            label.setText(badge == null ? "" : badge.text());
+            javafx.collections.ObservableList<String> classes = label.getStyleClass();
+            for (AdePaneBadges.Tone tone : AdePaneBadges.Tone.values()) {
+                AdeRowIndicators.styleClass(classes, tone.styleClass(), badge != null && badge.tone() == tone);
+            }
+            AdeRowIndicators.styleClass(classes, "ade-rail-dot", badge != null && badge.dot());
+            Button button = buttons.get(e.getKey());
+            if (button != null) {
+                name(e.getKey(), button);
+            }
+        }
+    }
+
+    /** The rail badge on pane {@code id}'s stripe button (tests). */
+    @Nullable
+    Label railBadge(String id) {
+        return railBadges.get(id);
+    }
+
+    @Override
+    public void setOnSession(Consumer<String> session) {
+        this.onSession = session;
+        String id = sessionId;
+        if (id != null) {
+            session.accept(id);
+        }
+    }
+
+    /**
+     * The keymap, the language, the theme or a terminal setting changed: the stripe buttons' names and chords, and the
+     * shown pane's title, are read again (TBAR-03, TBAR-12; M6 audit P10, P15), and every built pane hears it (the
+     * Terminal pane's terminals take the new font and colours, ADE review 2026-12-10, T7).
+     */
+    @Override
+    public void settingsApplied() {
+        for (Map.Entry<String, Button> e : buttons.entrySet()) {
+            name(e.getKey(), e.getValue());
+        }
+        built.values().forEach(AdePane::settingsApplied);
+        String pane = shown;
+        if (pane != null) {
+            heading.setText(paneTitle(pane));
+            column.setAccessibleText(paneTitle(pane));
+        }
+        nameHide();
+    }
+
+    /**
+     * Shows the Preview pane on the chat shown and opens {@code url} in the chat's tab, as an address the user opened
+     * (docs/ade-browser.md, "Links to the rest of Editora"): Running's Open, a transcript's link to this computer.
+     */
+    public void preview(String url) {
+        show(PREVIEW);
+        if (built.get(PREVIEW) instanceof AdePreviewPane pane) {
+            pane.open(url);
+        }
+    }
+
+    /**
+     * Shows HTML page {@code file} of {@code folder} in the Preview pane: served on this computer by the HTML preview's
+     * live-reload server (off the FX thread), so it reloads as the agent writes the folder's files. A folder the server
+     * refuses (a home or temporary folder) says so in the pane.
+     */
+    void previewHtml(Path folder, Path file) {
+        host.scans().execute(() -> {
+            String url = host.serveHtml(folder, file);
+            javafx.application.Platform.runLater(() -> {
+                if (url != null) {
+                    preview(url);
+                    return;
+                }
+                show(PREVIEW);
+                if (built.get(PREVIEW) instanceof AdePreviewPane pane) {
+                    pane.say(tr("ade.previewPane.htmlRefused", String.valueOf(file.getFileName())));
+                }
+            });
+        });
+    }
+
+    /** The Preview pane's id. */
+    static final String PREVIEW = "preview";
+
+    @Override
+    public void show(@Nullable String pane) {
+        if (disposed || Objects.equals(pane, shown)) {
+            return;
+        }
+        String was = shown;
+        if (was != null) {
+            AdePane old = built.get(was);
+            if (old != null) {
+                old.follow(null); // a pane off screen listens to nothing
+            }
+        }
+        shown = pane;
+        for (Map.Entry<String, Button> e : buttons.entrySet()) {
+            e.getValue().pseudoClassStateChanged(OPEN, e.getKey().equals(pane));
+        }
+        if (pane == null) {
+            return;
+        }
+        AdePane now = built.computeIfAbsent(pane, this::build);
+        ProgressIndicator badge = badges.get(pane);
+        if (badge != null && !badge.visibleProperty().isBound()) {
+            badge.visibleProperty().bind(now.busy());
+            countBadge(pane, now, badge);
+        }
+        heading.setText(paneTitle(pane));
+        column.setAccessibleText(paneTitle(pane));
+        nameHide();
+        column.setCenter(now.view());
+        now.followChat(chat);
+    }
+
+    @Override
+    public void focus() {
+        String pane = shown;
+        AdePane now = pane == null ? null : built.get(pane);
+        if (now != null) {
+            // A pane shown in this same event has no skins yet (they come with the next pulse), so a control that
+            // a skin puts in the scene, such as the Files tree inside its split, could not take the focus.
+            column.applyCss();
+            now.focus();
+        }
+    }
+
+    /** Adds the panes' commands to the window's registry: each acts on its pane when that pane shows. */
+    void register(CommandRegistry registry) {
+        this.registry = registry;
+        // While review mode shows, the Diff pane's commands act on its wide diff (P8).
+        AdeDiffPane.register(
+                registry,
+                () -> review instanceof AdeReviewMode mode
+                        ? mode.diff()
+                        : shownPane() instanceof AdeDiffPane diff ? diff : null);
+        AdeRunTestPane.register(registry, () -> shownPane() instanceof AdeRunTestPane run ? run : null);
+        AdePreviewPane.register(registry, () -> shownPane() instanceof AdePreviewPane preview ? preview : null);
+        registry.register(Command.of(COPY_TASK, () -> {
+            if (shownPane() instanceof AdePlanPane plan) {
+                plan.copySelected();
+            }
+        }));
+        registry.register(Command.of(COPY_PLAN, () -> {
+            if (shownPane() instanceof AdePlanPane plan) {
+                plan.copyAll();
+            }
+        }));
+        registry.register(Command.of(COPY_TASK_LIST, () -> {
+            if (shownPane() instanceof AdePlanPane plan) {
+                plan.earlier().copySelected();
+            }
+        }));
+        registry.register(Command.of(AdeTerminalPane.ATTACH, () -> {
+            if (shownPane() instanceof AdeTerminalPane terminal) {
+                terminal.attachSelection();
+            }
+        }));
+        registry.register(Command.of(AUTOFIX_IGNORE_CHECK, () -> {
+            if (shownPane() instanceof AdePrPane pr) {
+                pr.ignoreCheck();
+            }
+        }));
+        registry.register(Command.of(ASK_AGENT, () -> {
+            AdePane now = shownPane();
+            if (now != null) {
+                now.askAgent();
+            }
+        }));
+        registry.register(Command.of(OPEN_IN_IDE, () -> {
+            if (shownPane() instanceof AdeFolderPane pane) {
+                pane.openInIde();
+            } else if (shownPane() instanceof AdePrPane pr) {
+                pr.openInIde();
+            }
+        }));
+        registry.register(Command.of(OPEN_SELECTED, () -> {
+            if (shownPane() instanceof AdeFolderPane pane) {
+                pane.openSelected();
+            } else if (shownPane() instanceof AdePrPane pr) {
+                pr.openFocused();
+            }
+        }));
+        registry.register(Command.of(COPY_SELECTED, () -> {
+            if (shownPane() instanceof AdeFolderPane pane) {
+                pane.copySelected();
+            } else if (shownPane() instanceof AdePrPane pr) {
+                pr.copySelected();
+            }
+        }));
+        registry.register(Command.of(COPY_LAST_REPLY, () -> {
+            AdePane.Context c = chat;
+            RowMenus.copy(c == null ? null : c.transcript().lastReply());
+        }));
+        registry.register(Command.of(OPEN_IN_PREVIEW, () -> {
+            if (shownPane() instanceof AdeFilesPane files) {
+                files.openInPreview();
+            }
+        }));
+        registry.register(Command.of(REFRESH_FILES, () -> {
+            if (shownPane() instanceof AdeFilesPane files) {
+                files.refresh();
+            }
+        }));
+    }
+
+    private @Nullable AdePane shownPane() {
+        String pane = shown;
+        return pane == null ? null : built.get(pane);
+    }
+
+    /** Sets where a comment written on the Plan pane goes (the chat shown's agent, as a prompt). */
+    void setPlanComments(Consumer<String> comments) {
+        this.planComments = comments;
+    }
+
+    /** Sets where Ask the Agent puts the prompt it drafts: the shown session's composer, unsent (W24). */
+    void setAskAgent(Consumer<String> draft) {
+        this.askAgent = draft;
+    }
+
+    /** Sets where the Terminal pane's Attach Selection to Prompt puts what it takes (null: nothing to take). */
+    void setAttachToPrompt(Consumer<@Nullable AgentMention> attach) {
+        this.attachToPrompt = attach;
+    }
+
+    /** Attaches terminal text to the shown session's prompt (G12). */
+    private void attach(@Nullable AgentMention mention) {
+        if (!disposed && chat != null) {
+            attachToPrompt.accept(mention);
+        }
+    }
+
+    /**
+     * The Terminal pane's tabs for {@code folder} (normalized absolute), for {@code terminal_read}: null when the pane
+     * is not built or keeps no terminal there. FX thread.
+     */
+    @Nullable
+    List<TerminalPanel.TabView> terminalTabs(Path folder) {
+        return built.get("terminal") instanceof AdeTerminalPane terminal ? terminal.tabsOf(folder) : null;
+    }
+
+    /** Drafts {@code prompt} for the shown session's agent (W24): the panes' Ask the Agent. */
+    private void ask(String prompt) {
+        if (!disposed && chat != null) {
+            askAgent.accept(prompt);
+        }
+    }
+
+    /** The chat shown changed, with no folder (tests of the Plan and Tasks panes). */
+    void follow(@Nullable TranscriptModel next) {
+        AdePane.Context was = chat;
+        if (next != null && was != null && was.transcript() == next) {
+            return;
+        }
+        followChat(next == null ? null : AdePane.Context.of(next));
+    }
+
+    /** As {@link #follow(TranscriptModel)}, working in {@code folder} (tests of the folder panes). */
+    void follow(@Nullable TranscriptModel next, @Nullable Path nextFolder) {
+        followChat(next == null ? null : new AdePane.Context(next, nextFolder, null, null));
+    }
+
+    /**
+     * The chat shown changed: the pane on screen leaves the old chat (its model and folder) and follows {@code next}
+     * (null: none), with what a pane may know of it beyond its transcript. The folder is its worktree, else its
+     * project. A pane that keeps something per folder lets go of what no live chat needs.
+     */
+    void followChat(AdePane.@Nullable Context next) {
+        Path nextFolder = next == null ? null : next.folder();
+        AdePane.Context key = next == null || nextFolder == null
+                ? next
+                : new AdePane.Context(
+                        next.transcript(), nextFolder.toAbsolutePath().normalize(), next.session(), next.record());
+        if (disposed || Objects.equals(key, chat)) {
+            return;
+        }
+        chat = key;
+        String pane = shown;
+        AdePane now = pane == null ? null : built.get(pane);
+        if (now != null) {
+            now.followChat(key);
+        }
+        AdePane reviewing = review;
+        if (reviewing != null) {
+            reviewing.followChat(key);
+        }
+        for (AdePane off : built.values()) {
+            if (off != now) {
+                off.offScreenChat(key); // a pane that counts something counts the chat shown
+            }
+        }
+        AdePaneBadges badges = rail;
+        if (badges != null) {
+            badges.follow(key);
+        }
+        chatsChanged();
+        SessionRecord record = key == null ? null : key.record();
+        String id = record == null ? null : record.id();
+        if (id != null && !id.equals(sessionId)) {
+            sessionId = id;
+            onSession.accept(id); // the window shows this session's pane as it was left, or closes it (P7)
+        }
+    }
+
+    /**
+     * {@code session}'s agent changed files that no transcript event tells of (an agent write, a kept change): the pane
+     * on screen hears it when it follows that chat. FX thread.
+     */
+    void filesChanged(AgentSession session) {
+        AdePane.Context c = chat;
+        AdePane now = shownPane();
+        if (!disposed && c != null && c.session() == session && now != null) {
+            now.filesChanged();
+        }
+        AdePane reviewing = review;
+        if (!disposed && c != null && c.session() == session && reviewing != null) {
+            reviewing.filesChanged();
+        }
+    }
+
+    /**
+     * Chat {@code id}'s branch changed with no file write of its agent: a squash, cherry-pick or merge from the session
+     * header took it back to its base. The pane on screen reads again when it follows that chat, as the header does
+     * (M6 S12: the Diff pane's Branch scope kept listing the squashed files until Refresh). FX thread.
+     */
+    void branchChanged(String id) {
+        AdePane.Context c = chat;
+        SessionRecord r = c == null ? null : c.record();
+        AdePane now = shownPane();
+        if (!disposed && r != null && r.id().equals(id) && now != null) {
+            now.filesChanged();
+        }
+        AdePane reviewing = review;
+        if (!disposed && r != null && r.id().equals(id) && reviewing != null) {
+            reviewing.filesChanged();
+        }
+    }
+
+    /**
+     * Review mode (P8) shows {@code mode}, or closed (null): while it shows it follows the chat the panes follow and
+     * hears its file changes, as the pane on screen does; once closed it follows nothing, so it reads nothing.
+     */
+    void setReview(@Nullable AdePane mode) {
+        AdePane was = review;
+        if (was == mode) {
+            return;
+        }
+        review = mode;
+        if (was != null) {
+            was.followChat(null);
+        }
+        if (mode != null && !disposed) {
+            mode.followChat(chat);
+        }
+    }
+
+    /** Review mode's pane while it shows (P8), or null. */
+    private @Nullable AdePane review;
+
+    /** A chat was made, archived or deleted: a terminal no live chat works in ends (docs/ade-side-panes.md). */
+    void chatsChanged() {
+        if (disposed || built.isEmpty()) {
+            return;
+        }
+        Set<Path> live = new java.util.HashSet<>(host.liveFolders());
+        Path current = folder();
+        if (current != null) {
+            live.add(current);
+        }
+        Set<Path> keep = Set.copyOf(live);
+        for (AdePane pane : built.values()) {
+            pane.retain(keep);
+        }
+    }
+
+    /**
+     * What the Terminal pane's terminals of the folders outside {@code keep} (null: all of them) are running: what
+     * ending them would end, for the question before an archive, a delete, the window's close or a quit (K1).
+     */
+    List<String> busyTerminals(@Nullable Set<Path> keep) {
+        return built.get("terminal") instanceof AdeTerminalPane terminal ? terminal.busyTabs(keep) : List.of();
+    }
+
+    /**
+     * Shows the Diff pane on the chat's agent changes: turn {@code turn}'s, or all not kept yet (null). It shows the
+     * pane through the window's own command, so the window knows which pane is on screen.
+     */
+    void review(@Nullable Integer turn) {
+        CommandRegistry commands = registry;
+        if (!"diff".equals(shown) && commands != null) {
+            commands.run(AdeWindow.paneCommand("diff"));
+        }
+        if (shownPane() instanceof AdeDiffPane diff) {
+            diff.review(turn);
+        }
+    }
+
+    /**
+     * Selects {@code file}'s row in the Diff pane once it shows: a turn footer's file chip, after the turn's Review
+     * opened the pane on that turn (P2), or review mode's diff since the turn's Review opens review mode (P8). Nothing
+     * when neither shows.
+     */
+    void selectFile(Path file) {
+        // Review mode's diff while it shows: the turn's Review opened it, not the Diff pane (P8).
+        AdePane target = review instanceof AdeReviewMode mode ? mode.diff() : shownPane();
+        if (target instanceof AdeDiffPane diff) {
+            diff.selectFile(file);
+        }
+    }
+
+    /**
+     * Shows the Diff pane on the chat's agent changes with {@code file} selected (a file link in the transcript, ADE
+     * UI/UX review 2026-12-11, C4), through the window's own command, as {@link #review} does.
+     */
+    void reviewFile(Path file) {
+        CommandRegistry commands = registry;
+        if (!"diff".equals(shown) && commands != null) {
+            commands.run(AdeWindow.paneCommand("diff"));
+        }
+        if (shownPane() instanceof AdeDiffPane diff) {
+            diff.reviewFile(file);
+        }
+    }
+
+    /** Shows {@code file} at {@code line} in the Files pane, when it is the pane on screen (the agent's show_pane). */
+    void revealFile(Path file, int line) {
+        if (shownPane() instanceof AdeFilesPane files) {
+            files.reveal(file, line);
+        }
+    }
+
+    /** The window closed: no pane listens to a chat any more, and every pane's shells end. */
+    void dispose() {
+        disposed = true;
+        chat = null;
+        AdePaneBadges badges = rail;
+        if (badges != null) {
+            badges.follow(null);
+        }
+        CloseSteps steps = new CloseSteps(); // one pane that throws leaves the others' terminals running (K4)
+        AdePane reviewing = review;
+        review = null;
+        if (reviewing != null) {
+            steps.run(reviewing::dispose); // review mode lets go of its transcript too (P8)
+        }
+        for (AdePane pane : built.values()) {
+            steps.run(pane::dispose);
+        }
+        steps.rethrow();
+    }
+
+    /** What the folder panes reach the app through (tests). */
+    AdePaneHost host() {
+        return host;
+    }
+
+    /** The folder the panes follow, or null (tests). */
+    @Nullable
+    Path folder() {
+        AdePane.Context c = chat;
+        return c == null ? null : c.folder();
+    }
+
+    /** The pane on screen, or null (tests). */
+    @Nullable
+    String shown() {
+        return shown;
+    }
+
+    /** Pane {@code id} when it has been built (tests). */
+    @Nullable
+    AdePane pane(String id) {
+        return built.get(id);
+    }
+
+    /** The busy badge on pane {@code id}'s stripe button (tests). */
+    @Nullable
+    ProgressIndicator badge(String id) {
+        return badges.get(id);
+    }
+
+    /** The number badge on pane {@code id}'s stripe button, once its pane counts something (tests). */
+    @Nullable
+    Label countBadge(String id) {
+        return counts.get(id);
+    }
+
+    /** The column's hide button (tests). */
+    Button hideButton() {
+        return hide;
+    }
+
+    /** The stripe button of pane {@code id} (tests). */
+    @Nullable
+    Button button(String id) {
+        return buttons.get(id);
+    }
+
+    static String paneTitle(String pane) {
+        return tr("ade.pane." + pane);
+    }
+
+    private AdePane build(String pane) {
+        AdeDiffPane.Host diff = diffHost;
+        AdePrWatch watch = prWatch;
+        AdePrHost pr = prHost;
+        Consumer<AdePrWatch.Snapshot> open = openPr;
+        AdeAutofixSwitch fix = autofix;
+        return switch (pane) {
+            case "pr" -> {
+                if (watch == null || pr == null || open == null) {
+                    yield new Later(pane);
+                }
+                AdePrPane prPane = new AdePrPane(watch, pr, open, host::openUrl, fix);
+                prPane.setAsk(this::ask);
+                yield prPane;
+            }
+            case "diff" -> diff != null ? new AdeDiffPane(diff) : new Later(pane);
+            case "plan" -> new AdePlanPane(prompt -> planComments.accept(prompt));
+            case "terminal" -> {
+                AdeTerminalPane terminal = new AdeTerminalPane(host);
+                terminal.setAttach(this::attach);
+                yield terminal;
+            }
+            case "files" -> {
+                AdeFilesPane files = new AdeFilesPane(host);
+                files.setPreview(this::previewHtml);
+                yield files;
+            }
+            case "runTest" -> {
+                AdeRunTestPane run = new AdeRunTestPane(host);
+                run.setAsk(this::ask);
+                run.setPreview(this::preview);
+                yield run;
+            }
+            case "preview" -> new AdePreviewPane(host);
+            case "problems" -> {
+                AdeProblemsPane problems = new AdeProblemsPane(host);
+                problems.setAsk(this::ask);
+                yield problems;
+            }
+            default -> new Later(pane);
+        };
+    }
+
+    private static Node icon(String pane) {
+        return switch (pane) {
+            case "diff" -> Icons.diff();
+            case "plan" -> Icons.outline();
+            case "terminal" -> Icons.terminal();
+            case "files" -> Icons.project();
+            case "runTest" -> Icons.run();
+            case "preview" -> Icons.htmlPreview();
+            case "problems" -> Icons.problems();
+            default -> Icons.merge();
+        };
+    }
+
+    /** A pane that arrives in a later build: says so, and follows nothing. */
+    static final class Later implements AdePane {
+        private final VBox box;
+        private final Label text;
+
+        Later(String pane) {
+            text = new Label(tr("ade.pane.later", paneTitle(pane)));
+            text.getStyleClass().add("ade-placeholder");
+            text.setWrapText(true);
+            text.setFocusTraversable(true); // reachable, so a screen reader reads why it is empty
+            text.setAccessibleRole(AccessibleRole.TEXT);
+            box = UiZoom.padding(new VBox(text), 4, 12, 12, 12);
+            box.getStyleClass().add("ade-pane-later");
+        }
+
+        @Override
+        public Region view() {
+            return box;
+        }
+
+        @Override
+        public void follow(@Nullable TranscriptModel model) {}
+
+        @Override
+        public void focus() {
+            text.requestFocus();
+        }
+
+        String text() {
+            return text.getText();
+        }
+    }
+}

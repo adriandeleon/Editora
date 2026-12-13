@@ -82,7 +82,37 @@ class KeyDispatcherTest {
     private static KeyDispatcher dispatcher() {
         KeymapManager km = new KeymapManager();
         km.loadNamed("emacs", false); // C-t is bound to edit.transposeChars
-        return new KeyDispatcher(new CommandRegistry(), km, s -> {});
+        CommandRegistry registry = new CommandRegistry();
+        registry.register(Command.of("edit.transposeChars", "Transpose", () -> {}));
+        return new KeyDispatcher(registry, km, s -> {});
+    }
+
+    /**
+     * One keymap serves the IDE and the ADE windows, and each registers only its own commands: a chord whose command
+     * this window does not have is unbound here. Its key goes on to what is focused, rather than being swallowed with
+     * nothing done (docs/ade-sessions.md, "Commands and keys").
+     */
+    @Test
+    void aChordWhoseCommandThisWindowLacksFallsThroughAsUnbound() {
+        KeymapManager km = new KeymapManager();
+        km.loadNamed("cua", false); // C-M-w is ade.nextWaiting, an ADE window's command
+        List<String> ran = new ArrayList<>();
+        CommandRegistry ide = new CommandRegistry();
+        KeyDispatcher inIde = new KeyDispatcher(ide, km, s -> {}, false);
+        KeyEvent press = press(KeyCode.W, false, true, true, false);
+        inIde.handle(press);
+        assertFalse(press.isConsumed(), "not this window's command: the key is left to the focus owner");
+        KeyEvent typed = typed("", false);
+        inIde.handleTyped(typed);
+        assertFalse(typed.isConsumed());
+
+        CommandRegistry ade = new CommandRegistry();
+        ade.register(Command.of("ade.nextWaiting", "Next waiting", () -> ran.add("ade.nextWaiting")));
+        KeyDispatcher inAde = new KeyDispatcher(ade, km, s -> {}, false);
+        KeyEvent again = press(KeyCode.W, false, true, true, false);
+        inAde.handle(again);
+        assertTrue(again.isConsumed());
+        assertEquals(List.of("ade.nextWaiting"), ran);
     }
 
     private static KeyEvent typed(String ch, boolean alt) {

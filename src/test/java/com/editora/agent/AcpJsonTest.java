@@ -44,6 +44,25 @@ class AcpJsonTest {
         assertEquals("local/model", params.path("value").asText());
     }
 
+    /** ADE review 2026-12-10, U13: an effort or reasoning level the agent offers ({@code thought_level}) is read. */
+    @Test
+    void aThoughtLevelConfigOptionIsTheSessionsEffort() throws Exception {
+        var result = m.readTree("""
+                {"sessionId":"s1","configOptions":[
+                   {"id":"effort","category":"thought_level","type":"select","currentValue":"high",
+                    "options":[{"value":"low","name":"Low","description":"fast"},{"value":"high","name":"High"}]}]}
+                """);
+        var info = AcpJson.parseSessionInfo(result);
+        assertEquals("high", info.currentEffortId());
+        assertEquals(
+                List.of(new AcpJson.ModeInfo("low", "Low", "fast"), new AcpJson.ModeInfo("high", "High", "")),
+                info.efforts());
+        assertTrue(info.models().isEmpty(), "an effort is not a model");
+        var none = AcpJson.parseSessionInfo(m.readTree("{\"sessionId\":\"s1\"}"));
+        assertTrue(none.efforts().isEmpty());
+        assertNull(none.currentEffortId());
+    }
+
     @Test
     void unsupportedConfigOptionsDoNotHideLegacyCatalogs() throws Exception {
         var result = m.readTree("""
@@ -279,6 +298,18 @@ class AcpJsonTest {
     }
 
     @Test
+    void parsesAPlanEntrysPriorityWhenTheAgentSendsOne() throws Exception {
+        AcpJson.Update u = AcpJson.parseUpdate(
+                m.readTree("{\"sessionId\":\"s\",\"update\":{\"sessionUpdate\":\"plan\",\"entries\":"
+                        + "[{\"content\":\"fix it\",\"status\":\"pending\",\"priority\":\"high\"},"
+                        + "{\"content\":\"tidy\",\"status\":\"pending\"}]}}"));
+        assertEquals(
+                new AcpJson.PlanEntry("fix it", "pending", "high"),
+                u.planEntries().get(0));
+        assertEquals("", u.planEntries().get(1).priority(), "none sent: empty, never null");
+    }
+
+    @Test
     void nonPlanUpdatesHaveEmptyPlanEntries() throws Exception {
         AcpJson.Update u = AcpJson.parseUpdate(m.readTree("{\"sessionId\":\"s1\",\"update\":{\"sessionUpdate\":"
                 + "\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"hi\"}}}"));
@@ -393,5 +424,20 @@ class AcpJsonTest {
                 "editora", r.at("/mcpServers/0/name").asText());
         org.junit.jupiter.api.Assertions.assertEquals(
                 0, AcpJson.newSessionParams(m, "/r").get("mcpServers").size());
+    }
+
+    @Test
+    void aPromptsUuidAndAMessagesNameAreRead() throws Exception {
+        AcpJson.Update prompt = AcpJson.parseUpdate(m.readTree("""
+                {"sessionId":"s1","update":{"sessionUpdate":"user_message_chunk",
+                 "content":{"type":"text","text":"also"},
+                 "_meta":{"editora":{"messageId":"p-1","duringTurn":true}}}}"""));
+        assertEquals(AcpJson.UpdateKind.USER_MESSAGE, prompt.kind());
+        assertEquals("p-1", prompt.messageId());
+        assertTrue(prompt.duringTurn());
+        AcpJson.Update mark = AcpJson.parseUpdate(m.readTree("""
+                {"sessionId":"s1","update":{"sessionUpdate":"_editora_message","messageId":"m-1"}}"""));
+        assertEquals(AcpJson.UpdateKind.MESSAGE_MARK, mark.kind());
+        assertEquals("m-1", mark.text());
     }
 }

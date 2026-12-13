@@ -105,9 +105,13 @@ public final class McpServer {
     private volatile @Nullable HttpServer server;
     private @Nullable ExecutorService pool;
 
+    /** The way to the ADE's browser tools, kept across {@link #rebind}; loads nothing of the browser until used. */
+    private final McpBrowsers browsers = new McpBrowsers();
+
     public McpServer(McpBridge bridge, Path configDir) {
         this.configDir = configDir;
-        this.tools = new McpTools(bridge, mapper);
+        browsers.configDir(configDir);
+        this.tools = new McpTools(bridge, mapper, browsers);
         this.token = new Token(randomToken());
         this.notifier = new McpNotifier(mapper, () -> this.tools);
     }
@@ -118,7 +122,7 @@ public final class McpServer {
      * server, so a connected agent isn't dropped (#463). Keeps the same port/token/endpoint file.
      */
     public void rebind(McpBridge bridge) {
-        this.tools = new McpTools(bridge, mapper);
+        this.tools = new McpTools(bridge, mapper, browsers);
         notifier.resourcesChanged(); // another window: other open files
     }
 
@@ -354,7 +358,7 @@ public final class McpServer {
                 return;
             }
             String client = McpNotifier.client(ex.getRequestHeaders().getFirst(SESSION_HEADER));
-            ObjectNode response = dispatch(id, method, params, modern != null, client);
+            ObjectNode response = dispatch(id, method, params, modern != null, client, toolsFor(ex));
             if (modern == null && method.equals("initialize") && response.has("result")) {
                 // A session id, which a client sends back on its requests and its GET stream: its subscriptions go
                 // to its own streams only (finding 14). Nothing is refused without one.
@@ -441,8 +445,52 @@ public final class McpServer {
         return McpProtocol.unsupportedVersion(mapper, rid, versionHeader);
     }
 
-    private ObjectNode dispatch(JsonNode id, String method, @Nullable JsonNode params, boolean modern, String client) {
+    /**
+     * The header a relay started with {@code --root} sends on each request: the absolute folder its client works in,
+     * as {@link McpProtocol#decode} reads a header ({@code =?base64?…?=} when it is not plain ASCII). The calls that
+     * name no file then answer about that folder ({@link McpBridge#scopedTo}); it opens nothing and lets in nothing
+     * the token did not already.
+     */
+    public static final String ROOT_HEADER = "Editora-Root";
+
+    /**
+     * The browser named in Settings ({@code adeBrowserProgram}), blank to find one: for the browser tools.
+     */
+    public void browserProgram(java.util.function.Supplier<String> setting) {
+        browsers.program(setting);
+    }
+
+    /**
+     * The tools for this request: scoped to its {@link #ROOT_HEADER} folder when it names an absolute one, and, for the
+     * ADE chat whose token ({@link McpChats#TOKEN_HEADER}) it carries, with that chat's browser tools on its own tab
+     * (docs/ade-browser.md, B3; the files they may open are those under the root) and its side-session tools.
+     */
+    private McpTools toolsFor(HttpExchange ex) {
         McpTools t = tools;
+        String header = ex.getRequestHeaders().getFirst(ROOT_HEADER);
+        Path root = header == null ? null : rootOf(McpProtocol.decode(header));
+        McpChats.Chat chat = McpChats.chatFor(ex.getRequestHeaders().getFirst(McpChats.TOKEN_HEADER));
+        if (chat != null) {
+            t = t.forChat(chat, root);
+        }
+        return root == null ? t : t.scopedTo(root);
+    }
+
+    /** {@code value} as an absolute, normalized folder, or null when it is not one. Pure. */
+    static @Nullable Path rootOf(String value) {
+        if (value.isBlank()) {
+            return null;
+        }
+        try {
+            Path p = Path.of(value.strip());
+            return p.isAbsolute() ? p.normalize() : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private ObjectNode dispatch(
+            JsonNode id, String method, @Nullable JsonNode params, boolean modern, String client, McpTools t) {
         try {
             if (method.equals("tools/call")) {
                 ObjectNode asTask = taskCall(id, params, modern, t);

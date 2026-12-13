@@ -418,6 +418,42 @@ public final class Browsers {
         };
     }
 
+    /**
+     * The browsers that speak the Chrome DevTools protocol and take its start flags ({@code --headless=new}, {@code
+     * --remote-debugging-port}, {@code --user-data-dir}), in the order the ADE's browser looks for them
+     * (docs/ade-browser.md).
+     */
+    public static final List<String> CHROMIUM_IDS = List.of("chrome", "edge", "chromium", "brave", "vivaldi");
+
+    /** A browser's program found on disk: its id, its name and the program's path. */
+    public record Program(String id, String displayName, String path) {}
+
+    /**
+     * The Chromium-family browsers ({@link #CHROMIUM_IDS}) whose program is found on the real OS, in that order: the
+     * ones the ADE's browser can start with its own flags. A Flatpak or Snap install is not one (no program to start).
+     */
+    public static List<Program> chromiumPrograms() {
+        return chromiumPrograms(
+                currentOs(), Browsers::resolveBin, Files::exists, System::getenv, System.getProperty("user.home", ""));
+    }
+
+    /** Pure {@link #chromiumPrograms()}. */
+    static List<Program> chromiumPrograms(
+            Os os,
+            UnaryOperator<String> resolveBin,
+            Predicate<Path> fileExists,
+            Function<String, @Nullable String> env,
+            String home) {
+        List<Program> out = new ArrayList<>();
+        for (String id : CHROMIUM_IDS) {
+            String program = executable(os, id, resolveBin, fileExists, env, home);
+            if (program != null) {
+                out.add(new Program(id, knownName(id), program));
+            }
+        }
+        return out;
+    }
+
     /** The ids of the browsers Editora knows how to find, in the order it looks for them. */
     public static List<String> knownIds() {
         return SPECS.stream().map(Spec::id).toList();

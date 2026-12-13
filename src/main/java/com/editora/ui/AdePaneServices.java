@@ -1,0 +1,382 @@
+package com.editora.ui;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Supplier;
+
+import javafx.stage.Window;
+
+import com.editora.config.PathKeys;
+import com.editora.config.Settings;
+import com.editora.config.SharedConfig;
+import com.editora.process.BlockingTasks;
+import com.editora.process.ListeningScan;
+import com.editora.process.ProcessKind;
+import com.editora.process.ProcessLabel;
+import com.editora.process.ProcessRegistry;
+import com.editora.process.RemoteProcess;
+import com.editora.project.ProjectServicesRegistry;
+import com.editora.terminal.ShellIntegration;
+import com.editora.terminal.TerminalPalette;
+import com.editora.terminal.TerminalPalettes;
+import com.editora.terminal.TerminalThemes;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * The app's {@link AdePaneHost} for the ADE window's side panes: a folder's services from the app's registry, the IDE
+ * window on a folder through {@link WindowManager#inIdeOn}, and shells as the IDE's Terminal opens them. FX thread,
+ * but {@link #io} and the shells' start.
+ */
+final class AdePaneServices implements AdePaneHost {
+
+    /** What the region cycle needs from a focused terminal, beside the IDE's own pass-through commands. */
+    static final List<String> ADE_TERMINAL_COMMANDS = List.of("window.other", "window.otherReverse");
+
+    private final WindowManager windows;
+    private final SharedConfig shared;
+    private final Supplier<Set<Path>> liveFolders;
+    private final Supplier<@Nullable Window> window;
+    private @Nullable ExecutorService io;
+    private @Nullable Path integration;
+    private boolean integrationTried;
+
+    /** The runs the Run pane's Start began (G13): ended with the window. */
+    private final AdeConfigRuns configRuns;
+
+    AdePaneServices(
+            WindowManager windows,
+            SharedConfig shared,
+            Supplier<Set<Path>> liveFolders,
+            Supplier<@Nullable Window> window) {
+        this.windows = windows;
+        this.shared = shared;
+        this.liveFolders = liveFolders;
+        this.window = window;
+        this.configRuns = new AdeConfigRuns(
+                shared.getConfigDir().resolve("ade-runs"), (folder, log) -> openInIde(folder, log, 0));
+    }
+
+    @Override
+    public com.editora.browser.ChatBrowsers browsers() {
+        return com.editora.browser.ChatBrowsers.app(
+                shared.getConfigDir(), () -> shared.getSettings().getAdeBrowserProgram());
+    }
+
+    @Override
+    public ProjectServicesRegistry.@Nullable Lease lease(Path folder) {
+        return windows.projectServices().acquire(folder, "ade-pane:" + folder);
+    }
+
+    @Override
+    public com.editora.project.@Nullable ProjectServices liveServices(Path folder) {
+        return windows.projectServices().live(folder);
+    }
+
+    @Override
+    public void openInIde(Path folder, Path file, int line) {
+        windows.inIdeOn(folder, c -> c.openAndNavigate(file, Math.max(1, line)));
+    }
+
+    @Override
+    public void showInIde(Path folder, String toolWindow) {
+        windows.inIdeOn(folder, c -> {
+            ToolWindow tw = switch (toolWindow) {
+                case TERMINAL -> c.terminalToolWindow;
+                case TEST_RESULTS -> c.testResultsToolWindow;
+                case PROBLEMS -> c.problemsToolWindow;
+                case RUN -> c.runToolWindow;
+                default -> c.projectToolWindow;
+            };
+            if (tw != null) {
+                c.toolWindows.open(tw, true);
+            }
+        });
+    }
+
+    @Override
+    public boolean ideWindowOn(Path folder) {
+        return windows.ideWindowOn(folder);
+    }
+
+    @Override
+    public void openUrl(String url) {
+        windows.openUrlFromAde(url);
+    }
+
+    @Override
+    public TerminalPanel.Shells shells() {
+        return (dir, shell) -> TerminalCoordinator.shellIn(dir, shell, this::integration, message -> {});
+    }
+
+    /** The shell-integration scripts on this machine, installed once; null when off or not possible. Any thread. */
+    private synchronized @Nullable Path integration() {
+        if (!shared.getSettings().isTerminalShellIntegration()) {
+            return null;
+        }
+        if (!integrationTried) {
+            integrationTried = true;
+            try {
+                integration = ShellIntegration.installLocal(shared.getConfigDir());
+            } catch (IOException | RuntimeException e) {
+                integration = null;
+            }
+        }
+        return integration;
+    }
+
+    @Override
+    public TerminalPanel.Config terminalConfig() {
+        TerminalPanel.Config ide = TerminalCoordinator.config(shared.getSettings());
+        List<String> commands = new ArrayList<>(ide.ideCommands());
+        for (String id : ADE_TERMINAL_COMMANDS) {
+            if (!commands.contains(id)) {
+                commands.add(id);
+            }
+        }
+        return new TerminalPanel.Config(
+                ide.fontFamily(),
+                ide.fontSize(),
+                ide.scrollback(),
+                ide.cursor(),
+                ide.bell(),
+                ide.shell(),
+                List.copyOf(commands),
+                ide.confirmClose(),
+                ide.typeAhead(),
+                ide.macOptionIsMeta(),
+                ide.confirmMultilinePaste(),
+                ide.copyOnSelect(),
+                ide.clipboardWrites(),
+                ide.notifications());
+    }
+
+    @Override
+    public TerminalPalette terminalPalette() {
+        Settings s = shared.getSettings();
+        TerminalPalette own = TerminalThemes.palette(s.getTerminalTheme());
+        if (own != null) {
+            return own;
+        }
+        return Themes.isDark(s.getTheme()) ? TerminalPalettes.EDITORA_DARK : TerminalPalettes.EDITORA_LIGHT;
+    }
+
+    @Override
+    public boolean confirmClose(String title, List<String> programs) {
+        return Confirm.ask(window.get(), TerminalCoordinator.closeQuestion(title, programs));
+    }
+
+    @Override
+    public Set<Path> liveFolders() {
+        return liveFolders.get();
+    }
+
+    @Override
+    public synchronized java.util.concurrent.Executor io() {
+        ExecutorService pool = io;
+        if (pool == null) {
+            pool = Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "ade-panes-io");
+                t.setDaemon(true);
+                return t;
+            });
+            io = pool;
+        }
+        return pool;
+    }
+
+    // --- the Run pane's Running section ------------------------------------------------------------------------------
+
+    /** How long a stopped app has to end by itself before it is forced: a Spring Boot app's shutdown hooks. */
+    static final long STOP_GRACE_MS = 5000;
+
+    private @Nullable ListeningScan listening;
+
+    @Override
+    public synchronized ListeningScan listening() {
+        ListeningScan scan = listening;
+        if (scan == null) {
+            scan = ListeningScan.forThisOs();
+            listening = scan;
+        }
+        return scan;
+    }
+
+    @Override
+    public List<AdeRunningApps.IdeRun> ideRuns(Path folder) {
+        Path key = folder.toAbsolutePath().normalize();
+        List<AdeRunningApps.IdeRun> out = new ArrayList<>();
+        for (MainController c : windows.liveControllers()) {
+            Process p = c.runCoordinator.runningProcess();
+            if (p == null) {
+                continue;
+            }
+            ProcessLabel label = ProcessRegistry.labelOf(p);
+            Path dir = label == null ? null : label.root();
+            Path root = c.windowProjectRoot();
+            boolean here = (dir != null && dir.toAbsolutePath().normalize().startsWith(key))
+                    || (root != null && PathKeys.samePath(root.toAbsolutePath().normalize(), key));
+            if (here) {
+                out.add(new AdeRunningApps.IdeRun(p.pid(), dir, c.runCoordinator::stopRun, () -> showRun(c)));
+            }
+        }
+        out.addAll(configRuns.runs(key)); // started from the ADE (G13)
+        return out;
+    }
+
+    @Override
+    public List<com.editora.config.RunConfiguration> runConfigurations(Path project) {
+        com.editora.config.Project p = shared.projects().find(project);
+        if (p == null) {
+            return List.of(); // run configurations belong to projects (adl, 2026-10-16)
+        }
+        com.editora.config.WorkspaceState state = com.editora.config.migration.ConfigMigrations.readVersioned(
+                shared.projects().stateFile(p),
+                new com.fasterxml.jackson.databind.ObjectMapper(),
+                new com.editora.config.WorkspaceState(),
+                com.editora.config.migration.ConfigSchema.WORKSPACE);
+        return List.copyOf(state.getRunConfigurations());
+    }
+
+    @Override
+    public void startConfiguration(
+            com.editora.config.RunConfiguration config,
+            Path project,
+            Path folder,
+            java.util.function.Consumer<@Nullable String> done) {
+        io().execute(() -> {
+            String failed;
+            try {
+                configRuns.start(config, project, folder);
+                failed = null;
+            } catch (IOException | RuntimeException e) {
+                failed = tr("ade.configs.startFailed", config.name(), String.valueOf(e.getMessage()));
+            }
+            String why = failed;
+            javafx.application.Platform.runLater(() -> done.accept(why));
+        });
+    }
+
+    /** The window's Run tool window, its run's live output, in front. */
+    private void showRun(MainController c) {
+        windows.focusWindowOf(c);
+        if (c.runToolWindow != null) {
+            c.toolWindows.open(c.runToolWindow, true);
+        }
+    }
+
+    @Override
+    public Set<Long> agentPids(Path folder) {
+        Path key = folder.toAbsolutePath().normalize();
+        Set<Long> out = new HashSet<>();
+        for (ProcessRegistry.Tracked t : ProcessRegistry.tracked()) {
+            Path root = t.label().root();
+            if (t.label().kind() == ProcessKind.AGENT && root != null && !(t.process() instanceof RemoteProcess)) {
+                Path r = root.toAbsolutePath().normalize();
+                if (r.startsWith(key) || key.startsWith(r)) {
+                    out.add(t.process().pid());
+                }
+            }
+        }
+        return out;
+    }
+
+    @Override
+    public Set<Long> internalPids() {
+        Set<Long> out = new HashSet<>(ProcessRegistry.editoraAndAncestors()); // what launched Editora is not an app
+        for (ProcessRegistry.Tracked t : ProcessRegistry.tracked()) {
+            ProcessKind kind = t.label().kind();
+            boolean helper = kind == ProcessKind.LANGUAGE_SERVER
+                    || kind == ProcessKind.DEBUG_ADAPTER
+                    || kind == ProcessKind.WATCHER
+                    || kind == ProcessKind.AGENT;
+            if (helper && !(t.process() instanceof RemoteProcess)) {
+                out.add(t.process().pid());
+            }
+        }
+        return out;
+    }
+
+    @Override
+    public boolean confirmStop(String title, String question) {
+        return Confirm.ask(window.get(), title, question, tr("ade.running.stop"));
+    }
+
+    @Override
+    public java.time.@Nullable Instant startOf(long pid) {
+        return ProcessHandle.of(pid).flatMap(h -> h.info().startInstant()).orElse(null);
+    }
+
+    @Override
+    public void stopProcess(long pid, java.time.@Nullable Instant started) {
+        scans().execute(() -> ProcessHandle.of(pid).ifPresent(h -> {
+            // Never another user's process, nor a new one given the id since the scan (master readiness review, R1).
+            if (ListeningScan.ownedByMe(h)
+                    && ProcessRegistry.sameProcess(h.info().startInstant(), started)) {
+                ProcessRegistry.stopHandleTree(h, STOP_GRACE_MS);
+            }
+        }));
+    }
+
+    private final java.util.concurrent.Executor scans = BlockingTasks.named("ade-running-scan");
+
+    @Override
+    public java.util.concurrent.Executor scans() {
+        return scans;
+    }
+
+    /** The HTML preview's live-reload server, made on the first page served ({@link #serveHtml}). */
+    private com.editora.web.@Nullable LivePreviewServer html; // guarded by this
+
+    @Override
+    public @Nullable String serveHtml(Path folder, Path file) {
+        com.editora.web.LivePreviewServer server;
+        synchronized (this) {
+            server = html;
+            if (server == null) {
+                server = new com.editora.web.LivePreviewServer();
+                server.setGoneMessage(tr("htmlPreview.serverGone"));
+                html = server;
+            }
+            server.start();
+        }
+        try {
+            return server.serve(folder, file);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    @Override
+    public void htmlChanged(Path file) {
+        com.editora.web.LivePreviewServer server;
+        synchronized (this) {
+            server = html;
+        }
+        if (server != null) {
+            server.changed(file);
+        }
+    }
+
+    /** The window closed: the reader thread and the HTML preview's server end. */
+    synchronized void dispose() {
+        configRuns.stopAll(); // as the window's terminals end with it
+        ExecutorService pool = io;
+        io = null;
+        if (pool != null) {
+            pool.shutdownNow();
+        }
+        com.editora.web.LivePreviewServer server = html;
+        html = null;
+        if (server != null) {
+            server.stop();
+        }
+    }
+}

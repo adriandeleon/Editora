@@ -39,7 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class StyleColourGuardTest {
 
     /** The app's own stylesheets, the ones whose component rules colour by token. */
-    private static final List<String> SHEETS = List.of("app.css", "syntax.css");
+    private static final List<String> SHEETS = List.of("app.css", "ade.css", "syntax.css");
 
     /**
      * Scoped blocks that set {@code -color-*} tokens, where ICON-08 lets a fixed colour stand: the Markdown preview's
@@ -84,6 +84,8 @@ class StyleColourGuardTest {
                         // the AI Agent waits on the user (a permission request, a key to set up), or a prompt
                         // waits to be sent: blocked or not sent yet
                         + "|agent-permission|needs-you|agent-setup|queued"
+                        // the ADE's decision dock and a request's line while it waits (P3): the same wait
+                        + "|ade-dock|decision-record:waiting"
                         // an agent change you have not reviewed yet
                         + "|agent-change"));
         MEANINGS.put(

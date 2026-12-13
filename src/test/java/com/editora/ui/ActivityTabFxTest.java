@@ -119,22 +119,39 @@ class ActivityTabFxTest {
                     "a card reads as its figure's sentence");
 
             // Editora's own row draws a bar under its memory, and its name carries an icon (shown, so it has cells).
+            // A tab just shown has no size until a pulse lays the tab pane out; laying out only the Activity pane
+            // left it 0 x 0, its table at its preferred 42 px (the header) and no row cells, unless a pulse
+            // happened to run first (CI's macOS lane, 2026-12-13: no bar with a memory figure, passed on a rerun).
+            // Showing the tab and reading it in one FX turn, with no pulse between, is that worst case; the scene's
+            // layout sizes the tab. The one turn also leaves no gap for the tab's own sampler to replace the rows.
             CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
-            FxTestSupport.runOnFx(() -> registry.run("view.activity"));
-            FxTestSupport.runOnFx(() -> activity.apply(snapshot));
-            FxTestSupport.runOnFx(() -> {
-                pane.applyCss();
-                pane.layout();
+            String[] cells = FxTestSupport.callOnFx(() -> {
+                registry.run("view.activity");
+                activity.apply(snapshot);
+                javafx.scene.Parent sceneRoot = pane.getScene().getRoot();
+                sceneRoot.applyCss();
+                sceneRoot.layout();
+                javafx.scene.control.TreeTableView<ActivityRows.Row> table = pane.tableForTest();
+                java.util.List<String> bars = table.lookupAll(".activity-usage").stream()
+                        .filter(n -> n instanceof ActivityGraphics.UsageBar)
+                        .map(n -> ((ActivityGraphics.UsageBar) n).textForTest())
+                        .toList();
+                boolean icon = table.lookupAll(".activity-cell-name").stream()
+                        .anyMatch(n -> n instanceof javafx.scene.control.Labeled l
+                                && "Editora".equals(l.getText())
+                                && l.getGraphic() != null);
+                return new String[] {
+                    bars.toString(),
+                    Boolean.toString(bars.stream().anyMatch(t -> t.endsWith("B"))),
+                    Boolean.toString(icon),
+                    "table " + table.getWidth() + "x" + table.getHeight() + " with " + table.getExpandedItemCount()
+                            + " rows, pane " + pane.getWidth() + "x" + pane.getHeight()
+                };
             });
-            boolean bar = FxTestSupport.callOnFx(() -> pane.tableForTest().lookupAll(".activity-usage").stream()
-                    .anyMatch(n -> n instanceof ActivityGraphics.UsageBar u
-                            && u.textForTest().endsWith("B")));
-            assertTrue(bar, "a usage bar shows a memory figure");
-            boolean icon = FxTestSupport.callOnFx(() -> pane.tableForTest().lookupAll(".activity-cell-name").stream()
-                    .anyMatch(n -> n instanceof javafx.scene.control.Labeled l
-                            && "Editora".equals(l.getText())
-                            && l.getGraphic() != null));
-            assertTrue(icon, "Editora's row carries an icon");
+            assertTrue(
+                    Boolean.parseBoolean(cells[1]),
+                    "a usage bar shows a memory figure: bars " + cells[0] + ", " + cells[3]);
+            assertTrue(Boolean.parseBoolean(cells[2]), "Editora's row carries an icon");
 
             String report = FxTestSupport.callOnFx(pane::report);
             assertTrue(report.contains("Heap:"), report);

@@ -43,6 +43,7 @@ import com.editora.editor.markdown.MarkdownRenderer;
 import com.editora.editor.markdown.MathImages;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
+import com.editora.session.SubagentRun;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -181,6 +182,14 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     private @Nullable Node currentAgentEntry;
     /** The tool calls the transcript shows, by id: an update finds its card here. */
     private final Map<String, AgentToolCard> toolCards = new HashMap<>();
+    /** The subagents' folded cards, by run id (docs/ade-side-sessions.md, A2: their steps are the ADE's). */
+    private final Map<String, AgentSubagentCard> subagentCards = new HashMap<>();
+    /** The same cards, by the id of the call that started each run: that call's updates are the card's report. */
+    private final Map<String, AgentSubagentCard> subagentByCall = new HashMap<>();
+    /** Show steps in the ADE on a subagent's card; null: not offered. */
+    private @Nullable Runnable onShowInAde;
+    /** Stop on a running subagent's card, given its run's id; null: no Stop. */
+    private java.util.function.@Nullable Predicate<String> onStopSubagent;
     /** What the agent is thinking now, or null when it is not. */
     private @Nullable AgentThoughtBlock currentThought;
     /** The clock cards and thoughts time themselves with (a test sets its own). */
@@ -432,13 +441,11 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         // panel claims its keys, so the window's dispatcher does not run them here. Added after the prompt's filter,
         // which claims what means something here first (Enter, the @ and / list, history).
         com.editora.command.TextInputKeymap.installShared(input);
-        input.textProperty().addListener((obs, was, now) -> updateSuggestions());
-        input.caretPositionProperty().addListener((obs, was, now) -> updateSuggestions());
         input.focusedProperty().addListener((obs, was, now) -> {
             if (now) {
                 onComposerFocus.run(); // what the context chip names may have changed since
             } else {
-                suggestions.hide();
+                assist.suggestions().hide();
             }
         });
         chips.getStyleClass().add("agent-chips");
@@ -448,7 +455,8 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         attachButton.getStyleClass().addAll("flat", "small", "agent-add-context");
         // In the Tab order, as everything in the composer: the keyboard reaches each action (AGENTUI-7).
         Icons.name(attachButton, tr("agent.attachFilesTip"));
-        attachButton.setOnAction(e -> chooseFiles());
+        attachButton.setOnAction(
+                e -> assist.chooseFiles(getScene() == null ? null : getScene().getWindow()));
         // Files dropped anywhere on the panel are attached; a file or a picture pasted into the prompt too.
         addEventHandler(DragEvent.DRAG_OVER, e -> {
             if (e.getDragboard().hasFiles()) {
@@ -459,7 +467,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         addEventHandler(DragEvent.DRAG_DROPPED, e -> {
             boolean done = e.getDragboard().hasFiles();
             if (done) {
-                e.getDragboard().getFiles().forEach(f -> addMention(AgentMention.upload(f.toPath())));
+                assist.attachFiles(e.getDragboard().getFiles());
             }
             e.setDropCompleted(done);
             e.consume();
@@ -551,7 +559,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                 meter.visibleProperty())) {
             o.addListener(x -> fitFooter(footerRows.getWidth()));
         }
-        VBox composer = UiZoom.spacing(new VBox(suggestions.view(), chips, input, footerRows), 4);
+        VBox composer = UiZoom.spacing(new VBox(assist.suggestions().view(), chips, input, footerRows), 4);
         composer.getStyleClass().add("agent-composer");
         // The prompt's own border is gone inside the card; the card shows where the keyboard is.
         input.focusedProperty().addListener((obs, was, now) -> composer.pseudoClassStateChanged(FOCUSED_CARD, now));
@@ -803,12 +811,12 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     private void send() {
         String text = input.getText() == null ? "" : input.getText().strip();
-        if ((text.isEmpty() && mentions.isEmpty()) || onSend == null) {
+        if ((text.isEmpty() && assist.mentions().isEmpty()) || onSend == null) {
             return; // empty or unwired
         }
-        Outgoing out = new Outgoing(text, List.copyOf(mentions), contextIncluded);
+        Outgoing out = new Outgoing(text, assist.mentions(), contextIncluded);
         input.clear();
-        mentions.clear();
+        assist.clearMentions();
         contextIncluded = true;
         remember(text);
         if (busy) {
@@ -977,14 +985,11 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     private final FlowPane chips = new FlowPane();
     private final Button addContextButton = new Button();
     private final Button attachButton = new Button();
-    /** Saves a pasted picture to a file of its own, off the FX thread, and answers it (null: not saved). */
-    private java.util.function.BiConsumer<javafx.scene.image.Image, Consumer<java.nio.file.@Nullable Path>>
-            savePicture = (image, then) -> then.accept(null);
 
     private final ProgressBar meter = new ProgressBar(0);
     private String meterText = "";
-    private final AgentSuggestions suggestions = new AgentSuggestions();
-    private final List<AgentMention> mentions = new ArrayList<>();
+    /** The @ and / lists, what is attached, and the prompts Up and Down walk: shared with the ADE's composer. */
+    private final AgentPromptAssist assist = new AgentPromptAssist(input, this::refreshChips);
     /** What the context chip names (the active file, the selection), or null for nothing. */
     private @Nullable String contextLabel;
     /** Whether the editor's context goes with the next prompt (the user may take it off for one prompt). */
@@ -993,24 +998,14 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     private final java.util.ArrayDeque<Outgoing> queued = new java.util.ArrayDeque<>();
     /** The prompt being sent now, for the coordinator to read its attachments ({@link #takeOutgoing}). */
     private @Nullable Outgoing outgoing;
-    /** Prompts sent, oldest first, for Up and Down. */
-    private final List<String> history = new ArrayList<>();
-    /** Where Up and Down are in {@link #history}: its size when not walking it. */
-    private int historyAt;
-    /** The prompt being written when the walk started, put back past the newest. */
-    private String historyDraft = "";
     /** The prompt of the turn running now (or last sent), so a stopped turn can give it back. */
     private @Nullable Outgoing inFlight;
     /** Whether the user stopped the turn running now. */
     private boolean stopAsked;
 
-    static final int MAX_HISTORY = 100;
+    static final int MAX_HISTORY = AgentPromptAssist.MAX_HISTORY;
 
     private Runnable onComposerFocus = () -> {};
-    private java.util.function.BiConsumer<String, Consumer<List<AgentMention>>> mentionSource = (q, then) -> {};
-    private java.util.function.Supplier<List<SlashCommand>> slashSource = List::of;
-    /** Counts @ queries, so a late answer to an old one is dropped. */
-    private long mentionQuery;
 
     /** The prompt being sent: its attachments and context choice; null when it was not sent from the panel. */
     @Nullable
@@ -1022,12 +1017,12 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     /** Sets what the {@code @} list offers for a query (answered on the FX thread, maybe later). */
     void setMentionSource(java.util.function.BiConsumer<String, Consumer<List<AgentMention>>> source) {
-        this.mentionSource = source;
+        assist.setMentionSource(source);
     }
 
     /** Sets what the {@code /} list offers. */
     void setSlashSource(java.util.function.Supplier<List<SlashCommand>> source) {
-        this.slashSource = source;
+        assist.setSlashSource(source);
     }
 
     /** Runs when the prompt takes the focus (the coordinator refreshes the context chip). */
@@ -1089,14 +1084,11 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     /** Attaches {@code mention} to the prompt being written (once). */
     void addMention(AgentMention mention) {
-        if (!mentions.contains(mention)) {
-            mentions.add(mention);
-            refreshChips();
-        }
+        assist.addMention(mention);
     }
 
     List<AgentMention> mentions() {
-        return List.copyOf(mentions);
+        return assist.mentions();
     }
 
     boolean contextIncluded() {
@@ -1115,7 +1107,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     }
 
     AgentSuggestions suggestions() {
-        return suggestions;
+        return assist.suggestions();
     }
 
     private void refreshChips() {
@@ -1132,18 +1124,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                             },
                             contextIncluded));
         }
-        for (AgentMention m : mentions) {
-            chips.getChildren()
-                    .add(chip(
-                            m.label(),
-                            "mention",
-                            m.detail(),
-                            () -> {
-                                mentions.remove(m);
-                                refreshChips();
-                            },
-                            true));
-        }
+        chips.getChildren().addAll(AgentPromptAssist.mentionChips(assist.mentions(), assist::removeMention));
         for (Outgoing waiting : queued) {
             String text = waiting.text().length() > 40 ? waiting.text().substring(0, 40) + "…" : waiting.text();
             chips.getChildren()
@@ -1160,43 +1141,14 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         chips.setVisible(!chips.getChildren().isEmpty());
     }
 
-    /**
-     * A chip: its text, and a × (when {@code removable}) or a click (when not) that runs {@code action}. The × is a
-     * button named for what it removes.
-     */
     private static Node chip(String text, String style, String tip, Runnable action, boolean removable) {
-        Label label = new Label(text);
-        label.getStyleClass().add("agent-chip-label");
-        label.setMinWidth(0);
-        label.setMaxWidth(260);
-        HBox chip = UiZoom.spacing(new HBox(label), 2);
-        chip.getStyleClass().addAll("agent-chip", style);
-        chip.setAlignment(Pos.CENTER_LEFT);
-        LazyTooltip.install(chip, () -> tip);
-        // × takes it off; on a chip that is off, + puts it back. A button either way: a click, or a screen reader.
-        Button act = new Button(removable ? "×" : "+");
-        act.getStyleClass().addAll("flat", "agent-chip-remove");
-        Icons.name(act, removable ? tr("agent.removeChip", text) : tr("agent.restoreChip", text));
-        act.setOnAction(e -> action.run());
-        chip.getChildren().add(act);
-        return chip;
+        return AgentPromptAssist.chip(text, style, tip, action, removable);
     }
 
     /** Sets how a pasted picture is saved to a file to attach. */
     void setPictureSaver(
             java.util.function.BiConsumer<javafx.scene.image.Image, Consumer<java.nio.file.@Nullable Path>> saver) {
-        this.savePicture = saver;
-    }
-
-    /** 📎: a file chooser, several files at once, any folder; each becomes a chip. */
-    private void chooseFiles() {
-        javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
-        chooser.setTitle(tr("agent.attachFilesTitle"));
-        List<java.io.File> files = chooser.showOpenMultipleDialog(
-                getScene() == null ? null : getScene().getWindow());
-        if (files != null) {
-            files.forEach(f -> addMention(AgentMention.upload(f.toPath())));
-        }
+        assist.setPictureSaver(saver);
     }
 
     /**
@@ -1204,89 +1156,21 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
      * attaches them instead. True when it did.
      */
     boolean pasteAttachments(Clipboard clipboard) {
-        if (clipboard.hasString() && !clipboard.hasFiles()) {
-            return false; // text: the prompt's own paste
-        }
-        if (clipboard.hasFiles()) {
-            clipboard.getFiles().forEach(f -> addMention(AgentMention.upload(f.toPath())));
-            return true;
-        }
-        if (clipboard.hasImage()) {
-            javafx.scene.image.Image image = clipboard.getImage();
-            savePicture.accept(image, saved -> {
-                if (saved != null) {
-                    addMention(AgentMention.upload(saved));
-                }
-            });
-            return true;
-        }
-        return false;
-    }
-
-    /** The command the configured keymap binds {@code e}'s chord to ({@code nav.lineDown} for Emacs C-n), or null. */
-    private static @Nullable String keymapCommand(KeyEvent e) {
-        com.editora.command.KeymapManager keymap = com.editora.command.TextInputKeymap.sharedKeymap();
-        if (keymap == null) {
-            return null;
-        }
-        String chord = com.editora.command.KeyDispatcher.chord(e);
-        return chord == null ? null : keymap.commandFor(chord);
+        return assist.pasteAttachments(clipboard);
     }
 
     private void onInputKey(KeyEvent e) {
-        String command = keymapCommand(e);
-        boolean paste = (e.isShortcutDown() && e.getCode() == KeyCode.V && !e.isShiftDown() && !e.isAltDown())
-                || "edit.paste".equals(command); // Emacs C-y too
-        if (paste && pasteAttachments(Clipboard.getSystemClipboard())) {
-            e.consume();
-            return;
+        if (assist.handleKey(e)) {
+            return; // a pasted file, the @ or / list, Backspace on an attachment
         }
-        // The keymap's line up/down (Emacs C-p/C-n) and cancel (C-g) do here what the arrows and Esc do.
-        boolean down = e.getCode() == KeyCode.DOWN || "nav.lineDown".equals(command);
-        boolean up = e.getCode() == KeyCode.UP || "nav.lineUp".equals(command);
-        boolean cancel = e.getCode() == KeyCode.ESCAPE || "edit.cancel".equals(command);
-        if (suggestions.showing()) {
-            if (down) {
-                suggestions.move(1);
-            } else if (up) {
-                suggestions.move(-1);
-            } else if (cancel) {
-                suggestions.hide();
-            } else if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.TAB) {
-                if (e.isShiftDown() && e.getCode() == KeyCode.ENTER) {
-                    return;
-                }
-                suggestions.choose();
-            } else {
-                return;
-            }
-            e.consume();
-            return;
-        }
-        String text = input.getText() == null ? "" : input.getText();
-        if (e.getCode() == KeyCode.BACK_SPACE && text.isEmpty() && !mentions.isEmpty()) {
-            e.consume(); // an empty prompt: Backspace takes the last attachment off, as in a chat app (AGENTUI-7)
-            mentions.remove(mentions.size() - 1);
-            refreshChips();
-        } else if (e.getCode() == KeyCode.ENTER && !e.isShiftDown()) {
+        if (e.getCode() == KeyCode.ENTER && !e.isShiftDown()) {
             e.consume();
             send();
         } else if (e.getCode() == KeyCode.ESCAPE && busy) {
             e.consume();
             onStop.run();
-        } else if (up && input.getCaretPosition() == 0 && historyAt > 0) {
-            e.consume();
-            if (historyAt == history.size()) {
-                historyDraft = text;
-            }
-            historyAt--;
-            input.setText(history.get(historyAt));
-            input.positionCaret(0);
-        } else if (down && input.getCaretPosition() == text.length() && historyAt < history.size()) {
-            e.consume();
-            historyAt++;
-            input.setText(historyAt == history.size() ? historyDraft : history.get(historyAt));
-            input.positionCaret(input.getLength());
+        } else {
+            assist.handleHistoryKey(e);
         }
     }
 
@@ -1299,7 +1183,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     /** The prompts Up walks, oldest first. For tests. */
     List<String> history() {
-        return List.copyOf(history);
+        return assist.history();
     }
 
     /**
@@ -1335,106 +1219,19 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     private boolean giveBack(Outgoing stopped) {
         String now = input.getText() == null ? "" : input.getText();
-        if (!now.isBlank() || !mentions.isEmpty()) {
+        if (!now.isBlank() || !assist.mentions().isEmpty()) {
             return false;
         }
         input.setText(stopped.text());
         input.positionCaret(input.getLength());
-        mentions.addAll(stopped.mentions());
+        assist.addMentions(stopped.mentions());
         contextIncluded = stopped.context();
         refreshChips();
         return true;
     }
 
     private void remember(String text) {
-        if (!text.isEmpty()
-                && (history.isEmpty() || !history.get(history.size() - 1).equals(text))) {
-            history.add(text);
-            if (history.size() > MAX_HISTORY) {
-                history.remove(0);
-            }
-        }
-        historyAt = history.size();
-        historyDraft = "";
-    }
-
-    /** The {@code @word} or {@code /word} being typed at the caret, or null. Pure. */
-    record Trigger(char sigil, int start, String query) {}
-
-    /**
-     * What the caret is completing in {@code text}: {@code /name} at the very start of the prompt, or {@code @word}
-     * after the start or a space. Null for neither. Pure.
-     */
-    static @Nullable Trigger trigger(String text, int caret) {
-        if (caret < 0 || caret > text.length()) {
-            return null;
-        }
-        int start = caret;
-        while (start > 0 && !Character.isWhitespace(text.charAt(start - 1))) {
-            start--;
-        }
-        if (start == caret || start >= text.length()) {
-            return null;
-        }
-        char sigil = text.charAt(start);
-        if (sigil == '/' && start == 0) {
-            return new Trigger('/', 0, text.substring(1, caret));
-        }
-        if (sigil == '@') {
-            return new Trigger('@', start, text.substring(start + 1, caret));
-        }
-        return null;
-    }
-
-    private void updateSuggestions() {
-        String text = input.getText() == null ? "" : input.getText();
-        Trigger t = trigger(text, input.getCaretPosition());
-        long query = ++mentionQuery;
-        if (t == null) {
-            suggestions.hide();
-            return;
-        }
-        if (t.sigil() == '/') {
-            String q = t.query().toLowerCase(java.util.Locale.ROOT);
-            List<AgentSuggestions.Suggestion> rows = new ArrayList<>();
-            for (SlashCommand c : slashSource.get()) {
-                if (c.name().toLowerCase(java.util.Locale.ROOT).startsWith(q)) {
-                    rows.add(new AgentSuggestions.Suggestion("/" + c.name(), c.description(), () -> runSlash(c)));
-                }
-            }
-            suggestions.show(rows);
-            return;
-        }
-        mentionSource.accept(t.query(), found -> {
-            if (query != mentionQuery) {
-                return; // the user typed on: a newer query is out
-            }
-            List<AgentSuggestions.Suggestion> rows = new ArrayList<>();
-            for (AgentMention m : found) {
-                rows.add(new AgentSuggestions.Suggestion(m.label(), m.detail(), () -> chooseMention(t, m)));
-            }
-            suggestions.show(rows);
-        });
-    }
-
-    private void chooseMention(Trigger t, AgentMention m) {
-        String text = input.getText() == null ? "" : input.getText();
-        int end = Math.min(text.length(), t.start() + 1 + t.query().length());
-        input.setText(text.substring(0, t.start()) + text.substring(end));
-        input.positionCaret(t.start());
-        suggestions.hide();
-        addMention(m);
-    }
-
-    private void runSlash(SlashCommand c) {
-        suggestions.hide();
-        if (c.run() != null) {
-            input.clear();
-            c.run().run();
-        } else {
-            input.setText("/" + c.name() + " ");
-            input.positionCaret(input.getLength());
-        }
+        assist.remember(text);
     }
 
     /** Matches the input + plain transcript lines to the editor's font family/size (rendered Markdown
@@ -1450,16 +1247,28 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
      *  message on the first chunk after a line/finalize; later chunks accumulate into the same message and
      *  schedule a debounced Markdown re-render. */
     public void appendChunk(String text) {
+        appendChunk(text, System.currentTimeMillis());
+    }
+
+    /**
+     * {@link #appendChunk(String)} for a reply begun at {@code at} (epoch milliseconds, or
+     * {@link com.editora.session.TranscriptEvent#UNKNOWN_TIME}): the time its hover row shows when this chunk starts
+     * a message.
+     */
+    public void appendChunk(String text, long at) {
         if (currentAgentWrapper == null) {
             endThought();
             VBox wrapper = new VBox();
             currentAgentWrapper = wrapper;
             diagramSurface = "agent-" + MESSAGES.incrementAndGet() + ":";
             StringBuilder markdown = currentAgentMarkdown;
-            Node entry = messageEntry(wrapper, () -> {
-                Object kept = wrapper.getProperties().get(MESSAGE_MARKDOWN);
-                return kept instanceof String md ? md : markdown.toString();
-            });
+            Node entry = messageEntry(
+                    wrapper,
+                    () -> {
+                        Object kept = wrapper.getProperties().get(MESSAGE_MARKDOWN);
+                        return kept instanceof String md ? md : markdown.toString();
+                    },
+                    at);
             currentAgentEntry = entry;
             account(entry, 0); // accounted at its final size when it is finalized
             transcriptBox.getChildren().add(entry);
@@ -1578,6 +1387,12 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                 }
             } else if (dropped instanceof AgentToolCard card) {
                 toolCards.remove(card.id());
+            } else if (dropped instanceof AgentSubagentCard card && card.run() != null) {
+                subagentCards.remove(card.run().id(), card);
+                String call = card.run().toolCallId();
+                if (call != null) {
+                    subagentByCall.remove(call, card);
+                }
             } else if (dropped instanceof AgentPermissionCard card && !card.answered()) {
                 card.cancel();
             } else if (dropped == currentThought) {
@@ -1674,7 +1489,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                         FinalParse parse = answer.value();
                         if (parse == null || !parse.tailOnly() || blocks == null) {
                             wrapper.getChildren()
-                                    .setAll(rendered(md, parse == null ? null : parse.doc(), surface, 0, false));
+                                    .setAll(rendered(md, parse == null ? null : parse.doc(), surface, 0, false, false));
                             wholeRenders++;
                             return;
                         }
@@ -1705,7 +1520,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         finalParses++;
         OffFx.then(PARSE_SITE, () -> parsed(md, math), answer -> {
             finalParses--;
-            wrapper.getChildren().setAll(rendered(md, answer.value(), surface, 0, false));
+            wrapper.getChildren().setAll(rendered(md, answer.value(), surface, 0, false, false));
             wholeRenders++;
         });
     }
@@ -1749,7 +1564,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             if (currentAgentWrapper != wrapper) {
                 return; // finalized meanwhile: its own whole render lands instead
             }
-            Node rendered = rendered(md, doc, diagramSurface, 0, true);
+            Node rendered = rendered(md, doc, diagramSurface, 0, true, false);
             wrapper.getChildren().setAll(rendered);
             wholeRenders++;
             streamBlocks = blocksOf(rendered);
@@ -1783,10 +1598,16 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     /**
      * Builds the nodes of a parsed message; falls back to a plain wrapped label (the parse or render threw).
      * {@code md} starts on line {@code firstLine} of the message whose diagrams are keyed by {@code surface};
-     * while {@code streaming}, a code fence not closed yet is plain code.
+     * while {@code streaming}, a code fence not closed yet is plain code; with {@code keepShown}, one already shown comes
+     * back as a stand-in ({@link MarkdownRenderer#shown}).
      */
     private Node rendered(
-            String md, org.commonmark.node.@Nullable Node doc, String surface, int firstLine, boolean streaming) {
+            String md,
+            org.commonmark.node.@Nullable Node doc,
+            String surface,
+            int firstLine,
+            boolean streaming,
+            boolean keepShown) {
         Node rendered;
         try {
             if (doc == null) {
@@ -1798,7 +1619,8 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                     onOpenLink,
                     MarkdownRenderer.ImagePolicy.DATA_ONLY,
                     line -> surface + (firstLine + line),
-                    streaming);
+                    streaming,
+                    keepShown);
         } catch (RuntimeException ex) {
             Label fallback = new Label(md);
             fallback.setWrapText(true);
@@ -1848,12 +1670,15 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             renderThrottle.request();
             return;
         }
-        blocks.subList(settledBlocks, blocks.size()).clear(); // the previous tail
-        blocks.addAll(settled);
+        List<Node> fresh = new ArrayList<>(settled);
+        fresh.addAll(tail);
+        int keepFrom = Math.min(settledBlocks, blocks.size());
+        // The previous tail goes, but a code block still arriving keeps its node where it is shown: moved, it would
+        // cost its whole subtree's CSS again at every render (docs/ade-transcript.md).
+        MarkdownRenderer.replaceBlocks(blocks, keepFrom, fresh);
         settledLength = end;
         settledLines = parse.endLine();
-        settledBlocks = blocks.size();
-        blocks.addAll(tail);
+        settledBlocks = keepFrom + settled.size();
         tailRenders++;
         tailChars += md.length() - from;
     }
@@ -1866,11 +1691,14 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     /** As {@link #renderBlocks(String, org.commonmark.node.Node, int)} for the message keyed by {@code surface}. */
     private @Nullable List<Node> renderBlocks(
             String md, org.commonmark.node.@Nullable Node doc, String surface, int firstLine, boolean streaming) {
-        Pane rendered = blocksOf(rendered(md, doc, surface, firstLine, streaming));
+        Pane rendered = blocksOf(rendered(md, doc, surface, firstLine, streaming, true));
         if (rendered == null) {
             return null;
         }
-        List<Node> blocks = new ArrayList<>(rendered.getChildren());
+        List<Node> blocks = new ArrayList<>(rendered.getChildren().size());
+        for (Node block : rendered.getChildren()) {
+            blocks.add(MarkdownRenderer.shown(block)); // a code block still arriving stays where it is shown
+        }
         rendered.getChildren().clear();
         return blocks;
     }
@@ -1927,14 +1755,17 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                 continue;
             }
             String language = wrap.getProperties().get(MarkdownRenderer.LANGUAGE_KEY) instanceof String l ? l : "";
+            // Read at the click: a block still arriving keeps its node, and its code grows (streamingCodeBlock)
+            java.util.function.Supplier<String> now =
+                    () -> wrap.getProperties().get(MarkdownRenderer.CODE_KEY) instanceof String c ? c : code;
             for (Node child : pane.getChildren()) {
                 if (child.getStyleClass().contains("md-code-corner") && child instanceof HBox corner) {
                     Button insert = codeAction(
-                            tr("agent.code.insert"), tr("agent.code.insertTip"), () -> onInsertCode.accept(code));
+                            tr("agent.code.insert"), tr("agent.code.insertTip"), () -> onInsertCode.accept(now.get()));
                     Button toTab = codeAction(
                             tr("agent.code.newTab"),
                             tr("agent.code.newTabTip"),
-                            () -> onCodeToTab.accept(code, language));
+                            () -> onCodeToTab.accept(now.get(), language));
                     shownOnHoverOrFocus(insert, pane);
                     shownOnHoverOrFocus(toTab, pane);
                     corner.getChildren().addAll(0, List.of(insert, toTab));
@@ -1982,20 +1813,18 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     private static final Object MESSAGE_MARKDOWN = new Object();
 
     /**
-     * The transcript entry of an agent reply: the reply, with a Copy button over its top right corner that shows
-     * while the pointer is over it, and Copy in its context menu.
+     * The transcript entry of an agent reply: the reply, with its hover row under it (when it began, Copy, Open in a
+     * New Tab; docs/agent-message-hover.md), and Copy in its context menu.
      */
-    private Node messageEntry(VBox wrapper, java.util.function.Supplier<String> markdown) {
+    private Node messageEntry(VBox wrapper, java.util.function.Supplier<String> markdown, long at) {
         wrapper.getStyleClass().add("agent-message");
-        Button copy = new Button();
-        copy.setGraphic(Icons.copy());
-        copy.getStyleClass().addAll("flat", "agent-copy-button");
-        Icons.name(copy, tr("agent.copyMessage"));
-        copy.setOnAction(e -> copyText(markdown.get()));
-        StackPane entry = new StackPane(wrapper, copy);
+        VBox entry = new VBox(wrapper);
         entry.getStyleClass().add("agent-message-entry");
-        StackPane.setAlignment(copy, Pos.TOP_RIGHT);
-        shownOnHoverOrFocus(copy, entry);
+        Button copy = ChatMessageBar.action(Icons.copy(), tr("agent.copyMessage"), () -> copyText(markdown.get()));
+        copy.getStyleClass().add("agent-copy-button");
+        Button toTab = ChatMessageBar.action(
+                Icons.newFile(), tr("agent.message.newTab"), () -> onCodeToTab.accept(markdown.get(), "md"));
+        entry.getChildren().add(ChatMessageBar.create(entry, at, false, List.of(copy, toTab)));
         copyMenu(entry, markdown);
         return entry;
     }
@@ -2050,7 +1879,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     String lastAnswer() {
         List<Node> entries = transcriptBox.getChildren();
         for (int i = entries.size() - 1; i >= 0; i--) {
-            if (entries.get(i) instanceof StackPane entry
+            if (entries.get(i) instanceof VBox entry
                     && entry.getStyleClass().contains("agent-message-entry")
                     && entry.getChildren().get(0) instanceof VBox wrapper) {
                 if (wrapper == currentAgentWrapper) {
@@ -2077,6 +1906,23 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
      * with it ({@code context}, null for none). The transcript follows its end again.
      */
     public void appendUserPrompt(String text, @Nullable String context) {
+        appendUserPrompt(text, context, System.currentTimeMillis());
+    }
+
+    /**
+     * {@link #appendUserPrompt(String, String)} for a prompt sent at {@code at} (epoch milliseconds, or
+     * {@link com.editora.session.TranscriptEvent#UNKNOWN_TIME}): the time its hover row shows.
+     */
+    public void appendUserPrompt(String text, @Nullable String context, long at) {
+        appendUserPrompt(text, context, at, List.of());
+    }
+
+    /**
+     * {@link #appendUserPrompt(String, String, long)} with the pictures the user attached, shown as thumbnails under
+     * the text (docs/ade-transcript.md, "Images").
+     */
+    public void appendUserPrompt(
+            String text, @Nullable String context, long at, List<com.editora.agent.TranscriptImage> images) {
         finalizeCurrentMessage();
         endThought();
         for (AgentToolCard card : toolCards.values()) {
@@ -2098,6 +1944,10 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             body.setFont(Font.font(Fonts.uiFamily(), lineFontSize));
         }
         turn.getChildren().addAll(who, body);
+        Node pictures = AgentImages.strip(images, null);
+        if (pictures != null) {
+            turn.getChildren().add(pictures);
+        }
         int chars = shown.length();
         if (context != null && !context.isBlank()) {
             Label ctx = new Label(context);
@@ -2106,11 +1956,36 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             turn.getChildren().add(ctx);
             chars += context.length();
         }
-        copyMenu(turn, () -> text);
-        account(turn, chars);
-        transcriptBox.getChildren().add(turn);
+        // Its hover row under the card, not in it (docs/agent-message-hover.md): when it was sent, Copy, and Edit,
+        // which puts it in the prompt to change and send again.
+        VBox entry = new VBox(turn);
+        entry.getStyleClass().add("agent-user-entry");
+        entry.getChildren()
+                .add(ChatMessageBar.create(
+                        entry,
+                        at,
+                        true,
+                        List.of(
+                                ChatMessageBar.action(Icons.copy(), tr("agent.copyMessage"), () -> copyText(text)),
+                                ChatMessageBar.action(
+                                        Icons.edit(), tr("agent.message.edit"), () -> editPrompt(text)))));
+        copyMenu(entry, () -> text);
+        account(entry, chars);
+        transcriptBox.getChildren().add(entry);
         trimIfNeeded();
         scrollToEnd();
+    }
+
+    /**
+     * Edit on a prompt's hover row: puts {@code text} in the prompt, after what is written there (never in its place),
+     * caret at the end, for the user to change and send again.
+     */
+    void editPrompt(String text) {
+        String now = input.getText() == null ? "" : input.getText().strip();
+        String next = now.isEmpty() ? text : now + "\n\n" + text;
+        input.setText(next);
+        input.positionCaret(next.length());
+        input.requestFocus();
     }
 
     /** Appends a chunk of what the agent is thinking, to the thought it is in or a new one. */
@@ -2145,6 +2020,12 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
      * the reply and the thought before it, so the next text starts a new message under the card.
      */
     public void toolCall(AcpJson.ToolCall call) {
+        AgentSubagentCard sub = subagentByCall.get(call.id());
+        SubagentRun subRun = sub == null ? null : sub.run();
+        if (sub != null && subRun != null && !toolCards.containsKey(call.id())) {
+            sub.show(subRun, call.output().isBlank() ? sub.report() : call.output(), false); // its report
+            return;
+        }
         AgentToolCard card = toolCards.get(call.id());
         if (card == null) {
             finalizeCurrentMessage();
@@ -2179,10 +2060,89 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     }
 
     /**
-     * Asks {@code request} in the transcript; {@code onAnswer} hears the chosen option's id, or null when the request
-     * ends unanswered (the turn ended). The transcript shows its end, so the request is seen.
+     * Shows subagent {@code run}: a folded card where it was announced (under the call that started it), or the
+     * change on its card. Its steps are not shown here: Show steps in the ADE opens them there.
      */
-    public void askPermission(AcpJson.PermissionRequest request, Consumer<@Nullable String> onAnswer) {
+    void subagent(SubagentRun run) {
+        AgentSubagentCard card = subagentCards.get(run.id());
+        if (card == null) {
+            finalizeCurrentMessage();
+            endThought();
+            java.util.function.Predicate<String> stop = onStopSubagent;
+            AgentSubagentCard[] made = new AgentSubagentCard[1];
+            card = new AgentSubagentCard(
+                    false,
+                    () -> {},
+                    stop == null
+                            ? null
+                            : () -> {
+                                if (stop.test(run.id()) && made[0] != null) {
+                                    made[0].stopAsked(); // until the agent says it stopped
+                                }
+                            },
+                    onShowInAde);
+            made[0] = card;
+            subagentCards.put(run.id(), card);
+            transcriptBox.getChildren().add(card);
+        }
+        String call = run.toolCallId();
+        if (call != null && subagentByCall.putIfAbsent(call, card) == null) {
+            takeCallPlace(card, call);
+        }
+        card.show(run, card.report(), false);
+        account(card, run.title().length() + run.description().length());
+        trimIfNeeded();
+    }
+
+    /**
+     * Puts {@code card} in the place of the card of {@code callId}, the call that started its run, as the ADE does:
+     * that call's updates are then the card's report. A call in a quiet line leaves it, and the card follows the line
+     * (or takes its place, when it was the line's only step).
+     */
+    private void takeCallPlace(AgentSubagentCard card, String callId) {
+        AgentToolCard callCard = toolCards.get(callId);
+        if (callCard == null) {
+            return;
+        }
+        List<Node> entries = transcriptBox.getChildren();
+        AgentStepGroup group =
+                callCard.getParent() != null && callCard.getParent().getParent() instanceof AgentStepGroup g ? g : null;
+        Node holder = group != null ? group : callCard;
+        if (!entries.contains(holder)) {
+            return;
+        }
+        toolCards.remove(callId);
+        Object chars = callCard.getProperties().get(ENTRY_CHARS);
+        transcriptChars -= chars instanceof Integer c ? c : 0;
+        entries.remove(card);
+        int at = entries.indexOf(holder);
+        if (group == null || group.remove(callCard)) {
+            entries.set(at, card);
+        } else {
+            entries.add(at + 1, card);
+        }
+    }
+
+    /** The subagent cards shown, by run id (tests). */
+    Map<String, AgentSubagentCard> subagentCards() {
+        return subagentCards;
+    }
+
+    /** Sets what Show steps in the ADE on a subagent's card does; null: not offered. Before the first card. */
+    void setOnShowInAde(@Nullable Runnable onShowInAde) {
+        this.onShowInAde = onShowInAde;
+    }
+
+    /** Sets what Stop on a running subagent's card does with its run's id; null: no Stop. Before the first card. */
+    void setOnStopSubagent(java.util.function.@Nullable Predicate<String> onStop) {
+        this.onStopSubagent = onStop;
+    }
+
+    /**
+     * Asks {@code request} in the transcript; {@code onAnswer} hears the chosen option's id, or null when the request
+     * ends unanswered (the turn ended). The transcript shows its end, so the request is seen. Returns its card.
+     */
+    public AgentPermissionCard askPermission(AcpJson.PermissionRequest request, Consumer<@Nullable String> onAnswer) {
         finalizeCurrentMessage();
         endThought();
         AgentPermissionCard[] self = new AgentPermissionCard[1];
@@ -2201,15 +2161,22 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         transcriptBox.getChildren().add(card);
         trimIfNeeded();
         scrollToEnd();
+        return card;
     }
 
     /**
      * Answers the oldest request waiting, with its first option of {@code kind} ({@code allow_once},
-     * {@code allow_always} or {@code reject_once}). False when none waits, it offers no such answer, or it appeared
-     * too recently to answer.
+     * {@code allow_always} or {@code reject_once}). An allow passes over a question card, which only its own form
+     * answers; a reject declines it. False when none waits, it offers no such answer, or it appeared too recently to
+     * answer.
      */
     boolean answerPermission(String kind) {
-        return !pendingPermissions.isEmpty() && pendingPermissions.get(0).answer(kind);
+        for (AgentPermissionCard card : pendingPermissions) {
+            if (card.answersTo(kind)) {
+                return card.answer(kind);
+            }
+        }
+        return false;
     }
 
     /** Whether a permission request waits for an answer. */
@@ -2339,6 +2306,8 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         currentAgentEntry = null;
         currentAgentMarkdown.setLength(0);
         toolCards.clear();
+        subagentCards.clear();
+        subagentByCall.clear();
         currentThought = null;
         cancelPermissions();
         sessionTitle.setText(""); // a new session has no title until its first prompt
@@ -2346,9 +2315,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         refreshUsageShown();
         queued.clear();
         // Up and Down walk this chat's prompts: a reopened chat gives its own back as it replays them.
-        history.clear();
-        historyAt = 0;
-        historyDraft = "";
+        assist.clearHistory();
         inFlight = null;
         stopAsked = false;
         refreshChips();

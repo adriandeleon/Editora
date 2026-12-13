@@ -4,6 +4,8 @@
 # A node built from panes or labels that acts as a button is a PressableLabel / PressableBox / PressablePane
 # (com.editora.editor.Pressable) and needs no line here. A new handler on anything else needs one: a Control
 # (its own role and keys), or the command or key that does the same, or why it is no action (a drag, a raise).
+com/editora/ade/AdeController.java	over	addEventFilter	the middle column under a side pane laid over it (P7): a press outside the pane only closes the pane, which Esc and the pane's own command also do; the press still acts
+com/editora/ade/AdeController.java	split	addEventFilter	the ADE's columns (a SplitPane): a press on a divider only notes that the user is resizing; no action of its own
 com/editora/editor/BufferInlays.java	a	addEventFilter	the editor (a CodeArea) or a console: a code lens click; the keyboard runs the lens action through lsp.codeActions
 com/editora/editor/DefinitionLinks.java	view	addEventFilter	the editor (a CodeArea): a press ends the Ctrl/Cmd-hover underline and does nothing else; Ctrl/Cmd-click's jump is lsp.gotoDefinition from the keyboard
 com/editora/editor/completion/BufferCompletion.java	a	addEventFilter	the editor (a CodeArea) or a console: a press dismisses the code-action popup; not an action of its own
@@ -40,6 +42,20 @@ com/editora/editor/structured/PomPreview.java	label	setOnMouseClicked	a pom prev
 com/editora/editor/structured/PomPreview.java	node	setOnMouseClicked	a pom preview link jumps to its line in the XML; pom.toggleView shows the XML, reached with nav.goToLine
 com/editora/editor/todo/TodoStripe.java	this	addEventHandler	a canvas stripe: a click jumps to a TODO; todo.next does it from the keyboard
 com/editora/terminal/TerminalView.java	this	addEventFilter	the terminal grid: mouse reporting and selection for the program inside; the keyboard is the terminal's own input
+com/editora/ui/AdeFilesPane.java	tree	setOnMouseClicked	a Control: its own role and keys (Enter on a file, or ade.pane.openSelected, does what the double-click does)
+com/editora/ui/AdeFilesPane.java	matches	setOnMouseClicked	a Control: its own role and keys (Enter on a matching file, or ade.pane.openSelected, does what the double-click does)
+com/editora/ui/AdePreviewConsole.java	list	addEventHandler	a Control (the console strip's ListView): a double-click on an error opens its source; Enter on the row and the row menu's Open Error Source in IDE (ade.preview.console.openSource) do the same
+com/editora/ui/AdePreviewPane.java	page	addEventHandler	the Preview pane's page (a remote browser page, drawn as frames): every press goes to the page, which reaches its own controls with Tab and Enter once it has the keys: tool.adePreview (Ctrl+Alt+9) or Tab focuses the page, Shift+Esc leaves it
+com/editora/ui/AdeRunningSection.java	open	addEventFilter	a Control (Open, a Button): it only notes whether Shift was held, so Shift+Open picks the system browser; the row menu and ade.run.openAppInBrowser do that from the keyboard
+com/editora/ui/AdeProblemsPane.java	list	setOnMouseClicked	a Control: its own role and keys (Enter on a problem, or ade.pane.openSelected, does what the double-click does)
+com/editora/ui/AdePrPane.java	checks	setOnMouseClicked	a Control: its own role and keys (Enter on a check, or ade.pane.openSelected, opens its log as the double-click does)
+com/editora/ui/AdePrPane.java	comments	setOnMouseClicked	a Control: its own role and keys (Enter on a comment, or ade.pane.openSelected, does what the double-click does)
+com/editora/ui/AdeRunTestPane.java	list	setOnMouseClicked	a Control: its own role and keys (Enter on a test, or ade.pane.openSelected, does what the double-click does)
+com/editora/ui/AdeSessionDrag.java	row	addEventFilter	a sidebar row's press, drag and release watched to drag the session onto a split side (G11): the row is a ListCell, selected by its list's keys; Session: Open Beside (ade.openBeside, the row menu and the Session menu) does what a drop does
+com/editora/ui/AdeSessionList.java	list	setOnMouseClicked	a Control: its own role and keys (Enter on a chat row, or ade.openSession, does what the double-click does)
+com/editora/ui/AdeSplitView.java	box	addEventFilter	a split-view side: a press only makes its side the focused one and goes on to what was pressed; the keyboard does the same by moving the focus into the side (window.other)
+com/editora/ui/AdeTranscript.java	scroll	addEventFilter	the ADE transcript's scroll bar: a release ends the user's own scroll, which decides whether the end is followed; not an action (Page Up/Down, Ctrl+End and the wheel do the same)
+com/editora/ui/AdeTranscript.java	this	addEventFilter	the ADE transcript notes whether a click held Shift, so the file link it presses opens in the IDE (UI/UX review C4); the link itself is a PressableLabel, and Shift+Enter on it does the same
 com/editora/terminal/TerminalView.java	this	addEventHandler	the terminal grid: keeps its own press from reaching the tab pane around it, which would take the keyboard; no action of its own
 com/editora/ui/AgentPanel.java	transcriptScroll	addEventFilter	the transcript's scroll bar: a release ends the user's own scroll, which decides whether the end is followed; not an action (Page Up/Down and the wheel do the same)
 com/editora/ui/AgentPanel.java	this	addEventFilter	a press in the chat panel closes a Copy menu left showing; not an action of its own (Escape closes the menu from the keyboard)
@@ -151,3 +167,5 @@ com/editora/ui/CollabCoordinator.java	mc.stage.getScene()	addEventFilter	the win
 com/editora/ui/CollabPanel.java	tree	setOnMouseClicked	a shared file double-clicked opens it; Enter and the row menu's Open do the same
 com/editora/ui/SpringBootLivePane.java	list	setOnMouseClicked	a Control: its own role and keys (Enter on the row does what the click does)
 com/editora/ui/SpringBootPanel.java	tree	setOnMouseClicked	a Control: its own role and keys (Enter on the row does what the click does)
+com/editora/ui/AdeDiffPane.java	line	setOnMouseClicked	review mode's diff line: a double-click opens the comment field on that line; C (Comment in the row menu) does the same on the selected hunk
+com/editora/ui/AdeDiffPane.java	made	addEventHandler	review mode's comment field swallows presses and clicks so the list cell under it does not take the focus back; not an action

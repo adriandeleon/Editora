@@ -34,6 +34,44 @@ final class WindowGates {
         return mc.pluginCoordinator != null && mc.pluginCoordinator.isEnabled();
     }
 
+    /**
+     * Every feature on and Simple mode off: the gates of a window none of whose commands an IDE feature switches off
+     * (the ADE window's menu bar, {@link AdeChrome#menus}).
+     */
+    static Chrome.PaletteGates allOn() {
+        return new Chrome.PaletteGates(
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                java.util.Set.of(),
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                false);
+    }
+
     /** Snapshot of which optional features are effectively enabled, for {@link Chrome#paletteVisible}. */
     Chrome.PaletteGates paletteGates() {
         Settings s = mc.config.getSettings();

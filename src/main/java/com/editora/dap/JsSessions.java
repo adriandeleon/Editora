@@ -195,7 +195,7 @@ final class JsSessions {
      * start. A server that dies first is reported with what it wrote to stderr; null then.
      */
     private @Nullable JsAdapter startJsAdapter(Path server, String node, long epoch) throws IOException {
-        List<String> cmd = ProcessRunner.resolveExecutable(List.of(node, server.toString(), "0", "127.0.0.1"));
+        List<String> cmd = ProcessRunner.resolveExecutable(JsAdapterWatchdog.command(node, server));
         ProcessBuilder pb = new ProcessBuilder(cmd);
         ProcessRunner.applyUserEnv(pb);
         Process proc = BusyExecutable.start(pb);

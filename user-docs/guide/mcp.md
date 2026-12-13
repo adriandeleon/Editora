@@ -2,7 +2,7 @@
 title: MCP server
 description: Let an LLM agent observe editor state and run commands through an embedded Model Context Protocol server.
 category: Integrations
-order: 2
+order: 3
 beta: true
 ---
 
@@ -22,6 +22,14 @@ these tools, in four groups:
 | **Writes** | `edit_buffer` (undoable str-replace edits), `propose_edit` (the same edit, shown to you to accept or reject first), `save_buffer` |
 | **Actions** | `open_file`, `execute_command` |
 | **Review** | `list_review_comments`, `add_review_comment`, `reply_to_review_comment`, `resolve_review_comment` |
+
+A chat the ADE runs also gets `start_session`, `send_to_session` and
+`list_sessions`, to start and reach its [side sessions](/docs/ade#side-sessions),
+and `terminal_read`, which reads the [Terminal pane](/docs/ade#terminal) of
+its folder: the tab names and the last lines (at most 400) of the active tab
+or a named one, with secrets hidden. It only reads; no tool types into your
+terminal. They are tied to that chat by a token in its MCP relay's environment,
+so MCP clients you connect yourself never see them.
 
 So an agent can observe live state, make **undoable edits**, and drive the editor
 through the same command registry the palette uses. It runs on the JDK's built-in

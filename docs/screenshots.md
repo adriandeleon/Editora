@@ -12,7 +12,7 @@ change, run the script again.
 | Script parser | `src/test/java/com/editora/ui/ShotScript.java` | Checks every line of a script before anything runs and fills in `${…}` values. |
 | 2x helper | `FxTestSupport.writeShot` / `snapshotAtShotScale` / `renderAtShotScale` | Sets the window's render scale to 2 (so canvases such as the Project Map and the terminal rasterise at 2x) and snapshots with `Transform.scale(2, 2)`. The harness and the `shot()` helpers of `SplitViewFxTest`, `SplitPaneOverlaysFxTest` and `ColumnRulerPlacementFxTest` all use it. |
 | Runner | `scripts/screenshots/Shoot.java` | A JDK source-launcher script: prepares a clean config folder, a scratch home and a workspace, applies the script's fixtures, and starts the harness once per script and theme. |
-| Command scripts | `scripts/screenshots/**/*.txt` | One per batch of pictures: `docs/` (docs pages and the hero), `docs2/`–`docs9/` (later docs rounds, most of them debugger pages), `docs10/` (the language pages and the pages that had no picture), `features/` (the features gallery) and `features/map/` (the Project Map spotlight). `sample.txt` is the smallest one. |
+| Command scripts | `scripts/screenshots/**/*.txt` | One per batch of pictures: `docs/` (docs pages and the hero), `docs2/`–`docs9/` (later docs rounds, most of them debugger pages), `docs10/` (the language pages and the pages that had no picture), `docs11/` (the ADE window), `features/` (the features gallery) and `features/map/` (the Project Map spotlight). `sample.txt` is the smallest one. |
 
 ## Taking them
 
@@ -105,6 +105,44 @@ takes the scratch home's `~/.ssh/id_ed25519`, a `Host staging` for it in that ho
 folder it opens in `SHOTS_REMOTE_DIR`. A user's own `sshd -f <config>` with its own host key, `UsePAM no` and
 `Subsystem sftp internal-sftp` is enough. Delete the scratch `~/.ssh/known_hosts` before each theme, or the
 host-key question does not come up.
+
+### The ADE window
+
+The ADE's pictures need chats that are actually running, so the harness has its own commands for them.
+`docs11/ade.txt` uses them all. `docs11/ade-sidebar.txt` crops the sidebar with a chat in each state (waiting, working,
+done, failed, a pull request) and again with the keyboard's row showing its actions; it made the redesign's P6
+before and after pictures (`docs/images/ade-redesign-2026-12-12/p6-*.png`). `docs11/ade-turns.txt` takes the
+transcript's turns, one at work and one finished, folded and opened (`clicksel .ade-work`), for the redesign's P2
+pictures (`p2-*.png`); `retext` rewrites a `TextFlow`'s runs too, such as the work line's "Worked 0 s".
+`docs11/ade-rail.txt` shows the side pane closed with the rail's badges, open, laid over the transcript at 1,000 px,
+and the empty Run and Diff panes; it made P7's pictures (`p7-*.png` there). `docs11/ade-liveness.txt` takes P11's
+(`p11-*.png`): a session at work with its row's ring and the header's pill held at the dim end of their pulse, and a
+background session's row flashing as it finishes and as another begins waiting; `ademotion` holds the window's motion
+clock still for each. `docs11/ade-jump.txt` opens
+Jump To… (`aderun ade.jump`) over three sessions, one archived, and types words their transcripts hold; it made the
+P10 pictures (`p10-*.png`, the harness's `.dark.png` renamed `-dark.png`). `docs11/ade-density.txt` shows one session
+in Comfortable and again after `aderun ade.toggleDensity` in Compact, and `docs11/ade-reading.txt` one long answer at
+the Wide reading width with `set uiZoom 125` (the harness applies a seeded `uiZoom` at `start`, as `App.start`
+does); they made P12's pictures (`p12-*.png`).
+
+| Op | Meaning |
+| --- | --- |
+| `fakeagent <fixture>` | before `start`: turns the agent on, with the stand-in test agent (`FakeAcpAgent replay`) in place of Claude Code; each chat's turn is played from the fixture's JSON lines, chosen by its prompt (the format is in `FakeAcpAgent.Replay`) |
+| `ade <folder>` | opens the ADE window on the folder; from then on `shot`, `key` and `winshot` work on it, and the IDE window stays open out of the pictures |
+| `adestart <folder>\|<yes\|no>\|<branch>\|<prompt>` | starts a chat as the New session dialog does: with or without its own worktree, on `agent/<branch>` |
+| `adewait <STATUS> <title regex>` | until that chat is `WORKING`, `NEEDS_YOU`, `DONE`, `IDLE` or `FAILED`, up to 120 s |
+| `adeopen <title regex>`, `adepane <pane>` | shows a chat, or a side pane with the focus in it (`diff`, `plan`, `tasks`, …) |
+| `aderun <command.id>` | an ADE window command, not waited for (`aderun agent.newSession` opens its dialog) |
+| `adefakepr` | before `ade`: the ADE's forge is the tests' fake one (`FakePrHost`), which answers what the script sets |
+| `adepr <OPEN\|DRAFT\|MERGED\|CLOSED> <number> <pass\|fail\|pending\|-> <title regex>` | the fake forge answers that pull request and its check; the chat is shown, so the window's watch reads it and its sidebar row shows it (a merged one is archived, as in the app) |
+| `adeprnumber <number> <title regex>` | the chat's record names that pull request, which the window has not read (its row shows it dashed) |
+| `ademotion pulse <phase 0-1>` or `ademotion flash <ms>` | holds the ADE window's motion clock (P11) still for the next pictures: at that point of the pulse's beat (0.5 is its dimmest), or that long after the newest row's flash began |
+| `adestatus <STATUS> <read\|unread> <title regex>`, `adeunarchive <title regex>`, `adeready <title regex>` | the chat's record says that status and read mark; an archived chat comes back; the sidebar shows the chat ready to merge |
+
+A fixture's edits go through the editor (`fs/read_text_file`, then `fs/write_text_file`), so they show in the
+Diff pane and the turn summary as an agent's edits would. The worktrees are made beside the workspace
+(`Editora-agent-<name>`); the runner removes them, with their `agent/*` branches, before each script, and
+`#@ trust ..` trusts them.
 
 ## What makes two runs alike
 

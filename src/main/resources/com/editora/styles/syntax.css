@@ -53,7 +53,10 @@
    plain `.text` runs match only this and take the preview's foreground (`-color-fg-default`, which the
    md-light/md-dark preview themes redefine). */
 .md-code-block .text { -fx-fill: -color-fg-default; }
-.text.keyword    { -fx-fill: -primer-keyword; -fx-font-weight: bold; }
+/* The same fallback for an agent's code outside Markdown: a change's lines in a tool card or the ADE's Diff pane,
+   and a tool's coloured output (CodeSnippets); the gutter's "+ " / "- " is a plain run too. */
+.agent-code .text { -fx-fill: -color-fg-default; }
+.text.keyword   { -fx-fill: -primer-keyword; -fx-font-weight: bold; }
 .text.string     { -fx-fill: -primer-string; }
 .text.regexp     { -fx-fill: -primer-string; -fx-font-style: italic; }
 .text.escape     { -fx-fill: -primer-escape; }

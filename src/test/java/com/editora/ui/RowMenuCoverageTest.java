@@ -34,6 +34,10 @@ class RowMenuCoverageTest {
             Map.entry("ColorPickerPopup.list", "picker"),
             Map.entry("BuildActionsPopup.list", "picker"),
             Map.entry("CommandPalette.list", "palette"),
+            Map.entry(
+                    "AdeWorktreeCleanupDialog.table",
+                    "a check list in a dialog (G15): Space or a click ticks a row, and the dialog's Remove and Cancel"
+                            + " act on the ticks; a row has nothing else to do"),
             Map.entry("FileFinder.list", "picker"),
             Map.entry("QuickOpen.list", "picker"),
             Map.entry("SearchEverywherePopup.list", "picker"),

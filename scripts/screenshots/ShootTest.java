@@ -162,6 +162,47 @@ class ShootTest implements AutoCloseable {
     }
 
     @Test
+    void aTrustedFolderIsNamedAsItResolves() throws IOException {
+        Map<String, Object> file = Json.object(Json.parse(Shoot.trustedFolders(
+                workspace, Shoot.directives(List.of("#@ trust ..")))));
+        Map<String, Object> roots = Json.object(file.get("roots"));
+        assertEquals(true, roots.get(dir.resolve("").toAbsolutePath().normalize().toString()), "the parent");
+        assertFalse(roots.containsKey(workspace.resolve("..").toString()), "spelled with ..");
+    }
+
+    @Test
+    void theAgentWorktreesBesideTheWorkspaceGoWithTheirBranches() throws Exception {
+        git(workspace, "init", "--quiet", "-b", "master");
+        Files.writeString(workspace.resolve("a.txt"), "a\n");
+        git(workspace, "add", "a.txt");
+        git(workspace, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "-m", "one");
+        Path tree = dir.resolve("ws-agent-fix");
+        git(workspace, "worktree", "add", "--quiet", "-b", "agent/fix", tree.toString());
+        git(workspace, "branch", "keep");
+        Path other = Files.createDirectories(dir.resolve("ws-other"));
+
+        Shoot.removeAgentWorktrees(workspace);
+
+        assertFalse(Files.exists(tree), "the worktree folder");
+        assertTrue(Files.isDirectory(other), "a folder that is not an agent worktree");
+        String branches = git(workspace, "branch", "--format=%(refname:short)");
+        assertFalse(branches.contains("agent/fix"), branches);
+        assertContains(branches, "keep");
+        assertFalse(git(workspace, "worktree", "list").contains("ws-agent-fix"), "pruned");
+    }
+
+    private static String git(Path in, String... args) throws Exception {
+        List<String> command = new java.util.ArrayList<>(List.of("git", "-C", in.toString()));
+        command.addAll(List.of(args));
+        Process p = new ProcessBuilder(command).redirectErrorStream(true).start();
+        String out = new String(p.getInputStream().readAllBytes());
+        if (p.waitFor() != 0) {
+            throw new IllegalStateException(String.join(" ", command) + ": " + out);
+        }
+        return out;
+    }
+
+    @Test
     void theVersionReadsAsARelease() throws IOException {
         Path info = dir.resolve("build-info.properties");
         Files.writeString(info, "build.version=0.29.0-SNAPSHOT\npauta.version=6.2.0\n");
