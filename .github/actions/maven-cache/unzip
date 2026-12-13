@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# `unzip` for mvnw on the Windows runners (installed by this action, see action.yml).
+#
+# Git Bash on windows-latest has no unzip. mvnw then fetches Maven's .tar.gz instead of the .zip, but checks it
+# against distributionSha256Sum, which is the .zip's: "Failed to validate Maven distribution SHA-256". The runners
+# never noticed while ~/.m2/wrapper held the distribution from the cache; the bump to Maven 3.10.3 (#2378) made
+# every Windows job download it, and every one failed. With this on PATH mvnw takes the .zip, checks its sum and
+# unpacks it here with Windows' own tar.exe (bsdtar, which reads zip archives).
+#
+# Takes what mvnw passes: unzip [-q] <archive> -d <folder>.
+set -euo pipefail
+archive=''
+folder=.
+while [ $# -gt 0 ]; do
+  case "$1" in
+  -q | -o) ;;
+  -d)
+    folder=$2
+    shift
+    ;;
+  *) archive=$1 ;;
+  esac
+  shift
+done
+[ -n "$archive" ] || {
+  echo "unzip (mvnw shim): no archive given" >&2
+  exit 2
+}
+mkdir -p -- "$folder"
+"$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$archive")" -C "$(cygpath -w "$folder")"
