@@ -11,6 +11,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
@@ -590,11 +591,9 @@ final class AdePreviewPane implements AdePane {
             try {
                 if (b.hasTab(id)) {
                     BrowserTab t = b.tab(id);
-                    String url = t.url();
                     fx.accept(() -> {
                         if (generation == chatGeneration) {
-                            adopt(t);
-                            showUrl(url);
+                            adopt(t, true);
                         }
                     });
                 }
@@ -679,8 +678,14 @@ final class AdePreviewPane implements AdePane {
         refreshButtons();
     }
 
-    /** {@code t} is the chat's tab: its navigations fill the address, and its frames show when the pane does. */
-    private void adopt(BrowserTab t) {
+    /**
+     * {@code t} is the chat's tab: its navigations fill the address, and its frames show when the pane does. With
+     * {@code showItsUrl} (a tab the pane did not open: the agent's, or one opened before) the address also shows the
+     * page the tab is on. That is read after the pane hears the tab's navigations, not before: a page that loads in
+     * between (the agent's first call, which made the tab, opening its app) would otherwise reach neither, and the
+     * address would keep about:blank.
+     */
+    private void adopt(BrowserTab t, boolean showItsUrl) {
         if (tab == t) {
             castIfShown();
             return;
@@ -695,14 +700,35 @@ final class AdePreviewPane implements AdePane {
         long generation = chatGeneration;
         run(calls, () -> {
             try {
-                Runnable off = t.onNavigated(url -> fx.accept(() -> {
-                    if (generation == chatGeneration) {
-                        showUrl(url);
+                AtomicInteger heard = new AtomicInteger();
+                Runnable off = t.onNavigated(url -> {
+                    heard.incrementAndGet();
+                    fx.accept(() -> {
+                        if (generation == chatGeneration) {
+                            showUrl(url);
+                        }
+                    });
+                });
+                int seen = heard.get();
+                String now = null;
+                BrowserException unread = null;
+                if (showItsUrl) {
+                    try {
+                        now = t.url();
+                    } catch (BrowserException e) {
+                        unread = e;
                     }
-                }));
+                }
+                String at = now;
+                BrowserException why = unread;
                 fx.accept(() -> {
                     if (generation == chatGeneration && tab == t) {
                         stopNavigated = off;
+                        if (why != null) {
+                            failed(generation, why);
+                        } else if (at != null && heard.get() == seen) {
+                            showUrl(at); // no navigation since it was read: a later one shows itself
+                        }
                     } else {
                         off.run();
                     }
@@ -764,7 +790,7 @@ final class AdePreviewPane implements AdePane {
                 t.log(); // before the page loads, so the strip has its first requests too (B4)
                 fx.accept(() -> {
                     if (generation == chatGeneration) {
-                        adopt(t);
+                        adopt(t, false);
                     }
                 });
                 t.navigate(url, LOAD);
