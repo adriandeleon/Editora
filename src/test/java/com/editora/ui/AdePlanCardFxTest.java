@@ -265,8 +265,12 @@ class AdePlanCardFxTest {
             assertEquals(1, host.composerFocused);
         });
         FxTestSupport.runOnFx(() -> {
-            // Answered with the focus elsewhere: it stays where it was.
+            // Answered with the focus elsewhere: it stays where it was. The fake host's focusComposer moves no real
+            // focus, and the plan buttons are one set the next card reuses, so the focus is put elsewhere by hand:
+            // left on Approve Only, whether a pulse ran between the two blocks decided the count (a flake).
             planModeTurn(model, "1. Read");
+            view.requestFocus();
+            assertSame(view, view.getScene().getFocusOwner(), "the focus is outside the plan card");
             pastGrace();
             assertTrue(view.turnCards().reject(""));
             assertEquals(1, host.composerFocused);
