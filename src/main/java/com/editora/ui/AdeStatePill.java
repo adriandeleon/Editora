@@ -6,10 +6,13 @@ import java.util.function.LongSupplier;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.beans.InvalidationListener;
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
+import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
+import javafx.stage.Window;
 import javafx.util.Duration;
 
 import com.editora.editor.ControlNames;
@@ -41,7 +44,20 @@ final class AdeStatePill extends HBox {
     private final Label glyph = new Label();
     private final Label text = new Label();
     private final LongSupplier clock;
-    private final Timeline tick = new Timeline(new KeyFrame(TICK, e -> tick()));
+    /**
+     * Runs once a second while {@link #ticking}; each run asks again, so a pill whose window closed without
+     * {@link #dispose} stops within a second rather than being held by the animation timer with its whole window.
+     */
+    private final Timeline tick = new Timeline(new KeyFrame(TICK, e -> {
+        if (ticking()) {
+            tick();
+        }
+    }));
+    /** Asks {@link #ticking} again when the scene's window comes or goes, or shows or hides. */
+    private final InvalidationListener recheck = o -> ticking();
+
+    private @Nullable Scene watchedScene;
+    private @Nullable Window watchedWindow;
     private SessionRecord.@Nullable Status status;
     /** When the working turn began, in epoch milliseconds; 0 when not known. */
     private long since;
@@ -67,7 +83,8 @@ final class AdeStatePill extends HBox {
         getChildren().addAll(glyph, new SteadyLabelBox(text));
         setMinWidth(USE_PREF_SIZE);
         tick.setCycleCount(Animation.INDEFINITE);
-        // Ticks only while it can be seen: a pill out of the scene (the other side closed, the window gone) is quiet.
+        // Ticks only while it can be seen: a pill out of the scene (the other side closed) or in a window not showing
+        // (closed, hidden) is quiet.
         sceneProperty().addListener((o, was, now) -> ticking());
         visibleProperty().addListener((o, was, now) -> ticking());
         show(null, 0);
@@ -115,7 +132,12 @@ final class AdeStatePill extends HBox {
 
     /** Whether the clock ticks (tests). */
     boolean ticking() {
-        boolean on = status == SessionRecord.Status.WORKING && since > 0 && getScene() != null && isVisible();
+        Window window = watch();
+        boolean on = status == SessionRecord.Status.WORKING
+                && since > 0
+                && isVisible()
+                && window != null
+                && window.isShowing();
         if (on && tick.getStatus() != Animation.Status.RUNNING) {
             tick.play();
         } else if (!on) {
@@ -124,10 +146,40 @@ final class AdeStatePill extends HBox {
         return on;
     }
 
+    /** Follows the pill's scene and its window, so {@link #ticking} is asked again as they change; the window. */
+    private @Nullable Window watch() {
+        Scene scene = getScene();
+        if (scene != watchedScene) {
+            if (watchedScene != null) {
+                watchedScene.windowProperty().removeListener(recheck);
+            }
+            watchedScene = scene;
+            if (scene != null) {
+                scene.windowProperty().addListener(recheck);
+            }
+        }
+        Window window = scene == null ? null : scene.getWindow();
+        if (window != watchedWindow) {
+            if (watchedWindow != null) {
+                watchedWindow.showingProperty().removeListener(recheck);
+            }
+            watchedWindow = window;
+            if (window != null) {
+                window.showingProperty().addListener(recheck);
+            }
+        }
+        return window;
+    }
+
     /** Writes the clock again: what the timeline runs once a second (tests run it by hand with their own clock). */
     void tick() {
         ticks++;
         write();
+    }
+
+    /** Whether the timeline runs, without asking {@link #ticking} again (tests). */
+    boolean timelineRunning() {
+        return tick.getStatus() == Animation.Status.RUNNING;
     }
 
     /** Ticks written (tests). */

@@ -371,6 +371,7 @@ class AdeOneHeaderFxTest {
         // In the header: the record's status, the working turn timed from its start, and the clock really running.
         FakeHost host = new FakeHost();
         AdeSessionHeader[] made = new AdeSessionHeader[1];
+        javafx.stage.Stage[] window = new javafx.stage.Stage[1];
         FxTestSupport.runOnFx(() -> {
             AdeSessionHeader header = new AdeSessionHeader(host);
             made[0] = header;
@@ -379,6 +380,10 @@ class AdeOneHeaderFxTest {
                     .withUpdatedAt(System.currentTimeMillis() - 7_000);
             header.show(working, Path.of("/p/shop-agent-x"));
             laidOut(header, 1000);
+            assertFalse(header.statePill().ticking(), "in no showing window: no clock");
+            window[0] = new javafx.stage.Stage();
+            window[0].setScene(header.getScene());
+            window[0].show();
             assertTrue(
                     header.statePill().text().startsWith(tr("ade.state.working")),
                     header.statePill().text());
@@ -397,6 +402,20 @@ class AdeOneHeaderFxTest {
             assertFalse(header.statePill().ticking(), "no clock while it waits on you");
             header.show(worktreeSession("t").withStatus(SessionRecord.Status.DONE), Path.of("/p/shop-agent-x"));
             assertEquals(tr("ade.state.done"), header.statePill().text());
+            // Working again, then the window closes without dispose: the clock stops, so the animation timer does
+            // not hold the pill and its whole window (the leak a full suite's PerfBudgetFxTest felt).
+            header.show(
+                    worktreeSession("t")
+                            .withStatus(SessionRecord.Status.WORKING)
+                            .withUpdatedAt(System.currentTimeMillis()),
+                    Path.of("/p/shop-agent-x"));
+            assertTrue(header.statePill().ticking(), "working again: the clock runs");
+            window[0].hide();
+            assertFalse(header.statePill().ticking(), "the window closed: no clock");
+            assertFalse(header.statePill().timelineRunning(), "and its timeline stopped");
+            window[0].show();
+            assertTrue(header.statePill().timelineRunning(), "shown again, the clock runs again by itself");
+            window[0].hide();
             header.dispose();
         });
     }
