@@ -124,6 +124,11 @@ final class AdeStatePill extends HBox {
         return since;
     }
 
+    /** The state's glyph: the working ring pulses on the window's motion clock (P11, {@link AdeSessionHeader}). */
+    Label glyph() {
+        return glyph;
+    }
+
     /** The pill's words as shown: "Working 0:07", "Needs you", … ("" for none). */
     String text() {
         String t = text.getText();

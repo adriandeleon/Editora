@@ -451,7 +451,7 @@
    failure, ICON-18; .git-count-deleted). */
 .ade-session-added { -fx-text-fill: -state-green; }
 .ade-session-removed { -fx-text-fill: -color-fg-muted; }
-/* Working: an open ring in the accent, as a spinner draws it (it does not turn: no row has a timer). */
+/* Working: an open ring in the accent, as a spinner draws it. It does not turn: it pulses on the window's one clock (P11). */
 .ade-dot.ade-dot-working {
     -fx-border-color: -color-accent-fg -color-accent-fg -color-accent-fg transparent;
     -fx-border-width: 1.5;
@@ -1069,3 +1069,16 @@
 /* The plan limit line over the card: amber near a limit, red at it, ⚠ in its words (ACC-05). */
 .ade-composer-limit-warn { -fx-text-fill: -state-amber; -fx-font-size: 12px; -fx-padding: 0 0 0 4; }
 .ade-composer-limit-warn.ade-composer-limit-danger { -fx-text-fill: -state-red; }
+/* P11 liveness (docs/ade-ui-design.md, "Motion"): AdeMotion pulses the working ring and the header's state glyph by their
+   opacity, and flashes a background session's row once when it finishes or starts waiting. The flash is a tint under the
+   row's words, as wide as the row's selection; its strength is its opacity, so it lays nothing out. Reduced motion
+   (Settings' "Reduce motion in the ADE", or the system's): no pulse, no flash, and the ticker's still ring below. */
+.ade-row-flash {
+    -fx-background-insets: -4 -8 -4 -8;
+    -fx-background-radius: 8;
+}
+.ade-row-flash.ade-row-flash-done { -fx-background-color: -state-accent-bg; }
+.ade-row-flash.ade-row-flash-waiting { -fx-background-color: -state-amber-bg; }
+.ade-row-flash.ade-row-flash-failed { -fx-background-color: -state-red-bg; }
+/* The ticker's glyph under reduced motion: the working ring that does not turn, at the spinner's size. */
+.ade-dot.ade-dot-working.ade-busy-still { -fx-font-size: 12px; }

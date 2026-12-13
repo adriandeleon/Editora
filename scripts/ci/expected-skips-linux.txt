@@ -4,7 +4,8 @@
 # Opt-in probes: need a real JDT LS, debug adapter, Node, Codex login or a signed-in claude (-Dgroups=probe and friends).
 # (EditoraAgentProbeTest is paid: a real model and EDITORA_AGENT_API_KEY, -Deditora.harness.probe=true.)
 # (HistoryIndexWriteProbeTest is a timing probe: -Dhistory.probe=true. PtyZombieAfterExitProbeTest spawns shells
-# until one counts as alive after its onExit: -Dterminal.zombie.probe=true.)
+# until one counts as alive after its onExit: -Dterminal.zombie.probe=true. AdeLivenessCostProbeTest times an idle
+# ADE window's liveness: -Dade.liveness.probe=true.)
 com.editora.config.HistoryIndexWriteProbeTest
 com.editora.terminal.PtyZombieAfterExitProbeTest
 com.editora.ai.CodexAiProbeTest
@@ -61,6 +62,7 @@ com.editora.ui.ExceptionCardProbeFxTest
 com.editora.ui.AttachToProcessProbeFxTest
 com.editora.ui.JavaEditingCostProbeTest
 com.editora.ui.JavaTypingSoakProbeTest
+com.editora.ui.AdeLivenessCostProbeTest
 com.editora.ui.JsDebugProbeFxTest
 com.editora.ui.DenoDebugProbeFxTest
 com.editora.ui.JsTestRunnerProbeFxTest

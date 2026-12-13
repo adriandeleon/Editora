@@ -439,6 +439,49 @@ final class AdeSessionList extends VBox {
     /** Whether the list's window shows: the shared ticks run only then. */
     private boolean showing;
 
+    // --- P11 liveness (docs/ade-ui-design.md, "Motion") -------------------------------------------------------------
+
+    /**
+     * The window's motion clock: the working rows' dots pulse on it, in one beat, and the rows that finish or start
+     * waiting in the background flash on it. The window gives the list its own ({@link #setMotion}); until then the
+     * list has one of its own, which follows the list's window.
+     */
+    private AdeMotion.Clock motion = new AdeMotion.Clock();
+
+    /** Whether {@link #motion} is the list's own, following the list's window (no window gave it one). */
+    private boolean ownMotion = true;
+
+    /** The working rows' pulse: one client of the clock for the whole list, never one per row. */
+    private final AdeMotion.Clock.Client livePulse = new AdeMotion.Clock.Client() {
+        @Override
+        public boolean frame(long nowMillis) {
+            double level = AdeMotion.pulseLevel(nowMillis);
+            for (Cell c : cells) {
+                c.pulseDot(level);
+            }
+            return true;
+        }
+
+        @Override
+        public void settle() {
+            for (Cell c : cells) {
+                c.pulseDot(1);
+            }
+        }
+    };
+
+    /** The rows that flash once: a background chat that finished (teal, red if it failed) or began waiting (amber). */
+    private final AdeMotion.FlashSet flashes = new AdeMotion.FlashSet(this::drawFlashes);
+
+    /** Each listed chat's status as last listed, by id: a change is what flashes. */
+    private Map<String, SessionRecord.Status> lastStatus = Map.of();
+
+    /** Whether chat {@code id} shows in the window now (in either side of the split view): its row does not flash. */
+    java.util.function.Predicate<String> shownNow = id -> {
+        SessionRecord s = selected();
+        return s != null && s.id().equals(id);
+    };
+
     /** How many working rows' meta lines the live tick drew again (tests). */
     private int liveDrawn;
 
@@ -565,6 +608,12 @@ final class AdeSessionList extends VBox {
                     }
                     updateLive();
                 });
+        // The list's own motion clock follows the list's window, until the window gives it the window's clock (P11).
+        sceneProperty().flatMap(javafx.scene.Scene::windowProperty).subscribe(w -> {
+            if (ownMotion) {
+                motion.follow(w);
+            }
+        });
         // The digits of the Go to Session chords show while their modifiers are held (W13), anywhere in the window.
         digitWait.setOnFinished(e -> showDigits(true));
         sceneProperty().addListener((o, was, now) -> {
@@ -858,6 +907,93 @@ final class AdeSessionList extends VBox {
         } else if (!want && runs) {
             live.stop();
         }
+        // The pulse is on the window's clock while a chat works: the clock itself stops while the window is hidden.
+        if (working.isEmpty()) {
+            motion.stop(livePulse);
+        } else {
+            motion.run(livePulse);
+        }
+    }
+
+    /**
+     * Gives the list the window's motion clock (P11), shared with the session headers' state pills; the list's own
+     * stops. FX thread.
+     */
+    void setMotion(AdeMotion.Clock clock) {
+        if (clock == motion) {
+            return;
+        }
+        AdeMotion.Clock was = motion;
+        was.stop(livePulse);
+        was.stop(flashes);
+        if (ownMotion) {
+            was.dispose();
+        }
+        ownMotion = false;
+        motion = clock;
+        updateLive();
+    }
+
+    /** The list's motion clock (tests). */
+    AdeMotion.Clock motion() {
+        return motion;
+    }
+
+    /** The rows that flash (tests). */
+    AdeMotion.FlashSet flashes() {
+        return flashes;
+    }
+
+    /** Whether the working rows' pulse is on the clock (tests). */
+    boolean pulsing() {
+        return motion.runs(livePulse);
+    }
+
+    /** Draws every row's flash as it is now: each frame while one flashes, and once more as the last ends. */
+    private void drawFlashes() {
+        for (Cell c : cells) {
+            c.drawFlash();
+        }
+    }
+
+    /**
+     * The chats of {@code next} whose status changed since the last listing flash their row once, unless the window
+     * shows them: one that finished (done or failed) and one that began waiting on you. A chat new to the list does
+     * not flash; nor does one shown, whose change the transcript already shows.
+     */
+    private void flashChanges(List<SessionRecord> next) {
+        Map<String, SessionRecord.Status> now = new HashMap<>();
+        for (SessionRecord r : next) {
+            now.put(r.id(), r.status());
+            SessionRecord.Status was = lastStatus.get(r.id());
+            if (was == null || was == r.status() || shownNow.test(r.id())) {
+                continue;
+            }
+            String kind = flashKind(was, r.status());
+            if (kind != null) {
+                flashes.start(motion, r.id(), kind);
+            }
+        }
+        lastStatus = now;
+    }
+
+    /**
+     * The flash a chat's row gives when its status goes from {@code was} to {@code now}: {@code waiting} (amber) when it
+     * begins to wait on you, {@code done} (the accent) when a turn finished, {@code failed} (red) when it failed; null
+     * for none. Pure.
+     */
+    static @Nullable String flashKind(SessionRecord.Status was, SessionRecord.Status now) {
+        if (now == SessionRecord.Status.NEEDS_YOU) {
+            return "waiting";
+        }
+        if (was != SessionRecord.Status.WORKING && was != SessionRecord.Status.NEEDS_YOU) {
+            return null;
+        }
+        return switch (now) {
+            case DONE -> "done";
+            case FAILED -> "failed";
+            default -> null;
+        };
     }
 
     /** The live tick: the meta line of each working row on screen is drawn again, and no other. */
@@ -1150,6 +1286,7 @@ final class AdeSessionList extends VBox {
     /** Shows {@code all}, the catalog's chats as they are now, keeping the selection. */
     void setRecords(List<SessionRecord> all) {
         records = List.copyOf(all);
+        flashChanges(records);
         Set<String> nowWorking = new HashSet<>();
         for (SessionRecord r : records) {
             if (r.status() == SessionRecord.Status.WORKING) {
@@ -2854,6 +2991,10 @@ final class AdeSessionList extends VBox {
         private final Button addProject = new Button(tr("ade.sessions.addAsProject"));
         private final HBox heading;
         private @Nullable Group shown;
+        /** Whether the row's dot pulses: it shows a chat that works (P11). */
+        private boolean dotPulses;
+        /** The row's flash, behind its content: made the first time this cell's row flashes (P11). */
+        private @Nullable Region flash;
 
         Cell() {
             cells.add(this);
@@ -3116,6 +3257,8 @@ final class AdeSessionList extends VBox {
         /** Draws {@code item} in this cell, the row classes it wants in {@link #rowClasses}. */
         private void drawItem(@Nullable Row item, boolean emptyRow) {
             shown = null;
+            dotPulses = false; // a chat that works says so again in drawChat
+            marks.dot.setOpacity(1);
             if (emptyRow || item == null) {
                 setGraphic(null);
                 setText(null);
@@ -3276,6 +3419,10 @@ final class AdeSessionList extends VBox {
             AdeRowMarks.Autofix fix = AdeRowMarks.Autofix.of(r, autofixFixing.contains(r.id()));
             marks.show(pull, ready, fix, dot);
             setGraphic(chat);
+            // P11: a working dot pulses with the others on the window's clock; a row that flashes shows how far.
+            dotPulses = dot == AdeRowMarks.Dot.WORKING;
+            pulseDot(dotPulses && motion.runs(livePulse) && motion.running() ? motion.pulse() : 1);
+            drawFlash();
             // Unread is said, not only drawn bold; pinned is said, not only drawn (M6 check P6, Pauta ACC-02). The
             // glyph's state is said too, and the pull request: neither is colour alone (ACC-05).
             String said = tr(
@@ -3355,6 +3502,51 @@ final class AdeSessionList extends VBox {
         /** The row's state glyph, for tests. */
         AdeRowIndicators marks() {
             return marks;
+        }
+
+        /** Writes the pulse's {@code level} to the dot while this row works; any other row's dot stays at full. */
+        void pulseDot(double level) {
+            marks.dot.setOpacity(dotPulses ? level : 1); // the same value again changes nothing
+        }
+
+        /** Whether the row's dot pulses (tests). */
+        boolean dotPulses() {
+            return dotPulses;
+        }
+
+        /** Draws the row's flash as it is now: under the row's content, its strength the flash's; hidden when none. */
+        void drawFlash() {
+            String id = !isEmpty() && getItem() instanceof Item it && getGraphic() == chat
+                    ? it.record().id()
+                    : null;
+            double level = id == null ? 0 : flashes.level(id);
+            Region f = flash;
+            if (level <= 0 || id == null) {
+                if (f != null && f.isVisible()) {
+                    f.setVisible(false);
+                }
+                return;
+            }
+            if (f == null) {
+                f = new Region();
+                f.getStyleClass().add("ade-row-flash");
+                f.setMouseTransparent(true);
+                chat.getChildren().add(0, f); // behind the row: its words stay as they are
+                flash = f;
+            }
+            String kind = flashes.kind(id);
+            AdeRowIndicators.styleClassOf(
+                    f.getStyleClass(),
+                    c -> c.startsWith("ade-row-flash-"),
+                    kind == null ? null : "ade-row-flash-" + kind);
+            f.setOpacity(level);
+            f.setVisible(true);
+        }
+
+        /** The row's flash strength now, 0 when it does not flash (tests). */
+        double flashShown() {
+            Region f = flash;
+            return f == null || !f.isVisible() ? 0 : f.getOpacity();
         }
 
         /** Shows the row's Go to Session digit while the digits show and the row is one of the first nine chats. */
