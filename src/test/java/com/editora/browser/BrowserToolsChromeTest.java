@@ -63,6 +63,9 @@ class BrowserToolsChromeTest {
     private BrowserTools tools;
     private Path folder;
 
+    /** Where the test's files go: the temp folder through a link, as macOS names its own. */
+    private Path files;
+
     @BeforeEach
     void setUp() throws IOException {
         assumeFalse(Browsers.chromiumPrograms().isEmpty(), "no Chrome, Edge, Chromium, Brave or Vivaldi installed");
@@ -94,7 +97,15 @@ class BrowserToolsChromeTest {
                         CdpEngine.CALL_TIMEOUT),
                 ChatBrowsers.IDLE);
         tools = new BrowserTools(() -> browsers, M);
-        folder = Files.createDirectories(dir.resolve("project")).toRealPath();
+        // macOS's shape everywhere: the temp folder reached through a link (/var is /private/var there), the chat's
+        // folder by its real path, so a file is named by one spelling and the folder by the other.
+        Path real = Files.createDirectories(dir.resolve("private").resolve("var"));
+        try {
+            files = Files.createSymbolicLink(dir.resolve("var"), real);
+        } catch (UnsupportedOperationException | IOException | SecurityException noLinks) {
+            files = real; // Windows without the right to make links
+        }
+        folder = Files.createDirectories(files.resolve("project")).toRealPath();
     }
 
     @AfterEach
@@ -242,7 +253,9 @@ class BrowserToolsChromeTest {
 
     @Test
     void aFileOpensOnlyFromTheChatsFolder() throws Exception {
-        Path outside = Files.writeString(dir.resolve("outside.html"), "<title>Outside</title><p>private</p>");
+        // Not a word a path holds: macOS's temp folder is /private/var/..., and every read shows the page's URL.
+        Path outside =
+                Files.writeString(files.resolve("outside.html"), "<title>Outside</title><p>Out-of-folder words</p>");
         Path inside = Files.writeString(
                 folder.resolve("inside.html"),
                 "<title>Inside</title><p><a href=\"" + outside.toUri() + "\">Out</a></p>");
@@ -256,6 +269,8 @@ class BrowserToolsChromeTest {
         String clicked = refused(call("browser_click", "{\"ref\":" + ref(page, "link \"Out\"") + "}"));
         assertTrue(clicked.contains(outside.toUri().toString()), clicked);
         assertEquals(inside.toUri().toString(), url(), "the page stays");
-        assertFalse(text(call("browser_read", "{}")).contains("private"), "the file out of the folder is not read");
+        String after = text(call("browser_read", "{}"));
+        assertFalse(after.contains("Out-of-folder words"), "the file out of the folder is not read:\n" + after);
+        assertTrue(after.contains("Title: Inside"), after);
     }
 }
