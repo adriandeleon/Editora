@@ -149,6 +149,11 @@ class AdeAutofixScenarioFxTest {
         Await.until(() -> recordOf(sessions, id).autofixOn(), "the switch is kept in the record");
     }
 
+    /** Waits until chat {@code id}'s watch applied its first answer (and wrote the state that answer gives). */
+    private static void awaitFirstRead(AdeSessions sessions, String id) throws Exception {
+        Await.until(() -> onFx(() -> engine(sessions).last(id) != null), "the switch's first poll is in");
+    }
+
     /** Whether the fake forge was asked for the pull request after the last failing log it gave. */
     static boolean readAfterTheLog(List<String> calls) {
         List<String> seen = List.copyOf(calls);
@@ -558,6 +563,10 @@ class AdeAutofixScenarioFxTest {
         String id = startChat(sessions, "fix the parser");
         awaitIdle(sessions, id);
         autofixOn(sessions, id);
+        // The switch's first poll goes at once, off the FX thread. Its answer (nothing to fix) puts the state back to
+        // WATCHING, so it must be in before the state is set to HELD below, or it overwrites HELD; the next poll is
+        // 30 s away, long enough for the rest of the test.
+        awaitFirstRead(sessions, id);
         String why = tr("ade.autofix.fixAnyway.why");
         FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.AUTOFIX_FIX_ANYWAY));
         assertEquals(1, said(why), "nothing holds it: says so");
