@@ -197,7 +197,7 @@ final class AgentDiffView {
         return common == null ? 0 : common.length();
     }
 
-    private static String styleOf(char kind) {
+    static String styleOf(char kind) {
         return switch (kind) {
             case '+' -> "added";
             case '-' -> "removed";

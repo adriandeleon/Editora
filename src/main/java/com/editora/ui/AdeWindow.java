@@ -173,6 +173,15 @@ public interface AdeWindow {
         /** Sets what runs when an answer of {@link #unavailable} may have changed: the menu bar reads them again. */
         default void setOnAvailabilityChanged(Runnable changed) {}
 
+        /**
+         * Sets who hears review mode open (true) and close (false) over the middle column (P8): the window hides the
+         * side pane column while it shows and brings it back as it was after.
+         */
+        default void setOnReviewMode(java.util.function.Consumer<Boolean> changed) {}
+
+        /** Closes review mode when it shows (a side pane asked for, P8); nothing otherwise. */
+        default void closeReviewMode() {}
+
         /** Whether the window may close now: {@code false} keeps it open (the user kept chats that work). */
         boolean mayClose();
 

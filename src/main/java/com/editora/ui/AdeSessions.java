@@ -26,6 +26,7 @@ import javafx.scene.Node;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
@@ -379,6 +380,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         otherTop.getStyleClass().add("ade-center-top");
         AdeChatSide parked = new AdeChatSide(new BorderPane(), otherComposer, otherHeader, otherTop);
         this.sides = new AdeSides(focused, parked, new AdeSplitView(focused.center, parked.center, this::focusSide));
+        // The middle column: the transcripts, and review mode over them while it shows (P8). Its least width is
+        // theirs, which the window's columns follow (the split view opening asks for more).
+        this.column = new StackPane(sides.middle);
+        column.minWidthProperty().bind(sides.middle.minWidthProperty());
+        reviews.setProblems(text -> echo.error(text));
         this.choices = new AdeAgentChoices(choicesHost());
         this.places = new AdePlaceChoices(this::record);
         for (AdeChatSide side : List.of(focused, parked)) {
@@ -467,6 +473,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         });
         this.prWatch = pr.watch;
         prWatch.listen(list::prSeen); // the sidebar row's pull request icon: what the watch read, no read of its own
+        prWatch.listen(
+                seen -> { // after the row: the headers' ship tracks read the row's pull request (P8)
+                    sides.focused.header.prChanged();
+                    sides.parked.header.prChanged();
+                    reviewActionsChanged();
+                });
         this.openPr = pr.open;
         focused.top.getChildren().add(pr.banner); // under the header: the pull request and its checks
         this.worktrees.uses = lifecycle.worktreeUses();
@@ -693,7 +705,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     @Override
     public Region center() {
-        return sides.middle;
+        return column;
     }
 
     @Override
@@ -824,7 +836,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         registry.register(Command.of(ALLOW, () -> answer("allow_once")));
         registry.register(Command.of(ALLOW_ALWAYS, () -> answer("allow_always")));
         registry.register(Command.of(REJECT, () -> answer("reject_once")));
-        registry.register(Command.of(SESSION_REVIEW, headerActions::reviewSession));
+        registry.register(Command.of(SESSION_REVIEW, this::toggleReview)); // review mode (P8, D4)
         registry.register(Command.of(SESSION_OPEN_IN_IDE, headerActions::openSessionInIde));
         registry.register(Command.of(COPY_BRANCH, () -> sides.focused.header.copyBranch()));
         registry.register(Command.of(COMMIT, headerActions::commit));
@@ -1015,11 +1027,14 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     }
 
     /** Told when what the card commands can act on may have changed: the window's menu bar reads it again. */
-    private Runnable availabilityChanged = () -> {};
+    private Runnable availabilityChanged = this::reviewActionsChanged;
 
     @Override
     public void setOnAvailabilityChanged(Runnable changed) {
-        this.availabilityChanged = changed;
+        this.availabilityChanged = () -> {
+            changed.run();
+            reviewActionsChanged(); // review mode's Commit, Push and Open PR gray as the menus do (P8)
+        };
     }
 
     /**
@@ -1821,6 +1836,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     }
 
     private void showEmpty() {
+        closeReview(); // nothing to review
         keepDraft();
         detachView();
         sides.focused.shows(null);
@@ -2269,6 +2285,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             @Override
             public AdeUsageRing ring() {
                 return planUsage.ring();
+            }
+
+            @Override
+            public AdeRowMarks.@Nullable Pr pr(SessionRecord shown) {
+                return list.prOf(shown); // the row's pull request, as the watch last read it (P8's ship track)
             }
         };
     }
@@ -3108,8 +3129,151 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     public void reviewChanges(AgentSession session, AgentChangeSets.@Nullable Turn turn) {
         AdeChat chat = lifecycle.chatOf(session);
         if (chat != null && chat.id.equals(sides.focused.shownId)) {
-            panes.review(turn == null ? null : turn.number());
+            openReview(turn == null ? null : turn.number()); // a turn's Review: review mode on it (P8)
         }
+    }
+
+    // --- review mode (P8) ---------------------------------------------------------------------------------------
+
+    /** The middle column: the transcripts ({@link AdeSides#middle}), and review mode over them while it shows. */
+    private final StackPane column;
+
+    /** Review mode's view, made the first time it opens; null before. */
+    private @Nullable AdeReviewMode reviewMode;
+
+    /** Whether review mode shows over the middle column. */
+    private boolean reviewing;
+
+    /** Told as review mode opens (true) and closes (false): the window hides the side pane column meanwhile. */
+    private Consumer<Boolean> onReviewMode = on -> {};
+
+    /** What the Diff pane and review mode of this window keep about the chats they show: one for both. */
+    private final AdeDiffPane.Memory diffMemory = new AdeDiffPane.Memory();
+
+    @Override
+    public void setOnReviewMode(Consumer<Boolean> changed) {
+        this.onReviewMode = changed;
+    }
+
+    @Override
+    public void closeReviewMode() {
+        closeReview();
+    }
+
+    /** Session: Review Changes and the header's Review: review mode, or back to the transcript when it shows. */
+    void toggleReview() {
+        if (reviewing) {
+            closeReview();
+        } else {
+            openReview(null);
+        }
+    }
+
+    /**
+     * Opens review mode over the middle column on the session shown (P8): turn {@code turn}'s changes when given (a
+     * turn summary's Review), else the scope the Diff pane would pick. The side pane column closes meanwhile.
+     */
+    void openReview(@Nullable Integer turn) {
+        String why = headerActions.reason(SESSION_REVIEW);
+        if (why != null) {
+            echo.say(why);
+            return;
+        }
+        AdeReviewMode mode = reviewMode;
+        if (mode == null) {
+            mode = new AdeReviewMode(reviewHost(), diffHost());
+            reviewMode = mode;
+        }
+        if (!reviewing) {
+            reviewing = true;
+            sides.middle.setVisible(false);
+            sides.middle.setManaged(false);
+            column.getChildren().add(mode.view());
+            panes.setReview(mode); // it follows the chat shown from now on
+            onReviewMode.accept(true);
+            availabilityChanged.run();
+        }
+        if (turn != null) {
+            mode.review(turn);
+        }
+        mode.focus();
+    }
+
+    /** Back to the transcript from review mode (Esc, Back, Review again); the side pane comes back as it was. */
+    void closeReview() {
+        AdeReviewMode mode = reviewMode;
+        if (!reviewing || mode == null) {
+            return;
+        }
+        reviewing = false;
+        boolean focused = mode.view().getScene() != null
+                && mode.view().getScene().getFocusOwner() instanceof javafx.scene.Node n
+                && isInside(mode.view(), n);
+        panes.setReview(null); // it reads nothing while closed
+        column.getChildren().remove(mode.view());
+        sides.middle.setManaged(true);
+        sides.middle.setVisible(true);
+        onReviewMode.accept(false);
+        availabilityChanged.run();
+        if (focused) {
+            sides.focused.composer.focusInput();
+        }
+    }
+
+    private static boolean isInside(javafx.scene.Node root, javafx.scene.Node n) {
+        for (javafx.scene.Node at = n; at != null; at = at.getParent()) {
+            if (at == root) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Review mode's Commit, Push and Open PR follow what the window may do now. */
+    private void reviewActionsChanged() {
+        AdeReviewMode mode = reviewMode;
+        if (reviewing && mode != null) {
+            mode.refreshActions();
+        }
+    }
+
+    /** Review mode, while it shows (tests); null otherwise. */
+    @Nullable
+    AdeReviewMode reviewShown() {
+        return reviewing ? reviewMode : null;
+    }
+
+    /** What review mode asks of the window. */
+    private AdeReviewMode.Host reviewHost() {
+        return new AdeReviewMode.Host() {
+            @Override
+            public void close() {
+                closeReview();
+            }
+
+            @Override
+            public void run(String id) {
+                CommandRegistry commands = registry;
+                if (commands != null) {
+                    commands.run(id);
+                }
+            }
+
+            @Override
+            public @Nullable String unavailable(String id) {
+                return AdeSessions.this.unavailable(id);
+            }
+
+            @Override
+            public void commit(String message) {
+                headerActions.commit(message);
+            }
+
+            @Override
+            public AdeWindow.Echo echo() {
+                return echo;
+            }
+        };
     }
 
     /** What the Diff pane needs from the window: the IDE, a folder's git, the echo area. */
@@ -3148,6 +3312,22 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             @Override
             public boolean send(String prompt) {
                 return sendFromPane(prompt);
+            }
+
+            @Override
+            public AdeDiffPane.Memory memory() {
+                return diffMemory;
+            }
+
+            @Override
+            public void openReview() {
+                AdeSessions.this.openReview(null);
+            }
+
+            @Override
+            public void addComment(
+                    Path folder, Path file, int line, String body, java.util.function.Consumer<@Nullable String> done) {
+                reviews.add(folder, file, line, body, null, done);
             }
         };
     }
@@ -3670,12 +3850,20 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     @Override
     public List<@Nullable Region> centerRegions() {
+        AdeReviewMode mode = reviewMode;
+        if (reviewing && mode != null) {
+            List<@Nullable Region> out = new ArrayList<>();
+            out.add(mode.view()); // review mode is the middle column's one region while it shows (P8)
+            out.add(null);
+            return out;
+        }
         return sides.centerRegions();
     }
 
     @Override
     public Region focusedCenter() {
-        return sides.focusedCenter();
+        AdeReviewMode mode = reviewMode;
+        return reviewing && mode != null ? mode.view() : sides.focusedCenter();
     }
 
     @Override

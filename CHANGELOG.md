@@ -91,6 +91,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     during a turn. Queued prompts are compact rows over the card. The placeholder is shorter ("Ask the agent, or type @
     for a file…"); the keys moved to the field's tooltip. The decision dock joins the card
     ([docs/ade-ui-design.md](docs/ade-ui-design.md#composer)).
+  - **Review mode and a ship track (redesign P8).** **Review** in the session header (or a turn's Review, or **Open
+    review** in the Diff pane) lays the whole review over the middle of the window, the side pane closed meanwhile:
+    the changed files with a filter at the left, a wide diff with line numbers in the middle (Keep and Undo per hunk
+    as in the Diff pane; double-click a line, or press C on a hunk, to add a review comment, shown under its line),
+    and at the right the agent's summary, **Send N comments to the agent**, **Mark all reviewed**, a commit message
+    drafted from the session's title and the agent's last answer, and **Commit…**, **Push…** and **Open PR…**, each
+    asking first and grayed with its reason while it cannot act. Esc goes back. A worktree session's header shows
+    where its branch is after the state pill: Working · Review · Committed · PR open · Merged, collapsed to the
+    current step when the header is narrow; Review opens review mode and PR open the PR pane
+    ([docs/ade-side-panes.md](docs/ade-side-panes.md#review-mode-p8)). The new strings in the ten other languages are
+    machine-made and wait for a native speaker's review.
   - **Opening it.** `editora --ade [--project DIR]`, or **Window → Open ADE** (Ctrl+Alt+A, ⌘⌥A on macOS, `C-x 5 a` in
     Emacs) in the IDE; the same keys or **Show IDE Window** go back. Settings → Workspace → **Start with** picks what
     a launch opens: the IDE (the default), the ADE or both. The app quits when its last window of either kind closes,

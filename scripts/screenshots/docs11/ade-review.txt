@@ -1,0 +1,44 @@
+# Review mode and the ship track (P8 of docs/ade-redesign-proposals-2026-12-12.md; docs/ade-ui-design.md, "The ship
+# track" and "Review mode"; docs/ade-side-panes.md, "Review mode (P8)"): a finished worktree chat whose files are not
+# committed, its header's ship track at Review; review mode with a comment written on the first hunk and stored under
+# its line, its summary column (the drafted commit message, Commit, Push and Open PR); then the track at PR open, wide
+# and in a narrow window where it gives way to the current step. Played by the stand-in agent from
+# fixtures/ade-agent.jsonl; the worktree is beside the workspace (Shoot removes it before each run).
+#@ trust ..
+#@ timeout 420
+set spellCheck false
+set updateCheck false
+set lspSupport false
+set lspInstallPrompts false
+set keymap "cua"
+fakeagent ${fixtures}/fixtures/ade-agent.jsonl
+adefakepr
+size 1440 860
+start
+ade ${workspace}
+adestart ${workspace}|yes|shelf-trim|Trim the spaces around item names and quantities in the shelf sample
+adewait DONE ^Trim
+adeopen ^Trim
+wait 1200
+shot ${out}/p8-track-review${suffix}.png
+# Review mode, a comment on the first hunk's first changed line.
+aderun ade.session.review
+wait 1500
+key DOWN M
+key C
+type Keep the quantity check in one place: ShelfTest asserts the same rule.
+key ENTER C
+wait 1200
+shot ${out}/p8-review${suffix}.png
+shot ${out}/docs/ade-review-mode${suffix}.png
+# The summary column alone: the summary, Send, Mark all reviewed, the drafted commit message, Commit, Push, Open PR.
+shot ${out}/p8-commit${suffix}.png 1108 100 300 500
+key ESCAPE
+wait 600
+# The pull request opened: the track moves on; wide, then narrow.
+adepr OPEN 12 pending ^Trim
+wait 1200
+shot ${out}/p8-track-wide${suffix}.png
+size 900 760
+wait 1200
+shot ${out}/p8-track-narrow${suffix}.png
