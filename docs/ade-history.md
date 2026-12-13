@@ -52,8 +52,8 @@ The row menu (right-click, Shift+F10, the Menu key) has **Show in Session**, **O
 greyed otherwise), **Use as Draft** (prompts only: puts the prompt in the composer, never sends it) and **Copy**.
 **Refresh** in the head reads the logs again.
 
-**Previous Prompt / Next Prompt** (`ade.transcript.previousPrompt`, `ade.transcript.nextPrompt`; in the card menu
-after Find in Transcript, and in the command palette) move from the keyboard place (Alt+↑/↓'s cursor) when it is on a
+**Previous Prompt / Next Prompt** (`ade.transcript.previousPrompt`, `ade.transcript.nextPrompt`; in Session ▸ Go To,
+and in the command palette) move from the keyboard place (Alt+↑/↓'s cursor) when it is on a
 prompt, else from the first card on screen, scroll the prompt to the top and mark it. The transcript handles the keys
 itself, through `TerminalKeys.isPreviousPrompt` / `isNextPrompt`, so they are the same in every keymap.
 

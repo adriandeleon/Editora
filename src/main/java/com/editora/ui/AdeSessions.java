@@ -1374,8 +1374,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     static final String WORKTREES_MENU = "ade.menu.worktrees";
 
     /**
-     * The Session menu's Go To submenu: the previous, next and next waiting session, and the composer. Made so the
-     * menu keeps 20 rows with Mark Done, Open Beside and Worktrees (G11, G15).
+     * The Session menu's Go To submenu: the previous, next and next waiting session, the composer, and the previous and
+     * next prompt in the transcript. Made so the menu keeps 20 rows with Mark Done, Open Beside and Worktrees (G11,
+     * G15).
      */
     static final String GO_TO_MENU = "ade.menu.goTo";
 
@@ -1392,11 +1393,13 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         cards.addAll(List.of(REVIEW_TURN, UNDO_TURN, RETRY_TURN, REWIND)); // Rewind here keeps the menu at 20 rows
         cards.add(null);
         cards.add(FIND_IN_TRANSCRIPT);
-        cards.addAll(List.of(PREVIOUS_PROMPT, NEXT_PROMPT));
         cards.add(null); // the transcript's view, its export and copy (G9), here so the Session menu keeps 20 rows
         cards.addAll(List.of(VIEW_NORMAL, VIEW_EVERY_STEP, VIEW_SUMMARY));
         cards.add(null);
         cards.addAll(List.of(EXPORT_TRANSCRIPT, COPY_TRANSCRIPT_MARKDOWN));
+        List<@Nullable String> goTo = new ArrayList<>(List.of(PREVIOUS_CHAT, NEXT_CHAT, NEXT_WAITING, FOCUS_CHAT));
+        goTo.add(null); // Previous and Next Prompt walk the shown transcript (docs/ade-history.md); here, not in Plan
+        goTo.addAll(List.of(PREVIOUS_PROMPT, NEXT_PROMPT)); // and Turn, so that submenu keeps 14 rows
         return List.of(
                 new AdeChrome.MenuDef(BRANCH_MENU, branch),
                 new AdeChrome.MenuDef(
@@ -1411,8 +1414,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 new AdeChrome.MenuDef(CARDS_MENU, cards),
                 new AdeChrome.MenuDef(AGENT_MENU, agentRows()),
                 new AdeChrome.MenuDef(WORKTREES_MENU, new ArrayList<>(List.of(CLEANUP_WORKTREES))),
-                new AdeChrome.MenuDef(
-                        GO_TO_MENU, new ArrayList<>(List.of(PREVIOUS_CHAT, NEXT_CHAT, NEXT_WAITING, FOCUS_CHAT))));
+                new AdeChrome.MenuDef(GO_TO_MENU, goTo));
     }
 
     private static List<@Nullable String> agentRows() {

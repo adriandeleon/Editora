@@ -1859,7 +1859,7 @@ you to change and send, and **Copy**. The list keeps up while a session works.
 
 In the transcript itself, `Ctrl+Shift+↑` and `Ctrl+Shift+↓` (`⌘↑` and `⌘↓` on
 a Mac) jump to the previous and next prompt, as in the terminal; **Previous
-Prompt** and **Next Prompt** are in a card's menu and the command palette.
+Prompt** and **Next Prompt** are in **Session → Go To** and the command palette.
 
 ## Keyboard reference
 
