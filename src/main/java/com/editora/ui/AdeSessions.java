@@ -109,6 +109,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     static final String ADD_AS_PROJECT = "ade.addAsProject";
     /** Opens or closes the split view: two chats side by side (docs/ade-sessions.md); Ctrl+Alt+\ by default. */
     static final String TOGGLE_SPLIT = "ade.toggleSplit";
+
+    /** Opens the focused side's context popover: how full the context is and what fills it ({@link AdeContextPopover}). */
+    static final String CONTEXT_USAGE = "ade.contextUsage";
     /** Rewind to here, for the prompt picked (docs/ade-transcript.md); no default chord. */
     static final String REWIND = "ade.rewind";
 
@@ -862,6 +865,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         registry.register(Command.of(SEND_DURING_TURN, chatActions::sendDuringTurnShown));
         registry.register(Command.of(SEND, () -> sides.focused.composer.submit())); // the focused side's composer
         registry.register(Command.of(TOGGLE_SPLIT, this::toggleSplit));
+        registry.register(Command.of(CONTEXT_USAGE, () -> {
+            if (!sides.focused.composer.toggleContext()) {
+                echo.say(tr("ade.context.none"));
+            }
+        }));
         registry.register(Command.of(ALLOW, () -> answer("allow_once")));
         registry.register(Command.of(ALLOW_ALWAYS, () -> answer("allow_always")));
         registry.register(Command.of(REJECT, () -> answer("reject_once")));
@@ -1316,6 +1324,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         List<@Nullable String> rows = new ArrayList<>(List.of(SELECT_MODE, CYCLE_MODE));
         rows.add(null);
         rows.add(SELECT_MODEL);
+        rows.add(CONTEXT_USAGE);
         rows.add(null);
         rows.addAll(List.of(AdeMcpServers.COMMAND, AdeSessionFolders.ADD, AdeSessionFolders.REMOVE)); // G17, G16
         return rows;

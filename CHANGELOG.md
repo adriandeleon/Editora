@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **What fills the context, in the ADE.** As in Claude Code Desktop, a click on the composer's context ring (or
+  **Session: Show Context Usage**) opens a popover with the totals, a bar across the context window and a row per part:
+  system prompt, system tools, MCP tools, memory files, skills, messages, the autocompact buffer and free space, each
+  with its tokens and its share. Editora asks the Claude Code CLI with its own `get_context_usage` request when a
+  session starts and after each turn. A Claude Code session's context ring, empty until now because the CLI's usage
+  said no window size, now fills, in the ADE and in the IDE's AI Agent panel. The new strings in the ten other
+  languages are machine-made and wait for a native speaker's review.
 - **A row under each chat message.** As in Claude Code Desktop, pointing at a prompt or a reply in the AI Agent panel
   or the ADE shows a row under it: when it was sent (the full date on the time's tooltip), **Copy**, and **Edit in the
   prompt box** on a prompt or **Open in a new tab** on a reply. In the ADE the prompt's **↶ Rewind to here** moved onto
@@ -462,6 +469,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **The ADE's Tools popover had no background.** The session's Tools (MCP servers) popover drew its text on nothing,
+  hard to read over the transcript and unreadable in a dark theme; it now has the paper, a hairline ring and a shadow,
+  as the new context popover does.
 - **A long streaming reply no longer slows the ADE down.** A reply written as one long paragraph is drawn whole at
   each update while it streams. Once one update took longer than the pause between updates, the next started at once,
   back to back, inside the agent's own messages. Each update now waits the full pause after the one before ends, and

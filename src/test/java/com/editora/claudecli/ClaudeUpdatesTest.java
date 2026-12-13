@@ -131,4 +131,37 @@ class ClaudeUpdatesTest {
         assertEquals(new ClaudeUpdates.ToolInfo("Mystery", "other", null), ClaudeUpdates.describe("Mystery", empty));
         assertEquals("edit", ClaudeUpdates.describe("NotebookEdit", empty).kind());
     }
+
+    /**
+     * Before: the CLI's usage updates had no window size, so the composer's ring stayed empty for a Claude Code chat.
+     * Once the CLI said its window, each usage update carries it.
+     */
+    @Test
+    void usageUpdatesCarryTheWindowOnceTheCliSaidIt() throws IOException {
+        ClaudeUpdates u = new ClaudeUpdates(m);
+        ClaudeStream.MessageUsage turn = new ClaudeStream.MessageUsage(new ClaudeStream.Usage(2, 14, 21_540, 12_892));
+        ObjectNode before = of(u.translate(turn), "usage_update").getFirst();
+        assertFalse(before.has("size"), "no window said yet");
+
+        ObjectNode context = u.contextUpdate(new ClaudeStream.ContextUsage(
+                34_889,
+                1_000_000,
+                List.of(
+                        new ClaudeStream.ContextPart("system_prompt", "System prompt", 3_818, "used"),
+                        new ClaudeStream.ContextPart("free_space", "Free space", 932_111, "free"))));
+        assertEquals("usage_update", context.path("sessionUpdate").asText());
+        assertEquals(34_889, context.path("used").asLong());
+        assertEquals(1_000_000, context.path("size").asLong());
+        var parts = context.path("_meta").path("editora").path(ClaudeUpdates.CONTEXT_META);
+        assertEquals(2, parts.size());
+        assertEquals("system_prompt", parts.get(0).path("id").asText());
+        assertEquals("System prompt", parts.get(0).path("name").asText());
+        assertEquals(3_818, parts.get(0).path("tokens").asLong());
+        assertEquals("free", parts.get(1).path("kind").asText());
+
+        ObjectNode after = of(u.translate(turn), "usage_update").getFirst();
+        assertEquals(1_000_000, after.path("size").asLong());
+        assertEquals(2 + 21_540 + 12_892 + 14, after.path("used").asLong());
+        assertEquals(1_000_000, u.contextSize());
+    }
 }
