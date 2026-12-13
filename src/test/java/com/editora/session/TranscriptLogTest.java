@@ -239,4 +239,29 @@ class TranscriptLogTest {
         assertNotNull(hidden);
         assertTrue(hidden.contains("**** the test"), hidden);
     }
+
+    /**
+     * {@link TranscriptLog#keeps} says yes exactly for the events {@link TranscriptLog#line} writes a line for. The ADE's
+     * log filters on it, so an event kind added to one and not the other is lost from the log (a question's answer, an
+     * Auto-fix result and a side session's card were, when the pictures change and those met).
+     */
+    @Test
+    void keepsAgreesWithLineForEveryKindOfEntry() {
+        List<TranscriptEvent> events = List.of(
+                new TranscriptEvent.UserPrompt("go", null, false),
+                new TranscriptEvent.AgentText("hi", 0),
+                new TranscriptEvent.AgentText("", 0),
+                new TranscriptEvent.Line("a line"),
+                new TranscriptEvent.AutofixResult("pushed abc123", false),
+                new TranscriptEvent.SideStarted("child", "Side", 10),
+                new TranscriptEvent.PermissionSettled(1, com.editora.agent.AcpQuestions.DECLINE_OPTION),
+                new TranscriptEvent.PermissionSettled(
+                        2, com.editora.agent.AcpQuestions.answered(java.util.Map.of("Q?", "A"))),
+                new TranscriptEvent.PermissionSettled(3, "allow_once"),
+                new TranscriptEvent.PermissionSettled(4, null),
+                new TranscriptEvent.Busy(true));
+        for (TranscriptEvent e : events) {
+            assertEquals(TranscriptLog.line(e, UnaryOperator.identity()) != null, TranscriptLog.keeps(e), e.toString());
+        }
+    }
 }

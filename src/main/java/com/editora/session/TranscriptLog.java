@@ -213,7 +213,12 @@ public final class TranscriptLog {
                     TranscriptEvent.TurnSummary _,
                     TranscriptEvent.TurnFiles _,
                     TranscriptEvent.Rewound _,
-                    TranscriptEvent.SideNote _ -> true;
+                    TranscriptEvent.AutofixResult _,
+                    TranscriptEvent.SideNote _,
+                    TranscriptEvent.SideStarted _ -> true;
+            // A question's answer, or that it was declined: other settled requests are not kept (as in line).
+            case TranscriptEvent.PermissionSettled s ->
+                AcpQuestions.answersOf(s.optionId()) != null || AcpQuestions.DECLINE_OPTION.equals(s.optionId());
             default -> false;
         };
     }

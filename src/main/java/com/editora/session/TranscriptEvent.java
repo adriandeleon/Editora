@@ -65,7 +65,8 @@ public sealed interface TranscriptEvent {
             int turn,
             long at,
             List<TranscriptImage> images,
-            @Nullable String autofix) implements TranscriptEvent {
+            @Nullable String autofix)
+            implements TranscriptEvent {
         public UserPrompt {
             images = List.copyOf(images);
         }
