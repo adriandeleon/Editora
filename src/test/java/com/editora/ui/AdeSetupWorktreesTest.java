@@ -131,7 +131,13 @@ class AdeSetupWorktreesTest {
         AdeWorktreeSnapshots.Restored back = AdeWorktreeSnapshots.remake(AdeWorktrees.SYSTEM, record, "");
         assertNull(back.problem(), back.detail());
         assertEquals("me/again", back.branch());
-        assertEquals(dir.resolve("repo-agent-again"), back.folder(), "named after the prefix it was made with");
+        // Beside the repository as git names it, by its real path (macOS: /private/var for /var; Windows: the long name
+        // for a short 8.3 one), as the worktree was made the first time: where it was, named after its first prefix.
+        assertEquals(tree, back.folder(), "made again where it was");
+        assertEquals(
+                repo.toRealPath().resolveSibling("repo-agent-again"),
+                back.folder(),
+                "named after the prefix it was made with");
         assertEquals("c\n", Files.readString(back.folder().resolve("c.txt")));
     }
 
@@ -209,8 +215,19 @@ class AdeSetupWorktreesTest {
                 .withWorktree(made.folder().toString(), made.branch(), made.base());
     }
 
+    /**
+     * A repository under the temp folder reached through a link, as macOS names its own (/var is /private/var) and
+     * Windows by a short 8.3 name: git answers with the real path, the test spells the other.
+     */
     private Path repo() throws Exception {
-        Path repo = Files.createDirectories(dir.resolve("repo"));
+        Path real = Files.createDirectories(dir.resolve("real"));
+        Path base;
+        try {
+            base = Files.createSymbolicLink(dir.resolve("via"), real);
+        } catch (UnsupportedOperationException | java.io.IOException | SecurityException noLinks) {
+            base = real; // Windows without the right to make links
+        }
+        Path repo = Files.createDirectories(base.resolve("repo"));
         git(repo, "init", "-q", "-b", "main");
         git(repo, "config", "core.autocrlf", "false"); // Git for Windows says true: checkouts write CRLF
         git(repo, "config", "user.email", "editora-test@example.invalid");
