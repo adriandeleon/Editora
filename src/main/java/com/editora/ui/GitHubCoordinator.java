@@ -773,6 +773,11 @@ final class GitHubCoordinator {
         readyIn(panelDir, dir -> doPrDiff(dir, number));
     }
 
+    /** Opens pull request {@code number} of the repository at {@code dir} in its review tab: the ADE's PR pane. */
+    void reviewPrIn(Path dir, int number) {
+        readyIn(dir, d -> doPrDiff(d, number));
+    }
+
     /**
      * The {@code gh} calls of the load of each pull request's review that is in flight: a newer load of the same
      * pull request (Refresh pressed again) kills them, so repeated presses do not pile up downloads.

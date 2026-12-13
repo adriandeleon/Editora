@@ -84,6 +84,29 @@ public final class McpStdio {
         return method.equals("tasks/result") ? TASK_RESULT_TIMEOUT : REQUEST_TIMEOUT;
     }
 
+    /**
+     * {@link #timeout(String)} for a request with {@code params}: {@code start_session} waits for the user's answer on
+     * its start card, as long as a task's proposal may (docs/ade-side-sessions.md, S3). Pure.
+     */
+    static Duration timeout(String method, @Nullable JsonNode params) {
+        return timeout(method, params, false);
+    }
+
+    /**
+     * {@link #timeout(String, JsonNode)} for a relay that holds an ADE chat's token ({@code chat}): its {@code
+     * propose_edit}, and its {@code edit_buffer} while every agent edit needs approval, wait for the user's answer on a
+     * card in the chat's transcript as long as the start card may (2026-12-13). Pure.
+     */
+    static Duration timeout(String method, @Nullable JsonNode params, boolean chat) {
+        if (method.equals("tools/call") && params != null) {
+            String tool = params.path("name").asText("");
+            if (tool.equals("start_session") || (chat && (tool.equals("propose_edit") || tool.equals("edit_buffer")))) {
+                return TASK_RESULT_TIMEOUT;
+            }
+        }
+        return timeout(method);
+    }
+
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
 
     /** How long the relay waits before looking for the editor again, to reopen a notification stream. */
@@ -272,10 +295,28 @@ public final class McpStdio {
     /** How the relay waits between those reads; a seam for tests, which do not sleep. */
     volatile LongConsumer refusedPause = millis -> LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(millis));
 
+    /**
+     * The folder this relay's client works in ({@code --root}), sent as {@link McpServer#ROOT_HEADER} on each request,
+     * so the calls that name no file answer about it; null sends none (the server's own window answers).
+     */
+    private final @Nullable String root;
+
+    /**
+     * The ADE chat token this relay was started with ({@link McpChats#TOKEN_ENV}), sent as {@link
+     * McpChats#TOKEN_HEADER} on each request: the server then offers the chat's side-session tools. Null sends none.
+     * From the environment, never the command line, where any local user could read it.
+     */
+    private volatile @Nullable String chatToken;
+
     McpStdio(Path configDir, Transport transport, PrintStream err) {
+        this(configDir, transport, err, null);
+    }
+
+    McpStdio(Path configDir, Transport transport, PrintStream err, @Nullable String root) {
         this.configDir = configDir;
         this.transport = transport;
         this.err = err;
+        this.root = root;
     }
 
     /** Runs the command for {@code args} (the arguments after {@code mcp}) and returns the exit status. */
@@ -292,7 +333,9 @@ public final class McpStdio {
             System.err.println(usage());
             return OK;
         }
-        new McpStdio(configDir(o, System.getenv()), httpTransport(), System.err).run(System.in, System.out);
+        McpStdio relay = new McpStdio(configDir(o, System.getenv()), httpTransport(), System.err, o.root());
+        relay.chatToken(System.getenv(McpChats.TOKEN_ENV));
+        relay.run(System.in, System.out);
         return OK;
     }
 
@@ -317,11 +360,20 @@ public final class McpStdio {
         return v != null && (v.trim().equals("1") || v.trim().equalsIgnoreCase("true"));
     }
 
-    /** The parsed command line. */
-    record Options(@Nullable String configDir, boolean dev, boolean help) {}
+    /** The parsed command line; {@code root} is {@code --root}'s absolute folder, or null. */
+    record Options(
+            @Nullable String configDir,
+            boolean dev,
+            boolean help,
+            @Nullable String root) {
+        Options(@Nullable String configDir, boolean dev, boolean help) {
+            this(configDir, dev, help, null);
+        }
+    }
 
     static Options parse(List<String> args) {
         String configDir = null;
+        String root = null;
         boolean dev = false;
         boolean help = false;
         for (int i = 0; i < args.size(); i++) {
@@ -337,11 +389,36 @@ public final class McpStdio {
                     throw new IllegalArgumentException("--config-dir needs a folder");
                 }
                 configDir = nonBlank(args.get(++i));
+            } else if (a.startsWith("--root=")) {
+                root = absolute(a.substring("--root=".length()));
+            } else if ("--root".equals(a)) {
+                if (i + 1 >= args.size()) {
+                    throw new IllegalArgumentException("--root needs a folder");
+                }
+                root = absolute(args.get(++i));
             } else {
                 throw new IllegalArgumentException("unknown argument: " + a);
             }
         }
-        return new Options(configDir, dev, help);
+        return new Options(configDir, dev, help, root);
+    }
+
+    /** {@code --root}'s folder, which must be absolute: the editor resolves no path against its own directory. */
+    private static String absolute(String v) {
+        if (v.isBlank()) {
+            throw new IllegalArgumentException("--root needs a folder");
+        }
+        String dir = v.strip();
+        boolean absolute;
+        try {
+            absolute = Path.of(dir).isAbsolute();
+        } catch (RuntimeException e) {
+            absolute = false;
+        }
+        if (!absolute) {
+            throw new IllegalArgumentException("--root needs an absolute folder: " + dir);
+        }
+        return dir;
     }
 
     private static String nonBlank(String v) {
@@ -353,7 +430,7 @@ public final class McpStdio {
 
     static String usage() {
         return """
-                Usage: editora mcp [--config-dir DIR] [--dev]
+                Usage: editora mcp [--config-dir DIR] [--dev] [--root DIR]
 
                 Serves Editora's MCP tools over standard input and output, relaying to the running
                 editor. Turn the server on in Editora (Settings > MCP Server), then add it to an agent
@@ -363,6 +440,8 @@ public final class McpStdio {
 
                   --config-dir DIR  the config folder of the Editora to reach (as given to Editora)
                   --dev             the development instance's config folder
+                  --root DIR        the folder the agent works in (absolute): the tools that
+                                    name no file answer about it
                   -h, --help        show this help
 
                 Without them, EDITORA_DEV=1 does what --dev does, and EDITORA_CONFIG_DIR names the
@@ -604,7 +683,12 @@ public final class McpStdio {
             Reply reply;
             try {
                 posts++;
-                reply = transport.post(endpoint, body, headers, timeout(method), call == null ? () -> {} : call::sent);
+                reply = transport.post(
+                        endpoint,
+                        body,
+                        headers,
+                        timeout(method, params, chatToken != null),
+                        call == null ? () -> {} : call::sent);
             } catch (IOException e) {
                 why = Unavailable.NOT_RUNNING;
                 break;
@@ -666,7 +750,24 @@ public final class McpStdio {
             }
             h.put("Mcp-Session-Id", sessionId);
         }
+        String folder = root;
+        if (folder != null) {
+            h.put(McpServer.ROOT_HEADER, headerValue(folder));
+        }
+        String token = chatToken;
+        if (token != null) {
+            h.put(McpChats.TOKEN_HEADER, token);
+        }
         return h;
+    }
+
+    /**
+     * The ADE chat token to send ({@link McpChats#TOKEN_ENV}'s value); a blank or malformed one is none, so nothing
+     * that is not a token reaches a header.
+     */
+    void chatToken(@Nullable String token) {
+        String t = token == null ? "" : token.strip();
+        chatToken = t.matches("[A-Za-z0-9_-]{16,128}") ? t : null;
     }
 
     /** {@code value} as a header: as it is when plain visible ASCII, else {@code =?base64?…?=}. */
@@ -934,7 +1035,7 @@ public final class McpStdio {
     /** What is answered here when the editor can't answer {@code method}. */
     ObjectNode unavailableAnswer(
             JsonNode id, String method, @Nullable JsonNode params, boolean modern, Unavailable why) {
-        McpToolCatalog catalog = new McpToolCatalog(mapper);
+        McpToolCatalog catalog = new McpToolCatalog(mapper, chatToken != null); // a chat's agent: its browser tools
         ObjectNode result = switch (method) {
             case "initialize" ->
                 catalog.initializeResult(

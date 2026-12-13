@@ -38,6 +38,7 @@ import com.editora.macro.MacroService;
 import com.editora.macro.MacroStep;
 import com.editora.template.Template;
 import com.editora.template.TemplateRegistry;
+import com.editora.testkit.Await;
 import com.editora.vfs.RemoteConnection;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -133,15 +134,41 @@ class SettingsFollowUpsFxTest {
         Path dir = Files.writeString(tmp.resolve("not-a-directory"), "x").resolve("config");
         FxWindowFixture fx = FxWindowFixture.create(dir, shared -> {});
         try {
-            FxTestSupport.drainFx();
-            List<MessageLog.Entry> entries = FxTestSupport.callOnFx(() -> {
-                StatusBar status = FxTestSupport.field(fx.controller, "statusBar");
-                return FxTestSupport.<MessageLog>field(status, "messageLog").entries();
-            });
-            List<MessageLog.Entry> told = entries.stream()
-                    .filter(e -> e.text().equals(tr("status.config.saveFailed", "bookmarks.json")))
+            // The report is asynchronous twice over: the write fails on the config writer's thread, and the failure
+            // reaches the window's log through Platform.runLater (once a window exists to take it). One drain of
+            // the FX queue raced that and found an empty log during a full verify on a loaded machine. Wait for the
+            // writes to land, then for the report itself; a failure names what the log held and whether the writes
+            // landed.
+            boolean flushed = fx.shared.flushWrites();
+            String saveFailed = tr("status.config.saveFailed", "bookmarks.json");
+            List<List<MessageLog.Entry>> seen = new ArrayList<>(List.of(List.of()));
+            try {
+                Await.until(
+                        () -> {
+                            List<MessageLog.Entry> now;
+                            try {
+                                now = FxTestSupport.callOnFx(() -> {
+                                    StatusBar status = FxTestSupport.field(fx.controller, "statusBar");
+                                    return List.copyOf(FxTestSupport.<MessageLog>field(status, "messageLog")
+                                            .entries());
+                                });
+                            } catch (Exception e) {
+                                return false;
+                            }
+                            seen.set(0, now);
+                            return now.stream().anyMatch(e -> e.text().equals(saveFailed));
+                        },
+                        "the failed write reported");
+            } catch (AssertionError e) {
+                throw new AssertionError(
+                        "the first write failed while loading, before any window, and was never shown (writes "
+                                + (flushed ? "landed" : "still failing, as expected") + "): " + seen.get(0),
+                        e);
+            }
+            List<MessageLog.Entry> told = seen.get(0).stream()
+                    .filter(e -> e.text().equals(saveFailed))
                     .toList();
-            assertFalse(told.isEmpty(), "the first write failed while loading, before any window: " + entries);
+            assertFalse(told.isEmpty());
             assertEquals(MessageLog.Severity.ERROR, told.get(0).severity());
         } finally {
             try {

@@ -30,7 +30,8 @@ test class that starts the toolkit (`FxTestTagsTest`), the shape of `CHANGELOG.m
 from the state tokens, no fixed colour in a component rule and no contrast ratio in an FX test
 (`StyleColourGuardTest`), no NullAway report suppressed in `src/main` (`NullAwaySuppressionTest`), no test that sleeps
 (`NoSleepInTestsTest`, see [waiting](#waiting-tests-do-not-sleep)), a config-history fixture for the last release
-(`ConfigHistoryFixtureGuardTest`, see [config history](#config-history-every-releases-settings-still-load)), no new dependency
+(`ConfigHistoryFixtureGuardTest`, see [config history](#config-history-every-releases-settings-still-load)), no class but
+`Os` reading `os.name` or guessing the system from a path separator (`OsTest`), no new dependency
 cycle between packages and no Gson outside LSP and DAP (`ArchitectureTest`, see
 [architecture](architecture.md)). A change anywhere can
 break one, and the narrow tests for the change never run them, so they failed first in CI: in the week to
@@ -43,7 +44,7 @@ They carry `@Tag("guard")`. Run them before every push:
 mvn test -Dgroups=guard
 ```
 
-That is 46 classes and 183 tests, under a minute once the project is compiled, most of it Maven
+That is 47 classes and 192 tests, under a minute once the project is compiled, most of it Maven
 starting.
 
 A new test of this kind gets the tag. It qualifies when it is pure (no toolkit), reads source files,
@@ -402,6 +403,7 @@ a point at most:
 | `maven` | 0.89 | 92.5% |
 | `snippet` | 0.89 | 92.4% |
 | `ui` | 0.89 | 90.0% |
+| `browser` | 0.88 | 91.0% |
 | `collab` | 0.88 | 91.9% |
 | `plugin` | 0.88 | 91.9% |
 | `vim` | 0.88 | 91.3% |
@@ -444,6 +446,9 @@ a point at most:
 - Packages under 300 lines have no floor of their own (they still count towards the build's totals).
   The exception is a package that receives code from a floored one, as `base` (161 lines) did: it
   gets a floor so the move does not leave that code ungated.
+- `browser` (the ADE's browser, 2026-12-10) was measured locally when it was added, with Chrome 158 for
+  `ChatBrowsersChromeTest`; most of its lines run only against a real Chromium, which CI's Linux runners have.
+  Take its number from the next CI run.
 - Branch coverage is the counter with room left. What remains is mostly the null/absent halves of
   compound conditions, stale-reply guards, and failure arms with no boundary to inject the failure at.
   Lines that cannot run in a test at all are native file choosers and drag-and-drop, real printing,
@@ -467,6 +472,12 @@ When a package's coverage rises, raise its floor so the gain cannot slip away un
 4. To check the new floors against that run before pushing, download its `classes` artifact and the six
    `test-shard-N` artifacts, join their `jacoco-shard-N.exec` into `target/jacoco.exec`, put the classes
    in `target/classes`, and run `mvn jacoco:check@jacoco-check`, as CI's build job does. No test runs.
+
+**What the report leaves out.** CI measures on Linux, so code that only Windows can run would sit uncovered under its
+package's floor. One class is left out of JaCoCo for that reason: `browser.WindowsPipeNative`, the ADE browser's
+kernel32 launcher (FFM), measured on Windows instead (docs/ade-browser.md, "As built (D7)"). Its pure layouts stay in
+`WindowsPipeLaunch`, measured here. `BuildHygieneTest` fails if an exclusion is added for code that is not
+Windows-native.
 
 CI writes the two totals to the job summary and uploads the HTML report from the JDK 25 lane as the
 `jacoco-report` artifact.

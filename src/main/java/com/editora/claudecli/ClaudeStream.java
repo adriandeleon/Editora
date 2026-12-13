@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -16,8 +17,8 @@ import org.jspecify.annotations.Nullable;
  * stream-json --verbose}): {@link #parse} reads one line the CLI wrote into an {@link Event}; the builders write the
  * lines Editora sends it (a user message, a control request, the answer to one of the CLI's control requests).
  *
- * <p>Only what the agent uses is read; every other line (status, rate limits, summaries, hook events) is
- * {@link Ignored}. Pure: no I/O, so the tests drive it with lines recorded from a real {@code claude -p} run.
+ * <p>Only what the agent uses is read; every other line (status, summaries, hook events) is {@link Ignored}. Pure:
+ * no I/O, so the tests drive it with lines recorded from a real {@code claude -p} run.
  */
 public final class ClaudeStream {
 
@@ -34,20 +35,56 @@ public final class ClaudeStream {
 
     /**
      * A piece of streamed text ({@code thinking} false) or thinking, of the API message {@code messageId}.
-     * {@code parentToolUseId} is set for a subagent's message.
+     * {@code parentToolUseId} is set for a subagent's message: the id of the {@code Agent} call that started it;
+     * {@code agentId} is the subagent's own id (the CLI's {@code agent_id}), null when the line has none.
      */
     public record Delta(
             String messageId,
             String text,
             boolean thinking,
-            @Nullable String parentToolUseId) implements Event {}
+            @Nullable String parentToolUseId,
+            @Nullable String agentId) implements Event {
 
-    /** A whole assistant message: its blocks, in order. {@code model} is {@code <synthetic>} for the CLI's own. */
+        public Delta(String messageId, String text, boolean thinking, @Nullable String parentToolUseId) {
+            this(messageId, text, thinking, parentToolUseId, null);
+        }
+    }
+
+    /**
+     * A whole assistant message: its blocks, in order. {@code model} is {@code <synthetic>} for the CLI's own. A
+     * subagent's has {@code parentToolUseId} and {@code agentId}, as a {@link Delta}'s. {@code uuid} is the message's
+     * entry in the CLI's session (what {@code --resume-session-at} names); "" when the line has none.
+     */
     public record Assistant(
             String messageId,
             String model,
             List<Block> blocks,
-            @Nullable String parentToolUseId) implements Event {}
+            @Nullable String parentToolUseId,
+            @Nullable String agentId,
+            String uuid)
+            implements Event {
+
+        public Assistant(
+                String messageId,
+                String model,
+                List<Block> blocks,
+                @Nullable String parentToolUseId,
+                @Nullable String agentId) {
+            this(messageId, model, blocks, parentToolUseId, agentId, "");
+        }
+
+        public Assistant(String messageId, String model, List<Block> blocks, @Nullable String parentToolUseId) {
+            this(messageId, model, blocks, parentToolUseId, null);
+        }
+    }
+
+    /**
+     * The CLI's echo of a user message it took ({@code --replay-user-messages}: a {@code user} line with
+     * {@code isReplay}): the prompt of a turn, or one written while the turn ran, which the CLI folds into it at its
+     * next step or runs as a turn of its own after it (checked with CLI 2.1.332, recorded in steer.jsonl). {@code uuid}
+     * is the one Editora gave the message; a subagent's ({@code parentToolUseId}) is never Editora's.
+     */
+    public record UserEcho(String uuid, @Nullable String parentToolUseId) implements Event {}
 
     /** A block of an assistant message. */
     public sealed interface Block {}
@@ -59,11 +96,49 @@ public final class ClaudeStream {
     /** A tool call: its id, tool name and input. */
     public record ToolUse(String id, String name, JsonNode input) implements Block {}
 
-    /** The results of tool calls, which the CLI reports as a user message. */
+    /**
+     * The results of tool calls, which the CLI reports as a user message; a subagent's has {@code parentToolUseId}
+     * and {@code agentId}. {@code launched} is set when the result is an {@code Agent} call's that only started its
+     * subagent in the background ({@code status: "async_launched"}): the subagent reports later.
+     */
     public record ToolResults(
-            List<ToolResult> results, @Nullable String parentToolUseId) implements Event {}
+            List<ToolResult> results,
+            @Nullable String parentToolUseId,
+            @Nullable String agentId,
+            boolean launched,
+            String uuid)
+            implements Event {
 
-    public record ToolResult(String toolUseId, String text, boolean error) {}
+        public ToolResults(
+                List<ToolResult> results,
+                @Nullable String parentToolUseId,
+                @Nullable String agentId,
+                boolean launched) {
+            this(results, parentToolUseId, agentId, launched, "");
+        }
+
+        public ToolResults(List<ToolResult> results, @Nullable String parentToolUseId) {
+            this(results, parentToolUseId, null, false);
+        }
+    }
+
+    /**
+     * One tool's result: its text, and the pictures it returned ({@code images}; a screenshot, as the Messages API's
+     * {@code image} blocks or an MCP server's carry them), each still base64 as the CLI wrote it.
+     */
+    public record ToolResult(String toolUseId, String text, boolean error, List<Image> images) {
+        public ToolResult {
+            images = List.copyOf(images);
+        }
+
+        /** A result with no pictures. */
+        public ToolResult(String toolUseId, String text, boolean error) {
+            this(toolUseId, text, error, List.of());
+        }
+    }
+
+    /** A picture in a tool's result: its MIME type and its bytes as base64. */
+    public record Image(String mimeType, String data) {}
 
     /**
      * The end of a turn ({@code result}). {@code subtype} is {@code success} or an {@code error_*} kind;
@@ -77,8 +152,48 @@ public final class ClaudeStream {
             String terminalReason,
             int apiErrorStatus,
             Usage usage,
-            List<String> errors)
+            List<String> errors,
+            String origin,
+            List<String> userMessageUuids)
             implements Event {
+
+        /**
+         * A result with its {@code origin}, naming none of the user messages it answers ({@code user_message_uuids}:
+         * the uuids Editora gave the prompt and every message written during the turn that the turn took in).
+         */
+        public Result(
+                String subtype,
+                boolean isError,
+                String text,
+                String sessionId,
+                String terminalReason,
+                int apiErrorStatus,
+                Usage usage,
+                List<String> errors,
+                String origin) {
+            this(subtype, isError, text, sessionId, terminalReason, apiErrorStatus, usage, errors, origin, List.of());
+        }
+
+        /** A prompt's result: no {@code origin}. */
+        public Result(
+                String subtype,
+                boolean isError,
+                String text,
+                String sessionId,
+                String terminalReason,
+                int apiErrorStatus,
+                Usage usage,
+                List<String> errors) {
+            this(subtype, isError, text, sessionId, terminalReason, apiErrorStatus, usage, errors, "");
+        }
+
+        /**
+         * Whether it ends a turn the CLI started itself ({@code origin.kind}, such as {@code task-notification}: a
+         * background subagent ended and the CLI tells the model), not one of the prompts written to it.
+         */
+        public boolean ownTurn() {
+            return !origin.isEmpty();
+        }
 
         /** Whether the turn ended because it was interrupted (Stop). */
         public boolean interrupted() {
@@ -127,11 +242,53 @@ public final class ClaudeStream {
         }
     }
 
+    /**
+     * {@code system/task_started} of a subagent ({@code task_type} {@code local_agent}): the CLI started subagent
+     * {@code taskId} (its {@code agent_id}) for the {@code Agent} call {@code toolUseId}, described as
+     * {@code description}, of type {@code agentType}, in the {@code background} or not.
+     */
+    public record TaskStarted(String taskId, String toolUseId, String description, String agentType, boolean background)
+            implements Event {}
+
+    /**
+     * {@code system/task_notification} of a subagent: subagent {@code taskId} ended, {@code status}
+     * {@code completed}, {@code failed}, {@code killed} or {@code stopped}, with its report's start
+     * ({@code summary}).
+     */
+    public record TaskEnded(String taskId, String toolUseId, String status, String summary) implements Event {}
+
     /** The CLI asks the host something: {@code can_use_tool}, {@code hook_callback}, … */
     public record ControlRequest(String requestId, String subtype, JsonNode request) implements Event {}
 
     /** The CLI's answer to a control request of ours. */
     public record ControlResponse(String requestId, boolean ok, JsonNode response, String error) implements Event {}
+
+    /**
+     * {@code rate_limit_event}: the user's Claude plan limits, as the CLI read them from the API's answer headers. The
+     * CLI writes one at its first answer and again whenever a window's rounded share, reset time, status or warning
+     * threshold moves. {@code status} ({@code allowed}, {@code allowed_warning}, {@code rejected}) and {@code limiting}
+     * (the window that binds, such as {@code five_hour}; empty when not said) describe the window that limits now;
+     * {@code windows} are every window the account has ({@code unifiedWindows}, {@code complete}), or only the
+     * limiting one when the CLI sent no per-window list ({@code complete} false). {@code overageStatus} is the
+     * account's extra usage ({@code allowed}, {@code rejected}, or empty), {@code usingOverage} whether this answer was
+     * paid from it.
+     */
+    public record RateLimit(
+            String status,
+            String limiting,
+            List<LimitWindow> windows,
+            boolean complete,
+            String overageStatus,
+            boolean usingOverage)
+            implements Event {}
+
+    /**
+     * One window of the plan's limits: {@code id} ({@code five_hour}, {@code seven_day}, …), the share of it used
+     * ({@code utilization}, 0–1 and past 1 when usage runs on over the cap), when it resets (epoch seconds, 0 when not
+     * said), the server's {@code status} for it (empty when not said) and the highest warning threshold passed (a share,
+     * NaN when none).
+     */
+    public record LimitWindow(String id, double utilization, long resetsAt, String status, double surpassedThreshold) {}
 
     /** A line the agent has no use for. */
     public record Ignored(String type) implements Event {}
@@ -158,13 +315,27 @@ public final class ClaudeStream {
         }
         String type = n.path("type").asText("");
         @Nullable String parent = text(n, "parent_tool_use_id");
+        @Nullable String agent = text(n, "agent_id");
         return switch (type) {
             case "system" -> system(n);
             case "stream_event" ->
-                streamEvent(n.path("event"), n.path("api_message_id").asText(""), parent);
-            case "assistant" -> assistant(n.path("message"), parent);
-            case "user" -> toolResults(n.path("message"), parent);
+                streamEvent(n.path("event"), n.path("api_message_id").asText(""), parent, agent);
+            case "assistant" ->
+                assistant(n.path("message"), parent, agent, n.path("uuid").asText(""));
+            case "user" ->
+                n.path("isReplay").asBoolean(false) && !hasToolResult(n.path("message"))
+                        ? new UserEcho(n.path("uuid").asText(""), parent)
+                        : toolResults(
+                                n.path("message"),
+                                parent,
+                                agent,
+                                "async_launched"
+                                        .equals(n.path("tool_use_result")
+                                                .path("status")
+                                                .asText("")),
+                                n.path("uuid").asText(""));
             case "result" -> result(n);
+            case "rate_limit_event" -> rateLimit(n.path("rate_limit_info"));
             case "control_request" ->
                 new ControlRequest(
                         n.path("request_id").asText(""),
@@ -182,23 +353,92 @@ public final class ClaudeStream {
         };
     }
 
+    /**
+     * A {@code rate_limit_event}'s {@code rate_limit_info}; one with no {@code status}, or with no window at all, is
+     * {@link Ignored}, as the CLI drops one it cannot read. Windows come in the order the CLI lists them.
+     */
+    private static Event rateLimit(JsonNode info) {
+        String status = info.path("status").asText("");
+        if (!info.isObject() || status.isEmpty()) {
+            return new Ignored("rate_limit_event");
+        }
+        String limiting = info.path("rateLimitType").asText("");
+        List<LimitWindow> windows = new ArrayList<>();
+        JsonNode unified = info.path("unifiedWindows");
+        boolean complete = unified.isObject();
+        if (complete) {
+            for (Map.Entry<String, JsonNode> w : unified.properties()) {
+                JsonNode v = w.getValue();
+                if (v.isObject() && v.path("utilization").isNumber()) {
+                    windows.add(new LimitWindow(
+                            w.getKey(),
+                            v.path("utilization").asDouble(),
+                            v.path("resetsAt").asLong(0),
+                            v.path("status").asText(""),
+                            v.path("surpassedThreshold").isNumber()
+                                    ? v.path("surpassedThreshold").asDouble()
+                                    : Double.NaN));
+                }
+            }
+        } else if (!limiting.isEmpty() && info.path("utilization").isNumber()) {
+            windows.add(new LimitWindow(
+                    limiting,
+                    info.path("utilization").asDouble(),
+                    info.path("resetsAt").asLong(0),
+                    status,
+                    info.path("surpassedThreshold").isNumber()
+                            ? info.path("surpassedThreshold").asDouble()
+                            : Double.NaN));
+        }
+        if (windows.isEmpty() && !complete) {
+            return new Ignored("rate_limit_event");
+        }
+        return new RateLimit(
+                status,
+                limiting,
+                List.copyOf(windows),
+                complete,
+                info.path("overageStatus").asText(""),
+                info.path("isUsingOverage").asBoolean(false));
+    }
+
     private static Event system(JsonNode n) {
         String subtype = n.path("subtype").asText("");
         String mode = n.path("permissionMode").asText("");
         if (subtype.equals("init")) {
             return new Init(n.path("session_id").asText(""), n.path("model").asText(""), mode);
         }
+        String task = n.path("task_id").asText("");
+        String toolUse = n.path("tool_use_id").asText("");
+        if (subtype.equals("task_started") && !task.isEmpty() && !toolUse.isEmpty()) {
+            String kind = n.path("task_type").asText("");
+            if (kind.isEmpty() || kind.equals("local_agent") || n.hasNonNull("subagent_type")) {
+                return new TaskStarted(
+                        task,
+                        toolUse,
+                        n.path("description").asText(""),
+                        n.path("subagent_type").asText(""),
+                        n.path("is_backgrounded").asBoolean(false));
+            }
+        }
+        if (subtype.equals("task_notification") && !task.isEmpty()) {
+            return new TaskEnded(
+                    task,
+                    toolUse,
+                    n.path("status").asText(""),
+                    n.path("summary").asText(""));
+        }
         return subtype.equals("status") && !mode.isEmpty() ? new ModeChanged(mode) : new Ignored("system/" + subtype);
     }
 
-    private static Event streamEvent(JsonNode e, String apiMessageId, @Nullable String parent) {
+    private static Event streamEvent(JsonNode e, String apiMessageId, @Nullable String parent, @Nullable String agent) {
         String kind = e.path("type").asText("");
         if (kind.equals("content_block_delta")) {
             JsonNode d = e.path("delta");
             return switch (d.path("type").asText("")) {
-                case "text_delta" -> new Delta(apiMessageId, d.path("text").asText(""), false, parent);
+                case "text_delta" -> new Delta(apiMessageId, d.path("text").asText(""), false, parent, agent);
                 case "thinking_delta" ->
-                    new Delta(apiMessageId, d.path("thinking").asText(""), true, parent);
+                    new Delta(apiMessageId, d.path("thinking").asText(""), true, parent, agent);
                 default -> new Ignored("stream_event/" + kind);
             };
         }
@@ -209,7 +449,7 @@ public final class ClaudeStream {
         return new Ignored("stream_event/" + kind);
     }
 
-    private static Event assistant(JsonNode msg, @Nullable String parent) {
+    private static Event assistant(JsonNode msg, @Nullable String parent, @Nullable String agent, String uuid) {
         List<Block> blocks = new ArrayList<>();
         for (JsonNode b : msg.path("content")) {
             switch (b.path("type").asText("")) {
@@ -221,10 +461,22 @@ public final class ClaudeStream {
                 default -> {} // redacted thinking, server tools: nothing to show
             }
         }
-        return new Assistant(msg.path("id").asText(""), msg.path("model").asText(""), List.copyOf(blocks), parent);
+        return new Assistant(
+                msg.path("id").asText(""), msg.path("model").asText(""), List.copyOf(blocks), parent, agent, uuid);
     }
 
-    private static Event toolResults(JsonNode msg, @Nullable String parent) {
+    /** Whether a user message carries a tool's result: the CLI's own line, never an echoed prompt. */
+    private static boolean hasToolResult(JsonNode msg) {
+        for (JsonNode b : msg.path("content")) {
+            if ("tool_result".equals(b.path("type").asText())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Event toolResults(
+            JsonNode msg, @Nullable String parent, @Nullable String agent, boolean launched, String uuid) {
         JsonNode content = msg.path("content");
         if (!content.isArray()) {
             return new Ignored("user"); // a replayed prompt
@@ -235,10 +487,13 @@ public final class ClaudeStream {
                 results.add(new ToolResult(
                         b.path("tool_use_id").asText(""),
                         contentText(b.path("content")),
-                        b.path("is_error").asBoolean(false)));
+                        b.path("is_error").asBoolean(false),
+                        contentImages(b.path("content"))));
             }
         }
-        return results.isEmpty() ? new Ignored("user") : new ToolResults(List.copyOf(results), parent);
+        return results.isEmpty()
+                ? new Ignored("user")
+                : new ToolResults(List.copyOf(results), parent, agent, launched, uuid);
     }
 
     /** A tool result's text: a string, or the text blocks of a block list joined (images are left out). */
@@ -258,6 +513,41 @@ public final class ClaudeStream {
         return sb.toString();
     }
 
+    /**
+     * A tool result's pictures: its {@code image} blocks, as the Messages API writes them ({@code {"type": "image",
+     * "source": {"type": "base64", "media_type": …, "data": …}}}) or as an MCP server returned them ({@code {"type":
+     * "image", "mimeType": …, "data": …}}, Editora's own {@code browser_screenshot}). A picture given by URL is left
+     * out: nothing is fetched.
+     */
+    static List<Image> contentImages(JsonNode content) {
+        if (!content.isArray()) {
+            return List.of();
+        }
+        List<Image> out = new ArrayList<>();
+        for (JsonNode b : content) {
+            if (!"image".equals(b.path("type").asText())) {
+                continue;
+            }
+            JsonNode source = b.path("source");
+            String mime;
+            String data;
+            if (source.isObject()) {
+                if (!"base64".equals(source.path("type").asText())) {
+                    continue;
+                }
+                mime = source.path("media_type").asText("");
+                data = source.path("data").asText("");
+            } else {
+                mime = b.path("mimeType").asText("");
+                data = b.path("data").asText("");
+            }
+            if (!mime.isEmpty() && !data.isEmpty()) {
+                out.add(new Image(mime, data));
+            }
+        }
+        return out;
+    }
+
     private static Event result(JsonNode n) {
         List<String> errors = new ArrayList<>();
         for (JsonNode e : n.path("errors")) {
@@ -271,7 +561,27 @@ public final class ClaudeStream {
                 n.path("terminal_reason").asText(""),
                 n.path("api_error_status").asInt(0),
                 usage(n.path("usage")),
-                List.copyOf(errors));
+                List.copyOf(errors),
+                n.path("origin").path("kind").asText(""),
+                userMessageUuids(n));
+    }
+
+    /**
+     * The user messages a {@code result} answers: its {@code user_message_uuids}, else its {@code user_message_uuid};
+     * none when it names none (a CLI that was given no uuids, or an older one).
+     */
+    private static List<String> userMessageUuids(JsonNode n) {
+        List<String> out = new ArrayList<>();
+        for (JsonNode u : n.path("user_message_uuids")) {
+            if (u.isTextual() && !u.asText().isBlank()) {
+                out.add(u.asText());
+            }
+        }
+        String one = n.path("user_message_uuid").asText("");
+        if (out.isEmpty() && !one.isBlank()) {
+            out.add(one);
+        }
+        return List.copyOf(out);
     }
 
     private static Usage usage(JsonNode u) {
@@ -314,7 +624,18 @@ public final class ClaudeStream {
 
     /** A user message of content blocks ({@code text} and {@code image}, as the Messages API takes them). */
     public static String userMessage(ObjectMapper m, ArrayNode content) {
+        return userMessage(m, content, null);
+    }
+
+    /**
+     * A user message of content blocks, named {@code uuid} (null: the CLI names it): the CLI keeps the message under
+     * that uuid in its session, echoes it with it, and lists it in the {@code result} of the turn that answers it.
+     */
+    public static String userMessage(ObjectMapper m, ArrayNode content, @Nullable String uuid) {
         ObjectNode n = m.createObjectNode().put("type", "user");
+        if (uuid != null) {
+            n.put("uuid", uuid);
+        }
         n.putObject("message").put("role", "user").set("content", content);
         return n.toString();
     }
@@ -343,10 +664,22 @@ public final class ClaudeStream {
 
     /** {@code initialize}, registering {@link #BEFORE_WRITE_HOOK} before every {@link #WRITE_TOOLS} call. */
     public static ObjectNode initialize(ObjectMapper m) {
+        return initialize(m, false);
+    }
+
+    /**
+     * {@code initialize}, and with {@code subagentText} {@code forwardSubagentText}: a subagent's text and thinking
+     * are sent too, not only its tool calls (what {@code --forward-subagent-text} does). A field, not the flag: a CLI
+     * too old to know it leaves an unknown field out, where it refuses an unknown flag and does not start.
+     */
+    public static ObjectNode initialize(ObjectMapper m, boolean subagentText) {
         ObjectNode r = m.createObjectNode().put("subtype", "initialize");
         ObjectNode hook = r.putObject("hooks").putArray("PreToolUse").addObject();
         hook.put("matcher", String.join("|", WRITE_TOOLS));
         hook.putArray("hookCallbackIds").add(BEFORE_WRITE_HOOK);
+        if (subagentText) {
+            r.put("forwardSubagentText", true);
+        }
         return r;
     }
 
@@ -376,6 +709,17 @@ public final class ClaudeStream {
             r.set("updatedPermissions", rules);
         }
         return r;
+    }
+
+    /**
+     * {@code AskUserQuestion}'s {@code input} with the user's {@code answers} added ({@code answers}: question text to
+     * answer), as Claude Code takes them back in {@code updatedInput}.
+     */
+    public static ObjectNode withAnswers(ObjectMapper m, JsonNode input, Map<String, String> answers) {
+        ObjectNode out = input.isObject() ? ((ObjectNode) input).deepCopy() : m.createObjectNode();
+        ObjectNode a = out.putObject("answers");
+        answers.forEach(a::put);
+        return out;
     }
 
     /** {@code can_use_tool} refused, with what the model is told. {@code interrupt} also ends the turn. */

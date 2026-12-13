@@ -87,4 +87,57 @@ class ClaudeTranscriptTest {
         assertTrue(Files.exists(dir.resolve("newest.jsonl")));
         assertFalse(Files.exists(dir.resolve("old-0.jsonl")), "the oldest went");
     }
+
+    private ObjectNode prompt(String text, String id) {
+        ObjectNode n = chunk("user_message_chunk", text);
+        n.putObject("_meta").putObject("editora").put("messageId", id);
+        return n;
+    }
+
+    private ObjectNode marker(String kind) {
+        return m.createObjectNode().put("sessionUpdate", kind);
+    }
+
+    @Test
+    void aRewindWaitsForTheNextPromptAndTheReplayLeavesTheRewoundPromptsOut() {
+        List<ObjectNode> kept = new java.util.ArrayList<>(List.of(
+                prompt("one", "p-1"),
+                chunk("agent_message_chunk", "A"),
+                prompt("two", "p-2"),
+                chunk("agent_message_chunk", "B"),
+                marker(ClaudeTranscript.REWIND_UPDATE).put("resumeAt", "m-1").put("prompt", "p-2")));
+        ClaudeTranscript.Resume r = ClaudeTranscript.resumeOf("chat", kept);
+        assertEquals("chat", r.cliSession());
+        assertEquals("m-1", r.resumeAt(), "the CLI resumes at the message until a prompt is taken");
+        assertEquals(
+                List.of("one", "A"),
+                ClaudeTranscript.shown(kept).stream()
+                        .map(n -> n.path("content").path("text").asText())
+                        .toList());
+
+        kept.add(prompt("three", "p-3"));
+        ClaudeTranscript.Resume after = ClaudeTranscript.resumeOf("chat", kept);
+        assertEquals(null, after.resumeAt(), "a prompt sent since: the CLI keeps its session with it");
+        assertTrue(after.kept());
+        assertEquals(3, ClaudeTranscript.shown(kept).size(), "one, A, three");
+    }
+
+    @Test
+    void aRewindToBeforeTheFirstPromptStartsAnotherSessionAndAForkCopiesItsOrigin() {
+        List<ObjectNode> kept = List.of(
+                marker(ClaudeTranscript.FORK_UPDATE).put("from", "parent").put("resumeAt", "m-0"),
+                prompt("one", "p-1"),
+                marker(ClaudeTranscript.REWIND_UPDATE)
+                        .put("prompt", "p-1")
+                        .put("cliSession", "other")
+                        .put("forkFrom", "parent")
+                        .put("resumeAt", "m-0"));
+        ClaudeTranscript.Resume r = ClaudeTranscript.resumeOf("chat", kept);
+        assertEquals("other", r.cliSession());
+        assertFalse(r.kept(), "the new session is not made until a prompt goes");
+        assertEquals("parent", r.forkFrom(), "it is a copy of the parent again");
+        assertEquals("m-0", r.resumeAt());
+        assertEquals(new ClaudeTranscript.Fork("parent", "m-0"), r.origin());
+        assertTrue(ClaudeTranscript.shown(kept).isEmpty(), "markers are not shown, nor the rewound prompt");
+    }
 }

@@ -245,7 +245,11 @@ class RemoteWorkspaceEditFxTest {
             assertEquals(List.of(), disk.onFx, "remote reads on the FX thread");
             assertTrue(disk.offFx.get() > 0, "the checks did read the disk, on the worker");
         } finally {
-            worker.shutdownNow();
+            // The edit reports done before its commit (the journal, then removing the staged copies) has run on the
+            // worker: let it finish before tearDown closes the host. Cut off, it threw "SftpFileSystem is closed"
+            // into TestFX's uncaught-exception handler, which failed a later, unrelated FX test in the same JVM.
+            worker.shutdown();
+            assertTrue(worker.awaitTermination(30, TimeUnit.SECONDS), "the edit's commit finished");
             manager.shutdownAll();
         }
     }

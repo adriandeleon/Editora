@@ -209,6 +209,14 @@ final class SettingsAiPages {
     private java.util.function.@Nullable BooleanSupplier mcpConfirm;
 
     private CheckBox mcpCheck;
+    /** The AI Agent page's ADE sessions card, which the ADE's View ▸ Settings… scrolls to (W4); null until built. */
+    private javafx.scene.@Nullable Node adeCard;
+
+    /** The ADE sessions card, once the AI Agent page is built. */
+    javafx.scene.@Nullable Node adeCard() {
+        return adeCard;
+    }
+
     private CheckBox aiMasterCheck;
     private CheckBox agentCheck;
     private @Nullable AgentCoordinator agentCoordinator; // injected; backs the AI Agent page's detection status rows
@@ -370,6 +378,13 @@ final class SettingsAiPages {
         return p;
     }
 
+    private static final String RULE_KEYWORDS =
+            "ai agent permission permissions always allow allowed rules approval approve revoke remove forget command"
+                    + " prefix edits project";
+
+    /** The "Always allow" rules on the AI Agent page; null until the page is built. */
+    private @Nullable AgentRulesEditor agentRules;
+
     VBox agentPage() {
         VBox p = w.page(tr("settings.cat.agent"), tr("settings.agent.subtitle"));
         w.dependsOn(p, aiMasterCheck);
@@ -393,7 +408,7 @@ final class SettingsAiPages {
                 agentIncludeContextCheck,
                 null,
                 "ai agent acp context cursor line selection file attach prompt");
-        w.switchRow(
+        CheckBox editoraTools = w.switchRow(
                 mainCard,
                 Category.AGENT,
                 "agentEditoraTools",
@@ -401,6 +416,16 @@ final class SettingsAiPages {
                 Settings::isAgentEditoraTools,
                 Settings::setAgentEditoraTools,
                 "ai agent acp mcp tools editora buffers diagnostics review comments edits");
+        // Asked of the Claude Code CLI agent only: other ACP agents have no way to be given a system prompt.
+        CheckBox prefer = w.switchRow(
+                mainCard,
+                Category.AGENT,
+                "agentPreferEditoraTools",
+                true,
+                Settings::isAgentPreferEditoraTools,
+                Settings::setAgentPreferEditoraTools,
+                "ai agent claude code cli mcp tools editora prefer system prompt diagnostics lsp grep bash");
+        prefer.disableProperty().bind(editoraTools.selectedProperty().not());
         w.switchRow(
                 mainCard,
                 Category.AGENT,
@@ -409,6 +434,195 @@ final class SettingsAiPages {
                 Settings::isAgentNotify,
                 Settings::setAgentNotify,
                 "ai agent chat notification notify desktop toast worktree window finished waiting permission");
+        // The ADE window's sessions (docs/ade-sessions.md): when each kind of notice is posted, and auto-advance.
+        Card ade = w.card(p, tr("settings.agent.ade.title"));
+        String adeKeys = "ade agentic sessions window notification notify desktop toast ";
+        w.choiceRow(
+                ade,
+                Category.AGENT,
+                "adeNotifyNeedsYou",
+                true,
+                Settings.ADE_NOTIFY_CHOICES,
+                Settings::getAdeNotifyNeedsYou,
+                Settings::setAdeNotifyNeedsYou,
+                adeKeys + "waiting needs you permission question answer");
+        w.choiceRow(
+                ade,
+                Category.AGENT,
+                "adeNotifyDone",
+                true,
+                Settings.ADE_NOTIFY_CHOICES,
+                Settings::getAdeNotifyDone,
+                Settings::setAdeNotifyDone,
+                adeKeys + "done finished turn end");
+        w.choiceRow(
+                ade,
+                Category.AGENT,
+                "adeNotifyFailed",
+                true,
+                Settings.ADE_NOTIFY_CHOICES,
+                Settings::getAdeNotifyFailed,
+                Settings::setAdeNotifyFailed,
+                adeKeys + "failed error turn");
+        w.switchRow(
+                ade,
+                Category.AGENT,
+                "adeAutoAdvance",
+                true,
+                Settings::isAdeAutoAdvance,
+                Settings::setAdeAutoAdvance,
+                "ade agentic sessions auto advance next waiting needs you answer permission focus move on");
+        w.switchRow(
+                ade,
+                Category.AGENT,
+                "adeKeepAwake",
+                true,
+                Settings::isAdeKeepAwake,
+                Settings::setAdeKeepAwake,
+                "ade agentic sessions keep awake sleep suspend power computer machine working turn");
+        w.switchRow(
+                ade,
+                Category.AGENT,
+                "adeAlwaysExpandWork",
+                true,
+                Settings::isAdeAlwaysExpandWork,
+                Settings::setAdeAlwaysExpandWork,
+                "ade agentic sessions transcript turn work steps tools expand open fold collapse always show");
+        w.switchRow(
+                ade,
+                Category.AGENT,
+                "adeReduceMotion",
+                true,
+                Settings::isAdeReduceMotion,
+                Settings::setAdeReduceMotion,
+                "ade agentic sessions reduce reduced motion animation animations pulse flash fade accessibility calm");
+        // P12: the window's spacing and the transcript's reading column (docs/ade-ui-design.md, "Density and reading
+        // width").
+        w.choiceRow(
+                ade,
+                Category.AGENT,
+                "adeDensity",
+                true,
+                Settings.ADE_DENSITY_CHOICES,
+                Settings::getAdeDensity,
+                Settings::setAdeDensity,
+                adeKeys + "density compact comfortable dense tight spacing padding rows sidebar transcript");
+        w.choiceRow(
+                ade,
+                Category.AGENT,
+                "adeReadingWidth",
+                true,
+                Settings.ADE_READING_WIDTH_CHOICES,
+                Settings::getAdeReadingWidth,
+                Settings::setAdeReadingWidth,
+                adeKeys + "reading width column narrow normal wide full transcript answer measure line length");
+        w.choiceRow(
+                ade,
+                Category.AGENT,
+                "adeEnterDuringTurn",
+                true,
+                Settings.ADE_ENTER_CHOICES,
+                Settings::getAdeEnterDuringTurn,
+                Settings::setAdeEnterDuringTurn,
+                adeKeys + "enter send queue steer during turn running claude code interrupt correct");
+        // A new session's worktree branch: agent/ by default, any Git ref prefix, none too (G14).
+        w.textRow(
+                ade,
+                Category.AGENT,
+                "adeBranchPrefix",
+                tr("settings.adeBranchPrefix.prompt"),
+                Settings::getAdeBranchPrefix,
+                Settings::setAdeBranchPrefix,
+                SettingCommands::branchPrefixProblem,
+                "ade agentic sessions worktree branch prefix name agent git");
+        w.switchRow(
+                ade,
+                Category.AGENT,
+                "adeArchiveOnMerge",
+                true,
+                Settings::isAdeArchiveOnMerge,
+                Settings::setAdeArchiveOnMerge,
+                "ade agentic sessions archive auto pull request merge merged pr");
+        this.adeCard = ade.box();
+        // Auto-fix (docs/ade-autofix.md): what wakes a watched chat, its caps, and its notices.
+        Card fix = w.card(p, tr("settings.agent.autofix.title"));
+        String fixKeys = "ade auto-fix autofix pull request pr checks ci ";
+        w.intRow(
+                fix,
+                Category.AGENT,
+                "adeAutofixPerHour",
+                1,
+                10,
+                1,
+                Settings::getAdeAutofixPerHour,
+                Settings::setAdeAutofixPerHour,
+                fixKeys + "turns per hour cap limit pause");
+        w.intRow(
+                fix,
+                Category.AGENT,
+                "adeAutofixStopAfter",
+                2,
+                10,
+                1,
+                Settings::getAdeAutofixStopAfter,
+                Settings::setAdeAutofixStopAfter,
+                fixKeys + "stop after same failure heads pushed");
+        w.switchRow(
+                fix,
+                Category.AGENT,
+                "adeAutofixConflicts",
+                true,
+                Settings::isAdeAutofixConflicts,
+                Settings::setAdeAutofixConflicts,
+                fixKeys + "merge conflict base");
+        w.choiceRow(
+                fix,
+                Category.AGENT,
+                "adeAutofixComments",
+                true,
+                Settings.ADE_AUTOFIX_COMMENT_CHOICES,
+                Settings::getAdeAutofixComments,
+                Settings::setAdeAutofixComments,
+                fixKeys + "review comments write access apps bots");
+        w.textRow(
+                fix,
+                Category.AGENT,
+                "adeAutofixIgnoredChecks",
+                tr("settings.adeAutofixIgnoredChecks.prompt"),
+                Settings::getAdeAutofixIgnoredChecks,
+                Settings::setAdeAutofixIgnoredChecks,
+                fixKeys + "ignore ignored checks glob names");
+        w.switchRow(
+                fix,
+                Category.AGENT,
+                "adeAutofixNewPrs",
+                true,
+                Settings::isAdeAutofixNewPrs,
+                Settings::setAdeAutofixNewPrs,
+                fixKeys + "new pull requests open adopt default on");
+        w.choiceRow(
+                fix,
+                Category.AGENT,
+                "adeNotifyAutofix",
+                true,
+                Settings.ADE_NOTIFY_CHOICES,
+                Settings::getAdeNotifyAutofix,
+                Settings::setAdeNotifyAutofix,
+                fixKeys + "notification notify desktop pushed paused stopped held");
+        w.choiceRow(
+                fix,
+                Category.AGENT,
+                "adeNotifyAutofixStarted",
+                true,
+                Settings.ADE_NOTIFY_CHOICES,
+                Settings::getAdeNotifyAutofixStarted,
+                Settings::setAdeNotifyAutofixStarted,
+                fixKeys + "notification notify desktop started fixing turn");
+        // What the agent may do unasked in a project: the "Always allow in this project" answers, to take back.
+        Card rules = w.card(p, tr("settings.agent.rules.title"));
+        agentRules = new AgentRulesEditor(config::getSettings, w::apply);
+        w.cardRow(rules, Category.AGENT, wrappedNote("settings.agent.rules.hint"), RULE_KEYWORDS);
+        w.cardRow(rules, Category.AGENT, agentRules, RULE_KEYWORDS);
         Card editora = w.card(p, tr("settings.agent.editora.title"));
         SettingsDependents.bind(aiMasterCheck.selectedProperty(), editora.box());
         String keys = "ai agent editora harness model provider deepseek openrouter lm studio ";
@@ -992,6 +1206,9 @@ final class SettingsAiPages {
         }
         refreshAgentClientStatus();
         agentIncludeContextCheck.setSelected(settings.isAgentIncludeContext());
+        if (agentRules != null) {
+            agentRules.sync(); // a request answered "Always" since the page was built
+        }
         editoraProviderCombo.setValue(
                 com.editora.ai.AgentProviders.from(settings.getAgentProvider()).id());
         syncEditoraPrompts();

@@ -24,6 +24,7 @@ Use these exact words for page titles, link text that names a guide page, and si
 | Slug | English title | Translated title |
 | --- | --- | --- |
 | activity | Activity | Actividad |
+| ade | ADE (agent sessions) | ADE (sesiones de agente) |
 | ai | AI assistance | Asistencia de IA |
 | bookmarks-notes | Bookmarks & notes | Marcadores y notas |
 | build-tools | Build tools | Herramientas de compilación |

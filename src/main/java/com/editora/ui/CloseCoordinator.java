@@ -13,6 +13,7 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Tab;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.TabContent;
@@ -182,10 +183,25 @@ final class CloseCoordinator {
      * Quit (0).
      */
     static Confirm.Choice quitQuestion(List<String> busy) {
+        return quitQuestion(busy, 0);
+    }
+
+    /**
+     * The words of "Quit?", saying how many agents ({@code agents}, a turn running in an IDE window or the ADE) and
+     * which terminals ({@code busy}) quitting stops (ADE full review 2026-12-10, L7). Its answer: Quit (0).
+     */
+    static Confirm.Choice quitQuestion(List<String> busy, int agents) {
+        List<String> stops = new ArrayList<>();
+        if (agents > 0) {
+            stops.add(tr(agents == 1 ? "dialog.quit.agents.one" : "dialog.quit.agents.many", agents));
+        }
+        if (!busy.isEmpty()) {
+            stops.add(tr("terminal.closeWindow.running", "• " + String.join("\n• ", busy)));
+        }
         return Confirm.choice(
                 tr("dialog.quit.title"),
                 tr("dialog.quit.header"),
-                busy.isEmpty() ? null : tr("terminal.closeWindow.running", "• " + String.join("\n• ", busy)),
+                stops.isEmpty() ? null : String.join("\n\n", stops),
                 tr("dialog.quit.button"));
     }
 
@@ -213,9 +229,22 @@ final class CloseCoordinator {
 
     /** "Quit?", saying which terminals ({@code busy}, "title (program)") quitting ends. */
     boolean confirmQuit(List<String> busy) {
-        Confirm.Choice words = quitQuestion(busy);
+        return confirmQuit(busy, 0);
+    }
+
+    /** "Quit?", saying how many agents and which terminals ({@code busy}, "title (program)") quitting ends. */
+    boolean confirmQuit(List<String> busy, int agents) {
+        return confirmQuit(busy, agents, null);
+    }
+
+    /**
+     * {@link #confirmQuit(List, int)} asked from {@code askFrom}: the ADE window, when the quit came from there
+     * (re-check 2026-12-11, F2); this window when null.
+     */
+    boolean confirmQuit(List<String> busy, int agents, @Nullable Window askFrom) {
+        Confirm.Choice words = quitQuestion(busy, agents);
         Alert alert = Dialogs.styled(new Alert(Alert.AlertType.CONFIRMATION));
-        alert.initOwner(stage);
+        alert.initOwner(askFrom != null ? askFrom : stage);
         alert.setTitle(words.title());
         alert.setHeaderText(words.header());
         alert.setContentText(words.message());

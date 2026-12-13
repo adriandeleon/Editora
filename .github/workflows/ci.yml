@@ -8,7 +8,8 @@ on:
   push:
     branches: [master]
   pull_request:
-    branches: [master]
+    # feat/ade: the ADE integration branch (docs/ade-plan.md); its milestone pull requests get the same checks.
+    branches: [master, feat/ade]
   # The release workflow's `bump` job dispatches this on its `chore/reopen-X.Y.Z` branch: a pull request
   # opened with the default GITHUB_TOKEN triggers no `pull_request` run, and master requires these checks.
   workflow_dispatch: {}

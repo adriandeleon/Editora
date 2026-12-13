@@ -398,6 +398,31 @@ class BrowsersTest {
 
     @Test
     @DisabledOnOs(value = OS.WINDOWS, disabledReason = "the Unix paths are built with the real file system's separator")
+    void theAdeBrowserLooksForTheChromiumFamilyInItsOwnOrderAndSkipsTheRest() {
+        // Firefox, Opera and a Flatpak-only Chromium are on this machine too: none is a program the ADE can drive.
+        Set<String> onPath = Set.of("firefox", "opera", "brave-browser", "google-chrome", "microsoft-edge", "vivaldi");
+        UnaryOperator<String> resolve = name -> onPath.contains(name) ? "/usr/bin/" + name : name;
+        List<Browsers.Program> found = Browsers.chromiumPrograms(Os.LINUX, resolve, p -> false, n -> null, "/home/me");
+        assertEquals(
+                List.of("chrome", "edge", "brave", "vivaldi"),
+                found.stream().map(Browsers.Program::id).toList(),
+                "Chrome, Edge, Chromium, Brave, Vivaldi: the plan's order");
+        assertEquals(new Browsers.Program("chrome", "Google Chrome", "/usr/bin/google-chrome"), found.get(0));
+
+        Predicate<Path> edgeOnly =
+                p -> p.toString().equals("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge");
+        assertEquals(
+                List.of(new Browsers.Program(
+                        "edge", "Microsoft Edge", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge")),
+                Browsers.chromiumPrograms(Os.MAC, resolve, edgeOnly, n -> null, "/home/me"),
+                "Safari is on every Mac but speaks no DevTools protocol");
+        assertTrue(Browsers.chromiumPrograms(Os.LINUX, n -> n, p -> true, n -> null, "/home/me")
+                .isEmpty());
+        assertFalse(Browsers.CHROMIUM_IDS.contains("firefox"), "Firefox comes in B6, through WebDriver BiDi");
+    }
+
+    @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "the Unix paths are built with the real file system's separator")
     void aDebuggerStartsTheBrowsersOwnProgram() {
         UnaryOperator<String> resolve = name -> "microsoft-edge".equals(name) ? "/usr/bin/microsoft-edge" : name;
         assertEquals(

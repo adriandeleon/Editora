@@ -62,8 +62,9 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
   not tools yet.
 - Run and test (milestone 5): `RunTools` (`run_shell`, `run_tests`, `test_results`), kind `execute` except
   `test_results`, so Plan mode leaves them out. Both runners ask through `Tool.Context.allowAction`; the
-  "allow for this chat" key of a shell command is its program plus a plain subcommand (`RunTools.permissionKey`),
-  or its whole text when it chains, pipes, redirects or substitutes. `Tool.Context.saveEdits` saves the open
+  "allow for this chat" key of a shell command is its program plus a plain subcommand (`RunTools.permissionKey`,
+  which is `PermissionScopes.commandKey`), or its whole text when it has no safe prefix. `run_shell` names the
+  command in its request's `rawInput`, so the card offers the scope menu ("Permissions" below). `Tool.Context.saveEdits` saves the open
   buffers the chat wrote (`Session.unsaved`) before either runs. `run_shell` uses `bash -c` (else `sh -c`;
   `cmd /c` on Windows) in the chat folder, input closed, `TERM=dumb` and pagers off, a timeout (120 s default,
   600 s at most), output kept as its first 4,000 and last 16,000 characters; Stop or the timeout kills the
@@ -159,14 +160,22 @@ per chat and translates between ACP and the CLI's stream-json.
   then the augmented PATH; then `~/.local/bin`, `~/.claude/local`, `~/.npm-global/bin`, `~/.bun/bin`,
   `~/.volta/bin`, Homebrew and `/usr/local/bin`, or `%APPDATA%\npm` and `%LOCALAPPDATA%\Programs\claude` on
   Windows, `.exe`/`.cmd` only); `command` builds the argv (`--permission-prompt-tool stdio`, `--permission-mode`,
-  `--session-id` or `--resume`, `--model`, `--mcp-config <owner-only temp file>`, `AskUserQuestion` disallowed;
-  a `.cmd` through `cmd /c`); `scrub` removes `ANTHROPIC_*`, the Bedrock/Vertex/Foundry switches and the nesting
+  `--session-id` or `--resume`, `--model`, `--effort` when a level is picked, `--mcp-config <owner-only temp file>`,
+  `--append-system-prompt-file <owner-only temp file>` holding `EDITORA_TOOLS_PROMPT` while the `editora` server is
+  offered and `agentPreferEditoraTools` is on (a preference for Editora's tools, checked by `McpToolPromptTest`);
+  a `.cmd` through `cmd /c`; `AskUserQuestion` is allowed and answered on the question card, see
+  [ade-transcript.md](../ade-transcript.md#questions)); `scrub` removes `ANTHROPIC_*`, the Bedrock/Vertex/Foundry switches and the nesting
   markers (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SSE_PORT`) after `ProcessRunner.applyUserEnv`.
 - `ClaudeStream` (pure) parses the CLI's lines (`system/init`, streamed text and thinking deltas, whole assistant
   messages, tool results, `result`, control requests and responses; everything else `Ignored`) and builds what
   Editora writes. `ClaudeUpdates` turns events into `session/update`s: streamed text once (a whole message's text
   only when nothing of it streamed), tool cards with their file and, for a change, the diff from the text kept by
-  the hook; a subagent's events are left out.
+  the hook. A subagent's events are left out unless the client opted in to ACP's subagent sessions; then
+  `ClaudeUpdates.route` sends each subagent as a child session `<chat id>/<agent_id>` (`system/task_started` →
+  `subagent_update` running, `task_notification` or the `Agent` call's result → idle), its lines as that child's
+  updates, and `ClaudeCodeAgent` asks the CLI for their text (`forwardSubagentText` in `initialize`), puts a
+  subagent's `can_use_tool` on its child session and turns `session/cancel` on a child into `stop_task`
+  ([ade-side-sessions.md](../ade-side-sessions.md#as-built-a1)).
 - Start (`ClaudeCodeAgent.start`, its own thread): `claude auth status` first (`loggedIn: false` → the signed-out
   message), then the process, then `initialize` with the PreToolUse hook; its `models` are the model selector, its
   `commands` the panel's slash commands. A missing program, a refused start and a sign-in failure (at start, or a
@@ -199,22 +208,233 @@ per chat and translates between ACP and the CLI's stream-json.
   panel shows it as the chat's past (`AgentCoordinator.replaying`); a tool call that never ended is shown
   `failed`. Delete… removes the file.
 - Tests: `FakeClaudeCli` replays sessions recorded from the real CLI (`src/test/resources/com/editora/claudecli`;
-  `scripts/claude-cli-fixtures/record.py` and `sanitize.py` make them; `signed-out.jsonl` is hand-written) for
-  `ClaudeStreamTest`, `ClaudeUpdatesTest` and `ClaudeCodeAgentTest` (through `AcpClient`); `ClaudeCliTest` covers
+  `scripts/claude-cli-fixtures/record.py` and `sanitize.py` make them; `signed-out.jsonl` is hand-written;
+  `subagents.jsonl` was recorded with no account against `fakeapi.py`, a local scripted Messages API) for
+  `ClaudeStreamTest`, `ClaudeUpdatesTest`, `ClaudeSubagentsTest`, `ClaudeCodeAgentTest` and
+  `ClaudeCodeAgentSubagentsTest` (through `AcpClient`); `ClaudeCliTest` covers
   `locate`, `command`, `scrub` and `ClaudeEdits`. Opt-in live run:
   `mvn test -Dtest=ClaudeCodeAgentProbeTest -Dgroups=probe -Deditora.claudecli.probe=true`.
+
+## The transcript model
+
+What a chat shows lives in `com.editora.session.TranscriptModel` (pure, no JavaFX), not in the panel.
+`AgentCoordinator` writes every transcript change to it as a `TranscriptEvent`: entries (prompts, reply and thought
+chunks, tool calls, lines, failures, permission requests, turn summaries) and state (title, agent/model/mode labels,
+usage, plan, busy). `AgentPanelView` draws the events in an `AgentPanel`; the coordinator's own panel is attached
+when it is built. Any further view (the ADE window, [plan](https://claude.ai/artifact/NagiBATgnntP9xw1ri1jRr)) attaches
+the same way and is first given the entries kept so far (neighbouring chunks joined, at most
+`TranscriptModel.MAX_CHARS`) and the latest state. The model also keeps each turn's last plan, oldest first, at most
+`TranscriptModel.MAX_PLANS` (`plans()`, `TranscriptModel.PlanRun`): the ADE's Tasks pane reads it
+([ade-side-panes.md](../ade-side-panes.md)).
+
+A permission request is the model's: `askPermission` shows it in every view, the first answer from any of them
+wins (`settlePermission`), and the other views show it answered (`AgentPermissionCard.settledElsewhere`). The end
+of a turn (`setTurnBusy(false)`) and `clear()` end requests still waiting, unanswered. Tests: `TranscriptModelTest`,
+`AgentTwoViewsFxTest`.
+
+An agent's subagents (ACP child sessions, opted in by `AgentSession`) are the model's `SubagentRun`s:
+`subagent(patch)` makes or patches one, `linkSubagent` ties it to the parent's tool call, and `subagentStep` adds a
+child call or child text to it; the events are `TranscriptEvent.Subagent` and `TranscriptEvent.SubagentStep`, which
+views that draw no subagent card would ignore. A run's steps count toward the model's bounds, and a run that ends settles
+its own pending requests. `AgentSession` routes an update or permission request whose `sessionId` is a run to it.
+Tests: `TranscriptModelSubagentTest`, `AdeSubagentRunsFxTest`
+([ade-side-sessions.md](../ade-side-sessions.md#as-built-a1)).
+
+A run is drawn by `AgentSubagentCard`. In `AdeTranscript` it is the entry `AdeTranscriptEntry.Run`, which takes the
+place of its call's `Tool` entry; the call's later updates are its report. Opened, its steps are entries of their own
+(`RunCall`, one `RunMessages`) read from `runCalls`/`runTexts` and kept up to date while open; folding takes them
+out. `AgentPanel.subagent` shows the same card folded only, with Show steps in the ADE. Stop calls
+`AgentSession.cancelSubagent`. Tests: `AdeSubagentCardFxTest`, `AdeTranscriptCostFxTest`
+([ade-side-sessions.md](../ade-side-sessions.md#as-built-a2)).
+
+## Permissions: the approval card's scopes
+
+Every agent's permission request (the Editora Agent, the Claude Code CLI agent, an external ACP agent) is drawn by
+`AgentPermissionCard`, in the IDE panel and the ADE transcript alike. `AgentSession.requestPermission` decides how it
+is asked, through `AgentPermissionGrants` (one per session) and the pure `com.editora.agent.PermissionScopes`:
+
+- **The scope menu.** When an answer may be remembered, the agent's options are replaced by Allow once, Allow for
+  this session, Always allow in this project, then the agent's own rejects as they were (`withScopes`). The two
+  scoped allows are editor-side ids (`editora.scope.session`, `editora.scope.always`); the agent is always sent its
+  own one-time allow (`resolve`), and the editor remembers the rest. A request with no one-time allow, or whose
+  options already use those ids, keeps the agent's options. Under the answers a line says what a remembered answer
+  covers.
+- **What is remembered (a rule key, matched exactly).** A command (`rawInput.command`; the Editora Agent's
+  `run_shell` sends it) is `shell:<program> <subcommand>` (`PermissionScopes.commandKey`, which `RunTools`'
+  "Allow for this chat" uses too). There is no prefix, so the key is `shell=<whole text>`, kept for the session
+  only, when the second word is a flag, a path or an assignment; when the program runs code, other commands or
+  another machine (any `*sh`, `cmd`, `pwsh`, interpreters, `env`, `xargs`, `sudo`, `find`, `ssh`, …); when the
+  subcommand runs its argument or sets up what later runs (`exec`, `run`, `x`, `dlx`, `shell`, `config`, `alias`,
+  …); and when the text has any of ``; & | < > ` $ ( ) \`` or a line break. A change (`edit`, `delete`, `move`, or
+  a diff) is `edit:project`, offered only when every file it names passes `AcpFsGuard.checkWrite` for the chat's
+  folder: inside it, not through a link, not in `.git`/`.editora`, not in the editor's own configuration
+  directory. Anything else is `ask:<kind>:<title>`, for the session only; an `execute` request that names no
+  command gets no rule (one generic title could hide any command).
+- **This session.** `AgentPermissionGrants` keeps the session's rules in memory; a later request with the same key
+  is answered with the agent's one-time allow and no card. They end when the agent process exits or the session is
+  disposed, and a session never sees another's.
+- **Always.** Offered only for a command prefix or a change, only with a project, and, for a change, only when every
+  file is inside the project itself (a chat's folder may be a worktree beside it). It is kept in
+  `Settings.agentAllowRules` (project folder `PathKeys.key` → rule keys; schema v210), beside the MCP
+  `mcpAllowedCommands`, never in the project (which the agent can write); it is a `ConfigImport` security key, so an
+  imported zip never brings one. The rule is checked against each new request, so a kept `edit:project` never
+  covers a file outside the project or in the editor's configuration. **Settings → AI Agent → Always-allowed
+  requests** (`AgentRulesEditor`) lists them; Remove (the button, the right-click menu or the list's Remove key) takes one back.
+- **Denies are not remembered.** No reject is kept by the editor. Esc, **Agent: Reject** and the ADE's Reject send
+  the agent's one-time reject; when it offers only a standing one they end the request unanswered rather than send
+  it. A standing reject goes only when the user picks it. With no rule (a change outside the folder), the card also
+  drops the agent's own standing allow.
+- **Keys.** The card never takes the focus. Once Tab reaches its answers, ↑ and ↓ move between them, Enter answers
+  with the focused one and Esc denies; the grace period applies to keys too. **Agent: Allow for This Session**
+  (`agent.permission.allowAlways`) answers the session scope; no command answers "Always". Each answer is a named
+  button; the scoped ones carry what they cover as accessible help.
+- **Preview.** A change shows its first `PREVIEW_LINES` (12) diff lines (`AgentDiffView.wrapped`) and **Show the
+  whole change** for the rest.
+
+Tests: `PermissionScopesTest` (prefixes and the dangerous cases, rules, menu), `AgentPermissionGrantsTest` (scope
+semantics, no leak between sessions, Always outside the project), `AgentApprovalScopesFxTest` (keys, accessible
+names, preview, a session rule end to end), `AgentRulesEditorFxTest`, `AgentPermissionFxTest`.
+
+## The agent session
+
+One chat is an `AgentSession` (`com.editora.ui`), which implements `AcpClient.Host`. It owns:
+
+- the agent's `AcpClient` and ACP session: spawn, initialize, `session/new` or a reopen, adopt, dispose. A reopen is
+  `session/load` when the agent said `loadSession` at `initialize`, since a load replays the chat as updates; else
+  `session/resume`, which only reopens it (Codex's adapter replays nothing to a resume);
+- its `TranscriptModel`;
+- the inbox `PacedDrain` that applies what the agent sends at most once a frame;
+- the file rules for `fs/read_text_file` and `fs/write_text_file` (`ServedText`, the open-buffer write, the
+  closed-file write after a Local History copy), plus the Claude Code CLI's before/after-write hooks;
+- its permission requests.
+
+A session knows no panel. What it needs from where it runs comes through `AgentSession.Place`:
+
+- the window's host and `Ops`, the lifecycle thread, the protected config directory, and attachment reading;
+- `show` / `shown`: build the view that shows it;
+- `busyChanged`, `started`, `activity`: the menu, the Chats list and the status bar.
+
+`AgentCoordinator` keeps one session for its window's AI Agent panel (`session()`). It still implements
+`AcpClient.Host` by handing each call to that session, so tests and callers are unchanged. It answers `Place` so
+that only its own session drives the panel, the menu and the status bar.
+
+The ADE window runs its chats on sessions of its own, each bound to an `AdeChatPlace` (`AdeSessions`), not on a
+window's coordinator. Each runs its own agent and keeps its own record of what that agent read; it ends when the ADE
+archives, deletes or replaces it, or when the ADE window closes. `startSession()` starts another chat on a window's
+place, which no panel shows, ended with the window (`shutdown`); only tests use it now (ADE review 2026-12, L12).
+
+Every chat in a window shares that window's buffers. Project services (ADE M2) take over the window's part. Test:
+`AgentTwoSessionsFxTest`.
+
+### Change sets per chat
+
+Each session owns its turn change sets (`AgentSession.changes()`), and with them its turns, its Keep/Undo state and
+its turn summaries (ADE M5, [ade-worktrees.md](../ade-worktrees.md#change-sets-per-chat)):
+
+- The window's AI Agent panel session is built with the window's own `AgentChangeSets` (`Ops.agentChanges`), which
+  MCP edits, terminal turns and the gutter review share. The IDE panel works as before.
+- Every other session (every ADE chat, and `startSession()`) gets change sets of its own. Undoing a turn in one chat
+  leaves another chat's files and turns alone.
+- `AgentSession.beginTurn()` / `endTurn()` record the turn; `endTurn()` adds the turn summary to the session's own
+  transcript. `AgentCoordinator.sendPrompt` calls them for the panel's session; `AdeChatLifecycle.sendTo` for an ADE
+  chat.
+- `AgentSession.putBack(file, expected, text)` puts text back as one undoable edit in an open buffer, or a
+  conditional write with a Local History copy for a closed file. The ADE's turn Undo and Diff pane use it.
+
+Test: `AgentChangeSetsPerChatFxTest`.
+
+### Rewinding several turns
+
+Rewind to here ([ade-transcript.md](../ade-transcript.md#rewind-to-here)) puts back what a prompt's turn and every
+later turn of the chat changed. It works over the change sets:
+
+- `AgentChangeSets.beginTurn` returns the turn's number. `AgentSession.beginTurn` records it in the session's
+  `AgentRewindBook`, beside the transcript's number for the prompt (`TranscriptModel` numbers each `UserPrompt` by
+  the turn it starts, and a clear does not restart the count).
+- `AgentSession.endTurn` gives the book the turn's files. The turn summary's off-FX read (`textsLeft`, one read per
+  file, used for both) hashes each file as the agent left it. A file whose hash differs later was edited since.
+- `AdeRewind` takes the turns newest first. Each file goes back to its text before the oldest of them that changed
+  it: from `AgentChangeSets.turn(n)` while the change sets keep that turn and the file is as the agent left it, else
+  from Local History's copy from before the turn (`AdeRewind.pick`). Created files are left, as Revert Turn leaves
+  them. It shows the files and asks first, refuses while a turn runs, and puts each file back with
+  `AgentSession.putBack`.
+- The book keeps paths and hashes for 100 turns, more than the change sets' 20, so a turn whose texts were dropped
+  still names its files for the Local History fallback. Like the change sets, it lives in memory only.
+
+Tests: `AdeRewindFxTest`, `AdeRewindSessionsFxTest`.
+
+## The session catalog
+
+`com.editora.session.SessionCatalog` (pure, ADE milestone M1c) keeps every chat in
+`<configDir>/sessions/index.json`, one `SessionRecord` each: its own id (also the name of its transcript file
+`sessions/<id>.jsonl`, reserved by `transcriptFile(id)` and deleted with the chat; nothing writes it yet), agent,
+agent session id, project folder, worktree folder/branch/base, title, `Status` (`IDLE`, `WORKING`, `NEEDS_YOU`,
+`DONE`, `FAILED`), model, mode, pinned, archived, unread, created/updated (epoch ms), last recap and pull request.
+There is no cap; an archived chat stays until it is deleted. It offers `list` (newest first), `find`,
+`findByAcpSessionId`, `children`, `family`, `observe`, `add`, `update`, `rename`, `archive`, `delete` and `deleteAll`; every change rewrites the whole
+index with `AtomicFileWrite`, so a failed write leaves the previous index on disk (the change stays in memory, the
+failure goes to the `saveFailures` consumer). A chat stored as `WORKING` is read back as `IDLE`. An index that does
+not parse is moved aside to `index.json.corrupt-<ms>` before anything writes; one from a newer build is copied to
+`index.json.v<n>.bak` and read as far as this build understands it. The JSON is read field by field
+(`SessionCatalogJson`), so one bad entry is skipped, not the file.
+
+`importLegacy` (run by `SessionCatalog.open`) brings in the old `agent-sessions.json` once (`LegacySessionImport`):
+schema 1 and 2, and a bare array; seconds become milliseconds; a schema 1 entry with no agent is Claude Code's. An
+imported chat's id is derived from its agent session id, and one whose agent session id is already in the catalog is
+skipped, so a second run adds nothing. After a successful import `legacyImported` is stored in the index and later
+runs do nothing. A missing or malformed old file imports nothing, writes nothing, and is tried again next time. The
+old file is never changed, for a downgrade. Tests: `SessionCatalogTest`, `SessionCatalogMigrationTest`.
+
+**Side sessions** (schema 2, milestone S1 of [ade-side-sessions.md](../ade-side-sessions.md)). A `SessionRecord` may
+name the chat that started it: `parentId` (null for a top-level chat), `startedBy` (`USER` or `AGENT`) and, on a
+parent, `notesSeenAt` (the newest child turn end its agent has been told about, epoch ms). `SessionCatalogJson`
+writes them only when set. `add` and `update` keep the links whole and throw `SessionCatalog.FamilyRefused`, whose
+`Refusal` says why, for a parent that is not there (`PARENT_MISSING`) or is archived (`PARENT_ARCHIVED`), a chat that
+would be its own ancestor (`CYCLE`), and a chat more than `MAX_DEPTH` (2) levels below its top chat (`TOO_DEEP`, D6;
+moving a chat counts the children it takes along). A change that keeps a chat's parent, or makes it top-level, is
+never refused, so the children of a parent archived later keep their link. `refusalForChildOf(parentId)` asks the same
+question before a child exists. `children(id)` (newest first) and `family(id)` (the top chat, then each child followed
+by its own children) answer, like `list` and `find`, from a `View` rebuilt under the lock with each change and read
+without it; a catalog with no side sessions builds no children map. `delete(id)` and `deleteAll(ids)` make the
+children of a deleted chat top-level unless they are deleted too (D9), in the same single write. An index read with a
+broken link (a missing parent, a cycle, a chain too deep) keeps every chat and drops only that link, with a warning.
+
+Schema 1 → 2 adds nothing: every chat in a schema-1 index reads as top-level, and the index is written as schema 2 at
+its next change. A downgrade loses no chat: a build that knows only schema 1 copies the schema-2 index to
+`index.json.v2.bak`, reads every chat (it ignores fields it does not know), and writes the index back without the
+links. When this build then reads a schema-1 index beside that copy, `restoreLinks` gives the chats still there their
+links back from it (a chat the older build deleted stays deleted; a link to one is dropped as broken), writes the index
+at once and renames the copy `index.json.v2.bak.restored`, so the next downgrade keeps a fresh one. Tests:
+`SessionCatalogFamilyTest`, `SessionCatalogMigrationTest`; `StoreShapeGuardTest` pins `SessionRecord`'s shape to the
+schema version.
+
+`SessionCatalogs.open()` opens the catalog once, off the FX thread, and caches it. The IDE adds its chats as
+they start: `AgentOpsHost.rememberSession` runs one find-or-add task on the catalog's ordered chain
+(`SessionCatalogs.run(Consumer)`): it finds the record with that agent session id and touches it (and, when
+it was remembered in another folder, sets that as its worktree folder), or adds one (a private folder is stored as
+`""`). Rename… and Delete… in the Chats column rename and delete the record the same way. Every catalog write, the
+IDE's and the ADE's, goes through that chain, and `shutdown()` waits up to two seconds for the tasks still queued.
+
+The Chats column lists the catalog too (decision 7 in [ade-plan.md](../ade-plan.md)): `SessionCatalogs.chats`
+keeps one list for every window, the catalog's chats that are not archived and have an agent session, as
+`AgentSessionHistory.Entry` rows (`CatalogChats.entryOf`: `updatedAt` in seconds; the worktree's folder, else the
+project's). It is taken and observed by a task on the chain, and kept on the FX thread. `agent-sessions.json` is
+still written, as a mirror for a downgrade, but no longer read for a list. The ADE window's sidebar is the same
+catalog; see [ade-sessions.md](../ade-sessions.md#the-ides-chats-list-is-the-same-catalog).
 
 ## The Chats column
 
 `AgentSessionsSidebar`, at the left of `AgentPanel` (an `HBox` with the chat column), lists
 `AgentCoordinator.chatsFor(history, projectRoot)` newest first, filtered by the words of its search field
-(`filter`, pure), the open session marked (`:current`). `wireChats` gives it its rows from
-`Ops.withSessionHistory` (refreshed on every change of that list, on `refreshPanelHeader` and on a project change)
-and its actions: open → `resumeSession`, Rename… → `host.promptText` → `Ops.renameSession`
-(`AgentSessionHistory.rename`), Delete… → an `OverlayInput` confirmation → `Ops.forgetSession`
-(`AgentSessionHistory.remove`) and, for the in-process Editora Agent, `EditoraAgent.deleteChat` off the FX thread
-(deleting the open chat disposes the session first). It shows by itself from `AgentPanel.CHATS_AUTO_WIDTH` (760
-px) until the header's clock (`agent.toggleChats`) is used. `AgentSessionHistory.MAX_ENTRIES` is 40.
+(`filter`, pure), the open session marked (`:current`). A chat with no folder (`""`, a private one) is no project's
+(`AgentCoordinator.folderOf`). `wireChats` gives it its rows from `Ops.withSessionHistory` (in the IDE,
+`SessionCatalogs.chats`: the session catalog above; refreshed on every change of that list, on
+`refreshPanelHeader` and on a project change) and its actions: open → `resumeSession`, Rename… → `host.promptText` →
+`Ops.renameSession` (the catalog, and the `agent-sessions.json` mirror), Delete… → an `OverlayInput` confirmation →
+`Ops.forgetSession` (the same two) and, for the in-process Editora Agent, `EditoraAgent.deleteChat` off the FX
+thread (deleting the open chat disposes the session first). It shows by itself from `AgentPanel.CHATS_AUTO_WIDTH`
+(760 px) until the header's clock (`agent.toggleChats`) is used. The catalog has no cap; the mirror keeps the 40
+newest (`AgentSessionHistory.MAX_ENTRIES`).
 
 ## Worktree chats
 
@@ -312,6 +532,19 @@ refreshes the complete state from responses/notifications, and retains legacy se
 requests for older agents. `AgentCoordinator` applies selector updates on the FX thread and
 ignores updates for a different session. See the
 [ACP selector specification](https://agentclientprotocol.com/protocol/v1/session-config-options).
+
+## Editora's tools for external agents
+
+An external agent (and the Claude Code CLI) gets Editora's MCP server through `session/new` and
+`session/resume`'s `mcpServers`: `Ops.editoraTools()` answers one `editora` server, the relay
+`editora mcp --config-dir <dir> --root <folder>` (`AgentOpsHost.editoraServer`), while
+`agentEditoraTools` and MCP are on. The IDE panel names its window's folder, an ADE chat its own
+(`AdeChatPlace`). The relay sends the folder in the `Editora-Root` header, and `McpServer` answers the
+calls that name no file through `McpBridge.scopedTo(folder)` (`McpWindowRouter.Scoped`: the window
+or session that holds the folder). The Editora Agent is offered none: its tools are in-process. The
+Claude Code CLI is also asked to prefer them (see Claude Code CLI above); ACP has no way to ask
+other agents. The ADE side, and the server with only the ADE open:
+[ade-sessions.md, Editora's tools](../ade-sessions.md#editoras-tools).
 
 ## Agent and MCP writes
 

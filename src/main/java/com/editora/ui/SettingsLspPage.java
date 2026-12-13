@@ -388,6 +388,15 @@ final class SettingsLspPage {
                 Settings::isTypescriptTypeAcquisition,
                 Settings::setTypescriptTypeAcquisition,
                 words + "types npm automatic type acquisition download @types");
+        w.intRow(
+                c,
+                Category.LSP,
+                "lsp.typescriptMaxMemory",
+                Settings.TYPESCRIPT_MAX_MEMORY,
+                1024,
+                Settings::getTypescriptMaxMemory,
+                Settings::setTypescriptMaxMemory,
+                words + "memory heap maxTsServerMemory max-old-space-size out of memory crash large project");
         SettingsJsToolRows.add(w, c); // ESLint, Prettier/Biome and the actions on save
     }
 

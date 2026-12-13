@@ -246,4 +246,98 @@ class ClaudeStreamTest {
         assertEquals("deny", deny.path("behavior").asText());
         assertTrue(deny.path("interrupt").asBoolean());
     }
+
+    @Test
+    void aRateLimitEventGivesEveryWindowTheCliTracks() {
+        // As Claude Code CLI 2.1.332 wrote it (a Max plan with only a weekly window, 2026-12-11).
+        String line = "{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"allowed\","
+                + "\"resetsAt\":1797138000,\"rateLimitType\":\"seven_day\",\"overageStatus\":\"rejected\","
+                + "\"overageDisabledReason\":\"org_level_disabled\",\"isUsingOverage\":false,"
+                + "\"unifiedWindows\":{\"seven_day\":{\"utilization\":0.59,\"resetsAt\":1797138000,"
+                + "\"status\":\"allowed\"}}},\"uuid\":\"af1dc375\",\"session_id\":\"c7f2da9a\"}";
+        ClaudeStream.RateLimit r = assertInstanceOf(ClaudeStream.RateLimit.class, ClaudeStream.parse(m, line));
+        assertEquals("allowed", r.status());
+        assertEquals("seven_day", r.limiting());
+        assertTrue(r.complete());
+        assertEquals("rejected", r.overageStatus());
+        assertFalse(r.usingOverage());
+        assertEquals(1, r.windows().size());
+        ClaudeStream.LimitWindow w = r.windows().get(0);
+        assertEquals("seven_day", w.id());
+        assertEquals(0.59, w.utilization(), 1e-9);
+        assertEquals(1797138000L, w.resetsAt());
+        assertEquals("allowed", w.status());
+        assertTrue(Double.isNaN(w.surpassedThreshold()));
+    }
+
+    @Test
+    void aRateLimitEventKeepsTheCliOrderAndThresholds() {
+        String line = "{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"allowed_warning\","
+                + "\"unifiedWindows\":{\"five_hour\":{\"utilization\":0.93,\"resetsAt\":10,"
+                + "\"status\":\"allowed_warning\",\"surpassedThreshold\":0.9},"
+                + "\"seven_day\":{\"utilization\":0.2,\"resetsAt\":20},\"later_window\":{\"resetsAt\":30}}}}";
+        ClaudeStream.RateLimit r = assertInstanceOf(ClaudeStream.RateLimit.class, ClaudeStream.parse(m, line));
+        assertEquals(
+                List.of("five_hour", "seven_day"),
+                r.windows().stream().map(ClaudeStream.LimitWindow::id).toList(),
+                "a window with no utilization is left out");
+        assertEquals(0.9, r.windows().get(0).surpassedThreshold(), 1e-9);
+        assertEquals("", r.windows().get(1).status(), "a window with no status says none");
+    }
+
+    @Test
+    void anOlderRateLimitEventGivesTheLimitingWindowAlone() {
+        String line = "{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"rejected\","
+                + "\"rateLimitType\":\"five_hour\",\"utilization\":1.02,\"resetsAt\":1797000000,"
+                + "\"isUsingOverage\":true}}";
+        ClaudeStream.RateLimit r = assertInstanceOf(ClaudeStream.RateLimit.class, ClaudeStream.parse(m, line));
+        assertFalse(r.complete());
+        assertTrue(r.usingOverage());
+        assertEquals(
+                List.of(new ClaudeStream.LimitWindow("five_hour", 1.02, 1797000000L, "rejected", Double.NaN)),
+                r.windows());
+        assertInstanceOf(
+                ClaudeStream.Ignored.class,
+                ClaudeStream.parse(m, "{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"allowed\"}}"),
+                "no window at all: nothing to show");
+        assertInstanceOf(
+                ClaudeStream.Ignored.class,
+                ClaudeStream.parse(m, "{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"utilization\":0.5}}"),
+                "no status: the CLI itself drops such an event");
+    }
+
+    @Test
+    void theCliNamesEachMessageAndWhichMessagesAResultAnswers() throws IOException {
+        List<ClaudeStream.Event> events = events(m, "steer.jsonl");
+        List<ClaudeStream.UserEcho> echoes = only(events, ClaudeStream.UserEcho.class);
+        assertEquals(
+                List.of("aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002"),
+                echoes.stream().map(ClaudeStream.UserEcho::uuid).toList(),
+                "each prompt comes back under the uuid it was sent with");
+        assertEquals(
+                List.of("dc4c6361-095b-454a-b571-dc1b15b7438c", "ea493301-8b09-4db4-b0d0-11fe35584104"),
+                only(events, ClaudeStream.Assistant.class).stream()
+                        .map(ClaudeStream.Assistant::uuid)
+                        .toList());
+        ClaudeStream.ToolResults result =
+                only(events, ClaudeStream.ToolResults.class).get(0);
+        assertEquals("fb4f8c3d-bd4a-4560-82b9-138512fce92d", result.uuid(), "a tool result is a message too");
+        ClaudeStream.Result end = only(events, ClaudeStream.Result.class).get(0);
+        assertEquals(
+                List.of("aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002"),
+                end.userMessageUuids(),
+                "one result answers both: the second was taken into the turn");
+    }
+
+    @Test
+    void aUserMessageIsWrittenUnderItsUuid() throws IOException {
+        com.fasterxml.jackson.databind.node.ArrayNode content = m.createArrayNode();
+        content.addObject().put("type", "text").put("text", "Hi");
+        assertEquals(
+                "u-1",
+                m.readTree(ClaudeStream.userMessage(m, content, "u-1"))
+                        .path("uuid")
+                        .asText());
+        assertFalse(m.readTree(ClaudeStream.userMessage(m, content, null)).has("uuid"));
+    }
 }

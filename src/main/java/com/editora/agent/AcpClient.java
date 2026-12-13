@@ -99,6 +99,12 @@ public final class AcpClient {
     private final ObjectMapper mapper = new ObjectMapper();
     private final AtomicLong nextId = new AtomicLong(1);
     private final Map<Long, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
+    /**
+     * Set by the reader once the agent's output has ended, before it fails what is pending: a request made after that
+     * failure would wait for an answer that cannot come. The connection may still say it is alive for a moment (an
+     * in-process agent closes its output before it marks itself ended), so this, not {@code isAlive}, decides.
+     */
+    private volatile boolean readerEnded;
     /** Agent→client requests run here so a slow handler can't stall the read loop. */
     private final ExecutorService requestExec = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "acp-agent-request");
@@ -184,19 +190,66 @@ public final class AcpClient {
 
     /** {@code initialize} — must be the first request on a fresh process. */
     public CompletableFuture<JsonNode> initialize() {
-        return request("initialize", AcpJson.initializeParams(mapper)).thenApply(result -> {
-            images = result != null
-                    && result.path("agentCapabilities")
-                            .path("promptCapabilities")
-                            .path("image")
-                            .asBoolean(false);
-            embeddedContext = result != null
-                    && result.path("agentCapabilities")
-                            .path("promptCapabilities")
-                            .path("embeddedContext")
-                            .asBoolean(false);
-            return result;
-        });
+        return initialize(false);
+    }
+
+    /**
+     * {@code initialize}, opting in to the agent's subagent (child) sessions when {@code subagents}: only a host that
+     * routes a child's updates and permission requests to it ({@code AgentSession}) opts in, since a child's updates
+     * carry the child's id, not the session's.
+     */
+    public CompletableFuture<JsonNode> initialize(boolean subagents) {
+        return request("initialize", AcpJson.initializeParams(mapper, subagents))
+                .thenApply(result -> {
+                    images = result != null
+                            && result.path("agentCapabilities")
+                                    .path("promptCapabilities")
+                                    .path("image")
+                                    .asBoolean(false);
+                    embeddedContext = result != null
+                            && result.path("agentCapabilities")
+                                    .path("promptCapabilities")
+                                    .path("embeddedContext")
+                                    .asBoolean(false);
+                    loadsSessions = result != null
+                            && result.path("agentCapabilities")
+                                    .path("loadSession")
+                                    .asBoolean(false);
+                    JsonNode editora = result == null
+                            ? mapper.missingNode()
+                            : result.path("agentCapabilities").path("_meta").path(AcpJson.EDITORA);
+                    steers = editora.path("steer").asBoolean(false);
+                    rewindsConversation = editora.path("rewind").asBoolean(false);
+                    forks = editora.path("fork").asBoolean(false);
+                    return result;
+                });
+    }
+
+    /** Whether the agent takes a message during a turn ({@link AcpJson#STEER}; it said so at {@code initialize}). */
+    private volatile boolean steers;
+
+    /** Whether the agent can rewind its conversation ({@link AcpJson#REWIND}). */
+    private volatile boolean rewindsConversation;
+
+    /** Whether the agent can start a session as a copy of another's conversation ({@code _meta.editora.forkFrom}). */
+    private volatile boolean forks;
+
+    /**
+     * Whether the agent takes a message while a turn runs, folded into the turn ({@link #steer}): the Claude Code CLI
+     * agent says so at {@code initialize} (Editora's {@code _meta}); ACP has no such message.
+     */
+    public boolean steers() {
+        return steers;
+    }
+
+    /** Whether the agent can rewind its conversation to a message ({@link #rewindConversation}). */
+    public boolean rewindsConversation() {
+        return rewindsConversation;
+    }
+
+    /** Whether a new session can start as a copy of another session's conversation ({@link #newSession} forkFrom). */
+    public boolean forks() {
+        return forks;
     }
 
     /** Whether the agent takes embedded {@code resource} blocks in a prompt (it said so at {@code initialize}). */
@@ -204,6 +257,18 @@ public final class AcpClient {
 
     /** Whether the agent takes {@code image} blocks in a prompt (it said so at {@code initialize}). */
     private volatile boolean images;
+
+    /**
+     * Whether the agent can {@code session/load} (it said {@code loadSession} at {@code initialize}): a load replays
+     * the chat as updates, where {@code session/resume} only reopens it. Codex's adapter, asked both for one chat,
+     * replayed its prompts and replies to a load and nothing to a resume (smoke F3, 2026-12).
+     */
+    private volatile boolean loadsSessions;
+
+    /** Whether the agent can {@code session/load}, which replays a chat (known once {@link #initialize} answered). */
+    public boolean loadsSessions() {
+        return loadsSessions;
+    }
 
     public boolean acceptsImages() {
         return images;
@@ -220,12 +285,32 @@ public final class AcpClient {
 
     /** As {@link #newSession(Path)}, giving the agent {@code servers} to start (Editora's own tools). */
     public CompletableFuture<AcpJson.SessionInfo> newSession(Path sessionCwd, List<AcpJson.McpServer> servers) {
-        fsRoot = sessionCwd;
-        return request("session/new", AcpJson.newSessionParams(mapper, sessionCwd.toString(), servers))
-                .thenApply(this::rememberSessionConfig);
+        return newSession(sessionCwd, servers, List.of(), null);
     }
 
-    /** {@code session/resume} → the reopened session's model/mode catalogs. The response omits the
+    /** As {@link #newSession(Path, List)}, with more folders the session works in ({@code additionalDirectories}). */
+    public CompletableFuture<AcpJson.SessionInfo> newSession(
+            Path sessionCwd, List<AcpJson.McpServer> servers, List<String> extraFolders) {
+        return newSession(sessionCwd, servers, extraFolders, null);
+    }
+
+    /**
+     * As {@link #newSession(Path, List, List)}; with {@code forkFrom}, the session starts as a copy of session
+     * {@code forkFrom}'s conversation ({@code _meta.editora.forkFrom}), for an agent that {@link #forks}.
+     */
+    public CompletableFuture<AcpJson.SessionInfo> newSession(
+            Path sessionCwd, List<AcpJson.McpServer> servers, List<String> extraFolders, @Nullable String forkFrom) {
+        fsRoot = sessionCwd;
+        ObjectNode params = AcpJson.withAdditionalDirectories(
+                AcpJson.newSessionParams(mapper, sessionCwd.toString(), servers), extraFolders);
+        if (forkFrom != null) {
+            AcpJson.withEditora(params, "forkFrom", mapper.getNodeFactory().textNode(forkFrom));
+        }
+        return request("session/new", params).thenApply(this::rememberSessionConfig);
+    }
+
+    /** Reopens a saved session → its model/mode catalogs: {@code session/load} when the agent offers it, so the chat
+     *  is replayed as updates before the answer, else {@code session/resume}. The response omits the
      *  session id (the caller already knows it), so {@code sessionId} is spliced back into the parsed
      *  {@link AcpJson.SessionInfo}. */
     public CompletableFuture<AcpJson.SessionInfo> resumeSession(String sessionId, Path sessionCwd) {
@@ -235,17 +320,62 @@ public final class AcpClient {
     /** As {@link #resumeSession(String, Path)}, giving the agent {@code servers} to start. */
     public CompletableFuture<AcpJson.SessionInfo> resumeSession(
             String sessionId, Path sessionCwd, List<AcpJson.McpServer> servers) {
+        return resumeSession(sessionId, sessionCwd, servers, List.of(), null);
+    }
+
+    /** As {@link #resumeSession(String, Path, List)}, with more folders the session works in. */
+    public CompletableFuture<AcpJson.SessionInfo> resumeSession(
+            String sessionId, Path sessionCwd, List<AcpJson.McpServer> servers, List<String> extraFolders) {
+        return resumeSession(sessionId, sessionCwd, servers, extraFolders, null);
+    }
+
+    /**
+     * As {@link #resumeSession(String, Path, List, List)}; with {@code rewind}, the conversation is rewound as it is
+     * reopened ({@code _meta.editora.rewind}: {@code resumeAt}, {@code prompt}, as {@link #rewindConversation} takes
+     * them), for an agent that {@link #rewindsConversation}.
+     */
+    public CompletableFuture<AcpJson.SessionInfo> resumeSession(
+            String sessionId,
+            Path sessionCwd,
+            List<AcpJson.McpServer> servers,
+            List<String> extraFolders,
+            @Nullable ConversationRewind rewind) {
         fsRoot = sessionCwd;
-        return request("session/resume", AcpJson.resumeSessionParams(mapper, sessionId, sessionCwd.toString(), servers))
-                .thenApply(result -> {
-                    AcpJson.SessionInfo parsed = rememberSessionConfig(result);
-                    return new AcpJson.SessionInfo(
-                            sessionId,
-                            parsed.models(),
-                            parsed.currentModelId(),
-                            parsed.modes(),
-                            parsed.currentModeId());
-                });
+        String method = loadsSessions ? "session/load" : "session/resume"; // the same parameters
+        ObjectNode params = AcpJson.withAdditionalDirectories(
+                AcpJson.resumeSessionParams(mapper, sessionId, sessionCwd.toString(), servers), extraFolders);
+        if (rewind != null) {
+            AcpJson.withEditora(params, "rewind", rewind.toJson(mapper));
+        }
+        return request(method, params).thenApply(result -> {
+            AcpJson.SessionInfo parsed = rememberSessionConfig(result);
+            return new AcpJson.SessionInfo(
+                    sessionId,
+                    parsed.models(),
+                    parsed.currentModelId(),
+                    parsed.modes(),
+                    parsed.currentModeId(),
+                    parsed.efforts(),
+                    parsed.currentEffortId());
+        });
+    }
+
+    /**
+     * The session's MCP servers as the agent reports them ({@link AcpJson#MCP_STATUS}); fails for an agent that does
+     * not report them.
+     */
+    public CompletableFuture<JsonNode> mcpStatus(String sessionId) {
+        return request(AcpJson.MCP_STATUS, mapper.createObjectNode().put("sessionId", sessionId));
+    }
+
+    /** Turns the session's MCP server {@code name} off or on ({@link AcpJson#MCP_TOGGLE}). */
+    public CompletableFuture<JsonNode> mcpToggle(String sessionId, String name, boolean enabled) {
+        return request(
+                AcpJson.MCP_TOGGLE,
+                mapper.createObjectNode()
+                        .put("sessionId", sessionId)
+                        .put("serverName", name)
+                        .put("enabled", enabled));
     }
 
     /** {@code session/prompt} → the turn's stop reason (e.g. {@code end_turn}/{@code cancelled}). */
@@ -255,10 +385,69 @@ public final class AcpClient {
 
     /** As {@link #prompt(String, String)}, with what the user attached (embedded when the agent takes that). */
     public CompletableFuture<String> prompt(String sessionId, String text, List<AcpJson.Attachment> attachments) {
-        return request("session/prompt", AcpJson.promptParams(mapper, sessionId, text, attachments, embeddedContext))
+        return prompt(sessionId, text, attachments, null);
+    }
+
+    /**
+     * As {@link #prompt(String, String, List)}, naming the message {@code messageId} ({@code _meta.editora.messageId},
+     * sent only to an agent that {@link #steers}, which keeps the message under it; null: unnamed).
+     */
+    public CompletableFuture<String> prompt(
+            String sessionId, String text, List<AcpJson.Attachment> attachments, @Nullable String messageId) {
+        ObjectNode params = AcpJson.promptParams(mapper, sessionId, text, attachments, embeddedContext);
+        if (messageId != null && steers) {
+            AcpJson.withEditora(params, "messageId", mapper.getNodeFactory().textNode(messageId));
+        }
+        return request("session/prompt", params)
                 .thenApply(result -> result != null && result.hasNonNull("stopReason")
                         ? result.get("stopReason").asText()
                         : "end_turn");
+    }
+
+    /**
+     * Writes a message to the turn that runs ({@link AcpJson#STEER}): the agent takes it in at its next step, and the
+     * turn's {@link #prompt} answers once it is answered too. Completes once written; fails when no turn runs or the
+     * agent does not {@link #steers} (the caller then sends it as a prompt of its own).
+     */
+    public CompletableFuture<Void> steer(
+            String sessionId, String text, List<AcpJson.Attachment> attachments, String messageId) {
+        if (!steers) {
+            return CompletableFuture.failedFuture(new IOException("the agent takes no message during a turn"));
+        }
+        ObjectNode params = AcpJson.promptParams(mapper, sessionId, text, attachments, embeddedContext);
+        AcpJson.withEditora(params, "messageId", mapper.getNodeFactory().textNode(messageId));
+        return request(AcpJson.STEER, params).thenApply(result -> null);
+    }
+
+    /**
+     * What a rewind of the conversation asks: the message of the agent's conversation to resume at ({@code resumeAt},
+     * null: before its first prompt) and the first prompt left out ({@code prompt}, null when not known).
+     */
+    public record ConversationRewind(
+            @Nullable String resumeAt, @Nullable String prompt) {
+        ObjectNode toJson(com.fasterxml.jackson.databind.ObjectMapper m) {
+            ObjectNode n = m.createObjectNode();
+            if (resumeAt != null) {
+                n.put("resumeAt", resumeAt);
+            }
+            if (prompt != null) {
+                n.put("prompt", prompt);
+            }
+            return n;
+        }
+    }
+
+    /**
+     * Rewinds session {@code sessionId}'s conversation ({@link AcpJson#REWIND}): the agent no longer has the turns from
+     * {@code rewind.prompt()} on. Completes once the agent runs again from there; fails while a turn runs or when the
+     * agent does not {@link #rewindsConversation}.
+     */
+    public CompletableFuture<Void> rewindConversation(String sessionId, ConversationRewind rewind) {
+        if (!rewindsConversation) {
+            return CompletableFuture.failedFuture(new IOException("the agent cannot rewind its conversation"));
+        }
+        ObjectNode params = rewind.toJson(mapper).put("sessionId", sessionId);
+        return request(AcpJson.REWIND, params).thenApply(result -> null);
     }
 
     /** {@code session/cancel} (fire-and-forget; the in-flight prompt resolves with {@code cancelled}). */
@@ -286,6 +475,18 @@ public final class AcpClient {
                 .thenApply(result -> null);
     }
 
+    /**
+     * Switches the running session's effort or reasoning level: its {@code thought_level} config option. Fails when
+     * the agent offers none.
+     */
+    public CompletableFuture<Void> setEffort(String sessionId, String effortId) {
+        JsonNode option = AcpJson.configOption(sessionConfig, AcpJson.EFFORT_CATEGORY);
+        if (option == null) {
+            return CompletableFuture.failedFuture(new IOException("the agent offers no effort level"));
+        }
+        return setConfigOption(sessionId, option.path("id").asText(), effortId);
+    }
+
     private AcpJson.SessionInfo rememberSessionConfig(JsonNode result) {
         sessionConfig = result;
         return AcpJson.parseSessionInfo(result);
@@ -303,6 +504,9 @@ public final class AcpClient {
         if (!send(AcpJson.request(mapper, id, method, params))) {
             pending.remove(id);
             f.completeExceptionally(new IOException("Agent process is not running"));
+        } else if (readerEnded && pending.remove(id) != null) {
+            // The reader already failed what was pending, and nothing will answer this one.
+            f.completeExceptionally(new IOException("Agent process exited"));
         }
         return f;
     }
@@ -340,6 +544,7 @@ public final class AcpClient {
     // --- incoming -----------------------------------------------------------------------------------
 
     private void startReader(AcpTransport.Connection c) {
+        readerEnded = false;
         Thread t = new Thread(
                 () -> {
                     try (BufferedReader r =
@@ -353,6 +558,7 @@ public final class AcpClient {
                     } catch (IOException ignored) {
                         // stream closed — the process exited (or we disposed it).
                     }
+                    readerEnded = true; // before failPending: a request made after it fails itself
                     failPending(new IOException("Agent process exited"));
                     if (!disposed) {
                         host.onExit(c.exitCode());

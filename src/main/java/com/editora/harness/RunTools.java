@@ -12,8 +12,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Pattern;
 
+import com.editora.agent.PermissionScopes;
 import com.editora.base.Os;
 import com.editora.mcp.McpBridge;
 import com.editora.process.ExecSpec;
@@ -76,7 +76,16 @@ final class RunTools {
                         throw new Tool.Failure("\"command\" is empty.");
                     }
                     int timeout = Math.clamp(a.path("timeout").asInt(DEFAULT_TIMEOUT_SECONDS), 1, MAX_TIMEOUT_SECONDS);
-                    ctx.allowAction("Run: " + shorten(command, 200), permissionKey(command), "execute");
+                    String forbidden = com.editora.agent.AgentGuards.guarded(ctx.sessionId())
+                            ? com.editora.agent.AgentGuards.refusal(command)
+                            : null;
+                    if (forbidden != null) {
+                        // Auto-fix is on for this chat: never force-push, rebase, merge or close (D5), in any mode.
+                        throw new Tool.Failure("Refused: `" + forbidden + "` is not allowed while Auto-fix is on for"
+                                + " this chat. Never force-push, rebase, merge or close the pull request; merge the"
+                                + " base in and push with plain `git push`.");
+                    }
+                    ctx.allowAction("Run: " + shorten(command, 200), permissionKey(command), "execute", command);
                     String saved = ctx.saveEdits();
                     String result = run(command, ctx.root(), timeout, ctx::stopped);
                     return saved.isEmpty() ? result : saved + "\n" + result;
@@ -113,13 +122,13 @@ final class RunTools {
                     String command;
                     @Nullable Path file = null;
                     int line = a.path("line").asInt(0);
+                    boolean whole = a.path("whole_class").asBoolean(false);
                     if (a.hasNonNull("path") && !a.path("path").asText("").isBlank()) {
                         file = ReadTools.path(ctx, a, "path");
                         if (line < 1) {
                             throw new Tool.Failure("Give the line of the test method or class to run (outline gives"
                                     + " it), or leave out path to run all tests.");
                         }
-                        boolean whole = a.path("whole_class").asBoolean(false);
                         command = whole ? "test.runClassAtCaret" : "test.runAtCaret";
                         what = (whole ? "the tests in the class at " : "the test at ") + ReadTools.rel(ctx, file) + ":"
                                 + line;
@@ -131,14 +140,22 @@ final class RunTools {
                     ctx.allowAction("Run " + what, "tests", "execute");
                     String saved = ctx.saveEdits();
                     long before = b.lastTestRunStart();
-                    if (file != null) {
-                        String failed = b.openFile(file.toString(), line, 1);
-                        if (failed != null) {
-                            throw new Tool.Failure(failed);
+                    if (!b.hasWindow()) {
+                        // No window: the folder's own test runs (ADE M2, step 3), with no caret to place.
+                        String refused = b.startTests(file, line, whole);
+                        if (refused != null) {
+                            throw new Tool.Failure(refused);
                         }
-                    }
-                    if (!b.executeCommand(command)) {
-                        throw new Tool.Failure("The editor did not start the tests (" + command + ").");
+                    } else {
+                        if (file != null) {
+                            String failed = b.openFile(file.toString(), line, 1);
+                            if (failed != null) {
+                                throw new Tool.Failure(failed);
+                            }
+                        }
+                        if (!b.executeCommand(command)) {
+                            throw new Tool.Failure("The editor did not start the tests (" + command + ").");
+                        }
                     }
                     long startDeadline = System.currentTimeMillis() + TEST_START_MILLIS;
                     while (b.lastTestRunStart() == before) {
@@ -157,7 +174,11 @@ final class RunTools {
                     McpBridge.TestSummary summary = b.testResults(false);
                     while (summary.running()) {
                         if (ctx.stopped() || System.currentTimeMillis() > deadline) {
-                            b.executeCommand("test.stop");
+                            if (b.hasWindow()) {
+                                b.executeCommand("test.stop");
+                            } else {
+                                b.stopTests();
+                            }
                             throw new Tool.Failure(
                                     ctx.stopped()
                                             ? "Stopped by the user."
@@ -184,53 +205,13 @@ final class RunTools {
 
     // --- pure parts ---------------------------------------------------------------------------------------
 
-    /** Shell syntax that chains or redirects: a command with any of it is allowed one call at a time. */
-    private static final Pattern COMPOUND = Pattern.compile("[;&|<>`$()\\n\\\\]");
-
-    private static final Pattern WORD = Pattern.compile("[A-Za-z0-9._:+@/=-]+");
-
-    /**
-     * Programs whose arguments are code, or that run another command: allowing one call of them for the chat
-     * must not allow the next, so they are keyed by their whole command text.
-     */
-    private static final Pattern RUNS_CODE = Pattern.compile(
-            "(?:[a-z]*sh|python[0-9.]*|py|pypy[0-9.]*|node(?:js)?|deno|bun|bunx|npx|pnpx|uvx|ruby|irb|perl[0-9.]*"
-                    + "|php[0-9.]*|lua[0-9.]*|tclsh|rscript|osascript|pwsh|powershell|cmd|env|xargs|sudo|doas|su"
-                    + "|nohup|time|timeout|nice|ionice|exec|eval|command|builtin|busybox|watch|parallel|find"
-                    + "|awk|gawk|sed|jshell|groovy|kotlinc|scala|java|jbang|sqlite3|psql|mysql)",
-            Pattern.CASE_INSENSITIVE);
-
     /**
      * The key "Allow for this chat" remembers for {@code command}: its program and its plain subcommand
-     * ({@code git status}, {@code mvn test}), so allowing {@code git status} does not allow {@code git push}.
-     * The key is never broader than that. A command whose second word is not a plain subcommand (a flag such
-     * as {@code git --no-pager push} or {@code bash -c}, a path, or nothing), a program that runs code or other
-     * commands (a shell, {@code python}, {@code node}, {@code env}, {@code sudo}, …), and a command that chains,
-     * pipes, redirects or substitutes all get a key of their whole text, so allowing one allows only it again.
-     * Pure.
+     * ({@code git status}), else its whole text. The rule is the approval card's ({@link PermissionScopes#commandKey}),
+     * so the two never disagree about what one answer covers. Pure.
      */
     static String permissionKey(String command) {
-        String c = command.strip();
-        String whole = "shell=" + c;
-        if (COMPOUND.matcher(c).find()) {
-            return whole;
-        }
-        String[] words = c.split("\\s+");
-        if (words.length < 2 || runsCode(words[0])) {
-            return whole;
-        }
-        String sub = words[1];
-        if (sub.startsWith("-") || !WORD.matcher(sub).matches() || sub.contains("/") || sub.contains("=")) {
-            return whole;
-        }
-        return "shell:" + words[0] + " " + sub;
-    }
-
-    /** Whether {@code program} (a name or path, maybe with a Windows extension) runs code or other commands. */
-    private static boolean runsCode(String program) {
-        String name = program.substring(Math.max(program.lastIndexOf('/'), program.lastIndexOf('\\')) + 1);
-        name = name.replaceFirst("(?i)\\.(exe|cmd|bat|com|ps1)$", "");
-        return RUNS_CODE.matcher(name).matches();
+        return PermissionScopes.commandKey(command);
     }
 
     /** {@code s} cut to {@code max} characters, ending with "…" when cut. Pure. */

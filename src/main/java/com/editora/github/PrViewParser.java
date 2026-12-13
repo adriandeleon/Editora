@@ -6,7 +6,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Parses a single {@code gh pr view <n> --json number,title,body,author,baseRefName,headRefName,headRefOid,state,
- * url,additions,deletions} object into a {@link PrDetail}. Same tolerant, {@code readTree}-based approach as
+ * url,additions,deletions,isDraft} object into a {@link PrDetail}. Same tolerant, {@code readTree}-based approach as
  * {@link PrListParser}; returns {@code null} on bad input. Pure — unit-tested.
  */
 public final class PrViewParser {
@@ -18,6 +18,7 @@ public final class PrViewParser {
     /**
      * A pull request's detail, for the diff-tab header / (slice 2) the panel tooltip. {@code headRefOid} is the head
      * commit the detail was read at ({@code ""} when not known): a review from the review tab is pinned to it.
+     * {@code draft} is the forge's draft flag: a draft is still {@code OPEN} in {@code state}, as the forge says it.
      */
     public record PrDetail(
             int number,
@@ -30,7 +31,35 @@ public final class PrViewParser {
             String url,
             int additions,
             int deletions,
-            String headRefOid) {
+            String headRefOid,
+            boolean draft) {
+
+        public PrDetail(
+                int number,
+                String title,
+                String body,
+                String authorLogin,
+                String baseRefName,
+                String headRefName,
+                String state,
+                String url,
+                int additions,
+                int deletions,
+                String headRefOid) {
+            this(
+                    number,
+                    title,
+                    body,
+                    authorLogin,
+                    baseRefName,
+                    headRefName,
+                    state,
+                    url,
+                    additions,
+                    deletions,
+                    headRefOid,
+                    false);
+        }
 
         public PrDetail(
                 int number,
@@ -49,7 +78,18 @@ public final class PrViewParser {
         /** This detail without its head commit: a review from a tab showing it is not pinned to a commit. */
         public PrDetail unpinned() {
             return new PrDetail(
-                    number, title, body, authorLogin, baseRefName, headRefName, state, url, additions, deletions, "");
+                    number,
+                    title,
+                    body,
+                    authorLogin,
+                    baseRefName,
+                    headRefName,
+                    state,
+                    url,
+                    additions,
+                    deletions,
+                    "",
+                    draft);
         }
     }
 
@@ -88,7 +128,8 @@ public final class PrViewParser {
                     text(n, "url"),
                     n.path("additions").asInt(0),
                     n.path("deletions").asInt(0),
-                    text(n, "headRefOid"));
+                    text(n, "headRefOid"),
+                    n.path("isDraft").asBoolean(false));
         } catch (Exception e) {
             return null;
         }

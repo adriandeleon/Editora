@@ -64,6 +64,9 @@ class AcpClientConfigTest {
             var started = client.newSession(Path.of("."));
             respond(client, process.take(), modern);
             assertEquals("model-a", started.join().currentModelId());
+            assertTrue(
+                    client.setEffort("s1", "high").isCompletedExceptionally(),
+                    "an agent with no thought_level option has no effort to set: refused, nothing sent");
             var changed = client.setModel("s1", "model-b");
             var request = process.take();
             assertEquals("session/set_config_option", request.path("method").asText());
@@ -107,6 +110,59 @@ class AcpClientConfigTest {
             legacyMode.join();
         } finally {
             connectionField.set(client, null); // the fake connection has nothing to stop
+            client.dispose();
+        }
+    }
+
+    @Test
+    void aResumeLoadsTheSessionWhenTheAgentCanSoItsChatIsReplayed() throws Exception {
+        // Smoke F3: a resumed chat came back empty. session/resume reopens a chat without replaying it; an agent
+        // that offers session/load (Codex's adapter, the Editora Agent) replays the chat to a load.
+        assertEquals("session/load", resumeMethodFor(mapper.readTree("""
+                {"protocolVersion":1,"agentCapabilities":{"loadSession":true,"sessionCapabilities":{"resume":{}}}}
+                """)));
+        assertEquals("session/resume", resumeMethodFor(mapper.readTree("""
+                {"protocolVersion":1,"agentCapabilities":{"loadSession":false}}
+                """)));
+        assertEquals("session/resume", resumeMethodFor(mapper.readTree("{\"protocolVersion\":1}")));
+    }
+
+    /** The method {@code resumeSession} sends to an agent that answered {@code initialize} with {@code init}. */
+    private String resumeMethodFor(JsonNode init) throws Exception {
+        var process = new CapturingProcess();
+        var client = new AcpClient(List.of("unused"), Path.of("."), new AcpClient.Host() {
+            public void onUpdate(AcpJson.Update update) {}
+
+            public void onExit(int code) {}
+
+            public String readTextFile(String path, Integer line, Integer limit) {
+                return "";
+            }
+
+            public void writeTextFile(String path, String content) {}
+
+            public CompletableFuture<String> requestPermission(String title, List<AcpJson.PermissionOption> options) {
+                return CompletableFuture.completedFuture(null);
+            }
+        });
+        Field connectionField = AcpClient.class.getDeclaredField("connection");
+        connectionField.setAccessible(true);
+        connectionField.set(client, AcpTestConnections.alive(process.getOutputStream()));
+        Field writerField = AcpClient.class.getDeclaredField("writer");
+        writerField.setAccessible(true);
+        writerField.set(client, process.writer);
+        try {
+            var initialized = client.initialize();
+            respond(client, process.take(), init);
+            initialized.join();
+            var resumed = client.resumeSession("s1", Path.of("."));
+            JsonNode request = process.take();
+            assertEquals("s1", request.path("params").path("sessionId").asText());
+            respond(client, request, mapper.createObjectNode());
+            resumed.join();
+            return request.path("method").asText();
+        } finally {
+            connectionField.set(client, null);
             client.dispose();
         }
     }

@@ -25,6 +25,7 @@ import java.util.logging.Logger;
 import com.editora.agent.InProcessAcpTransport;
 import com.editora.ai.AgentProviders;
 import com.editora.mcp.McpBridge;
+import com.editora.mcp.McpChats;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -79,7 +80,8 @@ public final class EditoraAgent {
     /** The folder the connection was opened in: a session that names none works here. */
     private Path connectionFolder = Path.of("").toAbsolutePath();
 
-    private final ToolRegistry registry = new ToolRegistry(allTools());
+    /** The tools this agent offers: without the window-only ones when its bridge has no window (ADE M2 §4). */
+    private final ToolRegistry registry;
 
     /** The first wait before a failed request is sent again, doubled each time (a test shortens it). */
     long retryBaseMillis = 1_000;
@@ -88,6 +90,18 @@ public final class EditoraAgent {
 
     /** Hides secrets from all the model is sent: tool results, the editor state, attached files. */
     private final SecretRedactor redactor;
+
+    /** Whether this agent's tools look into an IDE window: false for a folder no window has. */
+    private final boolean hasWindow;
+
+    /** Every tool, or those that work with no window when {@code hasWindow} is false. */
+    static List<Tool> tools(boolean hasWindow) {
+        List<Tool> tools = new ArrayList<>(allTools());
+        if (!hasWindow) {
+            tools.removeIf(Tool::needsWindow);
+        }
+        return tools;
+    }
 
     private static List<Tool> allTools() {
         List<Tool> tools = new ArrayList<>(ReadTools.all());
@@ -170,6 +184,14 @@ public final class EditoraAgent {
 
     EditoraAgent(AgentConfig config, ModelClient client, Supplier<String> os) {
         this.config = config;
+        McpBridge bridge = config.bridge();
+        this.hasWindow = bridge == null || bridge.hasWindow();
+        List<Tool> tools = tools(hasWindow);
+        McpChats.Sessions side = config.sideSessions();
+        if (side != null) {
+            tools.addAll(SessionTools.all(side)); // an ADE chat's: its side sessions (docs/ade-side-sessions.md, S4)
+        }
+        this.registry = new ToolRegistry(tools);
         this.client = client;
         this.os = os;
         this.store = config.chatsDir() == null ? null : new ChatStore(config.chatsDir());
@@ -290,8 +312,8 @@ public final class EditoraAgent {
         String cwd = params.path("cwd").asText("");
         Path folder =
                 cwd.isBlank() ? connectionFolder : Path.of(cwd).toAbsolutePath().normalize();
-        Session s =
-                new Session(UUID.randomUUID().toString(), folder, SystemPrompt.build(folder, os.get()), config.model());
+        Session s = new Session(
+                UUID.randomUUID().toString(), folder, SystemPrompt.build(folder, os.get(), hasWindow), config.model());
         sessions.put(s.id, s);
         ObjectNode r = m.createObjectNode().put("sessionId", s.id);
         addConfigOptions(r, s);
@@ -320,7 +342,7 @@ public final class EditoraAgent {
         Session s = new Session(
                 saved.id(),
                 folder,
-                SystemPrompt.build(folder, os.get()),
+                SystemPrompt.build(folder, os.get(), hasWindow),
                 saved.model().isBlank() ? config.model() : saved.model());
         Mode mode = Mode.from(saved.mode());
         if (mode != null) {
@@ -972,6 +994,11 @@ public final class EditoraAgent {
             }
 
             @Override
+            public String sessionId() {
+                return s.id;
+            }
+
+            @Override
             public @Nullable McpBridge bridge() {
                 return config.bridge();
             }
@@ -1102,6 +1129,12 @@ public final class EditoraAgent {
 
             @Override
             public void allowAction(String title, String key, String kind) throws Tool.Failure {
+                allowAction(title, key, kind, null);
+            }
+
+            @Override
+            public void allowAction(String title, String key, String kind, @Nullable String command)
+                    throws Tool.Failure {
                 if (s.mode == Mode.PLAN) {
                     throw new Tool.Failure("Plan mode: acting on the editor is off. Say what you would do instead;"
                             + " the user can switch to Edit mode.");
@@ -1109,7 +1142,7 @@ public final class EditoraAgent {
                 if (s.allowedActions.contains(key)) {
                     return;
                 }
-                if (!askPermission(s, turn, title, kind, null, () -> s.allowedActions.add(key))) {
+                if (!askPermission(s, turn, title, kind, null, command, () -> s.allowedActions.add(key))) {
                     throw new Tool.Failure(
                             "The user declined: " + title + ". Do not try it again; ask what they" + " want instead.");
                 }
@@ -1122,7 +1155,8 @@ public final class EditoraAgent {
                                 + " can switch to Edit mode.");
                     case ASK -> {
                         if (!s.changesAllowed
-                                && !askPermission(s, turn, title, "edit", change, () -> s.changesAllowed = true)) {
+                                && !askPermission(
+                                        s, turn, title, "edit", change, null, () -> s.changesAllowed = true)) {
                             throw new Tool.Failure("The user declined: " + title
                                     + ". Do not try it again; ask what they want instead.");
                         }
@@ -1135,16 +1169,25 @@ public final class EditoraAgent {
 
     /**
      * Asks the user (an ACP permission request) whether {@code title} may go ahead; {@code always} runs when they
-     * allow it for the chat. True when allowed.
+     * allow it for the chat. {@code command}, a shell command, is named in the request. True when allowed.
      */
     private boolean askPermission(
-            Session s, ModelClient.Turn turn, String title, String kind, Tool.@Nullable Change change, Runnable always)
+            Session s,
+            ModelClient.Turn turn,
+            String title,
+            String kind,
+            Tool.@Nullable Change change,
+            @Nullable String command,
+            Runnable always)
             throws Tool.Failure {
         ObjectNode params = m.createObjectNode().put("sessionId", s.id);
         ObjectNode call = params.putObject("toolCall")
                 .put("toolCallId", "ask-" + nextRequestId.get())
                 .put("title", title)
                 .put("kind", kind);
+        if (command != null) {
+            call.putObject("rawInput").put("command", command); // the card offers a rule for it
+        }
         if (change != null) {
             call.putArray("locations").addObject().put("path", change.file().toString());
             diffBlock(call.putArray("content"), change);

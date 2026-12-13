@@ -360,6 +360,17 @@ final class SessionTable {
         }
     }
 
+    /** A pending idle eviction: its session, and how long until its timer fires. */
+    record PendingEviction(LanguageServerSession session, long delayNanos) {}
+
+    /** The idle evictions pending, by session key: which servers this window has let go of, oldest first to fire. */
+    synchronized Map<String, PendingEviction> pendingEvictions() {
+        Map<String, PendingEviction> out = new HashMap<>();
+        evictions.forEach((key, e) -> out.put(
+                key, new PendingEviction(e.session(), e.timer().getDelay(java.util.concurrent.TimeUnit.NANOSECONDS))));
+        return out;
+    }
+
     /** An eviction timer of session key {@code key} fired: it is no longer pending (a newer one is not cancelled). */
     synchronized void evictionFired(String key) {
         evictions.remove(key);

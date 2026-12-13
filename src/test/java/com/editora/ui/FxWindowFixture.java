@@ -31,6 +31,8 @@ import com.editora.config.ConfigManager;
 import com.editora.config.Project;
 import com.editora.config.SharedConfig;
 import com.editora.plugin.PluginManager;
+import com.editora.process.ProcessKind;
+import com.editora.process.ProcessRegistry;
 import com.editora.testkit.Await;
 
 /**
@@ -46,6 +48,15 @@ final class FxWindowFixture implements AutoCloseable {
     final Path configDir;
     final SharedConfig shared;
     final WindowManager windowManager;
+
+    /**
+     * The open ADE window as its class: {@link WindowManager#ade()} hands {@code ui} an {@link AdeWindow}, since no
+     * {@code ui} class names {@code com.editora.ade}; tests may.
+     */
+    com.editora.ade.@org.jspecify.annotations.Nullable AdeController ade() {
+        return (com.editora.ade.AdeController) windowManager.ade();
+    }
+
     final MainController controller;
     /** This window's own folder for Export Configuration's zip, deleted on {@link #dispose()}. */
     final Path exportDir;
@@ -60,6 +71,9 @@ final class FxWindowFixture implements AutoCloseable {
     boolean keepSharedConfigRunning;
 
     private boolean disposed;
+
+    /** The agents running when this fixture was built: another fixture's, never stopped by this one's disposal. */
+    private final Set<Process> agentsBefore = agents();
 
     private FxWindowFixture(Path configDir, SharedConfig shared, WindowManager wm, MainController controller) {
         this.configDir = configDir;
@@ -425,6 +439,17 @@ final class FxWindowFixture implements AutoCloseable {
                     }
                 }
                 try {
+                    // An MCP server no window owns (the ADE's) is app-wide state: it must not reach the next test.
+                    WindowMcpSupport.stopUnowned(shared.getSettings(), true);
+                } catch (RuntimeException e) {
+                    cleanupFailure = combineRuntime(cleanupFailure, e);
+                }
+                try {
+                    windowManager.projectServices().closeAll(); // folder services a test leased past its windows
+                } catch (RuntimeException e) {
+                    cleanupFailure = combineRuntime(cleanupFailure, e);
+                }
+                try {
                     FxTestSupport.<PluginManager>field(windowManager, "pluginManager")
                             .closeAll();
                 } catch (RuntimeException e) {
@@ -446,6 +471,11 @@ final class FxWindowFixture implements AutoCloseable {
         }
         try {
             awaitServersGone(configDir);
+        } catch (RuntimeException e) {
+            failure = combine(failure, e);
+        }
+        try {
+            awaitAgentsGone(agentsBefore);
         } catch (RuntimeException e) {
             failure = combine(failure, e);
         }
@@ -513,6 +543,42 @@ final class FxWindowFixture implements AutoCloseable {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             servers.forEach(ProcessHandle::destroyForcibly);
+        }
+    }
+
+    /** The agent programs running now ({@link ProcessKind#AGENT}, as {@link ProcessRegistry} tracks them). */
+    private static Set<Process> agents() {
+        Set<Process> found = new HashSet<>();
+        for (ProcessRegistry.Tracked t : ProcessRegistry.tracked()) {
+            if (t.label().kind() == ProcessKind.AGENT) {
+                found.add(t.process());
+            }
+        }
+        return found;
+    }
+
+    /**
+     * Stops the agent programs started since this fixture was built and waits for them to end. Closing an ADE window
+     * stops its agents ({@link ProcessRegistry#killTree}: asked first, forced {@link ProcessRegistry#GRACE_MS}
+     * later) without waiting for them, and an agent works in the test's folder (a session's worktree): one still
+     * ending after the test was a program in the {@code @TempDir} as JUnit deleted it, which Windows refuses while
+     * it is the program's working folder. An agent no window stopped (a test that left its ADE open) is stopped here.
+     */
+    private static void awaitAgentsGone(Set<Process> before) {
+        List<Process> started =
+                agents().stream().filter(p -> !before.contains(p)).toList();
+        if (started.isEmpty()) {
+            return;
+        }
+        started.forEach(ProcessRegistry::killTree);
+        try {
+            CompletableFuture.allOf(started.stream().map(Process::onExit).toArray(CompletableFuture[]::new))
+                    .get(30, TimeUnit.SECONDS);
+        } catch (TimeoutException | ExecutionException e) {
+            started.forEach(Process::destroyForcibly);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            started.forEach(Process::destroyForcibly);
         }
     }
 

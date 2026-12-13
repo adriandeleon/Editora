@@ -115,8 +115,9 @@ public final class ConfigImport {
      * They are the switches an MCP client is barred from too ({@code McpAccess.commandRefusal}): turning plugins
      * on re-arms every earlier consent at the next launch, the registry URL and its signature check decide what
      * code can be installed, the Initializr URL decides where a new Spring Boot project (and the build wrapper
-     * it runs) comes from, and the MCP keys decide whether an outside agent can drive the editor and whether
-     * its edits and commands are asked about. A shared zip that set them would make that decision for the user,
+     * it runs) comes from, the MCP keys decide whether an outside agent can drive the editor and whether its
+     * edits and commands are asked about, and the agent's "Always allow" rules decide what it does unasked. A
+     * shared zip that set them would make that decision for the user,
      * behind a dialog that only says preferences replace theirs. Any key naming "trust" is kept out the same way
      * ({@link #isSecurityKey}); the trusted folders themselves are in their own file, which is never imported.
      */
@@ -129,6 +130,7 @@ public final class ConfigImport {
             "mcpEditsNeedApproval",
             "mcpCommandsNeedApproval",
             "mcpAllowedCommands",
+            "agentAllowRules",
             "claudeIdeTrial");
 
     /** Whether an import leaves {@code settings.json} key {@code key} as it is here ({@link #SECURITY_KEYS}). Pure. */

@@ -90,6 +90,23 @@ public interface ForgeCli {
     /** The checked-out branch's pull request and its checks (the status bar's roll-up). */
     GitHubService.BranchChecks branchChecks(Calls c);
 
+    /**
+     * One Auto-fix poll of pull request {@code number} ({@code prUrl}, its web address, when known): its state, heads,
+     * mergeability, auto-merge, the head's checks and its latest comments, with the signed-in login. Never writes to
+     * the forge. {@code memo} keeps what a poll need not ask again (GitLab's viewer and authors' access).
+     */
+    default PrWatchAnswer prWatch(Calls c, @Nullable String prUrl, int number, PrWatchMemo memo) {
+        return PrWatchAnswer.failed(UNSUPPORTED);
+    }
+
+    /**
+     * When the forge's rate limit for {@link #prWatch} comes back (epoch milliseconds), read without spending any of
+     * it; {@code 0} when this forge has no such call or it did not answer.
+     */
+    default long rateLimitReset(Calls c, @Nullable String prUrl) {
+        return 0;
+    }
+
     /** The checked-out branch's pull request, or {@code null} when it has none. */
     PrViewParser.@Nullable PrDetail currentBranchPr(Calls c, boolean logged);
 

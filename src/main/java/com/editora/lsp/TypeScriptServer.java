@@ -218,12 +218,63 @@ public final class TypeScriptServer {
     }
 
     /**
+     * Node's own heap limit for tsserver, in MiB, when Editora names none: V8's default on a 64-bit machine with 16 GB
+     * or more (it aborted at 4,288 MB on VS Code's repository, docs/ade-lsp-memory-2026-12.md). A tsserver allowed more
+     * than this counts as heavy ({@link LspSlots#heavyWhenRaised}).
+     */
+    public static final int NODE_DEFAULT_HEAP_MIB = 4096;
+
+    /** The smallest heap the setting keeps, in MiB: below it tsserver cannot load the standard library's types. */
+    public static final int MIN_MEMORY_MIB = com.editora.config.Settings.TYPESCRIPT_MIN_MEMORY;
+
+    /** The largest heap the setting keeps, in MiB. */
+    public static final int MAX_MEMORY_MIB = com.editora.config.Settings.TYPESCRIPT_MAX_MEMORY;
+
+    /** The setting as kept: 0 (Node's default) for 0 or less, else within {@link #MIN_MEMORY_MIB}–{@link #MAX_MEMORY_MIB}. */
+    public static int maxMemory(int mib) {
+        return mib <= 0 ? 0 : Math.clamp(mib, MIN_MEMORY_MIB, MAX_MEMORY_MIB);
+    }
+
+    /** The heap tsserver gets with setting {@code mib}: Node's default for 0. Pure. */
+    public static int heapMib(int mib) {
+        int kept = maxMemory(mib);
+        return kept == 0 ? NODE_DEFAULT_HEAP_MIB : kept;
+    }
+
+    /**
+     * The heap to offer after tsserver ran out of {@code currentMib} (the setting; 0 = Node's default) on this
+     * machine: twice the heap it had, at most half the memory the machine is sold with (in whole GiB); 0 when that is
+     * no more than it had, and raising it would only move the crash.
+     */
+    public static int raisedMemory(int currentMib) {
+        return raisedMemory(currentMib, LspSlots.totalMemory());
+    }
+
+    /** As {@link #raisedMemory(int)}, on a machine with {@code ramBytes} of memory (unknown, 0 or less: 16 GB). Pure. */
+    public static int raisedMemory(int currentMib, long ramBytes) {
+        int had = heapMib(currentMib);
+        long half = LspSlots.nominalGib(ramBytes) / 2 * 1024;
+        long next = Math.min(Math.min(2L * had, half), MAX_MEMORY_MIB);
+        return next > had ? (int) next : 0;
+    }
+
+    /**
      * The {@code initializationOptions}: the tsserver to run, automatic type acquisition (off unless the user
      * turned it on — it runs {@code npm install} against the registry, Node review B4), and for the shared
      * loose-files session no separate syntax server (one tsserver instead of two).
      */
     public static Map<String, Object> initializationOptions(
             @Nullable Path tsserver, boolean typeAcquisition, boolean loose) {
+        return initializationOptions(tsserver, typeAcquisition, loose, 0);
+    }
+
+    /**
+     * As {@link #initializationOptions(Path, boolean, boolean)}, with tsserver's heap limit: {@code maxTsServerMemory}
+     * (MiB), which typescript-language-server passes to each tsserver it forks as Node's
+     * {@code --max-old-space-size}. Left out at 0, so Node's default applies.
+     */
+    public static Map<String, Object> initializationOptions(
+            @Nullable Path tsserver, boolean typeAcquisition, boolean loose, int maxMemoryMib) {
         Map<String, Object> options = new LinkedHashMap<>();
         Map<String, Object> server = new LinkedHashMap<>();
         if (tsserver != null) {
@@ -236,6 +287,10 @@ public final class TypeScriptServer {
             options.put("tsserver", server);
         }
         options.put("disableAutomaticTypingAcquisition", !typeAcquisition);
+        int heap = maxMemory(maxMemoryMib);
+        if (heap > 0) {
+            options.put("maxTsServerMemory", heap);
+        }
         return options;
     }
 
@@ -298,6 +353,37 @@ public final class TypeScriptServer {
         String code = m.group(1);
         String signal = m.group(2).replaceAll("[.,;]+$", "");
         return !"null".equals(signal) || !"0".equals(code);
+    }
+
+    /** What V8 writes when a heap is full: "Reached heap limit", "JavaScript heap out of memory". */
+    private static final Pattern HEAP_EXHAUSTED = Pattern.compile(
+            "JavaScript heap out of memory|Reached heap limit|Ineffective mark-compacts near heap limit");
+
+    /**
+     * Whether {@code text} (a {@code window/logMessage} or a line of stderr) says a tsserver ran out of memory: V8's
+     * own words, which reach the log when typescript-language-server forwards tsserver's stderr (the loose-files
+     * session's single tsserver) or when the server itself runs out; or tsserver ended by an abort, which is how V8
+     * ends a full heap: {@code [tsserver] Exited. Code: null. Signal: SIGABRT} (POSIX), exit code 134 (a shell's
+     * 128 + SIGABRT) or 3221226505 ({@code 0xC0000409}, Windows' fail-fast). typescript-language-server drops its
+     * semantic tsserver's stderr, so the abort is all it says of an out-of-memory death. Pure.
+     */
+    public static boolean tsserverOutOfMemory(@Nullable String text) {
+        if (text == null) {
+            return false;
+        }
+        if (HEAP_EXHAUSTED.matcher(text).find()) {
+            return true;
+        }
+        Matcher m = TSSERVER_EXITED.matcher(text);
+        if (!m.find()) {
+            return false;
+        }
+        String code = m.group(1);
+        String signal = m.group(2).replaceAll("[.,;]+$", "");
+        return "SIGABRT".equals(signal)
+                || "134".equals(code)
+                || "3221226505".equals(code)
+                || "-1073740791".equals(code);
     }
 
     /**

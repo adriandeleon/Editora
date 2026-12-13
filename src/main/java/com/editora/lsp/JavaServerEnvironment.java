@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * The JVM options jdtls is launched with ({@link #OPTIONS}): ordered document lifecycle and completion
  * processing ({@code -Djava.lsp.joinOnCompletion=true}), Eclipse's project metadata kept in the workspace
- * instead of the user's project folder, and vscode-java's heap and GC defaults.
+ * instead of the user's project folder, vscode-java's heap cap, and a collector that gives memory back (G1).
  *
  * <p>The option goes on the <b>command line</b> wherever Editora knows how to put it there — the jdtls
  * launcher script ({@code --jvm-arg=…}) and a direct {@code java …} command ({@code -D…} right after the
@@ -30,9 +30,18 @@ final class JavaServerEnvironment {
 
     /**
      * One JVM option and the prefix that says the user already chose its value — on the command, or in an
-     * inherited {@code JDK_JAVA_OPTIONS}-style variable — in which case it is left out.
+     * inherited {@code JDK_JAVA_OPTIONS}-style variable — in which case it is left out. A {@code gcTuning} option
+     * belongs to Editora's collector and is also left out when the user chose a collector of their own ({@link
+     * #GC_CHOICE}): G1's periodic collection means nothing to ZGC.
      */
-    record Option(String prefix, String value) {}
+    record Option(String prefix, String value, boolean gcTuning) {
+        Option(String prefix, String value) {
+            this(prefix, value, false);
+        }
+    }
+
+    /** The prefix of the option that chooses jdtls's collector ({@code -XX:+UseG1GC}, the user's own). */
+    static final String GC_CHOICE = "-XX:+Use";
 
     /**
      * What jdtls runs with unless the command or its environment says otherwise:
@@ -43,9 +52,16 @@ final class JavaServerEnvironment {
      *   <li>{@code generatesMetadataFilesAtProjectRoot=false}: Eclipse's {@code .project}, {@code .classpath}
      *       and {@code .settings/} go into jdtls's {@code -data} workspace instead of every imported project
      *       and module, where they showed up in {@code git status}. vscode-java's default.
-     *   <li>The heap and GC: the launcher reserves {@code -Xms1G} and sets no cap, so a seven-class project
-     *       cost 1.3–2.5 GB per server (C11). These are vscode-java's {@code java.jdt.ls.vmargs} defaults; a
-     *       later {@code -Xms} wins over the launcher's.
+     *   <li>The heap: the launcher reserves {@code -Xms1G} and sets no cap, so a seven-class project cost
+     *       1.3–2.5 GB per server (C11). {@code -Xmx2G -Xms100m} are vscode-java's {@code java.jdt.ls.vmargs}
+     *       defaults; a later {@code -Xms} wins over the launcher's.
+     *   <li>The collector: G1, with a collection every 30 s while idle and at most half the heap left free
+     *       ({@code MaxHeapFreeRatio=50}, the default is 70). vscode-java's ParallelGC grew every jdtls to its 2 GB
+     *       cap while it indexed: a cold index of this repository peaked at 1.9 GB per server, and at 1.2–1.6 GB
+     *       with these flags, in the same time and for no more CPU; idle it holds 1.1–1.2 GB. A tighter ratio (30,
+     *       with {@code MinHeapFreeRatio=10}) held 1.0 GB idle but marked the heap every second and cost 10–19%
+     *       more CPU ({@code docs/ade-lsp-memory-2026-12.md}, measured 2026-12-09). A user's own Min or Max ratio
+     *       leaves this one out: a minimum above 50 would stop the JVM.
      * </ul>
      */
     static final List<Option> OPTIONS = List.of(
@@ -55,9 +71,9 @@ final class JavaServerEnvironment {
                     "-Djava.import.generatesMetadataFilesAtProjectRoot=false"),
             new Option("-Xmx", "-Xmx2G"),
             new Option("-Xms", "-Xms100m"),
-            new Option("-XX:+Use", "-XX:+UseParallelGC"),
-            new Option("-XX:GCTimeRatio", "-XX:GCTimeRatio=4"),
-            new Option("-XX:AdaptiveSizePolicyWeight", "-XX:AdaptiveSizePolicyWeight=90"),
+            new Option(GC_CHOICE, "-XX:+UseG1GC"),
+            new Option("-XX:G1PeriodicGCInterval", "-XX:G1PeriodicGCInterval=30000", true),
+            new Option("HeapFreeRatio", "-XX:MaxHeapFreeRatio=50", true),
             new Option("-Dsun.zip.disableMemoryMapping", "-Dsun.zip.disableMemoryMapping=true"));
 
     private JavaServerEnvironment() {}
@@ -80,7 +96,9 @@ final class JavaServerEnvironment {
         if (!"java".equals(serverId) || command.isEmpty()) return command;
         // A command or inherited JVM option is an intentional override, including an explicit false.
         List<String> missing = new ArrayList<>();
+        boolean ownCollector = chosen(GC_CHOICE, command, environment);
         for (Option option : OPTIONS) {
+            if (option.gcTuning() && ownCollector) continue;
             if (!chosen(option.prefix(), command, environment)) {
                 missing.add(option.value());
             }
@@ -133,6 +151,34 @@ final class JavaServerEnvironment {
         List<String> extended = new ArrayList<>(command);
         extended.add(1, "--java-executable=" + javaExecutable);
         return List.copyOf(extended);
+    }
+
+    /** The system property that points jdtls at a library index folder shared by its workspaces. */
+    static final String SHARED_INDEX_PROPERTY = "-Djdt.core.sharedIndexLocation";
+
+    /**
+     * {@code command} with {@code -Djdt.core.sharedIndexLocation=<dir>} when it is jdtls's own launcher (as
+     * {@code --jvm-arg=}) or {@code java} itself; otherwise, or when the command or an inherited
+     * {@code JDK_JAVA_OPTIONS}-style variable already sets the property, {@code command} unchanged. jdtls then keeps
+     * the JDK's and the libraries' indexes there once instead of in every {@code -data} workspace. A local server
+     * only: the folder is on this machine. Pure but for {@code isLauncher}.
+     */
+    static List<String> withSharedIndex(
+            List<String> command, @Nullable Path dir, Map<String, String> environment, Predicate<String> isLauncher) {
+        if (dir == null || command.isEmpty() || chosen(SHARED_INDEX_PROPERTY, command, environment)) {
+            return command;
+        }
+        String property = SHARED_INDEX_PROPERTY + "=" + dir;
+        String exe = command.get(0);
+        List<String> out = new ArrayList<>(command);
+        if (isLauncherName(exe) && isLauncher.test(exe)) {
+            out.add(1, "--jvm-arg=" + property);
+        } else if (isJavaExecutable(exe)) {
+            out.add(1, property);
+        } else {
+            return command; // a wrapper of the user's: its arguments are not ours to extend
+        }
+        return List.copyOf(out);
     }
 
     private static String fileName(String executable) {

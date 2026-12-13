@@ -64,7 +64,10 @@ class MapCardCostFxTest {
         ProjectMapView view = FxTestSupport.callOnFx(() -> {
             ProjectMapView made = new ProjectMapView(path -> {}, path -> false, path -> false);
             stage[0] = new Stage();
-            stage[0].setScene(new Scene(new StackPane(made), 1600, 1000));
+            // 900 high, not 1000: JavaFX's headless screen is 1000 x 1000, and a window reaching past its last row
+            // makes
+            // HeadlessWindow.blit throw IndexOutOfBoundsException on the FX thread for every frame it copies.
+            stage[0].setScene(new Scene(new StackPane(made), 1600, 900));
             stage[0].show();
             made.setRoot(project);
             made.setCardLimit(most);

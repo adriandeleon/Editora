@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import javafx.beans.binding.Bindings;
@@ -150,6 +151,9 @@ final class MainMenuBar {
 
     private final Consumer<String> run;
 
+    /** The menus this bar shows when they are not the IDE's ({@link MenuBarModel#menus}); null for the IDE's. */
+    private final @Nullable List<MenuBarModel.MenuSpec> table;
+
     /** Which table is currently built — the full menu, or Simple UI mode's reduced one. */
     private boolean simple;
 
@@ -162,6 +166,22 @@ final class MainMenuBar {
             Supplier<Chrome.PaletteGates> gates,
             Supplier<Chrome.PaletteContext> context,
             Consumer<String> run) {
+        this(registry, chordsByCommand, gates, context, run, null);
+    }
+
+    /**
+     * A bar built from {@code table} rather than the IDE window's {@link MenuBarModel}: the ADE window's menus
+     * (docs/ade-ui-design.md), whose rows are commands of its own registry. Laid out, titled, chorded and gated as
+     * the IDE's bar is (MENU-01, MENU-02, Pauta 6.2.0); Simple mode and the AI menu do not apply to it.
+     */
+    MainMenuBar(
+            CommandRegistry registry,
+            Supplier<Map<String, String>> chordsByCommand,
+            Supplier<Chrome.PaletteGates> gates,
+            Supplier<Chrome.PaletteContext> context,
+            Consumer<String> run,
+            @Nullable List<MenuBarModel.MenuSpec> table) {
+        this.table = table;
         this.registry = registry;
         this.chordsByCommand = chordsByCommand;
         this.gates = gates;
@@ -196,7 +216,8 @@ final class MainMenuBar {
         menuGroups.clear();
         unbuilt.clear();
         commandIds.clear();
-        for (MenuBarModel.MenuSpec spec : MenuBarModel.menus(simple, ai)) {
+        List<MenuBarModel.MenuSpec> fixed = table;
+        for (MenuBarModel.MenuSpec spec : fixed != null ? fixed : MenuBarModel.menus(simple, ai)) {
             for (String entry : spec.allEntries()) {
                 if (!MenuBarModel.SEPARATOR.equals(entry)) {
                     commandIds.add(entry);
@@ -532,8 +553,27 @@ final class MainMenuBar {
         return true;
     }
 
-    /** A row's menu title: its command's ({@link com.editora.editor.MenuTitles#forCommand}), or its id for one not registered. */
+    /**
+     * A window's own titles for some rows, before the catalog's: the ADE's Session menu calls the IDE's chat commands
+     * sessions (M6 smoke S11). Null for a row it leaves alone; none by default.
+     */
+    private Function<String, @Nullable String> ownTitles = id -> null;
+
+    /** Sets a window's own row titles ({@link #ownTitles}) and titles the rows again. */
+    void setOwnTitles(Function<String, @Nullable String> titles) {
+        this.ownTitles = titles;
+        refresh();
+    }
+
+    /**
+     * A row's menu title: the window's own ({@link #ownTitles}), else its command's
+     * ({@link com.editora.editor.MenuTitles#forCommand}), or its id for one not registered.
+     */
     private String menuTitle(String id) {
+        String own = ownTitles.apply(id);
+        if (own != null) {
+            return own;
+        }
         return registry.get(id)
                 .map(command -> MenuTitles.forCommand(id, command.title()))
                 .orElse(id);
@@ -621,7 +661,7 @@ final class MainMenuBar {
         Chrome.PaletteContext ctx = context.get();
         Map<Chrome.DisabledReason, String> sentences = new HashMap<>();
         for (Map.Entry<String, Row> e : items.entrySet()) {
-            Chrome.DisabledReason reason = Chrome.disabledReason(e.getKey(), g, ctx);
+            Chrome.DisabledReason reason = reasonFor(e.getKey(), g, ctx);
             showAvailability(
                     e.getValue().item(),
                     reason == null ? null : sentences.computeIfAbsent(reason, MainMenuBar::reasonSentence));
@@ -643,6 +683,30 @@ final class MainMenuBar {
         return literal == null ? tr(reason.messageKey()) : tr(reason.messageKey(), literal);
     }
 
+    /**
+     * Why a window's own commands cannot run now, beyond the feature gates and the editor context: the ADE window's
+     * card commands, which act only while their card shows (KBD-01, KBD-04). None by default.
+     */
+    private Function<String, Chrome.@Nullable DisabledReason> moreReasons = id -> null;
+
+    /** Sets why a window's own commands cannot run now ({@link #moreReasons}); the rows show it from the next pass. */
+    void setMoreReasons(Function<String, Chrome.@Nullable DisabledReason> reasons) {
+        this.moreReasons = reasons;
+    }
+
+    /** Why {@code id} cannot run now: a gate or the context first, then the window's own reasons; null when it can. */
+    private Chrome.@Nullable DisabledReason reasonFor(String id, Chrome.PaletteGates g, Chrome.PaletteContext ctx) {
+        Chrome.DisabledReason reason = Chrome.disabledReason(id, g, ctx);
+        return reason != null ? reason : moreReasons.apply(id);
+    }
+
+    /** Why {@code id}'s row cannot run now, the sentence it shows; null when it can (tests). */
+    @Nullable
+    String unavailableSentence(String id) {
+        Chrome.DisabledReason reason = reasonFor(id, gates.get(), context.get());
+        return reason == null ? null : reasonSentence(reason);
+    }
+
     /** Where a row that cannot run says why when it is chosen: the window's status bar. */
     private Consumer<String> sayUnavailable = message -> {};
 
@@ -656,7 +720,7 @@ final class MainMenuBar {
      * answer is taken afresh: the state may have moved since the menu opened.
      */
     private void choose(String id) {
-        Chrome.DisabledReason reason = Chrome.disabledReason(id, gates.get(), context.get());
+        Chrome.DisabledReason reason = reasonFor(id, gates.get(), context.get());
         if (reason == null) {
             run.accept(id);
             return;

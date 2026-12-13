@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -240,6 +241,11 @@ class KeymapsTest {
     @Test
     void everyChordKeyPartIsProducibleByTheDispatcher() {
         String shiftGlyphs = "?!@#$%^&*()_+{}|:\"<>~";
+        // Every key name chord() can emit: a token naming any other key ("C-S-period" for "C-S-.") never fires.
+        Set<String> names = new TreeSet<>();
+        for (KeyCode code : KeyCode.values()) {
+            names.add(KeyDispatcher.keyName(code));
+        }
         for (String resource : allKeymapResources()) {
             for (String sequence : load(resource).keySet()) {
                 for (String token : sequence.split(" ")) {
@@ -249,6 +255,11 @@ class KeymapsTest {
                             key = key.substring(mod.length());
                         }
                     }
+                    assertTrue(
+                            names.contains(key)
+                                    || key.length() == 1 && Character.isUpperCase(key.charAt(0))
+                                    || key.length() == 1 && shiftGlyphs.indexOf(key.charAt(0)) >= 0,
+                            resource + ": token '" + token + "' names key '" + key + "', which chord() never emits");
                     if (key.length() == 1) {
                         char c = key.charAt(0);
                         assertFalse(
@@ -510,6 +521,233 @@ class KeymapsTest {
             Collection<String> commands = load(resource).values();
             assertTrue(commands.contains("window.other"), resource + " binds window.other");
             assertTrue(commands.contains("window.otherReverse"), resource + " binds window.otherReverse");
+        }
+    }
+
+    /** The ADE's commands that every keymap gives a key (docs/ade-ui-design.md, "Keyboard"). */
+    private static List<String> adeCommands() {
+        List<String> ids = new ArrayList<>(List.of(
+                "tool.adeDiff",
+                "tool.adePlan",
+                "tool.adeTerminal",
+                "tool.adeFiles",
+                "tool.adeRunTest",
+                "tool.adeProblems",
+                "tool.adePr",
+                "tool.adePreview",
+                "ade.nextWaiting",
+                "agent.permission.allow",
+                "agent.permission.allowAlways",
+                "agent.permission.reject",
+                "ade.toggleUnread",
+                "ade.togglePin",
+                "ade.archiveSession",
+                "ade.toggleSplit",
+                "agent.selectMode",
+                "ade.cycleMode"));
+        for (int n = 1; n <= 9; n++) {
+            ids.add("ade.goToSession" + n);
+        }
+        return ids;
+    }
+
+    /**
+     * Every keymap binds the ADE's commands: the side panes, the next session waiting on you, the permission answers,
+     * the session actions and Ctrl+1…9. One chord each, so a press means one thing.
+     */
+    @Test
+    void everyKeymapBindsTheAdeCommands() {
+        for (String resource : allKeymapResources()) {
+            Map<String, String> map = load(resource);
+            for (String id : adeCommands()) {
+                long chords = map.values().stream().filter(id::equals).count();
+                assertEquals(1, chords, resource + " binds " + id + " " + chords + " times");
+            }
+        }
+    }
+
+    /**
+     * Linux re-check 2026-12-10 (N4): in a text field (the ADE composer) GTK's input method takes Ctrl+Shift+U for
+     * Unicode entry, so New session never fired there. Every non-Mac keymap keeps Ctrl+Shift+U and adds a second chord
+     * the input method leaves alone, listed first so menus and tooltips show it; ⇧⌘U has no such clash on macOS.
+     */
+    @Test
+    void newSessionHasAChordTheLinuxInputMethodDoesNotTake() {
+        Map<String, String> second = Map.of(
+                "cua", "C-S-n",
+                "emacs", "C-S-n",
+                "sublime", "C-S-n",
+                "vscode", "C-S-n",
+                "intellij", "C-M-j"); // C-S-n is Go to File there
+        second.forEach((keymap, chord) -> {
+            String resource = "/com/editora/keymaps/" + keymap + ".json";
+            Map<String, String> map = load(resource);
+            assertEquals("agent.newSession", map.get(chord), resource + " " + chord);
+            assertEquals("agent.newSession", map.get("C-S-u"), resource + " keeps C-S-u");
+            String first = map.entrySet().stream()
+                    .filter(e -> e.getValue().equals("agent.newSession"))
+                    .findFirst()
+                    .orElseThrow()
+                    .getKey();
+            assertEquals(chord, first, resource + ": the chord a menu shows");
+        });
+        for (String keymap : GUI) {
+            Map<String, String> mac = load("/com/editora/keymaps/" + keymap + ".mac.json");
+            assertEquals(
+                    List.of("Cmd-S-u"),
+                    mac.entrySet().stream()
+                            .filter(e -> e.getValue().equals("agent.newSession"))
+                            .map(Map.Entry::getKey)
+                            .toList(),
+                    keymap + ".mac.json is unchanged");
+        }
+    }
+
+    /** The ADE's chords are the design's: Ctrl+Alt (⌘⌥ on macOS) plus a key, and Ctrl+1…9 (⌘1…9). */
+    @Test
+    void theAdeChordsAreTheDesignsOnEachPlatform() {
+        Map<String, String> cua = load("/com/editora/keymaps/cua.json");
+        // ADE UI/UX review 2026-12-11, W19/W20: Diff 1, Plan 2, Terminal 3, Files 4, Run 5, Problems 6, PR 7,
+        // Preview 8, the stripe's order; Tasks is the Plan pane's now and has no key of its own.
+        List<String> panes = List.of(
+                "tool.adeDiff",
+                "tool.adePlan",
+                "tool.adeTerminal",
+                "tool.adeFiles",
+                "tool.adeRunTest",
+                "tool.adeProblems",
+                "tool.adePr",
+                "tool.adePreview");
+        Map<String, String> cuaMac = load("/com/editora/keymaps/cua.mac.json");
+        for (int n = 1; n <= panes.size(); n++) {
+            assertEquals(panes.get(n - 1), cua.get("C-M-" + n), "C-M-" + n);
+            assertEquals(panes.get(n - 1), cuaMac.get("M-Cmd-" + n), "M-Cmd-" + n);
+        }
+        assertNull(cua.get("C-M-9"), "no ninth pane");
+        for (String resource : allKeymapResources()) {
+            assertFalse(load(resource).containsValue("tool.adeTasks"), resource + ": Tasks is no pane of its own");
+        }
+        assertEquals("ade.nextWaiting", cua.get("C-M-w"));
+        assertEquals("agent.permission.allow", cua.get("C-M-y"));
+        assertEquals("agent.permission.allowAlways", cua.get("C-M-S-y"));
+        assertEquals("agent.permission.reject", cua.get("C-M-x"));
+        assertEquals("ade.toggleSplit", cua.get("C-M-\\"), "the split view (M6 S8)");
+        assertEquals("ade.goToSession1", cua.get("C-1"));
+        assertEquals("ade.goToSession9", cua.get("C-9"));
+        assertEquals("edit.toggleComment", cua.get("C-/"), "Ctrl+/ lists the keys in the ADE (AdeController)");
+        Map<String, String> mac = load("/com/editora/keymaps/cua.mac.json");
+        assertEquals("ade.nextWaiting", mac.get("M-Cmd-w"));
+        assertEquals("ade.goToSession3", mac.get("Cmd-3"));
+        assertEquals("ade.toggleSplit", mac.get("M-Cmd-\\"));
+        // IntelliJ's ⌘1…9 are its tool windows: the sessions take ⌃1…9 there.
+        Map<String, String> ideaMac = load("/com/editora/keymaps/intellij.mac.json");
+        assertEquals("tool.project", ideaMac.get("Cmd-1"));
+        assertEquals("ade.goToSession1", ideaMac.get("C-1"));
+        Map<String, String> emacs = load("/com/editora/keymaps/emacs.json");
+        assertEquals("edit.toggleComment", emacs.get("M-;"), "M-; lists the keys in the ADE (AdeController)");
+        // C-h stays free in Emacs: the pickers' own "docs" key (PickerKeys.freeChord) falls back to F1 otherwise.
+        assertTrue(
+                emacs.keySet().stream().noneMatch(chord -> chord.equals("C-h") || chord.startsWith("C-h ")),
+                "no Emacs binding takes C-h");
+        assertEquals("ade.nextWaiting", emacs.get("C-M-w"));
+        assertEquals("ade.toggleSplit", emacs.get("C-M-\\"));
+    }
+
+    /**
+     * The mode commands (docs/ade-sessions.md, "Mode and model"): Choose Mode on Ctrl+Alt+. and Next Mode on
+     * Ctrl+Alt+Shift+M (⌘⌥. and ⌘⌥⇧M), the same in every keymap. Not Shift+Tab, Claude Code's own key: that moves the
+     * focus back (ACC-06). Each chord is taken by nothing else, and no other binding starts with it.
+     */
+    @Test
+    void theModeCommandsHaveChordsNothingElseUses() {
+        for (String resource : allKeymapResources()) {
+            Map<String, String> map = load(resource);
+            boolean mac = resource.endsWith(".mac.json");
+            String choose = mac ? "M-Cmd-." : "C-M-.";
+            String next = mac ? "M-Cmd-S-m" : "C-M-S-m";
+            assertEquals("agent.selectMode", map.get(choose), resource);
+            assertEquals("ade.cycleMode", map.get(next), resource);
+            for (String chord : List.of(choose, next)) {
+                assertTrue(
+                        map.keySet().stream().noneMatch(other -> other.startsWith(chord + " ")),
+                        resource + ": no sequence starts with " + chord);
+            }
+            assertTrue(
+                    map.entrySet().stream()
+                            .noneMatch(e -> e.getValue().equals("ade.cycleMode")
+                                    && e.getKey()
+                                            .toUpperCase(java.util.Locale.ROOT)
+                                            .contains("TAB")),
+                    resource + ": Next Mode is not on a Tab key");
+            assertFalse(map.containsValue("agent.selectModel"), resource + ": the model picker has no chord");
+        }
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, C19: the plan card's Implement and Reject had no chord. Implement is Ctrl+Alt+Shift+I
+     * and Reject Ctrl+Alt+Shift+X, the permission's Reject with Shift (⌘⌥⇧I and ⌘⌥⇧X), in all nine keymaps. Each chord
+     * is bound once, to that command alone, and no sequence starts with it.
+     */
+    @Test
+    void thePlanCommandsHaveChordsNothingElseUses() {
+        List<String> resources = allKeymapResources();
+        assertEquals(9, resources.size(), resources.toString());
+        for (String resource : resources) {
+            Map<String, String> map = load(resource);
+            boolean mac = resource.endsWith(".mac.json");
+            Map<String, String> chords = Map.of(
+                    mac ? "M-Cmd-S-i" : "C-M-S-i", "ade.plan.implement",
+                    mac ? "M-Cmd-S-x" : "C-M-S-x", "ade.plan.reject");
+            chords.forEach((chord, id) -> {
+                assertEquals(id, map.get(chord), resource + " " + chord);
+                assertEquals(
+                        1, map.values().stream().filter(id::equals).count(), resource + ": " + id + " has one chord");
+                assertTrue(
+                        map.keySet().stream().noneMatch(other -> other.startsWith(chord + " ")),
+                        resource + ": no sequence starts with " + chord);
+            });
+        }
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W6: the ADE runs Find in Transcript on the keymap's Find and Search Sessions on its
+     * Find in Files, wherever the focus is (AdeController's key aliases), which needs each on one key, not a sequence.
+     */
+    @Test
+    void findAndFindInFilesAreOneKeyInEveryKeymap() {
+        for (String resource : allKeymapResources()) {
+            Map<String, String> map = load(resource);
+            for (String id : List.of("find.show", "search.inFiles")) {
+                assertTrue(
+                        map.entrySet().stream()
+                                .anyMatch(e ->
+                                        e.getValue().equals(id) && !e.getKey().contains(" ")),
+                        resource + " binds " + id + " to one key");
+            }
+        }
+    }
+    /**
+     * P10 of docs/ade-redesign-proposals-2026-12-12.md: the ADE's Jump To… is Ctrl+K in the CUA keymap and ⌘K in its
+     * macOS one, where nothing else takes it. The other keymaps keep their own Ctrl+K (Emacs' kill-line, IntelliJ's
+     * Commit, the VS Code and Sublime chord prefix); there the ADE opens Jump To… on their Search Everywhere key
+     * (AdeController.KEY_ALIASES), which every keymap binds to one key.
+     */
+    @Test
+    void jumpToIsCtrlKWhereItIsFreeAndSearchEverywhereEverywhere() {
+        assertEquals("ade.jump", load("/com/editora/keymaps/cua.json").get("C-k"));
+        assertEquals("ade.jump", load("/com/editora/keymaps/cua.mac.json").get("Cmd-k"));
+        assertEquals("edit.killLine", load("/com/editora/keymaps/emacs.json").get("C-k"), "Emacs keeps kill-line");
+        assertEquals("tool.commit", load("/com/editora/keymaps/intellij.json").get("C-k"), "IntelliJ keeps Commit");
+        for (String resource : allKeymapResources()) {
+            Map<String, String> map = load(resource);
+            assertTrue(
+                    map.entrySet().stream()
+                            .anyMatch(e -> e.getValue().equals("search.everywhere")
+                                    && !e.getKey().contains(" ")),
+                    resource + " binds search.everywhere to one key, which opens Jump To… in the ADE");
+            assertTrue(
+                    map.values().stream().filter("ade.jump"::equals).count() <= 1,
+                    resource + " binds ade.jump at most once");
         }
     }
 }

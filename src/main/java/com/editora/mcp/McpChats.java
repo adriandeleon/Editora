@@ -1,0 +1,229 @@
+package com.editora.mcp;
+
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
+
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Which ADE chat an MCP request comes from (docs/ade-side-sessions.md, "Knowing the caller"): each chat's agent is
+ * given a random token through its relay's environment ({@link #TOKEN_ENV}, never its command line, which any local
+ * user can read), the relay sends it on each request ({@link #TOKEN_HEADER}), and the server finds the chat's
+ * {@link Chat} here: its id, for the chat's browser tools on its own tab (docs/ade-browser.md, B3), and its {@link
+ * Sessions}. A request with no token, or one no chat holds, gets neither: the user's own MCP clients, connected from
+ * outside, never see them, and no program can name a chat to drive its browser.
+ *
+ * <p>App-wide, not the server's: the server is made again when a window takes it over, and the tokens stay valid.
+ * Thread-safe.
+ */
+public final class McpChats {
+
+    /** The environment variable the ADE gives a chat's relay ({@code editora mcp}): the chat's token. */
+    public static final String TOKEN_ENV = "EDITORA_CHAT_TOKEN";
+
+    /** The header the relay sends the token in, on every request. */
+    public static final String TOKEN_HEADER = "Editora-Chat-Token";
+
+    /**
+     * The tools only a chat's agent is offered: its side sessions' (docs/ade-side-sessions.md, part B), and the window
+     * tools that act on its own chat (docs/ade-ccd-gaps-2026-12-11.md, G7 and G9).
+     */
+    public static final List<String> TOOLS = List.of(
+            "start_session",
+            "send_to_session",
+            "list_sessions",
+            "show_pane",
+            "set_title",
+            "propose_session",
+            "mark_chapter");
+
+    /** The panes {@code show_pane} names, in the stripe's order. */
+    public static final List<String> PANES =
+            List.of("diff", "plan", "terminal", "files", "run", "problems", "pr", "preview");
+
+    private static final Map<String, Chat> BY_TOKEN = new ConcurrentHashMap<>();
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private McpChats() {}
+
+    /**
+     * What a chat's agent may do with side sessions, for the chat it was registered for. Called on the server's worker
+     * threads; each call may wait for the user (the start card) and is ended by an interrupt when the client cancels.
+     */
+    public interface Sessions {
+        /**
+         * {@code start_session}: asks the user, then starts a side session of the caller. {@code commit} is called as
+         * the user says Start, before anything starts: false means the client cancelled the call first, and nothing
+         * may start; after a true, a cancel no longer stops the call.
+         */
+        Reply<Started> start(Start request, BooleanSupplier commit) throws InterruptedException;
+
+        /** {@code send_to_session}: a message to one of the caller's side sessions, or to its parent. */
+        Reply<String> send(String session, String message) throws InterruptedException;
+
+        /** {@code list_sessions}: the caller's family. */
+        Reply<List<Member>> list() throws InterruptedException;
+
+        /**
+         * Asks the user, on a card in the caller's transcript, whether its agent may open {@code url}, on {@code host},
+         * in the chat's browser tab (docs/ade-browser.md, "Which sites the agent may open"): one of {@link #SITE_ONCE},
+         * {@link #SITE_CHAT} and {@link #SITE_DENY}, or null when nobody answered. Blocks; an interrupt withdraws the
+         * card. None by default: a chat with nobody to ask.
+         */
+        default @Nullable String askSite(String host, String url) throws InterruptedException {
+            return null;
+        }
+
+        /**
+         * {@code show_pane}: shows side pane {@code pane} (one of {@link #PANES}) for the caller's own chat, the Files
+         * pane at {@code path} and {@code line} (1-based; 0: none) when given. Never another chat, and never the
+         * keyboard out of a composer the user is typing in. What was done, or why not. None by default.
+         */
+        default Reply<String> showPane(String pane, @Nullable String path, int line) throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+
+        /** {@code set_title}: renames the caller's chat, unless the user named it by hand. None by default. */
+        default Reply<String> setTitle(String title) throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+
+        /**
+         * {@code propose_session}: a card in the caller's transcript proposing a side session, which starts nothing
+         * until the user presses Start. Its id, or why not. None by default.
+         */
+        default Reply<String> propose(Proposal proposal) throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+
+        /** {@code mark_chapter}: a chapter divider in the caller's transcript. None by default. */
+        default Reply<String> markChapter(String title) throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+
+        /**
+         * {@code propose_edit} of the caller's agent, and its {@code edit_buffer} while every agent edit needs
+         * approval: asks the user, on a card in the caller's transcript showing the diff, whether {@code path} may go
+         * from {@code before} to {@code after} ({@code why}: the agent's reason, shown with it; null for none).
+         * {@link #EDIT_ACCEPTED}, {@link #EDIT_REJECTED} or {@link #EDIT_UNANSWERED}, or refused when the chat has
+         * nowhere to ask. Blocks; an interrupt (the client's cancel) withdraws the card. Refused by default.
+         */
+        default Reply<String> reviewEdit(String path, String before, String after, @Nullable String why)
+                throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+    }
+
+    /** {@link Sessions#reviewEdit}'s answers: Accept, Reject, or none in time (the card is withdrawn). */
+    public static final String EDIT_ACCEPTED = "accepted";
+
+    public static final String EDIT_REJECTED = "rejected";
+    public static final String EDIT_UNANSWERED = "unanswered";
+
+    /** The window tools' refusal for a chat with no ADE window to act on. */
+    static final String NO_WINDOW = "This session has no ADE window to act on.";
+
+    /** What {@code propose_session} asks for: a title, the brief (its first prompt), and whether in a new worktree. */
+    public record Proposal(String title, String brief, boolean worktree) {}
+
+    /** {@link Sessions#askSite}'s answers: this page, the host for the chat, or not the host. */
+    public static final String SITE_ONCE = "once";
+
+    public static final String SITE_CHAT = "chat";
+    public static final String SITE_DENY = "deny";
+
+    /**
+     * What {@code start_session} asks for: a title, the brief ({@code prompt}), {@code fresh} or {@code fork} context,
+     * whether in a new worktree, its base (null: the parent's) and a mode (null: the parent's).
+     */
+    public record Start(
+            String title,
+            String prompt,
+            String context,
+            boolean worktree,
+            @Nullable String base,
+            @Nullable String mode) {}
+
+    /** A side session started: its id, title, branch and folder (null: none yet), and the mode it runs in. */
+    public record Started(
+            String id,
+            String title,
+            @Nullable String branch,
+            @Nullable String folder,
+            @Nullable String mode) {}
+
+    /**
+     * A chat of the caller's family, as {@code list_sessions} lists it: {@code relation} is {@code self},
+     * {@code parent}, {@code child} or {@code relative}; its status, branch, lines added and removed (-1: unknown),
+     * pull request (0: none), and the start of its last message.
+     */
+    public record Member(
+            String id,
+            String title,
+            String relation,
+            String status,
+            @Nullable String branch,
+            int added,
+            int removed,
+            int pr,
+            String lastMessage) {}
+
+    /**
+     * The chat a token stands for: its record {@code id}, whose browser tab its agent's browser tools drive, and its
+     * side-session tools ({@code sessions}; null where it has none).
+     */
+    public record Chat(String id, @Nullable Sessions sessions) {}
+
+    /** A tool's answer: its value, or why it was refused (in words for the agent). */
+    public record Reply<T>(@Nullable T value, @Nullable String refusal) {
+        public static <T> Reply<T> ok(T value) {
+            return new Reply<>(value, null);
+        }
+
+        public static <T> Reply<T> refused(String why) {
+            return new Reply<>(null, why);
+        }
+    }
+
+    /**
+     * A new token for ADE chat {@code chatId}, whose side-session calls {@code sessions} answers (null: it has none);
+     * {@link #unregister} ends it.
+     */
+    public static String register(String chatId, @Nullable Sessions sessions) {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        BY_TOKEN.put(token, new Chat(chatId, sessions));
+        return token;
+    }
+
+    /** Ends {@code token} (null: nothing): its calls get no session tools from now on. */
+    public static void unregister(@Nullable String token) {
+        if (token != null) {
+            BY_TOKEN.remove(token);
+        }
+    }
+
+    /** The chat {@code token} stands for, or null for none (no token, an ended one, or one never given). */
+    static @Nullable Chat chatFor(@Nullable String token) {
+        if (token == null || token.isBlank()) {
+            return null;
+        }
+        return BY_TOKEN.get(token.strip());
+    }
+
+    /** The side-session tools of the chat {@code token} stands for, or null for none. */
+    static @Nullable Sessions sessionsFor(@Nullable String token) {
+        Chat chat = chatFor(token);
+        return chat == null ? null : chat.sessions();
+    }
+
+    /** How many tokens are held (tests). */
+    static int heldForTest() {
+        return BY_TOKEN.size();
+    }
+}

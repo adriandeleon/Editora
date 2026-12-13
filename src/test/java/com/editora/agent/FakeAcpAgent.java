@@ -7,7 +7,11 @@ import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import com.editora.base.Os;
@@ -15,6 +19,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A stand-in ACP agent for tests: a child JVM that speaks the newline-delimited JSON-RPC of the Agent Client
@@ -26,7 +31,37 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  * {@code configopts} (models and modes as {@code configOptions}), {@code nosession} ({@code session/new}
  * answers without an id), {@code newfail} / {@code resumefail} (the request is refused), {@code exit}
  * (the process ends at once), {@code slownew} ({@code session/new} answers once the test creates
- * {@link #GATE} in the agent's working folder).
+ * {@link #GATE} in the agent's working folder), {@code slowresume} ({@code session/resume} likewise), {@code load} (it offers {@code session/load}, which replays a prompt
+ * and a reply), {@code resumereplay} (it offers no {@code session/load}, yet replays a prompt and a reply to a
+ * {@code session/resume}, as the Claude Code CLI wrapper did: ADE review 2026-12-10, L2), {@code plan} (a plan mode among the modes, the session in it; every prompt is answered with
+ * {@code MODE[<mode>] PROMPT[[<text>]]}, so a test sees both), {@code replay <file>} (each turn is played from a
+ * fixture file: see {@link Replay}; the screenshot harness's ADE pictures use it), {@code effort} (as
+ * {@code configopts}, with an effort level as a {@code thought_level} option: Low, Medium, High), {@code steer} (it
+ * says Editora's {@code steer}, {@code rewind} and {@code fork} as the Claude Code CLI agent does: a message written
+ * during a {@code #hang} turn is answered {@code STEERED[[<text>|<messageId>]]} and ends it, each ended turn names a
+ * message, and a rewind or a fork is written to {@link #REWOUND} or {@link #FORKED} in its folder).
+ *
+ * <p>Editora's MCP server, as the session offered it: {@code #mcp} answers {@code MCP[[<mcpServers>]]} (the last
+ * {@code session/new}, {@code session/resume} or {@code session/load}'s; each started with its {@code env}), {@code
+ * #mcpcall tools/list} answers the names of the tools it offers, {@code #mcpcall <tool> <json>} runs the first
+ * offered server, calls {@code tool} and answers {@code MCPCALL[[<its text>]]} (each such line of the prompt in turn,
+ * one answer each), and {@code #mcpstart} starts it and
+ * leaves it running ({@code MCPPID[[<pid>]]}, then the {@code #mcp} answer).
+ *
+ * <p>Words of a prompt for the ADE composer's tests: {@code #attached} answers {@code ATTACHED[[name, …]]} with the
+ * names of the resources the prompt carried, {@code #usage} reports {@code usage_update} (90k of 100k tokens, $0.42),
+ * {@code #commands} offers the slash commands {@code /compact} and {@code /review}, {@code #gated} says
+ * {@code working} and ends the turn once {@link #GATE} exists ({@code #gatedfail}: the turn fails then).
+ *
+ * <p>Subagents (ACP child sessions, docs/ade-side-sessions.md part A): {@code #subagents}, to a client that opted in
+ * ({@code clientCapabilities.subagents}), starts two, {@code <session>/a} ("Explore the code", from call
+ * {@code task-a}) and {@code <session>/b} ("Check the tests", from {@code task-b}), each with its own text and tool
+ * calls, and asks permission on {@code <session>/b}'s id to run its tests; once answered, both end and so does the
+ * turn. A {@code session/cancel} on a child ends that child, cancelled, and not the turn. To a client that did not opt
+ * in it answers {@code NO-SUBAGENTS}. {@code #bgsubagent} starts {@code <session>/g} ("Scan in the background") and
+ * ends the turn with it still running. {@code #bgask} starts it too, and it asks permission on its own id; once
+ * {@link #GATE} exists the turn ends while the request waits, and once answered it says {@code BG-ANSWER:<optionId>}
+ * and ends.
  */
 public final class FakeAcpAgent {
 
@@ -37,6 +72,39 @@ public final class FakeAcpAgent {
 
     /** The folder the agent runs in: {@link #GATE} is looked for here. */
     private final Path workDir;
+
+    /** The session's mode. */
+    private String mode = "ask";
+
+    /** Whether the client opted in to subagent sessions at {@code initialize}. */
+    private boolean subagentsOffered;
+
+    /** The children of {@code #subagents} the client stopped: not ended again when the turn finishes. */
+    private final Set<String> stoppedChildren = new HashSet<>();
+
+    /** The request id of {@code #subagents}' permission request. */
+    private static final long SUBAGENT_REQUEST = 706;
+
+    /** The request id of {@code #bgask}'s permission request, asked after its turn ended. */
+    private static final long BG_REQUEST = 707;
+
+    /** The content blocks of the prompt being answered: its text, then what it attached. */
+    private @Nullable JsonNode lastPrompt;
+
+    /** The session's effort level, in the {@code effort} scenario. */
+    private String effort = "medium";
+
+    /** The request id of the plan approval {@code #planask} asks for. */
+    private static final long PLAN_REQUEST = 702;
+
+    /** The turns a {@code replay} agent plays; null for every other scenario. */
+    private @Nullable Replay replay;
+
+    /** The folder the session works in, as {@code session/new} named it: a replay's paths are relative to it. */
+    private @Nullable Path sessionCwd;
+
+    /** The MCP servers the last {@code session/new}, {@code session/resume} or {@code session/load} offered. */
+    private JsonNode mcpServers = M.createArrayNode();
 
     private FakeAcpAgent(PrintStream out, Path workDir) {
         this.out = out;
@@ -66,21 +134,37 @@ public final class FakeAcpAgent {
         };
     }
 
+    /** A {@code replay} agent for an {@link InProcessAcpTransport}, playing the turns in {@code fixture}. */
+    public static InProcessAcpTransport.Server replayServer(Path fixture) {
+        return (in, output, cwd) -> {
+            FakeAcpAgent agent = new FakeAcpAgent(new PrintStream(output, true, StandardCharsets.UTF_8), cwd);
+            agent.replay = Replay.read(fixture);
+            agent.run("replay", in);
+        };
+    }
+
     /** The command line that runs this class in a child JVM with the test classpath. */
     public static List<String> command(String scenario) {
-        return List.of(
+        return command(scenario, new String[0]);
+    }
+
+    /** {@link #command(String)} with more arguments after the scenario (a {@code replay}'s fixture file). */
+    public static List<String> command(String scenario, String... more) {
+        List<String> out = new java.util.ArrayList<>(List.of(
                 Path.of(System.getProperty("java.home"), "bin", Os.isWindows() ? "java.exe" : "java")
                         .toString(),
                 "-cp",
                 System.getProperty("java.class.path"),
                 FakeAcpAgent.class.getName(),
-                scenario);
+                scenario));
+        out.addAll(List.of(more));
+        return List.copyOf(out);
     }
 
     /** {@link #command} as one quoted string, for a setting that holds a command line. */
-    public static String commandLine(String scenario) {
+    public static String commandLine(String scenario, String... more) {
         StringBuilder sb = new StringBuilder();
-        for (String token : command(scenario)) {
+        for (String token : command(scenario, more)) {
             if (sb.length() > 0) {
                 sb.append(' ');
             }
@@ -92,12 +176,34 @@ public final class FakeAcpAgent {
     /** The file a {@code slownew} agent waits for, in its working folder, before it answers {@code session/new}. */
     public static final String GATE = "release-session";
 
+    /**
+     * While this file is in the agent's working folder, {@code session/set_mode} waits to answer, in any scenario: a
+     * test holds a resumed session as its mode is put back.
+     */
+    public static final String HOLD_MODE = "hold-set-mode";
+
+    /**
+     * While this file is in the agent's working folder as it starts, a polite stop (SIGTERM) does not end it: its
+     * shutdown never finishes, and only a forced kill does. A test holds an agent that is still ending as its window
+     * closes.
+     */
+    public static final String HOLD_EXIT = "hold-exit";
+
     /** Waits until {@link #GATE} exists in the working folder, watching the folder rather than sleeping. */
     private void awaitGate() throws Exception {
-        Path gate = workDir.resolve(GATE);
+        awaitFile(GATE, true);
+    }
+
+    /** Waits until {@code name} in the working folder exists ({@code present}) or is gone, watching the folder. */
+    private void awaitFile(String name, boolean present) throws Exception {
+        Path gate = workDir.resolve(name);
         try (java.nio.file.WatchService watch = gate.getFileSystem().newWatchService()) {
-            gate.getParent().register(watch, java.nio.file.StandardWatchEventKinds.ENTRY_CREATE);
-            while (!java.nio.file.Files.exists(gate)) {
+            gate.getParent()
+                    .register(
+                            watch,
+                            java.nio.file.StandardWatchEventKinds.ENTRY_CREATE,
+                            java.nio.file.StandardWatchEventKinds.ENTRY_DELETE);
+            while (java.nio.file.Files.exists(gate) != present) {
                 java.nio.file.WatchKey key = watch.poll(1, java.util.concurrent.TimeUnit.SECONDS);
                 if (key != null) {
                     key.pollEvents();
@@ -114,39 +220,86 @@ public final class FakeAcpAgent {
         if (scenario.equals("exit")) {
             System.exit(3);
         }
+        if (java.nio.file.Files.exists(Path.of(HOLD_EXIT))) {
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                try {
+                    new java.util.concurrent.CountDownLatch(1).await(); // until a forced kill
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+        }
         System.err.println("fake agent ready"); // an agent's stderr is drained, never parsed
         try {
-            new FakeAcpAgent(System.out, Path.of("").toAbsolutePath()).run(scenario, System.in);
+            FakeAcpAgent agent = new FakeAcpAgent(System.out, Path.of("").toAbsolutePath());
+            if (scenario.equals("replay")) {
+                agent.replay = Replay.read(Path.of(args[1]));
+            }
+            agent.run(scenario, System.in);
         } catch (Died d) {
             System.exit(d.code);
         }
     }
 
     private void run(String scenario, java.io.InputStream input) throws Exception {
+        names = scenario.equals("steer");
         BufferedReader in = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
         String session = "sess-1";
         String model = "m1";
-        String mode = "ask";
+        mode = scenario.equals("plan") ? "plan" : "ask";
         JsonNode promptId = null; // the turn that is waiting for something
         for (String line; (line = in.readLine()) != null; ) {
             JsonNode msg = M.readTree(line);
             String method = msg.path("method").asText("");
             JsonNode params = msg.path("params");
             if (method.isEmpty()) {
+                if (replay != null && promptId != null) {
+                    // A replayed turn goes on after the editor's answer, until its next request or its end.
+                    if (replay.answered(this, session, msg)) {
+                        endTurn(promptId, "end_turn");
+                        promptId = null;
+                    }
+                    continue;
+                }
+                if (msg.path("id").asLong() == BG_REQUEST) { // #bgask's: no turn waits on it
+                    String g = session + "/g";
+                    String chosen =
+                            msg.path("result").path("outcome").path("optionId").asText("");
+                    chunk(g, "BG-ANSWER:" + chosen);
+                    subagent(session, g, null, null, "idle", "end_turn");
+                    continue;
+                }
                 // The editor's answer to a request this agent made during a turn: report it and end the turn.
                 if (msg.has("error")) {
                     chunk(
                             session,
                             "REFUSED[" + msg.path("error").path("code").asInt() + "]:"
                                     + msg.path("error").path("message").asText());
+                } else if (msg.path("id").asLong() == SUBAGENT_REQUEST) {
+                    finishSubagents(
+                            session,
+                            msg.path("result").path("outcome").path("optionId").asText(""));
                 } else {
                     chunk(session, "ANSWER:" + msg.path("result"));
+                    String chosen =
+                            msg.path("result").path("outcome").path("optionId").asText("");
+                    if (msg.path("id").asLong() == PLAN_REQUEST && !chosen.isEmpty() && !chosen.equals("plan")) {
+                        mode = chosen; // as Claude Code does: an approved plan leaves plan mode for the mode picked
+                        String now = chosen;
+                        update(session, "current_mode_update", u -> u.put("currentModeId", now));
+                    }
                 }
                 endTurn(promptId, "end_turn");
                 promptId = null;
                 continue;
             }
             if (!msg.has("id")) {
+                String cancelled = params.path("sessionId").asText("");
+                if (method.equals("session/cancel") && cancelled.startsWith(session + "/")) {
+                    subagent(session, cancelled, null, null, "idle", "cancelled"); // a child stops; the turn goes on
+                    stoppedChildren.add(cancelled);
+                    continue;
+                }
                 if (method.equals("session/cancel") && promptId != null) {
                     endTurn(promptId, "cancelled");
                     promptId = null;
@@ -155,8 +308,42 @@ public final class FakeAcpAgent {
             }
             JsonNode id = msg.get("id");
             switch (method) {
-                case "initialize" -> result(id, M.createObjectNode().put("protocolVersion", 1));
+                case "initialize" -> {
+                    subagentsOffered =
+                            params.path("clientCapabilities").path("subagents").isObject();
+                    ObjectNode init = M.createObjectNode().put("protocolVersion", 1);
+                    if (scenario.equals("load")) {
+                        init.putObject("agentCapabilities").put("loadSession", true);
+                    } else if (scenario.equals("steer")) {
+                        // Editora's own, as the Claude Code CLI agent says them (G4, G6).
+                        init.putObject("agentCapabilities")
+                                .putObject("_meta")
+                                .putObject("editora")
+                                .put("steer", true)
+                                .put("rewind", true)
+                                .put("fork", true);
+                    }
+                    result(id, init);
+                }
+                case "session/load" -> {
+                    // A load replays the chat as updates before it answers (scenario "load").
+                    mcpServers = params.path("mcpServers");
+                    session = params.path("sessionId").asText();
+                    replayChat(session);
+                    result(id, sessionInfo(scenario, session, model, mode));
+                }
                 case "session/new" -> {
+                    mcpServers = params.path("mcpServers");
+                    String fork = params.path("_meta")
+                            .path("editora")
+                            .path("forkFrom")
+                            .asText("");
+                    if (!fork.isEmpty()) {
+                        note(FORKED, fork);
+                    }
+                    if (params.hasNonNull("cwd")) {
+                        sessionCwd = Path.of(params.path("cwd").asText());
+                    }
                     if (scenario.equals("slownew")) {
                         awaitGate(); // an npx adapter that takes its time: the editor may move on meanwhile
                     }
@@ -169,10 +356,24 @@ public final class FakeAcpAgent {
                     }
                 }
                 case "session/resume" -> {
+                    mcpServers = params.path("mcpServers");
+                    JsonNode rewind = params.path("_meta").path("editora").path("rewind");
+                    if (rewind.isObject()) {
+                        note(
+                                REWOUND,
+                                "resume:" + rewind.path("resumeAt").asText("") + "|"
+                                        + rewind.path("prompt").asText(""));
+                    }
                     if (scenario.equals("resumefail")) {
                         error(id, "unknown session");
                     } else {
+                        if (scenario.equals("slowresume")) {
+                            awaitGate(); // a resume that takes its time: the user may Stop meanwhile
+                        }
                         session = params.path("sessionId").asText();
+                        if (scenario.equals("resumereplay")) {
+                            replayChat(session); // unannounced: no loadSession was offered
+                        }
                         result(id, sessionInfo(scenario, session, model, mode));
                     }
                 }
@@ -187,6 +388,9 @@ public final class FakeAcpAgent {
                 }
                 case "session/set_mode" -> {
                     String wanted = params.path("modeId").asText();
+                    if (java.nio.file.Files.exists(workDir.resolve(HOLD_MODE))) {
+                        awaitFile(HOLD_MODE, false); // held by a test, until it removes the file
+                    }
                     if (wanted.equals("locked")) {
                         error(id, "mode is locked");
                     } else {
@@ -197,6 +401,8 @@ public final class FakeAcpAgent {
                 case "session/set_config_option" -> {
                     if (params.path("configId").asText().equals("model-option")) {
                         model = params.path("value").asText();
+                    } else if (params.path("configId").asText().equals("effort-option")) {
+                        effort = params.path("value").asText();
                     } else {
                         mode = params.path("value").asText();
                     }
@@ -204,13 +410,80 @@ public final class FakeAcpAgent {
                 }
                 case "session/prompt" -> {
                     String text = params.path("prompt").path(0).path("text").asText();
-                    if (!prompt(session, id, text)) {
+                    lastPrompt = params.path("prompt");
+                    turnSession = session;
+                    if (scenario.equals("plan")) {
+                        chunk(session, "MODE[" + mode + "] PROMPT[[" + text.replace("\n", "⏎") + "]]");
+                    }
+                    boolean ended = replay != null ? replay.start(this, session, text) : prompt(session, id, text);
+                    if (replay != null && ended) {
+                        endTurn(id, "end_turn");
+                    }
+                    if (!ended) {
                         promptId = id; // answered later: by a cancel, or by the reply to a request of ours
                     }
+                }
+                case "_editora/session/steer" -> {
+                    if (promptId == null) {
+                        error(id, "No turn is running in this chat.");
+                    } else {
+                        String text = params.path("prompt").path(0).path("text").asText();
+                        String messageId = params.path("_meta")
+                                .path("editora")
+                                .path("messageId")
+                                .asText("");
+                        result(id, M.createObjectNode());
+                        chunk(session, "STEERED[[" + text + "|" + messageId + "]]");
+                        endTurn(promptId, "end_turn"); // the turn that waited ends with the message it took
+                        promptId = null;
+                    }
+                }
+                case "_editora/session/rewind" -> {
+                    note(
+                            REWOUND,
+                            "rewind:" + params.path("resumeAt").asText("") + "|"
+                                    + params.path("prompt").asText(""));
+                    result(id, M.createObjectNode());
                 }
                 default -> error(id, "unsupported: " + method);
             }
         }
+    }
+
+    /** {@code steer}: where {@code _editora/session/rewind} (or a resume with a rewind) is written, in the folder. */
+    public static final String REWOUND = "fake-agent-rewound.txt";
+
+    /** {@code steer}: where a {@code session/new} that forks another session writes that session's id. */
+    public static final String FORKED = "fake-agent-forked.txt";
+
+    /** Writes {@code text} to {@code file} in the agent's folder, for a test to read. */
+    private void note(String file, String text) {
+        try {
+            java.nio.file.Files.writeString(workDir.resolve(file), text, StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    /** The session of the last {@code session/prompt}: whose reply {@link #endTurn} names ({@code steer}). */
+    private @Nullable String turnSession;
+
+    /** Whether ended turns name their reply ({@code steer}). */
+    private boolean names;
+
+    /** Names the agent's last message, as the Claude Code CLI agent does ({@code _editora_message}). */
+    private void mark(String session) {
+        String messageId = java.util.UUID.randomUUID().toString();
+        update(session, "_editora_message", u -> u.put("messageId", messageId));
+    }
+
+    /** Replays a stored chat as updates: one prompt and its reply, which names the session. */
+    private void replayChat(String session) {
+        update(
+                session,
+                "user_message_chunk",
+                u -> u.putObject("content").put("type", "text").put("text", "replayed prompt"));
+        chunk(session, "REPLAYED[[" + session + "]]");
     }
 
     /**
@@ -218,6 +491,107 @@ public final class FakeAcpAgent {
      * cancel, or for the editor's answer to a request made here).
      */
     private boolean prompt(String session, JsonNode id, String text) {
+        if (text.contains("#bgask") && subagentsOffered) {
+            // A background subagent that asks permission, then its turn ends while the request waits.
+            String g = session + "/g";
+            subagent(session, g, "Scan in the background", "Explore", "running", null);
+            chunk(session, "Started.");
+            ObjectNode p = M.createObjectNode().put("sessionId", g);
+            p.putObject("toolCall")
+                    .put("toolCallId", "scan-1")
+                    .put("title", "Run find .")
+                    .put("kind", "execute");
+            ArrayNode options = p.putArray("options");
+            options.addObject().put("optionId", "once").put("name", "Allow").put("kind", "allow_once");
+            options.addObject().put("optionId", "no").put("name", "Reject").put("kind", "reject_once");
+            subagent(session, g, null, null, "requires_action", null);
+            request(BG_REQUEST, "session/request_permission", p);
+            try {
+                awaitGate(); // the client shows the request before the turn ends
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            endTurn(id, "end_turn");
+            return true;
+        }
+        if (text.contains("#bgsubagent") && subagentsOffered) {
+            // A background subagent: announced, then the turn ends while it still runs.
+            String g = session + "/g";
+            update(
+                    session,
+                    "tool_call",
+                    u -> u.put("toolCallId", "task-g")
+                            .put("title", "Agent: Scan in the background")
+                            .put("kind", "think")
+                            .put("status", "in_progress"));
+            subagent(session, g, "Scan in the background", "Explore", "running", null);
+            linkCall(session, "task-g", g);
+            chunk(session, "Started.");
+            endTurn(id, "end_turn");
+            return true;
+        }
+        if (text.contains("#subagents")) {
+            if (!subagentsOffered) {
+                chunk(session, "NO-SUBAGENTS");
+                endTurn(id, "end_turn");
+                return true;
+            }
+            chunk(session, "Starting two subagents.");
+            String a = session + "/a";
+            String b = session + "/b";
+            update(
+                    session,
+                    "tool_call",
+                    u -> u.put("toolCallId", "task-a")
+                            .put("title", "Agent: Explore the code")
+                            .put("kind", "think")
+                            .put("status", "in_progress"));
+            subagent(session, a, "Explore the code", "Explore", "running", null);
+            linkCall(session, "task-a", a);
+            update(
+                    session,
+                    "tool_call",
+                    u -> u.put("toolCallId", "task-b")
+                            .put("title", "Agent: Check the tests")
+                            .put("kind", "think")
+                            .put("status", "in_progress"));
+            linkCall(session, "task-b", b); // the link comes first here: the run takes it when announced
+            subagent(session, b, "Check the tests", "general", "running", null);
+            chunk(a, "Reading ");
+            chunk(a, "the code.");
+            update(
+                    a,
+                    "tool_call",
+                    u -> u.put("toolCallId", "read-1")
+                            .put("title", "Read Foo.java")
+                            .put("kind", "read")
+                            .put("status", "in_progress"));
+            update(a, "tool_call_update", u -> u.put("toolCallId", "read-1").put("status", "completed"));
+            update(
+                    a,
+                    "agent_thought_chunk",
+                    u -> u.putObject("content").put("type", "text").put("text", "hmm"));
+            update(
+                    b,
+                    "tool_call",
+                    u -> u.put("toolCallId", "run-1")
+                            .put("title", "Run mvn test")
+                            .put("kind", "execute")
+                            .put("status", "pending"));
+            ObjectNode p = M.createObjectNode().put("sessionId", b);
+            p.putObject("toolCall")
+                    .put("toolCallId", "run-1")
+                    .put("title", "Run mvn test")
+                    .put("kind", "execute")
+                    .putObject("rawInput")
+                    .put("command", "mvn test");
+            ArrayNode options = p.putArray("options");
+            options.addObject().put("optionId", "once").put("name", "Allow").put("kind", "allow_once");
+            options.addObject().put("optionId", "no").put("name", "Reject").put("kind", "reject_once");
+            subagent(session, b, null, null, "requires_action", null); // as ACP asks: it waits on the client
+            request(SUBAGENT_REQUEST, "session/request_permission", p);
+            return false;
+        }
         if (text.contains("#stream")) {
             chunk(session, "Hello, ");
             chunk(session, "world.");
@@ -245,8 +619,111 @@ public final class FakeAcpAgent {
             out.println("{\"jsonrpc\":\"2.0\",\"id\":\"abc\",\"result\":{}}");
             out.println("{\"jsonrpc\":\"2.0\",\"method\":\"telemetry/event\",\"params\":{}}");
             chunk(session, " Done.");
+        } else if (text.contains("#planask")) {
+            // Claude Code's ExitPlanMode: a switch_mode call with the plan as its text, asked mid-turn.
+            ObjectNode p = M.createObjectNode().put("sessionId", session);
+            ObjectNode call = p.putObject("toolCall")
+                    .put("toolCallId", "exit-plan")
+                    .put("title", "Ready to code?")
+                    .put("kind", "switch_mode");
+            call.putArray("content")
+                    .addObject()
+                    .put("type", "content")
+                    .putObject("content")
+                    .put("type", "text")
+                    .put("text", "1. Read the code\n2. Fix the bug");
+            ArrayNode options = p.putArray("options");
+            options.addObject()
+                    .put("optionId", "acceptEdits")
+                    .put("name", "Yes, and auto-accept edits")
+                    .put("kind", "allow_always");
+            options.addObject()
+                    .put("optionId", "default")
+                    .put("name", "Yes, and manually approve edits")
+                    .put("kind", "allow_once");
+            options.addObject()
+                    .put("optionId", "plan")
+                    .put("name", "No, keep planning")
+                    .put("kind", "reject_once");
+            request(PLAN_REQUEST, "session/request_permission", p);
+            return false;
+        } else if (text.contains("#runask")) {
+            // A command to run, asked mid-turn: its card offers "Always allow in this project" (git status).
+            ObjectNode p = M.createObjectNode().put("sessionId", session);
+            p.putObject("toolCall")
+                    .put("toolCallId", "run")
+                    .put("title", "git status")
+                    .put("kind", "execute")
+                    .putObject("rawInput")
+                    .put("command", "git status");
+            ArrayNode options = p.putArray("options");
+            options.addObject().put("optionId", "once").put("name", "Allow").put("kind", "allow_once");
+            options.addObject().put("optionId", "no").put("name", "Reject").put("kind", "reject_once");
+            request(704, "session/request_permission", p);
+            return false;
+        } else if (text.contains("#plan")) {
+            update(session, "plan", u -> {
+                ArrayNode entries = u.putArray("entries");
+                entries.addObject().put("content", "Read the code").put("status", "pending");
+                entries.addObject().put("content", "Fix the bug").put("status", "pending");
+            });
+            chunk(session, "Here is my plan.");
+        } else if (text.contains("#attached")) {
+            List<String> names = new ArrayList<>();
+            JsonNode blocks = lastPrompt;
+            for (int i = 1; blocks != null && i < blocks.size(); i++) {
+                JsonNode b = blocks.get(i);
+                String body = b.path("text").asText("");
+                String name = b.has("resource")
+                        ? b.path("resource").path("uri").asText("?")
+                        : b.has("uri")
+                                ? b.path("uri").asText()
+                                : body.contains("name=\"")
+                                        ? body.substring(
+                                                body.indexOf("name=\"") + 6,
+                                                body.indexOf('"', body.indexOf("name=\"") + 6))
+                                        : "?";
+                names.add(name.substring(name.lastIndexOf('/') + 1));
+            }
+            chunk(session, "ATTACHED[[" + String.join(", ", names) + "]]");
+        } else if (text.contains("#usage")) {
+            update(session, "usage_update", u -> {
+                u.put("used", 90_000).put("size", 100_000);
+                u.putObject("cost").put("amount", 0.42).put("currency", "USD");
+            });
+            chunk(session, "counted");
+        } else if (text.contains("#commands")) {
+            update(session, "available_commands_update", u -> {
+                ArrayNode commands = u.putArray("availableCommands");
+                commands.addObject().put("name", "compact").put("description", "Summarize the chat so far");
+                commands.addObject().put("name", "review").put("description", "Review the changes");
+            });
+            chunk(session, "offered");
+        } else if (text.contains("#mcpcall ")) {
+            // Each line's call in turn, as an agent's turn makes several (the browser tools' done-when test).
+            for (String line : text.split("\n")) {
+                if (line.contains("#mcpcall ")) {
+                    chunk(session, "MCPCALL[[" + mcpCall(argument(line, "#mcpcall ")) + "]]");
+                }
+            }
+        } else if (text.contains("#mcpstart")) {
+            chunk(session, "MCPPID[[" + startMcpServer() + "]] MCP[[" + mcpServers + "]]");
+        } else if (text.contains("#mcp")) {
+            chunk(session, "MCP[[" + mcpServers + "]]");
         } else if (text.contains("#echo")) {
             chunk(session, "PROMPT[[" + text.replace("\n", "⏎") + "]]");
+        } else if (text.contains("#gated")) {
+            chunk(session, "working");
+            try {
+                awaitGate(); // the test queues prompts meanwhile, then lets the turn end on its own
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            if (text.contains("#gatedfail")) {
+                error(id, "model overloaded");
+                return true;
+            }
+            chunk(session, "released");
         } else if (text.contains("#hang")) {
             chunk(session, "working");
             return false;
@@ -287,6 +764,119 @@ public final class FakeAcpAgent {
         return true;
     }
 
+    /** The first offered MCP server's command line as a process, its {@code env} list in its environment. */
+    private ProcessBuilder mcpProcess(List<String> cmd) {
+        ProcessBuilder pb = new ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD);
+        for (JsonNode e : mcpServers.path(0).path("env")) {
+            pb.environment().put(e.path("name").asText(), e.path("value").asText());
+        }
+        return pb;
+    }
+
+    /** The first offered MCP server's command line, or null when none was offered. */
+    private @Nullable List<String> mcpCommand() {
+        JsonNode server = mcpServers.path(0);
+        if (!server.hasNonNull("command")) {
+            return null;
+        }
+        List<String> cmd = new ArrayList<>();
+        cmd.add(server.path("command").asText());
+        server.path("args").forEach(a -> cmd.add(a.asText()));
+        return cmd;
+    }
+
+    /** {@code #mcpstart}: starts the first offered MCP server and leaves it running, as an agent does; its pid. */
+    private String startMcpServer() {
+        List<String> cmd = mcpCommand();
+        if (cmd == null) {
+            return "none";
+        }
+        try {
+            // Left running, as an agent leaves its MCP servers: what ends this agent must end it too.
+            return String.valueOf(mcpProcess(cmd).start().pid());
+        } catch (java.io.IOException e) {
+            return "failed: " + e.getMessage();
+        }
+    }
+
+    /**
+     * {@code #mcpcall <tool> <arguments as JSON>}: starts the first offered MCP server, as an agent would, shakes hands
+     * and calls {@code tool}; the text of its answer (or its error), and the server is stopped. Waits at most a minute.
+     */
+    private String mcpCall(String spec) {
+        int space = spec.indexOf(' ');
+        String tool = space < 0 ? spec : spec.substring(0, space);
+        String arguments = space < 0 ? "{}" : spec.substring(space + 1).strip();
+        List<String> cmd = mcpCommand();
+        if (cmd == null) {
+            return "no MCP server offered";
+        }
+        Process p;
+        try {
+            p = mcpProcess(cmd).start();
+        } catch (java.io.IOException e) {
+            return "failed: " + e.getMessage();
+        }
+        java.util.concurrent.CompletableFuture<String> answer =
+                java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                    try {
+                        PrintStream to = new PrintStream(p.getOutputStream(), true, StandardCharsets.UTF_8);
+                        BufferedReader from =
+                                new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8));
+                        to.println(
+                                "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":"
+                                        + "\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"fake-acp\",\"version\":\"1\"}}}");
+                        answerTo(from, 1);
+                        to.println("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+                        ObjectNode call = M.createObjectNode()
+                                .put("jsonrpc", "2.0")
+                                .put("id", 2)
+                                .put("method", tool.equals("tools/list") ? "tools/list" : "tools/call");
+                        if (tool.equals("tools/list")) {
+                            to.println(call);
+                            StringBuilder names = new StringBuilder();
+                            for (JsonNode t : answerTo(from, 2).path("result").path("tools")) {
+                                names.append(names.isEmpty() ? "" : ",")
+                                        .append(t.path("name").asText());
+                            }
+                            return names.toString();
+                        }
+                        call.putObject("params").put("name", tool).set("arguments", M.readTree(arguments));
+                        to.println(call);
+                        JsonNode result = answerTo(from, 2);
+                        return result.has("error")
+                                ? "ERROR:"
+                                        + result.path("error").path("message").asText()
+                                : (result.path("result").path("isError").asBoolean() ? "ISERROR:" : "")
+                                        + result.path("result")
+                                                .path("content")
+                                                .path(0)
+                                                .path("text")
+                                                .asText();
+                    } catch (Exception e) {
+                        return "failed: " + e;
+                    }
+                });
+        try {
+            return answer.get(60, java.util.concurrent.TimeUnit.SECONDS).replace("\n", "⏎");
+        } catch (Exception e) {
+            return "failed: " + e;
+        } finally {
+            p.destroy();
+        }
+    }
+
+    /** The message on {@code from} that answers request {@code id}; notifications before it are skipped. */
+    private static JsonNode answerTo(BufferedReader from, int id) throws java.io.IOException {
+        for (String line; (line = from.readLine()) != null; ) {
+            JsonNode msg = M.readTree(line);
+            if (msg.path("id").asInt(-1) == id) {
+                return msg;
+            }
+        }
+        throw new java.io.IOException("the MCP server ended before answering " + id);
+    }
+
     /** The rest of the line after {@code keyword}. */
     private static String argument(String text, String keyword) {
         String rest = text.substring(text.indexOf(keyword) + keyword.length());
@@ -294,12 +884,12 @@ public final class FakeAcpAgent {
         return (nl >= 0 ? rest.substring(0, nl) : rest).strip();
     }
 
-    private static ObjectNode sessionInfo(String scenario, String session, String model, String mode) {
+    private ObjectNode sessionInfo(String scenario, String session, String model, String mode) {
         ObjectNode info = M.createObjectNode().put("sessionId", session);
         if (scenario.equals("bare")) {
             return info;
         }
-        if (scenario.equals("configopts")) {
+        if (scenario.equals("configopts") || scenario.equals("effort")) {
             ArrayNode options = info.putArray("configOptions");
             ObjectNode modelOption = options.addObject()
                     .put("type", "select")
@@ -317,6 +907,21 @@ public final class FakeAcpAgent {
             ArrayNode modeValues = modeOption.putArray("options");
             modeValues.addObject().put("value", "ask").put("name", "Ask");
             modeValues.addObject().put("value", "code").put("name", "Code");
+            if (scenario.equals("effort")) {
+                ObjectNode effortOption = options.addObject()
+                        .put("type", "select")
+                        .put("category", "thought_level")
+                        .put("id", "effort-option")
+                        .put("currentValue", effort);
+                ArrayNode effortValues = effortOption.putArray("options");
+                effortValues.addObject().put("value", "low").put("name", "Low").put("description", "answers fast");
+                effortValues.addObject().put("value", "medium").put("name", "Medium");
+                effortValues
+                        .addObject()
+                        .put("value", "high")
+                        .put("name", "High")
+                        .put("description", "thinks longer");
+            }
             return info;
         }
         ObjectNode models = info.putObject("models").put("currentModelId", model);
@@ -341,7 +946,133 @@ public final class FakeAcpAgent {
         availableModes.addObject().put("id", "ask").put("name", "Ask").put("description", "asks first");
         availableModes.addObject().put("id", "code").put("name", "Code").put("description", "edits");
         availableModes.addObject().put("id", "locked").put("name", "Locked").put("description", "refused");
+        if (scenario.equals("plan")) {
+            availableModes.addObject().put("id", "plan").put("name", "Plan").put("description", "plans first");
+        }
         return info;
+    }
+
+    /**
+     * The turns a {@code replay} agent plays, from a fixture file of JSON lines (blank lines and lines starting with
+     * {@code //} are skipped). {@code {"turn": "<text>"}} starts the turn played for a prompt containing that text;
+     * the lines after it, up to the next turn, are played in order:
+     *
+     * <ul>
+     *   <li>{@code {"update": {...}}}: a {@code session/update} with that update ({@code sessionUpdate} included);
+     *   <li>{@code {"edit": "<path>", "replace": [["<old>", "<new>"], ...]}}: reads the file through the editor
+     *       ({@code fs/read_text_file}), then writes it back with each {@code old} replaced
+     *       ({@code fs/write_text_file}), as an agent's edit tool does; the path is relative to the session's folder;
+     *   <li>{@code {"ask": {"toolCall": {...}, "options": [...]}}}: a {@code session/request_permission}; the turn
+     *       goes on once it is answered;
+     *   <li>{@code {"hold": true}}: the turn stays open (working) until it is cancelled.
+     * </ul>
+     *
+     * A prompt no turn matches is answered at once with nothing.
+     */
+    static final class Replay {
+        private final List<Map.Entry<String, List<JsonNode>>> turns;
+        private final java.util.ArrayDeque<JsonNode> left = new java.util.ArrayDeque<>();
+        private @Nullable JsonNode editing;
+        private long nextRequest = 800;
+
+        private Replay(List<Map.Entry<String, List<JsonNode>>> turns) {
+            this.turns = turns;
+        }
+
+        static Replay read(Path file) throws java.io.IOException {
+            List<Map.Entry<String, List<JsonNode>>> turns = new java.util.ArrayList<>();
+            for (String line : java.nio.file.Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                String t = line.strip();
+                if (t.isEmpty() || t.startsWith("//")) {
+                    continue;
+                }
+                JsonNode item = M.readTree(t);
+                if (item.has("turn")) {
+                    turns.add(Map.entry(item.path("turn").asText(), new java.util.ArrayList<>()));
+                } else if (turns.isEmpty()) {
+                    throw new IllegalArgumentException("a replay line before the first turn: " + t);
+                } else {
+                    turns.get(turns.size() - 1).getValue().add(item);
+                }
+            }
+            return new Replay(turns);
+        }
+
+        /** Starts the turn {@code prompt} matches; true when it already ended. */
+        boolean start(FakeAcpAgent agent, String session, String prompt) {
+            left.clear();
+            editing = null;
+            for (Map.Entry<String, List<JsonNode>> turn : turns) {
+                if (prompt.contains(turn.getKey())) {
+                    left.addAll(turn.getValue());
+                    break;
+                }
+            }
+            return play(agent, session);
+        }
+
+        /** The editor answered our request {@code msg}; true when the turn has ended. */
+        boolean answered(FakeAcpAgent agent, String session, JsonNode msg) {
+            JsonNode edit = editing;
+            if (edit != null) {
+                editing = null;
+                if (msg.has("error")) { // the read was refused: say so, and never write the file empty
+                    agent.chunk(
+                            session, "REPLAY: cannot read " + edit.path("edit").asText());
+                    return play(agent, session);
+                }
+                String text = msg.path("result").path("content").asText("");
+                for (JsonNode pair : edit.path("replace")) {
+                    String old = pair.path(0).asText();
+                    if (!text.contains(old)) {
+                        agent.chunk(
+                                session,
+                                "REPLAY: no \"" + old + "\" in "
+                                        + edit.path("edit").asText());
+                    }
+                    text = text.replace(old, pair.path(1).asText());
+                }
+                ObjectNode p = M.createObjectNode()
+                        .put("sessionId", session)
+                        .put("path", agent.resolve(edit.path("edit").asText()))
+                        .put("content", text);
+                agent.request(nextRequest++, "fs/write_text_file", p);
+                return false;
+            }
+            return play(agent, session);
+        }
+
+        private boolean play(FakeAcpAgent agent, String session) {
+            for (JsonNode item; (item = left.poll()) != null; ) {
+                if (item.has("update")) {
+                    ObjectNode message =
+                            M.createObjectNode().put("jsonrpc", "2.0").put("method", "session/update");
+                    ObjectNode params = message.putObject("params").put("sessionId", session);
+                    params.set("update", item.get("update"));
+                    agent.out.println(message);
+                } else if (item.has("edit")) {
+                    editing = item;
+                    ObjectNode p = M.createObjectNode()
+                            .put("sessionId", session)
+                            .put("path", agent.resolve(item.path("edit").asText()));
+                    agent.request(nextRequest++, "fs/read_text_file", p);
+                    return false;
+                } else if (item.has("ask")) {
+                    ObjectNode p = ((ObjectNode) item.get("ask").deepCopy()).put("sessionId", session);
+                    agent.request(nextRequest++, "session/request_permission", p);
+                    return false;
+                } else if (item.has("hold")) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    /** {@code path} against the session's folder, as an absolute path. */
+    private String resolve(String path) {
+        Path base = sessionCwd != null ? sessionCwd : workDir;
+        return base.resolve(path).toAbsolutePath().normalize().toString();
     }
 
     private void configUpdate(String session, String model, String mode) {
@@ -351,6 +1082,59 @@ public final class FakeAcpAgent {
         update.put("sessionUpdate", "config_option_update");
         params.set("update", update);
         out.println(message);
+    }
+
+    /** A {@code subagent_update} of {@code child} on {@code session}: a null field is left out. */
+    private void subagent(
+            String session,
+            String child,
+            @Nullable String title,
+            @Nullable String description,
+            String state,
+            @Nullable String stopReason) {
+        update(session, "subagent_update", u -> {
+            u.put("sessionId", child);
+            if (title != null) {
+                u.put("title", title);
+            }
+            if (description != null) {
+                u.put("description", description);
+            }
+            ObjectNode st = u.putObject("state").put("state", state);
+            if (stopReason != null) {
+                st.put("stopReason", stopReason);
+            }
+            if (state.equals("running")) {
+                u.putObject("capabilities").putObject("cancel");
+            }
+        });
+    }
+
+    /** Names {@code child} on the parent's tool call {@code callId} (a {@code session} content item). */
+    private void linkCall(String session, String callId, String child) {
+        update(session, "tool_call_update", u -> {
+            u.put("toolCallId", callId);
+            u.putArray("content").addObject().put("type", "session").put("sessionId", child);
+        });
+    }
+
+    /** {@code #subagents}' request was answered {@code optionId}: both children end, their calls with them. */
+    private void finishSubagents(String session, String optionId) {
+        String a = session + "/a";
+        String b = session + "/b";
+        update(
+                b,
+                "tool_call_update",
+                u -> u.put("toolCallId", "run-1").put("status", optionId.equals("once") ? "completed" : "failed"));
+        chunk(b, "Tests pass.");
+        for (String child : List.of(a, b)) {
+            if (!stoppedChildren.contains(child)) {
+                subagent(session, child, null, null, "idle", "end_turn");
+            }
+        }
+        update(session, "tool_call_update", u -> u.put("toolCallId", "task-a").put("status", "completed"));
+        update(session, "tool_call_update", u -> u.put("toolCallId", "task-b").put("status", "completed"));
+        chunk(session, "SUBAGENTS-DONE:" + optionId);
     }
 
     private void chunk(String session, String text) {
@@ -376,6 +1160,10 @@ public final class FakeAcpAgent {
     }
 
     private void endTurn(JsonNode id, String stopReason) {
+        String session = turnSession;
+        if (names && id != null && session != null) {
+            mark(session); // the turn's reply is named before the turn ends, as the Claude Code CLI agent does
+        }
         if (id != null) {
             result(id, M.createObjectNode().put("stopReason", stopReason));
         }

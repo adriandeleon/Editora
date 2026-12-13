@@ -154,17 +154,14 @@ final class WindowBuildTools {
      */
     void installCommandLogs() {
         // A clone runs for minutes: its command and progress are shown while it runs, not once it is over.
-        mc.git
-                .service()
-                .setCommandLog(new GitConsoleLog(
-                        entry -> logCliCommand(gitConsoleOwner, tr("console.tab.git"), entry),
-                        argv -> {
-                            mc.buildOutputPanel.commandStarted(
-                                    gitConsoleOwner, tr("console.tab.git"), argv, mc.git::cancelNetworkCommand);
-                            showCliTranscript(gitConsoleOwner);
-                        },
-                        (line, transientLine) ->
-                                mc.buildOutputPanel.commandProgress(gitConsoleOwner, line, transientLine)));
+        mc.git.setCommandLog(new GitConsoleLog(
+                entry -> logCliCommand(gitConsoleOwner, tr("console.tab.git"), entry),
+                argv -> {
+                    mc.buildOutputPanel.commandStarted(
+                            gitConsoleOwner, tr("console.tab.git"), argv, mc.git::cancelNetworkCommand);
+                    showCliTranscript(gitConsoleOwner);
+                },
+                (line, transientLine) -> mc.buildOutputPanel.commandProgress(gitConsoleOwner, line, transientLine)));
         mc.github
                 .service()
                 .setCommandLog(entry ->

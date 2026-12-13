@@ -34,16 +34,24 @@ class ToolWindowKeyboardResizeFxTest {
         }
     }
 
+    /**
+     * Built on the FX thread, as the app builds it: the manager's scene listener asks the scene for a pulse, which
+     * JavaFX allows only there. Built on the test thread, that threw into TestFX's uncaught-exception handler, which
+     * kept it and failed whichever later FX test in the same JVM waited through TestFX first.
+     */
     private static Rig rig() throws Exception {
         SharedConfig shared = new SharedConfig(Files.createTempDirectory("editora-tool-resize"), false);
         shared.load();
-        BorderPane workspace = new BorderPane();
-        ToolWindowManager manager =
-                new ToolWindowManager(workspace, new Label("editor"), new ConfigManager(shared), new KeymapManager());
-        Scene scene = new Scene(workspace, 1200, 800);
-        scene.getRoot().applyCss();
-        scene.getRoot().layout();
-        return new Rig(manager, scene, FxTestSupport.field(manager, "hSplit"), FxTestSupport.field(manager, "vSplit"));
+        return FxTestSupport.callOnFx(() -> {
+            BorderPane workspace = new BorderPane();
+            ToolWindowManager manager = new ToolWindowManager(
+                    workspace, new Label("editor"), new ConfigManager(shared), new KeymapManager());
+            Scene scene = new Scene(workspace, 1200, 800);
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            return new Rig(
+                    manager, scene, FxTestSupport.field(manager, "hSplit"), FxTestSupport.field(manager, "vSplit"));
+        });
     }
 
     private static ToolWindow window(String id, ToolWindow.Side side) {

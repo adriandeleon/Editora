@@ -772,10 +772,32 @@ class AgentCoordinatorSessionFxTest {
             Files.createFile(root.resolve(FakeAcpAgent.GATE)); // now its session comes up
             Await.until(() -> rig.agents().isEmpty(), "the agent given up is stopped once its session comes up");
             FxTestSupport.drainFx();
-            assertNull(FxTestSupport.field(rig.coordinator, "client"), "no session was adopted");
+            assertFalse(rig.coordinator.session().hasClient(), "no session was adopted");
             assertTrue(
                     rig.transcript().stream().noneMatch(l -> l.contains("PROMPT[[")),
                     "the prompt never reached an agent: " + rig.transcript());
+        }
+    }
+
+    /**
+     * ADE re-check 2026-12-11, observation 9, in the IDE's agent panel: #2288 made {@code AgentSession.cancel} stop a
+     * turn whose agent is still starting, but the panel's Stop asked for a session id first, so it still did nothing
+     * and the prompt ran. The prompt is now dropped once the session comes up, and comes back to the composer.
+     */
+    @Test
+    void stoppingWhileTheAgentStartsDropsThePromptAndKeepsTheSession(@TempDir Path root) throws Exception {
+        try (Rig rig = new Rig(root, "slownew")) {
+            rig.send("hello #echo");
+            Await.until(() -> !rig.agents().isEmpty(), "the agent started");
+            FxTestSupport.runOnFx(rig.coordinator::stopTurn);
+            Files.createFile(root.resolve(FakeAcpAgent.GATE)); // now its session comes up
+            rig.awaitIdle();
+            List<String> lines = rig.transcript();
+            assertEquals(tr("agent.turnCancelled"), lines.get(lines.size() - 1), lines.toString());
+            assertTrue(lines.stream().noneMatch(l -> l.contains("PROMPT[[")), "the prompt never ran: " + lines);
+            TextArea input = FxTestSupport.field(rig.panel, "input");
+            assertEquals("hello #echo", FxTestSupport.callOnFx(input::getText), "the stopped prompt is back");
+            assertTrue(rig.coordinator.session().hasClient(), "the session stays");
         }
     }
 
@@ -867,7 +889,14 @@ class AgentCoordinatorSessionFxTest {
             assertEquals(tr("agent.modelLabel", "Model Two"), rig.label("modelLabel"));
             FxTestSupport.runOnFx(rig.coordinator::pickMode);
             rig.choose(2);
-            assertEquals(tr("status.agent.failed", "mode is locked"), rig.host.awaitStatus());
+            // Not "Agent failed": the session goes on, in the mode it kept (ADE re-check 2026-12-11, observation 5).
+            assertEquals(
+                    tr(
+                            "status.agent.modeKept",
+                            AcpAgentRegistry.AgentDef.CLAUDE.displayName(),
+                            "Code",
+                            "mode is locked"),
+                    rig.host.awaitStatus());
             assertEquals(tr("agent.modeLabel", "Code"), rig.label("modeLabel"));
         }
     }
@@ -1525,7 +1554,7 @@ class AgentCoordinatorSessionFxTest {
                             // A plain line, the user's prompt, or the start of a message the agent is streaming.
                             if (added instanceof Label label) {
                                 lines.add(label.getText());
-                            } else if (added.getStyleClass().contains("agent-user-turn")) {
+                            } else if (added.getStyleClass().contains("agent-user-entry")) {
                                 lines.add("❯ " + ((Label) added.lookup(".agent-user-text")).getText());
                             } else if (added.getStyleClass().contains("agent-error")) {
                                 lines.add("✗ " + ((Label) added.lookup(".agent-error-text")).getText());
@@ -1641,9 +1670,9 @@ class AgentCoordinatorSessionFxTest {
                     out.add("✗ " + ((Label) entry.lookup(".agent-error-text")).getText()); // a failed turn's card
                     continue;
                 }
-                if (entry.getStyleClass().contains("agent-user-turn")) {
+                if (entry.getStyleClass().contains("agent-user-entry")) {
                     // A prompt reads as "❯ text", and the context sent with it as the line after it.
-                    for (Node part : ((Parent) entry).getChildrenUnmodifiable()) {
+                    for (Node part : ((Parent) entry.lookup(".agent-user-turn")).getChildrenUnmodifiable()) {
                         if (part.getStyleClass().contains("agent-user-text")) {
                             out.add("❯ " + ((Labeled) part).getText());
                         } else if (part.getStyleClass().contains("agent-user-context")) {
@@ -1759,6 +1788,9 @@ class AgentCoordinatorSessionFxTest {
     }
 
     private static void collect(Node node, StringBuilder out) {
+        if (node.getStyleClass().contains(ChatMessageBar.STYLE)) {
+            return; // the message's hover row (its time, its buttons): not its text
+        }
         if (node instanceof Text text) {
             out.append(text.getText());
         } else if (node instanceof Labeled labeled) {

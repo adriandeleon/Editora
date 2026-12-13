@@ -1169,6 +1169,51 @@ class LspCoordinatorCommandsFxTest {
         assertTrue(trouble.crashed(), "a server that will not start: Install… and Restart Server");
     }
 
+    /**
+     * A server that ran out of memory is said as that, stays stopped (opening its files again does not restart it into
+     * the same heap), and the user is offered a larger heap once: accepted, the setting is raised, saved and applied in
+     * every window, which restarts the TypeScript servers with it (docs/ade-lsp-memory-2026-12.md).
+     */
+    @Test
+    void aServerOutOfMemoryIsNotRestartedAndIsOfferedALargerHeapOnce() throws Exception {
+        fx.open("A.java", SOURCE);
+        List<String> asked = new ArrayList<>();
+        fx.coordinator.memoryOffer.asker = (question, raise) -> {
+            asked.add(question);
+            return java.util.concurrent.CompletableFuture.completedFuture(true);
+        };
+        int next = com.editora.lsp.TypeScriptServer.raisedMemory(0);
+
+        fx.run(() -> fx.coordinator.onOutOfMemory("java", root));
+        FxTestSupport.runOnFx(() -> {}); // the raise, posted once the answer came
+
+        String said = fx.host.lastError();
+        assertNotNull(said);
+        String folder = root.getFileName().toString();
+        String label = FxTestSupport.callOnFx(() -> fx.coordinator.serverLabel("java"));
+        assertEquals(
+                next > 0
+                        ? tr("status.lsp.tsOutOfMemory", label, folder, 4.0)
+                        : tr("status.lsp.tsOutOfMemoryAtMost", label, folder, 4.0),
+                said);
+        assertFalse(FxTestSupport.callOnFx(() -> fx.coordinator.startAllowed("java", root)), "not restarted");
+        var trouble = FxTestSupport.callOnFx(() -> fx.coordinator.serverTrouble("java"));
+        assertNotNull(trouble);
+        assertEquals(said, trouble.detail(), "Doctor and Settings say why it is not running");
+        if (next == 0) {
+            assertEquals(List.of(), asked, "nothing to offer on a machine with too little memory");
+            return;
+        }
+        assertEquals(1, asked.size());
+        assertEquals(next, fx.host.settings.getTypescriptMaxMemory(), "raised to twice Node's default");
+        assertEquals(1, fx.ops.settingsApplied, "applied in every window: the TypeScript servers restart with it");
+        assertTrue(fx.host.saveRequests > 0, "saved");
+
+        fx.run(() -> fx.coordinator.onOutOfMemory("java", root));
+        FxTestSupport.runOnFx(() -> {});
+        assertEquals(1, asked.size(), "offered once per root and window");
+    }
+
     @Test
     void startupEndsWithAReadyLineOnceTheServerHasSettled() throws Exception {
         FxTestSupport.runOnFx(() -> {
@@ -1327,6 +1372,61 @@ class LspCoordinatorCommandsFxTest {
         // …until the user asks for it.
         fx.run(() -> fx.coordinator.restartServers());
         assertTrue(fx.manager.isManaged(b.getPath()), "Restart Language Servers starts it again");
+    }
+
+    /**
+     * The window's first settings apply waits for the servers' own-copy look off the FX thread (PERF-01) and runs when
+     * it lands. A server that crash-looped meanwhile stays given up on: that first apply changes nothing the server
+     * could have lacked, so it must not clear the crash-loop block and restart it. Before the fix it did (it compared
+     * against no apply at all, so everything looked changed), which is what made
+     * {@link #aCrashedServerIsRestartedUntilItKeepsCrashing} fail on a loaded machine, where the look landed late.
+     */
+    @Test
+    void theFirstApplyLandingLateDoesNotRestartACrashLoopedServer() throws Exception {
+        EditorBuffer b = fx.open("A.java", SOURCE);
+        fx.settle();
+        assertTrue(fx.manager.isManaged(b.getPath()));
+        LspTestHooks.cacheAvailability(fx.manager, "java", true);
+        List<Runnable> held = new CopyOnWriteArrayList<>();
+        LspServerCommands.forgetOwnCopies(); // the look is due, as in a window whose look has not landed yet
+        com.editora.perf.OffFx.runnerForTest((name, task) -> {
+            if ("lsp-own-copies".equals(name)) {
+                held.add(task); // lands after the crash loop below
+            } else {
+                Thread.ofVirtual().name(name).start(task);
+            }
+        });
+        try {
+            fx.run(() -> fx.coordinator.applySupport());
+            assertEquals(1, held.size(), "the first apply waits for the own-copy look");
+
+            String loop = tr("status.lsp.crashLoopError", tr("install.lang.java"));
+            for (int i = 0; i < 12 && !fx.host.statuses.contains(loop); i++) {
+                FxTestSupport.runOnFx(() -> {
+                    if (fx.manager.isManaged(b.getPath())) {
+                        LspTestHooks.simulateServerDeath(fx.manager, b.getPath());
+                    }
+                });
+                fx.settle();
+            }
+            assertTrue(fx.host.statuses.contains(loop), "the server crash-looped");
+            assertFalse(fx.manager.isManaged(b.getPath()));
+            int forks = fx.fakes.size();
+
+            com.editora.perf.OffFx.runnerForTest(null);
+            held.forEach(Runnable::run); // the look lands: the first apply runs now
+            for (int i = 0; i < 4; i++) {
+                fx.settle(); // the apply, then the detection answers it asks for
+            }
+            assertFalse(fx.manager.isManaged(b.getPath()), "the late first apply does not restart a crash loop");
+            assertEquals(forks, fx.fakes.size(), "nor fork it again");
+            assertFalse(
+                    FxTestSupport.callOnFx(
+                            () -> fx.coordinator.startAllowed("java", fx.coordinator.lspRootFor(b, "java"))),
+                    "it stays given up on");
+        } finally {
+            com.editora.perf.OffFx.runnerForTest(null);
+        }
     }
 
     @Test

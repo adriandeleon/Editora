@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -181,6 +182,10 @@ final class WindowCommandRegistrar {
 
         @Nullable
         WindowManager windowManager();
+
+        /** This window's project folder, or {@code null} (no project, or Projects off): the ADE opens on it. */
+        @Nullable
+        Path windowProjectRoot();
 
         QuickOpen<Project> projectPicker();
 
@@ -628,6 +633,12 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("window.new", () -> {
             if (host.windowManager() != null) {
                 host.windowManager().newWindow();
+            }
+        }));
+        // The ADE window (docs/ade-launch.md): opened on this window's project, or brought to the front.
+        host.registry().register(Command.of("window.openAde", () -> {
+            if (host.windowManager() != null) {
+                host.windowManager().openAde(host.windowProjectRoot());
             }
         }));
         host.registry().register(Command.of("collab.mirrorToNewWindow", host::mirrorActiveIntoNewWindow));
@@ -1625,6 +1636,17 @@ final class WindowCommandRegistrar {
                                         "agent.toggleEditoraTools",
                                         () -> host.config().getSettings().isAgentEditoraTools(),
                                         v -> host.config().getSettings().setAgentEditoraTools(v),
+                                        () -> {})));
+        // Whether the Claude Code CLI agent is asked, in its system prompt, to prefer those tools
+        // (docs/ade-sessions.md).
+        host.registry()
+                .register(Command.of(
+                        "agent.togglePreferEditoraTools",
+                        () -> host.editorSettings()
+                                .toggleSetting(
+                                        "agent.togglePreferEditoraTools",
+                                        () -> host.config().getSettings().isAgentPreferEditoraTools(),
+                                        v -> host.config().getSettings().setAgentPreferEditoraTools(v),
                                         () -> {})));
         // A desktop notification when another window's AI Agent waits for you or finishes its turn.
         host.registry()

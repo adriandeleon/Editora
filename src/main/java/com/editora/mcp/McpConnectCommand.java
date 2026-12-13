@@ -61,6 +61,19 @@ public final class McpConnectCommand {
         return words;
     }
 
+    /**
+     * {@link #relayCommand(Path)} for an agent that works in {@code root}: {@code --root} makes the tools that name no
+     * file answer about that folder rather than the MCP server's own window. Null: none.
+     */
+    public static List<String> relayCommand(Path configDir, @Nullable Path root) {
+        List<String> words = relayCommand(configDir);
+        if (root != null) {
+            words.add("--root");
+            words.add(root.toAbsolutePath().normalize().toString());
+        }
+        return words;
+    }
+
     /** Whether {@code command} is a {@code java} or {@code javaw} program. Pure. */
     static boolean isJava(String command, boolean windows) {
         int slash = Math.max(command.lastIndexOf('/'), windows ? command.lastIndexOf('\\') : -1);

@@ -30,6 +30,7 @@ import javafx.geometry.Dimension2D;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -430,6 +431,9 @@ public class SettingsWindow {
     private @Nullable Label encryptionGpgStatus;
     private CheckBox encryptionIncludeSelfCheck;
     private ComboBox<String> encryptionPromptCombo;
+    /** "Start with": which window a launch opens (IDE, ADE or both; docs/ade-launch.md). */
+    private ComboBox<String> startWithCombo;
+
     private CheckBox encryptionLspCheck;
     /** Bumped per gpg probe, so a slow answer for a path the user has since changed is dropped. */
     private int encryptionProbeGen;
@@ -621,6 +625,50 @@ public class SettingsWindow {
     /** Opens Settings on the AI Agent page (the Agent panel's "Set up" card). */
     public void showAgent(Window owner) {
         showAt(Category.AGENT, owner);
+    }
+
+    /**
+     * Opens Settings on AI Agent, scrolled to its ADE sessions card: the ADE's View ▸ Settings… (ADE UI/UX review
+     * 2026-12-11, W4).
+     */
+    public void showAdeSessions(Window owner) {
+        showAt(Category.AGENT, owner);
+        // After the page's own scroll back to its top, which the page change queued.
+        Platform.runLater(() -> {
+            Node card = aiPages.adeCard();
+            if (card != null) {
+                scrollTo(card);
+            }
+        });
+    }
+
+    /** Scrolls the page shown so {@code node}, inside it, is at the top of the view (or as near as the page allows). */
+    void scrollTo(Node node) {
+        Node page = contentScroll.getContent();
+        if (page == null) {
+            return;
+        }
+        page.applyCss();
+        if (page instanceof Parent parent) {
+            parent.layout();
+        }
+        javafx.geometry.Bounds at = page.sceneToLocal(node.localToScene(node.getBoundsInLocal()));
+        double range = page.getBoundsInLocal().getHeight()
+                - contentScroll.getViewportBounds().getHeight();
+        if (at != null && range > 0) {
+            contentScroll.setVvalue(Math.max(0, Math.min(1, at.getMinY() / range)));
+        }
+    }
+
+    /** How far down its page Settings is scrolled, 0 to 1 (tests). */
+    double scrolled() {
+        return contentScroll.getVvalue();
+    }
+
+    /** The page Settings shows, when it is open on one (tests). */
+    @Nullable
+    Object shownPage() {
+        return built && stage.isShowing() ? sidebar.getSelectionModel().getSelectedItem() : null;
     }
 
     /** Opens Settings on the Keymaps page, the searchable list of every key (the {@code help.keyboardShortcuts} command). */
@@ -1570,6 +1618,26 @@ public class SettingsWindow {
                 apply();
             }
         });
+        startWithCombo = new ComboBox<>();
+        startWithCombo.getItems().setAll(Settings.START_WITH_CHOICES);
+        startWithCombo.setId("settings-start-with");
+        startWithCombo.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(String id) {
+                return id == null ? "" : tr("settings.startWith." + id);
+            }
+
+            @Override
+            public String fromString(String text) {
+                return text;
+            }
+        });
+        startWithCombo.valueProperty().addListener((obs, was, now) -> {
+            if (now != null && !now.equals(config.getSettings().getStartWith())) {
+                config.getSettings().setStartWith(now);
+                apply();
+            }
+        });
         encryptionLspCheck = new CheckBox(tr("settings.encryption.lsp"));
         encryptionLspCheck.selectedProperty().addListener((obs, was, now) -> {
             config.getSettings().setEncryptionLanguageServers(now);
@@ -2415,7 +2483,21 @@ public class SettingsWindow {
             ToIntFunction<Settings> get,
             BiConsumer<Settings, Integer> set,
             String keywords) {
-        Spinner<Integer> spinner = IntSpinners.editable(0, max, 0, step);
+        intRow(card, cat, key, 0, max, step, get, set, keywords);
+    }
+
+    /** A row for a whole number from {@code min} to {@code max} (described by {@code settings.<key>.desc}). */
+    void intRow(
+            Card card,
+            Category cat,
+            String key,
+            int min,
+            int max,
+            int step,
+            ToIntFunction<Settings> get,
+            BiConsumer<Settings, Integer> set,
+            String keywords) {
+        Spinner<Integer> spinner = IntSpinners.editable(min, max, min, step);
         UiZoom.prefWidth(spinner, 100);
         spinner.setAccessibleText(tr("settings." + key));
         settingControls.put(key, spinner);
@@ -2649,6 +2731,14 @@ public class SettingsWindow {
                 crashRecoveryCheck,
                 tr("settings.crashRecovery.note"),
                 "crash recovery unsaved edits restore backup hot exit power loss kill");
+        Card startup = card(p, tr("settings.section.startup"));
+        controlRow(
+                startup,
+                Category.WORKSPACE,
+                tr("settings.startWith"),
+                tr("settings.startWith.desc"),
+                startWithCombo,
+                "start with startup launch window ide ade agentic sessions both open");
         Card history = card(p, tr("settings.section.localHistory"));
         checkRow(
                 history,
@@ -4775,6 +4865,7 @@ public class SettingsWindow {
             encryptionGpgPathField.setText(settings.getEncryptionGpgPath());
             encryptionIncludeSelfCheck.setSelected(settings.isEncryptionIncludeSelf());
             encryptionPromptCombo.setValue(settings.getEncryptionPassphrasePrompt());
+            startWithCombo.setValue(settings.getStartWith());
             encryptionLspCheck.setSelected(settings.isEncryptionLanguageServers());
             refreshEncryptionStatus();
             ripgrepCheck.setSelected(settings.isRipgrepSearch());

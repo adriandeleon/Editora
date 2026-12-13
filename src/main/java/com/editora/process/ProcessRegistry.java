@@ -184,6 +184,11 @@ public final class ProcessRegistry {
         return out;
     }
 
+    /** What {@code p} was tracked as, or null when it is not tracked. Any thread. */
+    public static @Nullable ProcessLabel labelOf(Process p) {
+        return LIVE.contains(p) ? LABELS.getOrDefault(p, ProcessLabel.UNLABELLED) : null;
+    }
+
     /**
      * {@link #track(Process)}, saying what the process is so the Activity view can name it, group it and act on
      * it ({@link ProcessLabel}).
@@ -328,7 +333,8 @@ public final class ProcessRegistry {
      * Kills a process tree with escalation, then untracks it. Sends SIGTERM to the descendants (children
      * first) and the root now, then schedules a force-kill of any survivor after {@link #GRACE_MS}.
      * <b>Non-blocking</b> — safe on the FX thread. If the process exits from the SIGTERM, the scheduled
-     * step is a harmless no-op; if the JVM exits before it runs, the shutdown hook force-kills it.
+     * step is a harmless no-op; if the JVM exits before it runs, the shutdown hook force-kills it. Editora's ends of
+     * the root's pipes stay open through the grace period (see {@link #destroyRoot}) and are closed after it.
      */
     public static void killTree(@Nullable Process p) {
         if (p == null) {
@@ -361,6 +367,7 @@ public final class ProcessRegistry {
                         retainPending(late);
                         destroyHandles(late, true); // also catch descendants forked during the grace period
                         destroyRoot(p, true);
+                        closeStreams(p); // what the SIGTERM left open, for a reader something else still holds up
                         releaseDeadPending();
                         untrack(p);
                     },
@@ -710,6 +717,75 @@ public final class ProcessRegistry {
         }
     }
 
+    /**
+     * Ends {@code root}, a process this JVM did not start (a server an agent started from its own shell), with what it
+     * started, as {@link #killTree} ends one it did: SIGTERM to the descendants and the root now, so a server shuts
+     * down cleanly, then a force-kill of whatever is still alive after {@code graceMs}. Non-blocking: the walk of the
+     * process table runs on the reaper thread. The handle's start time guards against a pid reused since. The caller
+     * makes sure the process is the user's to stop.
+     */
+    public static void stopHandleTree(@Nullable ProcessHandle root, long graceMs) {
+        if (root == null) {
+            return;
+        }
+        Runnable work = () -> {
+            // Editora and what launched it are never stopped. Any other root cannot have Editora below it, so its
+            // descendants are all fair game, including those of a server an agent Editora started had started.
+            if (!root.isAlive() || !stoppable(root, editoraAndAncestors())) {
+                return;
+            }
+            List<ProcessHandle> descendants = descendantsOf(root);
+            destroyHandles(descendants, false);
+            destroyHandle(root, false);
+            Runnable force = () -> {
+                destroyHandles(descendants, true);
+                destroyHandles(descendantsOf(root), true); // started during the grace period
+                destroyHandle(root, true);
+            };
+            try {
+                SCHEDULER.schedule(force, Math.max(0, graceMs), TimeUnit.MILLISECONDS);
+            } catch (RuntimeException rejected) {
+                force.run(); // the JVM is shutting down
+            }
+        };
+        if (!offFx(work)) {
+            work.run();
+        }
+    }
+
+    /**
+     * This process's id and its ancestors' (what launched Editora: a shell, a terminal, a notebook server). A stop of a
+     * process Editora did not start never ends one of them. Walks the parent chain.
+     */
+    public static Set<Long> editoraAndAncestors() {
+        Set<Long> out = new java.util.LinkedHashSet<>();
+        Optional<ProcessHandle> at = Optional.of(ProcessHandle.current());
+        while (at.isPresent() && out.add(at.get().pid())) {
+            at = at.get().parent();
+        }
+        return out;
+    }
+
+    /**
+     * Whether {@link #stopHandleTree} may end {@code root}: not Editora, nor what launched it ({@code line}), whose end
+     * would end Editora (master readiness review, R2). Pure.
+     */
+    static boolean stoppable(ProcessHandle root, Set<Long> line) {
+        return !line.contains(root.pid());
+    }
+
+    /**
+     * Whether a process that started at {@code now} is the one seen to start at {@code seen}: false when both are known
+     * and differ (its id was given to a new process). Unknown on either side cannot tell, and says true. Pure.
+     */
+    public static boolean sameProcess(Optional<Instant> now, @Nullable Instant seen) {
+        return seen == null || now.isEmpty() || now.get().equals(seen);
+    }
+
+    private static void destroyHandle(ProcessHandle handle, boolean force) {
+        destroyHandles(List.of(handle), force);
+    }
+
     /** TEST SEAM — how many of {@code p}'s descendants are remembered. */
     static int rememberedForTest(Process p) {
         Set<ProcessHandle> seen = REMEMBERED.get(p);
@@ -732,17 +808,55 @@ public final class ProcessRegistry {
         }
     }
 
+    /**
+     * SIGTERM ({@code force} false) or SIGKILL {@code process}. The SIGTERM goes through its handle: {@link
+     * Process#destroy} also closes Editora's ends of the process's pipes at once, so a process that writes anything
+     * as it shuts down died of SIGPIPE before its own handler had run — a shell reporting its foreground job killed,
+     * a server's last log line. A debug adapter so ended skipped its own shutdown, and the restart test's stand-in
+     * adapter on the macOS runner never logged its exit (the shell's report came after the close there).
+     */
     private static void destroyRoot(Process process, boolean force) {
         try {
             if (process.isAlive()) {
                 if (force) {
                     process.destroyForcibly();
                 } else {
-                    process.destroy();
+                    terminate(process);
                 }
             }
         } catch (RuntimeException ignored) {
             // best effort
+        }
+    }
+
+    /** SIGTERM, leaving the pipes open; {@link Process#destroy} for a process that has no handle. */
+    private static void terminate(Process process) {
+        ProcessHandle handle;
+        try {
+            handle = process.toHandle();
+        } catch (UnsupportedOperationException e) {
+            process.destroy();
+            return;
+        }
+        handle.destroy();
+    }
+
+    /** Closes Editora's ends of {@code process}'s pipes, as {@link Process#destroy} does. */
+    private static void closeStreams(Process process) {
+        try {
+            process.getOutputStream().close();
+        } catch (IOException | RuntimeException ignored) {
+            // already closed, or nothing to close
+        }
+        try {
+            process.getInputStream().close();
+        } catch (IOException | RuntimeException ignored) {
+            // already closed, or nothing to close
+        }
+        try {
+            process.getErrorStream().close();
+        } catch (IOException | RuntimeException ignored) {
+            // already closed, or nothing to close
         }
     }
 

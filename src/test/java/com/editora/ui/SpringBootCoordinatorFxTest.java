@@ -19,6 +19,7 @@ import com.editora.lsp.SpringBootLive;
 import com.editora.lsp.SpringBootServer;
 import com.editora.lsp.SpringBootStructure;
 import com.editora.testkit.Await;
+import com.editora.vfs.EmbeddedSftpFixture;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.jspecify.annotations.Nullable;
@@ -232,6 +233,24 @@ class SpringBootCoordinatorFxTest {
     @AfterEach
     void tearDown() throws Exception {
         FxTestSupport.runOnFx(manager::close);
+    }
+
+    /**
+     * CI, 2026-12-11 (GitRemoteCloneFxTest): a remote project's window closed while its Spring Boot check ran, and
+     * the closed SFTP file system's UncheckedIOException ended the check's thread as an uncaught exception.
+     */
+    @Test
+    void aRemoteProjectWhoseConnectionClosedIsNotOneRatherThanAnUncaughtException() throws Exception {
+        Path remote;
+        try (EmbeddedSftpFixture sftp = EmbeddedSftpFixture.start(Files.createDirectories(work.resolve("sftp")))) {
+            Files.createDirectories(sftp.serverPath("app"));
+            remote = sftp.remotePath("app");
+        } // closes the connection, and the file system the path is on with it
+        ops.root = remote;
+        ops.available = null;
+        FxTestSupport.runOnFx(() -> coordinator.refreshAvailability()); // the check runs inline here
+        Await.until(() -> ops.available != null, "the availability answered");
+        assertEquals(Boolean.FALSE, ops.available);
     }
 
     private static <T> T fx(java.util.concurrent.Callable<T> task) {
