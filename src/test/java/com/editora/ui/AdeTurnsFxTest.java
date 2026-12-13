@@ -28,6 +28,7 @@ import com.editora.session.TranscriptModel;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static com.editora.i18n.Messages.tr;
@@ -45,6 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * answer in a reading column, and one footer with the files it changed, Review, Undo, how long it took and Copy. While
  * the turn works the ticker under the transcript says what it does now, in place.
  */
+@Tag("fx")
 class AdeTurnsFxTest {
 
     private final List<Stage> stages = new ArrayList<>();
