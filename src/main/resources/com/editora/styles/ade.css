@@ -760,6 +760,9 @@
 .ade-new-side-of { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 /* The New session dialog: a typed path that is not a folder (ADE review 2026-12, L5). */
 .ade-new-session-error { -fx-text-fill: -state-red; }
+/* The setup check under the project (T7 of docs/ade-ide-tools.md): what a session there lacks, on amber ("not ready
+   yet", never blocking), with Open Doctor beside it. */
+.ade-setup-warn { -fx-text-fill: -state-amber; }
 .ade-composer { -fx-background-color: -ade-paper; }
 /* P3 decision dock (docs/ade-ui-design.md, "Decision dock"): what blocks the agent sits on top of the composer's field
    until answered, on the amber of "waiting on you" (ICON-18: amber is "not durable yet"), its top corners round, the

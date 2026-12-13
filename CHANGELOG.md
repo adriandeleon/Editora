@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A setup check before an ADE session starts.** The ADE's start screen and New session dialog check what a session in
+  the chosen folder needs, with Doctor's own probes: the agent's program and its version, `gh` (or `glab` for a GitLab
+  remote) signed in with a token that works, a Chrome-family browser for Preview in a web project, and the language
+  servers and JDK the project's build files call for. The first problem shows as one line under the folder, with its
+  fix and **Open Doctor**; it never stops a session from starting. Each folder is checked once per run of Editora, off
+  the UI thread, and again after Doctor's Refresh. The new strings in the ten other languages are machine-made and
+  wait for a native speaker's review.
 - **A row under each chat message.** As in Claude Code Desktop, pointing at a prompt or a reply in the AI Agent panel
   or the ADE shows a row under it: when it was sent (the full date on the time's tooltip), **Copy**, and **Edit in the
   prompt box** on a prompt or **Open in a new tab** on a reply. In the ADE the prompt's **↶ Rewind to here** moved onto

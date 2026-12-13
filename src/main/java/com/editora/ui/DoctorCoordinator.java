@@ -340,6 +340,7 @@ final class DoctorCoordinator {
      * being checked again, until the new one lands, and the pane learns when the run is done.
      */
     void runChecks() {
+        DoctorService.refreshed(); // what the ADE's setup check cached is asked again (T7)
         // What the catalog asks of the disk (whether a server's program is Editora's copy, the project's
         // package.json) is looked at off the FX thread first, so building it answers from memory (PERF-01, Pauta
         // 6.2.0). A later run replaces one still looking.
@@ -2004,7 +2005,7 @@ final class DoctorCoordinator {
     }
 
     /** Display label for an LSP server id (the install catalog's names, e.g. {@code json} → "JSON"). */
-    private static String serverLabel(String serverId) {
+    static String serverLabel(String serverId) {
         CustomServers.Server custom = CustomServers.byId(serverId);
         if (custom == null) {
             return tr("install.lang." + serverId);
@@ -2019,7 +2020,7 @@ final class DoctorCoordinator {
     /** The Settings… key of a row for one of the user's own servers: it opens {@code language-servers.json}. */
     static final String CUSTOM_SERVERS_SETTINGS = "lsp:custom-servers";
 
-    private static DoctorCheck.Install installKindFor(String serverId) {
+    static DoctorCheck.Install installKindFor(String serverId) {
         if (InstallCatalog.installableServerIds().contains(serverId)) {
             return DoctorCheck.Install.SERVER;
         }

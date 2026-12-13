@@ -330,7 +330,8 @@ final class AdeNewSessionDialog {
         dialog.setTitle(tr(side == null ? "ade.newSession.title" : "ade.newSideSession.title"));
         dialog.setHeaderText(null);
         ButtonType start = new ButtonType(tr("ade.newSession.start"), ButtonBar.ButtonData.OK_DONE);
-        dialog.getDialogPane().getButtonTypes().addAll(start, Dialogs.cancel());
+        ButtonType cancel = Dialogs.cancel();
+        dialog.getDialogPane().getButtonTypes().addAll(start, cancel);
         Form form = new Form(
                 places,
                 agent,
@@ -343,11 +344,24 @@ final class AdeNewSessionDialog {
         if (!draft.isBlank()) {
             form.prompt.setText(draft);
         }
+        // The setup check (T7): what a session in the folder lacks, one line under it; Open Doctor closes the dialog
+        // first, as it is modal over the IDE's windows too. It never stops Start (D8).
+        form.setupCheck(ai.setupLine(true, () -> {
+            if (dialog.getDialogPane().lookupButton(cancel) instanceof Button b) {
+                b.fire();
+            }
+        }));
         dialog.getDialogPane().setContent(withAiCard(form.content(), ai));
         // DIALOG_SHOWN comes before the window is on screen, and the show then gives the keyboard to Start: ask once
         // it is there (re-check 2026-12-11, F6).
         dialog.setOnShown(e ->
                 javafx.application.Platform.runLater(() -> form.firstFocus().requestFocus()));
+        // AI on: the agent's row is asked too. The first run outlives the dialog, so its listener goes with it.
+        javafx.beans.value.ChangeListener<Boolean> aiTurnedOn = (o, was, now) -> form.checkSetup();
+        ai.onProperty().addListener(aiTurnedOn);
+        dialog.addEventHandler(
+                javafx.scene.control.DialogEvent.DIALOG_HIDDEN,
+                e -> ai.onProperty().removeListener(aiTurnedOn));
         Node startButton = dialog.getDialogPane().lookupButton(start);
         startButton
                 .disableProperty()
@@ -409,6 +423,10 @@ final class AdeNewSessionDialog {
         final Label choicesHint = new Label(tr("ade.newSession.choicesLater"));
         /** Says the folder chosen is not there any more; shown, it disables Start (ADE review 2026-12, L5). */
         final Label notAFolder = new Label();
+        /** The lines under the project: {@link #notAFolder}, then the setup check's when there is one. */
+        final javafx.scene.layout.VBox underFolder = new javafx.scene.layout.VBox();
+        /** The setup check's line (T7); null until {@link #setupCheck} gives one (a form a test fills has none). */
+        AdeSetupCheck.@Nullable Line setup;
         /** Where the chat runs: the worktree switch, its name and base; hidden for a folder with no Git. */
         final AdeWorktreeChoice tree;
 
@@ -626,7 +644,10 @@ final class AdeNewSessionDialog {
             gitOnly.run();
 
             grid.addRow(0, label(tr("ade.newSession.project"), folder), folderRow);
-            grid.add(notAFolder, 1, 1);
+            underFolder.getChildren().add(notAFolder);
+            UiZoom.spacing(underFolder, 4);
+            underFolder.managedProperty().bind(notAFolder.visibleProperty()); // no gap while it says nothing
+            grid.add(underFolder, 1, 1);
             grid.addRow(2, treeLabel, tree.row);
             grid.add(tree.hint, 1, 3);
             grid.addRow(4, label(tr("ade.newSession.agent"), agents), agents);
@@ -655,6 +676,30 @@ final class AdeNewSessionDialog {
             tree.hint.visibleProperty().addListener(refit);
             notAFolder.visibleProperty().addListener(refit);
             choicesHint.visibleProperty().addListener(refit);
+        }
+
+        /**
+         * Puts the setup check's {@code line} under the project (T7 of docs/ade-ide-tools.md) and has it check the
+         * project and agent chosen: now, and each time either changes. The window fits it as it comes and goes.
+         */
+        void setupCheck(AdeSetupCheck.Line line) {
+            setup = line;
+            underFolder.getChildren().add(line);
+            underFolder.managedProperty().unbind();
+            underFolder.managedProperty().bind(notAFolder.visibleProperty().or(line.visibleProperty()));
+            folder.valueProperty().addListener((o, was, now) -> checkSetup());
+            agents.valueProperty().addListener((o, was, now) -> checkSetup());
+            line.visibleProperty().addListener((o, was, now) -> refit());
+            checkSetup();
+        }
+
+        /** Has the setup line check the project and agent chosen (again only when they, or its settings, changed). */
+        void checkSetup() {
+            AdeSetupCheck.Line line = setup;
+            if (line != null) {
+                Choice c = folder.getValue();
+                line.check(c == null ? null : c.folder(), agents.getValue() == null ? agent : agents.getValue());
+            }
         }
 
         /**
