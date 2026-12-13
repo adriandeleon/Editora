@@ -28,6 +28,7 @@ Agent panel is the first one, through `AgentPanelView`. Both can show one chat a
 | `ToolCall` | One compact row per call: kind icon, title, diff badge and status glyph. An update changes the row in place. | `AgentToolCard` |
 | `ToolLine`, `Line` | A muted line; a tool line gets the ⚙ glyph. | own |
 | `Failure` | "The turn failed", the message, and Retry when the turn can be sent again. Retry works once. | own (`.agent-error`) |
+| `Permission`, `PermissionSettled` of a question request | The question card ([Questions](#questions)): the agent's questions with their options, folded once answered to what was chosen. It waits on you as a permission does. | `AgentPermissionCard` with `AgentQuestionForm` |
 | `Permission`, `PermissionSettled` | The permission card. The first answer from any view wins. A plan request also makes the task list's plan wait. While the user reads further up, a new card does not scroll the view: "↓ Latest" turns amber, "↓ Waiting on you". | `AgentPermissionCard` |
 | `TurnSummary`, `TurnFiles` | One line of history: "✎ 2 files changed", the lines added and removed, and a link per file: the first `AgentTurnSummary.LINKS` (8), then "+N more", which shows the rest in place. While the wrap-up card shows the turn's files, the line leaves its links out (`AdeTurnCards.wrapUpSummaryId`). The turn's recap and buttons are the wrap-up card's. | own (`.ade-wrapup-line`) |
 | `Plan` | The pinned task list's live plan: "Tasks · 2 of 4", a progress bar, and one row per task (☐ ◐ ☑). | `AdeTurnCards` |
@@ -59,7 +60,13 @@ streaming render colours an open code fence from where its last pass ended ([Syn
 A streaming reply renders only its tail, as the IDE panel does (ADE review 2026-12-10, T3). At most every
 `AgentPanel.RENDER_INTERVAL_MILLIS`, `AgentStreamSplit.settledEnd` finds where the settled blocks end. The blocks
 settled since the last render are parsed and appended once, and only the open tail is parsed again. So a long reply
-is parsed about once over, not whole on every render. When the turn ends, the reply renders once more: only its tail,
+is parsed about once over, not whole on every render. The open tail is one block, though: a reply that is one long
+paragraph never settles and is rendered whole at each tick (about 35 MB of nodes and CSS at 51 KB). Two rules keep
+that from taking the FX thread over. A render due at once is posted (`FxThrottle`'s `deferImmediate`), never run
+inside the chunk that asked for it, so a chunk costs the same however long the reply (`AdeTranscriptCostFxTest`,
+`chunks_25_bytes_*`). And the interval counts from the end of the render before (`ThrottlePolicy.finished`): when a
+render took longer than the interval, the old start-stamped interval made every next chunk run one at once, back to
+back, inside the agent's events. When the turn ends, the reply renders once more: only its tail,
 unless `AgentStreamSplit.needsWholeRender` says the split would show it wrong (a reference-style link, a footnote),
 and then whole, off the FX thread. A reply keeps `AgentPanel.MAX_ENTRY_CHARS` characters and notes how many were cut.
 A long reply rebuilt after its node was let go shows a plain preview of its first `PREVIEW_CHARS` (4,000) characters
@@ -300,20 +307,49 @@ UX comparison item 8, M5's half. `AdeRecapAsker` makes the recap's question and 
 | Kind | Written as | Does |
 | --- | --- | --- |
 | Reply | `{"label": …, "reply": …}`; no `reply` sends the label | Sends the text as the chat's next prompt, through `AdeChatActions.sendAfterTurn`: now, or when a running turn ends |
-| Command on the allowlist | `{"label": …, "command": "tool.adeDiff"}` | Runs that ADE window command. A pane already shown takes the focus, so the command does not hide it |
+| A pane on the allowlist | `{"label": …, "command": "tool.adeDiff"}` | Runs that ADE window command. A pane already shown takes the focus, so the command does not hide it |
+| An action on the allowlist | `{"label": …, "command": "ade.commit"}` | Runs the command its menu entry runs, which asks first. The button shows Editora's own name for it, not the agent's label. Grayed with the reason when it cannot act now |
 | Any other command | `{"label": …, "command": "file.delete"}` | Shown as muted text (`.ade-box-offered`). Its tooltip and accessible help say why: "Offered by the agent, not run". It is never run |
 
-The allowlist (`AdeRecapAsker.ALLOWED`) is the side panes' show commands: `tool.adeDiff` (Open Diff), `tool.adePr`
-(Open PR), `tool.adeRunTest` (the Run / Test pane), `tool.adePlan`, `tool.adeTasks`, `tool.adeTerminal`,
-`tool.adeFiles` and `tool.adeProblems`. Each only shows a pane. None runs code or changes a file, so text the agent
-wrote can never start one by itself. The user still has to press it. A reply button only sends text to the agent,
+The allowlist (`AdeRecapAsker.ALLOWED`) is the side panes' show commands (`AdeRecapAsker.PANES`): `tool.adeDiff`
+(Open Diff), `tool.adePr` (Open PR), `tool.adeRunTest` (the Run / Test pane), `tool.adePlan`, `tool.adeTasks`,
+`tool.adeTerminal`, `tool.adeFiles` and `tool.adeProblems`, each of which only shows a pane; and since gap G3 of
+[ade-ccd-gaps-2026-12-11.md](ade-ccd-gaps-2026-12-11.md) (decision 2) six actions (`AdeRecapAsker.ACTIONS`):
+
+| Command | Button | What pressing it does |
+| --- | --- | --- |
+| `ade.commit` | Commit… | The Commit question: the files ticked and the message ([ade-worktrees.md](ade-worktrees.md#commit)) |
+| `ade.openPr` | Open PR… | The Open PR question, before anything is pushed or opened |
+| `ade.session.merge` | Merge into Base… | The ways back's question, before the base moves |
+| `ade.pr.fixChecks` | Fix Checks | A prompt about the failing checks in the composer, never sent by itself |
+| `ade.archiveSession` | Archive Session | Archive, as the menu's: Undo in the echo area; a running turn and the worktree's removal ask |
+| `ade.newSideSession` | New Side Session… | The New Side Session dialog, for its brief |
+
+None runs without its own question (Fix Checks only drafts, Archive offers Undo), so text the agent wrote can never
+change anything by itself, and the user still has to press the button. Push, Cherry-pick, Hand off and Delete are not
+on the list. An action's button is labelled with Editora's own name (`AdeRecapAsker.actionLabel`), so a button can
+never say one thing and do another. Its reason not to act now comes from the window
+(`AdeSessions.unavailableFor`: the header's reasons for the recap's own session, which in the split view may be the
+other side's, no pull request or no failing check, a pull request already open, a side session the catalog refuses).
+It is asked as the card shows, as the pointer comes to the buttons and as a button takes the focus
+(`AdeTurnCards.grayBlocked`). A grayed button stays a button, drawn at 45 % (`:blocked`), so its tooltip shows the
+reason and the keyboard reaches it; pressed, it says the reason in the echo area and runs nothing, and the recap
+commands' palette rows are grayed with the same reason (`AdeTurnCards.recapButtonBlocked`). Before running, the
+button makes the side that shows its session the focused one (`AdeChatActions.Host.focusOn`), so an action never
+acts on another session than the card's.
+
+An ADE chat's agent is told about the buttons in Editora's MCP server's instructions
+(`McpToolCatalog.RECAP_INSTRUCTIONS`, sent only to a chat's relay, beside the browser tools' word); an agent not
+offered Editora's tools learns it from the project's `AGENTS.md` or `CLAUDE.md`. A reply button only sends text to the agent,
 whose tool calls ask permission as usual. To have the tests run, an agent offers a reply ("Run the tests"), not a
 command. An allowed command that the window does not have yet says so in the echo area.
 
 A button's tooltip and accessible help say what it does: "Sends "…" as your next prompt" or "Runs Diff". A reply
 button whose text is not its label (but for case and spaces, `AdeRecapAsker.sendsLabel`) does not send it: the text
 goes into the composer for the user to read and send with Enter ("Puts "…" in the composer"). Up to 2,000 characters
-the agent wrote are never sent unseen (decision 7 of the 2026-12-11 UI/UX review). Tests: `AdeRecapAskerFxTest`.
+the agent wrote are never sent unseen (decision 7 of the 2026-12-11 UI/UX review). An action's tooltip says what it
+opens ("Opens Commit…: you see the files and the message, and nothing is committed until you say so"). Tests:
+`AdeRecapAskerFxTest`, and `AdeCommitFxTest` for the actions in a real window.
 
 ### Keyboard and access
 
@@ -512,6 +548,55 @@ dropped, so the command shows once, as code. The hint names the window's Allow a
 reason…** opens a field: **Reject and send** denies once and sends the text as the next prompt, through
 `AdeChatActions.sendAfterTurn` ("I rejected your last request. Do this instead: …"); Esc in the field closes it. An
 answered card folds to one line: ✓ or ✗, the answer, what was asked. Tests: `AdePermissionCardFxTest`.
+
+## Questions
+
+G2 of [ade-ccd-gaps-2026-12-11.md](ade-ccd-gaps-2026-12-11.md): the agent can ask the user multiple-choice
+questions, as Claude Code Desktop's `AskUserQuestion` does.
+
+**Wire.** ACP has no request for this, so a question is a `session/request_permission` whose params carry the
+questions in `_meta.questions` (`agent/AcpQuestions`: one to four, each `header`, `question`, two to four `options` of
+`label`, `description` and an optional `preview`, and `multiSelect`). It also has two plain options,
+`editora.question.answer` (`allow_once`) and `editora.question.decline` (`reject_once`), so a client that knows no
+questions can still decline. The answer is `editora.question.answer` with `_meta.answers`, question text to answer
+(a multi-select's labels joined with ", ", an Other answer as typed). Between the card and `AcpClient` the answer
+travels as the option id `editora.question.answer:{json}` (`AcpQuestions.answered`), the only thing a settled request
+carries through `TranscriptModel` and its views; `AcpJson.permissionOutcome` turns it into the option and its
+`_meta`.
+
+**Claude Code.** `ClaudeCli.command` no longer passes `--disallowed-tools AskUserQuestion`. The CLI asks for the tool
+through `--permission-prompt-tool stdio` like any permission (`can_use_tool`, with `requires_user_interaction`);
+`ClaudeCodeAgent.question` asks the client, then allows the tool with `updatedInput` = the input plus `answers`,
+which is what the Agent SDK's `canUseTool` returns and what the CLI took in the recording
+(`src/test/resources/com/editora/claudecli/ask-question.jsonl`, CLI 2.1.332: its tool result reads "Your questions
+have been answered: …"). A decline denies the tool, without interrupting the turn; a card the turn left unanswered
+denies and interrupts, as a permission does. AI actions (`ClaudeCli.actionCommand`) run with `--tools=`, so they have
+no `AskUserQuestion` to ask: there is no transcript to show a card in.
+
+**The card.** `AgentPermissionCard` shows a question request with `AgentQuestionForm` in place of its answers, in the
+ADE and the IDE panel alike: each question under its header chip, radio buttons (one answer) or check boxes (any
+number) with each option's description under it, **Other** with a field (typing picks it), and the preview of the
+option focused or picked under the options, in monospace (`.agent-tool-output`). ↑ ↓ move from option to option
+across the questions, Space picks or ticks, Enter picks and answers once every question has an answer (else goes on
+to the next question without one), Esc declines (in a non-empty Other field it goes back to Other first). **Answer**
+is offered only once every question has an answer. The grace period against a stray key holds as on a permission
+card. An answered card folds to one line, in both views: "✓ Color: Blue · Tests: Unit, FX", "✗ Declined: …" or "·
+Not answered, the turn ended: …".
+
+**Waiting on you.** A question is a pending permission request in `TranscriptModel`, so everything that counts those
+counts it: the sidebar's ! dot, Needs you, notifications, Go to Next Waiting, the working row's "Waiting on you" and
+"↓ Waiting on you". `AgentSession.requestPermission` sends a question straight to the card: no kept rule or mode
+answers it. `agent.permission.allow` and `.allowAlways` pass a question by; `agent.permission.reject` declines it.
+Alt+↑ / Alt+↓ reach the card (its copy text is the questions and answers) and put the focus on a waiting card's first
+option.
+
+**Log.** `TranscriptLog` writes a `question` line (its id, title and questions, redacted) and, when it is answered or
+declined, an `answered` line (the answers, redacted, or `declined`). `AdeChatLogs.feed` pairs each question with the
+next `answered` line of its id and shows the folded card; one with no answer shows "Not answered".
+
+Tests: `AgentQuestionCardFxTest` (render, keys, both views, fold, waiting, Alt+↓, log round trip),
+`ClaudeCodeAgentQuestionTest` (the recorded stream, the exact answer line written back, decline, cancel),
+`ClaudeCliTest` (no ban on the chat path).
 
 ## Keyboard
 

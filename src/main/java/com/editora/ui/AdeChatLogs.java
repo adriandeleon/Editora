@@ -265,9 +265,23 @@ final class AdeChatLogs {
                 }
             }
         }
+        // A question's answer is the next "answered" line with its id: ids start again when Editora does.
+        Map<Integer, String> answeredAt = new HashMap<>();
+        Map<Long, Integer> asking = new HashMap<>();
+        for (int i = 0; i < shown.size(); i++) {
+            if (shown.get(i) instanceof TranscriptLog.Note note) {
+                if (note.kind().equals("question")) {
+                    asking.put(note.id(), i);
+                } else if (note.kind().equals("answered") && asking.remove(note.id()) instanceof Integer at) {
+                    answeredAt.put(at, note.text());
+                }
+            }
+        }
         String summary = null;
         long summaryId = -1;
+        int index = -1;
         for (Object o : shown) {
+            index++;
             if (o instanceof TranscriptLog.Note note && note.kind().equals("files")) {
                 if (summaryId >= 0) {
                     model.turnFiles(summaryId, note.files());
@@ -300,6 +314,9 @@ final class AdeChatLogs {
                 case TranscriptLog.Note note
                 when note.kind().equals("plan") -> plan(model, note.text(), answers.get(note.id()));
                 case TranscriptLog.Note note when note.kind().equals("planAnswered") -> {}
+                case TranscriptLog.Note note
+                when note.kind().equals("question") -> question(model, note.text(), answeredAt.get(index));
+                case TranscriptLog.Note note when note.kind().equals("answered") -> {}
                 case TranscriptLog.Note note -> model.add(new TranscriptEvent.Line(note.text()));
                 case TranscriptEvent e -> model.add(e);
                 default -> {}
@@ -342,6 +359,35 @@ final class AdeChatLogs {
         if (outcome != null) {
             model.answerPlan(id, outcome); // after: said exactly (Approve only), not read from the option
         }
+    }
+
+    /**
+     * Gives {@code model} the agent's questions read from a log ({@code json}) as the request they were, settled at once
+     * as they were answered ({@code option}; null: the turn ended first): the folded question card, with no form.
+     */
+    private static void question(TranscriptModel model, String json, @Nullable String option) {
+        List<com.editora.agent.AcpQuestions.Question> questions;
+        try {
+            questions = com.editora.agent.AcpQuestions.parse(
+                    new com.fasterxml.jackson.databind.ObjectMapper().readTree(json));
+        } catch (com.fasterxml.jackson.core.JacksonException e) {
+            return;
+        }
+        if (questions.isEmpty()) {
+            return;
+        }
+        AcpJson.PermissionRequest request = new AcpJson.PermissionRequest(
+                questions.getFirst().question(),
+                List.of(
+                        new AcpJson.PermissionOption(
+                                com.editora.agent.AcpQuestions.ANSWER_OPTION, "Answer", "allow_once"),
+                        new AcpJson.PermissionOption(
+                                com.editora.agent.AcpQuestions.DECLINE_OPTION, "Decline", "reject_once")),
+                null,
+                null,
+                questions);
+        long id = model.askPermission(request, answer -> {});
+        model.settlePermission(id, option);
     }
 
     private static int parseCount(String text) {

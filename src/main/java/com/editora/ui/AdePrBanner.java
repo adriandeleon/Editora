@@ -30,9 +30,19 @@ final class AdePrBanner extends HBox {
     private final Button fix = new Button(tr("ade.pr.fix"));
     private final Button pane = new Button(tr("ade.pr.showPane"));
     private @Nullable Runnable unlisten;
+    /** Whether Auto-fix is on for a chat, by id: the line then says so, and so does Fix checks' tip. */
+    private final java.util.function.Predicate<String> autofixOn;
+
+    private AdePrWatch.Snapshot shown = AdePrWatch.Snapshot.NONE;
 
     /** {@code fixChecks} drafts the Fix checks prompt; {@code showPane} shows the PR pane. */
     AdePrBanner(Runnable fixChecks, Runnable showPane) {
+        this(fixChecks, showPane, id -> false);
+    }
+
+    /** As above; {@code autofixOn} says whether Auto-fix is on for a chat, by id. */
+    AdePrBanner(Runnable fixChecks, Runnable showPane, java.util.function.Predicate<String> autofixOn) {
+        this.autofixOn = autofixOn;
         getStyleClass().add("ade-pr-banner");
         setAccessibleRole(AccessibleRole.PARENT);
         glyph.getStyleClass().add("ade-pr-banner-glyph");
@@ -88,7 +98,13 @@ final class AdePrBanner extends HBox {
         return fix;
     }
 
+    /** Draws the last snapshot again: Auto-fix's switch changed. */
+    void refresh() {
+        show(shown);
+    }
+
     private void show(AdePrWatch.Snapshot s) {
+        shown = s;
         PrViewParser.PrDetail pr = s.status().pr();
         boolean on = pr != null;
         setVisible(on);
@@ -105,8 +121,16 @@ final class AdePrBanner extends HBox {
         getStyleClass().add("ade-pr-banner-" + kind);
         glyph.setText(glyphOf(kind));
         String text = AdePr.bannerLine(s.forge(), s.status());
+        com.editora.session.SessionRecord rec = s.record();
+        boolean fixing = rec != null && AdePr.open(pr) && autofixOn.test(rec.id());
+        if (fixing) {
+            text = tr("ade.pr.banner.checks", text, tr("ade.autofix.banner"));
+        }
         line.setText(text);
         line.setAccessibleText(text);
+        String fixTip = tr(fixing ? "ade.pr.fix.tipAutofix" : "ade.pr.fix.tip");
+        ControlNames.tip(fix, fixTip);
+        fix.setAccessibleText(fixTip);
         boolean failing = AdePr.open(pr) && !s.status().failing().isEmpty();
         fix.setVisible(failing);
         fix.setManaged(failing);

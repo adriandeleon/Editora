@@ -36,7 +36,12 @@ final class AdeRowIndicators extends HBox {
 
     private final SVGPath icon = new SVGPath();
     private final Label badge = new Label("✓");
-    private final StackPane glyph = new StackPane(new Group(icon), badge);
+    /** Auto-fix's wrench, at the icon's top right; struck through when it paused or stopped. */
+    private final SVGPath wrench = new SVGPath();
+
+    private final javafx.scene.shape.Line slash = new javafx.scene.shape.Line(0, 8, 8, 0);
+    private final StackPane fix = new StackPane(new Group(wrench), slash);
+    private final StackPane glyph = new StackPane(new Group(icon), badge, fix);
     /** The pull request's icon: a flat button that shows the chat's PR pane. */
     final Button pr = new Button();
     /** The dot: unread, working, waiting on you or failed. */
@@ -46,6 +51,7 @@ final class AdeRowIndicators extends HBox {
 
     private AdeRowMarks.@Nullable Pr shownPr;
     private boolean shownReady;
+    private AdeRowMarks.Autofix shownFix = AdeRowMarks.Autofix.NONE;
     private AdeRowMarks.Dot shownDot = AdeRowMarks.Dot.NONE;
     /** Whether anything was drawn yet: the first {@link #show} draws whatever it is given. */
     private boolean drawn;
@@ -67,6 +73,15 @@ final class AdeRowIndicators extends HBox {
         badge.getStyleClass().add("ade-pr-ready-badge");
         badge.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         StackPane.setAlignment(badge, Pos.BOTTOM_RIGHT);
+        wrench.setContent(WRENCH);
+        wrench.getStyleClass().add("ade-autofix-wrench");
+        UiZoom.scale(wrench, 0.5);
+        slash.getStyleClass().add("ade-autofix-slash");
+        fix.getStyleClass().add("ade-autofix-badge");
+        fix.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        fix.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        fix.setVisible(false);
+        StackPane.setAlignment(fix, Pos.TOP_RIGHT);
         glyph.getStyleClass().add("ade-pr-glyph");
         pr.setGraphic(glyph);
         pr.getStyleClass().addAll("flat", "ade-row-pr");
@@ -88,8 +103,13 @@ final class AdeRowIndicators extends HBox {
         UiZoom.minWidth(end, 16);
         UiZoom.prefWidth(end, 16);
         getChildren().addAll(pr, end);
-        show(null, false, AdeRowMarks.Dot.NONE, "");
+        show(null, false, AdeRowMarks.Autofix.NONE, AdeRowMarks.Dot.NONE, "");
     }
+
+    /** A 16-unit wrench, drawn at half size on the pull request's icon. */
+    private static final String WRENCH =
+            "M10.5 1a4.5 4.5 0 0 0-4.3 5.8L1.3 11.7a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l4.9-4.9A4.5 4.5 0 0 0 "
+                    + "15 5.5l-2.6 2.6-2.5-.5-.5-2.5L12 2.5A4.5 4.5 0 0 0 10.5 1z";
 
     /**
      * Shows {@code pull} (null: no pull request, and no icon unless {@code ready}), the check badge when the chat is
@@ -97,17 +117,36 @@ final class AdeRowIndicators extends HBox {
      * state already shown.
      */
     void show(AdeRowMarks.@Nullable Pr pull, boolean ready, AdeRowMarks.Dot state, String title) {
+        show(pull, ready, AdeRowMarks.Autofix.NONE, state, title);
+    }
+
+    /** As above, with Auto-fix's mark on the pull request's icon ({@code autofix}). */
+    void show(
+            AdeRowMarks.@Nullable Pr pull,
+            boolean ready,
+            AdeRowMarks.Autofix autofix,
+            AdeRowMarks.Dot state,
+            String title) {
         String more = tr("ade.sessions.more", title);
         if (!more.equals(this.more.getAccessibleText())) {
             ControlNames.name(this.more, more);
         }
-        if (drawn && java.util.Objects.equals(pull, shownPr) && ready == shownReady && state == shownDot) {
+        if (drawn
+                && java.util.Objects.equals(pull, shownPr)
+                && ready == shownReady
+                && autofix == shownFix
+                && state == shownDot) {
             return;
         }
         drawn = true;
         shownPr = pull;
         shownReady = ready;
+        shownFix = autofix;
         shownDot = state;
+        fix.setVisible(pull != null && autofix != AdeRowMarks.Autofix.NONE);
+        fix.getStyleClass().removeIf(c -> c.startsWith("ade-autofix-") && !c.equals("ade-autofix-badge"));
+        fix.getStyleClass().add(autofix.styleClass());
+        slash.setVisible(autofix == AdeRowMarks.Autofix.PAUSED || autofix == AdeRowMarks.Autofix.STOPPED);
 
         pr.setVisible(pull != null || ready);
         icon.getStyleClass().removeIf(c -> c.startsWith("ade-pr-") && !c.equals("ade-pr-icon"));
@@ -119,7 +158,7 @@ final class AdeRowIndicators extends HBox {
             icon.setContent(BRANCH);
             icon.getStyleClass().add("ade-pr-none");
         }
-        String tip = tip(pull, ready);
+        String tip = tip(pull, ready, autofix);
         ControlNames.name(pr, tip);
 
         dot.getStyleClass().removeIf(c -> c.startsWith("ade-dot-"));
@@ -131,6 +170,18 @@ final class AdeRowIndicators extends HBox {
 
     /** What the pull request's icon says: its tooltip and its accessible name. Pure. */
     static String tip(AdeRowMarks.@Nullable Pr pull, boolean ready) {
+        return tip(pull, ready, AdeRowMarks.Autofix.NONE);
+    }
+
+    /** As above, with Auto-fix's words after the pull request's: "PR #12 · open · Auto-fix on". Pure. */
+    static String tip(AdeRowMarks.@Nullable Pr pull, boolean ready, AdeRowMarks.Autofix autofix) {
+        String plain = tipWithoutAutofix(pull, ready);
+        return pull == null || autofix == AdeRowMarks.Autofix.NONE
+                ? plain
+                : tr("ade.pr.banner.checks", plain, autofix.words());
+    }
+
+    private static String tipWithoutAutofix(AdeRowMarks.@Nullable Pr pull, boolean ready) {
         String readyWords = tr("ade.sessions.readyToMerge");
         if (pull == null) {
             return ready ? readyWords : "";
@@ -141,6 +192,16 @@ final class AdeRowIndicators extends HBox {
     /** The pull request shown, for tests. */
     AdeRowMarks.@Nullable Pr shownPr() {
         return shownPr;
+    }
+
+    /** Auto-fix's mark shown, for tests. */
+    AdeRowMarks.Autofix shownAutofix() {
+        return fix.isVisible() ? shownFix : AdeRowMarks.Autofix.NONE;
+    }
+
+    /** Whether Auto-fix's wrench is struck through, for tests. */
+    boolean autofixStruck() {
+        return fix.isVisible() && slash.isVisible();
     }
 
     /** The dot shown, for tests. */

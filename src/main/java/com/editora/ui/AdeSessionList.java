@@ -16,6 +16,7 @@ import java.util.Set;
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
@@ -117,6 +118,12 @@ final class AdeSessionList extends VBox {
 
         /** The Hide done switch changed: kept in {@code ade-state.json}. */
         default void hideDoneChanged() {}
+
+        /**
+         * The row menu's Auto-fix item (docs/ade-autofix.md, "The sidebar row"): {@code record}'s switch flipped. The
+         * row was selected, so the chat is shown and its PR pane's switch is the one flipped, with its reasons.
+         */
+        default void toggleAutofix(SessionRecord record) {}
     }
 
     /** What a heading heads (docs/ade-projects.md, section 1). */
@@ -735,6 +742,24 @@ final class AdeSessionList extends VBox {
     boolean agesTicking() {
         return ages.getStatus() == javafx.animation.Animation.Status.RUNNING;
     }
+
+    /**
+     * Whether an Auto-fix turn runs in chat {@code id} (docs/ade-autofix.md, "The sidebar row"): its row rings
+     * Auto-fix's wrench. Only that row is drawn again.
+     */
+    void setAutofixFixing(String id, boolean fixing) {
+        if (fixing ? autofixFixing.add(id) : autofixFixing.remove(id)) {
+            redraw(Set.of(id));
+        }
+    }
+
+    /** Whether chat {@code id}'s row shows an Auto-fix turn running (tests). */
+    boolean autofixFixing(String id) {
+        return autofixFixing.contains(id);
+    }
+
+    /** The chats an Auto-fix turn runs in now, whose rows ring Auto-fix's wrench. */
+    private final Set<String> autofixFixing = new HashSet<>();
 
     /**
      * The chats that are ready to merge now, by id: their rows say so with a check badge on the pull request's icon
@@ -2088,6 +2113,12 @@ final class AdeSessionList extends VBox {
         e.consume();
     }
 
+    /** The row menu's rows for the selected row, as a right-click makes them (tests). */
+    List<MenuItem> menuRowsForTest() {
+        fillMenu(menu);
+        return List.copyOf(menu.getItems());
+    }
+
     private void fillMenu(ContextMenu menu) {
         menu.getItems().clear();
         SessionRecord r = selected();
@@ -2135,6 +2166,12 @@ final class AdeSessionList extends VBox {
             menu.getItems().add(fold);
         }
         menu.getItems().addAll(rename, pin, unread);
+        if (r.prNumber() > 0 && !r.archived()) {
+            CheckMenuItem fix = MenuChords.tag(new CheckMenuItem(tr("ade.autofix.switch")), AdeSessions.AUTOFIX_TOGGLE);
+            fix.setSelected(r.autofixOn());
+            fix.setOnAction(e -> actions.toggleAutofix(r));
+            menu.getItems().add(fix);
+        }
         if (!r.archived()) {
             MenuItem done = MenuChords.tag(
                     new MenuItem(tr(r.markedDone() ? "ade.session.markNotDone" : "ade.session.markDone")),
@@ -2202,6 +2239,14 @@ final class AdeSessionList extends VBox {
             case ALL_PROJECTS -> tr("ade.sessions.heading.allProjects", g.count(), state);
             case NEEDS_YOU, OTHER_FOLDERS -> tr("ade.sessions.heading.section", g.name(), g.count());
         };
+    }
+
+    /**
+     * {@code first} and {@code then} as one accessible text, joined as the language joins a list ("a, b"; "a，b" in
+     * Chinese), not glued in code (ADE UI/UX review 2026-12-11, W15). Pure.
+     */
+    static String joined(String first, String then) {
+        return tr("ade.accessible.join", first, then);
     }
 
     /** The width a chat's project name keeps before it ends in "…" (Needs you), at 100 %. */
@@ -2358,7 +2403,10 @@ final class AdeSessionList extends VBox {
             if (item instanceof Group g) {
                 setAccessibleText(accessibleHeading(g));
                 if (!g.kind().folds) {
-                    group.setText(g.kind() == Kind.NEEDS_YOU ? g.name() + " (" + g.count() + ")" : g.name());
+                    group.setText(
+                            g.kind() == Kind.NEEDS_YOU
+                                    ? tr("ade.sessions.needsYouCount", g.name(), g.count())
+                                    : g.name());
                     getStyleClass().add("ade-session-group-cell");
                     setGraphic(group);
                     return;
@@ -2408,7 +2456,7 @@ final class AdeSessionList extends VBox {
             SessionRecord.Status shownStatus = shownStatus(r);
             boolean ready = shownStatus == r.status() && readyToMerge(r);
             String parent = n.parent();
-            title.setText(n.lifted() && parent != null ? parent + " › " + titleOf(r) : titleOf(r));
+            title.setText(n.lifted() && parent != null ? tr("ade.sessions.lifted", parent, titleOf(r)) : titleOf(r));
             getStyleClass().removeAll("ade-session-child", "ade-session-muted", "ade-session-done");
             doneMark.setVisible(r.markedDone());
             if (r.markedDone()) {
@@ -2429,13 +2477,13 @@ final class AdeSessionList extends VBox {
                         tr(n.folded() ? "ade.sessions.expandFamily" : "ade.sessions.collapseFamily", titleOf(r));
                 ControlNames.tip(fold, foldSaid);
                 fold.setAccessibleText(foldSaid);
-                badge.setText("⑂ " + n.children());
+                badge.setText(tr("ade.sessions.familyBadge", n.children()));
                 family = n.working() > 0
                         ? tr("ade.sessions.familyWorking", n.children(), n.working())
                         : tr("ade.sessions.family", n.children());
                 ControlNames.tip(badge, family);
                 if (n.folded()) {
-                    family = family + ", " + tr("ade.sessions.familyFolded");
+                    family = joined(family, tr("ade.sessions.familyFolded"));
                 }
             }
             title.getStyleClass().remove("ade-session-unread");
@@ -2443,7 +2491,10 @@ final class AdeSessionList extends VBox {
                 title.getStyleClass().add("ade-session-unread");
             }
             String line = detail(r, clock.getAsLong(), defaultAgent.get());
-            sub.setText(!n.lifted() && parent != null ? tr("ade.sessions.from", parent) + " · " + line : line);
+            sub.setText(
+                    !n.lifted() && parent != null
+                            ? tr("ade.sessions.fromLine", tr("ade.sessions.from", parent), line)
+                            : line);
             String branch = r.branch();
             // The whole branch, when the line cuts it (W12).
             ControlNames.tip(
@@ -2459,7 +2510,8 @@ final class AdeSessionList extends VBox {
             if (urgent != null && (dot == AdeRowMarks.Dot.NONE || dot == AdeRowMarks.Dot.UNREAD)) {
                 dot = urgent; // a folded family shows its most urgent side session's dot
             }
-            marks.show(pull, ready, dot, title.getText());
+            AdeRowMarks.Autofix fix = AdeRowMarks.Autofix.of(r, autofixFixing.contains(r.id()));
+            marks.show(pull, ready, fix, dot, title.getText());
             setGraphic(row);
             // Unread is said, not only drawn bold; pinned is in the second line (M6 check P6, Pauta ACC-02). The dot's
             // state is said too, and the pull request: neither is colour alone (ACC-05).
@@ -2471,18 +2523,21 @@ final class AdeSessionList extends VBox {
                             : tr("ade.status." + shownStatus.name().toLowerCase(Locale.ROOT)),
                     sub.getText());
             if (pull != null) {
-                said = said + ", " + pull.tooltip();
+                said = joined(said, pull.tooltip());
+                if (fix != AdeRowMarks.Autofix.NONE) {
+                    said = joined(said, fix.words());
+                }
             }
             if (n.depth() > 0) {
-                said = tr("ade.sessions.sideSession") + ", " + said;
+                said = joined(tr("ade.sessions.sideSession"), said);
             }
             if (family != null) {
-                said = said + ", " + family;
+                said = joined(said, family);
             }
             if (r.markedDone()) {
-                said = said + ", " + tr("ade.sessions.markedDone");
+                said = joined(said, tr("ade.sessions.markedDone"));
             }
-            setAccessibleText(where == null ? said : said + ", " + where);
+            setAccessibleText(where == null ? said : joined(said, where));
         }
 
         /** The pull request's icon was clicked: the row is selected, and the PR pane shows its chat's. */

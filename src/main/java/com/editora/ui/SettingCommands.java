@@ -684,7 +684,43 @@ final class SettingCommands {
                         Settings::getAdeNotifyFailed,
                         Settings::setAdeNotifyFailed),
                 flag("settings.adeAutoAdvance", Settings::isAdeAutoAdvance, Settings::setAdeAutoAdvance),
-                flag("settings.adeKeepAwake", Settings::isAdeKeepAwake, Settings::setAdeKeepAwake));
+                flag("settings.adeKeepAwake", Settings::isAdeKeepAwake, Settings::setAdeKeepAwake),
+                number(
+                        key("settings.adeAutofixPerHour"),
+                        Settings::getAdeAutofixPerHour,
+                        1,
+                        10,
+                        Settings::setAdeAutofixPerHour),
+                number(
+                        key("settings.adeAutofixStopAfter"),
+                        Settings::getAdeAutofixStopAfter,
+                        2,
+                        10,
+                        Settings::setAdeAutofixStopAfter),
+                flag("settings.adeAutofixConflicts", Settings::isAdeAutofixConflicts, Settings::setAdeAutofixConflicts),
+                choice(
+                        key("settings.adeAutofixComments"),
+                        Settings.ADE_AUTOFIX_COMMENT_CHOICES,
+                        "settings.adeAutofixComments.",
+                        Settings::getAdeAutofixComments,
+                        Settings::setAdeAutofixComments),
+                text(
+                        key("settings.adeAutofixIgnoredChecks"),
+                        Settings::getAdeAutofixIgnoredChecks,
+                        Settings::setAdeAutofixIgnoredChecks),
+                flag("settings.adeAutofixNewPrs", Settings::isAdeAutofixNewPrs, Settings::setAdeAutofixNewPrs),
+                choice(
+                        key("settings.adeNotifyAutofix"),
+                        Settings.ADE_NOTIFY_CHOICES,
+                        "settings.adeNotifyAutofix.",
+                        Settings::getAdeNotifyAutofix,
+                        Settings::setAdeNotifyAutofix),
+                choice(
+                        key("settings.adeNotifyAutofixStarted"),
+                        Settings.ADE_NOTIFY_CHOICES,
+                        "settings.adeNotifyAutofixStarted.",
+                        Settings::getAdeNotifyAutofixStarted,
+                        Settings::setAdeNotifyAutofixStarted));
     }
 
     private static List<Item> collab() {

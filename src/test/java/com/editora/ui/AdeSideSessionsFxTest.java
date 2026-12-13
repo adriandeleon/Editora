@@ -173,6 +173,14 @@ class AdeSideSessionsFxTest {
                         sessions.catalog().find(child).orElseThrow().parentId())),
                 "the child is linked to its parent");
         assertEquals(SessionRecord.StartedBy.USER, record(sessions, child).startedBy());
+        // The parent's transcript shows where the side session started, with a card that follows its state.
+        List<TranscriptEvent.SideStarted> started =
+                FxTestSupport.callOnFx(() -> sessions.chat(parent).transcript().entries().stream()
+                        .filter(e -> e instanceof TranscriptEvent.SideStarted)
+                        .map(e -> (TranscriptEvent.SideStarted) e)
+                        .toList());
+        assertEquals(1, started.size(), "one card where it started");
+        assertEquals(child, started.getFirst().childId());
 
         // The child's turn ends: the parent, not shown, gets the note card and is marked unread.
         awaitStatus(sessions, child, SessionRecord.Status.DONE);
@@ -221,6 +229,11 @@ class AdeSideSessionsFxTest {
             assertEquals(1, row.nest().depth(), "the child is one indent under its parent");
             header.parentLink().fire(); // back to the parent
             assertEquals(parent, sessions.shownId());
+            AdeTranscriptEntry.SideLink link = sessions.view().sideLinks().getFirst();
+            assertEquals(
+                    AdeSideLinkCard.State.DONE,
+                    AdeSideLinkCard.shown((javafx.scene.layout.VBox) link.node(sessions.view())),
+                    "the parent's card shows the side session's state now");
         });
 
         // The parent's header lists its side session; its next prompt carries the note, once.
@@ -229,6 +242,11 @@ class AdeSideSessionsFxTest {
             assertTrue(header.sideSessionsMenu().isVisible());
             assertEquals(1, header.sideSessionsMenu().getItems().size());
             assertTrue(header.sideSessionsMenu().getText().contains(tr("ade.header.sideSessions.done", 1)));
+            assertEquals( // a pattern, not "⑂ " glued in code (UI/UX review 2026-12-11, W15)
+                    tr(
+                            "ade.header.sideSessions.button",
+                            header.sideSessionsMenu().getAccessibleText()),
+                    header.sideSessionsMenu().getText());
             sessions.send("and now? #echo");
         });
         Await.until(
