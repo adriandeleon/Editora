@@ -1,6 +1,7 @@
 # ADE: the IDE's tools in the ADE window (plan, 2026-12-13)
 
-Status: plan only, nothing built. Decisions D1–D9 wait for adl ([Decisions](#decisions)).
+Status: plan only, nothing built. adl took all nine decisions (D1–D9) as recommended on 2026-12-13
+([Decisions](#decisions)).
 
 adl asked which other IDE tools the ADE should have, with a UI made for the ADE rather than a copy of the IDE's tool
 window. This plan answers with ten items (T1–T10) in three phases, a short "later" list and a list of tools that stay
@@ -260,7 +261,9 @@ gutter). T1's design doc can start any time.
 
 ## Decisions
 
-| # | Question | Recommendation | Alternatives |
+adl took every recommendation on 2026-12-13. T1 starts with its design doc, which reopens M2's decision 5.
+
+| # | Question | Taken (recommended) | Alternatives not taken |
 |---|---|---|---|
 | D1 | T1: should the ADE debug on its own, or hand debugging to an IDE window? | **On its own:** a per-folder `DapManager` lease, its own Debug pane, and an IDE window on the folder owning the session when it is open. Design doc first. | "Debug in IDE" opens the IDE window on the folder and debugs there. It is cheap, but you leave the ADE, and agents still get no debug tools. |
 | D2 | T2: run coverage, or only read reports? | **Read existing reports only** in v1. Say where a report comes from when there is none (Maven/JaCoCo, coverage.py, c8). | Add **Run Tests with coverage**, which needs per-build-tool flags. |
