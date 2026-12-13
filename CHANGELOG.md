@@ -61,6 +61,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     row under the pointer or on the keyboard's row; the menu and keys are as before. Active/Archived is a segmented
     switch at the top, and each project's heading has a colour dot that stays the same for its folder
     ([docs/ade-ui-design.md](docs/ade-ui-design.md#the-sidebars-rows)).
+  - **Decisions dock on the composer (redesign P3).** A permission request, an agent's question and a plan waiting
+    for approval no longer show as a card in the transcript: they dock on top of the composer until answered, one
+    amber row with **Allow once** (Enter in the empty composer), **Allow…** (for this session, always in this
+    project, the agent's own answers) and **Reject**. Text typed in the composer while one is docked rejects it and
+    goes to the agent as the reason. With several waiting the dock shows the oldest and says "1 of 3"; ↑ and ↓ step
+    between them. The transcript keeps one line where it was asked ("✓ Allowed `mvn test` once · 14:02"). The chords
+    and the sidebar's Needs you work as before, and the IDE's AI Agent panel keeps its cards
+    ([docs/ade-ui-design.md](docs/ade-ui-design.md#decision-dock)).
   - **Opening it.** `editora --ade [--project DIR]`, or **Window → Open ADE** (Ctrl+Alt+A, ⌘⌥A on macOS, `C-x 5 a` in
     Emacs) in the IDE; the same keys or **Show IDE Window** go back. Settings → Workspace → **Start with** picks what
     a launch opens: the IDE (the default), the ADE or both. The app quits when its last window of either kind closes,

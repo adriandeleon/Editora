@@ -49,7 +49,12 @@ import static com.editora.i18n.Messages.tr;
  * dropped is attached, and Up and Down at the ends of the field walk the chat's prompts. While a turn runs, Send queues
  * the prompt for after it (decision 3 of the ADE review of 2026-12-10): each waiting prompt is a row over the field
  * with Send now, Edit and Remove, and Stop stands beside Send; Stop pauses the queue (decision 1 of the UI/UX review of
- * 2026-12-11). The field grows with its text up to {@link #MAX_COLUMN_SHARE} of its column. FX thread.
+ * 2026-12-11). The field grows with its text up to {@link #MAX_COLUMN_SHARE} of its column.
+ *
+ * <p>Over the field sits the shown chat's decision dock ({@link #setDock}, P3): while a permission, a question or a plan
+ * waits there, the dock and the field are drawn as one, the placeholder says what Enter does, Enter in an empty field
+ * answers with the dock's main answer (a permission: Allow once), and text sent rejects the request with that text as
+ * the reason ({@link AdeDecisionDock#rejectWithReason}). FX thread.
  */
 final class AdeComposer extends VBox {
 
@@ -95,6 +100,12 @@ final class AdeComposer extends VBox {
     static final int MAX_ROWS_UNSIZED = 12;
 
     private final TextArea input = new TextArea();
+    /** The decision dock's slot and the field, drawn as one while something waits in the dock (P3). */
+    private final VBox inputStack = new VBox();
+    /** The shown chat's decision dock, over the field; null for none. */
+    private @Nullable AdeDecisionDock dock;
+
+    private static final javafx.css.PseudoClass DOCKED = javafx.css.PseudoClass.getPseudoClass("docked");
     private final Button action = new Button();
     private final Button stopButton = new Button();
     private final Button attach = new Button();
@@ -146,7 +157,13 @@ final class AdeComposer extends VBox {
     private @Nullable Node paragraphs;
 
     /** Hears the column's height, while the composer is in one. */
-    private final javafx.beans.value.ChangeListener<Bounds> columnSize = (obs, was, now) -> fitRows();
+    private final javafx.beans.value.ChangeListener<Bounds> columnSize = (obs, was, now) -> {
+        fitRows();
+        AdeDecisionDock d = dock;
+        if (d != null) {
+            d.fitTo(now.getHeight());
+        }
+    };
 
     private final AdeChoiceChip model = new AdeChoiceChip(AdeAgentChoices.Kind.MODEL, this::picked);
     private final AdeChoiceChip mode = new AdeChoiceChip(AdeAgentChoices.Kind.MODE, this::picked);
@@ -269,7 +286,9 @@ final class AdeComposer extends VBox {
         limitLine.setMaxWidth(Double.MAX_VALUE);
         limitLine.managedProperty().bind(limitLine.visibleProperty());
         limitLine.setVisible(false);
-        getChildren().addAll(queueRows, assist.suggestions().view(), chips, limitLine, input, bar);
+        inputStack.getStyleClass().add("ade-composer-stack");
+        inputStack.getChildren().add(input);
+        getChildren().addAll(queueRows, assist.suggestions().view(), chips, limitLine, inputStack, bar);
         UiZoom.spacing(this, 6);
         UiZoom.padding(this, 8, 12, 10, 12);
         setBusy(false);
@@ -432,6 +451,57 @@ final class AdeComposer extends VBox {
         return Math.clamp(lines, MIN_ROWS, Math.max(MIN_ROWS, most));
     }
 
+    // --- the decision dock (P3) -----------------------------------------------------------------------------------
+
+    /**
+     * Shows {@code next} (the shown chat's transcript's dock; null: none) over the field. While it holds something, the
+     * composer is {@code :docked}: the dock and the field are drawn joined, and the placeholder says what Enter does.
+     */
+    void setDock(@Nullable AdeDecisionDock next) {
+        AdeDecisionDock was = dock;
+        if (was == next) {
+            return;
+        }
+        if (was != null) {
+            was.setOnChange(null);
+            was.setFocusHome(() -> {});
+            inputStack.getChildren().remove(was);
+        }
+        dock = next;
+        if (next != null) {
+            inputStack.getChildren().addFirst(next);
+            next.setOnChange(this::showDocked);
+            next.setFocusHome(this::focusInput);
+            next.fitTo(getParent() instanceof Region r ? r.getHeight() : 0);
+        }
+        showDocked();
+    }
+
+    /** The decision dock shown over the field, or null (tests). */
+    @Nullable
+    AdeDecisionDock dock() {
+        return dock;
+    }
+
+    /** Whether something waits in the dock over the field. */
+    boolean docked() {
+        AdeDecisionDock d = dock;
+        return d != null && d.waits();
+    }
+
+    /** The dock came, went or shows another request: the composer's look and placeholder follow. */
+    private void showDocked() {
+        AdeDecisionDock d = dock;
+        boolean on = d != null && d.waits();
+        pseudoClassStateChanged(DOCKED, on);
+        input.setPromptText(tr(d != null && on ? d.placeholderKey() : "ade.composer.prompt"));
+    }
+
+    /** The field's placeholder now (tests). */
+    String placeholder() {
+        return input.getPromptText();
+    }
+
     /** The rows the field shows now (tests). */
     int rows() {
         return input.getPrefRowCount();
@@ -592,6 +662,14 @@ final class AdeComposer extends VBox {
         if (text.isEmpty() && attached.isEmpty()) {
             return;
         }
+        AdeDecisionDock d = dock;
+        if (d != null && d.waits() && !text.isEmpty() && attached.isEmpty()) {
+            // Reject with a reason (P3): the text is the reason; kept in the field when the answer did not count.
+            if (d.rejectWithReason(text)) {
+                input.clear();
+            }
+            return;
+        }
         AgentPanel.Outgoing out = new AgentPanel.Outgoing(text, attached, false);
         input.clear();
         assist.clearMentions(); // Up finds it once the chat's transcript shows it sent (followEvent)
@@ -611,7 +689,15 @@ final class AdeComposer extends VBox {
             if (e.isShiftDown()) {
                 input.insertText(input.getCaretPosition(), "\n");
             } else if (!e.isControlDown() && !e.isAltDown() && !e.isMetaDown()) {
-                submit();
+                AdeDecisionDock d = dock;
+                if (d != null
+                        && d.waits()
+                        && text().isBlank()
+                        && assist.mentions().isEmpty()) {
+                    d.pressPrimary(); // Enter alone answers the dock: a permission is allowed once (P3)
+                } else {
+                    submit();
+                }
             } else {
                 return;
             }
@@ -831,6 +917,7 @@ final class AdeComposer extends VBox {
         queueRows.setVisible(false);
         afterSend = () -> {};
         setPlanLimited(false);
+        setDock(null); // the chat's dock goes with it
     }
 
     /** The chat followed, or null (tests). */

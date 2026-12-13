@@ -43,9 +43,10 @@ import static com.editora.i18n.Messages.tr;
  *       "Tasks · 2 of 4", a progress bar and one row per task (☐ ◐ ☑, each with its status colour too), open while
  *       tasks are left and folded to its line when the turn ends. It shows only while the turn has a task list.
  *   <li>The <b>plan card</b> ({@link AdePlanCard}), an entry of the transcript, while the agent's plan waits for the
- *       user ({@link AdePlanApproval}): the plan, and Implement, Approve only, Reject (with an optional comment for the
- *       agent), Open plan and, for an agent that asks in a permission request, its own answers under More. It is the
- *       one control for that decision (ADE review 2026-12-10, U2); once answered it stays, saying how.
+ *       user ({@link AdePlanApproval}): the plan to read. Its actions, Implement, Approve only, Reject (with an
+ *       optional comment for the agent), Open plan and, for an agent that asks in a permission request, its own
+ *       answers under More, wait in the decision dock over the composer ({@link #planActionsView()}, P3), the one
+ *       control for that decision (ADE review 2026-12-10, U2); once answered the card stays, saying how.
  *   <li>The <b>wrap-up card</b> ({@link #wrapUp()}), the last entry of the transcript once a turn ends: how it ended,
  *       its tasks, the files it changed (they fold under it), and at most one question and two buttons ({@link
  *       Asker}). The transcript adds it as the turn ends and takes it away as the next one starts; the turn's line of
@@ -562,7 +563,8 @@ final class AdeTurnCards {
         if (card == null) {
             return;
         }
-        boolean hadFocus = focusInside(card);
+        // The actions are in the decision dock (P3): the focus may have been on one of them.
+        boolean hadFocus = focusInside(card) || focusInside(planActions) || focusInside(rejectRow);
         card.answered(outcome);
         lastCard = card;
         current = null;
@@ -632,9 +634,30 @@ final class AdeTurnCards {
         userOpen = null;
         String text = w instanceof AdePlanApproval.Asked ? AdePlanApproval.textOf(w) : "";
         AdePlanCard card = new AdePlanCard(text, planTitle(), onLink);
-        card.showActions(planActions, rejectRow);
+        // The actions wait in the decision dock over the composer (P3), not on the card: planActionsView().
         current = card;
         fillMore(w);
+    }
+
+    /** The plan's actions (Implement, Approve only, Reject, Open plan, More), which the decision dock shows (P3). */
+    Region planActionsView() {
+        return planActions;
+    }
+
+    /** The plan's reject comment row (the comment, Reject and send, Cancel), under its actions in the dock. */
+    Region rejectRowView() {
+        return rejectRow;
+    }
+
+    /** What the dock's head says of the plan that waits: "Plan ready for review", with its task count. */
+    String dockPlanTitle() {
+        return planTitle();
+    }
+
+    /** The model's id of the plan that waits (its request's or its plan wait's), or -1 while none waits. */
+    long waitingId() {
+        AdePlanApproval.Waiting w = waiting;
+        return w == null ? -1 : AdePlanApproval.idOf(w);
     }
 
     /** The plan card's head while it waits: "Plan ready for review", with its task count when it has tasks. */

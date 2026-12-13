@@ -200,11 +200,6 @@
     -fx-font-size: 12px;
 }
 .ade-transcript .button.ade-steps:hover { -fx-text-fill: -color-fg-default; }
-/* The permission card in the ADE (U9): Reject as plain as the standing allows, not a solid red bar; an answered card
-   is one muted line. */
-.ade-transcript .ade-permission-card .agent-permission-option.ade-permission-reject { -fx-text-fill: -color-fg-default; }
-.ade-transcript .ade-permission-card.answered { -fx-padding: 2 8 2 8; }
-.ade-transcript .ade-permission-folded { -fx-font-size: 13.5px; }
 /* The card the keyboard is on (Alt+↑ / Alt+↓, T11): its menu opens with the Menu key. */
 .ade-transcript .ade-prompt-entry:cursor > .ade-prompt,
 .ade-transcript .ade-tool:cursor,
@@ -722,6 +717,48 @@
 /* The New session dialog: a typed path that is not a folder (ADE review 2026-12, L5). */
 .ade-new-session-error { -fx-text-fill: -state-red; }
 .ade-composer { -fx-background-color: -ade-paper; }
+/* P3 decision dock (docs/ade-ui-design.md, "Decision dock"): what blocks the agent sits on top of the composer's field
+   until answered, on the amber of "waiting on you" (ICON-18: amber is "not durable yet"), its top corners round, the
+   field's square below it so the two read as one. Allow once is the region's one accent; the ⏎ on it and the chord
+   chip say how to press it from the keyboard (periwinkle is for keys alone). */
+.ade-dock {
+    -fx-background-color: -state-amber-bg;
+    -fx-background-radius: 8 8 0 0;
+    -fx-padding: 8 8 8 12;
+}
+.ade-composer:docked .ade-composer-input,
+.ade-composer:docked .ade-composer-input .content {
+    -fx-background-radius: 0 0 8 8;
+}
+.ade-dock-scroll,
+.ade-dock-scroll > .viewport { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
+.ade-dock .ade-dock-card { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 0; }
+.ade-dock .ade-dock-question .ade-decision-words { -fx-fill: -color-fg-default; -fx-font-size: 13.5px; }
+.ade-dock .ade-dock-question .ade-decision-code,
+.ade-decision-record .ade-decision-code {
+    -fx-fill: -color-fg-default;
+    -fx-font-family: "JetBrains Mono", "monospace";
+    -fx-font-size: 12px;
+}
+.ade-dock .ade-dock-question { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-dock .ade-dock-meta { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-dock .ade-dock-glyph { -fx-text-fill: -state-amber-emphasis; -fx-font-weight: bold; }
+.ade-dock .ade-dock-enter { -fx-text-fill: -color-fg-emphasis; -fx-font-size: 12px; -fx-padding: 0 0 0 4; }
+.ade-dock .menu-button.ade-dock-more,
+.ade-dock .button.ade-dock-reject { -fx-text-fill: -color-fg-default; }
+.ade-dock .button.ade-dock-step { -fx-padding: 0 4 0 4; -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-dock .agent-tool-output { -fx-padding: 4 0 0 0; }
+.ade-dock .ade-box-actions { -fx-padding: 0; }
+.ade-dock .agent-question-form-compact .agent-question-option { -fx-padding: 0; }
+.ade-dock .agent-question-form-compact .agent-question-description { -fx-font-size: 12px; -fx-padding: 0 0 0 24; }
+/* The line the transcript keeps where a decision was asked: amber while it waits in the dock, then muted. */
+.ade-decision-record { -fx-padding: 2 8 2 8; }
+.ade-decision-record .ade-decision-words { -fx-fill: -color-fg-muted; -fx-font-size: 13.5px; }
+.ade-decision-record .ade-decision-code { -fx-fill: -color-fg-muted; }
+.ade-decision-record .ade-decision-glyph,
+.ade-decision-record .ade-decision-time { -fx-text-fill: -color-fg-muted; }
+.ade-decision-record:waiting .ade-decision-glyph,
+.ade-decision-record:waiting .ade-decision-words { -fx-fill: -state-amber-emphasis; -fx-text-fill: -state-amber-emphasis; }
 .ade-composer-agent { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
 /* The composer's model and mode chips (docs/ade-sessions.md, "Mode and model"): a pill like the header's, muted; a mode
    that skips approval prompts is amber and marked ⚠ in its text too (ACC-05). */

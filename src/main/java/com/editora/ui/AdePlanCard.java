@@ -20,8 +20,9 @@ import static com.editora.i18n.Messages.tr;
 /**
  * A plan the agent asked to have approved, as one card in the ADE transcript (docs/ade-transcript.md, "Plan
  * actions"; ADE review 2026-12-10, U2): its head says where it stands ("Plan ready for review", then how it was
- * answered), its body is the plan itself, rendered as Markdown and folded past {@link #FOLD_LINES} lines, and while it
- * waits it holds the plan's actions, which {@link AdeTurnCards} owns and moves into the card of the plan that waits.
+ * answered), its body is the plan itself, rendered as Markdown and folded past {@link #FOLD_LINES} lines. While it
+ * waits, the plan's actions, which {@link AdeTurnCards} owns, are in the decision dock over the composer (P3,
+ * {@link AdeDecisionDock}): the card stays as the plan to read, amber until it is answered.
  *
  * <p>A plan request (Claude Code's {@code ExitPlanMode}) carries the plan as text, and the card shows it. A turn that
  * ended in plan mode wrote its plan as its reply, right above the card, so the card says so instead of showing it
@@ -74,6 +75,8 @@ final class AdePlanCard extends VBox {
         UiZoom.spacing(body, 4);
         actions.getStyleClass().add("ade-plan-card-actions");
         UiZoom.spacing(actions, 4);
+        actions.setVisible(false); // the ADE's plan actions wait in the decision dock (P3) unless put here
+        actions.setManaged(false);
         getChildren().addAll(head, body, actions);
         showBody();
     }

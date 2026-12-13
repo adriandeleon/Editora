@@ -192,7 +192,8 @@ final class AdeAttention {
 
     /**
      * Selects {@code record} in the list, which shows it, and puts the keyboard in its composer (or the list, for a
-     * chat not running). A permission card never takes the focus; its chords answer it from there.
+     * chat not running). A waiting request never takes the focus: it docks on the composer, where Enter answers it,
+     * and its chords answer it from anywhere.
      */
     private void bringForward(SessionRecord record) {
         if (list.select(record.id())) {
