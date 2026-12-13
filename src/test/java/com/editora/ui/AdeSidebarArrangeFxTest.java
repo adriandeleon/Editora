@@ -362,7 +362,10 @@ class AdeSidebarArrangeFxTest {
             sessions.list().layout();
             ListCell<?> cell = cellOf(sessions.list(), second);
             assertTrue(cell.getStyleClass().contains("ade-session-done"), "dimmed");
-            assertTrue(cell.lookup(".ade-session-done-mark").isVisible(), "with its ✓");
+            assertEquals(
+                    AdeRowMarks.Lead.DONE,
+                    sessions.list().marksOf(second).shownLead(),
+                    "with its ✓ as the row's glyph (P6)");
             assertTrue(String.valueOf(cell.getAccessibleText()).endsWith(tr("ade.sessions.markedDone")));
 
             ade().registry().run(AdeSessions.TOGGLE_HIDE_DONE);

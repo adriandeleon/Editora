@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -160,8 +161,10 @@ class AdeVisualSystemFxTest {
         AdeController ade = openAde();
         FxTestSupport.runOnFx(() -> {
             Scene scene = ade.stage().getScene();
-            Labeled title = (Labeled) scene.lookup(".ade-sidebar .ade-column-title");
-            assertNotNull(title);
+            // The sidebar has no title of its own since P6: the Active / Archived switch on top names the column.
+            assertNull(scene.lookup(".ade-sidebar .ade-column-title"), "the switch names the sidebar");
+            Labeled title = (Labeled) scene.lookup(".ade-column-title");
+            assertNotNull(title, "the side pane's title");
             assertEquals(15, title.getFont().getSize(), 0.01, "a column's title is the 15 px title size");
             Labeled filter = (Labeled) scene.lookup(".ade-sessions-view");
             assertNotNull(filter);

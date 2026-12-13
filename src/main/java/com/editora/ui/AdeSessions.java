@@ -350,7 +350,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         this.firstRun.setOpenUrl(windows::openUrlFromAde); // the install hint's guide link (ADE UI/UX review, C30)
         this.switches = new AdeSwitches(windows, () -> window, () -> overlay, text -> echo.say(text));
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
-        list.defaultAgent = () -> shared.getSettings().getAgentClient(); // a row names only another agent (W12)
+        list.chordOf = keymap::displayChord; // the row actions' tooltips say their chords (P6)
         list.setDigitChord(keymap.chordFor(GO_TO_SESSION + 1)); // Ctrl held shows the rows' digits (W13)
         list.drag.setZone(dropZone()); // a row dragged onto a side of the split view shows there (G11)
         this.readyToMerge = new AdeReadyToMerge(list::setReadyToMerge);
@@ -1853,6 +1853,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         if (!disposed()) {
             list.setNewSessionChord(keymap.displayChord(NEW_SESSION)); // a keymap switch (P15)
             list.setDigitChord(keymap.chordFor(GO_TO_SESSION + 1));
+            list.chordsChanged(); // the row actions' tooltips (P6)
         }
         if (!disposed() && sides.focused.shownId == null) {
             showEmpty(); // the New session chord, and the keymap question once it is answered

@@ -53,6 +53,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     its tooltip; the empty transcript is one calm column with one main button and its keys as a chip. The ADE's rules
     moved out of `app.css` into `ade.css`, built only on the theme's colours, so every bundled theme draws it
     ([docs/ade-ui-design.md](docs/ade-ui-design.md#visual-system)).
+  - **Sidebar rows that carry the state (redesign P6).** Each session's row starts with one glyph for its most
+    important state (waiting on you, failed, working, checks failing, ready to merge, the pull request, unread, done,
+    idle), then its title on up to two lines and a line that follows the state: the branch, `+N −M` and how long the
+    turn has run while it works, "PR #12 · checks passing" once it has a pull request, the branch and age otherwise.
+    The agent is named only when the listed sessions use more than one. Pin, Rename, Archive and "…" show over the
+    row under the pointer or on the keyboard's row; the menu and keys are as before. Active/Archived is a segmented
+    switch at the top, and each project's heading has a colour dot that stays the same for its folder
+    ([docs/ade-ui-design.md](docs/ade-ui-design.md#the-sidebars-rows)).
   - **Opening it.** `editora --ade [--project DIR]`, or **Window → Open ADE** (Ctrl+Alt+A, ⌘⌥A on macOS, `C-x 5 a` in
     Emacs) in the IDE; the same keys or **Show IDE Window** go back. Settings → Workspace → **Start with** picks what
     a launch opens: the IDE (the default), the ADE or both. The app quits when its last window of either kind closes,

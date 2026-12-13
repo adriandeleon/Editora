@@ -109,7 +109,9 @@ host-key question does not come up.
 ### The ADE window
 
 The ADE's pictures need chats that are actually running, so the harness has its own commands for them.
-`docs11/ade.txt` uses them all.
+`docs11/ade.txt` uses them all. `docs11/ade-sidebar.txt` crops the sidebar with a chat in each state (waiting, working,
+done, failed, a pull request) and again with the keyboard's row showing its actions; it made the redesign's P6
+before and after pictures (`docs/images/ade-redesign-2026-12-12/p6-*.png`).
 
 | Op | Meaning |
 | --- | --- |

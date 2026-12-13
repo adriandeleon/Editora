@@ -49,12 +49,49 @@ session's title, the waiting count, and Show IDE window. The status bar's left s
 the kit, and ICON-18 forbids green as decoration. Each state also has its own shape, so colour is never the
 only signal (ACC-05). A bold title means the session is unread.
 
-**Since 2026-12-10 the sidebar row draws these as Claude Code Desktop does**, in a trailing cluster
-([ade-sessions.md](ade-sessions.md), "The row's indicators"): working a grey ring, waiting on you `!` in an amber
-dot, failed `×` in a red dot, unread a blue dot, done no dot, and ready to merge a violet check badge on the pull
-request's icon. The pull request's icon takes GitHub's state colours (open green, merged purple, closed red, draft
-grey) because adl asked for that convention; the green there names a forge's state, as GitHub shows it, not a
-verification by Editora.
+**Since 2026-12-13 (P6) the state glyph leads the sidebar row**; see "The sidebar's rows" below. From 2026-12-10 to
+P6 the row drew these in a trailing cluster after Claude Code Desktop. The pull request's icon takes GitHub's state
+colours (open green, merged purple, closed red, draft grey) because adl asked for that convention; the green there
+names a forge's state, as GitHub shows it, not a verification by Editora.
+
+### The sidebar's rows
+
+P6 of [ade-redesign-proposals-2026-12-12.md](ade-redesign-proposals-2026-12-12.md); the details, keys and tests are in
+[ade-sessions.md](ade-sessions.md), "The sidebar's rows".
+
+| Before (feat/ade, 2026-12-12) | After (P6) |
+|---|---|
+| ![Before, light](images/ade-redesign-2026-12-12/p6-sidebar-before-light.png) | ![After, light](images/ade-redesign-2026-12-12/p6-sidebar-after-light.png) |
+| ![Before, dark](images/ade-redesign-2026-12-12/p6-sidebar-before-dark.png) | ![After, dark](images/ade-redesign-2026-12-12/p6-sidebar-after-dark.png) |
+
+- **Glyph first.** One glyph in an 18-unit column at the row's left; titles start at one place. The most important
+  state wins: waiting on you › failed › working › checks failing › ready to merge › the pull request's state ›
+  unread › done › idle.
+
+  | State | Glyph |
+  |---|---|
+  | Waiting on you | `!` in an amber dot |
+  | Failed | `×` in a red dot |
+  | Working | open ring, accent |
+  | Checks failing | pull request icon, red `×` badge |
+  | Ready to merge | pull request (or branch) icon, violet check badge |
+  | Pull request | its icon in GitHub's state colour |
+  | Unread | blue dot (the title is bold too) |
+  | Done | muted check |
+  | Idle | hollow muted dot |
+
+- **Title** on up to two lines, then "…".
+- **Meta line by state**: working, `branch · +N −M · 0:41` (one shared tick, only working rows redrawn); with a pull
+  request, `PR #12 · checks passing`; otherwise `branch · age`. A Needs you row starts with its project. The agent's
+  name ends the line only while the listed rows use more than one agent.
+- **Row actions** over the row's end: Pin, Rename, Archive and "…", icon buttons shown under the pointer and on the
+  keyboard's row (focus visible). The context menu and every key stay; Backspace archives nothing (W10).
+- **Top**: an Active/Archived segmented control, then the filter, hide done and New session.
+- **Project dots**: each project or folder heading has a colour dot, one of six theme tokens picked from its path's
+  hash, stable across lists and runs.
+- **Pinned** rows sort first in their group and keep a small pin at their end; the pin is in the catalog.
+
+![Keyboard focus shows the row's actions](images/ade-redesign-2026-12-12/p6-sidebar-actions-dark.png)
 
 ## Visual system
 
@@ -129,7 +166,7 @@ Cells that change:
 |---|---|
 | `AgentPermissionCard` | The buttons have fixed labels by option kind (Allow once / Always for this session / Deny). The agent's own `option.name()` becomes the tooltip. Each button shows a chord chip from the keymap. A new outcome says where the request was answered ("Allowed in the IDE window"). The card is amber until it is answered. |
 | Plan entries (☐ ◐ ☑) | They become a card with "N of M", a progress bar and a collapse toggle. It is pinned while working and folds to one line when done. |
-| `AgentSessionsSidebar` | Rows are grouped by project folder. Each row has a trailing cluster (pull request icon and a state dot, see ade-sessions.md), bold when unread, branch · age, diff stats and a pin. Archive replaces Delete (Undo in the echo area, CONF-07). It also gets a filter box (FIND-03). |
+| `AgentSessionsSidebar` | Rows are grouped by project folder. Each row leads with one state glyph, then a title on up to two lines and a meta line by state (see "The sidebar's rows"), bold when unread, with Pin, Rename, Archive and "…" on hover or keyboard focus. Archive replaces Delete (Undo in the echo area, CONF-07). It also gets a filter box (FIND-03). |
 | Wrap-up card (new) | A recap of two or three sentences, pills for what was verified (green only for a check that passed), and at most one question with one or two buttons. The first button is the default. |
 | Diff hunk header (new) | A hunk header with Keep and Undo, plus a Kept fold. The diff pane uses it, and the IDE's agent diff can too. |
 
