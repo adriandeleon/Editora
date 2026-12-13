@@ -137,6 +137,9 @@ class ChildLocalePolicyTest {
             Map.entry("terminal/TerminalImageCheck.java", 1), // a shell on a pseudo-terminal
             Map.entry("toolchain/JkitCli.java", 1), // a jkit install or upgrade: its progress lines are shown
             Map.entry("typst/TypstRenderer.java", 2), // render + export
+            Map.entry(
+                    "ui/AdeConfigRuns.java",
+                    1), // a run configuration started from the ADE's Run pane: the user's program
             Map.entry("ui/PluginCoordinator.java", 1), // a plugin's own command
             Map.entry("web/HtmlPreviewService.java", 1)); // the browser
 
@@ -168,6 +171,7 @@ class ChildLocalePolicyTest {
             "terminal/PrimarySelection.java", // wl-copy/xclip -i fork and keep serving: output discarded, applyUserEnv
             "terminal/PtyChannel.java", // pty4j's PtyProcessBuilder, with its caller's applyUserEnv environment
             "terminal/TerminalImageCheck.java", // pty4j's PtyProcessBuilder, with applyUserEnv
+            "ui/AdeConfigRuns.java", // a run configuration from the ADE's Run pane, applyUserEnv like RunService
             "web/HtmlPreviewService.java");
 
     @Test

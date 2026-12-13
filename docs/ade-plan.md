@@ -35,7 +35,8 @@ opens the IDE); cloud sessions, remote control, scheduled tasks; a web or Electr
 
 The table covers Claude Code Desktop. [ade-ux-comparison-2026-12.md](ade-ux-comparison-2026-12.md) adds OpenAI
 Codex, VS Code's Agents window and JetBrains Air; the items taken from them are placed in the window design, the
-milestones and the decisions below.
+milestones and the decisions below. [ade-ux-comparison-round2-2026-12-12.md](ade-ux-comparison-round2-2026-12-12.md)
+adds Cursor (now Grok Build), Google Antigravity, Zed with ACP, and Emdash; its twelve ideas await adl.
 
 | Idea | ADE plan |
 | --- | --- |
@@ -244,6 +245,8 @@ The [UX comparison](ade-ux-comparison-2026-12.md) reversed none of 1–7 and sha
 - [ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md) — language-server memory for parallel worktrees.
 - [ade-ux-comparison-2026-12.md](ade-ux-comparison-2026-12.md) — Claude Code Desktop, Codex, VS Code Copilot,
   JetBrains Air compared with this plan.
+- [ade-ux-comparison-round2-2026-12-12.md](ade-ux-comparison-round2-2026-12-12.md) — round 2: Cursor, Antigravity,
+  Zed and ACP, Emdash; twelve ideas and the ACP v2 impact.
 - [subsystems/ai.md](subsystems/ai.md#the-transcript-model) — the transcript model as built.
 - [ade-transcript.md](ade-transcript.md) — the ADE window's transcript component (`AdeTranscript`) as built.
 - [agent-message-hover.md](agent-message-hover.md) — the hover row under each prompt and reply (time, Copy, Edit,

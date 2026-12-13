@@ -28,8 +28,22 @@ public final class McpChats {
     /** The header the relay sends the token in, on every request. */
     public static final String TOKEN_HEADER = "Editora-Chat-Token";
 
-    /** The tools only a chat's agent is offered: its side sessions' (docs/ade-side-sessions.md, part B). */
-    public static final List<String> TOOLS = List.of("start_session", "send_to_session", "list_sessions");
+    /**
+     * The tools only a chat's agent is offered: its side sessions' (docs/ade-side-sessions.md, part B), and the window
+     * tools that act on its own chat (docs/ade-ccd-gaps-2026-12-11.md, G7 and G9).
+     */
+    public static final List<String> TOOLS = List.of(
+            "start_session",
+            "send_to_session",
+            "list_sessions",
+            "show_pane",
+            "set_title",
+            "propose_session",
+            "mark_chapter");
+
+    /** The panes {@code show_pane} names, in the stripe's order. */
+    public static final List<String> PANES =
+            List.of("diff", "plan", "terminal", "files", "run", "problems", "pr", "preview");
 
     private static final Map<String, Chat> BY_TOKEN = new ConcurrentHashMap<>();
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -63,7 +77,40 @@ public final class McpChats {
         default @Nullable String askSite(String host, String url) throws InterruptedException {
             return null;
         }
+
+        /**
+         * {@code show_pane}: shows side pane {@code pane} (one of {@link #PANES}) for the caller's own chat, the Files
+         * pane at {@code path} and {@code line} (1-based; 0: none) when given. Never another chat, and never the
+         * keyboard out of a composer the user is typing in. What was done, or why not. None by default.
+         */
+        default Reply<String> showPane(String pane, @Nullable String path, int line) throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+
+        /** {@code set_title}: renames the caller's chat, unless the user named it by hand. None by default. */
+        default Reply<String> setTitle(String title) throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+
+        /**
+         * {@code propose_session}: a card in the caller's transcript proposing a side session, which starts nothing
+         * until the user presses Start. Its id, or why not. None by default.
+         */
+        default Reply<String> propose(Proposal proposal) throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+
+        /** {@code mark_chapter}: a chapter divider in the caller's transcript. None by default. */
+        default Reply<String> markChapter(String title) throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
     }
+
+    /** The window tools' refusal for a chat with no ADE window to act on. */
+    static final String NO_WINDOW = "This session has no ADE window to act on.";
+
+    /** What {@code propose_session} asks for: a title, the brief (its first prompt), and whether in a new worktree. */
+    public record Proposal(String title, String brief, boolean worktree) {}
 
     /** {@link Sessions#askSite}'s answers: this page, the host for the chat, or not the host. */
     public static final String SITE_ONCE = "once";

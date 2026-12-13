@@ -310,6 +310,69 @@ class EditoraAgentSessionToolsTest {
                 .sideSessions());
     }
 
+    @Test
+    void theWindowToolsTakeTheMcpToolsParametersAndAnswerFromTheSameService() throws Exception {
+        List<Tool> tools = SessionTools.all(new FakeSessions());
+        java.util.Map<String, List<String>> params = new java.util.LinkedHashMap<>();
+        java.util.Map<String, List<String>> required = new java.util.LinkedHashMap<>();
+        for (Tool t : tools.subList(3, tools.size())) {
+            params.put(t.name(), t.params().stream().map(Tool.Param::name).toList());
+            required.put(
+                    t.name(),
+                    t.params().stream()
+                            .filter(Tool.Param::required)
+                            .map(Tool.Param::name)
+                            .toList());
+        }
+        assertEquals(WINDOW_PARAMS, params, "the same names as the MCP tools (McpChatsTest pins them too)");
+        assertEquals(
+                java.util.Map.of(
+                        "show_pane", List.of("pane"),
+                        "set_title", List.of("title"),
+                        "propose_session", List.of("title", "brief"),
+                        "mark_chapter", List.of("title")),
+                required);
+
+        List<String> calls = new java.util.ArrayList<>();
+        McpChats.Sessions window = new FakeSessions() {
+            @Override
+            public McpChats.Reply<String> setTitle(String title) {
+                calls.add("title " + title);
+                return McpChats.Reply.refused("The user named this session by hand; its title stays.");
+            }
+
+            @Override
+            public McpChats.Reply<String> markChapter(String title) {
+                calls.add("chapter " + title);
+                return McpChats.Reply.ok("chapter marked");
+            }
+        };
+        assertEquals(
+                "chapter marked",
+                M.readTree(SessionTools.call(window, "mark_chapter", M.readTree("{\"title\":\"Tests\"}"), context()))
+                        .path("done")
+                        .asText());
+        Tool.Failure kept = org.junit.jupiter.api.Assertions.assertThrows(
+                Tool.Failure.class,
+                () -> SessionTools.call(window, "set_title", M.readTree("{\"title\":\"Mine\"}"), context()));
+        assertTrue(kept.getMessage().contains("named this session by hand"), kept.getMessage());
+        assertEquals(List.of("chapter Tests", "title Mine"), calls);
+        Tool.Failure noWindow = org.junit.jupiter.api.Assertions.assertThrows(
+                Tool.Failure.class,
+                () -> SessionTools.call(new FakeSessions(), "show_pane", M.readTree("{\"pane\":\"diff\"}"), context()));
+        assertTrue(noWindow.getMessage().contains("no ADE window"), noWindow.getMessage());
+    }
+
+    /** The window tools' parameters, in order: the MCP tools' too. */
+    static final java.util.Map<String, List<String>> WINDOW_PARAMS = new java.util.LinkedHashMap<>(java.util.Map.of());
+
+    static {
+        WINDOW_PARAMS.put("show_pane", List.of("pane", "path", "line"));
+        WINDOW_PARAMS.put("set_title", List.of("title"));
+        WINDOW_PARAMS.put("propose_session", List.of("title", "brief", "worktree"));
+        WINDOW_PARAMS.put("mark_chapter", List.of("title"));
+    }
+
     /** A context with nothing but a folder and a Stop that is never pressed. */
     private Tool.Context context() {
         return new Tool.Context() {

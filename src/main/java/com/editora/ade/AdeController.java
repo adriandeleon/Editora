@@ -30,6 +30,7 @@ import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 
+import com.editora.badge.AppBadge;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
@@ -658,6 +659,8 @@ public final class AdeController implements AdeWindow {
         waitingPill.setVisible(any);
         waitingPill.setManaged(any);
         showProject();
+        // The app icon's count, every ADE window's together; a window behind others asks for attention on Windows.
+        AppBadge.get().waiting(this, closed ? 0 : count, stage.isFocused(), stage.getTitle());
     }
 
     /** The waiting pill's tooltip and name: how many wait, and Go to Next Waiting with its chord (TBAR-01). */
@@ -1127,6 +1130,7 @@ public final class AdeController implements AdeWindow {
                     filled.dispose();
                 }
             } finally {
+                AppBadge.get().gone(this);
                 host.closed(this);
             }
         }
@@ -1147,6 +1151,7 @@ public final class AdeController implements AdeWindow {
                 if (filled != null) {
                     filled.dispose(); // its agents stop even when the state could not be queued (K4)
                 }
+                AppBadge.get().gone(this);
             }
         }
     }

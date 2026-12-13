@@ -14,6 +14,7 @@ import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.collections.transformation.FilteredList;
 import javafx.geometry.Bounds;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -39,6 +40,7 @@ import com.editora.editor.markdown.MarkdownRenderer;
 import com.editora.editor.markdown.MathImages;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
+import com.editora.session.SessionExtras;
 import com.editora.session.SubagentRun;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
@@ -81,6 +83,32 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     private LongSupplier permissionClock = System::nanoTime;
 
     private final ObservableList<AdeTranscriptEntry> entries = FXCollections.observableArrayList();
+
+    /**
+     * What the flow shows of {@link #entries} (docs/ade-transcript.md, "How much shows"): all of them in the Normal and
+     * Every step views; in the Summary view each run of tool steps is its "N steps" line, its steps shown only while it
+     * is open. A switch filters again in one change and builds nodes only for the entries then on screen.
+     */
+    private final FilteredList<AdeTranscriptEntry> flowItems;
+
+    /** How much the transcript shows: one of {@link SessionExtras#VIEWS}. */
+    private String view = SessionExtras.NORMAL;
+
+    /** Its chapters' dividers, oldest first (docs/ade-transcript.md, "Chapters"). */
+    private final List<AdeTranscriptEntry.Chapter> chapters = new ArrayList<>();
+
+    /** Told when {@link #chapters} changed: the session header's Chapters list follows. */
+    private Runnable onChapters = () -> {};
+
+    /** The proposal cards, by proposal id: Start and Dismiss fold them in place. */
+    private final Map<String, AdeTranscriptEntry.ProposalCard> proposals = new HashMap<>();
+
+    /** The Summary view's "N steps" lines in {@link #entries}, which the bound on entries does not count. */
+    private int stepsLines;
+
+    /** What a proposal card's buttons do (null: none, as in a transcript with no window). */
+    private AdeProposalCard.@Nullable Actions proposalActions;
+
     private final VirtualFlow<AdeTranscriptEntry, EntryCell> flow;
     private final VirtualizedScrollPane<VirtualFlow<AdeTranscriptEntry, EntryCell>> scroll;
     private final AdeTurnCards cards;
@@ -152,6 +180,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     private final Map<Long, AdeTranscriptEntry.PlanWait> planWaits = new HashMap<>();
     /** The needs-you note of each side session that waits on you, by its id: its next note answers it (C29). */
     private final Map<String, AdeTranscriptEntry.SideNote> waitingNotes = new HashMap<>();
+    /** The cards of the side sessions this chat started, kept current by {@link #sideSessionsChanged}. */
+    private final List<AdeTranscriptEntry.SideLink> sideLinks = new ArrayList<>();
     /** The subagent cards, by run (child session) id (docs/ade-side-sessions.md, A2). */
     private final Map<String, AdeTranscriptEntry.Run> runs = new HashMap<>();
     /** The subagent cards, by the id of the tool call that started each: that call's updates are the card's. */
@@ -191,8 +221,14 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     /** Characters parsed by the streaming renders and the finished reply's render (tests: no O(n²) re-parse). */
     private long charsParsed;
 
+    /**
+     * Paces the streaming reply's renders. A render due at once is posted, never run inside the chunk that asked for
+     * it: a chunk costs the same however long the reply, the chunks queued with it are in the render, and a render of
+     * a long reply (a paragraph never settles, so each render builds it whole) is not charged to the agent's event.
+     * The interval counts from the end of the render before, so renders never run back to back.
+     */
     private final FxThrottle renderThrottle =
-            new FxThrottle(AgentPanel.RENDER_INTERVAL_MILLIS, false, this::renderStreaming);
+            new FxThrottle(AgentPanel.RENDER_INTERVAL_MILLIS, true, this::renderStreaming);
     /** The streaming renders' parses: the latest wins. */
     private final LatestOnly streamParse = new LatestOnly(
             task -> OffFx.then(
@@ -215,7 +251,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         // keep the panel's look, from the same rules.
         getStyleClass().addAll("agent-panel", "ade-transcript");
 
-        flow = VirtualFlow.createVertical(entries, EntryCell::new);
+        flowItems = new FilteredList<>(entries, this::visible);
+        flow = VirtualFlow.createVertical(flowItems, EntryCell::new);
         flow.getStyleClass().add("ade-transcript-flow");
         scroll = new VirtualizedScrollPane<>(flow);
         scroll.getStyleClass().add("ade-transcript-scroll");
@@ -311,6 +348,21 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     /** Gives the note cards of side sessions their buttons (docs/ade-side-sessions.md); before they are built. */
     void setSideNoteActions(AdeSideNoteCard.@Nullable Actions actions) {
         this.sideNotes = actions;
+    }
+
+    /**
+     * The catalog changed: each card of a side session this chat started shows that session's state now. A card not
+     * built (scrolled far off) reads it when it is built. FX thread.
+     */
+    void sideSessionsChanged() {
+        for (AdeTranscriptEntry.SideLink link : sideLinks) {
+            link.refresh(this);
+        }
+    }
+
+    /** The cards of the side sessions this chat started, in order (tests). */
+    List<AdeTranscriptEntry.SideLink> sideLinks() {
+        return List.copyOf(sideLinks);
     }
 
     AdeSideNoteCard.@Nullable Actions sideNoteActions() {
@@ -410,15 +462,15 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         int at = -1;
         if (!flow.visibleCells().isEmpty()) {
             for (int i = flow.getLastVisibleIndex(); i >= flow.getFirstVisibleIndex() && i >= 0; i--) {
-                if (entries.get(i) instanceof AdeTranscriptEntry.Prompt) {
+                if (flowItems.get(i) instanceof AdeTranscriptEntry.Prompt) {
                     at = i;
                     break;
                 }
             }
         }
         if (at < 0) {
-            for (int i = entries.size() - 1; i >= 0; i--) {
-                if (entries.get(i) instanceof AdeTranscriptEntry.Prompt) {
+            for (int i = flowItems.size() - 1; i >= 0; i--) {
+                if (flowItems.get(i) instanceof AdeTranscriptEntry.Prompt) {
                     at = i;
                     break;
                 }
@@ -429,7 +481,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             flow.show(at);
             flow.layout();
         }
-        AdeTranscriptEntry.Prompt prompt = (AdeTranscriptEntry.Prompt) entries.get(at);
+        AdeTranscriptEntry.Prompt prompt = (AdeTranscriptEntry.Prompt) flowItems.get(at);
         Node card = nodeOf(prompt);
         ContextMenu menu = prompt.menu(this);
         @Nullable Bounds b = card.getScene() == null ? null : card.localToScreen(card.getBoundsInLocal());
@@ -504,16 +556,16 @@ public final class AdeTranscript extends VBox implements TranscriptView {
      */
     boolean moveCursor(boolean down) {
         AdeTranscriptEntry at = cursor;
-        int from = at == null ? -1 : entries.indexOf(at);
+        int from = at == null ? -1 : flowItems.indexOf(at);
         if (from < 0) {
             // From the screen: ↓ starts at its top card, ↑ at its bottom one.
             boolean none = flow.visibleCells().isEmpty();
             from = down
                     ? (none ? -1 : flow.getFirstVisibleIndex() - 1)
-                    : (none ? entries.size() : flow.getLastVisibleIndex() + 1);
+                    : (none ? flowItems.size() : flow.getLastVisibleIndex() + 1);
         }
-        for (int i = from + (down ? 1 : -1); i >= 0 && i < entries.size(); i += down ? 1 : -1) {
-            AdeTranscriptEntry e = entries.get(i);
+        for (int i = from + (down ? 1 : -1); i >= 0 && i < flowItems.size(); i += down ? 1 : -1) {
+            AdeTranscriptEntry e = flowItems.get(i);
             if (e instanceof AdeTranscriptEntry.Prompt || e.copyText() != null) {
                 markCursor(e);
                 flow.show(i);
@@ -548,7 +600,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     /** Opens the menu of the card the keyboard is on, under it. False when it is on none. */
     boolean showCursorMenu() {
         AdeTranscriptEntry at = cursor;
-        int index = at == null ? -1 : entries.indexOf(at);
+        int index = at == null ? -1 : flowItems.indexOf(at);
         if (at == null || index < 0) {
             return false;
         }
@@ -598,6 +650,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             trim();
             scrollToEnd();
             showBusyText();
+            onChapters.run();
         }
     }
 
@@ -613,7 +666,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         switch (event) {
             case TranscriptEvent.UserPrompt p -> {
                 closeOpen();
-                add(new AdeTranscriptEntry.Prompt(p.text(), p.context(), p.turn(), p.at(), p.duringTurn()));
+                add(new AdeTranscriptEntry.Prompt(
+                        p.text(), p.context(), p.turn(), p.at(), p.images(), p.autofix(), p.duringTurn()));
                 retryable = null;
                 if (!p.duringTurn()) { // one sent during the turn joins it: its plan and clock go on
                     cards.turnStarted(); // a plan, and a wrap-up, are their turn's
@@ -643,6 +697,10 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 closeOpen();
                 add(new AdeTranscriptEntry.Line(l.text(), false));
             }
+            case TranscriptEvent.AutofixResult r -> {
+                closeOpen();
+                add(new AdeTranscriptEntry.AutofixResult(r.text(), r.stopped()));
+            }
             case TranscriptEvent.SideNote n -> {
                 closeOpen();
                 // A later note of a side session that waited on you says it moved on: that note is answered (C29).
@@ -654,6 +712,27 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 if (n.needsYou()) {
                     waitingNotes.put(n.childId(), entry);
                 }
+                add(entry);
+            }
+            case TranscriptEvent.Chapter c -> {
+                closeOpen();
+                AdeTranscriptEntry.Chapter entry = new AdeTranscriptEntry.Chapter(c.title(), c.at());
+                chapters.add(entry);
+                add(entry);
+                if (!replaying) {
+                    onChapters.run();
+                }
+            }
+            case TranscriptEvent.Proposal p -> {
+                closeOpen();
+                AdeTranscriptEntry.ProposalCard entry = new AdeTranscriptEntry.ProposalCard(p);
+                proposals.put(p.id(), entry);
+                add(entry);
+            }
+            case TranscriptEvent.SideStarted s -> {
+                closeOpen();
+                AdeTranscriptEntry.SideLink entry = new AdeTranscriptEntry.SideLink(s);
+                sideLinks.add(entry);
                 add(entry);
             }
             case TranscriptEvent.Failure f -> {
@@ -866,6 +945,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         forget(tool);
         entry.call = tool.state;
         shown.set(at, entry);
+        leaveSteps(shown, tool); // a subagent's card is no step: it shows in every view
         chars += entry.chars();
         if (wasOpen) {
             unfold(entry);
@@ -1215,13 +1295,10 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     private void add(AdeTranscriptEntry entry) {
         chars += entry.chars();
         List<AdeTranscriptEntry> shown = replaying ? replay : entries;
-        if (entry != wrapUp && !shown.isEmpty() && shown.getLast() == wrapUp) {
-            // The wrap-up card ends the transcript: a line that comes after the turn (its summary, a rewind) goes
-            // above.
-            shown.add(shown.size() - 1, entry);
-        } else {
-            shown.add(entry);
+        if (isStep(entry)) {
+            joinSteps(shown, entry);
         }
+        place(shown, entry);
         if (replaying) {
             return;
         }
@@ -1231,6 +1308,214 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             scrollToEnd();
         } else {
             arrived();
+        }
+    }
+
+    /** Adds {@code entry} to {@code shown}: last, or above the wrap-up card, which ends the transcript. */
+    private void place(List<AdeTranscriptEntry> shown, AdeTranscriptEntry entry) {
+        if (entry != wrapUp && !shown.isEmpty() && shown.getLast() == wrapUp) {
+            // The wrap-up card ends the transcript: a line that comes after the turn (its summary, a rewind) goes
+            // above.
+            shown.add(shown.size() - 1, entry);
+        } else {
+            shown.add(entry);
+        }
+    }
+
+    // --- how much shows (docs/ade-transcript.md, "How much shows") ------------------------------------------
+
+    /** Whether {@code e} is a tool step: a call's row, or a tool line from an agent that names no call. */
+    private static boolean isStep(AdeTranscriptEntry e) {
+        return e instanceof AdeTranscriptEntry.Tool || e instanceof AdeTranscriptEntry.Line l && l.tool;
+    }
+
+    /**
+     * Puts step {@code entry}, about to be added, in the run of steps it continues: the last entry's, or a new one whose
+     * "N steps" line goes in first. Plain data; the line is shown only in the Summary view.
+     */
+    private void joinSteps(List<AdeTranscriptEntry> shown, AdeTranscriptEntry entry) {
+        AdeTranscriptEntry last = null;
+        for (int i = shown.size() - 1; i >= 0; i--) {
+            AdeTranscriptEntry e = shown.get(i);
+            if (e != wrapUp) {
+                last = e;
+                break;
+            }
+        }
+        AdeTranscriptEntry.Steps run = last == null ? null : last.steps;
+        if (run == null || run.dropped) {
+            run = new AdeTranscriptEntry.Steps();
+            stepsLines++;
+            place(shown, run);
+        }
+        entry.steps = run;
+        run.count++;
+        run.refresh();
+    }
+
+    /** Takes step {@code entry} out of its run: the run's line counts one fewer, and goes with its last step. */
+    private void leaveSteps(List<AdeTranscriptEntry> shown, AdeTranscriptEntry entry) {
+        AdeTranscriptEntry.Steps run = entry.steps;
+        entry.steps = null;
+        if (run == null) {
+            return;
+        }
+        run.count--;
+        if (run.count <= 0) {
+            shown.remove(run);
+            forget(run);
+        } else {
+            run.refresh();
+        }
+    }
+
+    /** Whether the flow shows {@code e} in the view the transcript is in. */
+    private boolean visible(AdeTranscriptEntry e) {
+        boolean summary = SessionExtras.SUMMARY.equals(view);
+        if (e instanceof AdeTranscriptEntry.Steps run) {
+            return summary && !run.dropped;
+        }
+        AdeTranscriptEntry.Steps run = e.steps;
+        return !summary || run == null || run.open || run.dropped;
+    }
+
+    /** How much the transcript shows: {@link SessionExtras#NORMAL}, {@link SessionExtras#EVERY_STEP} or SUMMARY. */
+    String view() {
+        return view;
+    }
+
+    /** Whether every tool call shows open (the Every step view). */
+    boolean everyStep() {
+        return SessionExtras.EVERY_STEP.equals(view);
+    }
+
+    /**
+     * Shows the transcript in {@code next} view, keeping the entry at its top in place: the Every step view opens the
+     * calls built now (the others open as they are built), and a switch into or out of Summary filters the flow again,
+     * in one change. Nothing is rebuilt for the entries off screen.
+     */
+    void setView(String next) {
+        String v = SessionExtras.view(next);
+        if (v.equals(view)) {
+            return;
+        }
+        boolean refilter = SessionExtras.SUMMARY.equals(view) || SessionExtras.SUMMARY.equals(v);
+        boolean every = SessionExtras.EVERY_STEP.equals(v);
+        boolean wasEvery = everyStep();
+        view = v;
+        if (every != wasEvery) {
+            for (AdeTranscriptEntry e : built.keySet()) {
+                if (e.node instanceof AgentToolCard card) {
+                    card.setDetail(every);
+                }
+            }
+        }
+        if (refilter) {
+            refilter(null);
+        } else if (following && every != wasEvery) {
+            scrollToEnd(); // the calls on screen opened or folded: a transcript that follows its end still does
+        }
+        textChanged();
+    }
+
+    /** Opens the steps of {@code run} under its line, or folds them (its click, Enter or Space). */
+    void toggleSteps(AdeTranscriptEntry.Steps run) {
+        run.open = !run.open;
+        run.refresh();
+        refilter(run);
+    }
+
+    /**
+     * Filters the flow again for the view, keeping {@code keep} (null: the entry at the top) where it was on screen;
+     * a transcript that follows its end goes on following it.
+     */
+    private void refilter(@Nullable AdeTranscriptEntry keep) {
+        AdeTranscriptEntry anchor = keep;
+        double offset = 0;
+        if (!flow.visibleCells().isEmpty()) {
+            int first = flow.getFirstVisibleIndex();
+            if (anchor == null && first >= 0 && first < flowItems.size()) {
+                anchor = flowItems.get(first);
+            }
+            if (anchor != null && anchor.node != null && anchor.node.getParent() != null) {
+                javafx.geometry.Bounds b = anchor.node.getParent().getBoundsInParent();
+                offset = b.getMinY();
+            }
+        }
+        while (anchor != null && !visible(anchor)) {
+            anchor = anchor.steps; // a step folded away: its run's line takes its place
+        }
+        flowItems.setPredicate(this::visible);
+        if (replaying || flowItems.isEmpty()) {
+            return;
+        }
+        if (following) {
+            scrollToEnd();
+            return;
+        }
+        int at = anchor == null ? -1 : flowItems.indexOf(anchor);
+        if (at >= 0) {
+            flow.showAtOffset(at, offset);
+        }
+    }
+
+    /** The entries the flow shows in the view it is in, oldest first (tests). */
+    List<AdeTranscriptEntry> shownEntries() {
+        return List.copyOf(flowItems);
+    }
+
+    // --- chapters (docs/ade-transcript.md, "Chapters") -------------------------------------------------------
+
+    /** Its chapters' dividers, oldest first. */
+    List<AdeTranscriptEntry.Chapter> chapters() {
+        return List.copyOf(chapters);
+    }
+
+    /** Sets what runs when its chapters changed (the session header's Chapters list). */
+    void setOnChaptersChanged(Runnable changed) {
+        this.onChapters = changed;
+    }
+
+    /** Scrolls chapter {@code c}'s divider to the top; the transcript stops following its end. */
+    void jumpTo(AdeTranscriptEntry.Chapter c) {
+        int at = flowItems.indexOf(c);
+        if (at < 0) {
+            return; // dropped from a long transcript's start meanwhile
+        }
+        setFollowing(at == flowItems.size() - 1);
+        flow.showAsFirst(at);
+        flow.layout();
+    }
+
+    // --- proposals (docs/ade-side-sessions.md, "Proposals") ---------------------------------------------------
+
+    /** Gives the proposal cards their Start and Dismiss; before they are built. */
+    void setProposalActions(AdeProposalCard.@Nullable Actions actions) {
+        this.proposalActions = actions;
+    }
+
+    AdeProposalCard.@Nullable Actions proposalActions() {
+        return proposalActions;
+    }
+
+    /** Scrolls proposal {@code id}'s card into view; false when this transcript does not show it. */
+    boolean jumpToProposal(String id) {
+        AdeTranscriptEntry.ProposalCard card = proposals.get(id);
+        int at = card == null ? -1 : flowItems.indexOf(card);
+        if (at < 0) {
+            return false;
+        }
+        setFollowing(at == flowItems.size() - 1);
+        flow.show(at);
+        flow.layout();
+        return true;
+    }
+
+    /** Folds proposal {@code id}'s card to how it ended, when this transcript shows it. */
+    void settleProposal(String id, AdeProposalCard.Outcome outcome) {
+        AdeTranscriptEntry.ProposalCard card = proposals.get(id);
+        if (card != null) {
+            card.settle(outcome);
         }
     }
 
@@ -1276,9 +1561,15 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         int first = !entries.isEmpty() && entries.getFirst() == earlier ? 1 : 0;
         int drop = 0;
         int size = entries.size() - first;
+        // The bound counts the model's entries: a run's "N steps" line is the view's bookkeeping, not one of them.
+        int left = size - stepsLines;
         long kept = chars;
-        while (size - drop > 1 && (size - drop > TranscriptModel.MAX_ENTRIES || kept > TranscriptModel.MAX_CHARS)) {
-            kept -= entries.get(first + drop).chars();
+        while (size - drop > 1 && (left > TranscriptModel.MAX_ENTRIES || kept > TranscriptModel.MAX_CHARS)) {
+            AdeTranscriptEntry gone = entries.get(first + drop);
+            kept -= gone.chars();
+            if (!(gone instanceof AdeTranscriptEntry.Steps)) {
+                left--;
+            }
             drop++;
         }
         // An open subagent card's rows go with it: never a step under no card.
@@ -1292,9 +1583,16 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             forget(gone);
         }
         chars = kept;
+        boolean runDropped = false;
+        for (AdeTranscriptEntry gone : entries.subList(first, first + drop)) {
+            runDropped |= gone instanceof AdeTranscriptEntry.Steps;
+        }
         entries.remove(first, first + drop);
         if (first == 0) {
             entries.add(0, earlier);
+        }
+        if (runDropped && SessionExtras.SUMMARY.equals(view)) {
+            flowItems.setPredicate(this::visible); // the steps of a run whose line went show as in the other views
         }
         textChanged();
     }
@@ -1313,6 +1611,16 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             case AdeTranscriptEntry.Summary s -> summaries.remove(s.id, s);
             case AdeTranscriptEntry.PlanWait w -> planWaits.remove(w.id, w);
             case AdeTranscriptEntry.SideNote n -> waitingNotes.remove(n.note.childId(), n);
+            case AdeTranscriptEntry.Steps run -> {
+                run.dropped = true; // its steps left behind show as in other views
+                stepsLines--;
+            }
+            case AdeTranscriptEntry.Chapter c -> {
+                if (chapters.remove(c)) {
+                    onChapters.run();
+                }
+            }
+            case AdeTranscriptEntry.ProposalCard p -> proposals.remove(p.proposal.id(), p);
             case AdeTranscriptEntry.Run r -> {
                 runs.remove(r.id, r);
                 String call = r.run.toolCallId();
@@ -1345,8 +1653,13 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         linksHidden = null;
         planWaits.clear();
         waitingNotes.clear();
+        sideLinks.clear();
         runs.clear();
         runsByCall.clear();
+        proposals.clear();
+        boolean hadChapters = !chapters.isEmpty();
+        chapters.clear();
+        stepsLines = 0;
         cursor = null;
         chars = 0;
         title = "";
@@ -1355,6 +1668,9 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         entries.clear();
         findHit = null;
         textChanged();
+        if (hadChapters) {
+            onChapters.run();
+        }
     }
 
     /** When something happened: now, or 0 for what a replay shows (it took no time this view saw). */
@@ -1700,8 +2016,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     // --- scrolling ----------------------------------------------------------------------------------
 
     private void scrollToEnd() {
-        if (!replaying && !entries.isEmpty()) {
-            flow.showAsLast(entries.size() - 1);
+        if (!replaying && !flowItems.isEmpty()) {
+            flow.showAsLast(flowItems.size() - 1);
         }
     }
 
@@ -1712,11 +2028,11 @@ public final class AdeTranscript extends VBox implements TranscriptView {
 
     /** Whether the end of the transcript shows. */
     boolean atEnd() {
-        if (entries.isEmpty() || flow.visibleCells().isEmpty()) {
+        if (flowItems.isEmpty() || flow.visibleCells().isEmpty()) {
             return true;
         }
         double bottom = flow.getEstimatedScrollY() + flow.getHeight();
-        return flow.getLastVisibleIndex() == entries.size() - 1 && bottom >= flow.getTotalHeightEstimate() - 2;
+        return flow.getLastVisibleIndex() == flowItems.size() - 1 && bottom >= flow.getTotalHeightEstimate() - 2;
     }
 
     private void onKey(KeyEvent e) {
@@ -1742,7 +2058,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             flow.scrollYBy(page);
         } else if (e.getCode() == KeyCode.PAGE_UP) {
             flow.scrollYBy(-page);
-        } else if (e.getCode() == KeyCode.HOME && e.isShortcutDown() && !entries.isEmpty()) {
+        } else if (e.getCode() == KeyCode.HOME && e.isShortcutDown() && !flowItems.isEmpty()) {
             flow.showAsFirst(0);
         } else if (e.getCode() == KeyCode.END && e.isShortcutDown()) {
             setFollowing(true);
@@ -1885,11 +2201,15 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 return;
             }
             AdeTranscriptEntry entry = read.get(index);
-            int row = entries.indexOf(entry);
+            AdeTranscriptEntry.Steps run = entry.steps;
+            if (run != null && !visible(entry) && entries.contains(run)) {
+                toggleSteps(run); // a step folded away in the Summary view: its run opens to show it
+            }
+            int row = flowItems.indexOf(entry);
             if (row < 0) {
                 return; // trimmed meanwhile
             }
-            setFollowing(row == entries.size() - 1);
+            setFollowing(row == flowItems.size() - 1);
             flow.show(row);
             flow.layout();
             markFound(entry);
@@ -1959,9 +2279,14 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         return busy;
     }
 
-    /** The entries it shows, oldest first (tests). */
+    /**
+     * The entries it shows, oldest first, without the Summary view's "N steps" lines, which are bookkeeping in the
+     * other views (tests; {@link #shownEntries} is what the flow shows).
+     */
     List<AdeTranscriptEntry> entries() {
-        return List.copyOf(entries);
+        return entries.stream()
+                .filter(e -> !(e instanceof AdeTranscriptEntry.Steps))
+                .toList();
     }
 
     /** The node showing {@code entry}, built if none is (tests). */

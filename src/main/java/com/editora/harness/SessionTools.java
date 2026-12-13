@@ -13,7 +13,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 /**
  * The Editora Agent's side-session tools (docs/ade-side-sessions.md, milestone S4): {@code start_session},
- * {@code send_to_session} and {@code list_sessions}, offered only to an ADE chat ({@link AgentConfig#sideSessions}).
+ * {@code send_to_session} and {@code list_sessions}, and its window tools ({@code show_pane}, {@code set_title},
+ * {@code propose_session}, {@code mark_chapter}; G7), offered only to an ADE chat ({@link AgentConfig#sideSessions}).
  * They are the tools the Claude Code CLI agent reaches over MCP (S3), called in-process: the same arguments, answered by
  * the same {@link McpSessionTools} from the same {@link McpChats.Sessions}, so the start card, the mode clamp, the
  * family's limits and the note back to the parent are the same code. No subagent tool of the agent's own (D10).
@@ -32,9 +33,64 @@ final class SessionTools {
     private static final int COMMITTED = 1;
     private static final int CANCELLED = 2;
 
-    /** The three tools, answered by {@code sessions}: the chat's. */
+    /** The tools, answered by {@code sessions}: the chat's side sessions, then its window tools (G7). */
     static List<Tool> all(McpChats.Sessions sessions) {
-        return List.of(start(sessions), send(sessions), list(sessions));
+        return List.of(
+                start(sessions),
+                send(sessions),
+                list(sessions),
+                showPane(sessions),
+                setTitle(sessions),
+                propose(sessions),
+                markChapter(sessions));
+    }
+
+    static Tool showPane(McpChats.Sessions sessions) {
+        return ReadTools.tool(
+                "show_pane",
+                "other",
+                "Show the user a side pane of this session when they should look at it now (Diff after a change"
+                        + " worth reviewing; Files at a line). Never takes the keyboard from the composer.",
+                List.of(
+                        Tool.Param.string("pane", true, String.join(", ", McpChats.PANES) + "."),
+                        Tool.Param.string("path", false, "files only: the file."),
+                        Tool.Param.integer("line", false, "files only: its 1-based line.")),
+                a -> "Show the " + a.path("pane").asText("").strip() + " pane",
+                (a, ctx) -> call(sessions, "show_pane", a, ctx));
+    }
+
+    static Tool setTitle(McpChats.Sessions sessions) {
+        return ReadTools.tool(
+                "set_title",
+                "other",
+                "Title this session (80 characters at most) once its task is clear; a title the user set stays.",
+                List.of(Tool.Param.string("title", true, "The title.")),
+                a -> "Title “" + a.path("title").asText("").strip() + "”",
+                (a, ctx) -> call(sessions, "set_title", a, ctx));
+    }
+
+    static Tool propose(McpChats.Sessions sessions) {
+        return ReadTools.tool(
+                "propose_session",
+                "other",
+                "Propose a follow-up task as a card the user may Start later (a side session with the brief);"
+                        + " starts nothing now. At most 3 open; each waits 7 days.",
+                List.of(
+                        Tool.Param.string("title", true, "A short title."),
+                        Tool.Param.string("brief", true, "Its first prompt, standing on its own."),
+                        Tool.Param.bool("worktree", "In a new Git worktree (default true).")),
+                a -> "Propose “" + a.path("title").asText("").strip() + "”",
+                (a, ctx) -> call(sessions, "propose_session", a, ctx));
+    }
+
+    static Tool markChapter(McpChats.Sessions sessions) {
+        return ReadTools.tool(
+                "mark_chapter",
+                "other",
+                "Start a chapter in the transcript when the work moves to a new phase (exploring, building, testing).",
+                List.of(Tool.Param.string("title", true, "A short noun phrase.")),
+                a -> "Chapter “" + a.path("title").asText("").strip() + "”",
+                (a, ctx) -> call(sessions, "mark_chapter", a, ctx));
     }
 
     static Tool start(McpChats.Sessions sessions) {

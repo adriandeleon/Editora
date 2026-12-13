@@ -350,7 +350,7 @@ class ClaudeCodeAgentTurnsTest {
         String at = UUID.randomUUID().toString();
         AcpClient again = start("text.jsonl");
         try {
-            again.resumeSession(sid, dir, List.of(), new AcpClient.ConversationRewind(at, prompt))
+            again.resumeSession(sid, dir, List.of(), List.of(), new AcpClient.ConversationRewind(at, prompt))
                     .get(60, TimeUnit.SECONDS);
             assertEquals("", host.text(AcpJson.UpdateKind.USER_MESSAGE), "the replay leaves the rewound prompt out");
             String last = starts(dir).getLast();
@@ -370,7 +370,7 @@ class ClaudeCodeAgentTurnsTest {
             String parent =
                     client.newSession(parentFolder).get(60, TimeUnit.SECONDS).sessionId();
             assertEquals("end_turn", client.prompt(parent, "Say hello").get(60, TimeUnit.SECONDS));
-            String child = client.newSession(childFolder, List.of(), parent)
+            String child = client.newSession(childFolder, List.of(), List.of(), parent)
                     .get(60, TimeUnit.SECONDS)
                     .sessionId();
             String argv = starts(childFolder).getLast();
@@ -388,7 +388,8 @@ class ClaudeCodeAgentTurnsTest {
         try {
             ExecutionException e = assertThrows(
                     ExecutionException.class,
-                    () -> client.newSession(dir, List.of(), "../../etc").get(60, TimeUnit.SECONDS));
+                    () -> client.newSession(dir, List.of(), List.of(), "../../etc")
+                            .get(60, TimeUnit.SECONDS));
             assertTrue(String.valueOf(e.getCause().getMessage()).contains("Not a session id"), e.toString());
         } finally {
             client.dispose();

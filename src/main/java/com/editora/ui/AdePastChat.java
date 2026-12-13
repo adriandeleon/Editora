@@ -32,6 +32,12 @@ final class AdePastChat extends VBox {
     private final Runnable open;
     private final Consumer<AcpJson.Location> onOpenLocation;
     private @Nullable AdeTranscript transcript;
+    /** What the window sets on the transcript before it shows: its view and its proposal cards' buttons. */
+    private Consumer<AdeTranscript> prepare = view -> {};
+
+    /** The transcript's chapters (docs/ade-transcript.md, "Chapters"), in the line over it. */
+    private final AdeChaptersButton chapters = new AdeChaptersButton();
+
     /** Words to find once the transcript shows (Search Sessions chose this chat before its log was read). */
     private @Nullable String findWhenShown;
 
@@ -55,6 +61,8 @@ final class AdePastChat extends VBox {
         AdeChatLogs.feed(model, title, shown, true); // a turn's files as links (C12)
         AdeTranscript view = new AdeTranscript(model, onOpenLocation);
         view.getStyleClass().add("ade-read-only");
+        prepare.accept(view);
+        chapters.follow(view);
         view.attach();
         VBox.setVgrow(view, Priority.ALWAYS);
         transcript = view;
@@ -82,11 +90,21 @@ final class AdePastChat extends VBox {
         openButton.getStyleClass().add("accent");
         openButton.setMinWidth(Region.USE_PREF_SIZE);
         openButton.setOnAction(e -> open.run());
-        HBox row = UiZoom.spacing(new HBox(words, openButton), 12);
+        HBox row = UiZoom.spacing(new HBox(words, chapters, openButton), 12);
         row.setAlignment(Pos.CENTER_LEFT);
         row.getStyleClass().add("ade-past-header");
         UiZoom.padding(row, 8);
         return row;
+    }
+
+    /** Sets what is set on the transcript before it shows (its view, its proposal cards' buttons). */
+    void setPrepare(Consumer<AdeTranscript> prepare) {
+        this.prepare = prepare;
+    }
+
+    /** The Chapters button over the transcript (tests). */
+    AdeChaptersButton chapters() {
+        return chapters;
     }
 
     /** Finds {@code query} in the transcript, as soon as it shows. */

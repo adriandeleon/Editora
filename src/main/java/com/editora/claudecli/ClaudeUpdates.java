@@ -459,6 +459,15 @@ public final class ClaudeUpdates {
                 .putObject("content")
                 .put("type", "text")
                 .put("text", preview(r.text()));
+        for (ClaudeStream.Image image : r.images()) {
+            // ACP's image content: the transcript shows it as a thumbnail in the call's card (docs/ade-transcript.md).
+            content.addObject()
+                    .put("type", "content")
+                    .putObject("content")
+                    .put("type", "image")
+                    .put("mimeType", image.mimeType())
+                    .put("data", image.data());
+        }
         ToolInfo info = tools.remove(r.toolUseId());
         String old = before.remove(r.toolUseId());
         if (!r.error() && info != null && info.kind().equals("edit") && info.path() != null && after != null) {

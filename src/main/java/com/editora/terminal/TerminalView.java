@@ -1667,6 +1667,108 @@ public final class TerminalView extends Region {
         return !done[0] || read[0] != null;
     }
 
+    /** The most rows {@link #promptText} and {@link #tailText} give. */
+    public static final int MAX_PROMPT_ROWS = 400;
+
+    /**
+     * What Attach Selection to Prompt takes (the ADE's Terminal pane): the selection; with none, the last command and
+     * its output, from its prompt mark on when the shell sends marks (shell integration), else the screen down to the
+     * cursor. Read under the buffer lock without waiting for it (PERF-01); {@code then} hears the text, blank for
+     * none, on the FX thread.
+     */
+    public void promptText(Consumer<String> then) {
+        TerminalSelection current = selection;
+        if (buffer == null || closed) {
+            then.accept("");
+            return;
+        }
+        @Nullable String[] read = {null};
+        underLockSoon(
+                buf -> read[0] = current != null ? selectedText(current, buf) : lastCommandText(buf),
+                () -> then.accept(read[0] == null ? "" : read[0]));
+    }
+
+    /**
+     * The last command with its output: from the command's mark (B, else its prompt's A) before the last output mark
+     * (C) to the mark after it or the cursor; with no output mark, the screen down to the cursor. The caller holds
+     * the lock.
+     */
+    private String lastCommandText(TerminalTextBuffer buf) {
+        List<PromptMark> found = markRows();
+        int c = -1;
+        for (int i = found.size() - 1; i >= 0; i--) {
+            if (found.get(i).kind() == 'C') {
+                c = i;
+                break;
+            }
+        }
+        int cursor = display.getCursorY() - 1;
+        if (c < 0) {
+            int last = lastShownRow(cursor);
+            return rowsText(Math.max(0, last - MAX_PROMPT_ROWS + 1), last + 1);
+        }
+        int start = found.get(c).row();
+        for (int i = c - 1; i >= 0; i--) {
+            char k = found.get(i).kind();
+            if (k == 'B' || k == 'A') {
+                start = found.get(i).row(); // walking back, the command's B comes before its prompt's A
+                break;
+            }
+            if (k == 'C' || k == 'D') {
+                break;
+            }
+        }
+        int end = cursor;
+        for (int i = c + 1; i < found.size(); i++) {
+            char k = found.get(i).kind();
+            if (k == 'D' || k == 'A') {
+                end = found.get(i).row();
+                break;
+            }
+        }
+        return rowsText(Math.max(start, end - MAX_PROMPT_ROWS), end);
+    }
+
+    /**
+     * The last {@code lines} rows of the terminal (at most {@link #MAX_PROMPT_ROWS}), history included, down to the
+     * cursor or the last row with text below it (a full-screen program). Blocking: waits for the buffer lock, so never
+     * on the FX thread (the ADE's {@code terminal_read}). Blank when the terminal has no buffer yet.
+     */
+    public String tailText(int lines) {
+        TerminalTextBuffer buf = buffer;
+        if (buf == null) {
+            return "";
+        }
+        int want = Math.max(1, Math.min(MAX_PROMPT_ROWS, lines));
+        buf.lock();
+        try {
+            int last = lastShownRow(display.getCursorY() - 1);
+            return rowsText(Math.max(-buf.getHistoryLinesCount(), last - want + 1), last + 1);
+        } finally {
+            buf.unlock();
+        }
+    }
+
+    /** The cursor's row, or the last row of the screen below it that has text. The caller holds the lock. */
+    private int lastShownRow(int cursor) {
+        for (int row = rows - 1; row > cursor; row--) {
+            if (!lineTextAt(row).isBlank()) {
+                return row;
+            }
+        }
+        return Math.max(0, cursor);
+    }
+
+    /** Rows {@code from} (inclusive) to {@code to} (exclusive) as text, trailing blanks off. The caller holds the lock. */
+    private String rowsText(int from, int to) {
+        StringBuilder out = new StringBuilder();
+        for (int row = from; row < to; row++) {
+            out.append(lineTextAt(row).replace(CharUtils.DWC + "", "").stripTrailing())
+                    .append('\n');
+        }
+        return out.toString().replaceFirst("^\\n+", "").stripTrailing();
+    }
+
     // ---------------------------------------------------------------- search
 
     /** What a search found: the current hit (1-based; 0 for none) and how many there are. */

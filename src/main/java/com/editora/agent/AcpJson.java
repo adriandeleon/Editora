@@ -134,6 +134,37 @@ public final class AcpJson {
         return p;
     }
 
+    /**
+     * {@code params} with {@code folders} (absolute) as {@code additionalDirectories}: more folders the session works
+     * in beside its {@code cwd} (G16). Editora's Claude Code adapter passes each as {@code --add-dir}; an agent that does
+     * not know the field ignores it. Nothing is added for none. Returns {@code params}.
+     */
+    public static ObjectNode withAdditionalDirectories(ObjectNode params, List<String> folders) {
+        if (!folders.isEmpty()) {
+            ArrayNode dirs = params.putArray(ADDITIONAL_DIRECTORIES);
+            folders.forEach(dirs::add);
+        }
+        return params;
+    }
+
+    /**
+     * Editora's ACP extension method (an underscore name, as ACP keeps those for extensions) that asks a session's
+     * agent for its MCP servers and their state (G17): {@code {sessionId}} → {@code {mcpServers: [{name, status,
+     * error?, scope?}]}}, the Claude Code CLI's own {@code mcp_status} answer. An agent that does not know it answers
+     * "method not found".
+     */
+    public static final String MCP_STATUS = "_editora/mcp_status";
+
+    /**
+     * Editora's ACP extension method that turns one of the session's MCP servers off or on (G17): {@code {sessionId,
+     * serverName, enabled}}. The Claude Code CLI's {@code mcp_toggle}, which it keeps per folder, for every later
+     * session there too.
+     */
+    public static final String MCP_TOGGLE = "_editora/mcp_toggle";
+
+    /** The session parameter that names more folders than {@code cwd} ({@link #withAdditionalDirectories}). */
+    public static final String ADDITIONAL_DIRECTORIES = "additionalDirectories";
+
     private static ArrayNode mcpServers(ObjectMapper m, List<McpServer> servers) {
         ArrayNode arr = m.createArrayNode();
         for (McpServer s : servers) {
@@ -485,6 +516,8 @@ public final class AcpJson {
      * @param diffs the changes its {@code diff} blocks carry, worked out for the panel
      * @param problems the errors and warnings in the files it changed, once it changed them (the Editora Agent says,
      *     in {@code _meta.editora}); null when not known
+     * @param images the pictures its {@code content} blocks carry (a screenshot), in order; empty for none
+     *     (docs/ade-transcript.md, "Images")
      */
     public record ToolCall(
             String id,
@@ -495,7 +528,26 @@ public final class AcpJson {
             String output,
             @Nullable String command,
             List<DiffPreview> diffs,
-            @Nullable Problems problems) {
+            @Nullable Problems problems,
+            List<TranscriptImage> images) {
+
+        public ToolCall {
+            images = List.copyOf(images);
+        }
+
+        /** A call with no pictures. */
+        public ToolCall(
+                String id,
+                @Nullable String title,
+                @Nullable String kind,
+                @Nullable String status,
+                List<Location> locations,
+                String output,
+                @Nullable String command,
+                List<DiffPreview> diffs,
+                @Nullable Problems problems) {
+            this(id, title, kind, status, locations, output, command, diffs, problems, List.of());
+        }
 
         public ToolCall(
                 String id,
@@ -857,6 +909,7 @@ public final class AcpJson {
         }
         StringBuilder output = new StringBuilder();
         List<DiffPreview> diffs = new ArrayList<>();
+        List<TranscriptImage> images = new ArrayList<>();
         JsonNode content = update.get("content");
         if (content != null && content.isArray()) {
             for (JsonNode block : content) {
@@ -878,6 +931,10 @@ public final class AcpJson {
                                 textOf(block, "oldText"),
                                 block.get("newText").asText()));
                     }
+                    continue;
+                }
+                if (images.size() < MAX_IMAGES && image(block) instanceof TranscriptImage picture) {
+                    images.add(picture);
                     continue;
                 }
                 String piece = "content".equals(textOf(block, "type")) ? textOf(block.get("content"), "text") : null;
@@ -920,7 +977,35 @@ public final class AcpJson {
                 output.toString(),
                 command,
                 List.copyOf(diffs),
-                problems);
+                problems,
+                images);
+    }
+
+    /** Most pictures one tool call keeps; a result of more lists the rest as nothing. */
+    static final int MAX_IMAGES = 8;
+
+    /**
+     * The picture a tool call's {@code content} item carries: ACP's {@code {"type": "content", "content": {"type":
+     * "image", "data": …, "mimeType": …}}}, or an MCP image block as it is ({@code {"type": "image", …}}). Null for
+     * any other item, a type a transcript does not show, or data that is not base64. Decoded here, on the agent's
+     * reader thread, never on the FX thread.
+     */
+    static @Nullable TranscriptImage image(JsonNode block) {
+        JsonNode image = "content".equals(textOf(block, "type")) ? block.get("content") : block;
+        if (image == null || !"image".equals(textOf(image, "type"))) {
+            return null;
+        }
+        String mime = textOf(image, "mimeType");
+        if (!TranscriptImage.shownType(mime)) {
+            return null;
+        }
+        String uri = textOf(image, "uri");
+        String name = "";
+        if (uri != null && !uri.isBlank()) {
+            int slash = uri.lastIndexOf('/');
+            name = slash >= 0 ? uri.substring(slash + 1) : uri;
+        }
+        return TranscriptImage.ofBase64(name, java.util.Objects.requireNonNull(mime), textOf(image, "data"));
     }
 
     private static String planText(JsonNode update) {

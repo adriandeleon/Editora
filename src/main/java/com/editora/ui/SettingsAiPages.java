@@ -490,6 +490,80 @@ final class SettingsAiPages {
                 Settings::setAdeEnterDuringTurn,
                 adeKeys + "enter send queue steer during turn running claude code interrupt correct");
         this.adeCard = ade.box();
+        // Auto-fix (docs/ade-autofix.md): what wakes a watched chat, its caps, and its notices.
+        Card fix = w.card(p, tr("settings.agent.autofix.title"));
+        String fixKeys = "ade auto-fix autofix pull request pr checks ci ";
+        w.intRow(
+                fix,
+                Category.AGENT,
+                "adeAutofixPerHour",
+                1,
+                10,
+                1,
+                Settings::getAdeAutofixPerHour,
+                Settings::setAdeAutofixPerHour,
+                fixKeys + "turns per hour cap limit pause");
+        w.intRow(
+                fix,
+                Category.AGENT,
+                "adeAutofixStopAfter",
+                2,
+                10,
+                1,
+                Settings::getAdeAutofixStopAfter,
+                Settings::setAdeAutofixStopAfter,
+                fixKeys + "stop after same failure heads pushed");
+        w.switchRow(
+                fix,
+                Category.AGENT,
+                "adeAutofixConflicts",
+                true,
+                Settings::isAdeAutofixConflicts,
+                Settings::setAdeAutofixConflicts,
+                fixKeys + "merge conflict base");
+        w.choiceRow(
+                fix,
+                Category.AGENT,
+                "adeAutofixComments",
+                true,
+                Settings.ADE_AUTOFIX_COMMENT_CHOICES,
+                Settings::getAdeAutofixComments,
+                Settings::setAdeAutofixComments,
+                fixKeys + "review comments write access apps bots");
+        w.textRow(
+                fix,
+                Category.AGENT,
+                "adeAutofixIgnoredChecks",
+                tr("settings.adeAutofixIgnoredChecks.prompt"),
+                Settings::getAdeAutofixIgnoredChecks,
+                Settings::setAdeAutofixIgnoredChecks,
+                fixKeys + "ignore ignored checks glob names");
+        w.switchRow(
+                fix,
+                Category.AGENT,
+                "adeAutofixNewPrs",
+                true,
+                Settings::isAdeAutofixNewPrs,
+                Settings::setAdeAutofixNewPrs,
+                fixKeys + "new pull requests open adopt default on");
+        w.choiceRow(
+                fix,
+                Category.AGENT,
+                "adeNotifyAutofix",
+                true,
+                Settings.ADE_NOTIFY_CHOICES,
+                Settings::getAdeNotifyAutofix,
+                Settings::setAdeNotifyAutofix,
+                fixKeys + "notification notify desktop pushed paused stopped held");
+        w.choiceRow(
+                fix,
+                Category.AGENT,
+                "adeNotifyAutofixStarted",
+                true,
+                Settings.ADE_NOTIFY_CHOICES,
+                Settings::getAdeNotifyAutofixStarted,
+                Settings::setAdeNotifyAutofixStarted,
+                fixKeys + "notification notify desktop started fixing turn");
         // What the agent may do unasked in a project: the "Always allow in this project" answers, to take back.
         Card rules = w.card(p, tr("settings.agent.rules.title"));
         agentRules = new AgentRulesEditor(config::getSettings, w::apply);

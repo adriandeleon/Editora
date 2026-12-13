@@ -465,6 +465,7 @@ public final class TranscriptModel {
         failedTurn = -1;
         tail = null;
         entryChars = 0;
+        latestWithImages = null;
         state.put(TranscriptEvent.Title.class, new TranscriptEvent.Title(""));
         broadcast(new TranscriptEvent.Cleared());
     }
@@ -517,6 +518,41 @@ public final class TranscriptModel {
             }
         }
         return null;
+    }
+
+    /**
+     * A picture of the transcript: {@code toolTitle} the title of the tool that returned it, null for a prompt's;
+     * {@code index} its place among the {@code count} pictures of that entry.
+     */
+    public record Picture(
+            com.editora.agent.TranscriptImage image,
+            @Nullable String toolTitle,
+            int index,
+            int count) {}
+
+    /**
+     * The newest picture the transcript holds: a tool's result's last, or a prompt's last attachment, whichever came
+     * later; null for none. Kept as entries arrive, so asking costs nothing (Open Latest Image, docs/ade-transcript.md
+     * "Images").
+     */
+    public @Nullable Picture lastImage() {
+        TranscriptEvent latest = latestWithImages;
+        if (latest == null) {
+            return null;
+        }
+        TranscriptEvent e = resolved(latest);
+        List<com.editora.agent.TranscriptImage> images = switch (e) {
+            case TranscriptEvent.ToolCall c -> c.call().images();
+            case TranscriptEvent.UserPrompt p -> p.images();
+            default -> List.of();
+        };
+        if (images.isEmpty()) {
+            return null;
+        }
+        String title = e instanceof TranscriptEvent.ToolCall c
+                ? (c.call().title() == null ? "" : c.call().title())
+                : null;
+        return new Picture(images.getLast(), title, images.size() - 1, images.size());
     }
 
     /** The newest turn's plan, or null when no plan was sent (or the chat was cleared since). */
@@ -928,9 +964,18 @@ public final class TranscriptModel {
         }
     }
 
+    /** The newest entry with a picture (a tool call's first event, or a prompt), or null: {@link #lastImage}. */
+    private @Nullable TranscriptEvent latestWithImages;
+
     private void keep(TranscriptEvent event) {
+        if (event instanceof TranscriptEvent.UserPrompt p && !p.images().isEmpty()) {
+            latestWithImages = p;
+        }
         if (event instanceof TranscriptEvent.ToolCall t) {
             Call kept = calls.get(t.call().id());
+            if (!t.call().images().isEmpty()) {
+                latestWithImages = kept != null ? kept.first : t;
+            }
             if (kept != null) {
                 // An update of a kept call: merged into its state, which a replay gives in the call's place.
                 int before = kept.now.chars();

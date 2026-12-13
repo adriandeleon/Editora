@@ -1,8 +1,9 @@
 # ADE: Auto-fix for a chat's pull request (plan, 2026-12-11)
 
-Status: adl took all fifteen decisions as recommended on 2026-12-11 ([Decisions](#decisions)). AF1 (the forge side) and
-AF2 (the watch in the ADE) and AF3 (waking the chat) are built, see [As built (AF1)](#as-built-af1),
-[As built (AF2)](#as-built-af2) and [As built (AF3)](#as-built-af3); AF4 to come.
+Status: adl took all fifteen decisions as recommended on 2026-12-11 ([Decisions](#decisions)). AF1 (the forge side),
+AF2 (the watch in the ADE), AF3 (waking the chat) and AF4 (the rest of the UI) are built, see
+[As built (AF1)](#as-built-af1), [As built (AF2)](#as-built-af2), [As built (AF3)](#as-built-af3) and
+[As built (AF4)](#as-built-af4). AF5 waits for use.
 
 [ade-plan.md](ade-plan.md) lists "PR status, CI watch, Auto-fix" among the ideas taken from Claude Code Desktop. The PR
 pane, the banner, Fix checks and the sidebar's pull request state are built (M6, #2200, #2286), but Auto-fix is still
@@ -540,6 +541,47 @@ ten pull requests), and `AdeAutofixScenarioFxTest`, the milestone's scenario in 
 prompt the user queued; a released chat is resumed and woken; a dirty worktree holds until Fix anyway; a fourth event
 in an hour pauses; the same check failing on three pushed heads stops; a non-fast-forward push stops and says so;
 and a resume that fails drops the prompt (never into a composer) and counts as a failed turn.
+
+## As built (AF4)
+
+AF4 is what the user sees of Auto-fix besides the switch: the card, the badge, the notifications, the settings and the
+commands.
+
+| Piece | As built |
+| --- | --- |
+| The prompt's origin | `TranscriptEvent.UserPrompt` gains `autofix`, what the turn was about (`byAutofix`, `fromAutofix`); the five-argument constructor stays. `TranscriptLog` writes it as `"origin":"autofix","about":…` on the `prompt` line (redacted like the text), so an older build reads a plain prompt. A resume's replay matches the kept prompt (`AgentSession.replayedPrompt`) and keeps its origin and time. The composer's Up skips it. |
+| The card | `AdeTranscriptEntry.Prompt` with an origin draws `ade-autofix-card`: ⟳, "Auto-fix · PR #12 · checks failed (build)", and **What Auto-fix sent** folded (a `PressableBox` whose accessible text says folded or shown); the text is only in a label once opened. Copy and Rewind to Here on its hover row, no Edit. The card's accessible text says Auto-fix started the turn. |
+| The result line | `TranscriptEvent.AutofixResult(text, stopped)`, logged as `autofixResult`. `AdeAutofix.checkAfterTurn` gives `Notice.PUSHED` ("pushed 4c1d2e0 (a fast-forward of 3f2a1c9)") or `NO_CHANGE` ("no push"), each with "n of m fixes this hour"; a stop is the line in bold (`ade-autofix-stopped`) in place of AF3's plain line. It replaces `ade.autofix.woke`, which is gone. |
+| Notices | `AdeAutofix.Host.notify` became `notice(id, Notice, text)`: `STARTED`, `PUSHED`, `NO_CHANGE`, `HELD`, `PAUSED`, `STOPPED`, `LONG_WAIT` (a rate-limit wait over an hour). `AdeSessions.autofixNotice` adds the result line, echoes a stop with the chat's title, marks a held or stopped chat unread unless you look at it, and posts through `AdeAttention.autofix` by `adeNotifyAutofix` (or `adeNotifyAutofixStarted`). An Auto-fix turn's end posts no "done" (FAILED still posts), so a turn is told once. |
+| The sidebar row | `AdeRowMarks.Autofix` (`NONE`, `ON`, `FIXING`, `PAUSED`, `STOPPED`; a switch the user turned off shows none). `AdeRowIndicators` puts a wrench (`SVGPath`) at the pull request icon's top right in `-ade-autofix`, ringed while fixing, with a slash when paused or stopped; the tooltip and the row's accessible text add the words. `AdeSessionList.setAutofixFixing` redraws that row alone. The row menu gains an **Auto-fix** check item (`ade.autofix.toggle`'s), which flips the shown chat's switch, with its reasons. |
+| The banner | `AdePrBanner` ends with "· Auto-fix on" while the shown chat's switch is on, and Fix checks' tooltip says Auto-fix acts by itself. The plan's "session header" word went here: the session header has no pull request slot to put it in. |
+| The PR pane | Under the status line: **Fix anyway** and **Turn off** while held on uncommitted changes, **Turn off** for any other hold, **Turn on again** after a stop with a reason. The checks list's row menu gains **Ignore for Auto-fix** / **Watch for Auto-fix** (`ade.autofix.ignoreCheckRow`), kept in the record's `ignoredChecks` (D12) whether the switch is on or not. |
+| Commands | `ade.autofix.fixAnyway` (says why not when nothing holds on changes) and `ade.autofix.turnOffAll` (says how many it turned off), in the Session menu's Pull Request submenu and the palette, with no chord; the Ctrl+/ list shows only commands with a chord, so they are not in it. |
+| Settings | Schema 217 (216 → 217 is an identity step: the new keys read their defaults). The Auto-fix card in Settings ▸ AI Agent, after ADE sessions, with the eight settings of [Settings](#settings), each with its command (`SettingCommands`) and search keywords. `AdeAutofixSwitch.rulesOf` and `capsOf` read them for every poll; with no settings, the defaults. `adeAutofixNewPrs`: a pull request opened (Open PR) or adopted from the ADE turns its switch on when the watch first reads it, unless the switch may not be on, which the pane then says. |
+| Strings | 62 new keys in all 11 catalogs; `ade.autofix.woke` removed. The non-English ones await a native read, as the nl and pl catalogs do. |
+
+**Pauta sweep** (6.2.0, the rules [ade-pauta-audit-2026-12.md](ade-pauta-audit-2026-12.md) judges, for what AF4
+adds): every new menu row is its command's (MENU-05: the row menu's Auto-fix item is `ade.autofix.toggle`'s, the
+check row's is `ade.autofix.ignoreCheckRow`'s, the Pull Request submenu's two are `fixAnyway` and `turnOffAll`), and
+every command is in the palette (PAL-01); the wrench is said in the tooltip and the row's accessible text, not shown
+in colour alone (ACC-05, `AdeSessionListFxTest`); the token meets contrast in every theme (`StyleContrastTest`); the
+card's fold is a Tab stop with the button role, Enter and Space, and says whether it is folded (ACC-01/02,
+`AdeAutofixCardFxTest`); the pane’s buttons have words, and their tooltip and accessible name are one string (TBAR-01); each setting has its
+command and keywords (`EverySettingHasACommandFxTest`). No ADE row the audit passed fails with AF4.
+
+**Not built: an auto-merge switch.** One of the 2026-12-11 gap reviews asked for an opt-in auto-merge switch on the PR
+pane (`gh pr merge --auto`). It is left out here: the plan's non-goals and every decision since say Editora never turns on
+auto-merge, and D14 stops Auto-fix when a turn arms it. Building it is adl's call, as a change to that rule.
+
+Tests: `AdeAutofixCardFxTest` (the card folded and opened, no Edit, Rewind to Here, the result line, a stop in bold, the
+log round trip with redaction and an older build's view, the replay keeping the origin); `AdeSessionListFxTest` (the
+wrench per state, struck when paused or stopped, the tooltip and accessible text, none without a pull request, one row
+redrawn, the row menu's item); `AdeAutofixFxTest` (the pane's Fix anyway, Turn off, Turn on again and Ignore/Watch; the
+settings giving the rules and caps); `AdeAutofixWakeFxTest` (the started and pushed notices with the hour's count);
+`AdeAutofixScenarioFxTest` (a real Auto-fix turn posts its start and its result and no "done"; a pause and a stop are
+posted and mark the chat unread; the setting off posts nothing; new pull requests turn Auto-fix on only with the
+setting); `AdeAutofixSettingsTest` (defaults, ranges, a typo, a round trip, a 216 file upgraded); `StyleContrastTest`
+for `-ade-autofix`; `AdePautaChromeFxTest` for the Pull Request submenu's six rows.
 
 ## Risks
 

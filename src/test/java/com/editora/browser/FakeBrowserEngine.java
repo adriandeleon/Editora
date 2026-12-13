@@ -374,6 +374,19 @@ public final class FakeBrowserEngine implements BrowserEngine {
         }
 
         @Override
+        public void colorScheme(@Nullable String scheme) {
+            colorScheme = scheme;
+            record("colorScheme " + (scheme == null ? "system" : scheme));
+        }
+
+        private volatile @Nullable String colorScheme;
+
+        @Override
+        public @Nullable String colorScheme() {
+            return colorScheme;
+        }
+
+        @Override
         public void viewport(int width, int height, boolean mobile) {
             record("viewport " + width + "x" + height + (mobile ? " mobile" : ""));
         }

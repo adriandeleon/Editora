@@ -99,6 +99,12 @@ public final class AcpClient {
     private final ObjectMapper mapper = new ObjectMapper();
     private final AtomicLong nextId = new AtomicLong(1);
     private final Map<Long, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
+    /**
+     * Set by the reader once the agent's output has ended, before it fails what is pending: a request made after that
+     * failure would wait for an answer that cannot come. The connection may still say it is alive for a moment (an
+     * in-process agent closes its output before it marks itself ended), so this, not {@code isAlive}, decides.
+     */
+    private volatile boolean readerEnded;
     /** Agent→client requests run here so a slow handler can't stall the read loop. */
     private final ExecutorService requestExec = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "acp-agent-request");
@@ -279,17 +285,24 @@ public final class AcpClient {
 
     /** As {@link #newSession(Path)}, giving the agent {@code servers} to start (Editora's own tools). */
     public CompletableFuture<AcpJson.SessionInfo> newSession(Path sessionCwd, List<AcpJson.McpServer> servers) {
-        return newSession(sessionCwd, servers, null);
+        return newSession(sessionCwd, servers, List.of(), null);
+    }
+
+    /** As {@link #newSession(Path, List)}, with more folders the session works in ({@code additionalDirectories}). */
+    public CompletableFuture<AcpJson.SessionInfo> newSession(
+            Path sessionCwd, List<AcpJson.McpServer> servers, List<String> extraFolders) {
+        return newSession(sessionCwd, servers, extraFolders, null);
     }
 
     /**
-     * As {@link #newSession(Path, List)}; with {@code forkFrom}, the session starts as a copy of session
+     * As {@link #newSession(Path, List, List)}; with {@code forkFrom}, the session starts as a copy of session
      * {@code forkFrom}'s conversation ({@code _meta.editora.forkFrom}), for an agent that {@link #forks}.
      */
     public CompletableFuture<AcpJson.SessionInfo> newSession(
-            Path sessionCwd, List<AcpJson.McpServer> servers, @Nullable String forkFrom) {
+            Path sessionCwd, List<AcpJson.McpServer> servers, List<String> extraFolders, @Nullable String forkFrom) {
         fsRoot = sessionCwd;
-        ObjectNode params = AcpJson.newSessionParams(mapper, sessionCwd.toString(), servers);
+        ObjectNode params = AcpJson.withAdditionalDirectories(
+                AcpJson.newSessionParams(mapper, sessionCwd.toString(), servers), extraFolders);
         if (forkFrom != null) {
             AcpJson.withEditora(params, "forkFrom", mapper.getNodeFactory().textNode(forkFrom));
         }
@@ -307,19 +320,30 @@ public final class AcpClient {
     /** As {@link #resumeSession(String, Path)}, giving the agent {@code servers} to start. */
     public CompletableFuture<AcpJson.SessionInfo> resumeSession(
             String sessionId, Path sessionCwd, List<AcpJson.McpServer> servers) {
-        return resumeSession(sessionId, sessionCwd, servers, null);
+        return resumeSession(sessionId, sessionCwd, servers, List.of(), null);
+    }
+
+    /** As {@link #resumeSession(String, Path, List)}, with more folders the session works in. */
+    public CompletableFuture<AcpJson.SessionInfo> resumeSession(
+            String sessionId, Path sessionCwd, List<AcpJson.McpServer> servers, List<String> extraFolders) {
+        return resumeSession(sessionId, sessionCwd, servers, extraFolders, null);
     }
 
     /**
-     * As {@link #resumeSession(String, Path, List)}; with {@code rewind}, the conversation is rewound as it is reopened
-     * ({@code _meta.editora.rewind}: {@code resumeAt}, {@code prompt}, as {@link #rewindConversation} takes them), for
-     * an agent that {@link #rewindsConversation}.
+     * As {@link #resumeSession(String, Path, List, List)}; with {@code rewind}, the conversation is rewound as it is
+     * reopened ({@code _meta.editora.rewind}: {@code resumeAt}, {@code prompt}, as {@link #rewindConversation} takes
+     * them), for an agent that {@link #rewindsConversation}.
      */
     public CompletableFuture<AcpJson.SessionInfo> resumeSession(
-            String sessionId, Path sessionCwd, List<AcpJson.McpServer> servers, @Nullable ConversationRewind rewind) {
+            String sessionId,
+            Path sessionCwd,
+            List<AcpJson.McpServer> servers,
+            List<String> extraFolders,
+            @Nullable ConversationRewind rewind) {
         fsRoot = sessionCwd;
         String method = loadsSessions ? "session/load" : "session/resume"; // the same parameters
-        ObjectNode params = AcpJson.resumeSessionParams(mapper, sessionId, sessionCwd.toString(), servers);
+        ObjectNode params = AcpJson.withAdditionalDirectories(
+                AcpJson.resumeSessionParams(mapper, sessionId, sessionCwd.toString(), servers), extraFolders);
         if (rewind != null) {
             AcpJson.withEditora(params, "rewind", rewind.toJson(mapper));
         }
@@ -334,6 +358,24 @@ public final class AcpClient {
                     parsed.efforts(),
                     parsed.currentEffortId());
         });
+    }
+
+    /**
+     * The session's MCP servers as the agent reports them ({@link AcpJson#MCP_STATUS}); fails for an agent that does
+     * not report them.
+     */
+    public CompletableFuture<JsonNode> mcpStatus(String sessionId) {
+        return request(AcpJson.MCP_STATUS, mapper.createObjectNode().put("sessionId", sessionId));
+    }
+
+    /** Turns the session's MCP server {@code name} off or on ({@link AcpJson#MCP_TOGGLE}). */
+    public CompletableFuture<JsonNode> mcpToggle(String sessionId, String name, boolean enabled) {
+        return request(
+                AcpJson.MCP_TOGGLE,
+                mapper.createObjectNode()
+                        .put("sessionId", sessionId)
+                        .put("serverName", name)
+                        .put("enabled", enabled));
     }
 
     /** {@code session/prompt} → the turn's stop reason (e.g. {@code end_turn}/{@code cancelled}). */
@@ -462,6 +504,9 @@ public final class AcpClient {
         if (!send(AcpJson.request(mapper, id, method, params))) {
             pending.remove(id);
             f.completeExceptionally(new IOException("Agent process is not running"));
+        } else if (readerEnded && pending.remove(id) != null) {
+            // The reader already failed what was pending, and nothing will answer this one.
+            f.completeExceptionally(new IOException("Agent process exited"));
         }
         return f;
     }
@@ -499,6 +544,7 @@ public final class AcpClient {
     // --- incoming -----------------------------------------------------------------------------------
 
     private void startReader(AcpTransport.Connection c) {
+        readerEnded = false;
         Thread t = new Thread(
                 () -> {
                     try (BufferedReader r =
@@ -512,6 +558,7 @@ public final class AcpClient {
                     } catch (IOException ignored) {
                         // stream closed — the process exited (or we disposed it).
                     }
+                    readerEnded = true; // before failPending: a request made after it fails itself
                     failPending(new IOException("Agent process exited"));
                     if (!disposed) {
                         host.onExit(c.exitCode());

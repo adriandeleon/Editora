@@ -305,6 +305,9 @@ public final class ClaudeCodeAgent {
          */
         volatile boolean cliTurn;
 
+        /** More folders than {@link #folder} the CLI works in, as {@code --add-dir} (G16); set before it starts. */
+        volatile List<String> addDirs = List.of();
+
         Chat(String id, Path folder, @Nullable Path mcpConfig, @Nullable Path promptFile, String model, boolean kept) {
             this.id = id;
             this.updates = new ClaudeUpdates(m, id, subagents);
@@ -447,6 +450,21 @@ public final class ClaudeCodeAgent {
                     setModel(chat(params), params.path("modelId").asText());
                     respond(id, m.createObjectNode());
                 }
+                case com.editora.agent.AcpJson.MCP_STATUS ->
+                    mcp(id, chat(params), m.createObjectNode().put("subtype", "mcp_status"));
+                case com.editora.agent.AcpJson.MCP_TOGGLE -> {
+                    String name = params.path("serverName").asText("");
+                    if (name.isBlank() || !params.path("enabled").isBoolean()) {
+                        throw new IllegalArgumentException("A server name and enabled (true or false) are needed.");
+                    }
+                    mcp(
+                            id,
+                            chat(params),
+                            m.createObjectNode()
+                                    .put("subtype", "mcp_toggle")
+                                    .put("serverName", name)
+                                    .put("enabled", params.path("enabled").asBoolean()));
+                }
                 default -> error(id, -32601, "Method not supported: " + method);
             }
         } catch (IllegalArgumentException e) {
@@ -477,6 +495,25 @@ public final class ClaudeCodeAgent {
         return r;
     }
 
+    /**
+     * The session's {@code additionalDirectories} (G16): absolute folders, each passed as {@code --add-dir}; anything
+     * else in the list is dropped.
+     */
+    static List<String> addDirs(JsonNode params) {
+        List<String> out = new ArrayList<>();
+        for (JsonNode n : params.path(com.editora.agent.AcpJson.ADDITIONAL_DIRECTORIES)) {
+            String dir = n.isTextual() ? n.asText().strip() : "";
+            try {
+                if (!dir.isEmpty() && Path.of(dir).isAbsolute() && !out.contains(dir)) {
+                    out.add(dir);
+                }
+            } catch (java.nio.file.InvalidPathException e) {
+                LOG.log(Level.FINE, "Claude Code CLI: not a folder: " + dir, e);
+            }
+        }
+        return List.copyOf(out);
+    }
+
     /** Starts a chat's process off the reading thread: new ({@code resumeId} null) or resumed. */
     private void open(JsonNode id, JsonNode params, @Nullable String resumeId) {
         if (resumeId != null && resumeId.isBlank()) {
@@ -499,6 +536,7 @@ public final class ClaudeCodeAgent {
             throw new IllegalArgumentException("Not a session id: " + forkParent);
         }
         JsonNode rewind = resumeId != null ? editora.path("rewind") : m.missingNode();
+        List<String> addDirs = addDirs(params);
         work.submit(() -> {
             String sid = resumeId != null ? resumeId : UUID.randomUUID().toString();
             Path mcp = null;
@@ -512,6 +550,7 @@ public final class ClaudeCodeAgent {
                 ClaudeTranscript t = config.transcripts();
                 List<ObjectNode> kept = new ArrayList<>(resumeId != null && t != null ? t.read(sid) : List.of());
                 c.effort = ClaudeTranscript.effortOf(kept); // a reopened chat starts in the level it was left in
+                c.addDirs = addDirs;
                 if (resumeId != null) {
                     resumeAs(c, ClaudeTranscript.resumeOf(sid, kept));
                     if (rewind.isObject()) {
@@ -649,6 +688,7 @@ public final class ClaudeCodeAgent {
                         c.promptFile == null ? null : c.promptFile.toString(),
                         guarded,
                         c.effort,
+                        c.addDirs,
                         c.resumeAt,
                         c.forkFrom),
                 config.windows());
@@ -1916,6 +1956,36 @@ public final class ClaudeCodeAgent {
             throw e;
         }
         return f;
+    }
+
+    /** How long the CLI has to answer an MCP control request. */
+    static final int MCP_SECONDS = 15;
+
+    /**
+     * Asks {@code c}'s CLI an MCP control request ({@code mcp_status}, {@code mcp_toggle}; G17) and answers {@code id}
+     * with what it said, without holding the reading thread.
+     */
+    private void mcp(JsonNode id, Chat c, ObjectNode request) {
+        CompletableFuture<JsonNode> asked;
+        try {
+            asked = control(c, request);
+        } catch (IOException e) {
+            error(id, -32603, String.valueOf(e.getMessage()));
+            return;
+        }
+        asked.orTimeout(MCP_SECONDS, TimeUnit.SECONDS).whenComplete((answer, failed) -> {
+            if (failed != null) {
+                Throwable why = failed instanceof java.util.concurrent.CompletionException ce && ce.getCause() != null
+                        ? ce.getCause()
+                        : failed;
+                error(
+                        id,
+                        -32603,
+                        why instanceof TimeoutException ? "The CLI did not answer." : String.valueOf(why.getMessage()));
+            } else {
+                respond(id, answer instanceof ObjectNode o ? o : m.createObjectNode());
+            }
+        });
     }
 
     private void writeCli(Chat c, String line) throws IOException {

@@ -56,6 +56,16 @@ public interface BrowserTab {
     void viewport(int width, int height, boolean mobile) throws BrowserException;
 
     /**
+     * Tells the page the user prefers {@code scheme} ({@code light} or {@code dark}) as its {@code prefers-color-scheme}
+     * media feature; null puts back the system's. The tab keeps it while it lives (the ADE's Preview pane, gap G13).
+     */
+    void colorScheme(@Nullable String scheme) throws BrowserException;
+
+    /** The scheme {@link #colorScheme(String)} set last, or null for the system's. */
+    @Nullable
+    String colorScheme();
+
+    /**
      * Sends the page's frames to {@code frames} while it changes, each a JPEG at most {@code maxWidth} × {@code
      * maxHeight} pixels. The browser sends the next frame only once the last was acknowledged ({@link #frameShown}),
      * so a slow viewer slows the browser rather than piling frames up. {@code frames} is called on the connection's

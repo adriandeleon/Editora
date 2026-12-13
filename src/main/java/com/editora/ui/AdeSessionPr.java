@@ -13,6 +13,7 @@ import javafx.stage.Window;
 
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
+import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.session.SessionCatalogs;
 import com.editora.session.SessionRecord;
@@ -63,10 +64,10 @@ final class AdeSessionPr {
         AdeAutofix.@Nullable ChatNow chatNow(String id);
 
         /** {@link AdeAutofix.Host#fire}. */
-        boolean fire(String id, String prompt);
+        boolean fire(String id, String prompt, String about);
 
-        /** {@link AdeAutofix.Host#notify}. */
-        void notify(String id, String text);
+        /** {@link AdeAutofix.Host#notice}. */
+        void notice(String id, AdeAutofix.Notice kind, String text);
 
         /** {@link AdeAutofix.Host#redact}. */
         String redact(String text);
@@ -132,25 +133,41 @@ final class AdeSessionPr {
                     }
 
                     @Override
-                    public boolean fire(String id, String prompt) {
-                        return host.fire(id, prompt);
+                    public boolean fire(String id, String prompt, String about) {
+                        return host.fire(id, prompt, about);
                     }
 
                     @Override
-                    public void notify(String id, String text) {
-                        host.notify(id, text);
+                    public void notice(String id, AdeAutofix.Notice kind, String text) {
+                        host.notice(id, kind, text);
                     }
 
                     @Override
                     public String redact(String text) {
                         return host.redact(text);
                     }
+
+                    @Override
+                    public Settings settings() {
+                        return shared.getSettings();
+                    }
                 },
                 System::currentTimeMillis,
                 () -> watch);
-        this.open = new AdeOpenPr(prHost, host::echo, host::window, keymap, host::update, watch::refresh);
-        this.banner = new AdePrBanner(this::fixChecks, this::showPrPane);
+        this.open = new AdeOpenPr(
+                prHost,
+                host::echo,
+                host::window,
+                keymap,
+                (id, change) -> {
+                    host.update(id, change);
+                    newPullRequest(id);
+                },
+                watch::refresh);
+        this.banner = new AdePrBanner(this::fixChecks, this::showPrPane, autofix::on);
         banner.listen(watch);
+        autofix.listen(banner::refresh);
+        watch.listen(this::autofixNewPullRequest);
         panes.prParts(watch, prHost, snap -> open.open(snap.record(), snap.folder()), autofix);
     }
 
@@ -164,6 +181,61 @@ final class AdeSessionPr {
         String why = autofix.toggle(watch.now());
         if (!why.isEmpty()) {
             host.echo().say(why);
+        }
+    }
+
+    /**
+     * Fix anyway (D7): the shown chat's uncommitted changes do not hold Auto-fix's next turn. Says why not when its
+     * switch is off or nothing holds it.
+     */
+    void fixAnyway() {
+        SessionRecord r = watch.now().record();
+        com.editora.session.AutofixRecord a = r == null ? null : r.autofix();
+        if (r == null
+                || !autofix.on(r.id())
+                || a == null
+                || a.state() != com.editora.session.AutofixRecord.State.HELD
+                || !a.reason().equals("ade.autofix.held.dirty")) {
+            host.echo().say(tr("ade.autofix.fixAnyway.why"));
+            return;
+        }
+        autofix.fixAnyway(r.id());
+    }
+
+    /** Turn off Auto-fix everywhere ("stop everything"): every switch in this window, saying how many. */
+    void turnOffAllAutofix() {
+        int on = 0;
+        for (SessionRecord r : host.records()) {
+            if (autofix.on(r.id())) {
+                on++;
+            }
+        }
+        autofix.turnOffAll();
+        host.echo().say(tr("ade.autofix.turnedOffAll", on));
+    }
+
+    /** Chats whose pull request was just opened or adopted here, for Settings' {@code adeAutofixNewPrs} (D11). */
+    private final java.util.Set<String> autofixNew = new java.util.HashSet<>();
+
+    /** Chat {@code id} has a new pull request: Auto-fix turns on for it once the watch reads it, if Settings say so. */
+    private void newPullRequest(String id) {
+        if (shared.getSettings().isAdeAutofixNewPrs()) {
+            autofixNew.add(id);
+        }
+    }
+
+    /**
+     * The watch read the shown chat's pull request: one opened or adopted here turns Auto-fix on (D11), unless its
+     * switch may not be (Plan mode, a bypass mode, another chat watching it), which the PR pane then says.
+     */
+    private void autofixNewPullRequest(AdePrWatch.Snapshot s) {
+        SessionRecord r = s.record();
+        if (r == null || !autofixNew.contains(r.id()) || s.status().pr() == null || s.reading()) {
+            return;
+        }
+        autofixNew.remove(r.id());
+        if (!autofix.on(r.id()) && autofix.whyNot(s).isEmpty()) {
+            autofix.toggle(s);
         }
     }
 
@@ -185,6 +257,9 @@ final class AdeSessionPr {
         return new AdePrWatch.Events() {
             @Override
             public void adopt(SessionRecord record, int number, com.editora.github.Forge forge) {
+                if (record.prNumber() == 0) {
+                    newPullRequest(record.id());
+                }
                 host.update(record.id(), r -> r.prNumber() == 0 ? r.withPullRequest(number, forge.id()) : r);
             }
 

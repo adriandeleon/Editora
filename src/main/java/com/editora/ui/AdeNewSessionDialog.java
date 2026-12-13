@@ -74,11 +74,30 @@ final class AdeNewSessionDialog {
             String baseBranch,
             @Nullable String model,
             @Nullable String mode,
+            List<Path> extraFolders,
             @Nullable String forkFrom) {
 
+        Request {
+            extraFolders = List.copyOf(extraFolders);
+        }
+
+        /** A chat with {@code extraFolders} (G16) that starts fresh, its agent's conversation empty. */
+        Request(
+                @Nullable Path folder,
+                AcpAgentRegistry.AgentDef agent,
+                String prompt,
+                boolean worktree,
+                String branchName,
+                String baseBranch,
+                @Nullable String model,
+                @Nullable String mode,
+                List<Path> extraFolders) {
+            this(folder, agent, prompt, worktree, branchName, baseBranch, model, mode, extraFolders, null);
+        }
+
         /**
-         * A chat that starts fresh, its agent's conversation empty; {@code forkFrom}, when set, is the agent session
-         * whose conversation a side session starts with (G6, the Claude Code CLI only).
+         * A chat with no extra folders; {@code forkFrom}, when set, is the agent session whose conversation a side
+         * session starts with (G6, the Claude Code CLI only).
          */
         Request(
                 @Nullable Path folder,
@@ -88,8 +107,22 @@ final class AdeNewSessionDialog {
                 String branchName,
                 String baseBranch,
                 @Nullable String model,
+                @Nullable String mode,
+                @Nullable String forkFrom) {
+            this(folder, agent, prompt, worktree, branchName, baseBranch, model, mode, List.of(), forkFrom);
+        }
+
+        /** A chat with no extra folders that starts fresh. */
+        Request(
+                @Nullable Path folder,
+                AcpAgentRegistry.AgentDef agent,
+                String prompt,
+                boolean worktree,
+                String branchName,
+                String baseBranch,
+                @Nullable String model,
                 @Nullable String mode) {
-            this(folder, agent, prompt, worktree, branchName, baseBranch, model, mode, null);
+            this(folder, agent, prompt, worktree, branchName, baseBranch, model, mode, List.of(), null);
         }
 
         /** A chat that starts in the agent's own model and mode. */
@@ -359,6 +392,15 @@ final class AdeNewSessionDialog {
         /** Where the chat runs: the worktree switch, its name and base; hidden for a folder with no Git. */
         final AdeWorktreeChoice tree;
 
+        /** More folders the agent works in (G16): Claude Code CLI only, each passed as {@code --add-dir}. */
+        final List<Path> extraFolders = new ArrayList<>();
+        /** The extra folders, named; or why the agent takes none. */
+        final Label extraText = new Label();
+        /** Adds an extra folder: a directory chooser. */
+        final Button addExtra = new Button(tr("ade.newSession.addFolder"));
+        /** Takes the extra folders away. */
+        final Button clearExtra = new Button(tr("ade.newSession.clearFolders"));
+
         /** New Side Session: whose side session it is, over the fields; hidden in New session. */
         final Label sideOf = new Label();
         /** New Side Session: the parent's uncommitted work stays in its worktree, said when it has any. */
@@ -482,6 +524,31 @@ final class AdeNewSessionDialog {
             offer(agent);
             agents.valueProperty().addListener((o, was, now) -> offer(now == null ? agent : now));
 
+            extraText.setWrapText(true);
+            extraText.setMinWidth(0);
+            extraText.setMaxWidth(Double.MAX_VALUE);
+            extraText.getStyleClass().add("ade-placeholder");
+            extraText.setFocusTraversable(true);
+            extraText.setAccessibleRole(javafx.scene.AccessibleRole.TEXT);
+            addExtra.setMinWidth(Region.USE_PREF_SIZE);
+            clearExtra.setMinWidth(Region.USE_PREF_SIZE);
+            addExtra.setAccessibleText(tr("ade.newSession.addFolderTip"));
+            ControlNames.tip(addExtra, tr("ade.newSession.addFolderTip"));
+            addExtra.setOnAction(e -> {
+                javafx.scene.Scene scene = grid.getScene();
+                Window w = scene == null ? null : scene.getWindow();
+                File f = w == null ? null : chooseFolder.apply(w);
+                if (f != null) {
+                    addExtraFolder(f.toPath());
+                }
+            });
+            clearExtra.setOnAction(e -> {
+                extraFolders.clear();
+                showExtra();
+            });
+            agents.valueProperty().addListener((o, was, now) -> showExtra());
+            showExtra();
+
             // Says what Enter does: a multi-line prompt started at its first line (ADE UI/UX review 2026-12-11, W18).
             prompt.setPromptText(tr("ade.newSession.promptHint"));
             prompt.setAccessibleHelp(tr("ade.newSession.promptHint"));
@@ -546,7 +613,12 @@ final class AdeNewSessionDialog {
             grid.addRow(5, label(tr("ade.newSession.model"), models), models);
             grid.addRow(6, label(tr("ade.newSession.mode"), modes), modes);
             grid.add(choicesHint, 1, 7);
-            grid.addRow(8, label(tr("ade.newSession.prompt"), prompt), prompt);
+            HBox extraRow = UiZoom.spacing(new HBox(extraText, addExtra, clearExtra), 6);
+            extraRow.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+            HBox.setHgrow(extraText, Priority.ALWAYS);
+            grid.addRow(8, label(tr("ade.newSession.extraFolders"), addExtra), extraRow);
+            GridPane.setHgrow(extraRow, Priority.ALWAYS);
+            grid.addRow(9, label(tr("ade.newSession.prompt"), prompt), prompt);
             GridPane.setHgrow(folderRow, Priority.ALWAYS);
             GridPane.setHgrow(agents, Priority.ALWAYS);
             GridPane.setHgrow(models, Priority.ALWAYS);
@@ -737,6 +809,38 @@ final class AdeNewSessionDialog {
             };
         }
 
+        /**
+         * Adds {@code folder} to the extra folders (once, absolute); not the session's own. Trust is asked as the agent
+         * starts, as for its own folder.
+         */
+        void addExtraFolder(Path folder) {
+            Path f = folder.toAbsolutePath().normalize();
+            if (!extraFolders.contains(f)) {
+                extraFolders.add(f);
+            }
+            showExtra();
+        }
+
+        /** Names the extra folders, or says why the chosen agent takes none (greyed then). */
+        private void showExtra() {
+            AcpAgentRegistry.AgentDef def = agents.getValue() == null ? agent : agents.getValue();
+            String why = AdeSessionFolders.whyNot(def);
+            addExtra.setDisable(why != null);
+            clearExtra.setDisable(why != null || extraFolders.isEmpty());
+            String text = why != null
+                    ? why
+                    : extraFolders.isEmpty()
+                            ? tr("ade.newSession.noExtraFolders")
+                            : String.join(
+                                    ", ",
+                                    extraFolders.stream()
+                                            .map(p -> PathDisplay.collapseHome(p.toString()))
+                                            .toList());
+            extraText.setText(text);
+            extraText.setAccessibleText(tr("ade.newSession.extraFoldersNamed", text));
+            ControlNames.tip(extraText, text);
+        }
+
         /** What the fields ask for: a worktree only for a folder in a Git repository, with the switch on. */
         Request request() {
             AcpAgentRegistry.AgentDef def = agents.getValue() == null ? agent : agents.getValue();
@@ -752,6 +856,7 @@ final class AdeNewSessionDialog {
                     tree.baseBranch(),
                     chosen(models),
                     chosen(modes),
+                    AdeSessionFolders.whyNot(def) == null ? extraFolders : List.of(),
                     fork.isVisible() && fork.isSelected() && !fork.isDisabled() ? forkFrom : null);
         }
 

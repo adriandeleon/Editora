@@ -52,21 +52,29 @@ final class AdeAutofix {
         /** Changes chat {@code id}'s record through the catalog chain. */
         void update(String id, UnaryOperator<SessionRecord> change);
 
-        /** What wakes a chat: the settings' rules (AF4); a chat's own ignored checks are added to them. */
+        /** What wakes a chat: the settings' rules; a chat's own ignored checks are added to them. */
         AutofixEvents.Rules rules();
+
+        /** The caps: the settings' turns per hour and stop-after count (D6). */
+        default AutofixGate.Caps caps() {
+            return AutofixGate.Caps.DEFAULT;
+        }
 
         /** How chat {@code id} stands for a turn now; null when this window cannot run one (it is gone). */
         @Nullable
         ChatNow chatNow(String id);
 
         /**
-         * Starts an Auto-fix turn on chat {@code id} with {@code prompt} ({@link AdeChatLifecycle#autofix}); false
-         * when it cannot start now.
+         * Starts an Auto-fix turn on chat {@code id} with {@code prompt} ({@link AdeChatLifecycle#autofix}), its card
+         * headed by {@code about} (the pull request and what woke it); false when it cannot start now.
          */
-        boolean fire(String id, String prompt);
+        boolean fire(String id, String prompt, String about);
 
-        /** Tells the user what Auto-fix did by itself for chat {@code id} (a stop). */
-        void notify(String id, String text);
+        /**
+         * Tells the user what Auto-fix did by itself for chat {@code id}: {@code text} is what happened (for a stop,
+         * its reason), for the notification and, after a turn or at a stop, the result line in the chat.
+         */
+        void notice(String id, Notice kind, String text);
 
         /** {@code text} with its secrets hidden, before a log goes in a prompt ({@code SecretRedactor}). */
         String redact(String text);
@@ -82,8 +90,23 @@ final class AdeAutofix {
      */
     record ChatNow(boolean busy, boolean waitingOnUser, boolean released, boolean liveCapFull) {}
 
-    /** The caps (D6). The settings' {@code adeAutofixPerHour} comes with AF4. */
-    static final AutofixGate.Caps CAPS = AutofixGate.Caps.DEFAULT;
+    /** What Auto-fix tells the user about (Settings' {@code adeNotifyAutofix}, and {@code ...Started} for STARTED). */
+    enum Notice {
+        /** An Auto-fix turn started. */
+        STARTED,
+        /** The turn pushed a fix. */
+        PUSHED,
+        /** The turn ended with no push. */
+        NO_CHANGE,
+        /** Waiting on the user: uncommitted changes, or the folder on another branch. */
+        HELD,
+        /** The hourly cap was reached. */
+        PAUSED,
+        /** Auto-fix turned itself off. */
+        STOPPED,
+        /** The forge's rate limit holds every watch for more than an hour. */
+        LONG_WAIT
+    }
 
     /** How one chat's watch stands, for the PR pane, the banner and the sidebar. */
     record View(
@@ -427,10 +450,19 @@ final class AdeAutofix {
         w.checkedAt = now;
         AutofixPoll.HostWait wait = waits.getOrDefault(w.host, AutofixPoll.HostWait.NONE)
                 .after(answer.outcome(), answer.resetAtMillis(), now);
+        AutofixPoll.HostWait was = waits.get(w.host);
         if (wait.reason() == AutofixPoll.WaitReason.NONE) {
             waits.remove(w.host);
         } else {
             waits.put(w.host, wait);
+            if (wait.reason() == AutofixPoll.WaitReason.RATE_LIMIT
+                    && wait.until() - now > AutofixGate.HOUR
+                    && (was == null || was.reason() != AutofixPoll.WaitReason.RATE_LIMIT)) {
+                host.notice(
+                        w.chatId,
+                        Notice.LONG_WAIT,
+                        tr("ade.autofix.status.rateLimit", w.forge.displayName(), AdeAutofixSwitch.time(wait.until())));
+            }
         }
         PrWatchAnswer.Pr pr = answer.pr();
         if (answer.outcome() == PrWatchAnswer.Outcome.OK && pr != null && w.checkAfter && checkAfterTurn(w, pr)) {
@@ -593,7 +625,7 @@ final class AdeAutofix {
                         pr.headBranch()),
                 w.ready,
                 history(w, a),
-                CAPS,
+                host.caps(),
                 now);
         switch (d.kind()) {
             case STOP -> stop(w.chatId, d.reason(), d.args().toArray(String[]::new));
@@ -700,7 +732,8 @@ final class AdeAutofix {
                         dirty),
                 host::redact);
         guard(w.chatId, true);
-        if (!host.fire(w.chatId, prompt)) {
+        String about = about(w, fresh);
+        if (!host.fire(w.chatId, prompt, about)) {
             state(w.chatId, AutofixRecord.State.WAITING, "ade.autofix.waiting.turn");
             return;
         }
@@ -720,6 +753,7 @@ final class AdeAutofix {
         w.mergedConflictBase = next.mergedConflictBase();
         w.ready = List.of();
         fires++;
+        host.notice(w.chatId, Notice.STARTED, tr("ade.autofix.notify.started", about));
         host.update(
                 w.chatId,
                 r -> r.autofix() == null
@@ -778,19 +812,56 @@ final class AdeAutofix {
                 if (breach != null) {
                     stop(w.chatId, breach);
                 } else {
+                    result(w, before, pr, ancestor != null);
                     consider(w);
                 }
             });
+        } else {
+            result(w, before, pr, false);
         }
         w.before = pr;
         return false;
     }
 
+    /**
+     * Says how an Auto-fix turn ended: the head it pushed ({@code fastForward} when git said it descends from the one
+     * before), or no push; with the turns this hour against the cap.
+     */
+    private void result(Watch w, PrWatchAnswer.Pr before, PrWatchAnswer.Pr pr, boolean fastForward) {
+        long now = clock.getAsLong();
+        int turns = host.record(w.chatId)
+                .map(SessionRecord::autofix)
+                .map(a -> AutofixGate.recent(a.turns(), now).size())
+                .orElse(0);
+        String hour = tr("ade.autofix.result.hour", turns, host.caps().perHour());
+        if (AutofixCheck.headMoved(before, pr)) {
+            String pushed = fastForward
+                    ? tr("ade.autofix.result.fastForward", shortHead(pr.head()), shortHead(before.head()))
+                    : tr("ade.autofix.result.pushed", shortHead(pr.head()));
+            host.notice(w.chatId, Notice.PUSHED, tr("ade.autofix.result", pushed, hour));
+        } else {
+            host.notice(w.chatId, Notice.NO_CHANGE, tr("ade.autofix.result", tr("ade.autofix.result.noPush"), hour));
+        }
+    }
+
+    private static String shortHead(String head) {
+        return head.length() > 7 ? head.substring(0, 7) : head;
+    }
+
+    /** What a turn is about, for its card's head: the pull request, then each event as the status line names it. */
+    private static String about(Watch w, List<AutofixEvents.Event> events) {
+        List<String> parts = new ArrayList<>();
+        parts.add(tr("ade.autofix.card.pr", (w.forge == Forge.GITLAB ? "!" : "#") + w.number));
+        for (AutofixEvents.Event e : events) {
+            parts.add(AdeAutofixSwitch.eventText(e));
+        }
+        return String.join(" · ", parts);
+    }
+
     /** Turns chat {@code id}'s switch off by itself for {@code reason}, and tells the user. */
     private void stop(String id, String reason, String... args) {
         turnOff(id, reason, args);
-        String title = host.record(id).map(AdeSessionList::titleOf).orElse("");
-        host.notify(id, tr("ade.autofix.notify.stopped", title, tr(reason, (Object[]) args)));
+        host.notice(id, Notice.STOPPED, tr(reason, (Object[]) args));
     }
 
     /** Keeps chat {@code id}'s state with its reason, when it changed. */
@@ -810,6 +881,9 @@ final class AdeAutofix {
                         ? rec
                         : rec.withAutofix(rec.autofix().withState(s, reason, list)));
         changed();
+        if (s == AutofixRecord.State.HELD || s == AutofixRecord.State.PAUSED) {
+            host.notice(id, s == AutofixRecord.State.HELD ? Notice.HELD : Notice.PAUSED, tr(reason, (Object[]) args));
+        }
     }
 
     /**

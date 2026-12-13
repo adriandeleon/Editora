@@ -40,14 +40,26 @@ final class AdeRunningApps {
         /** An IDE window's Run console runs it; Editora owns its output and its Stop. */
         IDE,
         /** Neither: a terminal, another tool. */
-        OUTSIDE
+        OUTSIDE,
+        /** The Run pane's Start started it, from one of the project's run configurations (G13). */
+        ADE
     }
 
     /**
      * A program an IDE window's Run console runs in the folder: its process, where it runs, and that window's own Stop
-     * and log (the Run tool window). Equal by process and folder, so a scan that finds it again changes no row.
+     * and log (the Run tool window). Equal by process and folder, so a scan that finds it again changes no row. One
+     * the Run pane's Start started ({@link AdeConfigRuns}) names its configuration ({@code ade}); null for the IDE's.
      */
-    record IdeRun(long pid, @Nullable Path dir, Runnable stop, Runnable showLog) {
+    record IdeRun(
+            long pid,
+            @Nullable Path dir,
+            Runnable stop,
+            Runnable showLog,
+            @Nullable String ade) {
+
+        IdeRun(long pid, @Nullable Path dir, Runnable stop, Runnable showLog) {
+            this(pid, dir, stop, showLog, null);
+        }
 
         @Override
         public boolean equals(@Nullable Object o) {
@@ -163,9 +175,17 @@ final class AdeRunningApps {
         Map<Long, App> byPid = new LinkedHashMap<>();
         for (IdeRun run : ide) {
             List<String> argv = ideArgv.getOrDefault(run.pid(), List.of());
+            String ade = run.ade();
             byPid.putIfAbsent(
                     run.pid(),
-                    new App(run.pid(), AdeAppLabels.label(argv), program(argv), List.of(), Source.IDE, null, run));
+                    new App(
+                            run.pid(),
+                            ade != null ? ade : AdeAppLabels.label(argv),
+                            program(argv),
+                            List.of(),
+                            ade != null ? Source.ADE : Source.IDE,
+                            null,
+                            run));
         }
         for (ListeningProcess p : found) {
             if (internal.contains(p.pid()) || agents.contains(p.pid()) || notAnApp(p.argv())) {
@@ -176,7 +196,7 @@ final class AdeRunningApps {
             if (owner == null) {
                 for (Parent parent : chain) {
                     App above = byPid.get(parent.pid());
-                    if (above != null && above.source() == Source.IDE) {
+                    if (above != null && (above.source() == Source.IDE || above.source() == Source.ADE)) {
                         owner = above;
                         break;
                     }

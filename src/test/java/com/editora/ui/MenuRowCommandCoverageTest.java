@@ -39,8 +39,20 @@ class MenuRowCommandCoverageTest {
                     "a row per side session names that chat, as the sidebar's rows do: a chat is no command"),
             allow(
                     "AdeSessionList",
+                    3,
+                    "Show or Hide Side Sessions folds the selected family, as Left and Right on its row and its chevron do."
+                            + " Start and Dismiss on a Proposed row act on that one proposal, as its card's buttons do: a"
+                            + " proposal is no command (G7)"),
+            allow(
+                    "AdeChaptersButton",
                     1,
-                    "Show or Hide Side Sessions folds the selected family, as Left and Right on its row and its chevron do"),
+                    "a row per chapter names that chapter, as the session rows name a chat: a chapter is no command (G9)"),
+            allow(
+                    "AdePreviewPane",
+                    2,
+                    "the size list's rows pick a size (Fit, Phone, Tablet, Desktop), a value as in the combo box the"
+                            + " menu replaced; its Colour scheme heading is a disabled label. The scheme rows are"
+                            + " tagged (ade.preview.scheme*)"),
             allow("HttpVariableFixes", 1, "a row per fix names the fix; lsp.codeActions offers the same fixes"),
             allow(
                     "ReviewScopeBar",

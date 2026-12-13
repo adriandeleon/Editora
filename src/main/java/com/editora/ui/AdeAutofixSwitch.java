@@ -14,6 +14,9 @@ import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
+import com.editora.autofix.AutofixEvents;
+import com.editora.autofix.AutofixGate;
+import com.editora.config.Settings;
 import com.editora.github.Forge;
 import com.editora.github.PrViewParser;
 import com.editora.github.PrWatchAnswer;
@@ -44,13 +47,39 @@ final class AdeAutofixSwitch {
         AdeAutofix.@Nullable ChatNow chatNow(String id);
 
         /** {@link AdeAutofix.Host#fire}. */
-        boolean fire(String id, String prompt);
+        boolean fire(String id, String prompt, String about);
 
-        /** {@link AdeAutofix.Host#notify}. */
-        void notify(String id, String text);
+        /** {@link AdeAutofix.Host#notice}. */
+        void notice(String id, AdeAutofix.Notice kind, String text);
 
         /** {@link AdeAutofix.Host#redact}. */
         String redact(String text);
+
+        /** The app's settings, for Auto-fix's rules and caps; null keeps the defaults (tests). */
+        default @Nullable Settings settings() {
+            return null;
+        }
+    }
+
+    /** What wakes a chat, from the settings (D1, D2, D12); the defaults with none. */
+    static AutofixEvents.Rules rulesOf(@Nullable Settings s) {
+        if (s == null) {
+            return AutofixEvents.Rules.DEFAULT;
+        }
+        AutofixEvents.CommentPolicy comments = switch (s.getAdeAutofixComments()) {
+            case Settings.ADE_AUTOFIX_COMMENTS_OFF -> AutofixEvents.CommentPolicy.OFF;
+            case Settings.ADE_AUTOFIX_COMMENTS_APPS -> AutofixEvents.CommentPolicy.WRITE_ACCESS_AND_APPS;
+            default -> AutofixEvents.CommentPolicy.WRITE_ACCESS;
+        };
+        return new AutofixEvents.Rules(
+                s.isAdeAutofixConflicts(), comments, Settings.globsOf(s.getAdeAutofixIgnoredChecks()));
+    }
+
+    /** The caps, from the settings (D6); the defaults with none. */
+    static AutofixGate.Caps capsOf(@Nullable Settings s) {
+        return s == null
+                ? AutofixGate.Caps.DEFAULT
+                : new AutofixGate.Caps(s.getAdeAutofixPerHour(), s.getAdeAutofixStopAfter());
     }
 
     private final AdePrHost forge;
@@ -206,8 +235,13 @@ final class AdeAutofixSwitch {
                         }
 
                         @Override
-                        public com.editora.autofix.AutofixEvents.Rules rules() {
-                            return com.editora.autofix.AutofixEvents.Rules.DEFAULT;
+                        public AutofixEvents.Rules rules() {
+                            return rulesOf(host.settings());
+                        }
+
+                        @Override
+                        public AutofixGate.Caps caps() {
+                            return capsOf(host.settings());
                         }
 
                         @Override
@@ -216,13 +250,13 @@ final class AdeAutofixSwitch {
                         }
 
                         @Override
-                        public boolean fire(String id, String prompt) {
-                            return host.fire(id, prompt);
+                        public boolean fire(String id, String prompt, String about) {
+                            return host.fire(id, prompt, about);
                         }
 
                         @Override
-                        public void notify(String id, String text) {
-                            host.notify(id, text);
+                        public void notice(String id, AdeAutofix.Notice kind, String text) {
+                            host.notice(id, kind, text);
                         }
 
                         @Override
@@ -321,6 +355,31 @@ final class AdeAutofixSwitch {
         if (e != null) {
             e.fixAnyway(id);
         }
+    }
+
+    /** Whether chat {@code id}'s Auto-fix ignores check {@code name} (D12). */
+    boolean ignores(String id, String name) {
+        return host.record(id)
+                .map(SessionRecord::autofix)
+                .map(a -> a.ignoredChecks().contains(name))
+                .orElse(false);
+    }
+
+    /**
+     * Check {@code name} ignored by chat {@code id}'s Auto-fix, or watched again (D12): kept with the chat, whether
+     * its switch is on or not.
+     */
+    void ignoreCheck(String id, String name, boolean ignore) {
+        host.update(id, r -> {
+            AutofixRecord a = r.autofix() == null ? AutofixRecord.OFF : r.autofix();
+            List<String> names = new ArrayList<>(a.ignoredChecks());
+            names.remove(name);
+            if (ignore) {
+                names.add(name);
+            }
+            return r.withAutofix(a.withIgnoredChecks(names));
+        });
+        changed();
     }
 
     /** Every switch off ("stop everything"). */

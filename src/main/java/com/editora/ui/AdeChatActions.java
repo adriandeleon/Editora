@@ -82,6 +82,19 @@ final class AdeChatActions {
         AdeComposer composerOf(String id);
 
         boolean disposed();
+
+        /**
+         * Makes the side that shows chat {@code id} the focused one, so a command run for it acts on it; false when no
+         * side shows it. True by default (one side).
+         */
+        default boolean focusOn(String id) {
+            return true;
+        }
+
+        /** Why window command {@code command} cannot act on chat {@code id} now, or null (a recap button's gray). */
+        default @Nullable String unavailableFor(String command, String id) {
+            return null;
+        }
     }
 
     private final Map<String, AdeChat> chats;
@@ -330,10 +343,25 @@ final class AdeChatActions {
         }
 
         @Override
+        public @Nullable String unavailable(String id) {
+            return host.unavailableFor(id, chat.id);
+        }
+
+        @Override
+        public void say(String text) {
+            host.echo().say(text);
+        }
+
+        @Override
         public boolean run(String id) {
             CommandRegistry commands = host.registry();
             if (commands == null || commands.get(id).isEmpty()) {
                 host.echo().say(tr("ade.recap.unavailable", id));
+                return false;
+            }
+            if (AdeRecapAsker.ACTIONS.contains(id) && !host.focusOn(chat.id)) {
+                // An action acts on the session the focused side shows: never on another one than this card's.
+                host.echo().say(tr("ade.recap.notShown"));
                 return false;
             }
             // A pane already shown takes the focus: its command would hide it.
