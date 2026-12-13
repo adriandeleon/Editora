@@ -277,6 +277,9 @@ The [UX comparison](ade-ux-comparison-2026-12.md) reversed none of 1–7 and sha
   refreshed, seven decisions for adl and a fix plan in batches F1–F9.
 - [ade-ccd-gaps-2026-12-11.md](ade-ccd-gaps-2026-12-11.md) — what Claude Code Desktop has that the ADE lacks, at
   `5146f5833`: gaps G1–G20 beyond the UI/UX review's matrix, decisions taken while adl was away, and the fix batches.
+- [ade-redesign-proposals-2026-12-12.md](ade-redesign-proposals-2026-12-12.md) — UI/UX redesign: twelve proposals
+  (P1–P12) in four phases — visual system, decision dock, one header, turns, composer card, start screen, sidebar
+  rows, side pane, review mode, Ctrl+K, liveness, density; decisions D1–D6 accepted 2026-12-12.
 - [ade-remote.md](ade-remote.md) — plan: ADE sessions on SSH, WSL and container folders (gap G8): agents on the target,
   MCP over a reverse forward, worktrees and panes on the host; decisions for adl, nothing built.
 
