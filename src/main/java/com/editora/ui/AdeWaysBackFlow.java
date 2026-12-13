@@ -56,6 +56,13 @@ final class AdeWaysBackFlow {
          * has none), with the folder's Git, which can ask for a password; {@code done} on FX.
          */
         void push(Path top, String branch, String upstream, String remote, Consumer<ProcessRunner.Result> done);
+
+        /**
+         * Runs git {@code args} (one of a commit's, {@link AdeCommit#commands}) in the working tree at {@code top} with
+         * the folder's own Git, as the IDE's Commit does: its hooks run, and it waits for the folder's other Git work;
+         * {@code done} on FX.
+         */
+        void mutate(Path top, String[] args, Consumer<ProcessRunner.Result> done);
     }
 
     /**
@@ -109,6 +116,10 @@ final class AdeWaysBackFlow {
     /** Test seam: answers a question with a style and an edited commit message; asked before {@link #answer}. */
     @Nullable
     Function<Words, Optional<Answer>> answerEdited;
+
+    /** Test seam: shown instead of the dialog when a commit fails (git's words, a failing hook's output among them). */
+    @Nullable
+    Consumer<String> commitFailureShown;
 
     /** Whether a way back or a hand off is under way: a second waits for it (it is refused, and says so). */
     private boolean busy;
@@ -348,6 +359,102 @@ final class AdeWaysBackFlow {
             }
         }
         return newest == null ? SessionRecord.WayBack.MERGE : java.util.Objects.requireNonNull(newest.wayBack());
+    }
+
+    // --- Commit -----------------------------------------------------------------------------------------------------
+
+    /** What a commit did, for the window: the plan it was asked with, the files and the message committed. */
+    record Committed(AdeCommit.Plan plan, AdeCommit.Answer answer) {}
+
+    /**
+     * Commit… for the session titled {@code title}, working in {@code folder} (a worktree or a project folder): works
+     * out what is uncommitted off the FX thread and says why when it cannot commit (nothing to commit, no branch, a
+     * conflict, no Git identity), else asks with the files ticked and the message drafted from {@code title} and
+     * {@code summary} ({@link AdeCommit#draft}); {@code unsaved} files under the folder have changes an IDE window has
+     * not saved. {@code stillFree} is asked again once the question is answered (a turn may have started while it was
+     * open). Before committing, the files ticked are read again: one that is no longer uncommitted refuses, and nothing
+     * is committed. The commit runs through {@link Host#mutate}, with the hooks; a failing one shows its output.
+     * {@code committed} gets what was committed; {@code finished} runs as it ends, however it ends (before
+     * {@code committed}). Never pushes, never amends.
+     */
+    void commit(
+            Path folder,
+            String title,
+            @Nullable String summary,
+            int unsaved,
+            Supplier<@Nullable String> stillFree,
+            Consumer<Committed> committed,
+            Runnable finished) {
+        if (!start(finished)) {
+            return;
+        }
+        host.echo().say(tr("ade.back.working"));
+        AdeWorktrees.Git commands = git;
+        OffFx.then(SITE, () -> AdeCommit.plan(commands, folder), answered -> {
+            AdeCommit.Plan plan = answered.value();
+            if (plan == null || plan.refused()) {
+                done();
+                host.echo().error(plan == null ? failure(answered.failure()) : String.valueOf(plan.refusal()));
+                return;
+            }
+            host.echo().say(null);
+            Optional<AdeCommit.Answer> chosen =
+                    AdeCommit.ask(host.window(), new AdeCommit.Words(plan, AdeCommit.draft(title, summary), unsaved));
+            if (chosen.isEmpty()) {
+                done();
+                host.echo().say(tr("ade.commit.cancelled"));
+                return;
+            }
+            String busyNow = stillFree.get();
+            if (busyNow != null) {
+                done();
+                host.echo().error(busyNow);
+                return;
+            }
+            AdeCommit.Answer answer = chosen.get();
+            OffFx.then(SITE, () -> AdeCommit.changedSince(commands, plan, answer.files()), checked -> {
+                if (checked.failure() != null || checked.value() != null) {
+                    done();
+                    host.echo()
+                            .error(
+                                    checked.failure() != null
+                                            ? failure(checked.failure())
+                                            : String.valueOf(checked.value()));
+                    return;
+                }
+                host.echo().say(tr("ade.commit.committing", plan.branch()));
+                List<String[]> steps = AdeCommit.commands(answer.files(), answer.message());
+                // One after the other: the commit runs only once every file it names was added.
+                host.mutate(plan.top(), steps.get(0), added -> {
+                    if (!added.ok()) {
+                        done();
+                        host.echo().error(tr("ade.commit.failed", plan.branch()) + " " + AdeWaysBack.why(added));
+                        return;
+                    }
+                    host.mutate(plan.top(), steps.get(1), r -> committed(plan, answer, r, committed));
+                });
+            });
+        });
+    }
+
+    /** The commit ran: says so and hands it on, or shows why it did not go through (a failing hook's output). */
+    private void committed(
+            AdeCommit.Plan plan, AdeCommit.Answer answer, ProcessRunner.Result r, Consumer<Committed> committed) {
+        done();
+        if (!r.ok()) {
+            host.echo().error(tr("ade.commit.failed", plan.branch()));
+            String output = AdeCommit.output(r);
+            Consumer<String> seam = commitFailureShown;
+            if (seam != null) {
+                seam.accept(output);
+            } else {
+                AdeCommit.showFailure(host.window(), plan.branch(), output);
+            }
+            return;
+        }
+        host.echo()
+                .say(tr("ade.commit.done", answer.files().size(), plan.branch(), AdeCommit.subject(answer.message())));
+        committed.accept(new Committed(plan, answer));
     }
 
     // --- Hand off ----------------------------------------------------------------------------------------------------

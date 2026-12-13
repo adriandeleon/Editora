@@ -306,6 +306,27 @@ final class AgentSession implements AcpClient.Host {
     }
 
     /**
+     * The MCP servers the live agent reports for this session (G17, {@link AcpJson#MCP_STATUS}); fails when no agent
+     * runs, or it reports none.
+     */
+    CompletableFuture<com.fasterxml.jackson.databind.JsonNode> mcpStatus() {
+        AcpClient c = client;
+        String sid = sessionId;
+        return c == null || !c.isAlive() || sid == null
+                ? CompletableFuture.failedFuture(new IllegalStateException("No agent runs."))
+                : c.mcpStatus(sid);
+    }
+
+    /** Turns the live agent's MCP server {@code name} off or on (G17, {@link AcpJson#MCP_TOGGLE}). */
+    CompletableFuture<com.fasterxml.jackson.databind.JsonNode> mcpToggle(String name, boolean on) {
+        AcpClient c = client;
+        String sid = sessionId;
+        return c == null || !c.isAlive() || sid == null
+                ? CompletableFuture.failedFuture(new IllegalStateException("No agent runs."))
+                : c.mcpToggle(sid, name, on);
+    }
+
+    /**
      * Whether this session runs agent session {@code acpSessionId} live, or is starting it: a resume of it is under
      * way, spawning, initializing or loading, when {@link #isLive} is still false. Another window must not resume it
      * meanwhile: two agents on one session (ADE review 2026-12 round 2, A2). FX thread.
@@ -781,6 +802,7 @@ final class AgentSession implements AcpClient.Host {
         replaying = true;
         keptUntilReplay = keepShown ? entry.label() : null;
         List<AcpJson.McpServer> tools = ops.editoraTools();
+        List<String> extra = ops.extraFolders();
         // A session that ran in a private folder resumes in a new one: that folder went with it. The catalog keeps
         // such a chat with no folder (""), which is not the current directory.
         boolean privateFolder = cwd == null || isPrivateFolder(cwd);
@@ -790,7 +812,7 @@ final class AgentSession implements AcpClient.Host {
                         // take the turn numbers they had, which this session's rewind book knows them by.
                         post((Runnable) () -> replaceKeptTranscript(entry.label()));
                     }
-                    return fresh.resumeSession(entry.sessionId(), folder, tools);
+                    return fresh.resumeSession(entry.sessionId(), folder, tools, extra);
                 })
                 .whenComplete((sid, error) -> post((Runnable) () -> {
                     replaying = false; // after the replayed updates, which the inbox applies first
@@ -833,16 +855,26 @@ final class AgentSession implements AcpClient.Host {
      * used up with the ones before it; {@link TranscriptEvent#UNKNOWN_TIME} when none matches.
      */
     static long replayedPromptTime(java.util.Deque<TranscriptEvent.UserPrompt> kept, String text) {
+        TranscriptEvent.UserPrompt p = replayedPrompt(kept, text);
+        return p == null ? TranscriptEvent.UNKNOWN_TIME : p.at();
+    }
+
+    /**
+     * The kept prompt the replayed prompt {@code text} is: the first with that text, which is used up with the ones
+     * before it; null when none matches. It says when it was sent and whether Auto-fix sent it.
+     */
+    static TranscriptEvent.@Nullable UserPrompt replayedPrompt(
+            java.util.Deque<TranscriptEvent.UserPrompt> kept, String text) {
         String wanted = text.strip();
         for (TranscriptEvent.UserPrompt p : kept) {
             if (p.text().strip().equals(wanted)) {
                 while (kept.pollFirst() != p) {
                     // the ones before it were not replayed: their times are not this prompt's
                 }
-                return p.at();
+                return p;
             }
         }
-        return TranscriptEvent.UNKNOWN_TIME;
+        return null;
     }
 
     /** A reply's chunk as this session adds it: of unknown time while a replay shows the chat again. */
@@ -863,7 +895,8 @@ final class AgentSession implements AcpClient.Host {
         }
         Path cwd = startFolder(); // null: a private folder, made as the agent starts
         List<AcpJson.McpServer> tools = ops.editoraTools(); // on the FX thread: it reads settings
-        return openSession(cwd, (fresh, folder) -> fresh.newSession(folder, tools));
+        List<String> extra = ops.extraFolders();
+        return openSession(cwd, (fresh, folder) -> fresh.newSession(folder, tools, extra));
     }
 
     /**
@@ -1427,9 +1460,15 @@ final class AgentSession implements AcpClient.Host {
                 // Only a chat being reopened replays prompts; an agent that echoes the one just sent is not shown
                 // twice.
                 if (replaying && !update.text().isBlank()) {
-                    // Up recalls a reopened chat's prompts too.
-                    transcript.add(TranscriptEvent.UserPrompt.sentAt(
-                            update.text(), null, true, replayedPromptTime(keptPromptTimes, update.text())));
+                    // Up recalls a reopened chat's prompts too; one Auto-fix sent stays its card.
+                    TranscriptEvent.UserPrompt matched = replayedPrompt(keptPromptTimes, update.text());
+                    String about = matched == null ? null : matched.autofix();
+                    TranscriptEvent.UserPrompt shown = TranscriptEvent.UserPrompt.sentAt(
+                            update.text(),
+                            null,
+                            about == null,
+                            matched == null ? TranscriptEvent.UNKNOWN_TIME : matched.at());
+                    transcript.add(about == null ? shown : shown.byAutofix(about));
                 }
             }
             case PLAN -> transcript.add(new TranscriptEvent.Plan(update.planEntries()));
@@ -1792,6 +1831,12 @@ final class AgentSession implements AcpClient.Host {
         CompletableFuture<String> f = new CompletableFuture<>();
         Platform.runLater(() -> {
             drainInbox(); // the request is asked after the text that led up to it
+            if (request.isQuestion()) {
+                // The agent's questions (docs/ade-transcript.md, "Questions"): only the user answers them, whatever
+                // rule or mode is kept, so no grant applies. The chat waits on you meanwhile, as for a permission.
+                askOnCard(request, f::complete);
+                return;
+            }
             Path folder = sessionFolder;
             Path project = sessionProject;
             AgentPermissionGrants.Asked asked = AgentPermissionGrants.ask(

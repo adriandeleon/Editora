@@ -38,7 +38,7 @@ final class AgentPanelView implements TranscriptView {
     public void apply(TranscriptEvent event) {
         switch (event) {
             case TranscriptEvent.UserPrompt p -> {
-                panel.appendUserPrompt(p.text(), p.context(), p.at());
+                panel.appendUserPrompt(p.text(), p.context(), p.at(), p.images());
                 if (p.recall()) {
                     panel.rememberPrompt(p.text());
                 }
@@ -48,8 +48,11 @@ final class AgentPanelView implements TranscriptView {
             case TranscriptEvent.ToolCall c -> panel.toolCall(c.call());
             case TranscriptEvent.ToolLine l -> panel.appendToolLine(l.command());
             case TranscriptEvent.Line l -> panel.appendLine(l.text());
+            case TranscriptEvent.AutofixResult r -> panel.appendLine(tr("ade.autofix.card.result", r.text()));
             // The panel draws no note card (the ADE's, docs/ade-side-sessions.md): a line saying whose turn ended.
             case TranscriptEvent.SideNote n -> panel.appendLine(AdeSideNoteCard.line(n));
+            case TranscriptEvent.SideStarted s ->
+                panel.appendLine(AdeSideLinkCard.line(s, AdeSideLinkCard.State.UNKNOWN));
             case TranscriptEvent.Failure f -> panel.appendError(f.message(), f.retry());
             case TranscriptEvent.Permission p -> {
                 long id = p.id();

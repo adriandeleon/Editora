@@ -1914,6 +1914,15 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
      * {@link com.editora.session.TranscriptEvent#UNKNOWN_TIME}): the time its hover row shows.
      */
     public void appendUserPrompt(String text, @Nullable String context, long at) {
+        appendUserPrompt(text, context, at, List.of());
+    }
+
+    /**
+     * {@link #appendUserPrompt(String, String, long)} with the pictures the user attached, shown as thumbnails under
+     * the text (docs/ade-transcript.md, "Images").
+     */
+    public void appendUserPrompt(
+            String text, @Nullable String context, long at, List<com.editora.agent.TranscriptImage> images) {
         finalizeCurrentMessage();
         endThought();
         for (AgentToolCard card : toolCards.values()) {
@@ -1935,6 +1944,10 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             body.setFont(Font.font(Fonts.uiFamily(), lineFontSize));
         }
         turn.getChildren().addAll(who, body);
+        Node pictures = AgentImages.strip(images, null);
+        if (pictures != null) {
+            turn.getChildren().add(pictures);
+        }
         int chars = shown.length();
         if (context != null && !context.isBlank()) {
             Label ctx = new Label(context);
@@ -2153,11 +2166,17 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     /**
      * Answers the oldest request waiting, with its first option of {@code kind} ({@code allow_once},
-     * {@code allow_always} or {@code reject_once}). False when none waits, it offers no such answer, or it appeared
-     * too recently to answer.
+     * {@code allow_always} or {@code reject_once}). An allow passes over a question card, which only its own form
+     * answers; a reject declines it. False when none waits, it offers no such answer, or it appeared too recently to
+     * answer.
      */
     boolean answerPermission(String kind) {
-        return !pendingPermissions.isEmpty() && pendingPermissions.get(0).answer(kind);
+        for (AgentPermissionCard card : pendingPermissions) {
+            if (card.answersTo(kind)) {
+                return card.answer(kind);
+            }
+        }
+        return false;
     }
 
     /** Whether a permission request waits for an answer. */

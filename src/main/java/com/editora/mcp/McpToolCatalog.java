@@ -35,11 +35,14 @@ final class McpToolCatalog {
     }
 
     /**
-     * The instructions: {@link #INSTRUCTIONS}, a word on the browser tools when they are offered, and one line per
+     * The instructions: {@link #INSTRUCTIONS}; to an ADE chat's agent (the one offered the browser tools) a word on
+     * those tools and on the recap's buttons ({@link #RECAP_INSTRUCTIONS}); and one line per
      * window tool ({@link #SESSION_INSTRUCTIONS}) when those are.
      */
     private String instructions() {
-        String s = browser ? INSTRUCTIONS + com.editora.browser.BrowserTools.INSTRUCTIONS : INSTRUCTIONS;
+        String s = browser
+                ? INSTRUCTIONS + com.editora.browser.BrowserTools.INSTRUCTIONS + RECAP_INSTRUCTIONS
+                : INSTRUCTIONS;
         return sessionWords ? s + SESSION_INSTRUCTIONS : s;
     }
 
@@ -56,6 +59,17 @@ final class McpToolCatalog {
             + "\n- propose_session: offer a follow-up task as a card the user may start later, instead of starting it;"
             + "\n- start_session, send_to_session, list_sessions: side sessions the user agreed to, run beside this"
             + " one.";
+
+    /**
+     * What an ADE chat's agent is told about the recap's buttons (docs/ade-transcript.md, "Recap buttons"; gap G3 of
+     * docs/ade-ccd-gaps-2026-12-11.md): the comment that offers them and the commands a button may open. Each command
+     * asks the user before anything changes; AdeRecapAsker shows any other as plain text.
+     */
+    static final String RECAP_INSTRUCTIONS = " To offer the user up to two buttons under your last reply of a turn, end"
+            + " it with <!-- editora:ask {\"question\": \"...\", \"buttons\": [{\"label\": \"...\", \"reply\":"
+            + " \"...\"}, {\"label\": \"Commit\", \"command\": \"ade.commit\"}]} -->: a reply button sends its"
+            + " text, and a command button opens ade.commit, ade.openPr, ade.session.merge, ade.pr.fixChecks,"
+            + " ade.archiveSession, ade.newSideSession or a pane such as tool.adeDiff, each asking the user first.";
 
     /** What the server tells a client it is for (both eras). */
     static final String INSTRUCTIONS = "Editora is the user's text editor, running on this computer. These tools see"
@@ -418,6 +432,9 @@ final class McpToolCatalog {
             sessionTools(tools);
             windowTools(tools);
         }
+        if (browser) {
+            tools.add(McpTerminals.schema(m)); // an ADE chat's agent: its folder's terminal, read-only (G12)
+        }
         for (JsonNode t : tools) {
             annotate((ObjectNode) t);
             if (McpTasks.TOOLS.contains(t.get("name").asText())) {
@@ -582,6 +599,7 @@ final class McpToolCatalog {
             case "set_title" -> new Info("Set Session Title", Kind.VIEW);
             case "propose_session" -> new Info("Propose Side Session", Kind.VIEW);
             case "mark_chapter" -> new Info("Mark Chapter", Kind.VIEW);
+            case McpTerminals.TOOL -> new Info("Read Terminal", Kind.READ);
             default -> throw new IllegalStateException("No annotations for tool " + name);
         };
         tool.put("title", info.title());

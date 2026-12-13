@@ -241,6 +241,13 @@ class AdeSessionListFxTest {
 
         @Override
         public void newSession() {}
+
+        final List<String> autofix = new ArrayList<>();
+
+        @Override
+        public void toggleAutofix(SessionRecord record) {
+            autofix.add(record.title());
+        }
     }
 
     /** M6 check P6 (Pauta ACC-02): unread was drawn bold and never said. */
@@ -676,6 +683,114 @@ class AdeSessionListFxTest {
         assertEquals(Forge.GITLAB, AdeRowMarks.forge("gitlab"));
         assertNull(AdeRowMarks.forge("nowhere"));
         assertNull(AdeRowMarks.forge(null));
+    }
+
+    /**
+     * Auto-fix's wrench on a row with a pull request (docs/ade-autofix.md, "The sidebar row", AF4): on, ringed while
+     * an Auto-fix turn runs, struck through when paused or stopped, none when the user turned it off. The tooltip and
+     * the row's accessible text say it (not colour alone), and a turn starting draws that row alone.
+     */
+    @Test
+    void autofixsWrenchSaysOnFixingPausedOrStoppedAndOnlyItsRowIsDrawnAgain() throws Exception {
+        com.editora.session.AutofixRecord on = com.editora.session.AutofixRecord.OFF.turnedOn(1);
+        SessionRecord watching =
+                chat("/src/alpha", "watching", 1).withPullRequest(1, "github").withAutofix(on);
+        SessionRecord paused = chat("/src/alpha", "paused", 2)
+                .withPullRequest(2, "github")
+                .withAutofix(on.withState(
+                        com.editora.session.AutofixRecord.State.PAUSED,
+                        "ade.autofix.paused.perHour",
+                        List.of("3", "10:00")));
+        SessionRecord stopped = chat("/src/alpha", "stopped", 3)
+                .withPullRequest(3, "github")
+                .withAutofix(on.turnedOff(
+                        com.editora.session.AutofixRecord.State.STOPPED, "ade.autofix.stopped.forcePush", List.of()));
+        SessionRecord off = chat("/src/alpha", "off", 4)
+                .withPullRequest(4, "github")
+                .withAutofix(on.turnedOff(com.editora.session.AutofixRecord.State.STOPPED, "", List.of()));
+        SessionRecord noPr = chat("/src/alpha", "no pr", 5).withAutofix(on);
+        Heard heard = new Heard();
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionList list = new AdeSessionList(heard, null);
+            list.setRecords(List.of(watching, paused, stopped, off, noPr));
+            Stage stage = styledStage(list, 320);
+            try {
+                list.applyCss();
+                list.layout();
+                record Want(SessionRecord r, AdeRowMarks.Autofix fix, boolean struck) {}
+                for (Want w : List.of(
+                        new Want(watching, AdeRowMarks.Autofix.ON, false),
+                        new Want(paused, AdeRowMarks.Autofix.PAUSED, true),
+                        new Want(stopped, AdeRowMarks.Autofix.STOPPED, true),
+                        new Want(off, AdeRowMarks.Autofix.NONE, false))) {
+                    AdeRowIndicators marks = list.marksOf(w.r().id());
+                    assertNotNull(marks, w.r().title());
+                    assertEquals(w.fix(), marks.shownAutofix(), w.r().title());
+                    assertEquals(w.struck(), marks.autofixStruck(), w.r().title());
+                    AdeRowMarks.Pr pull = list.prOf(w.r());
+                    assertEquals(AdeRowIndicators.tip(pull, false, w.fix()), ControlNames.tipText(marks.pr));
+                    if (w.fix() == AdeRowMarks.Autofix.NONE) {
+                        assertFalse(cellText(list, w.r().title()).contains("Auto-fix"), w.r().title());
+                    } else {
+                        assertTrue(
+                                ControlNames.tipText(marks.pr).endsWith(w.fix().words()),
+                                ControlNames.tipText(marks.pr));
+                        assertTrue(
+                                cellText(list, w.r().title())
+                                        .endsWith(", " + w.fix().words()),
+                                "said, not colour alone: " + cellText(list, w.r().title()));
+                        assertTrue(marks.lookup(".ade-autofix-badge")
+                                .getStyleClass()
+                                .contains(w.fix().styleClass()));
+                    }
+                }
+                assertEquals(
+                        AdeRowMarks.Autofix.NONE, list.marksOf(noPr.id()).shownAutofix(), "no pull request: no wrench");
+
+                int drawn = list.rowsDrawn();
+                int redrawn = list.rowsRedrawn();
+                AdeRowIndicators other = list.marksOf(paused.id());
+                list.setAutofixFixing(watching.id(), true);
+                assertEquals(redrawn + 1, list.rowsRedrawn(), "one row drawn again");
+                assertEquals(drawn, list.rowsDrawn(), "the list drew no row");
+                assertTrue(list.autofixFixing(watching.id()));
+                assertEquals(
+                        AdeRowMarks.Autofix.FIXING, list.marksOf(watching.id()).shownAutofix());
+                assertEquals(AdeRowMarks.Autofix.PAUSED, other.shownAutofix(), "the other row is as it was");
+                list.setAutofixFixing(watching.id(), true);
+                assertEquals(redrawn + 1, list.rowsRedrawn(), "the same state draws nothing");
+                list.setAutofixFixing(watching.id(), false);
+                assertEquals(redrawn + 2, list.rowsRedrawn());
+                assertEquals(AdeRowMarks.Autofix.ON, list.marksOf(watching.id()).shownAutofix());
+
+                // The row's menu: an Auto-fix check item for a chat with a pull request, ticked while it is on.
+                assertTrue(list.select(watching.id()));
+                javafx.scene.control.CheckMenuItem item = list.menuRowsForTest().stream()
+                        .filter(i -> i instanceof javafx.scene.control.CheckMenuItem)
+                        .map(i -> (javafx.scene.control.CheckMenuItem) i)
+                        .findFirst()
+                        .orElseThrow();
+                assertEquals(tr("ade.autofix.switch"), item.getText());
+                assertTrue(item.isSelected());
+                assertEquals(AdeSessions.AUTOFIX_TOGGLE, com.editora.editor.MenuChords.commandOf(item));
+                item.fire();
+                assertEquals(List.of("watching"), heard.autofix);
+                assertTrue(list.select(off.id()));
+                assertFalse(list.menuRowsForTest().stream()
+                        .filter(i -> i instanceof javafx.scene.control.CheckMenuItem)
+                        .map(i -> ((javafx.scene.control.CheckMenuItem) i).isSelected())
+                        .findFirst()
+                        .orElseThrow());
+                assertTrue(list.select(noPr.id()));
+                assertTrue(
+                        list.menuRowsForTest().stream().noneMatch(i -> i instanceof javafx.scene.control.CheckMenuItem),
+                        "no pull request: no Auto-fix row");
+            } finally {
+                stage.hide();
+            }
+        });
+        assertEquals("", AdeRowMarks.Autofix.NONE.words());
+        assertEquals(AdeRowIndicators.tip(null, false), AdeRowIndicators.tip(null, false, AdeRowMarks.Autofix.ON));
     }
 
     /**

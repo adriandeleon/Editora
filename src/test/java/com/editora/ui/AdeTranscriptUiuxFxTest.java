@@ -493,9 +493,25 @@ class AdeTranscriptUiuxFxTest {
             assertTrue(waiting.answered);
             assertFalse(card.getStyleClass().contains("ade-side-note-needs-you"), "no longer amber");
             assertTrue(card.getStyleClass().contains("ade-side-note-answered"));
-            assertTrue(status.getText().startsWith("✓ " + tr("ade.sideNote.answered")), status.getText());
+            assertTrue(
+                    status.getText().startsWith(tr("ade.sideNote.state", "✓", tr("ade.sideNote.answered"))),
+                    status.getText());
             assertEquals(tr("ade.sideNote.answeredLine", "Fix tests"), waiting.copyText());
         });
+    }
+
+    /** UI/UX review 2026-12-11, C31: the status line is the catalog's patterns, not glyph, words and time glued. */
+    @Test
+    void theStatusLineIsTheCatalogsPatterns() {
+        long at = 1_765_000_000_000L;
+        String when = ChatMessageBar.timeText(
+                at,
+                at,
+                java.time.ZoneId.systemDefault(),
+                java.util.Locale.getDefault(java.util.Locale.Category.FORMAT));
+        assertEquals(
+                tr("ade.sideNote.statusLine", tr("ade.sideNote.state", "✓", tr("ade.sideNote.answered")), when),
+                AdeSideNoteCard.statusText(note(SessionRecord.Status.NEEDS_YOU, at), true, at));
     }
 
     @Test

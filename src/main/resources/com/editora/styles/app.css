@@ -6210,6 +6210,25 @@
 .agent-panel .agent-tool-card.completed .agent-tool-status { -fx-text-fill: -state-green; }
 .agent-panel .agent-tool-card.failed .agent-tool-status { -fx-text-fill: -state-red; }
 .agent-panel .agent-tool-body { -fx-padding: 0 8 6 26; }
+/* Pictures in the transcript (a tool's screenshot, a prompt's attachment): thumbnails that open the picture whole.
+   Under a tool card's head, open or not; on a prompt card under its text. The focus ring is the accent's, as a
+   button's (docs/ade-transcript.md, "Images"). */
+.agent-panel .agent-tool-card > .agent-image-strip { -fx-padding: 2 8 6 26; }
+.agent-panel .agent-user-turn > .agent-image-strip { -fx-padding: 4 0 2 0; }
+.agent-panel .agent-image-thumb {
+    -fx-cursor: hand;
+    -fx-padding: 2;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-border-color: -color-border-muted;
+    -fx-border-width: 1;
+}
+.agent-panel .agent-image-thumb:hover { -fx-border-color: -color-border-default; }
+.agent-panel .agent-image-thumb:focused { -fx-border-color: -color-accent-emphasis; -fx-border-width: 2; -fx-padding: 1; }
+.agent-panel .agent-image-frame { -fx-background-color: -color-bg-subtle; -fx-background-radius: 4; }
+.agent-panel .agent-image-placeholder { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; -fx-padding: 4; }
+.agent-image-viewer-canvas { -fx-background-color: -color-bg-inset; }
+.agent-image-viewer-status { -fx-text-fill: -color-fg-muted; }
 .agent-panel .agent-tool-location {
     -fx-text-fill: -color-accent-fg;
     -fx-cursor: hand;
@@ -6302,6 +6321,25 @@
 /* The answers, one under another (the scope menu): left-aligned, full width, ↑ ↓ move between them. */
 .agent-panel .agent-permission-option { -fx-alignment: center-left; }
 .agent-panel .agent-permission-rule { -fx-text-fill: -color-fg-muted; }
+/* The question card (the agent's AskUserQuestion): each question under its header chip, its options with what they
+   mean under them, a preview in monospace, then Answer and Decline. */
+.agent-panel .agent-question-chip {
+    -fx-background-color: -color-bg-subtle;
+    -fx-border-color: -color-accent-emphasis;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 0 6 0 6;
+    -fx-font-size: 0.85em;
+    -fx-text-fill: -color-fg-default;
+}
+.agent-panel .agent-question-text { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-question-option { -fx-padding: 0 0 0 4; }
+.agent-panel .agent-question-description { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; -fx-padding: 0 0 0 24; }
+.agent-panel .agent-question-preview {
+    -fx-background-color: -color-bg-default;
+    -fx-border-color: -color-border-muted;
+    -fx-padding: 6;
+}
 
 /* AI Agent: the bar that ends a turn that changed files. */
 .agent-panel .agent-turn-summary {
@@ -6517,6 +6555,12 @@
 .ade-transcript .ade-box-why { -fx-text-fill: -color-fg-muted; }
 /* A recap button the agent offered that Editora will not run: shown as text, never as a button. */
 .ade-transcript .ade-box-offered { -fx-text-fill: -color-fg-muted; -fx-padding: 0 4 0 4; }
+/* A recap action that cannot act now (gap G3): drawn as a disabled button, but still one, so its tooltip says why. */
+.ade-transcript .ade-box-ask .button:blocked { -fx-opacity: 0.45; }
+/* Commit…'s question: the first line's length, warned past 72 characters. */
+.ade-commit-count { -fx-text-fill: -color-fg-muted; }
+.ade-commit-count:warn { -fx-text-fill: -state-amber; }
+.ade-commit-note { -fx-text-fill: -color-fg-muted; }
 /* The plan card (AdePlanCard): one card in the transcript for a plan that waits for approval, in the app's "needs
    you" amber while it waits; once answered it stays, quiet, so the approved plan can be read again (U2). */
 .ade-transcript .ade-plan-card.ade-plan-needs-you {
@@ -6556,6 +6600,13 @@
 .ade-transcript .ade-side-note-failed .ade-box-glyph,
 .ade-transcript .ade-side-note-failed .ade-side-note-status { -fx-text-fill: -state-red; }
 .ade-transcript .ade-side-note-status { -fx-text-fill: -color-fg-muted; }
+/* A side session this chat started (docs/ade-side-sessions.md, "Linked side sessions"): its state now, words led by a
+   glyph (ACC-05). Waiting on you is amber and failed red, as in the sidebar; working takes the accent; the rest the
+   muted ink. */
+.ade-transcript .ade-side-link-status { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-side-link-working .ade-side-link-status { -fx-text-fill: -color-accent-fg; }
+.ade-transcript .ade-side-link-needs-you .ade-side-link-status { -fx-text-fill: -state-amber; }
+.ade-transcript .ade-side-link-failed .ade-side-link-status { -fx-text-fill: -state-red; }
 .ade-transcript .ade-side-note-quote { -fx-padding: 2 0 0 20; -fx-text-fill: -color-fg-default; }
 .ade-transcript .ade-side-note-detail { -fx-padding: 0 0 0 20; -fx-text-fill: -color-fg-muted; -fx-font-family: monospace; }
 .ade-transcript .ade-side-note-actions { -fx-padding: 2 0 0 20; }
@@ -8201,6 +8252,12 @@
 .ade-session-title { -fx-text-fill: -color-fg-default; }
 .ade-session-title.ade-session-unread { -fx-font-weight: bold; }
 .ade-session-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+/* A session marked done (G11): a ✓ before its title, the title and second line dimmed; the trailing marks stay. */
+.ade-session-done .ade-session-title, .ade-session-done .ade-session-detail { -fx-opacity: 0.55; }
+.ade-session-done-mark { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+/* The filter row's Hide done switch (G11), a small ✓ toggle after the filter box. */
+.ade-hide-done { -fx-padding: 3 7 3 7; -fx-background-radius: 6; -fx-text-fill: -color-fg-muted; }
+.ade-hide-done:selected { -fx-background-color: -state-sel; -fx-text-fill: -color-accent-fg; }
 /* The Active / Archived switch at the top of the sidebar (ADE UI/UX review 2026-12-11, W9): two text segments, the one
    listed washed in the selection tint, as the review scope switch's. */
 .ade-sessions-view {
@@ -8236,6 +8293,8 @@
     -ade-pr-draft: -color-fg-muted;
     -ade-dot-unread: ladder(-color-bg-default, #79c0ff 0%, #4493f8 49%, #0969da 50%);
     -ade-dot-working: -color-fg-muted;
+    /* Auto-fix's wrench on the pull request's icon (docs/ade-autofix.md): amber, its own hue beside the PR's. */
+    -ade-autofix: ladder(-color-bg-default, #e3b341 0%, #d29922 49%, #9a6700 50%);
 }
 .ade-row-indicators { -fx-alignment: center-right; }
 .ade-sessions .ade-row-pr, .ade-sessions .ade-row-more {
@@ -8268,6 +8327,28 @@
     -fx-translate-x: 0.35em;
     -fx-translate-y: 0.25em;
 }
+/* Auto-fix on a row: the wrench plain while watching, in a ring while a turn runs, struck through when paused or
+   stopped (its shape as well as its colour, ACC-05). */
+.ade-autofix-badge {
+    -fx-translate-x: 0.4em;
+    -fx-translate-y: -0.3em;
+    -fx-background-color: -color-bg-default;
+    -fx-background-radius: 1em;
+    -fx-padding: 0.05em;
+}
+.ade-autofix-wrench { -fx-fill: -ade-autofix; }
+.ade-autofix-badge.ade-autofix-fixing {
+    -fx-border-color: -ade-autofix;
+    -fx-border-width: 1;
+    -fx-border-radius: 1em;
+}
+.ade-autofix-badge.ade-autofix-paused .ade-autofix-wrench,
+.ade-autofix-badge.ade-autofix-stopped .ade-autofix-wrench { -fx-fill: -color-fg-muted; }
+.ade-autofix-slash { -fx-stroke: -color-fg-default; -fx-stroke-width: 1.2; }
+/* Auto-fix's card in the transcript: the prompt it sent, under what it was about; and the turn's result. */
+.ade-prompt.ade-autofix-card { -fx-border-color: transparent transparent transparent -ade-autofix; -fx-border-width: 0 0 0 2; }
+.ade-autofix-result { -fx-text-fill: -color-fg-muted; }
+.ade-autofix-result.ade-autofix-stopped { -fx-text-fill: -color-fg-default; -fx-font-weight: bold; }
 .ade-dot {
     -fx-font-size: 0.7em;
     -fx-font-weight: bold;
@@ -8313,6 +8394,19 @@
     -fx-border-color: transparent transparent -color-border-default transparent;
     -fx-border-width: 0 0 1 0;
 }
+/* Where a session dragged from the sidebar would land (G11): the side, or the half of the closed split, outlined in the
+   accent over a light wash of it. Off the layout and under the pointer's events. */
+.ade-drop-target {
+    -fx-background-color: -color-accent-subtle;
+    -fx-border-color: -color-accent-emphasis;
+    -fx-border-width: 2;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-opacity: 0.6;
+}
+/* Clean Up Worktrees… (G15): the footer's total, and the progress line under it. */
+.ade-cleanup-footer { -fx-text-fill: -color-fg-muted; }
+.ade-cleanup-progress { -fx-text-fill: -color-fg-default; }
 .ade-side-focused > .ade-side-mark {
     -fx-text-fill: -color-fg-default;
     -fx-font-weight: bold;

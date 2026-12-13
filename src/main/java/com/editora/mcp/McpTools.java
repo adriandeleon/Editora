@@ -607,6 +607,13 @@ final class McpTools {
         if (name.startsWith(com.editora.browser.BrowserTools.PREFIX)) {
             return browserTool(name, args);
         }
+        if (name.equals(McpTerminals.TOOL)) {
+            McpChats.Chat caller = chat;
+            if (caller == null) {
+                throw new UnknownTool(name); // offered to an ADE chat's agent only, as its browser tools are
+            }
+            return McpTerminals.call(m, caller.id(), args);
+        }
         McpChats.Sessions sessions = sessions();
         if (McpChats.TOOLS.contains(name) && sessions == null) {
             throw new UnknownTool(name); // offered to an ADE chat's agent only: no other client learns of them

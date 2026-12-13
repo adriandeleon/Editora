@@ -16,6 +16,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import com.editora.terminal.LinkActions;
+import com.editora.terminal.TerminalView;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -51,6 +52,15 @@ final class AdeTerminalPane extends AdeFolderPane {
             "agent.previousChat",
             "agent.nextChat",
             "agent.selectMode");
+
+    /**
+     * Attach Selection to Prompt (gap G12): the selected terminal text, or the last command and its output, as an
+     * attachment of the shown session's prompt. Its title is {@code command.ade.terminal.attachSelection}.
+     */
+    static final String ATTACH = "ade.terminal.attachSelection";
+
+    /** Where an attachment goes (the shown session's composer); null: the terminal had nothing to attach. */
+    private java.util.function.Consumer<@Nullable AgentMention> attach = m -> {};
 
     /** Each folder's terminal, by its normalized absolute path. */
     private final Map<Path, TerminalPanel> terminals = new LinkedHashMap<>();
@@ -133,6 +143,7 @@ final class AdeTerminalPane extends AdeFolderPane {
         panel.setAccessibleText(tr("ade.terminalPane.name", dir.toString()));
         panel.apply(host.terminalConfig());
         panel.setPassThrough(PASS_THROUGH);
+        panel.setMenuExtras(() -> List.of(RowMenus.row(ATTACH, Icons.attach(), this::attachSelection)));
         panel.usePalette(host.terminalPalette());
         panel.setTargetLabel(TerminalCoordinator::targetLabel);
         panel.setShellPaths(TerminalCoordinator::shellPathsFor);
@@ -225,6 +236,39 @@ final class AdeTerminalPane extends AdeFolderPane {
         if (f != null) {
             host.showInIde(f, AdePaneHost.TERMINAL);
         }
+    }
+
+    /** Sets where Attach Selection to Prompt puts what it takes: the shown session's composer. */
+    void setAttach(java.util.function.Consumer<@Nullable AgentMention> attach) {
+        this.attach = attach;
+    }
+
+    /**
+     * Attach Selection to Prompt (G12): the shown terminal's selection, or with none its last command and output, as
+     * a "Terminal: <first line>" chip on the shown session's prompt, sent as a fenced block. The text is read under
+     * the terminal's lock without waiting (it may come a moment later). False when no terminal shows.
+     */
+    boolean attachSelection() {
+        TerminalPanel panel = shownTerminal();
+        Path f = folder;
+        TerminalView view = panel == null ? null : panel.activeView();
+        if (panel == null || view == null || f == null) {
+            return false;
+        }
+        javafx.scene.control.Tab tab = panel.activeTab();
+        String where = tr("ade.terminal.attachWhere", tab == null ? "" : tab.getText(), f.toString());
+        view.promptText(text -> attach.accept(AgentMention.terminal(text, where)));
+        return true;
+    }
+
+    /**
+     * {@code dir}'s terminal tabs (a normalized absolute path), for {@code terminal_read}; null when the pane keeps no
+     * terminal for it. FX thread.
+     */
+    @Nullable
+    List<TerminalPanel.TabView> tabsOf(Path dir) {
+        TerminalPanel panel = terminals.get(dir);
+        return panel == null ? null : panel.tabViews();
     }
 
     /** How long a question waits for terminals on other machines to say whether they are busy. */

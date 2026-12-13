@@ -400,20 +400,37 @@ class AdePautaChromeFxTest {
                             com.editora.i18n.Messages.tr("ade.menu.branch"),
                             com.editora.i18n.Messages.tr("ade.menu.pr"),
                             com.editora.i18n.Messages.tr("ade.menu.cards"),
-                            com.editora.i18n.Messages.tr("ade.menu.agent")),
+                            com.editora.i18n.Messages.tr("ade.menu.agent"),
+                            com.editora.i18n.Messages.tr("ade.menu.worktrees"),
+                            com.editora.i18n.Messages.tr("ade.menu.goTo")),
                     java.util.List.copyOf(subs.keySet()));
+            // Review, Commit… (G3), Merge, Cherry-pick, Push, both hand-offs and Open in IDE.
             assertEquals(
-                    7, subs.get(com.editora.i18n.Messages.tr("ade.menu.branch")).size(), subs.toString());
-            // Open PR, Fix Checks, Refresh PR, and Auto-fix's switch (docs/ade-autofix.md, AF2).
+                    8, subs.get(com.editora.i18n.Messages.tr("ade.menu.branch")).size(), subs.toString());
+            assertTrue(
+                    subs.get(com.editora.i18n.Messages.tr("ade.menu.branch"))
+                            .contains(com.editora.i18n.Messages.tr("ade.menutitle.ade.commit")),
+                    "Commit… is titled as the menu's other rows, without its \"Session:\" prefix");
+            // Open PR, Fix Checks, Refresh PR, Auto-fix's switch (docs/ade-autofix.md, AF2), Auto-fix Anyway and Turn
+            // Off Auto-fix for Every Session (AF4).
             assertEquals(
-                    4, subs.get(com.editora.i18n.Messages.tr("ade.menu.pr")).size(), subs.toString());
+                    6, subs.get(com.editora.i18n.Messages.tr("ade.menu.pr")).size(), subs.toString());
             // The cards' seven, Rewind to Here (side sessions S2), Find in Transcript (ADE review 2026-12-10, U16),
             // and the transcript's three views, Export Transcript… and Copy as Markdown (G9).
             assertEquals(
                     14, subs.get(com.editora.i18n.Messages.tr("ade.menu.cards")).size(), subs.toString());
-            // Choose Mode, Next Mode, Choose Model (docs/ade-sessions.md, "Mode and model").
+            // Choose Mode, Next Mode, Choose Model (docs/ade-sessions.md, "Mode and model"), then Tools and MCP Servers
+            // (G17), Add Folder and Remove Folder (G16).
             assertEquals(
-                    3, subs.get(com.editora.i18n.Messages.tr("ade.menu.agent")).size(), subs.toString());
+                    6, subs.get(com.editora.i18n.Messages.tr("ade.menu.agent")).size(), subs.toString());
+            // Clean Up Worktrees… (G15 of docs/ade-ccd-gaps-2026-12-11.md).
+            assertEquals(
+                    1,
+                    subs.get(com.editora.i18n.Messages.tr("ade.menu.worktrees")).size(),
+                    subs.toString());
+            // Previous, Next, Next Waiting and Focus Session: moved under Go To to make room for G11's rows.
+            assertEquals(
+                    4, subs.get(com.editora.i18n.Messages.tr("ade.menu.goTo")).size(), subs.toString());
         });
     }
 

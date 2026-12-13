@@ -285,6 +285,25 @@ final class CdpTab implements BrowserTab {
         engine.call(session(), "Page.reload", null);
     }
 
+    /** The colour scheme set on the tab ({@link #colorScheme(String)}); null for the system's. */
+    private volatile @Nullable String colorScheme;
+
+    @Override
+    public void colorScheme(@Nullable String scheme) throws BrowserException {
+        ObjectNode media = engine.params();
+        media.putArray("features")
+                .addObject()
+                .put("name", "prefers-color-scheme")
+                .put("value", scheme == null ? "" : scheme); // empty: the browser's own
+        engine.call(session(), "Emulation.setEmulatedMedia", media);
+        colorScheme = scheme;
+    }
+
+    @Override
+    public @Nullable String colorScheme() {
+        return colorScheme;
+    }
+
     @Override
     public void viewport(int width, int height, boolean mobile) throws BrowserException {
         String s = session();

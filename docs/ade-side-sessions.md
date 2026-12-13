@@ -1042,6 +1042,46 @@ whole, and **Start** (accent) and **Dismiss**, each with an accessible name that
 - `SessionExtrasTest`: the extras round-trip through the index and are left out when unset; chapters and proposals
   in the log, redacted.
 
+## As built (linked side sessions)
+
+The parent shows each side session where it started, with its state now (2026-12-12). Claude Code Desktop puts a card
+in the parent's transcript when a session starts another and keeps its state current there; before this, an ADE
+parent heard of a side session only when its turn ended or it waited on you (the note), so a side session that was
+still working showed only in the sidebar.
+
+- **The event.** `TranscriptEvent.SideStarted(childId, title, at)`, added by `AdeSideSessions.started` from
+  `AdeChatLifecycle.startIn` whenever a chat starts with a parent: New Side Session and the agent's `start_session`
+  (S3, S4) alike. It goes to the parent's live transcript, or to its log when the parent's agent is not running here.
+  It is not a note: not in `unheard`, never sent to the agent, no unread mark, no wake.
+- **In the log.** One line, `{"type":"sideStarted","child":…,"title":…,"at":…}`, the title redacted as every line
+  is. No state: the state is the catalog's, so a log read later never shows a stale one. A line with no chat is
+  dropped. An older build reads the line as an unknown type and skips it.
+- **The card.** `AdeSideLinkCard`: the ⑂ glyph, "Side session · title", the state, the branch, **Open** and **Open
+  Beside** (the note card's `Actions`, which gained `record(childId)`). States: working, needs you, done, failed, idle
+  (the catalog's status), archived, deleted, each led by its own glyph (ACC-05) and with its own style class. Needs
+  you is amber and failed red, as in the sidebar; working takes the accent; the rest are muted. A deleted side session's
+  buttons are disabled. A transcript with no window behind it (a past chat's log) says only that it started, with
+  no state and no buttons.
+- **Live.** `AdeTranscript.sideLinks` keeps the cards; `AdeSessions.listed`, run on every catalog listing, calls
+  `sideSessionsChanged` on the transcript of each side of the split view, which redraws each built card from the
+  record now. A card not built (scrolled far off) reads the record when it is built, and a parent shown later reads
+  it when its transcript is built. Copy and the accessible text say the state shown.
+- **The IDE's AI Agent panel** shows the event as one line, "Side session “…” started".
+
+### Tests and cost (linked side sessions)
+
+- `AdeSideLinkCardFxTest`: each state has its own words, glyph and class; a card follows the record through working,
+  needs you and deleted (its buttons disabled), and Open and Open Beside name the child; in a transcript the event
+  places one card that `sideSessionsChanged` redraws, and a transcript with no window shows no state and no buttons.
+- `TranscriptLogTest.aSideSessionStartedKeepsItsCardButNotItsState`: the line round-trips without a state, a line
+  without a chat is dropped, and the title is redacted.
+- `AdeSideSessionsFxTest` (the real window): New Side Session puts one card in the parent, and back on the parent
+  the card says the child is done. `AdeAgentSideSessionsFxTest`: the agent's `start_session` puts the card in the
+  shown parent, which turns to done while it is shown, from the catalog listing alone.
+- **Cost.** Per catalog listing, one record lookup per built card in the two shown transcripts, and nothing redrawn
+  when the state and branch are as shown; a chat with no side sessions loops over an empty list. Nothing on the
+  typing, rendering or startup path, and no class of it loads on an IDE-only start.
+
 ## Risks
 
 - **Fan-out and cost.** An agent that starts sessions freely multiplies tokens and processes. Mitigations: the start

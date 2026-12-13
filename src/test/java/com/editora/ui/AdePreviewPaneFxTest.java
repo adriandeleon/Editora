@@ -422,15 +422,19 @@ class AdePreviewPaneFxTest {
     @Test
     void sizesAndBackForwardAndReloadActOnTheTab() throws Exception {
         FakeBrowserEngine.Tab tab = openAndShow(chat(folder), "http://localhost:8080/");
-        FxTestSupport.runOnFx(() -> pane.sizeChoice().setValue(AdePreviewPane.Preset.MOBILE));
+        FxTestSupport.runOnFx(() -> pane.choosePreset(AdePreviewPane.Preset.MOBILE));
         Await.until(() -> tab.calls.contains("viewport 375x812 mobile"), "a phone's size");
-        FxTestSupport.runOnFx(() -> pane.sizeChoice().setValue(AdePreviewPane.Preset.DESKTOP));
+        FxTestSupport.runOnFx(() -> pane.choosePreset(AdePreviewPane.Preset.DESKTOP));
         Await.until(() -> tab.calls.contains("viewport 1280x800"), "a desktop's");
         assertEquals(
                 tr("ade.previewPane.size.desktop"),
-                FxTestSupport.callOnFx(() -> pane.sizeChoice()
-                        .getConverter()
-                        .toString(pane.sizeChoice().getValue())));
+                FxTestSupport.callOnFx(() -> pane.sizeList().getText()));
+        assertTrue(
+                FxTestSupport.callOnFx(() -> pane.sizeList().getItems().stream()
+                        .anyMatch(i -> i instanceof javafx.scene.control.RadioMenuItem r
+                                && r.isSelected()
+                                && r.getText().equals(tr("ade.previewPane.size.desktop")))),
+                "the list's row for the size is checked");
 
         CommandRegistry registry = new CommandRegistry();
         AdePreviewPane.register(registry, () -> pane);
@@ -461,6 +465,43 @@ class AdePreviewPaneFxTest {
         CommandRegistry none = new CommandRegistry();
         AdePreviewPane.register(none, () -> null);
         FxTestSupport.runOnFx(() -> none.run(AdePreviewPane.RELOAD)); // the pane is not shown: nothing
+    }
+
+    /**
+     * G13: the size list's Light / Dark / System rows tell the chat's tab its {@code prefers-color-scheme} through CDP
+     * {@code Emulation.setEmulatedMedia}; the tab keeps it while it lives, so the list shows it again when the chat
+     * comes back, and a chat with no page has none to set.
+     */
+    @Test
+    void theColourSchemeIsSetOnTheTabAndKeptWhileItLives() throws Exception {
+        AdePane.Context first = chat(folder);
+        FakeBrowserEngine.Tab tab = openAndShow(first, "http://localhost:8080/");
+        assertEquals(AdePreviewPane.Scheme.SYSTEM, FxTestSupport.callOnFx(pane::scheme));
+
+        CommandRegistry registry = new CommandRegistry();
+        AdePreviewPane.register(registry, () -> pane);
+        FxTestSupport.runOnFx(() -> registry.run(AdePreviewPane.SCHEME_DARK));
+        Await.until(() -> tab.calls.contains("colorScheme dark"), "the tab told dark");
+        assertEquals("dark", tab.colorScheme());
+        assertEquals(
+                tr("ade.previewPane.sizeAndScheme", tr("ade.previewPane.size.fit"), tr("ade.previewPane.scheme.dark")),
+                FxTestSupport.callOnFx(() -> pane.sizeList().getText()),
+                "the list names the scheme beside the size");
+
+        AdePane.Context other = chat(folder);
+        FxTestSupport.runOnFx(() -> pane.followChat(other)); // another chat, with no page
+        assertEquals(AdePreviewPane.Scheme.SYSTEM, FxTestSupport.callOnFx(pane::scheme));
+        assertFalse(
+                FxTestSupport.callOnFx(() -> pane.chooseScheme(AdePreviewPane.Scheme.LIGHT)),
+                "no page: nothing to tell");
+        assertEquals(AdePreviewPane.Scheme.SYSTEM, FxTestSupport.callOnFx(pane::scheme));
+
+        FxTestSupport.runOnFx(() -> pane.followChat(first)); // back: its tab still has dark
+        FxTestSupport.awaitFxCondition(() -> pane.scheme() == AdePreviewPane.Scheme.DARK, "the tab's scheme shown");
+
+        FxTestSupport.runOnFx(() -> registry.run(AdePreviewPane.SCHEME_SYSTEM));
+        Await.until(() -> tab.calls.contains("colorScheme system"), "the system's again");
+        assertNull(tab.colorScheme());
     }
 
     @Test

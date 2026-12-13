@@ -47,6 +47,12 @@ class MenuRowCommandCoverageTest {
                     "AdeChaptersButton",
                     1,
                     "a row per chapter names that chapter, as the session rows name a chat: a chapter is no command (G9)"),
+            allow(
+                    "AdePreviewPane",
+                    2,
+                    "the size list's rows pick a size (Fit, Phone, Tablet, Desktop), a value as in the combo box the"
+                            + " menu replaced; its Colour scheme heading is a disabled label. The scheme rows are"
+                            + " tagged (ade.preview.scheme*)"),
             allow("HttpVariableFixes", 1, "a row per fix names the fix; lsp.codeActions offers the same fixes"),
             allow(
                     "ReviewScopeBar",

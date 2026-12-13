@@ -212,6 +212,79 @@ final class AdeSplitView extends StackPane {
         side.setAccessibleText(open ? tr("ade.split.sideShows", which, shows) : tr("ade.transcript.title"));
     }
 
+    /**
+     * A session dragged from the sidebar (G11) lands on the side under the scene point: with the split open, the side
+     * whose strip or transcript is there; with it closed, the left or the right half of the column, the split opening
+     * onto that side. Null outside the column, or on the divider.
+     */
+    @Nullable
+    BorderPane dropSideAt(double sceneX, double sceneY) {
+        javafx.geometry.Point2D p = sceneToLocal(sceneX, sceneY);
+        if (p == null || !getLayoutBounds().contains(p)) {
+            return null;
+        }
+        if (!open) {
+            return p.getX() < getWidth() / 2 ? left : right;
+        }
+        for (VBox side : List.of(leftSide, rightSide)) {
+            javafx.geometry.Bounds b = side.localToScene(side.getLayoutBounds());
+            if (b.contains(sceneX, sceneY)) {
+                return side == leftSide ? left : right;
+            }
+        }
+        return null;
+    }
+
+    /** The highlight over the side a dragged session would land on (G11); off the layout, under the pointer's events. */
+    private final Region dropMark = new Region();
+
+    /** Which side {@link #dropMark} covers now; null while none. */
+    private @Nullable BorderPane dropShown;
+
+    /**
+     * Highlights {@code side} as where a dragged session lands, or clears the highlight ({@code null}): with the split
+     * closed, the half of the column it would open onto.
+     */
+    void showDrop(@Nullable BorderPane side) {
+        dropShown = side;
+        if (side == null) {
+            getChildren().remove(dropMark);
+            return;
+        }
+        if (!dropMark.getStyleClass().contains("ade-drop-target")) {
+            dropMark.getStyleClass().add("ade-drop-target");
+            dropMark.setManaged(false);
+            dropMark.setMouseTransparent(true);
+        }
+        double x;
+        double y;
+        double w;
+        double h;
+        if (open) {
+            javafx.geometry.Bounds b =
+                    sceneToLocal(sideOf(side).localToScene(sideOf(side).getLayoutBounds()));
+            x = b.getMinX();
+            y = b.getMinY();
+            w = b.getWidth();
+            h = b.getHeight();
+        } else {
+            w = getWidth() / 2;
+            x = side == left ? 0 : w;
+            y = 0;
+            h = getHeight();
+        }
+        if (!getChildren().contains(dropMark)) {
+            getChildren().add(dropMark);
+        }
+        dropMark.resizeRelocate(x, y, w, h);
+    }
+
+    /** The side the drop highlight covers, or null (tests). */
+    @Nullable
+    BorderPane dropShown() {
+        return dropShown;
+    }
+
     /** What the mark over {@code pane} says (tests). */
     String markText(BorderPane pane) {
         return (pane == left ? leftMark : rightMark).getText();
