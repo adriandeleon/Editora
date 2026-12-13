@@ -1,5 +1,6 @@
 package com.editora.dap;
 
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +16,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
@@ -33,6 +35,7 @@ import com.editora.http.SecretGate;
 import com.editora.i18n.Messages;
 import com.editora.process.ProcessRunner;
 import com.sun.net.httpserver.HttpServer;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -40,8 +43,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
@@ -124,6 +127,36 @@ class DebugScriptsIntegrationTest {
                 ex.result().warnings().toString());
     }
 
+    /** Whether {@code stop}'s top frame is at 0-based {@code line} of {@code file} (a real path). */
+    private static boolean isAt(Stop stop, Path file, int line) throws IOException {
+        DapModels.StackFrameInfo top =
+                stop.frames().isEmpty() ? null : stop.frames().get(0);
+        return top != null && top.file() != null && file.equals(top.file().toRealPath()) && top.line() == line;
+    }
+
+    /**
+     * Where the run stopped instead of at a breakpoint ({@code stop}; null: nowhere) and, the run resumed to its end,
+     * what its scripts reported. A script whose Node.js died says so with its exit code. That was this test's flake
+     * (2026-12-12): Node.js 24 died on a V8 check (SIGTRAP, exit code 133) when vscode-js-debug's evaluates raced the
+     * {@code --inspect-brk} break on start, so the inline script never reached its breakpoint and the run stopped first
+     * in {@code check.js}, which read as breakpoints hit in the wrong order.
+     */
+    private String missed(
+            @Nullable Stop stop, AtomicBoolean draining, CountDownLatch done, AtomicReference<List<HttpExchange>> got)
+            throws InterruptedException {
+        String where = stop == null || stop.frames().isEmpty()
+                ? "no stop"
+                : "stopped at " + stop.frames().get(0).file() + ":"
+                        + stop.frames().get(0).line();
+        draining.set(true);
+        Platform.runLater(manager::resume);
+        if (!done.await(30, TimeUnit.SECONDS)) {
+            return where + "; the run did not finish";
+        }
+        HttpTests tests = got.get().get(0).result().tests();
+        return where + "; the scripts reported: " + tests;
+    }
+
     /**
      * Sets the engine's package-private test seam {@code NodeResponseScripts.debuggedPastTimeoutForTest} (run once when
      * a debugged script outlives the timeout an undebugged one is stopped at). It lives in the editora-http library
@@ -168,6 +201,7 @@ class DebugScriptsIntegrationTest {
 
         manager = new DapManager(null);
         BlockingQueue<Stop> stops = new LinkedBlockingQueue<>();
+        AtomicBoolean draining = new AtomicBoolean();
         List<String> errors = new CopyOnWriteArrayList<>();
         manager.setListener(new DapManager.Listener() {
             @Override
@@ -175,6 +209,10 @@ class DebugScriptsIntegrationTest {
 
             @Override
             public void onStopped(int threadId, String reason, List<DapModels.StackFrameInfo> frames) {
+                if (draining.get()) {
+                    manager.resume(); // a failure is being reported: the run goes on to its end (FX thread)
+                    return;
+                }
                 stops.add(new Stop(reason, frames));
             }
 
@@ -238,17 +276,19 @@ class DebugScriptsIntegrationTest {
                 });
 
         Stop inline = stops.poll(60, TimeUnit.SECONDS);
-        assertNotNull(inline, "the .http breakpoint never hit; errors: " + errors);
-        assertEquals(httpFile, inline.frames().get(0).file().toRealPath(), "the frame is the .http file");
-        assertEquals(5, inline.frames().get(0).line(), "at the breakpoint's line of the .http file");
+        if (inline == null || !isAt(inline, httpFile, 5)) {
+            fail("the .http breakpoint (line 5) never hit: " + missed(inline, draining, done, got) + "; errors: "
+                    + errors);
+        }
         // Past the 5 s timeout: a paused script is not stopped. The launch says when its timeout has passed.
         assertTrue(pastTimeout.await(30, TimeUnit.SECONDS), "the script's timeout passed while it was paused");
         Platform.runLater(manager::resume);
 
         Stop inFile = stops.poll(60, TimeUnit.SECONDS);
-        assertNotNull(inFile, "the handler file's breakpoint never hit; errors: " + errors);
-        assertEquals(check.toRealPath(), inFile.frames().get(0).file().toRealPath());
-        assertEquals(1, inFile.frames().get(0).line());
+        if (inFile == null || !isAt(inFile, check.toRealPath(), 1)) {
+            fail("the handler file's breakpoint (line 1) never hit: " + missed(inFile, draining, done, got)
+                    + "; errors: " + errors);
+        }
         Platform.runLater(manager::resume);
 
         assertTrue(done.await(60, TimeUnit.SECONDS), "the run finishes once the scripts are resumed");
