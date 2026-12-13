@@ -210,7 +210,7 @@ class StyleContrastTest {
     void textThatMustBeReadUsesTheMutedRoleNotSubtle() throws Exception {
         Pattern subtle = Pattern.compile("-fx-(text-)?fill\\s*:\\s*-color-fg-subtle\\b");
         List<String> problems = new ArrayList<>();
-        for (String sheet : List.of("app.css", "syntax.css", "editor-themes/adaptive.css")) {
+        for (String sheet : List.of("app.css", "ade.css", "syntax.css", "editor-themes/adaptive.css")) {
             Matcher rule = Pattern.compile("([^{}]+)\\{([^{}]*)\\}").matcher(read(sheet));
             while (rule.find()) {
                 if (!subtle.matcher(rule.group(2)).find()) {

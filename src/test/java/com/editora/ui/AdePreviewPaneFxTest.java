@@ -783,6 +783,34 @@ class AdePreviewPaneFxTest {
         pane = null;
     }
 
+    /**
+     * The pane takes the agent's tab while the agent's first call is still loading its page. The page loads after
+     * the pane read where the tab was (about:blank) but before the pane hears the tab's navigations: the address still
+     * shows the page. It kept about:blank when the pane read the address before it listened (a 30 s flake in
+     * aTabTheAgentOpenedShowsInThePane… on a loaded machine).
+     */
+    @Test
+    void aPageThatLoadsWhileThePaneTakesTheAgentsTabStillFillsTheAddress() throws Exception {
+        AdePane.Context chat = chat(folder);
+        String id = chat.record().id();
+        FxTestSupport.runOnFx(() -> pane.followChat(chat));
+        ChatBrowsers browsers = ChatBrowsers.ifMade();
+        assertNotNull(browsers);
+        browsers.tab(id); // the agent's first call made the chat's tab, still on about:blank
+        FakeBrowserEngine.Tab tab = engine.opened.getFirst();
+        CountDownLatch slowConnection = new CountDownLatch(1);
+        tab.holdOnNavigated = slowConnection;
+
+        Runnable end = browsers.drive(id, () -> {}); // the pane hears the agent drive and takes the tab
+        Await.until(() -> tab.navigatedAsked, "the pane asks to hear the tab's navigations");
+        tab.moveTo("http://localhost:5173/"); // the page loads before the pane's listener is in
+        slowConnection.countDown();
+        end.run();
+
+        FxTestSupport.awaitFxCondition(
+                () -> pane.address().getText().equals("http://localhost:5173/"), "the address shows the page");
+    }
+
     @Test
     void aTabTheAgentOpenedShowsInThePaneAndTheUsersSitesAreTheChats() throws Exception {
         AdePane.Context chat = chat(folder);

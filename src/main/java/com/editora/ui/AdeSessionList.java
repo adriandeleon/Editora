@@ -390,8 +390,12 @@ final class AdeSessionList extends VBox {
      */
     private @Nullable String hiddenSelection;
 
-    /** The New session button. */
-    private final Button add = new Button(tr("ade.session.new.button"));
+    /**
+     * The New session button: a + icon button in the accent, the sidebar's one main action; its tooltip and accessible
+     * name say New session and the chord ({@link #setNewSessionChord}).
+     */
+    private final Button add = Icons.button(
+            Icons.plus(), tr("command.agent.newSession"), null, "accent", "button-icon", AdeChrome.ICON_BUTTON);
 
     /** The filter row's Hide done switch (G11): sessions marked done leave the list while it is on and no filter is typed. */
     private final ToggleButton hideDone = new ToggleButton("✓");
@@ -529,10 +533,10 @@ final class AdeSessionList extends VBox {
         heading.getStyleClass().add("ade-column-title");
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        add.getStyleClass().addAll("flat", "ade-new-session");
+        add.getStyleClass().add("ade-new-session");
         setNewSessionChord(newSessionChord);
         add.setOnAction(e -> actions.newSession());
-        HBox top = UiZoom.spacing(new HBox(heading, spacer, add), 6);
+        HBox top = UiZoom.spacing(new HBox(heading, spacer, add), 8);
         top.setAlignment(Pos.CENTER_LEFT);
 
         filter.setPromptText(tr("ade.sessions.filter"));
@@ -630,7 +634,7 @@ final class AdeSessionList extends VBox {
         filterRow.getStyleClass().add("ade-session-filter-row");
 
         getChildren().addAll(top, views, filterRow, list);
-        UiZoom.spacing(this, 6);
+        UiZoom.spacing(this, 8);
         UiZoom.padding(this, 8);
     }
 

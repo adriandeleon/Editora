@@ -1,6 +1,7 @@
 # ADE window: visual design
 
-Status: design for M3 (the ADE window) and M4 (its side panes). No code yet.
+Status: design for M3 (the ADE window) and M4 (its side panes), both built; the visual system (below) since
+2026-12-12.
 
 The mockups are on the design canvas **[Editora ADE: window design](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP)**.
 It has 13 screens in Editora Light and Editora Dark. Each screen has a sticky note with a numbered legend for
@@ -54,6 +55,52 @@ dot, failed `×` in a red dot, unread a blue dot, done no dot, and ready to merg
 request's icon. The pull request's icon takes GitHub's state colours (open green, merged purple, closed red, draft
 grey) because adl asked for that convention; the green there names a forge's state, as GitHub shows it, not a
 verification by Editora.
+
+## Visual system
+
+Since 2026-12-12 (P1 of [the redesign proposals](ade-redesign-proposals-2026-12-12.md)). The ADE's rules are in
+`src/main/resources/com/editora/styles/ade.css`, apart from `app.css`. The ADE scene loads both, `app.css` first
+(`AdeChrome.sheets()`), and so does every dialog (`Dialogs.styled`). `AdeCssTest` and `AdeVisualSystemFxTest` pin what
+follows.
+
+![The ADE window in the visual system, light](images/ade-redesign-2026-12-12/p1-window-after-light.png)
+
+**Tokens.** `ade.css` uses the theme's AtlantaFX `-color-*` colours and the state tokens of `app.css` (`-state-*`,
+and `-state-key` for keys). It has no fixed colour, so Editora Light and Dark, Primer, High contrast and the other
+bundled themes all draw the ADE. Two names on `.root` in `app.css` give the surfaces a meaning:
+
+| Token | Is | Carries |
+|---|---|---|
+| `-ade-frame` | `-color-bg-subtle` (Porcelain #F4F5F9 in Editora Light) | the header, the sessions sidebar, the pane stripe, the status bar, the gutters between columns, and cards on the paper (the prompt, the task list, the wrap-up card, a Diff hunk) |
+| `-ade-paper` | `-color-bg-default` (white in Editora Light, Ink #1B1E2A in Editora Dark) | the transcript, the composer, the side pane |
+
+The accent (Caret teal) marks the one main action of a region and live work. Periwinkle (`-state-key`) is for keys
+alone: a chord chip.
+
+**One surface per region.** Regions are parted by tone, never by a border line. A list or tree inside a region draws
+no border and no ground of its own: the sessions list is the sidebar, the Diff pane's list is the pane. Two papers side
+by side (the transcript and the side pane, the two sides of a split) are parted by a 4 px gutter of the frame, with no
+grip drawn on it; it takes the accent's tint while it is dragged. A selection is the selection tint (`-state-sel`),
+and the keyboard's place keeps its focus ring.
+
+**Spacing.** Paddings and gaps are on a 4/8 px grid; 2 px is the half step of a dense row.
+
+**Type.** Four sizes: 12 px for meta (a row's second line, counts, the status bar), 13.5 px for the UI (the window's
+own size, on `.ade-window`), 14.5 px for the transcript's body (prompts and replies), 15 px for titles (the window's,
+a column's, an empty state's). They are pixels in `ade.css`, and `UiZoom` scales every length of the sheet, so they
+follow the UI zoom. A glyph mark sized by its row's text (the row's dot) keeps an em size.
+
+**Radii.** 8 px. A key cap (the Go to Session digit, a chord chip) has 4 px; a pill (the waiting count, "↓ Latest")
+is fully round.
+
+**Icon buttons.** A toolbar action with an obvious glyph is an icon button (`AdeChrome.ICON_BUTTON`): the sidebar's
+New session is an accent **+**, the header's Show IDE window the IDE window glyph. Its tooltip and accessible name say
+its words and chord (TBAR-01, TBAR-03), set again on a keymap change; New session stays in the Tab order, Show IDE
+window is reached by its command, menu row and the palette (KBD-15).
+
+**Empty states.** A calm column centred on the paper, at most 520 px wide: a title, one muted sentence, one main
+button in the accent with its chord beside it as a chip, then the quieter extras (recent projects, the agents found,
+the first launch's keymap question).
 
 ## Reusing the IDE agent cells
 

@@ -411,10 +411,9 @@ public final class AdeController implements AdeWindow {
 
         Scene scene = new Scene(sceneRoot, UiZoom.px(read.width), UiZoom.px(read.height));
         scene.setFill(Themes.backgroundFor(shared.getSettings().getTheme()));
-        scene.getStylesheets()
-                .add(UiZoom.sheet(AdeController.class
-                        .getResource("/com/editora/styles/app.css")
-                        .toExternalForm()));
+        for (String sheet : AdeChrome.sheets()) { // app.css, then the ADE's own ade.css
+            scene.getStylesheets().add(UiZoom.sheet(sheet));
+        }
         CodeSheets.apply(scene, shared.getSettings().getEditorTheme()); // syntax colours, as the IDE window has them
         KeyDispatcher keys = new KeyDispatcher(registry, keymap, this::say);
         // The keymap's Toggle Comment key lists the keys here, its Find finds in the transcript and its Find in Files
@@ -610,13 +609,12 @@ public final class AdeController implements AdeWindow {
         projectLabel.getStyleClass().add("ade-project");
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        Button showIde = new Button(tr("ade.showIde.button"));
-        showIde.getStyleClass().add("ade-show-ide");
-        showIde.setOnAction(e -> registry.run(SHOW_IDE));
+        // An icon with its chord in the tooltip, not a large text button (P1 of
+        // docs/ade-redesign-proposals-2026-12-12.md).
+        Button showIde = AdeChrome.showIdeButton(() -> registry.run(SHOW_IDE));
         String tip = showIdeTip();
         ControlNames.tip(showIde, tip);
         showIde.setAccessibleText(tip); // TBAR-01: the name says the chord too
-        showIde.setFocusTraversable(false); // ade.showIde, its menu row and the palette reach it (KBD-15)
         showIdeButton = showIde;
         waitingPill.getStyleClass().add("ade-needs-you-pill");
         waitingPill.setOnAction(e -> registry.run(NEXT_WAITING));

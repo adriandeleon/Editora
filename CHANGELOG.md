@@ -45,6 +45,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as the IDE windows, over the same settings, keymap, chats and language servers; the IDE's AI Agent panel stays as it
   was, and an IDE-only launch loads none of it. It needs AI and the AI Agent on: until they are, its first screen
   offers **Turn on AI** and says what the agent sends where ([docs/subsystems/ade.md](docs/subsystems/ade.md)).
+  - **A visual system of its own (redesign P1).** Each region is one surface, parted from the next by tone, not by a
+    line: the header, the sessions sidebar, the pane stripe and the status bar on the theme's subtle ground, the
+    transcript and the side pane on its paper, with no border around the sessions list or the Diff pane's hunks. Text
+    takes four sizes (12, 13.5, 14.5 and 15 px, which follow the UI zoom), spacing a 4/8 px grid and corners an 8 px
+    radius. **New session** in the sidebar is an accent **+** and **Show IDE window** an icon, each naming its keys in
+    its tooltip; the empty transcript is one calm column with one main button and its keys as a chip. The ADE's rules
+    moved out of `app.css` into `ade.css`, built only on the theme's colours, so every bundled theme draws it
+    ([docs/ade-ui-design.md](docs/ade-ui-design.md#visual-system)).
   - **Opening it.** `editora --ade [--project DIR]`, or **Window → Open ADE** (Ctrl+Alt+A, ⌘⌥A on macOS, `C-x 5 a` in
     Emacs) in the IDE; the same keys or **Show IDE Window** go back. Settings → Workspace → **Start with** picks what
     a launch opens: the IDE (the default), the ADE or both. The app quits when its last window of either kind closes,

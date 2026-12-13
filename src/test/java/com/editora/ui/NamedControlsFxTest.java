@@ -176,8 +176,11 @@ class NamedControlsFxTest {
             assertEquals(
                     1,
                     sheets.stream().filter(s -> s.endsWith("/styles/app.css")).count());
+            // ade.css too, after app.css: the ADE's dialogs draw with its .ade- rules.
+            assertEquals(2, sheets.size(), "app.css and ade.css");
+            assertTrue(sheets.get(1).endsWith("/styles/ade.css"), "ade.css after app.css");
             assertSame(alert, Dialogs.styled(alert));
-            assertEquals(1, sheets.size(), "styling twice adds the sheet once");
+            assertEquals(2, sheets.size(), "styling twice adds each sheet once");
         });
     }
 

@@ -492,10 +492,7 @@ class AdeSessionListFxTest {
 
     private static Stage styledStage(AdeSessionList list, double width, double height) {
         Scene scene = new Scene(list, width, height);
-        scene.getStylesheets()
-                .add(AdeSessionListFxTest.class
-                        .getResource("/com/editora/styles/app.css")
-                        .toExternalForm());
+        scene.getStylesheets().addAll(AdeChrome.sheets());
         Stage stage = new Stage();
         stage.setScene(scene);
         stage.show();
@@ -560,10 +557,7 @@ class AdeSessionListFxTest {
             AdeSessionList list = new AdeSessionList(new Heard(), null);
             list.setRecords(List.of(chat("/src/alpha", "one", 1), chat("/src/alpha", "two", 2)));
             Scene scene = new Scene(list, 320, 400);
-            scene.getStylesheets()
-                    .add(AdeSessionListFxTest.class
-                            .getResource("/com/editora/styles/app.css")
-                            .toExternalForm());
+            scene.getStylesheets().addAll(AdeChrome.sheets());
             Stage stage = new Stage();
             stage.setScene(scene);
             stage.show();

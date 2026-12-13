@@ -194,6 +194,12 @@ public final class FakeBrowserEngine implements BrowserEngine {
         /** Whether {@link #navigate} waits until its thread is interrupted (a call the user stops). */
         public volatile boolean hangNavigate;
 
+        /** What {@link #onNavigated} waits for before it adds its listener (a slow connection); null: none. */
+        public volatile @Nullable CountDownLatch holdOnNavigated;
+
+        /** Whether {@link #onNavigated} was called (it may still wait on {@link #holdOnNavigated}). */
+        public volatile boolean navigatedAsked;
+
         /** What a {@link #navigate} that loaded its page waits for before it returns (the engine's holdLoadEnds). */
         volatile @Nullable CountDownLatch loadEnds;
 
@@ -448,7 +454,17 @@ public final class FakeBrowserEngine implements BrowserEngine {
         }
 
         @Override
-        public Runnable onNavigated(Consumer<String> listener) {
+        public Runnable onNavigated(Consumer<String> listener) throws BrowserException {
+            navigatedAsked = true;
+            CountDownLatch hold = holdOnNavigated;
+            if (hold != null) {
+                try {
+                    hold.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new BrowserException(BrowserException.Reason.TIMEOUT, "onNavigated: interrupted", e);
+                }
+            }
             navigated.add(listener);
             return () -> navigated.remove(listener);
         }

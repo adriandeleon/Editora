@@ -11,6 +11,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import com.editora.command.KeymapManager;
+import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
@@ -21,9 +22,42 @@ import static com.editora.i18n.Messages.tr;
  * What the ADE's middle column shows with no transcript: a chat not open here (its title, what it did, its folder,
  * Open), no chat at all (New session, the agents found here, and Turn on AI while AI is off), and the first launch's
  * keymap question. Static builders: the caller puts the box in a side and keeps what the side shows. FX thread.
+ *
+ * <p>Drawn in the ADE's visual system (docs/ade-ui-design.md, "Visual system"): a calm column centred on the paper, no
+ * wider than {@link #COLUMN_WIDTH}, a title in the title size, one sentence in the muted ink, and one main action in
+ * the accent with its chord beside it as a key chip.
  */
 final class AdeEmptyStates {
     private AdeEmptyStates() {}
+
+    /** How wide an empty state's column grows, at 100 % zoom: a reading measure, not the column's whole width. */
+    static final double COLUMN_WIDTH = 520;
+
+    /** The style class of the column every empty state is drawn in. */
+    static final String EMPTY = "ade-empty";
+
+    /** {@code action} with {@code chord} beside it as a key chip ({@code -state-key}), or alone when it has none. */
+    private static javafx.scene.Node withChord(Button action, @Nullable String chord) {
+        if (chord == null) {
+            return action;
+        }
+        Label chip = new Label(chord);
+        chip.getStyleClass().addAll("chord-chip", "ade-chord-chip");
+        chip.setMinWidth(Region.USE_PREF_SIZE);
+        javafx.scene.layout.HBox row = UiZoom.spacing(new javafx.scene.layout.HBox(action, chip), 8);
+        row.setAlignment(Pos.CENTER);
+        row.getStyleClass().add("ade-empty-action");
+        return row;
+    }
+
+    /** {@code box} as an empty state's column: centred, at most {@link #COLUMN_WIDTH} wide, padded on the grid. */
+    private static VBox asColumn(VBox box, double spacing) {
+        UiZoom.spacing(box, spacing);
+        box.setAlignment(Pos.CENTER);
+        box.getStyleClass().add(EMPTY);
+        UiZoom.padding(box, 24);
+        return box;
+    }
 
     /** A chat not open here, titled {@code title}: what it did, its folder, and Open, which runs {@code open}. */
     static VBox closed(String title, SessionRecord record, Runnable open) {
@@ -40,10 +74,12 @@ final class AdeEmptyStates {
         openButton.setOnAction(e -> open.run());
         Label hint = new Label(tr("ade.session.openHint"));
         hint.getStyleClass().add("ade-placeholder");
-        VBox box = UiZoom.spacing(new VBox(heading, what, folder, openButton, hint), 8);
-        box.setAlignment(Pos.CENTER);
-        box.getStyleClass().add("ade-empty");
-        UiZoom.padding(box, 24);
+        hint.getStyleClass().add("ade-empty-meta");
+        what.setWrapText(true);
+        folder.getStyleClass().add("ade-empty-meta");
+        VBox box = asColumn(new VBox(heading, what, folder, openButton, hint), 8);
+        UiZoom.maxWidth(heading, COLUMN_WIDTH);
+        UiZoom.maxWidth(what, COLUMN_WIDTH);
         return box;
     }
 
@@ -104,26 +140,30 @@ final class AdeEmptyStates {
         if (agents instanceof AdeFirstRun.AgentsLine line) {
             line.noneFoundProperty().addListener((o, was, now) -> accent.run());
         }
-        Label hint = new Label(chord == null ? "" : tr("ade.empty.chord", chord));
-        hint.getStyleClass().add("ade-placeholder");
-        VBox box = UiZoom.spacing(new VBox(heading, body), 10);
+        if (chord != null) {
+            // The chord is the chip beside the button; the button's name says both, for a screen reader (TBAR-01).
+            ControlNames.tip(add, tr("ade.empty.chord", chord));
+            add.setAccessibleText(tr("ade.empty.chord", chord));
+        }
+        body.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        UiZoom.maxWidth(body, COLUMN_WIDTH);
+        VBox box = new VBox(heading, body);
         if (aiCard != null) {
             box.getChildren().add(aiCard); // a chat cannot run until AI is on: say so before New session (U1)
         }
-        box.getChildren().addAll(add, hint);
+        box.getChildren().add(withChord(add, chord));
         if (recent != null) {
+            UiZoom.maxWidth(recent, COLUMN_WIDTH); // in the column's measure, centred with it
             box.getChildren().add(recent); // the first run: a recent project to start in (G18)
         }
         if (agents != null) {
+            UiZoom.maxWidth(agents, COLUMN_WIDTH);
             box.getChildren().add(agents);
         }
         if (keymapCard != null) {
             box.getChildren().add(keymapCard); // an ADE-only first launch: the IDE's Welcome page never shows
         }
-        box.setAlignment(Pos.CENTER);
-        box.getStyleClass().add("ade-empty");
-        UiZoom.padding(box, 24);
-        return scrolling(box);
+        return scrolling(asColumn(box, 12));
     }
 
     /**

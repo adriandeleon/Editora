@@ -87,10 +87,7 @@ class AdeSessionFamilyFxTest {
 
     private static Stage show(AdeSessionList list) {
         Scene scene = new Scene(list, 360, 500);
-        scene.getStylesheets()
-                .add(AdeSessionFamilyFxTest.class
-                        .getResource("/com/editora/styles/app.css")
-                        .toExternalForm());
+        scene.getStylesheets().addAll(AdeChrome.sheets());
         Stage stage = new Stage();
         stage.setScene(scene);
         stage.show();

@@ -39,7 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class StyleColourGuardTest {
 
     /** The app's own stylesheets, the ones whose component rules colour by token. */
-    private static final List<String> SHEETS = List.of("app.css", "syntax.css");
+    private static final List<String> SHEETS = List.of("app.css", "ade.css", "syntax.css");
 
     /**
      * Scoped blocks that set {@code -color-*} tokens, where ICON-08 lets a fixed colour stand: the Markdown preview's

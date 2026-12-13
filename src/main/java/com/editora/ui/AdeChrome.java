@@ -9,6 +9,7 @@ import java.util.function.Supplier;
 
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuBar;
 import javafx.scene.layout.HeaderBar;
@@ -36,6 +37,20 @@ import static com.editora.i18n.Messages.tr;
 public final class AdeChrome {
 
     private AdeChrome() {}
+
+    /** The ADE's own stylesheet: every {@code .ade-} rule, built on the theme's tokens (docs/ade-ui-design.md). */
+    public static final String ADE_CSS = "/com/editora/styles/ade.css";
+
+    /**
+     * The stylesheets an ADE scene is built with, at 100 %, in order: {@code app.css} (the tokens on {@code .root},
+     * the cells the ADE shares with the IDE) and then {@link #ADE_CSS}, so an ADE rule wins a tie with an
+     * {@code app.css} one. A scene takes each through {@code UiZoom.sheet}.
+     */
+    public static List<String> sheets() {
+        return List.of(
+                AdeChrome.class.getResource("/com/editora/styles/app.css").toExternalForm(),
+                AdeChrome.class.getResource(ADE_CSS).toExternalForm());
+    }
 
     /**
      * One menu of the bar: its title's catalog key, its rows (command ids, {@code null} for a separator, {@link
@@ -195,6 +210,27 @@ public final class AdeChrome {
             return all;
         };
     }
+
+    /**
+     * The header's Show IDE window: an icon button (the IDE window glyph), flat, out of the Tab order ({@code
+     * ade.showIde}, its menu row and the palette reach it, KBD-15), that runs {@code action}. The caller sets its tooltip
+     * and accessible name with the chord (TBAR-01, TBAR-03), and sets them again on a keymap change.
+     */
+    public static Button showIdeButton(Runnable action) {
+        Button b = Icons.button(
+                Icons.ideWindow(),
+                tr("ade.showIde.button"),
+                action,
+                "flat",
+                "button-icon",
+                ICON_BUTTON,
+                "ade-show-ide");
+        b.setFocusTraversable(false);
+        return b;
+    }
+
+    /** The style class of the ADE's icon buttons (ade.css draws them square, 8 px radius, the glyph muted). */
+    public static final String ICON_BUTTON = "ade-icon-button";
 
     /**
      * Whether a window built now draws its menu bar in its title bar: the setting is on (it starts on) and the OS is
