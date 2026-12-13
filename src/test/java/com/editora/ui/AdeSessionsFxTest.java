@@ -664,10 +664,11 @@ class AdeSessionsFxTest {
 
     @Test
     void newSessionAsksForTheFolderAgentAndFirstPrompt() throws Exception {
+        // The dialog is New Session with All Options… since the start screen (P5) took New Session.
         start();
         AdeSessions sessions = openAde();
         Dialogs.answerWith(asked -> null); // Cancel: no chat
-        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION));
+        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION_DIALOG));
         FxTestSupport.runOnFx(() -> assertNull(sessions.shownId()));
 
         String[] offered = new String[1];
@@ -677,7 +678,7 @@ class AdeSessionsFxTest {
             prompt.setText("from the dialog #echo");
             return asked.answer(ButtonBar.ButtonData.OK_DONE);
         });
-        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION));
+        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION_DIALOG));
         String id = FxTestSupport.callOnFx(sessions::shownId);
         assertNotNull(id, "Start makes the chat and shows it");
         Await.until(
@@ -978,7 +979,7 @@ class AdeSessionsFxTest {
             said[0] = Dialogs.asked(asked.dialog()).content();
             return asked.answer(ButtonBar.ButtonData.OK_DONE);
         });
-        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION));
+        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION_DIALOG));
         FxTestSupport.runOnFx(() -> assertNull(sessions.shownId(), "no chat starts"));
         assertTrue(startDisabled[0], "Start waits for a folder");
         assertTrue(
@@ -993,7 +994,7 @@ class AdeSessionsFxTest {
                     .orElseThrow());
             return asked.answer(ButtonBar.ButtonData.OK_DONE);
         });
-        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION));
+        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION_DIALOG));
         FxTestSupport.runOnFx(() -> assertNotNull(sessions.shownId(), "no project is allowed"));
     }
 
