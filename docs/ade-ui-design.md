@@ -332,6 +332,64 @@ paused" over them while Stop or a failed turn holds them. The plan limit line (�
 **Not done here.** The `@` list keeps its look; the start screen's composer (P5) and the IDE panel's composer (D5) take
 this card later. The ring is the composer's own; the header's usage ring (P9) is separate.
 
+## Motion
+
+Since 2026-12-13 (P11 of [the redesign proposals](ade-redesign-proposals-2026-12-12.md), "Liveness you can feel"). The
+window shows that the agent works with one calm pulse, never with movement: nothing slides or jumps, and a change in the
+background is said once. `AdeMotion` is where every animation of the window starts; `AdeLivenessFxTest` pins what
+follows, and `AdeLivenessCostProbeTest` measures what it costs.
+
+![A session at work: its row's ring and the header's state pill at the dim end of the pulse, light](images/ade-redesign-2026-12-12/p11-working-light.png)
+
+**One clock per window.** `AdeMotion.Clock` is a single `Timeline` at 12.5 frames a second (`AdeMotion.FRAME`, 80 ms),
+owned by `AdeSessions` and shared by everything that moves while the agent works. Its clients are the sessions list
+(one client for every working row, however many: the list writes the pulse to the cells it has, so the clock holds no
+node), each session header's state pill, and the rows that flash. It runs only while it has a client, the window it
+follows can be seen (showing, not iconified) and motion is not reduced; otherwise it stops by itself, and the
+transcript's own once-a-second clocks are untouched.
+
+| What | How | Length |
+|---|---|---|
+| A working row's ring, the header's state glyph | opacity between 1 and 0.35, one beat for all (`AdeMotion.pulseLevel`) | a beat of 2.4 s, while it works |
+| A background session that finished | its row tinted with the accent (`-state-accent-bg`), behind the row's words, once | 0.15 s up, 0.45 s held, 0.9 s down |
+| … that failed, or began waiting on you | the same, in red (`-state-red-bg`) or amber (`-state-amber-bg`) | the same |
+| A new transcript entry at the end (a prompt, a reply, the work line, the footer) | fades in (`AdeMotion.appear`) | 140 ms |
+| The decision dock | fades in and rises 6 px | 140 ms |
+
+**Calm, not noisy.** Only the glyph pulses, never the words beside it; a flash changes no layout (it is the opacity of
+a tint under the row) and never scrolls the list to the row; the session the window shows (either side of the split
+view) does not flash, since its change is in front of the user. An entry fades in only while the transcript follows
+its end: once the user scrolls up to read, what arrives below neither moves the view nor fades in when they come back
+to it. Opacity and translation lay nothing out.
+
+![A background session's row flashing as its turn finishes, dark](images/ade-redesign-2026-12-12/p11-flash-done-dark.png)
+
+**Reduced motion.** **Settings → AI Agent → ADE sessions → Reduce motion in the ADE** (`adeReduceMotion`, off) turns
+every animation above into its end state at once, and so does the system's reduced-motion setting
+(`Platform.getPreferences().isReducedMotion()`, read by `Motion`) while it is off. Turned on mid-animation, the pulse
+stops at full opacity, a flash ends and a fade shows its node in place. The transcript's ticker then shows a still
+ring for its spinner (ACC-04, Pauta 6.2.0). Not yet covered: the rail's busy badge and the IDE's own spinners, which
+are the IDE's `RunPanel.busySpinner`.
+
+**Streaming.** Measured for P11 on P2's path: as a reply streams in 7-character chunks across a bold run, a list and a
+code block, it never gets shorter between frames once its first render landed; that first render may settle the first
+line by 1 px, while the reply is fading in (`AdeLivenessFxTest.aStreamedReplyNeverShrinksAsItGrows`). Nothing was
+changed there.
+
+**Cost.** The pulse adds frames only where nothing else moved: with the shown session working, the ticker's spinner
+already draws every frame. `AdeLivenessCostProbeTest` (opt-in, `-Dade.liveness.probe=true`), median of three runs on
+the headless test platform, per 10 s of an idle window:
+
+| Window | FX CPU before → after | Frames with a change | FX allocation |
+|---|---|---|---|
+| 1 session working, shown | 1,232 → 1,205 ms | 624 → 624 | 2.0 → 1.8 MB |
+| 10 working, one shown | 1,142 → 1,347 ms | 623 → 624 | 5.4 → 5.4 MB |
+| 10 working in the background, an idle one shown | 151 → 373 ms | 11 → 127 | 4.9 → 4.9 MB |
+| the same, reduced motion | 151 → 149 ms | 11 → 11 | 4.9 → 5.1 MB |
+
+The background case is the pulse itself, about 12.5 frames a second; the clock started at 20 a second and was lowered
+to 12.5 for it (185 frames and 390 ms in one run at 20). The runs vary by about 20 % on a shared machine. Hidden, minimised or with nothing working, the clock does not run.
+
 ## Reusing the IDE agent cells
 
 These cells are reused as they are: user turn, agent message, `AgentStepGroup`, `AgentToolCard`,

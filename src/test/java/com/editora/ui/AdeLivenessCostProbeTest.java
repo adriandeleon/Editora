@@ -108,6 +108,38 @@ class AdeLivenessCostProbeTest {
         measure("ten_working_background", 10, false);
     }
 
+    /** As above under reduced motion (P11's setting): what is left is the commit before it. Skipped before P11. */
+    @Test
+    @Timeout(300)
+    void tenWorkingSessionsInTheBackgroundReducedMotion() throws Exception {
+        java.lang.reflect.Method set;
+        try {
+            set = Class.forName("com.editora.ui.AdeMotion").getDeclaredMethod("setReduceMotion", boolean.class);
+        } catch (ReflectiveOperationException beforeP11) {
+            return;
+        }
+        set.setAccessible(true);
+        java.lang.reflect.Method reduce = set;
+        FxTestSupport.runOnFx(() -> {
+            try {
+                reduce.invoke(null, true);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        try {
+            measure("ten_working_background_reduced", 10, false);
+        } finally {
+            FxTestSupport.runOnFx(() -> {
+                try {
+                    reduce.invoke(null, false);
+                } catch (ReflectiveOperationException e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+        }
+    }
+
     private static void measure(String name, int working, boolean shownWorks) throws Exception {
         TranscriptModel model = new TranscriptModel();
         Stage[] stage = new Stage[1];

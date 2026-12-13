@@ -232,7 +232,8 @@ Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the s
     hollow muted dot. Waiting on you, failed and working win over unread, which the bold title still says.
   - **Drawing.** A pull request or readiness change draws only the rows of the chats it concerns
     (`AdeSessionList.setPr`, `setReadyToMerge`); the list itself redraws no row for it (`rowsDrawn`, `rowsRedrawn`).
-    The glyph has no timer and no animation: the working ring is still (motion is P11's).
+    The glyph has no timer of its own: the working ring pulses on the window's one motion clock, and a background
+    chat's row flashes once when it finishes or begins waiting ([Motion](ade-ui-design.md#motion), P11).
   - The hues are ladders of the app theme's ground, as the Git olive and violet are; each stands 3:1 off the default
     and subtle grounds and a selected row in every bundled theme (`StyleContrastTest`).
 - Typing a character in the list moves it and the focus to the filter (KEY_TYPED, so each key lands once; on

@@ -151,7 +151,7 @@ class AdeLivenessFxTest {
      */
     @Test
     void oneClockPulsesEveryWorkingRowAndThePillHoweverManyWork() throws Exception {
-        long[] t = {10_000};
+        long[] t = {AdeMotion.PULSE_MILLIS * 4}; // a beat begins
         AdeSessionList list = FxTestSupport.callOnFx(() -> new AdeSessionList(new Quiet(), null));
         AdeSessionHeader header = FxTestSupport.callOnFx(() -> new AdeSessionHeader(new StillHost()));
         FxTestSupport.runOnFx(() -> {
@@ -419,5 +419,68 @@ class AdeLivenessFxTest {
             assertEquals(at[1], view.flow().getFirstVisibleIndex(), "the same entry at the top");
             assertEquals(reading, AdeMotion.appearsStarted(), "nothing faded in off screen");
         });
+    }
+
+    /**
+     * Streamed text settles without jitter (P11's check of P2's path): as a reply arrives in chunks, across a bold run, a
+     * list and a code block, each render lands only the reply's unsettled tail, and the reply in the answer column never
+     * gets shorter on the way after its first render. A taller-then-shorter step would be a re-wrap the user sees as a
+     * flicker. Measured on P2's path before P11: no such step, so P11 changes nothing there.
+     */
+    @Test
+    void aStreamedReplyNeverShrinksAsItGrows() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        AdeTranscript view = FxTestSupport.callOnFx(() -> {
+            AdeTranscript t = new AdeTranscript(model, location -> {});
+            shown(new StackPane(t), 900, 700);
+            t.attach();
+            model.add(new TranscriptEvent.Busy(true));
+            model.add(new TranscriptEvent.UserPrompt("Explain the build", null, false));
+            return t;
+        });
+        String reply = "The build runs in **three steps**, and each one reads what the one before it wrote. First, "
+                + "`mvn compile` turns the sources into classes.\n\nThen:\n\n- the tests run against them,\n- the "
+                + "jar is packed,\n- and the image is made last.\n\n```java\nclass Main {\n    public static void "
+                + "main(String[] args) {\n        System.out.println(\"hello\");\n    }\n}\n```\n\nThat is all "
+                + "there is to it: nothing else runs, and nothing waits on the network once the cache is warm.";
+        List<Double> heights = new ArrayList<>();
+        int shrinks = 0;
+        double worst = 0;
+        double firstRender = 0;
+        for (int at = 0; at < reply.length(); at += 7) {
+            String chunk = reply.substring(at, Math.min(reply.length(), at + 7));
+            FxTestSupport.runOnFx(() -> model.add(new TranscriptEvent.AgentText(chunk)));
+            for (int step = 0; step < 2; step++) { // the frame after the chunk, then the one after its render
+                if (step == 1) {
+                    FxTestSupport.runOnFx(view::renderStreaming);
+                    OnFx.until(() -> !view.rendering(), "the render landed");
+                }
+                OnFx.pulses(1);
+                double h = FxTestSupport.callOnFx(() -> {
+                    Node node = view.shownEntries().getLast().node;
+                    return node == null ? 0.0 : node.getLayoutBounds().getHeight();
+                });
+                if (heights.size() == 1) {
+                    firstRender = heights.getLast() - h; // the plain first chunk, then its first render
+                } else if (!heights.isEmpty() && h < heights.getLast() - 0.5) {
+                    shrinks++;
+                    worst = Math.max(worst, heights.getLast() - h);
+                }
+                heights.add(h);
+            }
+        }
+        System.out.printf(
+                java.util.Locale.ROOT,
+                "PERF-ADE-LIVENESS stream.frames %d stream.shrinks %d stream.worst_px %.1f stream.first_render_px %.1f%n",
+                heights.size(),
+                shrinks,
+                worst,
+                firstRender);
+        FxTestSupport.runOnFx(() -> model.add(new TranscriptEvent.Busy(false)));
+        assertTrue(heights.getLast() > 100, "the reply grew: " + heights.getLast());
+        assertEquals(0, shrinks, "the reply got shorter " + shrinks + " times, by up to " + worst + " px");
+        // Its first render may settle the first line by a pixel (line height of plain text against Markdown's); the
+        // reply fades in over that frame (AdeMotion.APPEAR), so it is not seen as a jump.
+        assertTrue(Math.abs(firstRender) <= 1.5, "the first render moved the reply by " + firstRender + " px");
     }
 }

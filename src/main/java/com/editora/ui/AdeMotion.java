@@ -40,11 +40,15 @@ import org.jspecify.annotations.Nullable;
  */
 final class AdeMotion {
 
-    /** How often the window's clock writes the pulse and the flashes: 20 a second, calm and cheap. */
-    static final Duration FRAME = Duration.millis(50);
+    /**
+     * How often the window's clock writes the pulse and the flashes: 12.5 a second. A slow pulse needs no more (each step
+     * moves the opacity by at most 0.07), and each frame it writes is one the window renders: at 20 a second, a window
+     * whose only motion was the pulse spent 2.6 times the FX thread's idle time (AdeLivenessCostProbeTest).
+     */
+    static final Duration FRAME = Duration.millis(80);
 
-    /** One beat of the pulse: dim and back. */
-    static final long PULSE_MILLIS = 2_000;
+    /** One beat of the pulse: dim and back, calm. */
+    static final long PULSE_MILLIS = 2_400;
 
     /** The pulse's dimmest opacity; its brightest is 1. */
     static final double PULSE_LOW = 0.35;
