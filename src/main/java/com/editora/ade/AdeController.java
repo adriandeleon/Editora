@@ -180,12 +180,10 @@ public final class AdeController implements AdeWindow {
     private AdeChrome.@Nullable Menus menus;
     private @Nullable Region statusBar;
     private @Nullable Button showIdeButton;
-    private final Label headerTitle = new Label();
     /** "⚠ 2 waiting": the sessions waiting on you, in the header; runs Go to Next Waiting. Hidden at none (W5). */
     private final Button waitingPill = new Button();
 
     private @Nullable Content content;
-    private final Label projectLabel = new Label();
     private @Nullable SplitPane columns;
     private @Nullable Region sidebar;
     private @Nullable Region sidePane;
@@ -597,16 +595,18 @@ public final class AdeController implements AdeWindow {
         return false;
     }
 
-    /** The header bar: the window's title and project, the Alpha pill, and Show IDE window (WIN-03). */
+    /**
+     * The header bar: the ADE mark with its Alpha pill, the sessions waiting on you, and Show IDE window, beside the
+     * menu bar (WIN-03). The session shown is not repeated here: its title, branch and state are the session header's,
+     * the one place for the session (P9 of docs/ade-redesign-proposals-2026-12-12.md). The window's own title still
+     * names it, for the taskbar.
+     */
     private HBox header() {
         Label title = new Label(tr("ade.title"));
         title.getStyleClass().add("ade-title");
-        headerTitle.getStyleClass().add("ade-chat-title");
-        headerTitle.setMinWidth(0);
         Label alpha = new Label(tr("settings.alpha"));
         alpha.getStyleClass().addAll("settings-stage-pill", "settings-alpha-pill", "ade-alpha-pill");
         alpha.setAccessibleText(tr("ade.alpha.accessible"));
-        projectLabel.getStyleClass().add("ade-project");
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         // An icon with its chord in the tooltip, not a large text button (P1 of
@@ -621,9 +621,8 @@ public final class AdeController implements AdeWindow {
         waitingPill.setFocusTraversable(false); // Go to Next Waiting, its menu row and the palette reach it (KBD-15)
         waitingPill.setVisible(false);
         waitingPill.setManaged(false);
-        HBox header =
-                UiZoom.spacing(new HBox(title, alpha, projectLabel, headerTitle, spacer, waitingPill, showIde), 8);
-        UiZoom.padding(header, 4, 10, 4, 10);
+        HBox header = UiZoom.spacing(new HBox(title, alpha, spacer, waitingPill, showIde), 8);
+        UiZoom.padding(header, 4, 8, 4, 12);
         header.setAlignment(Pos.CENTER_LEFT);
         header.getStyleClass().add("ade-header");
         return header;
@@ -955,8 +954,9 @@ public final class AdeController implements AdeWindow {
     }
 
     /**
-     * The window's title and header name the chat shown and its project ("hello — calc", "hello — No project"); with
-     * no chat shown, the project the window was opened on (ADE review 2026-12-10, U12).
+     * The window's title names the chat shown and its project ("hello — calc", "hello — No project"); with no chat
+     * shown, the project the window was opened on (ADE review 2026-12-10, U12). The header bar does not: the session
+     * header shows the session (P9).
      */
     private void showProject() {
         Content filled = content;
@@ -972,8 +972,6 @@ public final class AdeController implements AdeWindow {
             Path p = project;
             name = p == null || p.getFileName() == null ? null : p.getFileName().toString();
         }
-        projectLabel.setText(name == null ? "" : name);
-        headerTitle.setText(headerChat(name, chat));
         stage.setTitle(windowTitle(chat, name, waitingCount()));
     }
 
@@ -996,14 +994,6 @@ public final class AdeController implements AdeWindow {
             return tr("ade.windowTitle.project", chat);
         }
         return project == null ? tr("ade.windowTitle") : tr("ade.windowTitle.project", project);
-    }
-
-    /** The header's chat title after the project name: "· chat" beside a project, "chat" alone, "" for none. Pure. */
-    static String headerChat(@Nullable String project, @Nullable String chat) {
-        if (chat == null || chat.isEmpty()) {
-            return "";
-        }
-        return project == null || project.isEmpty() ? chat : "· " + chat;
     }
 
     /**
@@ -1193,6 +1183,11 @@ public final class AdeController implements AdeWindow {
                 if (text.equals(echo.text())) {
                     AdeController.this.say(null);
                 }
+            }
+
+            @Override
+            public void note(String text) {
+                echo.note(text); // the header shows it: the Message Log keeps it, the line does not repeat it (P9)
             }
 
             @Override

@@ -35,8 +35,9 @@ class MenuRowCommandCoverageTest {
     private static final Map<String, Allowed> ALLOWED = Map.ofEntries(
             allow(
                     "AdeSessionHeader",
-                    1,
-                    "a row per side session names that chat, as the sidebar's rows do: a chat is no command"),
+                    4,
+                    "a row per side session (in its menu and in ⋯), the parent's row and a row per chapter (⋯) name a"
+                            + " chat or a chapter, as the sidebar's rows do: a chat is no command"),
             allow(
                     "AdeSessionList",
                     3,

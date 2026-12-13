@@ -53,6 +53,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     its tooltip; the empty transcript is one calm column with one main button and its keys as a chip. The ADE's rules
     moved out of `app.css` into `ade.css`, built only on the theme's colours, so every bundled theme draws it
     ([docs/ade-ui-design.md](docs/ade-ui-design.md#visual-system)).
+  - **One header (redesign P9).** The title bar no longer repeats the session: it keeps the menu, the ADE mark, the
+    waiting count and Show IDE window. The session header is one row: the title, which a click, Enter or F2 edits in
+    place (Enter saves, Esc cancels); a `project · branch ← base` chip that opens the branch's actions, **Copy Branch
+    Name** among them, and says where the session works in its tooltip (the status bar no longer does); a state pill
+    (Working with the turn's time, Needs you, Done, Failed, Idle); a small ring of the Claude plan's usage; **Review**
+    with the number of files changed; and **⋯** with every other action of the header, each with its command and keys
+    ([docs/ade-ui-design.md](docs/ade-ui-design.md#the-session-header)).
   - **Sidebar rows that carry the state (redesign P6).** Each session's row starts with one glyph for its most
     important state (waiting on you, failed, working, checks failing, ready to merge, the pull request, unread, done,
     idle), then its title on up to two lines and a line that follows the state: the branch, `+N −M` and how long the

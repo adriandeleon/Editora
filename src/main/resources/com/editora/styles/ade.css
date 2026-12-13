@@ -251,9 +251,6 @@
     -fx-font-weight: bold;
     -fx-font-size: 15px;
 }
-.ade-project {
-    -fx-text-fill: -color-fg-muted;
-}
 /* "⚠ 2 waiting": the sessions waiting on you, in the header; runs Go to Next Waiting (ADE UI/UX review, W5). */
 .button.ade-needs-you-pill {
     -fx-background-color: transparent;
@@ -566,19 +563,79 @@
     -fx-border-color: -state-accent transparent -color-border-default transparent;
     -fx-border-width: 3 0 1 0;
 }
-/* The session header over the transcript (docs/ade-sessions.md, "The session header"): project, base → branch, +N −M.
-   The counts are words as well as colours (ACC-05): "+12 −3". */
+/* The session header over the transcript (docs/ade-sessions.md, "The session header"): title, breadcrumb, state,
+   usage, Review and ⋯ (P9, below). */
 .ade-session-header { -fx-background-color: -ade-paper; }
-.ade-header-project { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
-.ade-header-base, .ade-header-arrow { -fx-text-fill: -color-fg-muted; }
-.ade-header-branch { -fx-padding: 0; }
-.ade-header-counts { -fx-text-fill: -color-fg-muted; -fx-font-family: monospace; }
 /* The side sessions in a chat's header: the parent's menu and a side session's link back (docs/ade-side-sessions.md). */
 .ade-header-side-sessions { -fx-padding: 0 4 0 4; }
 .ade-header-parent { -fx-text-fill: -color-fg-muted; -fx-padding: 0 4 0 4; }
 .ade-header-parent:hover { -fx-text-fill: -color-accent-fg; }
 /* Gone back into the base: a fact about the branch, not a pass or a find, so not green (ICON-18). */
 .ade-header-went-back { -fx-text-fill: -color-fg-muted; -fx-font-style: italic; }
+/* P9 header (docs/ade-ui-design.md, "The session header"): one row on the paper, the one place for the session. The
+   title in the title size, edited in place; the chips (the breadcrumb, the state pill) on the frame's tone, fully
+   round; Review on the frame with its count in the accent; ⋯ an icon button. Each state has its own glyph as well as
+   its colour (ACC-05): amber is "needs you", red "failed", the accent live work, the rest muted (ICON-18). */
+.ade-session-header .ade-header-title {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-fg-default;
+    -fx-cursor: text;
+    -fx-padding: 2 4 2 4;
+    -fx-background-radius: 8;
+}
+.ade-session-header .ade-header-title:hover { -fx-background-color: -ade-frame; }
+.ade-session-header .ade-header-title:focused { -fx-background-color: -state-sel; }
+.ade-session-header .ade-header-title-field { -fx-font-size: 15px; -fx-font-weight: bold; }
+.menu-button.ade-header-crumb {
+    -fx-background-color: -ade-frame;
+    -fx-background-radius: 1em;
+    -fx-padding: 2 8 2 8;
+}
+.menu-button.ade-header-crumb:hover,
+.menu-button.ade-header-crumb:showing { -fx-background-color: -color-neutral-muted; }
+.menu-button.ade-header-crumb > .label { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; -fx-padding: 0; }
+.ade-header-crumb > .arrow-button,
+.ade-header-more > .arrow-button { -fx-padding: 0; }
+.ade-header-crumb > .arrow-button > .arrow,
+.ade-header-more > .arrow-button > .arrow { -fx-padding: 0; visibility: hidden; }
+.ade-state-pill {
+    -fx-background-color: -ade-frame;
+    -fx-background-radius: 1em;
+    -fx-padding: 2 8 2 8;
+}
+.ade-state-pill .ade-state-glyph,
+.ade-state-pill .ade-state-text { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-state-pill.ade-state-working { -fx-background-color: -state-accent-bg; }
+.ade-state-pill.ade-state-working .ade-state-glyph,
+.ade-state-pill.ade-state-working .ade-state-text { -fx-text-fill: -state-accent; }
+.ade-state-pill.ade-state-needs-you { -fx-background-color: -state-amber-bg; }
+.ade-state-pill.ade-state-needs-you .ade-state-glyph,
+.ade-state-pill.ade-state-needs-you .ade-state-text { -fx-text-fill: -state-amber; }
+.ade-state-pill.ade-state-failed { -fx-background-color: -state-red-bg; }
+.ade-state-pill.ade-state-failed .ade-state-glyph,
+.ade-state-pill.ade-state-failed .ade-state-text { -fx-text-fill: -state-red; }
+.ade-usage-ring { -fx-padding: 4; }
+.ade-usage-ring-track { -fx-fill: transparent; -fx-stroke: -color-neutral-muted; -fx-stroke-width: 2.5; }
+.ade-usage-ring-used { -fx-fill: transparent; -fx-stroke: -state-accent; -fx-stroke-width: 2.5; }
+.ade-usage-ring.plan-warn .ade-usage-ring-used { -fx-stroke: -state-amber; }
+.ade-usage-ring.plan-danger .ade-usage-ring-used { -fx-stroke: -state-red; }
+.button.ade-header-review {
+    -fx-background-color: -ade-frame;
+    -fx-background-radius: 8;
+    -fx-padding: 4 12 4 12;
+    -fx-graphic-text-gap: 8;
+}
+.button.ade-header-review:hover { -fx-background-color: -color-neutral-muted; }
+.ade-header-review-count {
+    -fx-background-color: -color-accent-emphasis;
+    -fx-text-fill: -color-fg-emphasis;
+    -fx-background-radius: 1em;
+    -fx-padding: 0 4 0 4;
+    -fx-min-width: 16;
+    -fx-alignment: center;
+    -fx-font-size: 12px;
+}
 /* The side panes (docs/ade-side-panes.md): Plan and Tasks. A task's status is a glyph of its own shape as well as a
    colour (ACC-05); a priority is a word in a neutral pill, never a colour alone. */
 /* ADE Diff pane: the agent's changes or the branch, per file, with Keep/Undo per hunk. */
@@ -828,7 +885,6 @@
 .ade-check-pass { -fx-text-fill: -state-green; }
 /* Pending, cancelled and skipped checks take the muted ink: none of them is broken or a warning (ICON-18). */
 .ade-check-pending, .ade-check-cancel, .ade-check-skipping { -fx-text-fill: -color-fg-muted; }
-.ade-chat-title { -fx-text-fill: -color-fg-default; }
 .ade-echo-action { -fx-padding: 0; }
 /* ---- P1 visual system: icon buttons, the empty states, and region edges (docs/ade-ui-design.md, "Visual system").
    Last in the sheet so these win a tie with the rules above. ---- */
