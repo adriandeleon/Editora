@@ -580,7 +580,11 @@ public enum ConfigSchema {
                     Map.entry(219, (Migration) ConfigMigrations::identity),
                     // v220→221: + adeReduceMotion (off) — the ADE's pulse, flashes and fades; off, they follow the
                     // system's reduced-motion setting (ADE redesign P11). Additive: absent is the default.
-                    Map.entry(220, (Migration) ConfigMigrations::identity)),
+                    Map.entry(220, (Migration) ConfigMigrations::identity),
+                    // v221→222: + adeDensity ("comfortable") and adeReadingWidth ("normal") — the ADE window's
+                    // spacing and its transcript's reading column (ADE redesign P12). Additive: absent is the default,
+                    // which is how the window looked before.
+                    Map.entry(221, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without

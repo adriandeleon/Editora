@@ -275,7 +275,7 @@ class AdeComposerCardFxTest {
             AdeComposer composer = new AdeComposer(p -> {}, () -> {});
             TranscriptModel model = new TranscriptModel();
             composer.follow("one", model);
-            AdeComposer.ContextRing ring = composer.ring();
+            AdeUsageRing ring = composer.ring();
             assertFalse(ring.isVisible(), "nothing before the agent says");
             model.add(new TranscriptEvent.ContextUse(79_999, 100_000));
             assertTrue(ring.isVisible());

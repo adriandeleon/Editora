@@ -120,7 +120,10 @@ and the empty Run and Diff panes; it made P7's pictures (`p7-*.png` there). `doc
 background session's row flashing as it finishes and as another begins waiting; `ademotion` holds the window's motion
 clock still for each. `docs11/ade-jump.txt` opens
 Jump To… (`aderun ade.jump`) over three sessions, one archived, and types words their transcripts hold; it made the
-P10 pictures (`p10-*.png`, the harness's `.dark.png` renamed `-dark.png`).
+P10 pictures (`p10-*.png`, the harness's `.dark.png` renamed `-dark.png`). `docs11/ade-density.txt` shows one session
+in Comfortable and again after `aderun ade.toggleDensity` in Compact, and `docs11/ade-reading.txt` one long answer at
+the Wide reading width with `set uiZoom 125` (the harness applies a seeded `uiZoom` at `start`, as `App.start`
+does); they made P12's pictures (`p12-*.png`).
 
 | Op | Meaning |
 | --- | --- |

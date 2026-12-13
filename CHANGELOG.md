@@ -136,6 +136,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     open issue in the box and names the branch after it. **More options…** (or **New Session with All Options…**)
     opens the dialog. The new strings in the ten other languages are machine-made
     ([docs/ade-ui-design.md](docs/ade-ui-design.md#start-screen)).
+  - **Density and reading width (redesign P12).** Settings → AI → ADE has **Density** (Comfortable, or Compact for
+    tighter rows, headers, composer and rail; also **View → Toggle Compact Density**) and **Reading width** (Narrow
+    600 px, Normal 720 px, Wide 960 px, Full) for the answers' column, which grows with the UI zoom (Normal is 900 px at
+    125 %). In the ADE, Ctrl+= / Ctrl+- / Ctrl+0 zoom the window. The composer's context ring and the header's usage
+    ring are one control. The new strings in the ten other languages are machine-made
+    ([docs/ade-ui-design.md](docs/ade-ui-design.md#density-and-reading-width)).
   - **Opening it.** `editora --ade [--project DIR]`, or **Window → Open ADE** (Ctrl+Alt+A, ⌘⌥A on macOS, `C-x 5 a` in
     Emacs) in the IDE; the same keys or **Show IDE Window** go back. Settings → Workspace → **Start with** picks what
     a launch opens: the IDE (the default), the ADE or both. The app quits when its last window of either kind closes,

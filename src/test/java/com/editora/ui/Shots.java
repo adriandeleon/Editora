@@ -393,6 +393,16 @@ public final class Shots {
                                         () -> Application.setUserAgentStylesheet(Themes.stylesheetFor(th)));
                                 settle(800);
                             }
+                            if (seed.containsKey("uiZoom")) { // App.start's UiZoom.init, which the fixture skips
+                                int zoom = Integer.parseInt(seed.get("uiZoom").trim());
+                                String th = seed.getOrDefault("theme", "\"Editora Light\"")
+                                        .replace("\"", "");
+                                FxTestSupport.runOnFx(() -> {
+                                    Themes.userAgentStylesheetFor(th); // the theme the zoomed sheet is made from
+                                    Themes.applyUiZoom(zoom);
+                                });
+                                settle(800);
+                            }
                         }
                         case "project" -> {
                             int before = FxTestSupport.callOnFx(

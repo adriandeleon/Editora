@@ -230,6 +230,11 @@ final class AdeWindows {
         }
 
         @Override
+        public void settingChanged() {
+            windows.settingChangedFromAde();
+        }
+
+        @Override
         public void shown(AdeWindow ade) {
             if (AfterFirstPaint.held()) {
                 // An ADE-only launch has no IDE content to paint: let the held probes go once the ADE is up.

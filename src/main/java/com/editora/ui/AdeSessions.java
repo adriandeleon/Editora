@@ -517,6 +517,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         return lifecycle.disposed();
     }
 
+    /** Settings' "Reading width" as the transcript's column, in logical pixels at 100 % zoom (P12). */
+    private double readingWidth() {
+        return Settings.adeReadingColumn(shared.getSettings().getAdeReadingWidth());
+    }
+
     /** The folders the chats this window holds work in ({@link AdeChatLifecycle#liveFolders()}). */
     private Set<Path> liveFolders() {
         return lifecycle.liveFolders();
@@ -1731,6 +1736,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         transcript.setProposalActions(proposals.actionsFor(chat.id)); // Start and Dismiss on a proposal (G7)
         transcript.setView(record.extras().transcriptView()); // as the session was last shown (G9)
         transcript.setAlwaysExpandWork(shared.getSettings().isAdeAlwaysExpandWork()); // before attach: no refilter
+        transcript.setReadingWidth(readingWidth()); // P12
         transcript.setOnSelectChange(
                 file -> { // a footer's file chip, after its Review (P2)
                     if (chat.id.equals(sides.focused.shownId)) {
@@ -1832,6 +1838,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 logs.closedView(record, () -> open(record(record.id()).orElse(record)), view -> {
                     view.setView(record.extras().transcriptView());
                     view.setAlwaysExpandWork(shared.getSettings().isAdeAlwaysExpandWork()); // P2
+                    view.setReadingWidth(readingWidth()); // P12
                     view.setProposalActions(proposals.actionsFor(record.id()));
                 });
         VBox.setVgrow(past, Priority.ALWAYS);
@@ -2102,10 +2109,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         }
         if (!disposed()) {
             boolean expand = shared.getSettings().isAdeAlwaysExpandWork();
+            double reading = readingWidth();
             for (AdeTranscript view : java.util.Arrays.asList(sides.focused.view, sides.parked.view)) {
                 if (view != null) {
                     view.setAlwaysExpandWork(expand); // "Always expand the agent's work" turned on or off (P2)
                     view.motionChanged(); // "Reduce motion in the ADE" turned on or off (P11)
+                    view.setReadingWidth(reading); // "Reading width" changed (P12)
                 }
             }
         }

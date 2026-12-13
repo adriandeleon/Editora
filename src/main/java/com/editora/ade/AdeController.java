@@ -36,6 +36,7 @@ import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
 import com.editora.command.KeymapManager;
 import com.editora.config.AdeWindowState;
+import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
@@ -106,6 +107,27 @@ public final class AdeController implements AdeWindow {
     public static final String UI_ZOOM_OUT = "view.uiZoomOut";
     public static final String UI_ZOOM_RESET = "view.uiZoomReset";
 
+    /**
+     * The keymap's text zoom (Ctrl+= / Ctrl+- / Ctrl+0, ⌘= / ⌘- / ⌘0): the editor's text in an IDE window. The ADE
+     * has no editor text, so here those keys run the UI zoom's commands, which zoom the window's content (P12 of
+     * docs/ade-redesign-proposals-2026-12-12.md). The IDE window's keys keep their meaning: the aliases are this
+     * window's dispatcher's alone.
+     */
+    public static final String TEXT_ZOOM_IN_ALIAS = "view.textZoomIn";
+
+    public static final String TEXT_ZOOM_OUT_ALIAS = "view.textZoomOut";
+    public static final String TEXT_ZOOM_RESET_ALIAS = "view.textZoomReset";
+
+    /**
+     * Switches the window between Comfortable and Compact density, Settings' "Density" (P12): the {@link #COMPACT}
+     * style class on the window's root tightens the sidebar's rows, the transcript, the header, the composer and the
+     * rail ({@code ade.css}, "P12 density").
+     */
+    public static final String TOGGLE_DENSITY = "ade.toggleDensity";
+
+    /** The window root's style class while the density is Compact. */
+    public static final String COMPACT = "ade-compact";
+
     /** The IDE's region cycle (ACC-06): here sidebar → transcript → side pane, and back. */
     public static final String NEXT_REGION = "window.other";
 
@@ -155,7 +177,13 @@ public final class AdeController implements AdeWindow {
             SEARCH_ALIAS,
             SEARCH_SESSIONS,
             JUMP_ALIAS,
-            JUMP);
+            JUMP,
+            TEXT_ZOOM_IN_ALIAS,
+            UI_ZOOM_IN,
+            TEXT_ZOOM_OUT_ALIAS,
+            UI_ZOOM_OUT,
+            TEXT_ZOOM_RESET_ALIAS,
+            UI_ZOOM_RESET);
 
     /**
      * The IDE's Settings: here the Settings window on AI Agent ▸ ADE sessions, an IDE window's; with no IDE window
@@ -241,6 +269,9 @@ public final class AdeController implements AdeWindow {
 
     private boolean built;
     private boolean closed;
+
+    /** The window's root, {@code .ade-window}: it carries {@link #COMPACT} while the density is Compact (P12). */
+    private @Nullable Region windowRoot;
 
     private AdeController(
             Host host,
@@ -443,7 +474,13 @@ public final class AdeController implements AdeWindow {
                         SEARCH_SESSIONS,
                         SEARCH_ALIAS,
                         JUMP,
-                        JUMP_ALIAS));
+                        JUMP_ALIAS,
+                        UI_ZOOM_IN,
+                        TEXT_ZOOM_IN_ALIAS,
+                        UI_ZOOM_OUT,
+                        TEXT_ZOOM_OUT_ALIAS,
+                        UI_ZOOM_RESET,
+                        TEXT_ZOOM_RESET_ALIAS));
         AdeChrome.Menus bar = AdeChrome.menus(registry, chords, menuDefs(filled), filled::unavailable);
         bar.sayUnavailableIn(echo::say);
         bar.node().getStyleClass().add("ade-menu-bar");
@@ -462,6 +499,8 @@ public final class AdeController implements AdeWindow {
                         : new VBox(bar.node(), header));
         root.setBottom(status);
         root.getStyleClass().add("ade-window");
+        this.windowRoot = root;
+        applyDensity();
         StackPane sceneRoot = new StackPane(root);
         overlay.install(sceneRoot);
         // A card's command is grayed while its card does not show, a header command while the session shown does not
@@ -782,7 +821,8 @@ public final class AdeController implements AdeWindow {
                                 null,
                                 UI_ZOOM_IN,
                                 UI_ZOOM_OUT,
-                                UI_ZOOM_RESET)),
+                                UI_ZOOM_RESET,
+                                TOGGLE_DENSITY)),
                 new AdeChrome.MenuDef(
                         "menubar.window",
                         rows(
@@ -859,6 +899,7 @@ public final class AdeController implements AdeWindow {
         registry.register(Command.of(UI_ZOOM_IN, () -> echo.say(host.uiZoom(1))));
         registry.register(Command.of(UI_ZOOM_OUT, () -> echo.say(host.uiZoom(-1))));
         registry.register(Command.of(UI_ZOOM_RESET, () -> echo.say(host.uiZoom(0))));
+        registry.register(Command.of(TOGGLE_DENSITY, this::toggleDensity));
         registry.register(Command.of(NEXT_REGION, () -> cycleRegion(1)));
         registry.register(Command.of(PREVIOUS_REGION, () -> cycleRegion(-1)));
         registry.register(Command.of(SETTINGS, this::showSettings));
@@ -1016,10 +1057,56 @@ public final class AdeController implements AdeWindow {
             showIde.setAccessibleText(tip);
         }
         showWaiting(); // the pill's chord, and its words in a new language
+        applyDensity(); // Settings' "Density" (P12)
         Scene scene = stage.getScene();
         if (scene != null) {
             scene.setFill(Themes.backgroundFor(shared.getSettings().getTheme()));
             CodeSheets.apply(scene, shared.getSettings().getEditorTheme());
+        }
+    }
+
+    /** Whether the window is compact: its root carries {@link #COMPACT} (tests). */
+    public boolean compact() {
+        Region root = windowRoot;
+        return root != null && root.getStyleClass().contains(COMPACT);
+    }
+
+    /** The window's root, {@code .ade-window} (tests). */
+    @Nullable
+    public Region windowRoot() {
+        return windowRoot;
+    }
+
+    /**
+     * View ▸ Toggle Compact Density: Settings' "Density" flips, the window takes it at once, and it is saved and applied
+     * in every window, as the Settings row's change is (P12). The echo area says which it is now.
+     */
+    private void toggleDensity() {
+        Settings settings = shared.getSettings();
+        boolean compact = !Settings.ADE_DENSITY_COMPACT.equals(settings.getAdeDensity());
+        settings.setAdeDensity(compact ? Settings.ADE_DENSITY_COMPACT : Settings.ADE_DENSITY_COMFORTABLE);
+        applyDensity();
+        host.settingChanged();
+        echo.say(tr(compact ? "ade.density.compact" : "ade.density.comfortable"));
+    }
+
+    /**
+     * Puts {@link #COMPACT} on the window's root while Settings' "Density" is Compact, and takes it off otherwise: one
+     * style class, whose rules in {@code ade.css} tighten the window's spacing (P12). Nothing else changes per node.
+     */
+    private void applyDensity() {
+        Region root = windowRoot;
+        if (root == null) {
+            return;
+        }
+        boolean compact =
+                Settings.ADE_DENSITY_COMPACT.equals(shared.getSettings().getAdeDensity());
+        if (compact != root.getStyleClass().contains(COMPACT)) {
+            if (compact) {
+                root.getStyleClass().add(COMPACT);
+            } else {
+                root.getStyleClass().remove(COMPACT);
+            }
         }
     }
 
