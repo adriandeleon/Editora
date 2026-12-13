@@ -134,6 +134,37 @@ public final class AcpJson {
         return p;
     }
 
+    /**
+     * {@code params} with {@code folders} (absolute) as {@code additionalDirectories}: more folders the session works
+     * in beside its {@code cwd} (G16). Editora's Claude Code adapter passes each as {@code --add-dir}; an agent that does
+     * not know the field ignores it. Nothing is added for none. Returns {@code params}.
+     */
+    public static ObjectNode withAdditionalDirectories(ObjectNode params, List<String> folders) {
+        if (!folders.isEmpty()) {
+            ArrayNode dirs = params.putArray(ADDITIONAL_DIRECTORIES);
+            folders.forEach(dirs::add);
+        }
+        return params;
+    }
+
+    /**
+     * Editora's ACP extension method (an underscore name, as ACP keeps those for extensions) that asks a session's
+     * agent for its MCP servers and their state (G17): {@code {sessionId}} → {@code {mcpServers: [{name, status,
+     * error?, scope?}]}}, the Claude Code CLI's own {@code mcp_status} answer. An agent that does not know it answers
+     * "method not found".
+     */
+    public static final String MCP_STATUS = "_editora/mcp_status";
+
+    /**
+     * Editora's ACP extension method that turns one of the session's MCP servers off or on (G17): {@code {sessionId,
+     * serverName, enabled}}. The Claude Code CLI's {@code mcp_toggle}, which it keeps per folder, for every later
+     * session there too.
+     */
+    public static final String MCP_TOGGLE = "_editora/mcp_toggle";
+
+    /** The session parameter that names more folders than {@code cwd} ({@link #withAdditionalDirectories}). */
+    public static final String ADDITIONAL_DIRECTORIES = "additionalDirectories";
+
     private static ArrayNode mcpServers(ObjectMapper m, List<McpServer> servers) {
         ArrayNode arr = m.createArrayNode();
         for (McpServer s : servers) {

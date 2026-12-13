@@ -122,6 +122,14 @@ final class AgentCoordinator implements AcpClient.Host {
         }
 
         /**
+         * More folders the agent works in beside {@link #projectRoot} (absolute; an ADE session's extra folders, G16),
+         * each trusted: sent as the session's {@code additionalDirectories}. None by default. FX thread.
+         */
+        default List<String> extraFolders() {
+            return List.of();
+        }
+
+        /**
          * What the Editora Agent's chat may do with side sessions (docs/ade-side-sessions.md, S4): an ADE chat's, the
          * service its other agents reach over MCP through {@link #editoraTools}; null (the AI Agent panel, D11): the
          * agent offers no session tools. FX thread, as the agent starts.
@@ -1847,6 +1855,11 @@ final class AgentCoordinator implements AcpClient.Host {
     /** Most characters an attached diff or problem list sends. */
     static final int MAX_ATTACHMENT_CHARS = 100_000;
 
+    /** {@code text}, cut to {@link #MAX_ATTACHMENT_CHARS}. Pure. */
+    static String capped(String text) {
+        return text.length() > MAX_ATTACHMENT_CHARS ? text.substring(0, MAX_ATTACHMENT_CHARS) : text;
+    }
+
     /** Rows each kind adds to the @ list. */
     static final int MENTION_ROWS = 8;
 
@@ -2156,6 +2169,9 @@ final class AgentCoordinator implements AcpClient.Host {
                         }
                     }
                 }
+                case TERMINAL ->
+                    out.add(new AcpJson.Attachment(
+                            "editora:terminal", m.label(), capped(m.text() == null ? "" : m.text())));
                 case GIT_DIFF -> {
                     Path root = projectRoot != null ? projectRoot : folder;
                     String diff =

@@ -306,6 +306,27 @@ final class AgentSession implements AcpClient.Host {
     }
 
     /**
+     * The MCP servers the live agent reports for this session (G17, {@link AcpJson#MCP_STATUS}); fails when no agent
+     * runs, or it reports none.
+     */
+    CompletableFuture<com.fasterxml.jackson.databind.JsonNode> mcpStatus() {
+        AcpClient c = client;
+        String sid = sessionId;
+        return c == null || !c.isAlive() || sid == null
+                ? CompletableFuture.failedFuture(new IllegalStateException("No agent runs."))
+                : c.mcpStatus(sid);
+    }
+
+    /** Turns the live agent's MCP server {@code name} off or on (G17, {@link AcpJson#MCP_TOGGLE}). */
+    CompletableFuture<com.fasterxml.jackson.databind.JsonNode> mcpToggle(String name, boolean on) {
+        AcpClient c = client;
+        String sid = sessionId;
+        return c == null || !c.isAlive() || sid == null
+                ? CompletableFuture.failedFuture(new IllegalStateException("No agent runs."))
+                : c.mcpToggle(sid, name, on);
+    }
+
+    /**
      * Whether this session runs agent session {@code acpSessionId} live, or is starting it: a resume of it is under
      * way, spawning, initializing or loading, when {@link #isLive} is still false. Another window must not resume it
      * meanwhile: two agents on one session (ADE review 2026-12 round 2, A2). FX thread.
@@ -781,6 +802,7 @@ final class AgentSession implements AcpClient.Host {
         replaying = true;
         keptUntilReplay = keepShown ? entry.label() : null;
         List<AcpJson.McpServer> tools = ops.editoraTools();
+        List<String> extra = ops.extraFolders();
         // A session that ran in a private folder resumes in a new one: that folder went with it. The catalog keeps
         // such a chat with no folder (""), which is not the current directory.
         boolean privateFolder = cwd == null || isPrivateFolder(cwd);
@@ -790,7 +812,7 @@ final class AgentSession implements AcpClient.Host {
                         // take the turn numbers they had, which this session's rewind book knows them by.
                         post((Runnable) () -> replaceKeptTranscript(entry.label()));
                     }
-                    return fresh.resumeSession(entry.sessionId(), folder, tools);
+                    return fresh.resumeSession(entry.sessionId(), folder, tools, extra);
                 })
                 .whenComplete((sid, error) -> post((Runnable) () -> {
                     replaying = false; // after the replayed updates, which the inbox applies first
@@ -873,7 +895,8 @@ final class AgentSession implements AcpClient.Host {
         }
         Path cwd = startFolder(); // null: a private folder, made as the agent starts
         List<AcpJson.McpServer> tools = ops.editoraTools(); // on the FX thread: it reads settings
-        return openSession(cwd, (fresh, folder) -> fresh.newSession(folder, tools));
+        List<String> extra = ops.extraFolders();
+        return openSession(cwd, (fresh, folder) -> fresh.newSession(folder, tools, extra));
     }
 
     /**

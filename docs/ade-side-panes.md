@@ -432,6 +432,22 @@ A terminal in the shown chat's folder. It is the IDE's own Terminal tool window 
 - **Open in IDE** shows the Terminal tool window of the IDE window on the folder. That is the IDE's own terminal, not
   this one: a shell cannot move between windows.
 - A link clicked in the terminal opens the file in the IDE window on the folder, or the URL in the browser.
+- **Attach Selection to Prompt** (G12; `ade.terminal.attachSelection`, in the terminal's right-click menu through
+  `TerminalPanel.setMenuExtras`, and in the palette). `TerminalView.promptText` gives the selection, else the last
+  command with its output: from the row of the last OSC 133 `C` mark's command (its `B`, else `A` mark) down to the next
+  `D`/`A` mark or the cursor; with no marks, the screen. It is read under the buffer lock off the FX thread
+  (`underLockSoon`). `AgentMention.terminal` makes a `TERMINAL` chip, "Terminal: <first line>", whose text is a fenced
+  `console` block (the fence longer than any in the text) after a line naming the tab and folder; it goes with the
+  prompt as an `editora:terminal` attachment, capped as the other attachments are. With no terminal or nothing to take,
+  the echo area says so.
+- **The agent reads it** (G12) with the MCP tool `terminal_read` {lines?: 1–400, default 100; tab?}, listed only for an
+  ADE chat's agent (its relay's chat token), and read-only (`readOnlyHint`). `McpTerminals` holds the window's reader
+  (`AdeTerminalReads`, installed by `AdeSessions`): the chat's folder (its worktree, else its project), that folder's
+  terminal tabs (`AdePanes.terminalTabs`, on the FX thread), and the last lines of the active tab or the one named
+  (`TerminalView.tailText`, off the FX thread), passed through `SecretRedactor` (the shell's environment values and the
+  known token shapes). It refuses with the reason when the folder has no terminal open here, or the tab is not one of
+  its tabs. **No tool types into the user's terminal** (decision, G12): the agent has its own shell for commands; typing
+  into the user's shell would be a later feature that asks first each time.
 
 ### Files
 
@@ -554,6 +570,30 @@ thread (`AdePaneHost.scans`: a virtual thread in the app), one scan at a time: t
 one ended (`AdeRunningSection.EVERY`), and 0.6 s after a Stop. Hiding the pane, or moving to another chat, stops the
 loop, detaches from the transcript and drops a scan still under way. Nothing of it loads on an IDE-only start
 (`AdeClassesNotLoadedTest`).
+
+#### Run configurations
+
+Between Running and the last test run (G13, `AdeConfigSection`): the run configurations the IDE saved for the chat's
+project, read from its windows' store (`<config>/projects/<id>.json`, `WorkspaceState.runConfigurations`, through
+`ProjectManager.find`; `AdePaneHost.runConfigurations`) off the FX thread each time the pane shows the folder. A folder
+that is no IDE project has none (run configurations belong to projects, adl 2026-10-16), and the section hides.
+
+**Start** (`ade.run.startConfig`) starts one in the chat's folder with no IDE window (`AdeConfigRuns`): the command line
+the IDE's script runner builds for it (`ShellCommand` for a shell script's shebang or interpreter, `make <target>`, the
+folder's package manager's `run <script>` from its lock file, `node <file>`, the folder's `.venv`/`venv` Python, else
+`python3`, for a script or `-m` module), its arguments, environment over the user's, and working folder. A path in the
+project is taken to the same path in the worktree, so a worktree session runs its own copy. Both streams go to
+`<config>/ade-runs/<folder hash>-<name>.log`, replaced by the next start, after the command line. The process is a Run
+process of `ProcessRegistry` (the Activity view lists it, quitting ends it) and closing the window ends it.
+
+It shows under Running with the source *started from the ADE* (`Source.ADE`, an `IdeRun` named after the
+configuration): **Log** opens the log file in the IDE, and **Stop** ends it and its descendants without asking (the user
+started it here), forcibly after the registry's grace period.
+
+A configuration the ADE does not start says why on its row, and its button is **Open in IDE** (the IDE window's Run on
+the folder): Java and Spring Boot (the language server resolves the class path and main class), the JVM script
+languages and compiled languages (C, C++, Go, Rust, Dart: they build first), one on a deployment, one run in a
+terminal, one with a before-launch step, and one that names nothing to run.
 
 #### Last test run
 
@@ -814,6 +854,8 @@ way is not archived again for the rest of the window's life.
   Run console's only (a configuration run in a Terminal tab is not listed, unless it listens on a port from the folder).
 - On Windows the Running section places a process by its command line, so one started with a relative path is missed.
 - The Files viewer has no syntax colouring.
+- The Run pane's Start starts shell, Make, npm, Node.js and Python configurations only; the others need an IDE window
+  (G13). A configuration's run is not kept past the window: a new window does not list what an earlier one started.
 - In the Diff pane: adding a review comment from a hunk (comments are added in the IDE). Kept branch hunks, and
   which comments were sent, are not stored: a new window counts every open comment again.
 - Default chords for `tool.ade*`, with the other ADE-only commands (see The stripe and the menu).

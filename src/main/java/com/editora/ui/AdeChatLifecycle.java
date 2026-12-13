@@ -702,6 +702,8 @@ final class AdeChatLifecycle {
                         : created.withWorktree(tree.folder().toString(), tree.branch(), tree.base())
                                 .withBaseTyped(!request.baseBranch().isBlank()))
                 .withModelAndMode(request.model(), request.mode())
+                .withExtraFolders(
+                        request.extraFolders().stream().map(Path::toString).toList())
                 .withParent(parentId, by);
         if (!records.isOpen()) {
             return null;

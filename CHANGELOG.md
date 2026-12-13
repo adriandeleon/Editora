@@ -276,6 +276,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     (Ctrl+Alt+Shift+I and X, ⌘⌥⇧I and X), the mode and model chips' tooltips and Send's name their keys, and the
     chips' menus open upward. The new strings in the ten other languages are machine-made and wait for a native
     speaker's review.
+  - **The agent and the Terminal pane.** **Attach Selection to Prompt** (the terminal's right-click menu, and
+    **Terminal: Attach Selection to Prompt**) puts the selected terminal text, or the last command and its output,
+    into the composer as a *Terminal: …* chip sent with the prompt. The session's agent can read the terminal of its
+    folder with Editora's read-only `terminal_read` tool (the tab names and up to 400 last lines, secrets hidden); no
+    tool types into your terminal ([docs/ade-side-panes.md](docs/ade-side-panes.md#terminal)).
+  - **Run configurations in the Run pane.** The project's run configurations are listed with **Start**, which runs a
+    shell, Make, npm, Node.js or Python configuration in the session's folder with no IDE window; it shows under
+    Running *started from the ADE* with its **Log** and **Stop**. A configuration that needs an IDE window (Java,
+    Spring Boot, compiled languages, deployments) says why and offers **Open in IDE**
+    ([docs/ade-side-panes.md](docs/ade-side-panes.md#run-configurations)).
+  - **Preview colour scheme.** The Preview pane's size list also sets the page's colour scheme, **Light**, **Dark** or
+    **System** (CSS `prefers-color-scheme`), kept per tab ([docs/ade-browser.md](docs/ade-browser.md)).
+  - **More folders per session.** A Claude Code CLI session can work in extra folders, added in **New session** or with
+    **Session: Add Folder…** (each trusted first) and passed as `--add-dir` when the agent next starts; the header's
+    project tooltip lists them. Other agents have no such option over ACP, and the commands say so
+    ([docs/ade-sessions.md](docs/ade-sessions.md#more-folders)).
+  - **Tools and MCP servers.** **Session: Tools and MCP Servers…** shows whether the agent has Editora's tools and the
+    MCP servers it reports with their state; for Claude Code each has an **On** switch, which the CLI keeps for the
+    folder. The Session menu's **Mode and Model** submenu is now **Agent**
+    ([docs/ade-sessions.md](docs/ade-sessions.md#tools-and-mcp-servers)). The new strings in the ten other languages
+    are machine-made and wait for a native speaker's review.
 - **The agent panel colours code.** In the IDE's AI Agent panel, the lines a Write, Edit or patch card shows are
   coloured by the file's language, and so is a reply's fenced code block, also while it streams, in the editor
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).

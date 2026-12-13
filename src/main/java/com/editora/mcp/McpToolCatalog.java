@@ -407,6 +407,9 @@ final class McpToolCatalog {
         if (sessions) {
             sessionTools(tools);
         }
+        if (browser) {
+            tools.add(McpTerminals.schema(m)); // an ADE chat's agent: its folder's terminal, read-only (G12)
+        }
         for (JsonNode t : tools) {
             annotate((ObjectNode) t);
             if (McpTasks.TOOLS.contains(t.get("name").asText())) {
@@ -524,6 +527,7 @@ final class McpToolCatalog {
             case "start_session" -> new Info("Start Side Session", Kind.COMMAND);
             case "send_to_session" -> new Info("Send to Session", Kind.COMMAND);
             case "list_sessions" -> new Info("List Sessions", Kind.READ);
+            case McpTerminals.TOOL -> new Info("Read Terminal", Kind.READ);
             default -> throw new IllegalStateException("No annotations for tool " + name);
         };
         tool.put("title", info.title());

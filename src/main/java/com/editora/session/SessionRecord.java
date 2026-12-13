@@ -1,5 +1,6 @@
 package com.editora.session;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -59,6 +60,9 @@ import org.jspecify.annotations.Nullable;
  * @param markedDone the user marked the chat done (docs/ade-sessions.md, "Marking a session done"): its sidebar row is
  *     dimmed with a ✓ and sorts after its group's other chats. Not archived and not stopped; a turn that starts or a
  *     question that waits on the user clears it ({@link #withStatus}). Schema 3 of the catalog
+ * @param extraFolders more folders the chat's agent works in beside its own (absolute paths; G16): Claude Code gets
+ *     each as {@code --add-dir}. Never null, empty for none. Optional, with no schema bump (as {@code autofix}): an
+ *     older build drops them on its next write
  */
 public record SessionRecord(
         String id,
@@ -89,7 +93,8 @@ public record SessionRecord(
         StartedBy startedBy,
         long notesSeenAt,
         @Nullable AutofixRecord autofix,
-        boolean markedDone) {
+        boolean markedDone,
+        List<String> extraFolders) {
 
     /** Who started a chat ({@link #startedBy}). */
     public enum StartedBy {
@@ -155,6 +160,74 @@ public record SessionRecord(
         if (autofix != null && !autofix.worthKeeping()) {
             autofix = null;
         }
+        extraFolders = extraFolders == null ? List.of() : List.copyOf(extraFolders);
+    }
+
+    /**
+     * A record with no extra folders: the shape before {@link #extraFolders} (older readers and tests), marked done
+     * or not.
+     */
+    public SessionRecord(
+            String id,
+            String agentId,
+            @Nullable String acpSessionId,
+            String projectFolder,
+            @Nullable String worktreeFolder,
+            @Nullable String branch,
+            @Nullable String baseBranch,
+            String title,
+            Status status,
+            @Nullable String model,
+            @Nullable String mode,
+            boolean pinned,
+            boolean archived,
+            boolean unread,
+            long createdAt,
+            long updatedAt,
+            @Nullable String lastRecap,
+            int prNumber,
+            @Nullable String forge,
+            Map<String, String> reviewedFiles,
+            @Nullable String worktreeSnapshot,
+            boolean baseTyped,
+            @Nullable String merged,
+            @Nullable String mergedHead,
+            @Nullable String parentId,
+            StartedBy startedBy,
+            long notesSeenAt,
+            @Nullable AutofixRecord autofix,
+            boolean markedDone) {
+        this(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                model,
+                mode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
+                merged,
+                mergedHead,
+                parentId,
+                startedBy,
+                notesSeenAt,
+                autofix,
+                markedDone,
+                List.of());
     }
 
     /** A record not marked done: the shape before {@link #markedDone} (the catalog's older readers and tests). */
@@ -352,7 +425,8 @@ public record SessionRecord(
                 startedBy,
                 notesSeenAt,
                 autofix,
-                markedDone);
+                markedDone,
+                extraFolders);
     }
 
     /**
@@ -389,7 +463,8 @@ public record SessionRecord(
                 startedBy,
                 notesSeenAt,
                 autofix,
-                markedDone && value != Status.WORKING && value != Status.NEEDS_YOU);
+                markedDone && value != Status.WORKING && value != Status.NEEDS_YOU,
+                extraFolders);
     }
 
     public SessionRecord withAcpSessionId(@Nullable String value) {
@@ -422,7 +497,8 @@ public record SessionRecord(
                 startedBy,
                 notesSeenAt,
                 autofix,
-                markedDone);
+                markedDone,
+                extraFolders);
     }
 
     /** The chat in its own worktree {@code folder} on {@code branch}, cut from {@code base}; all null for none. */
@@ -456,7 +532,8 @@ public record SessionRecord(
                 startedBy,
                 notesSeenAt,
                 autofix,
-                markedDone);
+                markedDone,
+                extraFolders);
     }
 
     public SessionRecord withModelAndMode(@Nullable String newModel, @Nullable String newMode) {
@@ -489,7 +566,8 @@ public record SessionRecord(
                 startedBy,
                 notesSeenAt,
                 autofix,
-                markedDone);
+                markedDone,
+                extraFolders);
     }
 
     public SessionRecord withPinned(boolean value) {
@@ -522,7 +600,8 @@ public record SessionRecord(
                 startedBy,
                 notesSeenAt,
                 autofix,
-                markedDone);
+                markedDone,
+                extraFolders);
     }
 
     public SessionRecord withArchived(boolean value) {
@@ -555,7 +634,8 @@ public record SessionRecord(
                 startedBy,
                 notesSeenAt,
                 autofix,
-                markedDone);
+                markedDone,
+                extraFolders);
     }
 
     public SessionRecord withUnread(boolean value) {
@@ -588,7 +668,8 @@ public record SessionRecord(
                 startedBy,
                 notesSeenAt,
                 autofix,
-                markedDone);
+                markedDone,
+                extraFolders);
     }
 
     /** The chat as of a turn at {@code now} (epoch milliseconds). */
@@ -622,7 +703,8 @@ public record SessionRecord(
                 startedBy,
                 notesSeenAt,
                 autofix,
-                markedDone);
+                markedDone,
+                extraFolders);
     }
 
     public SessionRecord withLastRecap(@Nullable String value) {
@@ -655,7 +737,8 @@ public record SessionRecord(
                 startedBy,
                 notesSeenAt,
                 autofix,
-                markedDone);
+                markedDone,
+                extraFolders);
     }
 
     /** The pull request {@code number} on {@code newForge}; 0 and null for none. */
@@ -689,7 +772,8 @@ public record SessionRecord(
                 startedBy,
                 notesSeenAt,
                 autofix,
-                markedDone);
+                markedDone,
+                extraFolders);
     }
 
     /** The files marked as reviewed in the Diff pane, path to fingerprint; empty for none. */
@@ -723,7 +807,8 @@ public record SessionRecord(
                 startedBy,
                 notesSeenAt,
                 autofix,
-                markedDone);
+                markedDone,
+                extraFolders);
     }
 
     /** The ref that keeps the removed worktree's state; null for none. */
@@ -757,7 +842,8 @@ public record SessionRecord(
                 startedBy,
                 notesSeenAt,
                 autofix,
-                markedDone);
+                markedDone,
+                extraFolders);
     }
 
     /** Whether the user typed the base the worktree was cut from ({@link #baseTyped}). */
@@ -791,7 +877,8 @@ public record SessionRecord(
                 startedBy,
                 notesSeenAt,
                 autofix,
-                markedDone);
+                markedDone,
+                extraFolders);
     }
 
     /**
@@ -828,7 +915,8 @@ public record SessionRecord(
                 startedBy,
                 notesSeenAt,
                 autofix,
-                markedDone);
+                markedDone,
+                extraFolders);
     }
 
     /**
@@ -865,7 +953,8 @@ public record SessionRecord(
                 by,
                 notesSeenAt,
                 autofix,
-                markedDone);
+                markedDone,
+                extraFolders);
     }
 
     /** The newest child turn end, epoch milliseconds, the chat's agent has been told about ({@link #notesSeenAt}). */
@@ -899,7 +988,8 @@ public record SessionRecord(
                 startedBy,
                 value,
                 autofix,
-                markedDone);
+                markedDone,
+                extraFolders);
     }
 
     /** This chat's Auto-fix, {@code null} for none (off). */
@@ -933,7 +1023,46 @@ public record SessionRecord(
                 startedBy,
                 notesSeenAt,
                 value,
-                markedDone);
+                markedDone,
+                extraFolders);
+    }
+
+    /**
+     * This chat with {@code folders} as its extra folders (G16): absolute paths the agent may also read and write,
+     * beside its own folder. Claude Code takes them as {@code --add-dir} when it next starts.
+     */
+    public SessionRecord withExtraFolders(List<String> folders) {
+        return new SessionRecord(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                model,
+                mode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
+                merged,
+                mergedHead,
+                parentId,
+                startedBy,
+                notesSeenAt,
+                autofix,
+                markedDone,
+                folders);
     }
 
     /** This chat marked done, or not ({@link #markedDone}). */
@@ -969,7 +1098,8 @@ public record SessionRecord(
                         startedBy,
                         notesSeenAt,
                         autofix,
-                        value);
+                        value,
+                        extraFolders);
     }
 
     /** Whether the chat's Auto-fix switch is on. */

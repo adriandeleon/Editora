@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -32,9 +33,13 @@ import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
-import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.Clipboard;
@@ -55,7 +60,6 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.stage.Window;
-import javafx.util.StringConverter;
 
 import com.editora.base.Os;
 import com.editora.browser.BrowserException;
@@ -66,6 +70,8 @@ import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
 import com.editora.editor.ControlNames;
+import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.session.TranscriptModel;
 import org.jspecify.annotations.Nullable;
@@ -134,6 +140,44 @@ final class AdePreviewPane implements AdePane {
         }
     }
 
+    /**
+     * The colour scheme the page is told the user prefers ({@code prefers-color-scheme}, gap G13): the system's (no
+     * emulation), light or dark. Set on the chat's tab through CDP {@code Emulation.setEmulatedMedia} and kept by that
+     * tab while it lives.
+     */
+    enum Scheme {
+        SYSTEM(null),
+        LIGHT("light"),
+        DARK("dark");
+
+        /** The media feature's value; null for none (the system's). */
+        final @Nullable String value;
+
+        Scheme(@Nullable String value) {
+            this.value = value;
+        }
+
+        String title() {
+            return tr("ade.previewPane.scheme." + name().toLowerCase(Locale.ROOT));
+        }
+
+        /** The scheme a tab reports ({@link BrowserTab#colorScheme}); the system's for any other value. */
+        static Scheme of(@Nullable String value) {
+            for (Scheme s : values()) {
+                if (java.util.Objects.equals(s.value, value)) {
+                    return s;
+                }
+            }
+            return SYSTEM;
+        }
+    }
+
+    /** The colour-scheme commands (Preview: Light, Dark, System Colour Scheme), by scheme. */
+    static final String SCHEME_LIGHT = "ade.preview.schemeLight";
+
+    static final String SCHEME_DARK = "ade.preview.schemeDark";
+    static final String SCHEME_SYSTEM = "ade.preview.schemeSystem";
+
     /** What the page area says instead of a page. */
     enum Empty {
         NONE,
@@ -184,7 +228,16 @@ final class AdePreviewPane implements AdePane {
     private final VBox poppedNote = new VBox();
 
     private final TextField address = new TextField();
-    private final ChoiceBox<Preset> size = new ChoiceBox<>();
+    /** The size list: the page's size, then its colour scheme (G13), each a group of radio rows. */
+    private final MenuButton size = new MenuButton();
+
+    private final ToggleGroup sizes = new ToggleGroup();
+    private final ToggleGroup schemes = new ToggleGroup();
+    private final Map<Preset, RadioMenuItem> sizeRows = new java.util.EnumMap<>(Preset.class);
+    private final Map<Scheme, RadioMenuItem> schemeRows = new java.util.EnumMap<>(Scheme.class);
+    /** The colour scheme the shown chat's tab has. */
+    private Scheme scheme = Scheme.SYSTEM;
+
     private final Label status = new Label();
 
     /** "The agent is using this page", with Stop, while the chat's agent is in a browser tool call (B3). */
@@ -290,23 +343,7 @@ final class AdePreviewPane implements AdePane {
         address.setOnAction(e -> open(address.getText()));
         HBox.setHgrow(address, Priority.ALWAYS);
         address.setMinWidth(0);
-        size.getItems().setAll(Preset.values());
-        size.setValue(Preset.FIT);
-        size.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(@Nullable Preset p) {
-                return p == null ? "" : p.title();
-            }
-
-            @Override
-            public Preset fromString(String s) {
-                return Preset.FIT;
-            }
-        });
-        size.setAccessibleText(tr("ade.previewPane.size"));
-        ControlNames.tip(size, tr("ade.previewPane.size"));
-        size.getStyleClass().add("ade-preview-size");
-        size.valueProperty().addListener((o, was, now) -> setPreset(now == null ? Preset.FIT : now));
+        buildSizeList();
         HBox row = UiZoom.spacing(new HBox(back, forward, reload, address, external, size, popOut), 4);
         row.setAlignment(Pos.CENTER_LEFT);
         row.getStyleClass().add("ade-preview-row");
@@ -627,6 +664,7 @@ final class AdePreviewPane implements AdePane {
         chatGeneration++;
         chatId = null;
         tab = null;
+        showScheme(Scheme.SYSTEM);
         console.follow(null);
         agentDriving = false;
         driving.setVisible(false);
@@ -653,6 +691,7 @@ final class AdePreviewPane implements AdePane {
         }
         stopCast();
         tab = t;
+        showScheme(Scheme.of(t.colorScheme())); // the tab keeps its scheme while it lives
         long generation = chatGeneration;
         run(calls, () -> {
             try {
@@ -1008,13 +1047,100 @@ final class AdePreviewPane implements AdePane {
     }
 
     private void setPreset(Preset p) {
+        RadioMenuItem row = sizeRows.get(p);
+        if (row != null && !row.isSelected()) {
+            row.setSelected(true);
+        }
         if (p == preset) {
             return;
         }
         preset = p;
+        refreshSizeText();
         if (casting) {
             cast();
         }
+    }
+
+    /**
+     * The size list: Fit, Phone, Tablet and Desktop, then the colour scheme the page is told the user prefers (Light,
+     * Dark, System; G13). One button, as before, naming the size and, when it is not the system's, the scheme.
+     */
+    private void buildSizeList() {
+        size.getStyleClass().add("ade-preview-size");
+        ControlNames.tip(size, tr("ade.previewPane.size"));
+        for (Preset p : Preset.values()) {
+            RadioMenuItem sizeRow = new RadioMenuItem(p.title());
+            sizeRow.setToggleGroup(sizes);
+            sizeRow.setSelected(p == preset);
+            sizeRow.setOnAction(e -> setPreset(p));
+            sizeRows.put(p, sizeRow);
+            size.getItems().add(sizeRow);
+        }
+        MenuItem heading = RowReasons.placeholder(new MenuItem(tr("ade.previewPane.scheme")));
+        size.getItems().addAll(new SeparatorMenuItem(), heading);
+        for (Scheme sc : Scheme.values()) {
+            RadioMenuItem row = new RadioMenuItem(sc.title());
+            row.setToggleGroup(schemes);
+            row.setSelected(sc == scheme);
+            row.setOnAction(e -> chooseScheme(sc));
+            MenuChords.tag(
+                    row,
+                    switch (sc) {
+                        case LIGHT -> SCHEME_LIGHT;
+                        case DARK -> SCHEME_DARK;
+                        case SYSTEM -> SCHEME_SYSTEM;
+                    });
+            schemeRows.put(sc, row);
+            size.getItems().add(row);
+        }
+        size.setOnShowing(e -> {
+            boolean noTab = tab == null;
+            for (RadioMenuItem row : schemeRows.values()) {
+                RowReasons.because(row, noTab ? "ade.previewPane.schemeNoPage" : null);
+            }
+        });
+        refreshSizeText();
+    }
+
+    /** The size button's words: the size, and the colour scheme unless it is the system's. */
+    private void refreshSizeText() {
+        String text = scheme == Scheme.SYSTEM
+                ? preset.title()
+                : tr("ade.previewPane.sizeAndScheme", preset.title(), scheme.title());
+        size.setText(text);
+        size.setAccessibleText(tr("ade.previewPane.sizeAccessible", preset.title(), scheme.title()));
+    }
+
+    /**
+     * Tells the shown chat's tab the page's colour scheme ({@code prefers-color-scheme}), which the tab keeps while it
+     * lives (G13). False with no tab: there is no page to tell.
+     */
+    boolean chooseScheme(Scheme next) {
+        BrowserTab t = tab;
+        if (t == null) {
+            showScheme(scheme);
+            return false;
+        }
+        showScheme(next);
+        long generation = chatGeneration;
+        run(calls, () -> {
+            try {
+                t.colorScheme(next.value);
+            } catch (BrowserException e) {
+                fx.accept(() -> failed(generation, e));
+            }
+        });
+        return true;
+    }
+
+    /** The list shows {@code sc} as the tab's scheme. */
+    private void showScheme(Scheme sc) {
+        scheme = sc;
+        RadioMenuItem row = schemeRows.get(sc);
+        if (row != null && !row.isSelected()) {
+            row.setSelected(true);
+        }
+        refreshSizeText();
     }
 
     /** The pane's window, once it has one: frames follow whether it shows and whether it is minimised. */
@@ -1459,6 +1585,9 @@ final class AdePreviewPane implements AdePane {
         registry.register(Command.of(BACK, () -> on(shown, p -> p.go(-1))));
         registry.register(Command.of(FORWARD, () -> on(shown, p -> p.go(1))));
         registry.register(Command.of(RELOAD, () -> on(shown, AdePreviewPane::reloadPage)));
+        registry.register(Command.of(SCHEME_LIGHT, () -> on(shown, p -> p.chooseScheme(Scheme.LIGHT))));
+        registry.register(Command.of(SCHEME_DARK, () -> on(shown, p -> p.chooseScheme(Scheme.DARK))));
+        registry.register(Command.of(SCHEME_SYSTEM, () -> on(shown, p -> p.chooseScheme(Scheme.SYSTEM))));
         registry.register(Command.of(CONSOLE, () -> on(shown, p -> p.console.toggle())));
         registry.register(Command.of(OPEN_EXTERNAL, () -> on(shown, AdePreviewPane::openExternally)));
         registry.register(Command.of(POP_OUT, () -> on(shown, AdePreviewPane::popOut)));
@@ -1518,8 +1647,19 @@ final class AdePreviewPane implements AdePane {
         return address;
     }
 
-    ChoiceBox<Preset> sizeChoice() {
+    /** The size list (tests). */
+    MenuButton sizeList() {
         return size;
+    }
+
+    /** Picks size {@code p}, as its row in the size list does (tests). */
+    void choosePreset(Preset p) {
+        setPreset(p);
+    }
+
+    /** The colour scheme the list shows for the shown chat's tab (tests). */
+    Scheme scheme() {
+        return scheme;
     }
 
     Pane page() {

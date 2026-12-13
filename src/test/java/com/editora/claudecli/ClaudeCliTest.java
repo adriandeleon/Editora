@@ -117,6 +117,17 @@ class ClaudeCliTest {
         assertFalse(again.contains("--mcp-config"), again);
         assertFalse(again.contains("--append-system-prompt"), "nothing asked of it");
         assertTrue(again.contains("--permission-mode plan"), again);
+        assertFalse(again.contains("--add-dir"), "no extra folders");
+
+        // G16: each extra folder is its own --add-dir, before the session's id.
+        List<String> wide = ClaudeCli.command(
+                bin,
+                List.of(),
+                new ClaudeCli.Launch(
+                        "sid-2", false, ClaudeCli.Mode.ASK, "", null, null, false, List.of("/w/lib", "/w/docs")),
+                false);
+        String w = String.join(" ", wide);
+        assertTrue(w.contains("--add-dir /w/lib --add-dir /w/docs --session-id sid-2"), w);
 
         List<String> asked = ClaudeCli.command(
                 bin,

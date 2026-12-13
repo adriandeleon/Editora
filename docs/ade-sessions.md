@@ -301,6 +301,47 @@ The centre column's top is a `VBox` (`ade-center-top`) that holds the header and
 (`AdeSessionHeader.prSlot()`, on the right before Review) stays empty: it is kept for a compact chip should the banner
 ever be folded into the header.
 
+## More folders
+
+A session's **extra folders** (gap G16; `AdeSessionFolders`): absolute paths the agent works in beside its own folder,
+kept in the record's optional `extraFolders` (no schema bump, as `autofix`, D10: an older build drops them on its next
+write). New session's **Extra folders** row adds them (`AdeNewSessionDialog.Request.extraFolders`); the header's Branch
+menu and the Session menu's Agent submenu have **Add Folder…** (`ade.session.addFolder`, a directory chooser) and
+**Remove Folder…** (`ade.session.removeFolder`, a QuickOpen picker of the extra folders). The header's project tooltip lists them
+(`AdeSessionFolders.projectTip`).
+
+- **Trust.** Add Folder… asks to trust the folder at once, with the same question as for a session's folder
+  (`AdeChatOwner.trust`); New session's are asked as the agent starts (`AdeChatOwner.extraFolders`), and one the user
+  does not trust is left out of that start.
+- **How the agent gets them.** `AgentCoordinator.Ops.extraFolders` → `session/new` / `session/load`'s
+  `additionalDirectories` (`AcpJson.withAdditionalDirectories`, an ACP field an agent that does not know it ignores) →
+  Editora's Claude Code adapter (`ClaudeCodeAgent.addDirs`, absolute paths only) → `--add-dir <folder>` per folder
+  (`ClaudeCli.Launch.addDirs`). The CLI (2.1.332, checked) has no control request that adds a folder to a running
+  session, so a change takes effect when the agent next starts: an idle live session is released at once
+  (`AdeSessions.restartForFolders`; it resumes from its session file on the next prompt, with the new folders), a busy
+  one after its turn ends.
+- **Other agents.** ACP has no way to give an agent more folders, and no agent advertises one, so the commands are
+  grayed for any agent but the Claude Code CLI, saying so (`AdeSessionFolders.whyNot`), and for a session whose agent
+  runs in an IDE window. The Claude Code ACP adapter (`claude-code-acp`) is grayed too: it is another program, which
+  Editora does not start with `--add-dir`.
+
+## Tools and MCP servers
+
+The header's Branch menu, the Session menu's Agent submenu and the palette (`ade.session.tools`) open the **Tools**
+popover (gap G17; `AdeMcpServers`) under the session header:
+
+- **Editora's own tools**, first: built into the Editora Agent; given as the `editora` server; off in Settings; or off
+  because the MCP server is (`AdeSessionFoldersHost.Tools.editoraLine`).
+- **The agent's MCP servers**, as the agent reports them, each with its state: connected, connecting, failed (the
+  error as the tooltip and in the spoken text), needs sign-in, off. Editora asks through its ACP extension method
+  `_editora/mcp_status` (`AcpJson.MCP_STATUS`); its Claude Code adapter answers with the CLI's `mcp_status` control
+  request. Other agents answer "method not found", and the popover says the agent does not report its servers over ACP.
+  A stopped agent is not asked: its servers show once it starts.
+- **Off and on**, for Claude Code only: a switch per server, `_editora/mcp_toggle` → the CLI's `mcp_toggle`. The CLI
+  keeps the choice per folder (in `~/.claude.json`, `projects[<folder>].disabledMcpServers`), so it holds for the
+  folder's later sessions too; the popover says so. After a switch the list is read again; a refusal puts the switch
+  back and says why.
+
 ## Attention
 
 UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-2026-12.md).
@@ -624,6 +665,7 @@ Each chat this window runs writes what its transcript shows to `sessions/<id>.js
   another;
 - the agent;
 - the model and the mode it starts in ("Mode and model", below);
+- extra folders (G16, "More folders", below): grayed with the reason for an agent other than the Claude Code CLI;
 - an optional first prompt.
 
 It adds a catalog record, makes the chat, and sends the prompt if there is one; the keyboard then goes to the shown
@@ -707,7 +749,7 @@ that path changes the chips and says nothing.
 same choices, the current one marked) on the focused chat. `ade.cycleMode` moves it to its next mode, wrapping, as
 Shift+Tab does in Claude Code; Shift+Tab itself stays focus traversal (ACC-06). Choose Mode is `Ctrl+Alt+.` (`⌘⌥.`)
 and Next Mode `Ctrl+Alt+Shift+M` (`⌘⌥⇧M`), the same in every keymap and free in all nine; Choose Model has no chord.
-The three are the Session menu's **Mode and Model** submenu, and the two with chords are in the Ctrl+/ list.
+The three are the Session menu's **Agent** submenu, and the two with chords are in the Ctrl+/ list.
 
 ## First launch
 
@@ -853,8 +895,8 @@ The Session menu keeps the session list's rows (New Side Session among them), na
 its top level, 20 rows at most. Four submenus hold the rest (M6 smoke S13; it was 30 rows): **Branch** (Review, Commit, Merge,
 Cherry-pick, Push, both Hand offs, Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh), **Plan and Turn**
 (the transcript cards' commands, Rewind to Here, which moved there for New Side Session, and Find in Transcript) and
-**Mode and Model** (Choose Mode, Next Mode, Choose Model).
-`AdeSessions.menuRows()` places them and `menuSubmenus()` lists their rows.
+**Agent** (Choose Mode, Next Mode, Choose Model, then Tools and MCP Servers, Add Folder and Remove Folder; it was
+**Mode and Model** until G16 and G17 added the last three). `AdeSessions.menuRows()` places them and `menuSubmenus()` lists their rows.
 
 | Command | Default keys |
 | --- | --- |

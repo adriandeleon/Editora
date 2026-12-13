@@ -649,6 +649,29 @@ grayed in the menus and the palette, and its tooltip says why. When the line
 is narrow, as in the split view, the branch and the **Branch** menu stay; the
 rest makes room, and **Review** moves into the menu.
 
+#### More folders
+
+A Claude Code CLI session can work in more folders than its own: a library
+beside the app, a docs repository. Add them in **New session** (**Extra
+folders → Add…**) or later with **Add Folder…** in the **Branch** menu or
+**Session → Agent** (**Session: Add Folder…** in the palette); **Remove
+Folder…** takes one away. Each folder is trusted first, asked as for the
+session's own folder. The agent gets them as `--add-dir` when it starts: the
+CLI cannot take one while it runs, so an idle session's agent starts again on
+your next prompt, and a busy one after its turn. The project's tooltip in the
+header lists them. Other agents have no way to take extra folders over ACP,
+so the commands are grayed for them, saying so.
+
+#### Tools and MCP servers
+
+**Tools and MCP Servers…** (the **Branch** menu, **Session → Agent**, or
+**Session: Tools and MCP Servers…**) opens a popover on the header: whether
+the agent has Editora's own tools, then each MCP server the agent reports
+with its state: connected, connecting, failed (the tooltip says why), needs
+sign-in, or off. For Claude Code each has an **On** switch; the CLI keeps the
+switch for this folder, so later sessions here start with it too. Other agents
+do not report their servers over ACP, and the popover says so.
+
 ### Committing
 
 **Commit…** (in the **Branch** menu, the **Session** menu and the Command
@@ -822,8 +845,8 @@ itself (after you approve a plan, say).
 
 - **Choose Mode** (`Ctrl+Alt+.`, `⌥⌘.` on a Mac) and **Choose Model** open the
   same choices in a picker; **Next Mode** (`Ctrl+Alt+Shift+M`, `⌥⇧⌘M`) moves to
-  the next mode, as Shift+Tab does in Claude Code. They are in **Session → Mode
-  and Model**. Shift+Tab itself still moves the focus back.
+  the next mode, as Shift+Tab does in Claude Code. They are in **Session →
+  Agent**. Shift+Tab itself still moves the focus back.
 - A mode that skips approval prompts (Auto, bypass) shows amber with ⚠: the
   agent acts without asking you.
 - When the agent offers a reasoning level, a third chip, **effort**, picks it.
@@ -1188,6 +1211,20 @@ Editora** (`-agent.newSession`, `-ade.toggleSplit`, or a whole group:
 `-ade.*`). **Show in IDE** shows the IDE window's own
 Terminal on that folder.
 
+**Attach Selection to Prompt** (in the terminal's right-click menu, and
+**Terminal: Attach Selection to Prompt** in the command palette) puts the
+selected text into the composer as a chip, *Terminal: make*, and sends it with
+your next prompt as a block of console text, with the tab and folder it came
+from. With nothing selected it takes the last command and its output: with
+shell integration on, exactly that command's rows; without it, the screen.
+
+The chat's agent can read this terminal too, with Editora's `terminal_read`
+tool: the tab names, and the last lines (100 by default, at most 400) of the
+active tab or one it names. It reads only while this session's folder has its
+terminal open here, and secrets (tokens, keys, passwords) are hidden in what it
+gets. It cannot type into your terminal: the agent runs its own commands in a
+shell of its own.
+
 ### Files
 
 A read-only tree of the folder over a read-only viewer of the selected file.
@@ -1236,6 +1273,21 @@ the Menu key opens its menu. The commands are **Run: Open App in Preview**,
 On Windows, Editora cannot read another program's working folder, so it lists
 a program only when its command line names the folder
 (`java -jar C:\work\app\target\app.jar`); one started with a relative path is missed.
+
+**Run configurations**, under it, lists the run configurations the IDE saved
+for the chat's project (they belong to projects, so a folder that is no IDE
+project has none, and the section hides). **Start** starts one in the chat's
+folder, its worktree when it has one, with no IDE window: its arguments,
+environment and working folder are the configuration's. It then shows under
+Running *started from the ADE*; **Log** opens its output, both streams, in the
+IDE (a file of its own, replaced by its next start), and **Stop** ends it and
+what it started without asking, as you started it here. Shell scripts, Make,
+npm scripts, Node.js and Python start here. A configuration that needs an IDE
+window says why on its row and offers **Open in IDE** instead: Java and Spring
+Boot (the language server resolves them), the other compiled and JVM languages,
+one that runs on a deployment, in a terminal, or with a before-launch step.
+**Run: Start Configuration** in the command palette starts the configuration
+the keyboard is on, else the first one the ADE can start.
 
 Under it, the last test run in the folder, live: ◐ Running, ✔ Passed or ✖ Failed with
 the counts, then one row per test, failures first, and the selected test's
@@ -1402,7 +1454,11 @@ top: a full address, a host, `host:port`, or just a port (`5173` opens
 offered as buttons. Then click, scroll and type in the page as in a browser.
 Back, Forward and Reload are beside the address, **Open in Your Browser** after
 it (**Preview: Open in Your Browser**), and the size list lays the page out at
-the pane's size (Fit) or a phone's, a tablet's or a desktop's.
+the pane's size (Fit) or a phone's, a tablet's or a desktop's. The same list
+sets the page's colour scheme: **Light** or **Dark** shows the page as it is
+for a system in that scheme (CSS `prefers-color-scheme`), and **System** as
+your system is; **Preview: Light Colour Scheme**, **Dark** and **System** do it
+from the command palette. The scheme is the tab's, kept while the tab lives.
 Shift+Esc leaves the page for the address. Nothing starts until you open an
 address, and a hidden pane draws no frames. A `localhost` link in a session opens
 here too; other links open in your own browser.
@@ -1533,6 +1589,9 @@ The ADE is for running and reviewing agents. For these, use an IDE window
 - **Program runs and test results for a folder an IDE window has open.** The
   Run pane's test results and the Problems pane show only what runs without
   a window; the Run pane's Running section lists the window's own runs too.
+- **Java, Spring Boot and compiled-language run configurations**, and any run
+  configuration on a deployment, in a terminal or with a before-launch step.
+  The Run pane's **Start** runs shell, Make, npm, Node.js and Python ones.
 
 Editora's own tools need no IDE window: while the [MCP server](/docs/mcp) is
 on, a session's agent gets them (diagnostics, definitions and references, test

@@ -252,8 +252,17 @@ public final class AcpClient {
 
     /** As {@link #newSession(Path)}, giving the agent {@code servers} to start (Editora's own tools). */
     public CompletableFuture<AcpJson.SessionInfo> newSession(Path sessionCwd, List<AcpJson.McpServer> servers) {
+        return newSession(sessionCwd, servers, List.of());
+    }
+
+    /** As {@link #newSession(Path, List)}, with more folders the session works in ({@code additionalDirectories}). */
+    public CompletableFuture<AcpJson.SessionInfo> newSession(
+            Path sessionCwd, List<AcpJson.McpServer> servers, List<String> extraFolders) {
         fsRoot = sessionCwd;
-        return request("session/new", AcpJson.newSessionParams(mapper, sessionCwd.toString(), servers))
+        return request(
+                        "session/new",
+                        AcpJson.withAdditionalDirectories(
+                                AcpJson.newSessionParams(mapper, sessionCwd.toString(), servers), extraFolders))
                 .thenApply(this::rememberSessionConfig);
     }
 
@@ -268,9 +277,19 @@ public final class AcpClient {
     /** As {@link #resumeSession(String, Path)}, giving the agent {@code servers} to start. */
     public CompletableFuture<AcpJson.SessionInfo> resumeSession(
             String sessionId, Path sessionCwd, List<AcpJson.McpServer> servers) {
+        return resumeSession(sessionId, sessionCwd, servers, List.of());
+    }
+
+    /** As {@link #resumeSession(String, Path, List)}, with more folders the session works in. */
+    public CompletableFuture<AcpJson.SessionInfo> resumeSession(
+            String sessionId, Path sessionCwd, List<AcpJson.McpServer> servers, List<String> extraFolders) {
         fsRoot = sessionCwd;
         String method = loadsSessions ? "session/load" : "session/resume"; // the same parameters
-        return request(method, AcpJson.resumeSessionParams(mapper, sessionId, sessionCwd.toString(), servers))
+        return request(
+                        method,
+                        AcpJson.withAdditionalDirectories(
+                                AcpJson.resumeSessionParams(mapper, sessionId, sessionCwd.toString(), servers),
+                                extraFolders))
                 .thenApply(result -> {
                     AcpJson.SessionInfo parsed = rememberSessionConfig(result);
                     return new AcpJson.SessionInfo(
@@ -282,6 +301,24 @@ public final class AcpClient {
                             parsed.efforts(),
                             parsed.currentEffortId());
                 });
+    }
+
+    /**
+     * The session's MCP servers as the agent reports them ({@link AcpJson#MCP_STATUS}); fails for an agent that does
+     * not report them.
+     */
+    public CompletableFuture<JsonNode> mcpStatus(String sessionId) {
+        return request(AcpJson.MCP_STATUS, mapper.createObjectNode().put("sessionId", sessionId));
+    }
+
+    /** Turns the session's MCP server {@code name} off or on ({@link AcpJson#MCP_TOGGLE}). */
+    public CompletableFuture<JsonNode> mcpToggle(String sessionId, String name, boolean enabled) {
+        return request(
+                AcpJson.MCP_TOGGLE,
+                mapper.createObjectNode()
+                        .put("sessionId", sessionId)
+                        .put("serverName", name)
+                        .put("enabled", enabled));
     }
 
     /** {@code session/prompt} → the turn's stop reason (e.g. {@code end_turn}/{@code cancelled}). */

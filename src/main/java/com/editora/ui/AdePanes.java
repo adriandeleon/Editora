@@ -102,6 +102,9 @@ final class AdePanes implements AdeWindow.Panes {
     /** What hides the column: the window's (W21); nothing until it is set (tests of the panes alone). */
     private Runnable onHide = () -> {};
 
+    /** Where Attach Selection to Prompt puts terminal text: the shown session's composer (G12); null: nothing taken. */
+    private Consumer<@Nullable AgentMention> attachToPrompt = mention -> {};
+
     /** Where Ask the Agent puts its prompt: the shown session's composer, as a draft (W24). */
     private Consumer<String> askAgent = prompt -> {};
 
@@ -429,6 +432,11 @@ final class AdePanes implements AdeWindow.Panes {
                 plan.earlier().copySelected();
             }
         }));
+        registry.register(Command.of(AdeTerminalPane.ATTACH, () -> {
+            if (shownPane() instanceof AdeTerminalPane terminal) {
+                terminal.attachSelection();
+            }
+        }));
         registry.register(Command.of(AUTOFIX_IGNORE_CHECK, () -> {
             if (shownPane() instanceof AdePrPane pr) {
                 pr.ignoreCheck();
@@ -490,6 +498,27 @@ final class AdePanes implements AdeWindow.Panes {
     /** Sets where Ask the Agent puts the prompt it drafts: the shown session's composer, unsent (W24). */
     void setAskAgent(Consumer<String> draft) {
         this.askAgent = draft;
+    }
+
+    /** Sets where the Terminal pane's Attach Selection to Prompt puts what it takes (null: nothing to take). */
+    void setAttachToPrompt(Consumer<@Nullable AgentMention> attach) {
+        this.attachToPrompt = attach;
+    }
+
+    /** Attaches terminal text to the shown session's prompt (G12). */
+    private void attach(@Nullable AgentMention mention) {
+        if (!disposed && chat != null) {
+            attachToPrompt.accept(mention);
+        }
+    }
+
+    /**
+     * The Terminal pane's tabs for {@code folder} (normalized absolute), for {@code terminal_read}: null when the pane
+     * is not built or keeps no terminal there. FX thread.
+     */
+    @Nullable
+    List<TerminalPanel.TabView> terminalTabs(Path folder) {
+        return built.get("terminal") instanceof AdeTerminalPane terminal ? terminal.tabsOf(folder) : null;
     }
 
     /** Drafts {@code prompt} for the shown session's agent (W24): the panes' Ask the Agent. */
@@ -698,7 +727,11 @@ final class AdePanes implements AdeWindow.Panes {
             }
             case "diff" -> diff != null ? new AdeDiffPane(diff) : new Later(pane);
             case "plan" -> new AdePlanPane(prompt -> planComments.accept(prompt));
-            case "terminal" -> new AdeTerminalPane(host);
+            case "terminal" -> {
+                AdeTerminalPane terminal = new AdeTerminalPane(host);
+                terminal.setAttach(this::attach);
+                yield terminal;
+            }
             case "files" -> {
                 AdeFilesPane files = new AdeFilesPane(host);
                 files.setPreview(this::previewHtml);

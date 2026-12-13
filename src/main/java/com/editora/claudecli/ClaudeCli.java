@@ -197,7 +197,38 @@ public final class ClaudeCli {
             @Nullable String mcpConfig,
             @Nullable String appendPromptFile,
             boolean guarded,
-            @Nullable String effort) {
+            @Nullable String effort,
+            List<String> addDirs) {
+
+        public Launch {
+            addDirs = List.copyOf(addDirs);
+        }
+
+        /** A launch at {@code effort}, with no extra folders. */
+        public Launch(
+                String sessionId,
+                boolean resume,
+                Mode mode,
+                String model,
+                @Nullable String mcpConfig,
+                @Nullable String appendPromptFile,
+                boolean guarded,
+                @Nullable String effort) {
+            this(sessionId, resume, mode, model, mcpConfig, appendPromptFile, guarded, effort, List.of());
+        }
+
+        /** A launch with {@code addDirs} as extra folders ({@code --add-dir}), at the CLI's default effort. */
+        public Launch(
+                String sessionId,
+                boolean resume,
+                Mode mode,
+                String model,
+                @Nullable String mcpConfig,
+                @Nullable String appendPromptFile,
+                boolean guarded,
+                List<String> addDirs) {
+            this(sessionId, resume, mode, model, mcpConfig, appendPromptFile, guarded, null, addDirs);
+        }
 
         public Launch(
                 String sessionId,
@@ -207,7 +238,7 @@ public final class ClaudeCli {
                 @Nullable String mcpConfig,
                 @Nullable String appendPromptFile,
                 boolean guarded) {
-            this(sessionId, resume, mode, model, mcpConfig, appendPromptFile, guarded, null);
+            this(sessionId, resume, mode, model, mcpConfig, appendPromptFile, guarded, null, List.of());
         }
 
         public Launch(
@@ -277,6 +308,11 @@ public final class ClaudeCli {
             // (G2), so the option is here only for these rules.
             argv.add("--disallowed-tools");
             argv.addAll(com.editora.agent.AgentGuards.CLI_DENY);
+        }
+        for (String dir : launch.addDirs()) {
+            // More folders than the working one (G16): one option each, as the option takes several values.
+            argv.add("--add-dir");
+            argv.add(dir);
         }
         argv.add(launch.resume() ? "--resume" : "--session-id");
         argv.add(launch.sessionId());

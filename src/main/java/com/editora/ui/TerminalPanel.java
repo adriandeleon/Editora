@@ -1068,6 +1068,19 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
         return true;
     }
 
+    /** A tab as the ADE's {@code terminal_read} lists it: its title, whether it is the one shown, its terminal. */
+    record TabView(String title, boolean active, @Nullable TerminalView view) {}
+
+    /** Every open tab, in order, with its terminal (null while it starts). FX thread. */
+    List<TabView> tabViews() {
+        Tab selected = tabs.getSelectionModel().getSelectedItem();
+        List<TabView> out = new ArrayList<>();
+        for (Tab tab : allTabs()) {
+            out.add(new TabView(tab.getText() == null ? "" : tab.getText(), tab == selected, views.get(tab)));
+        }
+        return out;
+    }
+
     /** The selected tab's view, or null. */
     @Nullable
     TerminalView activeView() {

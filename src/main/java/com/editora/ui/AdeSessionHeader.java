@@ -242,8 +242,8 @@ final class AdeSessionHeader extends HBox {
         boolean tree = inWorktree(shown);
         String projectName = projectName(shown);
         project.setText(projectName);
-        ControlNames.tip(
-                project, shown.projectFolder().isBlank() ? tr("ade.sessions.noProject") : shown.projectFolder());
+        // The extra folders too (G16): the agent works in them as well.
+        ControlNames.tip(project, AdeSessionFolders.projectTip(shown));
         String baseName = shown.baseBranch() == null ? "" : shown.baseBranch();
         base.setText(baseName);
         wantBase = tree && !baseName.isEmpty();
@@ -357,6 +357,12 @@ final class AdeSessionHeader extends HBox {
                             item(tr("ade.header.handOffToWorktree"), AdeSessions.HAND_OFF_TO_WORKTREE),
                             item(tr("ade.header.openProject"), AdeSessions.SESSION_OPEN_IN_IDE));
         }
+        // The session's folders and tools (G16, G17), on any session.
+        more.getItems()
+                .addAll(
+                        new SeparatorMenuItem(),
+                        item(tr("ade.header.addFolder"), AdeSessionFolders.ADD),
+                        item(tr("ade.header.tools"), AdeMcpServers.COMMAND));
     }
 
     /**

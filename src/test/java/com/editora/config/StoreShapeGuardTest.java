@@ -101,9 +101,10 @@ class StoreShapeGuardTest {
      *
      * <p>The one exception is an optional field that an older build may drop without harm, decided as such: the
      * {@code autofix} field (docs/ade-autofix.md, D10) was added at schema 2 and repinned without a bump, since an
-     * older build dropping it only turns Auto-fix off.
+     * older build dropping it only turns Auto-fix off. So was {@code extraFolders} (docs/ade-sessions.md, More folders;
+     * gap G16): an older build dropping it only takes the extra folders away, never gives the agent more.
      */
-    private static final String SESSION_CATALOG_PINNED = "3:8708de592431330b";
+    private static final String SESSION_CATALOG_PINNED = "3:939832c78490d53e";
 
     @Test
     void theSessionCatalogChangesShapeOnlyWithItsSchemaVersion() throws Exception {
