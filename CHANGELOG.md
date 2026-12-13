@@ -462,6 +462,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **An agent can take back a question it asked.** An agent can withdraw a permission request on its own, with ACP's
+  `$/cancel_request`. Codex sends one for each open question whenever its turn is cancelled. The approval card now
+  closes unanswered, and the agent hears the request was cancelled. Before, the card stayed up until the turn ended,
+  and nothing answered the withdrawn request until then.
+
 - **A long streaming reply no longer slows the ADE down.** A reply written as one long paragraph is drawn whole at
   each update while it streams. Once one update took longer than the pause between updates, the next started at once,
   back to back, inside the agent's own messages. Each update now waits the full pause after the one before ends, and

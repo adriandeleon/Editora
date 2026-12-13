@@ -26,6 +26,12 @@ public final class AcpJson {
     /** JSON-RPC error code: internal error (a client-side handler threw). */
     public static final int INTERNAL_ERROR = -32603;
 
+    /** The answer to a request its sender withdrew with {@code $/cancel_request} (as LSP's). */
+    public static final int REQUEST_CANCELLED = -32800;
+
+    /** The notification that withdraws a request not answered yet, either way ({@code params.requestId}). */
+    public static final String CANCEL_REQUEST = "$/cancel_request";
+
     private AcpJson() {}
 
     // --- envelopes ----------------------------------------------------------------------------------

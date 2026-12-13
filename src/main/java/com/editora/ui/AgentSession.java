@@ -1968,12 +1968,26 @@ final class AgentSession implements AcpClient.Host {
     @Override
     public CompletableFuture<String> requestPermission(AcpJson.PermissionRequest request) {
         CompletableFuture<String> f = new CompletableFuture<>();
+        long[] card = {-1}; // the card's id once shown; FX thread
+        // The agent withdrew the request ($/cancel_request, docs/ade-acp-v2.md §4): its card closes unanswered.
+        f.whenComplete((answer, error) -> {
+            if (f.isCancelled()) {
+                Platform.runLater(() -> {
+                    if (card[0] >= 0) {
+                        transcript.settlePermission(card[0], null);
+                    }
+                });
+            }
+        });
         Platform.runLater(() -> {
+            if (f.isDone()) {
+                return; // withdrawn before it was shown
+            }
             drainInbox(); // the request is asked after the text that led up to it
             if (request.isQuestion()) {
                 // The agent's questions (docs/ade-transcript.md, "Questions"): only the user answers them, whatever
                 // rule or mode is kept, so no grant applies. The chat waits on you meanwhile, as for a permission.
-                askOnCard(request, f::complete);
+                card[0] = askOnCard(request, f::complete);
                 return;
             }
             Path folder = sessionFolder;
@@ -1985,9 +1999,9 @@ final class AgentSession implements AcpClient.Host {
                 f.complete(kept);
                 return;
             }
-            AcpJson.PermissionRequest card = namedForRun(asked).shown();
+            AcpJson.PermissionRequest shown = namedForRun(asked).shown();
             place.show(this, true); // asked where the chat shows, built if it was not yet, and seen
-            transcript.askPermission(card, chosen -> {
+            card[0] = transcript.askPermission(shown, chosen -> {
                 String answer = grants.answered(asked, chosen, host.settings(), host::save);
                 f.complete(answer);
                 if (transcript.busy()) {

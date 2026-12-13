@@ -99,6 +99,23 @@ public final class AcpClient {
     private final ObjectMapper mapper = new ObjectMapper();
     private final AtomicLong nextId = new AtomicLong(1);
     private final Map<Long, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
+
+    /**
+     * The agent's requests not answered yet, by their id as JSON text. Whoever removes one answers it, once: the
+     * handler with its answer, or a {@code $/cancel_request} from the agent with a cancelled one (docs/ade-acp-v2.md
+     * §4). {@link Inbound#waiting} is what the answer waits on (a permission card), cancelled with the request.
+     */
+    private final Map<String, Inbound> inbound = new ConcurrentHashMap<>();
+
+    /** One of the agent's requests not answered yet. */
+    private static final class Inbound {
+        final String method;
+        volatile @Nullable CompletableFuture<?> waiting;
+
+        Inbound(String method) {
+            this.method = method;
+        }
+    }
     /**
      * Set by the reader once the agent's output has ended, before it fails what is pending: a request made after that
      * failure would wait for an answer that cannot come. The connection may still say it is alive for a moment (an
@@ -585,6 +602,7 @@ public final class AcpClient {
                 JsonNode id = msg.get("id");
                 String method = msg.get("method").asText();
                 JsonNode params = msg.get("params");
+                track(id, method); // here, on the reader, so a cancel read next finds it
                 requestExec.submit(() -> handleAgentRequest(id, method, params));
             } else {
                 handleNotification(msg.get("method").asText(), msg.get("params"));
@@ -611,6 +629,10 @@ public final class AcpClient {
     }
 
     private void handleNotification(String method, JsonNode params) {
+        if (AcpJson.CANCEL_REQUEST.equals(method)) {
+            cancelInbound(params == null ? null : params.get("requestId"));
+            return;
+        }
         if ("session/update".equals(method)) {
             try {
                 String kind = params == null
@@ -634,6 +656,43 @@ public final class AcpClient {
         // other notifications are ignored (forward-compatible)
     }
 
+    /**
+     * The agent withdrew request {@code requestId} ({@code $/cancel_request}): it is answered now, a permission
+     * request with the {@code cancelled} outcome every agent knows from {@code session/cancel}, any other with
+     * {@link AcpJson#REQUEST_CANCELLED}; what its answer waited on is cancelled (its card closes). A request already
+     * answered, or one never asked, is let be. The reader thread.
+     */
+    private void cancelInbound(@Nullable JsonNode requestId) {
+        if (requestId == null || !(requestId.isIntegralNumber() || requestId.isTextual())) {
+            return;
+        }
+        Inbound withdrawn = inbound.remove(requestId.toString());
+        if (withdrawn == null) {
+            return;
+        }
+        if ("session/request_permission".equals(withdrawn.method)) {
+            send(AcpJson.response(mapper, requestId, AcpJson.permissionOutcome(mapper, null)));
+        } else {
+            send(AcpJson.errorResponse(mapper, requestId, AcpJson.REQUEST_CANCELLED, "Request cancelled"));
+        }
+        CompletableFuture<?> waiting = withdrawn.waiting;
+        if (waiting != null) {
+            waiting.cancel(false);
+        }
+    }
+
+    /** Keeps the agent's request {@code id} as not answered yet, so {@link #answer} sends its answer once. */
+    private void track(JsonNode id, String method) {
+        inbound.put(id.toString(), new Inbound(method));
+    }
+
+    /** Sends {@code message}, the answer to request {@code id}, unless the agent withdrew it meanwhile. */
+    private void answer(JsonNode id, ObjectNode message) {
+        if (inbound.remove(id.toString()) != null) {
+            send(message);
+        }
+    }
+
     private void handleAgentRequest(JsonNode id, String method, JsonNode params) {
         try {
             switch (method) {
@@ -648,26 +707,38 @@ public final class AcpClient {
                     String content = host.readTextFile(path, line, limit);
                     ObjectNode result = mapper.createObjectNode();
                     result.put("content", content == null ? "" : content);
-                    send(AcpJson.response(mapper, id, result));
+                    answer(id, AcpJson.response(mapper, id, result));
                 }
                 case "fs/write_text_file" -> {
                     String path = AcpFsGuard.checkWrite(fsRoot, host.writeProtectedDirectory(), textOf(params, "path"))
                             .toString();
                     host.writeTextFile(path, textOf(params, "content"));
-                    send(AcpJson.response(mapper, id, null));
+                    answer(id, AcpJson.response(mapper, id, null));
                 }
                 case "session/request_permission" -> {
-                    host.requestPermission(AcpJson.parsePermissionRequest(params))
-                            .whenComplete((optionId, error) -> send(AcpJson.response(
+                    Inbound asked = inbound.get(id.toString());
+                    if (asked == null) {
+                        return; // withdrawn before it was asked: no card
+                    }
+                    CompletableFuture<String> answered = host.requestPermission(AcpJson.parsePermissionRequest(params));
+                    asked.waiting = answered;
+                    if (!inbound.containsKey(id.toString())) {
+                        answered.cancel(false); // withdrawn while it was being asked
+                    }
+                    answered.whenComplete((optionId, error) -> answer(
+                            id,
+                            AcpJson.response(
                                     mapper, id, AcpJson.permissionOutcome(mapper, error == null ? optionId : null))));
                 }
                 default ->
-                    send(AcpJson.errorResponse(
-                            mapper, id, AcpJson.METHOD_NOT_FOUND, "Method not supported: " + method));
+                    answer(
+                            id,
+                            AcpJson.errorResponse(
+                                    mapper, id, AcpJson.METHOD_NOT_FOUND, "Method not supported: " + method));
             }
         } catch (Exception e) {
             LOG.log(Level.FINE, "ACP client-side handler failed: " + method, e);
-            send(AcpJson.errorResponse(mapper, id, AcpJson.INTERNAL_ERROR, String.valueOf(e.getMessage())));
+            answer(id, AcpJson.errorResponse(mapper, id, AcpJson.INTERNAL_ERROR, String.valueOf(e.getMessage())));
         }
     }
 
@@ -697,6 +768,7 @@ public final class AcpClient {
             out.close();
         }
         failPending(new IOException("Agent disposed"));
+        inbound.clear(); // nobody to answer any more
         requestExec.shutdownNow();
     }
 
