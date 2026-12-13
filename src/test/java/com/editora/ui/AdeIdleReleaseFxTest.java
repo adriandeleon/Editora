@@ -413,19 +413,18 @@ class AdeIdleReleaseFxTest {
             fx.ade().registry().run(AdeSessions.STOP);
             // Held until the agent is back: it says so, and Stop shows it waits (not as if ignored).
             assertEquals(tr("ade.session.stoppingOnceStarted"), fx.ade().echoText(), "Stop says it waits");
-            assertTrue(sessions.composer().stopButton().isDisabled(), "Stop shows it is pending");
+            assertTrue(sessions.composer().actionButton().isDisabled(), "Stop shows it is pending");
             assertEquals(
                     tr("ade.composer.stopping"),
-                    sessions.composer().stopButton().getText());
+                    sessions.composer().actionButton().getText());
         });
         Files.createFile(project.resolve(FakeAcpAgent.GATE)); // the resume goes on
         Await.until(() -> onFx(() -> sessions.chat(first).session.isLive()), "the agent is back");
         Await.until(() -> onFx(() -> !sessions.chat(first).transcript().busy()), "and idle");
         FxTestSupport.runOnFx(() -> {
             assertNotEquals(tr("ade.session.stoppingOnceStarted"), fx.ade().echoText(), "the line went with the turn");
-            assertFalse(sessions.composer().stopButton().isDisabled(), "Stop is itself again");
-            assertEquals(
-                    tr("ade.composer.stop"), sessions.composer().stopButton().getText());
+            assertFalse(sessions.composer().actionButton().isDisabled(), "Stop is itself again");
+            assertEquals(AdeComposer.Action.SEND, sessions.composer().actionState(), "the turn ended: Send");
             assertFalse(
                     replies(sessions.chat(first).transcript()).contains("PROMPT[[again #echo]]"),
                     "the prompt that waited did not go after Stop");

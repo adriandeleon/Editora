@@ -1,0 +1,42 @@
+# The ADE's composer card (P4 of docs/ade-redesign-proposals-2026-12-12.md), played by the stand-in agent from
+# fixtures/ade-agent.jsonl: idle after a finished turn; a working turn with one prompt queued and another typed (the
+# round button reads Queue); and a permission docked on the card. Taken for docs/ade-ui-design.md, "Composer".
+#@ trust ..
+#@ timeout 300
+set spellCheck false
+set updateCheck false
+set lspSupport false
+set lspInstallPrompts false
+set keymap "cua"
+fakeagent ${fixtures}/fixtures/ade-agent.jsonl
+size 1280 760
+start
+ade ${workspace}
+adestart ${workspace}|no||Explain how Local History stores its snapshots
+adewait DONE ^Explain
+adestart ${workspace}|yes|files-copy-path|Add a Copy Path item to the Files pane's menu
+adewait NEEDS_YOU ^Add
+adestart ${workspace}|yes|findbar-wait|Make the FindBar test wait for the highlight pass, not a fixed time
+adewait WORKING ^Make
+retext ^Thought for 0\.0 s$ => Thought for 4.1 s
+retext 0\.0 s$ => 1.2 s
+
+# Idle: a finished session, its composer empty.
+adeopen ^Explain
+aderun agent.focusChat
+shot ${out}/p4-idle${suffix}.png
+
+# Working: one prompt queued, another being typed.
+adeopen ^Make
+aderun agent.focusChat
+type Then run the whole FindBar suite
+key ENTER
+type and say how long it took
+retext 0\.0 s$ => 1.2 s
+shot ${out}/p4-queue${suffix}.png
+
+# Docked: the permission waits on top of the card.
+adeopen ^Add
+aderun agent.focusChat
+retext 0\.0 s$ => 1.2 s
+shot ${out}/p4-docked${suffix}.png

@@ -36,7 +36,7 @@ Agent panel is the first one, through `AgentPanelView`. Both can show one chat a
 | `Cleared` | Everything goes. | — |
 | `Title` | Kept for the window's header (`title()`). | — |
 | `ModeLabel` | Nothing shown; the task list checks whether a plan mode it waits on was left. | — |
-| `AgentLabel`, `ModelLabel`, `Usage`, `ContextUse` | Nothing in the transcript: the composer follows the model itself (`AdeComposer.follow`) for its context meter and usage, and the chips show the agent and model. | — |
+| `AgentLabel`, `ModelLabel`, `Usage`, `ContextUse` | Nothing in the transcript: the composer follows the model itself (`AdeComposer.follow`) for its context ring and usage, and the chips show the agent and model. | — |
 
 The root has the `agent-panel` style class as well as `ade-transcript`. The shared cells keep the panel's rules in
 `app.css`, as `ade-ui-design.md` (Reusing the IDE agent cells, item 1) planned. The `.ade-*` rules after them set what
