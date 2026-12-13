@@ -93,7 +93,8 @@ class AgentQuestionCardFxTest {
             AdeTranscript t = new AdeTranscript(model, location -> {});
             t.setPermissionClock(clock::get);
             Stage stage = new Stage();
-            stage.setScene(new Scene(new StackPane(t), 900, 700));
+            // The decision dock under the transcript, where the composer holds it in the window (P3).
+            stage.setScene(new Scene(new javafx.scene.layout.VBox(t, t.dock()), 900, 700));
             stage.show();
             stages.add(stage);
             t.attach();
@@ -104,13 +105,11 @@ class AgentQuestionCardFxTest {
         return view;
     }
 
+    /** The question card the decision dock shows (P3): in the ADE a question waits there, not in the transcript. */
     private static AgentPermissionCard cardOf(AdeTranscript view) {
-        for (AdeTranscriptEntry e : view.entries()) {
-            if (e instanceof AdeTranscriptEntry.Permission) {
-                return assertInstanceOf(AgentPermissionCard.class, view.nodeFor(e));
-            }
-        }
-        throw new AssertionError("no question card");
+        AgentPermissionCard card = view.dock().card();
+        assertNotNull(card, "the dock shows the question card");
+        return card;
     }
 
     /** Presses and lets go of {@code code} where the keyboard is, as a key would. FX thread. */
@@ -266,9 +265,14 @@ class AgentQuestionCardFxTest {
         FxTestSupport.runOnFx(() -> model.askPermission(questions(), heard::set));
         AdeTranscript view = shown(model);
         FxTestSupport.runOnFx(() -> {
+            AgentPermissionCard card = cardOf(view);
             model.cancelPermissions();
             assertNull(heard.get());
-            assertEquals(tr("agent.question.unanswered", COLOR), foldedLine(cardOf(view)));
+            assertEquals(tr("agent.question.unanswered", COLOR), foldedLine(card));
+            assertFalse(view.dock().waits(), "out of the dock");
+            AdeTranscriptEntry.Permission entry =
+                    (AdeTranscriptEntry.Permission) view.entries().getLast();
+            assertEquals("· " + tr("ade.dock.record.unanswered", COLOR), entry.recordText());
         });
     }
 
@@ -343,13 +347,14 @@ class AgentQuestionCardFxTest {
         FxTestSupport.runOnFx(() -> {
             List<String> folded = t.entries().stream()
                     .filter(e -> e instanceof AdeTranscriptEntry.Permission)
-                    .map(e -> foldedLine((AgentPermissionCard) t.nodeFor(e)))
+                    .map(e -> ((AdeDecisionRecord) t.nodeFor(e)).text())
                     .toList();
+            // The transcript keeps a line for each (P3): what was answered, that the turn ended first, a decline.
             assertEquals(
                     List.of(
-                            tr("agent.question.answered", "Color: Blue · Tests: FX, [hidden]"),
-                            tr("agent.question.unanswered", COLOR),
-                            tr("agent.question.declined", COLOR)),
+                            "✓ " + tr("ade.dock.record.answered", "Color: Blue · Tests: FX, [hidden]"),
+                            "· " + tr("ade.dock.record.unanswered", COLOR),
+                            "✗ " + tr("ade.dock.record.declined", COLOR)),
                     folded);
         });
     }

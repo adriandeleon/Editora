@@ -102,6 +102,46 @@ window is reached by its command, menu row and the palette (KBD-15).
 button in the accent with its chord beside it as a chip, then the quieter extras (recent projects, the agents found,
 the first launch's keymap question).
 
+## Decision dock
+
+Since 2026-12-13 (P3 of [the redesign proposals](ade-redesign-proposals-2026-12-12.md)). A permission request, an
+agent's question and a plan waiting for approval do not show as cards in the transcript. They dock on top of the
+composer until answered: an amber surface with rounded top corners, joined to the composer's field, whose top corners
+go square while something is docked (`AdeDecisionDock`, held by `AdeComposer`'s dock slot). `AdeDecisionDockFxTest`
+pins what follows.
+
+![A command waiting for permission in the decision dock, light](images/ade-redesign-2026-12-12/p3-dock-after-light.png)
+
+**One row.** The question ("Allow `mvn test`?") and a muted second line that says who asks when it is not the session's
+own agent (a side session: Subagent “Check the tests”) and "1 of 3 waiting" when more than one waits. Then **Allow
+once** (the accent, marked ⏎), **Allow…** (a menu with the other answers the card offered: Allow for this session,
+Always allow in this project, the agent's own; what a remembered answer covers is its tooltip), **Reject**, and the
+Allow chord as a chip. A command longer than a line, and a change the agent would make, show whole under the row.
+
+**Keys.** Enter in the empty composer allows once. Text typed in the composer while the dock is up is the reason for a
+reject: Enter (or Send) rejects once and sends the text to the agent as the next prompt; the composer's placeholder
+says so. Ctrl+Alt+Y and Ctrl+Alt+X answer the docked request from any window. On the row, ← and → move between its
+buttons, Enter presses the focused one, Esc rejects, and ↑ and ↓ step between waiting requests (the dock's small
+arrows too). The 700 ms grace period stays: an answer pressed sooner is not taken. A waiting request never takes the
+focus; it is the sidebar's Needs you, as before.
+
+**Several waiting.** The dock shows the oldest first; answering one shows the next.
+
+**Questions.** The question form is compact in the dock: options as compact rows, multi-select and the free text
+answer as before, Answer and Decline in the row. Enter in the empty composer moves the keyboard to the first option. A
+long form makes the dock grow to at most 40 % of the transcript's height and scroll inside. Text sent from the
+composer declines the question and goes to the agent as the reply.
+
+**Plans.** The plan stays in the transcript as the amber plan card, to be read where it was written; its actions
+(Implement, Approve only, Reject with its comment, Open plan, More) wait in the dock.
+
+**The transcript's line.** Where the request was asked, the transcript keeps one line: "! Waiting: Allow `mvn test`"
+while it waits, then "✓ Allowed `mvn test` once · 14:02", "✗ Rejected `mvn test`: use Gradle", "✓ Answered: Color:
+Blue", "· Not answered: …" when the turn ended first. A plan's card says how it was answered.
+
+**The IDE.** The AI Agent panel keeps its inline cards, unchanged: the dock is the ADE's presentation of the same
+`AgentPermissionCard` and `AgentQuestionForm` (`forDock`, `compact`), and an answer in either view settles the other.
+
 ## Reusing the IDE agent cells
 
 These cells are reused as they are: user turn, agent message, `AgentStepGroup`, `AgentToolCard`,

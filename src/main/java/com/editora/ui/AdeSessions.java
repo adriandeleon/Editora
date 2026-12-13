@@ -1655,6 +1655,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         sides.focused.center.setTop(sides.focused.top);
         sides.focused.center.setCenter(transcript);
         sides.focused.center.setBottom(sides.focused.composer);
+        sides.focused.composer.setDock(transcript.dock()); // what blocks its agent docks on the composer (P3)
         AdePane.Context context = chat.context(record);
         sides.focused.header.show(record, context.folder()); // this side's header
         sides.focused.header.chapters().follow(transcript); // its Chapters list (G9)

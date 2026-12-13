@@ -1153,24 +1153,29 @@ steps in the ADE**, which opens the ADE.
 ## Approvals
 
 When the agent wants to run a command, change a file or use a tool that needs
-permission, the session shows **!** and the transcript shows the same permission
-card as the IDE panel. When one of the agent's subagents asks (Claude Code's
-`Agent` tool, for example), the card starts with its name: *Subagent “Check
-the tests”: Run mvn test*. Pick how long the answer lasts:
+permission, the session shows **!** and the request docks on top of the
+composer, in amber, until you answer: *Allow `mvn test`?*, with **Allow once**,
+**Allow…** and **Reject**. When one of the agent's subagents asks (Claude
+Code's `Agent` tool, for example), the line under it names the subagent:
+*Subagent “Check the tests”*. With several waiting, the dock shows the oldest
+and says *1 of 3 waiting*; ↑ and ↓ (or the dock's small arrows) step between
+them. Pick how long the answer lasts:
 
-- **Allow once**: this request only.
-- **Allow for this session**: until this session's agent stops (its agent
+- **Allow once** (or Enter in the empty composer): this request only.
+- **Allow… → Allow for this session**: until this session's agent stops (its agent
   exits, you archive the session, or you close the window). Other sessions still ask.
-- **Always allow in this project**: for every session in this project, in the ADE
+- **Allow… → Always allow in this project**: for every session in this project, in the ADE
   and in IDE windows alike.
 
 For a command, a remembered answer covers the program and its subcommand
-(allowing `git status` does not allow `git push`); the card says what it
-covers. Reject, or Esc on the card, denies this once. **Reject with a
-reason…** opens a field: what you write goes to the agent as your next
-prompt, after the request is denied. An answered card folds to one line that
-says what was asked and how you answered. The card's rules are the
-same as in the IDE: see the [AI Agent](/docs/ai#ai-agent) page.
+(allowing `git status` does not allow `git push`); the **Allow…** menu says
+what it covers. **Reject**, or Esc on the dock, denies this once. To reject
+with a reason, type it in the composer while the request is docked and press
+Enter: the request is denied and what you wrote goes to the agent as your next
+prompt. Where the request was asked, the transcript keeps one line that says
+what was asked, how you answered and when (*✓ Allowed `mvn test` once ·
+14:02*). The rules are the same as in the IDE, whose AI Agent panel shows the
+request as a card: see the [AI Agent](/docs/ai#ai-agent) page.
 
 **Agent: Allow** (`Ctrl+Alt+Y`), **Agent: Allow for This Session**
 (`Ctrl+Alt+Shift+Y`) and **Agent: Reject** (`Ctrl+Alt+X`) answer the open
@@ -1183,8 +1188,8 @@ requests** (from an IDE window) and **Remove** it; the agent asks again.
 ### Questions from the agent
 
 Claude Code sometimes asks you to choose before it goes on: which approach to
-take, which files to cover. Its questions come as a card in the transcript (and
-in the IDE's AI Agent panel), and the session waits on you just as it does for
+take, which files to cover. Its questions dock on top of the composer (in the
+IDE's AI Agent panel they are a card), and the session waits on you just as it does for
 a permission: **!** in the sidebar, **Needs you**, a notification, **Go to Next
 Waiting** and **↓ Waiting on you** all count it.
 
@@ -1198,11 +1203,15 @@ options, the preview of the option you are on shows under them.
   question has an answer. **Answer** does the same with the mouse.
 - Esc, **Decline** or **Agent: Reject** tells the agent you will not answer;
   it goes on without the answers. **Agent: Allow** never answers a question.
-- `Alt+↑` and `Alt+↓` in the transcript reach the card and put you on its
-  first option.
+- Enter in the empty composer, or `Alt+↑` and `Alt+↓` in the transcript, put
+  you on the first option. Text typed in the composer and sent declines the
+  questions and goes to the agent as your reply.
+- A long set of questions makes the dock taller, up to about 40% of the
+  transcript, and scrolls inside it.
 
-An answered card folds to one line with what you chose, *✓ Color: Blue ·
-Tests: Unit, FX*. A closed session shows it the same way.
+Where the agent asked, the transcript keeps one line with what you chose,
+*✓ Answered: Color: Blue · Tests: Unit, FX*. A closed session shows it the
+same way.
 
 ## Side panes
 
@@ -1593,7 +1602,7 @@ a password field.
 The agent opens without asking this computer's own pages (`localhost`), the
 apps running from the session's folder, files in the session's folder, and sites you
 opened in the pane. For any other site it asks first, once per site and session,
-on a card in the transcript: **Allow once** lets it open that one page, **Allow
+in the dock over the composer: **Allow once** lets it open that one page, **Allow
 for this session** any page of the site until the session ends, and **Deny** keeps the
 site from loading in this session at all; the agent is told not to ask again.
 Typing a denied site in the address row yourself allows it again. Browser pages
@@ -1675,7 +1684,7 @@ Keys inside a focused list or field:
 | Diff pane | K keeps, U undoes, Alt+↓ / Alt+↑ next / previous hunk, Enter opens in the IDE |
 | Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter or Space opens a tool call or a picture's thumbnail; Alt+↑ / Alt+↓ move to the previous / next card, the Menu key opens its menu, Esc lets go; Ctrl+F (your keymap's find) finds in it |
 | Picture viewer | Ctrl+C copies the picture, Ctrl+S saves it, Esc closes |
-| Permission card | ↑ ↓ choose, Enter answers, Esc denies |
+| Request docked on the composer | Enter in the empty composer allows once, text and Enter rejects with that reason; on the dock ← → choose, Enter answers, Esc rejects, ↑ ↓ step between waiting requests |
 | New session dialog | Space or Enter flips the **Own worktree** switch |
 
 ## What needs an IDE window

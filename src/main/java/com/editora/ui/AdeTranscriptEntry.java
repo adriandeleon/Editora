@@ -1267,7 +1267,9 @@ abstract sealed class AdeTranscriptEntry {
 
     /**
      * A permission request: answered here or in any other view, the first answer wins. A request to leave plan mode
-     * ({@link AdePlanApproval#isPlanRequest}) shows as the plan card instead ({@link AdePlanCard}).
+     * ({@link AdePlanApproval#isPlanRequest}) shows as the plan card instead ({@link AdePlanCard}). Any other request
+     * waits in the decision dock over the composer ({@link AdeDecisionDock}, P3), on its card ({@link #dockCard}); the
+     * transcript keeps one line where it was asked ({@link AdeDecisionRecord}): that it waits, then how it was answered.
      */
     static final class Permission extends AdeTranscriptEntry {
         final long id;
@@ -1287,6 +1289,17 @@ abstract sealed class AdeTranscriptEntry {
 
         @Nullable
         String optionId;
+
+        /** When it was answered, epoch milliseconds; 0: not known (answered before this view showed the chat). */
+        long answeredAt;
+
+        /** The reason a reject was given from the composer (P3), for its line; null for none. */
+        @Nullable
+        String reason;
+
+        /** Its card in the decision dock, built when the dock first shows it and kept until it is answered. */
+        @Nullable
+        AgentPermissionCard card;
 
         Permission(long id, AcpJson.PermissionRequest request) {
             this.id = id;
@@ -1308,8 +1321,8 @@ abstract sealed class AdeTranscriptEntry {
         }
 
         /**
-         * A plan's card copies the plan (MENU-05), a question card its questions and the answers given; a permission
-         * card holds buttons of its own. Text to copy also puts a card on the keyboard's way (Alt+↑ / Alt+↓, T11).
+         * A plan's card copies the plan (MENU-05), a question card its questions and the answers given; a permission's
+         * line has no menu. Text to copy also puts a card on the keyboard's way (Alt+↑ / Alt+↓, T11).
          */
         @Override
         @Nullable
@@ -1318,6 +1331,14 @@ abstract sealed class AdeTranscriptEntry {
                 return questionText();
             }
             return plan ? AdePlanApproval.planText(request) : null;
+        }
+
+        /** What a question request asks, in short: its title, else its first question. */
+        private String questionTitle() {
+            if (!request.title().isBlank() || request.questions().isEmpty()) {
+                return request.title();
+            }
+            return request.questions().getFirst().question();
         }
 
         /** The questions, each with its answer once answered. */
@@ -1337,25 +1358,142 @@ abstract sealed class AdeTranscriptEntry {
             return sb.toString();
         }
 
-        /** Puts the keyboard on a waiting question's first option (Alt+↑ / Alt+↓ came to it). */
-        void focusQuestion() {
-            if (!settled
-                    && node instanceof AgentPermissionCard card
-                    && card.questionForm() instanceof AgentQuestionForm form
-                    && form.firstStop() instanceof Node first) {
-                first.requestFocus();
+        /**
+         * Its card for the decision dock: built the first time the dock shows it (its grace period counts from then)
+         * and kept while it waits, so a question's picks survive stepping to another request and back.
+         */
+        AgentPermissionCard dockCard(AdeTranscript transcript) {
+            AgentPermissionCard c = card;
+            if (c == null) {
+                c = new AgentPermissionCard(
+                        request,
+                        transcript.permissionClock(),
+                        transcript.onOpenLocation(),
+                        answer -> transcript.answered(this, answer));
+                c.getStyleClass().add("ade-permission");
+                c.forDock(transcript.chord(AdeSessions.ALLOW), transcript::rejectedWithReason);
+                if (settled) {
+                    c.settledElsewhere(optionId);
+                }
+                card = c;
             }
+            return c;
         }
 
-        void settle(@Nullable String option) {
+        /** Answered with {@code option} (null: it ended unanswered) at {@code atMillis} (epoch; 0: not known). */
+        void settle(@Nullable String option, long atMillis) {
             if (settled) {
                 return;
             }
             settled = true;
             optionId = option;
-            if (node instanceof AgentPermissionCard card) {
-                card.settledElsewhere(option);
+            answeredAt = atMillis;
+            AgentPermissionCard c = card;
+            if (c != null) {
+                c.settledElsewhere(option);
             }
+            card = null; // out of the dock: its line says the rest
+            showRecord();
+        }
+
+        /** The line shows what is known now (a reason given since). */
+        void showRecord() {
+            if (node instanceof AdeDecisionRecord record) {
+                fill(record);
+            }
+        }
+
+        /** The text of its line now (tests). */
+        String recordText() {
+            AdeDecisionRecord r = new AdeDecisionRecord();
+            fill(r);
+            return r.text();
+        }
+
+        private void fill(AdeDecisionRecord record) {
+            String command = AgentPermissionCard.shortCommandOf(request);
+            String what = command != null
+                    ? command
+                    : request.title().isEmpty() ? tr("agent.permissionBody") : request.title();
+            boolean code = command != null;
+            String slot = AdeDecisionRecord.SLOT;
+            if (!settled) {
+                record.show(
+                        "!",
+                        AdeDecisionRecord.flow(
+                                request.isQuestion()
+                                        ? tr("ade.dock.record.waitingQuestion", slot)
+                                        : tr("ade.dock.record.waiting", slot),
+                                request.isQuestion() ? questionTitle() : what,
+                                code && !request.isQuestion()),
+                        0,
+                        true);
+                return;
+            }
+            if (request.isQuestion()) {
+                java.util.Map<String, String> answers = com.editora.agent.AcpQuestions.answersOf(optionId);
+                if (answers != null) {
+                    record.show(
+                            "✓",
+                            AdeDecisionRecord.plain(tr(
+                                    "ade.dock.record.answered",
+                                    com.editora.agent.AcpQuestions.summary(request.questions(), answers))),
+                            answeredAt,
+                            false);
+                } else if (com.editora.agent.AcpQuestions.DECLINE_OPTION.equals(optionId)) {
+                    String said = reason;
+                    record.show(
+                            "✗",
+                            said == null
+                                    ? AdeDecisionRecord.plain(tr("ade.dock.record.declined", questionTitle()))
+                                    : AdeDecisionRecord.plain(
+                                            tr("ade.dock.record.declinedReason", questionTitle(), said)),
+                            answeredAt,
+                            false);
+                } else {
+                    record.show(
+                            "·", AdeDecisionRecord.plain(tr("ade.dock.record.unanswered", questionTitle())), 0, false);
+                }
+                return;
+            }
+            AcpJson.PermissionOption chosen = null;
+            for (AcpJson.PermissionOption o : request.options()) {
+                if (o.optionId().equals(optionId)) {
+                    chosen = o;
+                }
+            }
+            if (chosen == null) {
+                if (optionId == null && reason == null) {
+                    record.show(
+                            "·", AdeDecisionRecord.flow(tr("ade.dock.record.unanswered", slot), what, code), 0, false);
+                    return;
+                }
+                // no one-time reject offered: the request ended unanswered, as a reject
+                record.show("✗", rejected(what, code), answeredAt, false);
+                return;
+            }
+            String key;
+            if (chosen.optionId().equals(com.editora.agent.PermissionScopes.SESSION_OPTION)) {
+                key = "ade.dock.record.allowedSession";
+            } else if (chosen.optionId().equals(com.editora.agent.PermissionScopes.ALWAYS_OPTION)) {
+                key = "ade.dock.record.allowedAlways";
+            } else if (chosen.kind().startsWith("allow")) {
+                key = "allow_once".equals(chosen.kind())
+                        ? "ade.dock.record.allowedOnce"
+                        : "ade.dock.record.allowedStanding"; // the agent's own standing allow
+            } else {
+                record.show("✗", rejected(what, code), answeredAt, false);
+                return;
+            }
+            record.show("✓", AdeDecisionRecord.flow(tr(key, slot), what, code), answeredAt, false);
+        }
+
+        private TextFlow rejected(String what, boolean code) {
+            String said = reason;
+            return said == null
+                    ? AdeDecisionRecord.flow(tr("ade.dock.record.rejected", AdeDecisionRecord.SLOT), what, code)
+                    : AdeDecisionRecord.flow(
+                            tr("ade.dock.record.rejectedReason", AdeDecisionRecord.SLOT, said), what, code);
         }
 
         @Override
@@ -1373,20 +1511,10 @@ abstract sealed class AdeTranscriptEntry {
             if (plan) {
                 return transcript.turnCards().planCard(id, AdePlanApproval.planText(request), settled, planOutcome());
             }
-            AgentPermissionCard card = new AgentPermissionCard(
-                    request,
-                    transcript.permissionClock(),
-                    transcript.onOpenLocation(),
-                    answer -> transcript.answered(this, answer));
-            card.getStyleClass().add("ade-permission");
-            card.forAde(
-                    transcript.chord(AdeSessions.ALLOW),
-                    transcript.chord(AdeSessions.REJECT),
-                    transcript::rejectedWithReason);
-            if (settled) {
-                card.settledElsewhere(optionId);
-            }
-            return card;
+            AdeDecisionRecord record = new AdeDecisionRecord();
+            record.getStyleClass().add("ade-permission-record");
+            fill(record);
+            return record;
         }
     }
 

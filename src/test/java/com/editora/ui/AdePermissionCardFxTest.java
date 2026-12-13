@@ -1,19 +1,17 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
-import javafx.scene.layout.StackPane;
-import javafx.stage.Stage;
+import javafx.scene.control.MenuItem;
 
 import com.editora.agent.AcpJson;
-import com.editora.session.TranscriptModel;
+import com.editora.agent.PermissionScopes;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -21,24 +19,22 @@ import org.junit.jupiter.api.Test;
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The permission card in the ADE (full review 2026-12-10, U9): Reject is not the loudest button, a command shows
- * once, the hint names the keys, a reject can carry a reason that reaches the agent, and an answered card folds to
- * one line.
+ * The permission card's two presentations: the decision dock's row in the ADE (P3: Allow once, an Allow… menu with
+ * the other answers, Reject) and the IDE's AI Agent panel card, which stays as it was.
  */
 @Tag("fx")
 class AdePermissionCardFxTest {
 
     private static final List<AcpJson.PermissionOption> OPTIONS = List.of(
             new AcpJson.PermissionOption("allow", "Allow once", "allow_once"),
+            new AcpJson.PermissionOption("always", "Always allow", "allow_always"),
             new AcpJson.PermissionOption("reject", "Reject", "reject_once"));
 
-    private final List<Stage> stages = new ArrayList<>();
     private final AtomicLong clock = new AtomicLong(1_000_000_000L);
 
     @BeforeAll
@@ -46,129 +42,167 @@ class AdePermissionCardFxTest {
         FxTestSupport.bootToolkit();
     }
 
-    @AfterEach
-    void closeStages() throws Exception {
-        FxTestSupport.runOnFx(() -> stages.forEach(Stage::close));
-    }
-
-    private static AcpJson.PermissionRequest run(String title, String command) {
+    private static AcpJson.PermissionRequest run(String command) {
         return new AcpJson.PermissionRequest(
-                title, OPTIONS, new AcpJson.ToolCall("call-1", title, "execute", "pending", List.of(), "", command));
+                command,
+                OPTIONS,
+                new AcpJson.ToolCall("call-1", command, "execute", "pending", List.of(), "", command));
     }
 
-    private AdeTranscript shown(TranscriptModel model, AdeTurnCardsFxTest.Host host) throws Exception {
-        return FxTestSupport.callOnFx(() -> {
-            AdeTranscript t = new AdeTranscript(model, location -> {});
-            t.setPermissionClock(clock::get);
-            t.setPlanHost(host);
-            Stage stage = new Stage();
-            stage.setScene(new Scene(new StackPane(t), 900, 700));
+    /** {@code git status} with the scope menu, as the session shows it in a trusted project. */
+    private static AcpJson.PermissionRequest scoped() {
+        AcpJson.PermissionRequest asked = run("git status");
+        Path project = Path.of("/tmp/project");
+        PermissionScopes.Rule rule = PermissionScopes.ruleFor(asked, project, null);
+        assertNotNull(rule, "git status may be kept");
+        return PermissionScopes.withScopes(asked, rule, true);
+    }
+
+    @Test
+    void theDockRowOffersAllowOnceTheOtherAllowsUnderAllowAndReject() throws Exception {
+        List<@Nullable String> heard = new ArrayList<>();
+        List<@Nullable String> panelHeard = new ArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            AcpJson.PermissionRequest request = scoped();
+            AgentPermissionCard dock =
+                    new AgentPermissionCard(request, clock::get, l -> {}, heard::add).forDock("Ctrl+Alt+Y", null);
+            AgentPermissionCard panel = new AgentPermissionCard(request, clock::get, l -> {}, panelHeard::add);
+            assertTrue(dock.docked());
+            assertEquals(tr("ade.dock.allowCommand", "git status"), dock.dockQuestionText());
+            Button allow = dock.dockAllow();
+            assertNotNull(allow);
+            assertTrue(allow.getStyleClass().contains("accent"), "Allow once is the one accent");
+            assertNotNull(dock.dockReject());
+            assertNotNull(dock.dockMore());
+            List<String> items =
+                    dock.dockMore().getItems().stream().map(MenuItem::getText).toList();
+            assertEquals(List.of(tr("agent.scope.session"), tr("agent.scope.always")), items);
+            assertEquals(
+                    tr("agent.scope.covers", PermissionScopes.describe(request)),
+                    dock.dockMore().getAccessibleHelp(),
+                    "what a remembered answer covers is read with the menu");
+            assertTrue(dock.lookupAll(".ade-chord-chip").stream()
+                    .anyMatch(n -> "Ctrl+Alt+Y".equals(((javafx.scene.control.Label) n).getText())));
+
+            // "Allow for this session" answers with the option the panel's own button sends: the rule is the same.
+            clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
+            dock.dockMore().getItems().getFirst().fire();
+            Button panelSession = panel.buttons().stream()
+                    .filter(b -> b.getText().equals(tr("agent.scope.session")))
+                    .findFirst()
+                    .orElseThrow();
+            panelSession.fire();
+            assertEquals(List.of(PermissionScopes.SESSION_OPTION), heard);
+            assertEquals(heard, panelHeard);
+        });
+    }
+
+    @Test
+    void alwaysAllowInThisProjectSendsTheSameOptionAsThePanelsButton() throws Exception {
+        AtomicReference<@Nullable String> heard = new AtomicReference<>("none");
+        FxTestSupport.runOnFx(() -> {
+            AgentPermissionCard dock =
+                    new AgentPermissionCard(scoped(), clock::get, l -> {}, heard::set).forDock(null, null);
+            clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
+            assertNotNull(dock.dockMore());
+            dock.dockMore().getItems().getLast().fire();
+            assertEquals(PermissionScopes.ALWAYS_OPTION, heard.get());
+            assertEquals(
+                    tr("ade.permission.folded", "✓", tr("agent.permission.allowedAlways"), "git status"),
+                    ((javafx.scene.control.Label) dock.getChildren().getFirst()).getText());
+        });
+    }
+
+    @Test
+    void theIdePanelsCardIsTheCardItWas() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPermissionCard plain = new AgentPermissionCard(run("ls"), clock::get, l -> {}, a -> {});
+            assertFalse(plain.docked());
+            assertEquals(
+                    List.of("Allow once", "Always allow", "Reject"),
+                    plain.buttons().stream().map(Button::getText).toList());
+            assertTrue(plain.dockButtons().isEmpty());
+            assertNull(plain.dockAllow());
+            assertEquals("", plain.dockQuestionText());
+            assertFalse(plain.getStyleClass().contains("ade-dock-card"));
+            assertTrue(plain.buttons().getLast().getStyleClass().contains("danger"), "the panel's Reject stays red");
+            assertNotNull(plain.lookup(".agent-permission-hint"), "the panel's hint stays");
+        });
+    }
+
+    @Test
+    void aLongCommandIsCutShortInTheRowAndShownWholeUnderIt() throws Exception {
+        String longCommand = "mvn -q -Dtest=" + "A".repeat(100) + " test";
+        assertEquals("git status", AgentPermissionCard.shortCommand("git status"));
+        assertEquals(
+                AgentPermissionCard.DOCK_COMMAND + 1,
+                AgentPermissionCard.shortCommand(longCommand).length());
+        assertEquals("cd build…", AgentPermissionCard.shortCommand("cd build\nmake"));
+        FxTestSupport.runOnFx(() -> {
+            AgentPermissionCard dock =
+                    new AgentPermissionCard(run(longCommand), clock::get, l -> {}, a -> {}).forDock(null, null);
+            assertTrue(dock.dockQuestionText().endsWith("…?")
+                    || dock.dockQuestionText().contains("…"));
+            assertTrue(
+                    dock.lookupAll(".agent-tool-output").stream()
+                            .anyMatch(n -> longCommand.equals(((javafx.scene.control.Label) n).getText())),
+                    "the whole command is read under the row");
+        });
+    }
+
+    /**
+     * In a narrow column (the side pane open) the buttons go under the question; before, the row kept them beside it,
+     * squeezed the question to a word a line, and the dock's scroll showed the question's first lines alone.
+     */
+    @Test
+    void inANarrowColumnTheButtonsGoUnderTheQuestion() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPermissionCard dock = new AgentPermissionCard(
+                            run("./mvnw -q test -Dtest=AdeFilesPane*"), clock::get, l -> {}, a -> {})
+                    .forDock("Ctrl+Alt+Y", null);
+            javafx.stage.Stage stage = new javafx.stage.Stage();
+            javafx.scene.layout.VBox column = new javafx.scene.layout.VBox(dock);
+            column.setMaxWidth(880);
+            javafx.scene.layout.StackPane root = new javafx.scene.layout.StackPane(column);
+            stage.setScene(new javafx.scene.Scene(root, 900, 200));
             stage.show();
-            stages.add(stage);
-            t.attach();
-            return t;
-        });
-    }
+            try {
+                AgentPermissionCard.DockRow row = (AgentPermissionCard.DockRow) dock.lookup(".ade-dock-head");
+                Button allow = dock.dockAllow();
+                assertNotNull(allow);
+                javafx.scene.Node question = dock.lookup(".ade-dock-question");
+                root.applyCss();
+                root.layout();
+                assertTrue(row.oneRow(row.getWidth()), "wide: one row");
+                assertTrue(sameRow(question, allow), "the buttons beside the question");
 
-    private static AgentPermissionCard cardOf(AdeTranscript view) {
-        for (AdeTranscriptEntry e : view.entries()) {
-            if (e instanceof AdeTranscriptEntry.Permission) {
-                return assertInstanceOf(AgentPermissionCard.class, view.nodeFor(e));
+                column.setMaxWidth(420); // the column beside an open side pane
+                root.applyCss();
+                root.layout();
+                assertFalse(row.oneRow(row.getWidth()), "narrow: two rows");
+                assertTrue(
+                        allow.localToScene(0, 0).getY()
+                                >= question.localToScene(
+                                                0, question.getLayoutBounds().getHeight())
+                                        .getY(),
+                        "the buttons under the question");
+                assertTrue(
+                        question.getLayoutBounds().getWidth() > AgentPermissionCard.DockRow.MIN_TEXT,
+                        "the question keeps the column's width: " + question.getLayoutBounds());
+                assertTrue(
+                        dock.prefHeight(row.getWidth())
+                                >= allow.getHeight()
+                                        + question.getLayoutBounds().getHeight(),
+                        "the card is as tall as both rows at its width");
+            } finally {
+                stage.close();
             }
-        }
-        throw new AssertionError("no permission card");
-    }
-
-    @Test
-    void aRejectWithAReasonReachesTheAgentAndTheCardFoldsToOneLine() throws Exception {
-        TranscriptModel model = new TranscriptModel();
-        AdeTurnCardsFxTest.Host host = new AdeTurnCardsFxTest.Host();
-        AdeTranscript view = shown(model, host);
-        AtomicReference<@Nullable String> answered = new AtomicReference<>("none");
-        FxTestSupport.runOnFx(() -> {
-            model.askPermission(run("Run mvn test", "mvn test"), answered::set);
-            AgentPermissionCard card = cardOf(view);
-            assertTrue(card.getStyleClass().contains("ade-permission-card"));
-            for (Button b : card.buttons()) {
-                assertFalse(b.getStyleClass().contains("danger"), "Reject is not the loudest button: " + b.getText());
-            }
-            assertTrue(card.buttons().getLast().getStyleClass().contains("ade-permission-reject"));
-            assertFalse(card.titleShown(), "the command is the title: shown once");
-            assertNotNull(card.reasonField());
-
-            // The link opens the field; Esc in it closes the field and leaves the request waiting.
-            com.editora.editor.PressableLabel link =
-                    (com.editora.editor.PressableLabel) card.lookup(".ade-permission-reason-link");
-            javafx.scene.control.TextField field = card.reasonField();
-            assertFalse(field.getParent().isVisible(), "closed until asked for");
-            link.fire();
-            assertTrue(field.getParent().isVisible() && !link.isVisible());
-            field.fireEvent(new javafx.scene.input.KeyEvent(
-                    javafx.scene.input.KeyEvent.KEY_PRESSED,
-                    "",
-                    "",
-                    javafx.scene.input.KeyCode.ESCAPE,
-                    false,
-                    false,
-                    false,
-                    false));
-            assertFalse(field.getParent().isVisible());
-            assertTrue(link.isVisible());
-            assertFalse(card.answered(), "Esc in the field is not an answer");
-
-            assertFalse(card.rejectWithReason("Use Gradle"), "the grace period holds for a reason too");
-            clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
-            assertTrue(card.rejectWithReason("  Use Gradle "));
-            assertEquals("reject", answered.get());
-            assertEquals(List.of("send " + tr("ade.permission.reasonPrompt", "Use Gradle")), host.did);
-            assertEquals(
-                    tr("ade.permission.folded", "✗", tr("agent.permission.rejected"), "Run mvn test"),
-                    card.foldedText());
-            assertNull(card.reasonField(), "nothing left to type into");
-            assertTrue(card.buttons().isEmpty());
         });
     }
 
-    @Test
-    void aCardAllowedOnceSaysSoOnOneLineAndATitleThatIsNotTheCommandStays() throws Exception {
-        TranscriptModel model = new TranscriptModel();
-        AdeTurnCardsFxTest.Host host = new AdeTurnCardsFxTest.Host();
-        AdeTranscript view = shown(model, host);
-        FxTestSupport.runOnFx(() -> {
-            model.askPermission(run("Clean the build output", "rm -rf build"), id -> {});
-            AgentPermissionCard card = cardOf(view);
-            assertTrue(card.titleShown());
-            clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
-            assertTrue(card.answer("allow_once"));
-            assertEquals(
-                    tr("ade.permission.folded", "✓", tr("ade.permission.allowedOnce"), "Clean the build output"),
-                    card.foldedText());
-            assertEquals(List.of(), host.did, "a plain answer sends nothing");
-        });
-    }
-
-    @Test
-    void theHintNamesTheKeysWhenBothAreBound() throws Exception {
-        FxTestSupport.runOnFx(() -> {
-            AgentPermissionCard bound = new AgentPermissionCard(run("Run ls", "ls"), clock::get, l -> {}, a -> {})
-                    .forAde("Ctrl+Alt+Y", "Ctrl+Alt+N", null);
-            assertEquals(tr("ade.permission.hint", "Ctrl+Alt+Y", "Ctrl+Alt+N"), bound.hintText());
-            assertNull(bound.reasonField(), "no reason without somewhere to send it");
-            AgentPermissionCard unbound = new AgentPermissionCard(run("Run ls", "ls"), clock::get, l -> {}, a -> {})
-                    .forAde(null, "Ctrl+Alt+N", null);
-            assertEquals(tr("agent.permission.hint"), unbound.hintText());
-            AgentPermissionCard plain = new AgentPermissionCard(run("Run ls", "ls"), clock::get, l -> {}, a -> {});
-            assertEquals("", plain.foldedText(), "the IDE's card is unchanged");
-            assertTrue(plain.titleShown());
-        });
-    }
-
-    @Test
-    void aTitleIsTheCommandWhenItSaysNoMore() {
-        assertTrue(AgentPermissionCard.sameText("mvn test", "mvn test"));
-        assertTrue(AgentPermissionCard.sameText("Run `mvn test`", "mvn test"));
-        assertFalse(AgentPermissionCard.sameText("Run the whole test suite with Maven", "mvn test"));
-        assertFalse(AgentPermissionCard.sameText("mvn test", null));
-        assertFalse(AgentPermissionCard.sameText("anything", " "));
+    private static boolean sameRow(javafx.scene.Node a, javafx.scene.Node b) {
+        double ay = a.localToScene(a.getLayoutBounds()).getCenterY();
+        javafx.geometry.Bounds bb = b.localToScene(b.getLayoutBounds());
+        return ay >= bb.getMinY() && ay <= bb.getMaxY();
     }
 }
