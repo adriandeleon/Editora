@@ -115,6 +115,15 @@ model's.
   for a prompt's picture, else the tool's title and "screenshot" (a title that says screenshot) or "image", numbered
   when a call returned several. A picture not kept shows "name: not kept".
 
+**Composer tiles** (`AgentImages.tile`, `AgentPromptAssist.mentionTiles`): a picture attached to a prompt not sent
+yet, in the ADE composer, the ADE start screen and the IDE panel, is a `TILE_SIDE` (96 logical px) square over the
+chips, the picture fitted inside, with a × that takes it off; the square is there before the picture lands, so the
+composer does not jump. `mentionChips` leaves pictures out. It is decoded like a thumbnail (off the FX thread, small)
+under its own cache key (`#tile`), so the transcript's thumbnail of the same picture is a second, larger decode. A
+drop with a picture and no file (dragged out of a browser) is saved and attached as a paste is
+(`AgentPromptAssist.dropAttachments`). The start screen's attachments go with the new session's first prompt
+(`AdeNewSessionDialog.Request.attachments`).
+
 **The viewer** (`AgentImageViewer`): a plain window owned by the one the thumbnail is in, with the owner's style
 sheets. The picture is decoded whole off the FX thread (at most `MAX_SIDE`, 8192 px, a side), fitted to the window
 with its aspect kept, and let go when the window closes. **Copy Image** (Shortcut+C) puts it on the clipboard as a
@@ -143,7 +152,9 @@ hash, owner-only, the cap drops the oldest, lines name pictures and a reader fin
 of the folder, a session's delete deletes them, the merge keeps them, `lastImage`), `AgentImagesFxTest` (a thumbnail
 in a closed card, decoded small and never on the FX thread, not decoded again when rebuilt; the viewer opens, copies,
 saves, closes on Esc and lets go; a prompt's picture in the ADE and in the IDE panel; not kept; a closed session's
-pictures from its folder, deleted with it; Open Latest Image; the heap).
+pictures from its folder, deleted with it; Open Latest Image; the heap; a composer tile is a square, decoded off the FX
+thread), `AdeComposerFxTest` / `AgentComposerFxTest` / `AdeStartScreenFxTest` (a pasted or dropped picture is a
+tile, not a chip; × takes it off; the start screen sends it with the first prompt).
 
 ### File links
 

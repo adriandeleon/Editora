@@ -464,6 +464,7 @@ class AgentComposerFxTest {
     @Test
     void aPastedPictureIsSavedAndAttached(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
         Path saved = dir.resolve("pasted.png");
+        java.nio.file.Files.write(saved, AgentImagesFxTest.png(320, 200, 6));
         FxTestSupport.runOnFx(() -> {
             AgentPanel panel = panel();
             panel.setPictureSaver((image, then) -> then.accept(saved));
@@ -472,6 +473,15 @@ class AgentComposerFxTest {
             javafx.scene.input.Clipboard.getSystemClipboard().setContent(picture);
             assertTrue(panel.pasteAttachments(javafx.scene.input.Clipboard.getSystemClipboard()));
             assertEquals(List.of(AgentMention.upload(saved)), panel.mentions());
+            // A tile above the chips, as Claude Code shows a pasted screenshot; not a "🖼 pasted.png" chip.
+            FlowPane tiles = FxTestSupport.field(panel, "tiles");
+            assertTrue(tiles.isVisible());
+            assertEquals(1, tiles.getChildren().size());
+            assertEquals("pasted.png", tiles.lookup(".agent-image-tile-open").getAccessibleText());
+            assertFalse(chipsText(panel).contains("pasted.png"), chipsText(panel));
+            ((javafx.scene.control.Button) tiles.lookup(".agent-image-tile-remove")).fire();
+            assertTrue(panel.mentions().isEmpty(), "× takes it off");
+            assertFalse(tiles.isVisible());
         });
     }
 

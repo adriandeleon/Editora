@@ -183,6 +183,62 @@ class AdeComposerFxTest {
         });
     }
 
+    /**
+     * Before: a picture attached to the prompt was a "🖼 shot.png" chip like any file, and a picture dropped with no
+     * file (dragged out of a web browser) was not taken. Now it is a tile above the chips, as Claude Code shows a
+     * pasted screenshot: its thumbnail in a square, a × that takes it off, a file beside it still a chip.
+     */
+    @Test
+    void aPictureIsATileAboveTheChipsAndADroppedPictureWithNoFileIsAttached(@TempDir Path dir) throws Exception {
+        Path shot = dir.resolve("shot.png");
+        Files.write(shot, AgentImagesFxTest.png(640, 400, 5));
+        Path notes = Files.writeString(dir.resolve("notes.txt"), "hello");
+        AdeComposer composer = FxTestSupport.callOnFx(() -> {
+            AdeComposer c = new AdeComposer(p -> {}, () -> {});
+            c.assist().setPictureSaver((image, then) -> then.accept(shot));
+            ClipboardContent picture = new ClipboardContent();
+            picture.putImage(new javafx.scene.image.WritableImage(4, 4));
+            javafx.scene.input.Clipboard board = javafx.scene.input.Clipboard.getSystemClipboard();
+            board.setContent(picture);
+            assertTrue(AgentPromptAssist.dropsAttachments(board), "a picture with no file is taken");
+            assertTrue(c.assist().dropAttachments(board));
+            c.assist().attachFiles(List.of(notes.toFile()));
+            return c;
+        });
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(List.of(AgentMention.upload(shot), AgentMention.upload(notes)), composer.mentions());
+            javafx.scene.layout.FlowPane tiles = FxTestSupport.field(composer, "tiles");
+            javafx.scene.layout.FlowPane chips = FxTestSupport.field(composer, "chips");
+            assertTrue(tiles.isVisible());
+            assertEquals(1, tiles.getChildren().size(), "the picture is a tile");
+            Node tile = tiles.getChildren().getFirst();
+            assertTrue(tile.getStyleClass().contains(AgentImages.TILE_CLASS));
+            assertEquals("shot.png", tile.lookup(".agent-image-tile-open").getAccessibleText());
+            List<String> chipText = new ArrayList<>();
+            for (Node n : chips.lookupAll(".agent-chip-label")) {
+                chipText.add(((Labeled) n).getText());
+            }
+            assertEquals(List.of("📎 notes.txt"), chipText, "the file is a chip, the picture is not");
+        });
+        FxTestSupport.awaitFxCondition(
+                () -> {
+                    javafx.scene.layout.FlowPane tiles = FxTestSupport.field(composer, "tiles");
+                    return tiles.lookup(".image-view") instanceof javafx.scene.image.ImageView v
+                            && v.getImage() != null;
+                },
+                "the tile's thumbnail");
+        FxTestSupport.runOnFx(() -> {
+            javafx.scene.layout.FlowPane tiles = FxTestSupport.field(composer, "tiles");
+            ((Button) tiles.lookup(".agent-image-tile-remove")).fire();
+            assertEquals(List.of(AgentMention.upload(notes)), composer.mentions(), "× takes the picture off");
+            assertFalse(tiles.isVisible(), "no pictures: no row");
+            ClipboardContent text = new ClipboardContent();
+            text.putString("just text");
+            javafx.scene.input.Clipboard.getSystemClipboard().setContent(text);
+            assertFalse(composer.assist().dropAttachments(javafx.scene.input.Clipboard.getSystemClipboard()));
+        });
+    }
+
     /** Before: Send was refused while a turn ran (AdeComposer.java:151). It queues; each row has its three buttons. */
     @Test
     void whileATurnRunsSendQueuesAndEachRowHasSendNowEditAndRemove() throws Exception {

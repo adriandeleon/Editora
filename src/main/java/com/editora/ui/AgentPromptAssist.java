@@ -187,18 +187,53 @@ final class AgentPromptAssist {
             return true;
         }
         if (clipboard.hasImage()) {
-            Image image = clipboard.getImage();
-            savePicture.accept(image, saved -> {
-                if (saved != null) {
-                    addMention(AgentMention.upload(saved));
-                }
-            });
+            attachPicture(clipboard.getImage());
             return true;
         }
         return false;
     }
 
+    /**
+     * What dropped on the composer attaches: its files, else a picture with no file (an image dragged out of a web
+     * browser), saved as a PNG of its own as a pasted one is. True when it attached something. A {@link javafx.scene.input.Dragboard}
+     * is a {@link Clipboard}: tests hand it the system clipboard.
+     */
+    boolean dropAttachments(Clipboard board) {
+        if (board.hasFiles()) {
+            attachFiles(board.getFiles());
+            return true;
+        }
+        if (board.hasImage()) {
+            attachPicture(board.getImage());
+            return true;
+        }
+        return false;
+    }
+
+    /** Whether {@code board} holds something {@link #dropAttachments} attaches. */
+    static boolean dropsAttachments(Clipboard board) {
+        return board.hasFiles() || board.hasImage();
+    }
+
+    /** Saves {@code image} (pasted, or dropped with no file) as a PNG of its own and attaches it once saved. */
+    private void attachPicture(@Nullable Image image) {
+        if (image == null) {
+            return;
+        }
+        savePicture.accept(image, saved -> {
+            if (saved != null) {
+                addMention(AgentMention.upload(saved));
+            }
+        });
+    }
+
     // --- the keys ------------------------------------------------------------------------------------------------
+
+    /** Whether {@code e} is a paste: Shortcut+V, or the keymap's paste (Emacs C-y). */
+    static boolean isPaste(KeyEvent e) {
+        return (e.isShortcutDown() && e.getCode() == KeyCode.V && !e.isShiftDown() && !e.isAltDown())
+                || "edit.paste".equals(keymapCommand(e));
+    }
 
     /** The command the configured keymap binds {@code e}'s chord to ({@code nav.lineDown} for Emacs C-n), or null. */
     static @Nullable String keymapCommand(KeyEvent e) {
@@ -217,9 +252,7 @@ final class AgentPromptAssist {
      */
     boolean handleKey(KeyEvent e) {
         String command = keymapCommand(e);
-        boolean paste = (e.isShortcutDown() && e.getCode() == KeyCode.V && !e.isShiftDown() && !e.isAltDown())
-                || "edit.paste".equals(command); // Emacs C-y too
-        if (paste && pasteAttachments(Clipboard.getSystemClipboard())) {
+        if (isPaste(e) && pasteAttachments(Clipboard.getSystemClipboard())) {
             e.consume();
             return true;
         }
@@ -424,12 +457,40 @@ final class AgentPromptAssist {
         return chip;
     }
 
-    /** The chips of {@code attached}: each with a × that takes it off through {@code remove}. */
+    /**
+     * The chips of {@code attached}: each with a × that takes it off through {@code remove}. A picture is not among
+     * them: it is a tile of {@link #mentionTiles}.
+     */
     static List<Node> mentionChips(List<AgentMention> attached, Consumer<AgentMention> remove) {
         List<Node> out = new ArrayList<>();
         for (AgentMention m : attached) {
-            out.add(chip(m.label(), "mention", m.detail(), () -> remove.accept(m), true));
+            if (!isPicture(m)) {
+                out.add(chip(m.label(), "mention", m.detail(), () -> remove.accept(m), true));
+            }
         }
         return out;
+    }
+
+    /**
+     * The pictures among {@code attached}, as tiles above the prompt (a thumbnail with a × that takes it off through
+     * {@code remove}), as Claude Code shows a pasted screenshot. Reads nothing here: each is decoded off the FX thread.
+     */
+    static List<Node> mentionTiles(List<AgentMention> attached, Consumer<AgentMention> remove) {
+        List<Node> out = new ArrayList<>();
+        List<com.editora.agent.TranscriptImage> pictures = AgentCoordinator.attachedImages(attached);
+        int i = 0;
+        for (AgentMention m : attached) {
+            if (isPicture(m)) {
+                com.editora.agent.TranscriptImage picture = pictures.get(i++);
+                out.add(AgentImages.tile(picture, picture.name(), () -> remove.accept(m)));
+            }
+        }
+        return out;
+    }
+
+    /** Whether {@code m} is a picture the user attached (shown as a tile, not a chip). */
+    static boolean isPicture(AgentMention m) {
+        Path file = m.path();
+        return m.kind() == AgentMention.Kind.UPLOAD && file != null && AgentMention.isImage(file);
     }
 }

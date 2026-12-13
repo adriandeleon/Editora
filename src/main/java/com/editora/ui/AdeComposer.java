@@ -152,6 +152,10 @@ final class AdeComposer extends VBox {
     private final ContextMenu addMenu = new ContextMenu();
     private final Label agent = new Label();
     private final FlowPane chips = new FlowPane();
+
+    /** The pictures attached, as tiles above the chips (a thumbnail with a ×), as Claude Code shows them. */
+    private final FlowPane tiles = new FlowPane();
+
     private final VBox queueRows = new VBox();
     /** The context ring (U5, P4): the share of the context in use, its words in the tooltip; the ADE's one ring (P12). */
     private final AdeUsageRing ring = AdeUsageRing.context();
@@ -294,6 +298,11 @@ final class AdeComposer extends VBox {
         chips.setVgap(4);
         chips.managedProperty().bind(chips.visibleProperty());
         chips.setVisible(false);
+        tiles.getStyleClass().add("agent-image-tiles");
+        tiles.setHgap(UiZoom.px(6));
+        tiles.setVgap(UiZoom.px(6));
+        tiles.managedProperty().bind(tiles.visibleProperty());
+        tiles.setVisible(false);
         queueRows.getStyleClass().add("ade-composer-queue");
         queuePaused.getStyleClass().add("ade-queue-paused");
         queuePaused.setText(tr("ade.queue.paused"));
@@ -303,17 +312,13 @@ final class AdeComposer extends VBox {
         queueRows.setVisible(false);
         // Files dropped on the composer are attached, as on the IDE's panel.
         addEventHandler(DragEvent.DRAG_OVER, e -> {
-            if (e.getDragboard().hasFiles()) {
+            if (AgentPromptAssist.dropsAttachments(e.getDragboard())) {
                 e.acceptTransferModes(TransferMode.COPY);
                 e.consume();
             }
         });
         addEventHandler(DragEvent.DRAG_DROPPED, e -> {
-            boolean done = e.getDragboard().hasFiles();
-            if (done) {
-                assist.attachFiles(e.getDragboard().getFiles());
-            }
-            e.setDropCompleted(done);
+            e.setDropCompleted(assist.dropAttachments(e.getDragboard()));
             e.consume();
         });
         Region spacer = new Region();
@@ -329,7 +334,7 @@ final class AdeComposer extends VBox {
         limitLine.managedProperty().bind(limitLine.visibleProperty());
         limitLine.setVisible(false);
         card.getStyleClass().add("ade-composer-card");
-        card.getChildren().addAll(chips, input, bar);
+        card.getChildren().addAll(tiles, chips, input, bar);
         UiZoom.spacing(card, 4);
         inputStack.getStyleClass().add("ade-composer-stack");
         inputStack.getChildren().add(card);
@@ -906,6 +911,8 @@ final class AdeComposer extends VBox {
     }
 
     private void refreshChips() {
+        tiles.getChildren().setAll(AgentPromptAssist.mentionTiles(assist.mentions(), assist::removeMention));
+        tiles.setVisible(!tiles.getChildren().isEmpty());
         chips.getChildren().setAll(AgentPromptAssist.mentionChips(assist.mentions(), assist::removeMention));
         chips.setVisible(!chips.getChildren().isEmpty());
         refreshAction(); // an attachment alone queues as a prompt does

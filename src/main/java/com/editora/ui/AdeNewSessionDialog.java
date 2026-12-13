@@ -63,7 +63,8 @@ final class AdeNewSessionDialog {
     /**
      * What the user asked for: {@code folder} null for a chat with no project (it gets a private folder);
      * {@code worktree} whether the chat gets a worktree of its own, on {@code agent/<branchName>} ({@code branchName}
-     * blank: named from the prompt), cut from {@code baseBranch} (blank: the branch the project has checked out).
+     * blank: named from the prompt), cut from {@code baseBranch} (blank: the branch the project has checked out);
+     * {@code attachments} what the first prompt attaches (a pasted screenshot, a dropped file: the start screen's).
      */
     record Request(
             @Nullable Path folder,
@@ -75,10 +76,49 @@ final class AdeNewSessionDialog {
             @Nullable String model,
             @Nullable String mode,
             List<Path> extraFolders,
-            @Nullable String forkFrom) {
+            @Nullable String forkFrom,
+            List<AgentMention> attachments) {
 
         Request {
             extraFolders = List.copyOf(extraFolders);
+            attachments = List.copyOf(attachments);
+        }
+
+        /** A chat whose first prompt attaches nothing. */
+        Request(
+                @Nullable Path folder,
+                AcpAgentRegistry.AgentDef agent,
+                String prompt,
+                boolean worktree,
+                String branchName,
+                String baseBranch,
+                @Nullable String model,
+                @Nullable String mode,
+                List<Path> extraFolders,
+                @Nullable String forkFrom) {
+            this(
+                    folder,
+                    agent,
+                    prompt,
+                    worktree,
+                    branchName,
+                    baseBranch,
+                    model,
+                    mode,
+                    extraFolders,
+                    forkFrom,
+                    List.of());
+        }
+
+        /** This request, its first prompt attaching {@code more}. */
+        Request withAttachments(List<AgentMention> more) {
+            return new Request(
+                    folder, agent, prompt, worktree, branchName, baseBranch, model, mode, extraFolders, forkFrom, more);
+        }
+
+        /** Whether the first prompt has anything to send: words, or something attached. */
+        boolean hasFirstPrompt() {
+            return !prompt.isBlank() || !attachments.isEmpty();
         }
 
         /** A chat with {@code extraFolders} (G16) that starts fresh, its agent's conversation empty. */
