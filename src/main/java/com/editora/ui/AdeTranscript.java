@@ -176,6 +176,14 @@ public final class AdeTranscript extends VBox implements TranscriptView {
 
     private final Map<String, AdeTranscriptEntry.Tool> tools = new HashMap<>();
     private final Map<Long, AdeTranscriptEntry.Permission> permissions = new LinkedHashMap<>();
+    /**
+     * The decisions asked in this transcript, oldest first: permission requests (questions and plan requests too) and
+     * plans that waited. The decision dock shows those still waiting ({@link #waitingDecisions}).
+     */
+    private final List<AdeTranscriptEntry> decisions = new ArrayList<>();
+    /** The decision dock over the composer (P3): what blocks the agent, until answered. */
+    private final AdeDecisionDock dock;
+
     private final Map<Long, AdeTranscriptEntry.Summary> summaries = new HashMap<>();
     private final Map<Long, AdeTranscriptEntry.PlanWait> planWaits = new HashMap<>();
     /** The needs-you note of each side session that waits on you, by its id: its next note answers it (C29). */
@@ -334,10 +342,14 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             }
         });
         wrapUp = new AdeTranscriptEntry.WrapUp(cards);
+        dock = new AdeDecisionDock(this, cards);
         cards.setOnWrapUp(this::placeWrapUp);
         cards.setOnChange(() -> {
             linksFollowWrapUp(); // a turn began or its summary came: the line under the wrap-up follows it (C5)
             availabilityChanged();
+            if (!replaying) {
+                dock.refresh(); // a plan began or stopped waiting (a failed turn drops it), or its task count moved
+            }
         });
         getChildren().addAll(cards.taskCard(), body, busyRow);
     }
@@ -570,9 +582,10 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 markCursor(e);
                 flow.show(i);
                 following = false;
-                if (e instanceof AdeTranscriptEntry.Permission asked && asked.request.isQuestion()) {
-                    flow.layout();
-                    asked.focusQuestion(); // a waiting question: ↑ ↓ Space Enter answer it from here
+                if (e instanceof AdeTranscriptEntry.Permission asked && asked.request.isQuestion() && !asked.settled) {
+                    // A waiting question: the dock shows it, its first option focused (↑ ↓ Space Enter answer it).
+                    dock.show(asked);
+                    dock.focusFirst();
                 }
                 return true;
             }
@@ -651,6 +664,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             scrollToEnd();
             showBusyText();
             onChapters.run();
+            dock.refresh();
         }
     }
 
@@ -748,6 +762,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 AdeTranscriptEntry.Permission entry = new AdeTranscriptEntry.Permission(p.id(), p.request());
                 entry.seenAt = permissionClock.getAsLong(); // in a replay: as the chat is shown here
                 permissions.put(p.id(), entry);
+                decisions.add(entry);
                 cards.permission(p.id(), p.request()); // first: a plan's entry shows the card made for it
                 add(entry); // followed: shown; read further up: the pill turns amber, the view stays (C2)
                 waitsChanged();
@@ -755,7 +770,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             case TranscriptEvent.PermissionSettled s -> {
                 AdeTranscriptEntry.Permission entry = permissions.get(s.id());
                 if (entry != null) {
-                    entry.settle(s.optionId());
+                    entry.settle(s.optionId(), replaying ? 0 : wallClock.getAsLong()); // a replay: when is not known
                 }
                 cards.permissionSettled(s.id(), s.optionId());
                 waitsChanged();
@@ -765,6 +780,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 cards.planWaited(w); // first: its entry shows the card made for it
                 AdeTranscriptEntry.PlanWait entry = new AdeTranscriptEntry.PlanWait(w.id(), w.text());
                 planWaits.put(w.id(), entry);
+                decisions.add(entry);
                 add(entry); // a plan waiting for you: shown when followed, else the pill turns amber (C2)
                 waitsChanged();
             }
@@ -1176,11 +1192,12 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         return permissionPending() || cards.planWaits();
     }
 
-    /** A permission or a plan began or stopped waiting: the working row and the pill say so. */
+    /** A permission or a plan began or stopped waiting: the working row, the pill and the decision dock say so. */
     private void waitsChanged() {
         if (replaying) {
-            return;
+            return; // the dock reads what waits once the replay ends (attach)
         }
+        dock.refresh();
         if (busy) {
             showBusyText();
         }
@@ -1607,9 +1624,15 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         gone.node = null;
         switch (gone) {
             case AdeTranscriptEntry.Tool t -> tools.remove(t.id, t);
-            case AdeTranscriptEntry.Permission p -> permissions.remove(p.id, p);
+            case AdeTranscriptEntry.Permission p -> {
+                permissions.remove(p.id, p);
+                decisions.remove(p);
+            }
             case AdeTranscriptEntry.Summary s -> summaries.remove(s.id, s);
-            case AdeTranscriptEntry.PlanWait w -> planWaits.remove(w.id, w);
+            case AdeTranscriptEntry.PlanWait w -> {
+                planWaits.remove(w.id, w);
+                decisions.remove(w);
+            }
             case AdeTranscriptEntry.SideNote n -> waitingNotes.remove(n.note.childId(), n);
             case AdeTranscriptEntry.Steps run -> {
                 run.dropped = true; // its steps left behind show as in other views
@@ -1649,6 +1672,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         built.clear();
         tools.clear();
         permissions.clear();
+        decisions.clear();
         summaries.clear();
         linksHidden = null;
         planWaits.clear();
@@ -1671,6 +1695,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         if (hadChapters) {
             onChapters.run();
         }
+        dock.refresh();
     }
 
     /** When something happened: now, or 0 for what a replay shows (it took no time this view saw). */
@@ -2242,11 +2267,16 @@ public final class AdeTranscript extends VBox implements TranscriptView {
      * such option, or its card was shown too recently for an answer to count.
      */
     public boolean answerPermission(String kind) {
-        for (AdeTranscriptEntry.Permission entry : permissions.values()) {
+        List<AdeTranscriptEntry.Permission> order = new ArrayList<>(permissions.size());
+        if (dock.shown() instanceof AdeTranscriptEntry.Permission docked) {
+            order.add(docked); // the one the dock shows first: the request the user looks at (P3)
+        }
+        order.addAll(permissions.values());
+        for (AdeTranscriptEntry.Permission entry : order) {
             if (entry.settled || (entry.request.isQuestion() && !"reject_once".equals(kind))) {
                 continue; // a question is answered on its card; a reject declines it
             }
-            if (entry.node instanceof AgentPermissionCard card) {
+            if (entry.card instanceof AgentPermissionCard card) {
                 return card.answer(kind);
             }
             if (permissionClock.getAsLong() - entry.seenAt <= AgentCoordinator.PERMISSION_GRACE_NANOS) {
@@ -2260,6 +2290,52 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             return option != null && model.settlePermission(entry.id, option.optionId());
         }
         return false;
+    }
+
+    /**
+     * The decisions still waiting, oldest first (the decision dock's): permission requests, questions and plan requests
+     * not answered, and the plan that waits after a turn that ended in plan mode.
+     */
+    List<AdeTranscriptEntry> waitingDecisions() {
+        List<AdeTranscriptEntry> out = new ArrayList<>();
+        long planId = cards.waitingId();
+        for (AdeTranscriptEntry e : decisions) {
+            boolean waits = switch (e) {
+                case AdeTranscriptEntry.Permission p -> !p.settled;
+                case AdeTranscriptEntry.PlanWait w -> !w.answered && w.id == planId;
+                default -> false;
+            };
+            if (waits) {
+                out.add(e);
+            }
+        }
+        return out;
+    }
+
+    /** The decision dock over the composer (P3), which the window puts in the side's composer. */
+    AdeDecisionDock dock() {
+        return dock;
+    }
+
+    /** Who asks {@code decision}, when not the chat's own agent: the subagent's title; null for the agent itself. */
+    @Nullable
+    String askedBy(AdeTranscriptEntry decision) {
+        if (decision instanceof AdeTranscriptEntry.Permission p && p.request.sessionId() != null) {
+            AdeTranscriptEntry.Run run = runs.get(p.request.sessionId());
+            if (run != null) {
+                String title = run.run.title().isBlank() ? run.run.description() : run.run.title();
+                return title.isBlank() ? null : title;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A question was declined with {@code reply} typed in the composer (P3): the reply goes to the agent as the next
+     * prompt, once the turn that asked has ended.
+     */
+    void repliedInsteadOfAnswering(String reply) {
+        planHost.sendAfterTurn(tr("ade.dock.questionReplyPrompt", reply));
     }
 
     /** Whether a request shown here waits for an answer. */

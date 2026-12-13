@@ -292,7 +292,7 @@ final class AdeChatPlace implements AgentSession.Place {
         owner.modeRefused(s, modeId);
     }
 
-    /** The ADE has no AI Agent panel: the question is the transcript's permission card (M6 smoke S3). */
+    /** The ADE has no AI Agent panel: the question is the decision dock's card over the composer (M6 smoke S3, P3). */
     @Override
     public String permissionWaiting() {
         return tr("ade.status.permissionWaiting");

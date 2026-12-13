@@ -80,6 +80,8 @@ final class AgentQuestionForm extends VBox {
     private final Button decline = new Button(tr("agent.question.decline"));
     private final Consumer<Map<String, String>> onAnswer;
     private final Runnable onDecline;
+    /** Answer and Decline, under the questions; the decision dock moves them up into its row ({@link #compact}). */
+    private final HBox actions;
 
     AgentQuestionForm(
             List<AcpQuestions.Question> questions, Consumer<Map<String, String>> onAnswer, Runnable onDecline) {
@@ -96,12 +98,32 @@ final class AgentQuestionForm extends VBox {
         submit.setOnAction(e -> submit());
         decline.getStyleClass().add("agent-permission-option");
         decline.setOnAction(e -> onDecline.run());
-        HBox actions = UiZoom.spacing(new HBox(submit, decline), 6);
+        actions = UiZoom.spacing(new HBox(submit, decline), 6);
         actions.setAlignment(Pos.CENTER_LEFT);
         actions.getStyleClass().add("agent-question-actions");
         getChildren().add(actions);
         refresh();
         addEventFilter(KeyEvent.KEY_PRESSED, this::onKey);
+    }
+
+    /**
+     * The decision dock's form (P3, the ADE only): tighter rows, and no Answer and Decline under the questions, as the
+     * dock's row holds them. The IDE panel's form never takes this path.
+     */
+    void compact() {
+        getChildren().remove(actions);
+        getStyleClass().add("agent-question-form-compact");
+        UiZoom.spacing(this, 6);
+        for (Node n : getChildren()) {
+            if (n instanceof VBox box) {
+                UiZoom.spacing(box, 2);
+            }
+        }
+    }
+
+    /** Whether it is the dock's compact form (tests). */
+    boolean compacted() {
+        return !getChildren().contains(actions);
     }
 
     private VBox questionBox(AcpQuestions.Question q) {

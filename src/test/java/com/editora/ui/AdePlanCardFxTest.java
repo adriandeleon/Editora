@@ -9,7 +9,6 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.MenuItem;
-import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
 import com.editora.agent.AcpJson;
@@ -60,7 +59,8 @@ class AdePlanCardFxTest {
             t.setPermissionClock(clock::get);
             t.setPlanHost(host);
             Stage stage = new Stage();
-            stage.setScene(new Scene(new StackPane(t), 900, 700));
+            // The decision dock under the transcript, where the composer holds it in the window (P3).
+            stage.setScene(new Scene(new javafx.scene.layout.VBox(t, t.dock()), 900, 700));
             stage.show();
             stages.add(stage);
             t.attach();
@@ -111,7 +111,7 @@ class AdePlanCardFxTest {
     }
 
     @Test
-    void aPlanRequestIsOneCardInTheTranscriptHoldingThePlanAndItsActions() throws Exception {
+    void aPlanRequestIsOneCardInTheTranscriptHoldingThePlanItsActionsInTheDock() throws Exception {
         TranscriptModel model = new TranscriptModel();
         AdeTurnCardsFxTest.Host host = new AdeTurnCardsFxTest.Host();
         AdeTranscript view = shown(model, host);
@@ -130,7 +130,9 @@ class AdePlanCardFxTest {
             assertSame(box.currentPlanCard(), card);
             assertEquals("1. Read\n2. Fix", card.planText());
             assertEquals(tr("ade.box.planReady"), card.titleText());
-            assertTrue(inside(box.implementButton(), card), "Implement is on the card");
+            assertFalse(inside(box.implementButton(), card), "the actions are not on the card");
+            assertTrue(inside(box.implementButton(), view.dock()), "Implement waits in the decision dock (P3)");
+            assertSame(entry, view.dock().shown());
             assertFalse(inside(box.implementButton(), box.taskCard()), "never on the task list too");
             assertEquals(
                     0,
@@ -265,12 +267,14 @@ class AdePlanCardFxTest {
             assertEquals(1, host.composerFocused);
         });
         FxTestSupport.runOnFx(() -> {
-            // Answered with the focus elsewhere: it stays where it was. The fake host's focusComposer moves no real
-            // focus, and the plan buttons are one set the next card reuses, so the focus is put elsewhere by hand:
-            // left on Approve Only, whether a pulse ran between the two blocks decided the count (a flake).
-            planModeTurn(model, "1. Read");
+            // Answered with the focus elsewhere: it stays where it was. The test's host takes no focus for the
+            // composer, and the dock shows the same plan buttons again for the next plan (P3). The scene lets go of
+            // a focus owner taken out of it only at its next pulse; with no pulse between the two blocks (a loaded
+            // full run) the reused Approve only button still held the focus once docked again. So the focus is put
+            // elsewhere here, as the composer would have taken it.
             view.requestFocus();
-            assertSame(view, view.getScene().getFocusOwner(), "the focus is outside the plan card");
+            assertNotSame(view.turnCards().approveOnlyButton(), view.getScene().getFocusOwner());
+            planModeTurn(model, "1. Read");
             pastGrace();
             assertTrue(view.turnCards().reject(""));
             assertEquals(1, host.composerFocused);
@@ -349,8 +353,8 @@ class AdePlanCardFxTest {
     }
 
     /**
-     * Reject run as a command in the same pulse the plan arrives in, before the transcript has laid its card out: the
-     * comment field is not in the scene yet, and a requestFocus then is lost. It takes the focus once the card is
+     * Reject run as a command in the same pulse the plan arrives in, before the decision dock that holds the actions is
+     * shown: the comment field is not in the scene yet, and a requestFocus then is lost. It takes the focus once it is
      * shown (AdeCardCommandsFxTest's Reject timed out on this under load, 2026-12-10).
      */
     @Test
@@ -358,13 +362,18 @@ class AdePlanCardFxTest {
         TranscriptModel model = new TranscriptModel();
         AdeTranscript view = shown(model, new AdeTurnCardsFxTest.Host());
         FxTestSupport.runOnFx(() -> {
+            // The dock is not in the scene yet, as before the composer takes it (AdeComposer.setDock).
+            javafx.scene.layout.VBox root =
+                    (javafx.scene.layout.VBox) view.getScene().getRoot();
+            root.getChildren().remove(view.dock());
             model.add(new TranscriptEvent.UserPrompt("Plan it", null, false));
             model.add(new TranscriptEvent.Busy(true));
             model.askPermission(AdePlanApprovalTest.planRequest(AdePlanApprovalTest.CLAUDE, "1. Read"), id -> {});
             AdeTurnCards box = view.turnCards();
-            assertNull(box.commentField().getScene(), "the card is not laid out yet");
+            assertNull(box.commentField().getScene(), "the dock is not shown yet");
             box.startReject();
             assertTrue(box.rejecting());
+            root.getChildren().add(view.dock());
         });
         Await.until(
                 () -> {

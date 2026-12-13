@@ -232,10 +232,17 @@ class AdeTranscriptFxTest {
             assertEquals(5, entries.size(), "prompt, tool, two requests, reply: " + entries);
             AgentToolCard tool = assertInstanceOf(AgentToolCard.class, entries.get(1).node);
             assertEquals("completed", tool.status());
-            AgentPermissionCard answeredCard = assertInstanceOf(AgentPermissionCard.class, entries.get(2).node);
-            assertTrue(answeredCard.answered(), "the request answered before the view came shows answered");
-            assertEquals("allow_once", answeredCard.answeredKind());
-            AgentPermissionCard waiting = assertInstanceOf(AgentPermissionCard.class, entries.get(3).node);
+            AdeDecisionRecord answeredLine = assertInstanceOf(AdeDecisionRecord.class, entries.get(2).node);
+            assertEquals(
+                    "✓ " + tr("ade.dock.record.allowedOnce", "Run mvn test"),
+                    answeredLine.text(),
+                    "the request answered before the view came shows answered");
+            assertEquals("", answeredLine.timeText(), "when it was answered is not known to this view");
+            assertInstanceOf(AdeDecisionRecord.class, entries.get(3).node);
+            // The one still waiting is in the decision dock (P3).
+            assertSame(entries.get(3), view.dock().shown());
+            AgentPermissionCard waiting = view.dock().card();
+            assertNotNull(waiting);
             assertFalse(waiting.answered());
             assertTrue(view.permissionPending());
 
@@ -667,9 +674,10 @@ class AdeTranscriptFxTest {
                 FxTestSupport.callOnFx(() -> panel.pendingPermissions().getFirst());
         clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
         FxTestSupport.runOnFx(() -> {
-            AgentPermissionCard adeCard =
-                    assertInstanceOf(AgentPermissionCard.class, ade.entries().getLast().node);
-            adeCard.buttons().getLast().fire(); // Reject
+            AgentPermissionCard adeCard = ade.dock().card(); // the ADE's request waits in the dock (P3)
+            assertNotNull(adeCard);
+            assertNotNull(adeCard.dockReject());
+            adeCard.dockReject().fire();
             assertEquals("reject", heard.get());
             assertFalse(panel.permissionPending(), "the panel's card is settled by the ADE's answer");
             assertEquals("reject_once", panelCard.answeredKind());
@@ -684,12 +692,13 @@ class AdeTranscriptFxTest {
         clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
         FxTestSupport.runOnFx(() -> {
             assertTrue(ade.permissionPending());
+            AgentPermissionCard adeCard = ade.dock().card();
+            assertNotNull(adeCard);
             assertTrue(panel.answerPermission("allow_once"));
             assertEquals("allow", heard.get());
             assertFalse(ade.permissionPending(), "the ADE's card is settled by the panel's answer");
-            AgentPermissionCard adeCard =
-                    assertInstanceOf(AgentPermissionCard.class, ade.entries().getLast().node);
             assertEquals("allow_once", adeCard.answeredKind());
+            assertFalse(ade.dock().waits(), "the dock lets go of it");
             assertFalse(ade.answerPermission("reject_once"), "nothing left to answer");
             assertEquals(0, model.pendingPermissions());
         });

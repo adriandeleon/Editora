@@ -102,6 +102,7 @@ final class AdeSides {
         parked.center.setTop(null);
         parked.center.setCenter(null);
         parked.center.setBottom(null);
+        parked.composer.setDock(null); // its transcript's decision dock goes with it (P3)
     }
 
     /** Whether a side shows chat {@code id}. */

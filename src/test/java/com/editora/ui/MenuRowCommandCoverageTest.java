@@ -54,6 +54,12 @@ class MenuRowCommandCoverageTest {
                     "the size list's rows pick a size (Fit, Phone, Tablet, Desktop), a value as in the combo box the"
                             + " menu replaced; its Colour scheme heading is a disabled label. The scheme rows are"
                             + " tagged (ade.preview.scheme*)"),
+            allow(
+                    "AgentPermissionCard",
+                    1,
+                    "the decision dock's Allow… rows are the request's other answers (Allow for this session, Always"
+                            + " allow in this project, the agent's own options), as the panel card's buttons are: an"
+                            + " answer to one request is no command; the chords answer the docked request (P3)"),
             allow("HttpVariableFixes", 1, "a row per fix names the fix; lsp.codeActions offers the same fixes"),
             allow(
                     "ReviewScopeBar",
