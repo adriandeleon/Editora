@@ -279,7 +279,7 @@ class AdeLivenessFxTest {
             clock.frame();
             assertEquals(1, flashOf(list, finishes), 1e-9, "at its height");
             assertTrue(flashKind(list, finishes, "done"), "a finished turn flashes in the accent");
-            assertTrue(flashKind(list, waits, "waiting"), "waiting on you flashes amber");
+            assertTrue(flashKind(list, waits, "needs-you"), "waiting on you flashes amber");
             assertTrue(flashKind(list, fails, "failed"), "a failure flashes red");
             assertEquals(0, flashOf(list, shownChat), 1e-9);
 

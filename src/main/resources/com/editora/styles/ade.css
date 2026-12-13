@@ -1099,7 +1099,7 @@
     -fx-background-radius: 8;
 }
 .ade-row-flash.ade-row-flash-done { -fx-background-color: -state-accent-bg; }
-.ade-row-flash.ade-row-flash-waiting { -fx-background-color: -state-amber-bg; }
+.ade-row-flash.ade-row-flash-needs-you { -fx-background-color: -state-amber-bg; }
 .ade-row-flash.ade-row-flash-failed { -fx-background-color: -state-red-bg; }
 /* The ticker's glyph under reduced motion: the working ring that does not turn, at the spinner's size. */
 .ade-dot.ade-dot-working.ade-busy-still { -fx-font-size: 12px; }

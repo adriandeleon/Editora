@@ -9,13 +9,8 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.LongSupplier;
 
-import javafx.animation.Animation;
-import javafx.animation.FadeTransition;
-import javafx.animation.Interpolator;
 import javafx.animation.KeyFrame;
-import javafx.animation.ParallelTransition;
 import javafx.animation.Timeline;
-import javafx.animation.TranslateTransition;
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
 import javafx.scene.Node;
@@ -35,7 +30,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>What runs while the agent works shares one {@link Clock} per window: a single {@link Timeline} at {@link #FRAME},
  * whatever the number of rows that pulse or flash. It runs only while something pulses or flashes and the window shows,
- * not iconified; it stops by itself otherwise. A one-off arrival ({@link #appear}) is a {@link FadeTransition} of at
+ * not iconified; it stops by itself otherwise. A one-off arrival ({@link #appear}) is a {@link Motion.Animation} of at
  * most {@link #APPEAR}, which ends on its own. FX thread.
  */
 final class AdeMotion {
@@ -81,7 +76,7 @@ final class AdeMotion {
     private static final Set<Clock> CLOCKS = Collections.newSetFromMap(new WeakHashMap<>());
 
     /** The arrivals running now, held weakly: reduced motion turned on ends them where they end. */
-    private static final Set<Animation> ARRIVING = Collections.newSetFromMap(new WeakHashMap<>());
+    private static final Set<Arrival> ARRIVING = Collections.newSetFromMap(new WeakHashMap<>());
 
     private static boolean listening;
 
@@ -123,10 +118,10 @@ final class AdeMotion {
     private static void motionChanged() {
         boolean reduced = reduced();
         if (reduced) {
-            for (Animation a : List.copyOf(ARRIVING)) {
-                a.jumpTo("end"); // where it ends: shown, in its place
+            for (Arrival a : List.copyOf(ARRIVING)) {
                 a.stop();
-                ARRIVING.remove(a);
+                Motion.ended(a);
+                a.atEnd(); // where it ends: shown, in its place
             }
         }
         for (Clock clock : List.copyOf(CLOCKS)) {
@@ -166,26 +161,51 @@ final class AdeMotion {
         }
         listen();
         appearsStarted++;
-        FadeTransition fade = new FadeTransition(APPEAR, node);
-        fade.setFromValue(0);
-        fade.setToValue(1);
-        fade.setInterpolator(Interpolator.EASE_OUT);
-        Animation run = fade;
-        if (rise) {
-            TranslateTransition up = new TranslateTransition(APPEAR, node);
-            up.setFromY(RISE);
-            up.setToY(0);
-            up.setInterpolator(Interpolator.EASE_OUT);
-            run = new ParallelTransition(fade, up);
-        }
+        Arrival arrival = new Arrival(node, rise);
         node.setOpacity(0);
-        if (rise) {
-            node.setTranslateY(RISE);
+        node.setTranslateY(rise ? RISE : 0);
+        ARRIVING.add(arrival);
+        Motion.start(arrival); // through Motion, so the system's reduced motion ends it too
+    }
+
+    /**
+     * A node's short fade in (and rise): eased out over {@link #APPEAR}, ending shown in its place. A
+     * {@link Motion.Animation}, as every animation of the app is, so it starts through {@link Motion#start}.
+     */
+    private static final class Arrival extends Motion.Animation {
+        private final Node node;
+        private final boolean rise;
+        private long startNanos = -1;
+
+        Arrival(Node node, boolean rise) {
+            this.node = node;
+            this.rise = rise;
         }
-        Animation started = run;
-        started.setOnFinished(e -> ARRIVING.remove(started));
-        ARRIVING.add(started);
-        started.play();
+
+        @Override
+        public void handle(long now) {
+            if (startNanos < 0) {
+                startNanos = now;
+            }
+            double t = Math.min(1, (now - startNanos) / 1e6 / APPEAR.toMillis());
+            double eased = 1 - (1 - t) * (1 - t); // ease out
+            node.setOpacity(eased);
+            if (rise) {
+                node.setTranslateY(RISE * (1 - eased));
+            }
+            if (t >= 1) {
+                stop();
+                Motion.ended(this);
+                atEnd();
+            }
+        }
+
+        @Override
+        protected void atEnd() {
+            node.setOpacity(1);
+            node.setTranslateY(0);
+            ARRIVING.remove(this);
+        }
     }
 
     /** Arrivals started so far (tests). */
@@ -263,7 +283,7 @@ final class AdeMotion {
         private int frames;
 
         Clock() {
-            timeline.setCycleCount(Animation.INDEFINITE);
+            timeline.setCycleCount(Timeline.INDEFINITE);
             CLOCKS.add(this);
             listen();
         }
@@ -353,7 +373,7 @@ final class AdeMotion {
 
         /** Whether the timeline runs. */
         boolean running() {
-            return timeline.getStatus() == Animation.Status.RUNNING;
+            return timeline.getStatus() == javafx.animation.Animation.Status.RUNNING;
         }
 
         /** Frames written (tests). */

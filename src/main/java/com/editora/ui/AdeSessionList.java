@@ -978,13 +978,13 @@ final class AdeSessionList extends VBox {
     }
 
     /**
-     * The flash a chat's row gives when its status goes from {@code was} to {@code now}: {@code waiting} (amber) when it
+     * The flash a chat's row gives when its status goes from {@code was} to {@code now}: {@code needs-you} (amber) when it
      * begins to wait on you, {@code done} (the accent) when a turn finished, {@code failed} (red) when it failed; null
      * for none. Pure.
      */
     static @Nullable String flashKind(SessionRecord.Status was, SessionRecord.Status now) {
         if (now == SessionRecord.Status.NEEDS_YOU) {
-            return "waiting";
+            return "needs-you";
         }
         if (was != SessionRecord.Status.WORKING && was != SessionRecord.Status.NEEDS_YOU) {
             return null;
