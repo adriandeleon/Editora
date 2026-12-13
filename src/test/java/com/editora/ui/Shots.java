@@ -659,6 +659,30 @@ public final class Shots {
                                     Duration.ofSeconds(30));
                             settle(300);
                         }
+                        case "ademotion" -> { // ademotion pulse <phase 0-1> | flash <ms>: the window's motion clock
+                            // (P11) held still for the picture: at that point of the pulse's beat (0.5 is its
+                            // dimmest), or that long after the newest row's flash began
+                            String[] q = arg.split("\\s+", 2);
+                            double v = Double.parseDouble(q[1]);
+                            FxTestSupport.runOnFx(() -> {
+                                AdeMotion.Clock clock = adeSessions().motion();
+                                long now = clock.now();
+                                long at;
+                                if (q[0].equals("pulse")) {
+                                    at = now
+                                            - Math.floorMod(now, AdeMotion.PULSE_MILLIS)
+                                            + Math.round(v * AdeMotion.PULSE_MILLIS);
+                                } else {
+                                    long began = adeSessions().list().flashes().newest();
+                                    if (began < 0) {
+                                        System.out.println("  !! no row flashes");
+                                    }
+                                    at = (began < 0 ? now : began) + Math.round(v);
+                                }
+                                clock.freezeForShot(at);
+                            });
+                            settle(200);
+                        }
                         case "adepane" -> { // adepane <pane>: shows that side pane, focused (diff, plan, tasks, …)
                             FxTestSupport.runOnFx(() -> {
                                 var a = fx.ade();

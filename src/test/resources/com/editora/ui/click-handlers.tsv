@@ -167,3 +167,5 @@ com/editora/ui/CollabCoordinator.java	mc.stage.getScene()	addEventFilter	the win
 com/editora/ui/CollabPanel.java	tree	setOnMouseClicked	a shared file double-clicked opens it; Enter and the row menu's Open do the same
 com/editora/ui/SpringBootLivePane.java	list	setOnMouseClicked	a Control: its own role and keys (Enter on the row does what the click does)
 com/editora/ui/SpringBootPanel.java	tree	setOnMouseClicked	a Control: its own role and keys (Enter on the row does what the click does)
+com/editora/ui/AdeDiffPane.java	line	setOnMouseClicked	review mode's diff line: a double-click opens the comment field on that line; C (Comment in the row menu) does the same on the selected hunk
+com/editora/ui/AdeDiffPane.java	made	addEventHandler	review mode's comment field swallows presses and clicks so the list cell under it does not take the focus back; not an action

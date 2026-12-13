@@ -85,6 +85,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     between them. The transcript keeps one line where it was asked ("✓ Allowed `mvn test` once · 14:02"). The chords
     and the sidebar's Needs you work as before, and the IDE's AI Agent panel keeps its cards
     ([docs/ade-ui-design.md](docs/ade-ui-design.md#decision-dock)).
+  - **Liveness without noise (redesign P11).** While a session works, the ring at the start of its sidebar row and the
+    header's state pill pulse gently, all in one beat from one clock per window that stops when nothing works or the
+    window is hidden or minimised. A session you are not looking at flashes its row once when its turn finishes (the
+    accent; red if it failed) or when it begins waiting on you (amber); new transcript entries and the decision dock
+    fade in over 140 ms, and nothing moves while you read further up. **Settings → AI Agent → ADE sessions → Reduce
+    motion in the ADE** (off: follows the system's reduced-motion setting) turns all of it off, and the ticker's
+    spinner becomes a still ring ([docs/ade-ui-design.md](docs/ade-ui-design.md#motion)). The new strings in the ten
+    other languages are machine-made and wait for a native speaker's review.
   - **Turns, not logs (redesign P2).** Each turn of a session reads as four parts in a column about a page wide: the
     prompt as a bubble on the right; what the agent did as one line ("Worked 41 s · read 3 files · ran `mvn test` ·
     edited 1 file") that opens to its tool calls, thoughts and subagents; the answer; and one footer with a chip per
@@ -109,6 +117,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     during a turn. Queued prompts are compact rows over the card. The placeholder is shorter ("Ask the agent, or type @
     for a file…"); the keys moved to the field's tooltip. The decision dock joins the card
     ([docs/ade-ui-design.md](docs/ade-ui-design.md#composer)).
+  - **Review mode and a ship track (redesign P8).** **Review** in the session header (or a turn's Review, or **Open
+    review** in the Diff pane) lays the whole review over the middle of the window, the side pane closed meanwhile:
+    the changed files with a filter at the left, a wide diff with line numbers in the middle (Keep and Undo per hunk
+    as in the Diff pane; double-click a line, or press C on a hunk, to add a review comment, shown under its line),
+    and at the right the agent's summary, **Send N comments to the agent**, **Mark all reviewed**, a commit message
+    drafted from the session's title and the agent's last answer, and **Commit…**, **Push…** and **Open PR…**, each
+    asking first and grayed with its reason while it cannot act. Esc goes back. A worktree session's header shows
+    where its branch is after the state pill: Working · Review · Committed · PR open · Merged, collapsed to the
+    current step when the header is narrow; Review opens review mode and PR open the PR pane
+    ([docs/ade-side-panes.md](docs/ade-side-panes.md#review-mode-p8)). The new strings in the ten other languages are
+    machine-made and wait for a native speaker's review.
   - **Start a session by typing (redesign P5).** With no session open, the middle column asks "What should the agent
     do?": type the task and press Enter. Chips under the box pick the project, the base branch, a new worktree or the
     folder, the agent, and the model and mode once offered; the session starts as the New session dialog would start

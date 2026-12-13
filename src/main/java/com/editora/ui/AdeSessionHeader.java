@@ -123,6 +123,14 @@ final class AdeSessionHeader extends HBox {
         default AdeUsageRing ring() {
             return new AdeUsageRing();
         }
+
+        /**
+         * {@code shown}'s pull request as the window last read it (the sidebar row's, {@link AdeSessionList#prOf}), or
+         * null for none: the ship track's PR open and Merged steps (P8).
+         */
+        default AdeRowMarks.@Nullable Pr pr(SessionRecord shown) {
+            return null;
+        }
     }
 
     /** A session's family as its header shows it: its parent (null: a top session) and its own side sessions. */
@@ -147,8 +155,18 @@ final class AdeSessionHeader extends HBox {
     private final HBox prSlot = new HBox();
     /** What the session is doing, with the working turn's time. */
     private final AdeStatePill state = new AdeStatePill();
+    /** The state pill's glyph, pulsing on the window's motion clock while the session works (P11). */
+    private final AdeMotion.Pulse statePulse = new AdeMotion.Pulse(state.glyph());
+
+    /** The window's motion clock; null until the window gives it (a header on its own never pulses). */
+    private AdeMotion.@Nullable Clock motion;
     /** The Claude plan's usage, on a session that bills it. */
     private final AdeUsageRing ring;
+    /**
+     * The ship track after the state pill (P8): Review · Committed · PR open · Merged, on a worktree session. It gives
+     * way to the current step's chip alone when the header is narrow.
+     */
+    private final AdeShipTrack track;
 
     /**
      * The shown transcript's chapters (docs/ade-transcript.md, "Chapters"): not in the row any more; its rows are the
@@ -174,6 +192,8 @@ final class AdeSessionHeader extends HBox {
     private String countsText = "";
     /** Files changed against the base, as last read; -1 before a read. */
     private int files = -1;
+    /** How many of {@link #files} are uncommitted, as last read; -1 when not known (P8's ship track). */
+    private int uncommitted = -1;
 
     /** What the header shows when there is room: set by {@link #show} and the reads, applied by {@link #fit}. */
     private boolean wantBase;
@@ -207,6 +227,7 @@ final class AdeSessionHeader extends HBox {
     AdeSessionHeader(Host host) {
         this.host = host;
         this.ring = host.ring();
+        this.track = new AdeShipTrack(host::run);
         getStyleClass().add("ade-session-header");
         setAccessibleRole(AccessibleRole.PARENT);
         setAccessibleText(tr("ade.header.accessible"));
@@ -285,7 +306,19 @@ final class AdeSessionHeader extends HBox {
         reviewRow = item(tr("ade.header.review"), AdeSessions.SESSION_REVIEW);
 
         getChildren()
-                .addAll(title, titleField, crumb, merged, parentLink, sideSessions, prSlot, state, ring, review, more);
+                .addAll(
+                        title,
+                        titleField,
+                        crumb,
+                        merged,
+                        parentLink,
+                        sideSessions,
+                        prSlot,
+                        state,
+                        track,
+                        ring,
+                        review,
+                        more);
         setAlignment(Pos.CENTER_LEFT);
         UiZoom.spacing(this, 8);
         UiZoom.padding(this, 4, 12, 4, 16);
@@ -327,10 +360,13 @@ final class AdeSessionHeader extends HBox {
             readAgain = false;
             countsText = "";
             files = -1;
+            uncommitted = -1;
             wantCounts = false;
         }
         if (shown == null) {
             state.show(null, 0);
+            statePulse.set(motion, false);
+            track.show(null);
             ring.setWanted(false);
             apply();
             return;
@@ -363,6 +399,8 @@ final class AdeSessionHeader extends HBox {
                 ? state.since()
                 : shown.updatedAt();
         state.show(status, since);
+        statePulse.set(motion, state.status() == SessionRecord.Status.WORKING); // P11: one calm pulse while it works
+        showTrack();
         ring.setWanted(AdePlanUsage.billsClaudePlan(AcpAgentRegistry.from(shown.agentId())));
         showFamily(host.family(shown));
         rebuildMenus(shown, tree);
@@ -641,7 +679,19 @@ final class AdeSessionHeader extends HBox {
         };
         GitService.ChangesBase from = countedFrom(shown);
         if (from != null) {
-            host.changes(at, from, result -> finish.accept(() -> showCounts(result)));
+            host.changes(at, from, result -> {
+                if (!result.ok() || result.files().isEmpty()) {
+                    finish.accept(() -> showCounts(result, result.ok() ? 0 : -1));
+                    return;
+                }
+                // Which of them are uncommitted: Review or Committed on the ship track (P8). Read only when something
+                // changed, at the same moments as the counts, off the FX thread.
+                host.changes(
+                        at,
+                        GitService.ChangesBase.HEAD,
+                        head -> finish.accept(() ->
+                                showCounts(result, head.ok() ? head.files().size() : -1)));
+            });
         } else if (!inWorktree(shown)) {
             host.branchOf(
                     at,
@@ -667,12 +717,14 @@ final class AdeSessionHeader extends HBox {
         }
     }
 
-    private void showCounts(GitChanges.Result result) {
+    private void showCounts(GitChanges.Result result, int notCommitted) {
+        uncommitted = notCommitted;
         if (!result.ok()) {
             countsText = "";
             files = -1;
             wantCounts = false;
             showReviewCount();
+            showTrack();
             speak();
             apply();
             return;
@@ -688,8 +740,37 @@ final class AdeSessionHeader extends HBox {
         countsSpoken = tr("ade.header.counts.accessible", added, removed, files);
         wantCounts = true;
         showReviewCount();
+        showTrack();
         speak();
         apply();
+    }
+
+    /**
+     * The window's pull request watch read something new for the session shown (its state, a merge): the ship track
+     * follows. Reads nothing.
+     */
+    void prChanged() {
+        if (record != null) {
+            showTrack();
+            apply();
+        }
+    }
+
+    /** Puts the ship track at the step the session is at now ({@link AdeShipTrack#current}). */
+    private void showTrack() {
+        SessionRecord shown = record;
+        if (shown == null) {
+            track.show(null);
+            return;
+        }
+        AdeRowMarks.Pr pr = host.pr(shown);
+        track.show(AdeShipTrack.current(new AdeShipTrack.State(
+                shown.status(),
+                inWorktree(shown),
+                files,
+                uncommitted,
+                pr == null ? null : pr.state(),
+                shown.wayBack() != null)));
     }
 
     /** What a screen reader says for the counts ("12 lines added and 3 removed, in 2 files, against the base"). */
@@ -836,7 +917,8 @@ final class AdeSessionHeader extends HBox {
      * the chip, the state pill and ⋯ stay; the title and the chip shrink.
      */
     private List<List<Node>> giveWay() {
-        return List.of(List.of(merged), List.of(ring), List.of(sideSessions, parentLink), List.of(review));
+        return List.of(
+                List.of(merged), List.of(track), List.of(ring), List.of(sideSessions, parentLink), List.of(review));
     }
 
     /** Shows each part the header wants and has room for. */
@@ -847,6 +929,10 @@ final class AdeSessionHeader extends HBox {
                 boolean room = i >= givenWay;
                 if (n == ring) {
                     ring.setRoom(room);
+                    continue;
+                }
+                if (n == track) {
+                    track.setCompact(!room); // the current step's chip alone, never nothing (P8)
                     continue;
                 }
                 boolean on = wants(n) && room;
@@ -897,9 +983,16 @@ final class AdeSessionHeader extends HBox {
     private double needs(List<List<Node>> order, int drop, double room) {
         double sum = 0;
         int parts = 0;
-        for (int i = drop; i < order.size(); i++) {
+        for (int i = 0; i < order.size(); i++) {
             for (Node n : order.get(i)) {
-                if (wants(n)) {
+                if (n == track) {
+                    // Given way, the track still shows its current step's chip.
+                    double w = !track.wanted() ? 0 : i >= drop ? track.fullWidth() : track.compactWidth();
+                    if (w > 0) {
+                        sum += w;
+                        parts++;
+                    }
+                } else if (i >= drop && wants(n)) {
                     sum += n.prefWidth(-1);
                     parts++;
                 }
@@ -1012,6 +1105,7 @@ final class AdeSessionHeader extends HBox {
                 + shownTitle.minWidth(-1)
                 + crumb.minWidth(-1)
                 + (state.isManaged() ? state.prefWidth(-1) + getSpacing() : 0)
+                + (track.compactWidth() > 0 ? track.compactWidth() + getSpacing() : 0)
                 + more.prefWidth(-1)
                 + 2 * getSpacing()
                 + snappedRightInset();
@@ -1122,6 +1216,11 @@ final class AdeSessionHeader extends HBox {
         return state;
     }
 
+    /** The ship track after the state pill (P8). */
+    AdeShipTrack track() {
+        return track;
+    }
+
     AdeUsageRing usageRing() {
         return ring;
     }
@@ -1136,6 +1235,18 @@ final class AdeSessionHeader extends HBox {
         return reads;
     }
 
+    /** Gives the header the window's motion clock (P11): the state pill's glyph pulses on it while the session works. */
+    void setMotion(AdeMotion.@Nullable Clock clock) {
+        statePulse.set(motion, false);
+        motion = clock;
+        statePulse.set(clock, state.status() == SessionRecord.Status.WORKING);
+    }
+
+    /** Whether the state pill's glyph pulses (tests). */
+    boolean statePulses() {
+        return statePulse.on();
+    }
+
     /** No read running, waiting or asked for again (tests): the reads counted are all there will be. */
     boolean idle() {
         return !reading && !readAgain && quiet.getStatus() != javafx.animation.Animation.Status.RUNNING;
@@ -1145,5 +1256,6 @@ final class AdeSessionHeader extends HBox {
     void dispose() {
         quiet.stop();
         state.dispose();
+        statePulse.set(motion, false);
     }
 }

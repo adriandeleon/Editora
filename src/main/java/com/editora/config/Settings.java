@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 221;
+    public static final int SCHEMA_VERSION = 222;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -665,6 +665,12 @@ public class Settings {
      * turn's work folds to its one line (docs/ade-transcript.md, "Turns"; P2 of the ADE redesign, D1).
      */
     private boolean adeAlwaysExpandWork;
+    /**
+     * The ADE window does not move: no pulse while a session works, no flash on a row, no fade as something appears
+     * (docs/ade-ui-design.md, "Motion"; P11 of the ADE redesign). Off (the default) it follows the system's
+     * reduced-motion setting.
+     */
+    private boolean adeReduceMotion;
     /**
      * How tightly the ADE window is spaced: {@link #ADE_DENSITY_COMFORTABLE} (the default) or {@link
      * #ADE_DENSITY_COMPACT}, tighter rows in the sidebar, the transcript, the header, the composer and the rail
@@ -4366,6 +4372,14 @@ public class Settings {
 
     public void setAdeAlwaysExpandWork(boolean adeAlwaysExpandWork) {
         this.adeAlwaysExpandWork = adeAlwaysExpandWork;
+    }
+
+    public boolean isAdeReduceMotion() {
+        return adeReduceMotion;
+    }
+
+    public void setAdeReduceMotion(boolean adeReduceMotion) {
+        this.adeReduceMotion = adeReduceMotion;
     }
 
     /** The ADE's spacing as it always was (the default). */

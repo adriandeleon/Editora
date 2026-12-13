@@ -280,6 +280,14 @@ Fold a heading with its arrow, a double-click, or `Left` and `Right`; Editora
 remembers what you fold. Right-click a heading for **New Session Here**,
 **Open in IDE**, **Add as Project** and **Collapse**.
 
+While a session works, the ring at the start of its row and the state pill in
+the session header pulse gently. When a session you are not looking at
+finishes its turn, its row lights up once in the accent colour (red if it
+failed); when one begins waiting on you, in amber. Nothing moves, and the list
+does not scroll to it. To keep the ADE still, turn on **Reduce motion in the
+ADE** in **Settings → AI Agent → ADE sessions**; with it off, the ADE follows
+your system's reduced-motion setting.
+
 **Filter sessions** at the top matches session titles, folders, branches and
 project names, and opens every heading while you type. Typing a letter in the
 list goes to the filter, and Backspace takes the last one back off; Backspace
@@ -789,8 +797,8 @@ A line over the transcript says where the session works:
   included. The numbers follow the agent's edits, a moment after they settle.
 - **In the project folder**: the project and its branch.
 
-Click the branch to copy its name; the status bar says so. **Review** shows the
-session's changes in the [Diff pane](#diff). The **Branch** menu holds
+Click the branch to copy its name; the status bar says so. **Review** opens
+[review mode](#review-mode) on the session's changes. The **Branch** menu holds
 **Commit…**, the ways back, **Open PR…** (and **Fix Checks** while a check of
 its pull request fails), Hand off, and **Open Worktree in IDE**, which opens
 that folder in an IDE window. On a session in the project folder it holds
@@ -803,6 +811,24 @@ squashed work is in the base already. A command that cannot act right now is
 grayed in the menus and the palette, and its tooltip says why. When the line
 is narrow, as in the split view, the branch and the **Branch** menu stay; the
 rest makes room, and **Review** moves into the menu.
+
+#### The ship track
+
+After the session's state, a worktree session shows how far its branch is on
+its way to merged: **Working** · **Review** · **Committed** · **PR open** ·
+**Merged**. The steps passed are tinted, the step it is at now is filled in,
+the ones still to come are grey.
+
+- **Working**: the agent is working, or has changed nothing yet.
+- **Review**: files are changed, and some are not committed.
+- **Committed**: every changed file is committed on the branch.
+- **PR open**: the session's pull request is open.
+- **Merged**: its pull request merged, or you merged the branch from the
+  header.
+
+Click **Review** or **Committed** to open review mode, **PR open** or
+**Merged** to open the [PR pane](#pr). When the line is narrow, only the
+current step stays. A session in the project folder has no track.
 
 #### More folders
 
@@ -847,7 +873,38 @@ pre-commit hook fails, nothing is committed and a window shows what the hook
 said. Commit never amends a commit and never skips the hooks. It is grayed
 while the agent works, and if a file changed while the question was up,
 nothing is committed: look again and run it again. Afterwards the header's
-**+N −M** and the [Diff pane](#diff) are read again.
+**+N −M** and the [Diff pane](#diff) are read again. You can also commit from
+[review mode](#review-mode), with the message you wrote there.
+
+### Review mode
+
+**Review** in the session header (or **Session: Review Changes**, a turn
+summary's **Review**, or **Open review** in the Diff pane) lays the whole
+review over the middle of the window. The side pane closes meanwhile; the
+sessions list stays. Press **Esc**, click **Back**, or run Review again to go
+back to the transcript, with the side pane as it was.
+
+![Review mode: the changed files at the left, the diff with a comment under its line, and the summary, the commit message and Commit, Push and Open PR at the right](/screenshots/docs/ade-review-mode.png "Review mode on a worktree session.")
+
+- **At the top**, what to compare: the branch, the uncommitted changes, the
+  agent's changes not kept yet, or one turn, as in the [Diff pane](#diff).
+- **At the left**, the changed files, each with `+` (new), `−` (deleted) or
+  `●` (changed), its `+N −M` and a tick once reviewed. Type in the filter to
+  find one; click one to show it in the diff.
+- **In the middle**, the diff, with line numbers. Keep, Undo, Mark as reviewed
+  and their keys are the Diff pane's. To comment on a line, double-click it,
+  or press `C` (or **Comment** on a hunk) for the hunk's first changed line;
+  write the comment and press **Comment** (`Ctrl+Enter`, `⌘↩` on macOS). It is
+  a review comment, as in the IDE, and shows under its line.
+- **At the right**, what the agent said it did, then:
+  - **Send N comments to the agent**: every open comment on the session's
+    files, as one prompt.
+  - **Mark all reviewed**: every file listed.
+  - **Commit message**: written for you from the session's title and the
+    agent's last answer. Edit it as you like; **Draft again** writes it again.
+  - **Commit…**, **Push…** and **Open PR…**: the same as in the **Branch**
+    menu, each asking first. They are grayed while the agent works, and Open
+    PR once the session has a pull request; the reason shows under them.
 
 ### Taking the work back
 
@@ -1418,8 +1475,10 @@ the Tasks pane; **Side Pane: Task Lists** now shows the Plan pane.)
 
 ### Diff
 
-What the open session changed, file by file and hunk by hunk. The box at the top
-picks what to compare:
+What the open session changed, file by file and hunk by hunk: a quick look
+beside the transcript. **Open review** (at the right of its tools) opens
+[review mode](#review-mode) for the whole review. The box at the top picks
+what to compare:
 
 - **the branch** (first, for a session in a worktree): the worktree against the
   point where its branch left its base, committed and uncommitted, new files

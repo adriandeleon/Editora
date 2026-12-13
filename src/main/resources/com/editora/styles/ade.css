@@ -451,7 +451,7 @@
    failure, ICON-18; .git-count-deleted). */
 .ade-session-added { -fx-text-fill: -state-green; }
 .ade-session-removed { -fx-text-fill: -color-fg-muted; }
-/* Working: an open ring in the accent, as a spinner draws it (it does not turn: no row has a timer). */
+/* Working: an open ring in the accent, as a spinner draws it. It does not turn: it pulses on the window's one clock (P11). */
 .ade-dot.ade-dot-working {
     -fx-border-color: -color-accent-fg -color-accent-fg -color-accent-fg transparent;
     -fx-border-width: 1.5;
@@ -1091,6 +1091,90 @@
 /* The plan limit line over the card: amber near a limit, red at it, ⚠ in its words (ACC-05). */
 .ade-composer-limit-warn { -fx-text-fill: -state-amber; -fx-font-size: 12px; -fx-padding: 0 0 0 4; }
 .ade-composer-limit-warn.ade-composer-limit-danger { -fx-text-fill: -state-red; }
+/* P11 liveness (docs/ade-ui-design.md, "Motion"): AdeMotion pulses the working ring and the header's state glyph by their
+   opacity, and flashes a background session's row once when it finishes or starts waiting. The flash is a tint under the
+   row's words, as wide as the row's selection; its strength is its opacity, so it lays nothing out. Reduced motion
+   (Settings' "Reduce motion in the ADE", or the system's): no pulse, no flash, and the ticker's still ring below. */
+.ade-row-flash {
+    -fx-background-insets: -4 -8 -4 -8;
+    -fx-background-radius: 8;
+}
+.ade-row-flash.ade-row-flash-done { -fx-background-color: -state-accent-bg; }
+.ade-row-flash.ade-row-flash-needs-you { -fx-background-color: -state-amber-bg; }
+.ade-row-flash.ade-row-flash-failed { -fx-background-color: -state-red-bg; }
+/* The ticker's glyph under reduced motion: the working ring that does not turn, at the spinner's size. */
+.ade-dot.ade-dot-working.ade-busy-still { -fx-font-size: 12px; }
+/* P8 review mode (docs/ade-ui-design.md, "Review mode"; docs/ade-side-panes.md, "Review mode"). The ship track after the
+   header's state pill: a step done is the accent's tint with the accent's ink, the step now is the accent with its
+   emphasis ink, a step to come is the frame's tone with muted ink, each a round pill whose name says the same in words.
+   Review mode lays three columns over the middle column: the files and the summary on the frame, the wide diff on the
+   paper; a review comment under its line is the keyboard's periwinkle wash, as the mock-up's comment bubble. */
+.ade-ship-track { -fx-alignment: center-left; }
+.button.ade-track-step {
+    -fx-background-color: -ade-frame;
+    -fx-background-radius: 1em;
+    -fx-background-insets: 0;
+    -fx-border-width: 0;
+    -fx-padding: 2 8 2 8;
+    -fx-text-fill: -color-fg-muted;
+    -fx-font-size: 12px;
+    -fx-effect: null;
+}
+.button.ade-track-step:hover { -fx-background-color: -color-neutral-muted; }
+.button.ade-track-step.ade-track-done { -fx-background-color: -state-accent-bg; -fx-text-fill: -state-accent; }
+.button.ade-track-step.ade-track-on { -fx-background-color: -state-accent; -fx-text-fill: -color-fg-emphasis; }
+.button.ade-track-step.ade-track-on:hover { -fx-background-color: -color-accent-emphasis; }
+.ade-review-mode { -fx-background-color: -ade-paper; }
+.ade-review-top {
+    -fx-background-color: -ade-frame;
+    -fx-border-color: -color-border-muted;
+    -fx-border-width: 0 0 1 0;
+}
+.ade-review-heading { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-review-session { -fx-text-fill: -color-fg-muted; }
+.button.ade-review-back { -fx-padding: 2 8 2 4; }
+.ade-review-files-column,
+.ade-review-side { -fx-background-color: -ade-frame; }
+.ade-review-side-scroll,
+.ade-review-side-scroll > .viewport { -fx-background-color: -ade-frame; -fx-background-insets: 0; -fx-padding: 0; }
+.ade-review-side-scroll { -fx-border-color: -color-border-muted; -fx-border-width: 0 0 0 1; }
+.ade-review-files-column { -fx-border-color: -color-border-muted; -fx-border-width: 0 1 0 0; }
+.ade-review-files { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; -fx-border-width: 0; }
+.ade-review-files .list-cell { -fx-background-color: transparent; -fx-padding: 4 8 4 8; -fx-background-radius: 8; }
+.ade-review-files .list-cell:filled:selected { -fx-background-color: -ade-paper; }
+.ade-review-files .list-cell:filled:hover { -fx-background-color: -state-sel; }
+.ade-review-file-name { -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }
+.ade-review-file-state { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+/* Each state has its own glyph (+ new, − deleted, ● changed); green would say "verified" (ICON-18). */
+.ade-review-file-new { -fx-text-fill: -state-accent; }
+.ade-review-file-changed { -fx-text-fill: -color-fg-muted; }
+.ade-review-file-reviewed .icon-line { -fx-stroke: -state-accent; }
+.ade-review-count,
+.ade-review-why { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-review-side-heading { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }
+.ade-review-summary { -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }
+.ade-review-summary:empty { -fx-text-fill: -color-fg-muted; }
+.ade-review-message { -fx-font-family: "JetBrains Mono"; -fx-font-size: 12px; }
+/* The wide diff: each line's number leads its gutter text; a hovered line is picked out. */
+.ade-diff-wide .ade-diff-wide-line:hover { -fx-background-color: -state-sel; }
+.ade-review-comment {
+    -fx-background-color: -state-key-bg;
+    -fx-background-radius: 8;
+    -fx-border-color: transparent transparent transparent -state-key;
+    -fx-border-width: 0 0 0 4;
+    -fx-border-radius: 8;
+}
+.ade-review-comment-author { -fx-text-fill: -state-key; -fx-font-weight: bold; -fx-font-size: 12px; }
+.ade-review-comment-body { -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }
+.ade-review-comment-meta,
+.ade-review-comment-where { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-review-comment-editor {
+    -fx-background-color: -ade-paper;
+    -fx-background-radius: 8;
+    -fx-border-color: -state-key;
+    -fx-border-radius: 8;
+    -fx-border-width: 1;
+}
 /* P5 start screen (docs/ade-ui-design.md, "Start screen"): the middle column with no session, and over one after New
    Session. A title, then P4's composer card, larger: the field, then a bar of chips (project, base branch, New
    worktree or In the folder, agent, model, mode) and the round Send. Under it Start from an issue and More options…,
@@ -1161,3 +1245,6 @@
 .ade-compact .ade-composer-card.ade-start-card { -fx-padding: 8 8 4 12; }
 .ade-compact .tool-stripe.ade-pane-stripe { -fx-padding: 4 2 4 2; -fx-spacing: 4; }
 .ade-compact .ade-status-bar { -fx-padding: 2 12 2 12; }
+/* P8: review mode's file rows and the ship track's steps (their Comfortable values are P8's rules above). */
+.ade-compact .ade-review-files .list-cell { -fx-padding: 2 8 2 8; }
+.ade-compact .button.ade-track-step { -fx-padding: 0 8 0 8; }

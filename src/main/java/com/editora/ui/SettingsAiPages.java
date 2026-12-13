@@ -488,6 +488,14 @@ final class SettingsAiPages {
                 Settings::isAdeAlwaysExpandWork,
                 Settings::setAdeAlwaysExpandWork,
                 "ade agentic sessions transcript turn work steps tools expand open fold collapse always show");
+        w.switchRow(
+                ade,
+                Category.AGENT,
+                "adeReduceMotion",
+                true,
+                Settings::isAdeReduceMotion,
+                Settings::setAdeReduceMotion,
+                "ade agentic sessions reduce reduced motion animation animations pulse flash fade accessibility calm");
         // P12: the window's spacing and the transcript's reading column (docs/ade-ui-design.md, "Density and reading
         // width").
         w.choiceRow(

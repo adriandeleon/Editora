@@ -178,6 +178,15 @@ class AdeDensityFxTest {
         });
     }
 
+    /** The top padding of the session header's ship track's first step (P8): its chips are there, shown or not. */
+    private double trackStepPadding() throws Exception {
+        return FxTestSupport.callOnFx(() -> {
+            adeScene().getRoot().applyCss();
+            Region step = assertInstanceOf(Region.class, adeScene().lookup(".ade-track-step"), "a ship track step");
+            return step.getPadding().getTop();
+        });
+    }
+
     @Test
     void compactPutsOneClassOnTheRootAndTightensTheRowsAndComfortableComesBackWhole() throws Exception {
         AdeSessions sessions = openAde();
@@ -189,6 +198,7 @@ class AdeDensityFxTest {
         });
         double[] comfortable = measure();
         List<Double> indents = indents();
+        double track = trackStepPadding();
 
         FxTestSupport.runOnFx(() -> {
             AdeController ade = fx.ade();
@@ -204,6 +214,7 @@ class AdeDensityFxTest {
         });
         double[] compact = measure();
         assertEquals(indents, indents(), "Compact tightens rows, it keeps every indent");
+        assertTrue(trackStepPadding() < track, "the ship track's steps are tighter too");
         assertTrue(
                 compact[0] <= comfortable[0] - 4, "a sidebar row is tighter: " + compact[0] + " < " + comfortable[0]);
         assertTrue(compact[1] < comfortable[1] - 3, "the header too: " + compact[1] + " < " + comfortable[1]);
@@ -220,6 +231,7 @@ class AdeDensityFxTest {
         assertEquals(comfortable[0], back[0], 0.5, "Comfortable's row height comes back");
         assertEquals(comfortable[1], back[1], 0.5, "and its header");
         assertEquals(comfortable[2], back[2], 0.5, "and its composer");
+        assertEquals(track, trackStepPadding(), 0.01, "and the ship track's steps");
         // Settings' "Density" row (or the ADE's own palette) reaches the window through settingsApplied.
         FxTestSupport.runOnFx(() -> {
             fx.controller.config.getSettings().setAdeDensity(Settings.ADE_DENSITY_COMPACT);

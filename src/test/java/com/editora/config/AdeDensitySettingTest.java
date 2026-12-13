@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The ADE's "Density" and "Reading width" (redesign P12; docs/ade-ui-design.md, "Density and reading width"):
  * Comfortable and Normal by default, how the window looked before; a choice is kept across a restart; a file from
- * before them (v220) reads as the defaults and keeps its other choices; an unknown value reads as the default.
+ * before them (v220, or v221 with P11's reduced motion) reads as the defaults and keeps its other choices; an unknown value reads as the default.
  */
 class AdeDensitySettingTest {
 
@@ -53,7 +53,25 @@ class AdeDensitySettingTest {
             assertEquals(Settings.ADE_READING_NORMAL, read.getAdeReadingWidth());
             assertTrue(read.isAdeAlwaysExpandWork(), "the user's other choices are kept");
             assertEquals("emacs", read.getKeymap());
-            assertTrue(Settings.SCHEMA_VERSION >= 221, "a later schema reads it too");
+            assertTrue(Settings.SCHEMA_VERSION >= 222, "a later schema reads it too");
+        } finally {
+            manager.shared().shutdown();
+        }
+    }
+
+    @Test
+    void aSettingsFileFromP11sSchemaReadsTheDefaultsAndKeepsReduceMotion() throws Exception {
+        Files.writeString(
+                dir.resolve("settings.json"),
+                "{\"schemaVersion\": 221, \"adeReduceMotion\": true, \"keymap\": \"emacs\"}");
+        ConfigManager manager = new ConfigManager(dir);
+        try {
+            Settings read = manager.load();
+            assertEquals(Settings.ADE_DENSITY_COMFORTABLE, read.getAdeDensity());
+            assertEquals(Settings.ADE_READING_NORMAL, read.getAdeReadingWidth());
+            assertTrue(read.isAdeReduceMotion(), "P11's choice is kept");
+            assertEquals("emacs", read.getKeymap());
+            assertTrue(Settings.SCHEMA_VERSION >= 222, "P12's fields came after P11's");
         } finally {
             manager.shared().shutdown();
         }
@@ -63,7 +81,7 @@ class AdeDensitySettingTest {
     void anUnknownValueReadsAsTheDefault() throws Exception {
         Files.writeString(
                 dir.resolve("settings.json"),
-                "{\"schemaVersion\": 221, \"adeDensity\": \"cosy\", \"adeReadingWidth\": \"huge\"}");
+                "{\"schemaVersion\": 222, \"adeDensity\": \"cosy\", \"adeReadingWidth\": \"huge\"}");
         ConfigManager manager = new ConfigManager(dir);
         try {
             Settings read = manager.load();

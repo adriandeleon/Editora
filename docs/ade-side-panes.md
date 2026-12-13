@@ -303,8 +303,8 @@ The Diff pane shows what the shown chat changed. The IDE's scope switch (`Review
 Agent panel's review) has the pane's top row to itself, so all four segments are drawn whole at the default pane
 width (M6 smoke S4). Where the segments do not fit (the split view holds the pane at its 280 px minimum), the switch
 is one menu button instead, which says the scope shown and lists the scopes offered (Linux re-check 2026-12-10, N3);
-it goes back to the segments once they fit. The row under it holds the turn box, the summary, **Send Comments** and
-Refresh. Branch and
+it goes back to the segments once they fit. The row under it holds the turn box, the summary, **Send Comments**,
+**Open review** (review mode, below) and Refresh. Branch and
 Uncommitted show only when the chat has them; Since review and Last turn are always there, grayed until the chat has
 a turn:
 
@@ -434,6 +434,92 @@ anyway, since a write in the same clock tick keeps it. Only a file open in the I
 (`AgentSession.textNow`, the buffer's unsaved text); a closed file is read from disk on the reading's own thread
 (`diskText`). A settle with 500 changed files used to read all 500 each time, and each through the FX thread. The comment count reads the review store once per reading, off the FX thread; the store is the IDE's, loaded
 once per repository.
+
+## Review mode (P8)
+
+The Diff pane stays the quick glance. **Review mode** is the whole review: P8 of
+[ade-redesign-proposals-2026-12-12.md](ade-redesign-proposals-2026-12-12.md) (decision D4), modelled on the
+mock-up's three columns. It lays itself over the middle column, in place of the transcript, and the side pane column
+closes while it shows. The sidebar stays, so another session can be picked: review mode then follows that session.
+The rail stays too; a pane asked for from it (or its command) closes review mode and opens that pane.
+
+It opens from:
+
+- the session header's **Review** and **Session: Review Changes** (`ade.session.review`), which now toggle review
+  mode (open, then back);
+- a turn summary's **Review** (`ade.turn.review`), which opens it on that turn's changes, and a file chip in the turn's footer (P2) then
+  selects that file in review mode's diff;
+- the Diff pane's **Open review** button (an icon at the end of its tools row, named "Open review");
+- the ship track's **Review** and **Committed** steps (see [ade-ui-design.md](ade-ui-design.md#the-ship-track)).
+
+Review mode and the start screen over a session (New Session, P5) share the middle column one at a time: New Session
+closes review mode and shows the start screen, and Review puts a start screen over the session away before review mode
+opens, so Esc from either goes back to the transcript. A file link in the transcript still shows the Diff pane on that file: a glance, not a review. **Esc** (or **Back**)
+goes back to the transcript, and the side pane that was open comes back as it was. The window does not keep review
+mode across a restart.
+
+**Top row:** Back, "Review", the session's title, and the Diff pane's scope switch (Branch, Uncommitted, Since review,
+Last turn and its turn box), moved up from the diff.
+
+**Left, the files:** each changed file of the scope with a glyph of its own shape for its state (`+` new, `−` deleted,
+`●` changed, ACC-05), its path (cut from the left), `+N −M`, and a tick once reviewed. A filter field keeps the files
+whose path holds what is typed; Esc empties it first, ↓ goes to the list. Under the list, "N files · M reviewed".
+Selecting a file selects its head row in the diff and scrolls it to the top; Enter moves into the diff. A file's right-click
+menu has the diff's own Mark as Reviewed and Open in IDE for it. The cells are as wide as the column, never wider, so a
+long path is cut from its start and its counts stay in view.
+
+**Centre, the diff:** a second `AdeDiffPane` made wide (`new AdeDiffPane(host, true)`), so every hunk row, Keep and
+Undo per hunk, Mark as Reviewed, the keys (K, U, R, S, Alt+↓/↑, Enter) and the row menu are the Diff pane's own. On
+top of that it shows:
+
+- each line's number in the new text at the head of its gutter (a removed line has none), in the line's own text so
+  a line stays one node and a wide cell costs no more than a narrow one (measured in
+  [ade-ui-design.md](ade-ui-design.md#review-mode));
+- **line comments**: a double-click on a line, a hunk's **Comment** button, or **C** in the list (the hunk's first
+  changed line; also `ade.diff.comment`) opens one comment field under that line. **Comment** (or Ctrl+Enter, ⌘↩ on
+  macOS) stores it, Esc closes it, and neither key reaches the list or review mode. The comment is a review thread of
+  yours in the IDE's store (`AdeReviewThreads.add`: `ReviewThreads.start` with the line's anchor,
+  `ReviewStorage.set`), so an IDE window on the same repository shows it, and it is one of the comments that wait to
+  be sent. A repository whose comments are kept in the project has its `.editora/reviews.json` loaded first, so the
+  file's other threads are kept;
+- the open review threads with a comment on the scope's files, under the line they sit on (the anchor's line in the
+  new text), in the keyboard's periwinkle wash: who wrote it, the first comment, the replies' count, and "Sent" once
+  sent.
+
+There is one unified view. A side-by-side toggle was left out: it would need a second line layout per hunk for little
+gain at these widths.
+
+**Right, the summary column:**
+
+- **Summary**: the agent's last answer in the session, as plain text and cut at 900 characters; else the session's
+  last recap; else a sentence that it has not answered yet.
+- **Send N comments to the agent**: the Diff pane's Send Comments, in words (S does the same in the list). Grayed with
+  none waiting.
+- **Mark all reviewed** (`ade.diff.markAllReviewed`): every file listed and not reviewed yet is marked with its text as
+  listed, the marks written to the record in one update. Grayed once every file is reviewed.
+- **Commit message**: drafted as the header's Commit drafts it (`AdeCommit.draft`: the session's title, a blank line,
+  then the start of the agent's last answer or the recap). It is yours to edit; once edited it is not written over as
+  the session goes on. **Draft again** writes the draft again. No AI call is made: the agent's own last answer is the
+  summary, and the IDE's AI commit message generator needs an IDE window's AI service.
+- **Commit…**, **Push…**, **Open PR…**: the session's own commands, so their questions and checks are the header's.
+  Commit asks with the files ticked and the column's message to edit (`AdeHeaderActions.commit(message)`,
+  `AdeWaysBackFlow.commit(folder, message, …)`). Push asks, commits what is uncommitted first, then pushes. Open PR
+  drafts and asks. Each button is grayed with the window's reason (`AdeSessions.unavailable`, as the menus): a turn
+  running (Commit and Push), a commit or way back under way, a session in no worktree (Push), a pull request already
+  open (Open PR). The first reason is written under the buttons, and each button's tooltip says its own.
+
+The columns follow what the window may do at once: the buttons are asked again on every availability change, on a
+turn starting or ending in the session, and when the pull request watch reads something new.
+
+### What review mode shares, and what it reads
+
+The Diff pane and review mode share one `AdeDiffPane.Memory` per window: the branch hunks folded as kept, the reviewed
+marks seeded from each record, and the comments sent. A file marked or a comment sent in one is so in the other.
+
+Review mode reads only while it shows. `AdePanes.setReview` makes it follow the chat the panes follow and hear the
+same file changes and branch changes; closed, it follows nothing, so it is attached to no transcript and reads
+nothing. Its readings are the Diff pane's (`OffFx`, numbered, only the files that moved). The list is a `ListView`, so
+only the rows on screen are built, wide lines and comments included; the 120-line and 500-hunk caps stay.
 
 ## Following a chat's folder
 
@@ -932,7 +1018,9 @@ way is not archived again for the rest of the window's life.
 - The Files viewer has no syntax colouring.
 - The Run pane's Start starts shell, Make, npm, Node.js and Python configurations only; the others need an IDE window
   (G13). A configuration's run is not kept past the window: a new window does not list what an earlier one started.
-- In the Diff pane: adding a review comment from a hunk (comments are added in the IDE). Kept branch hunks, and
-  which comments were sent, are not stored: a new window counts every open comment again.
+- Kept branch hunks, and which comments were sent, are not stored: a new window counts every open comment again.
+  (Review mode adds comments on lines since P8; the Diff pane itself still does not.)
+- Review mode: no side-by-side view, and no AI-drafted commit message (the draft is the session's title and the
+  agent's last answer). The "AI review pass" of round 2, idea 9, is not built.
 - Default chords for `tool.ade*`, with the other ADE-only commands (see The stripe and the menu).
 - Clicking a task to jump to where the agent worked on it. ACP plan entries carry no location.

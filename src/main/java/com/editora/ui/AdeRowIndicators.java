@@ -22,8 +22,8 @@ import static com.editora.i18n.Messages.tr;
  * ({@link AdeRowMarks#leadOf}). Waiting on you is "!" in an amber dot, failed "×" in a red dot, working an open ring;
  * then the pull request's icon, coloured and shaped by its state, with a red "×" badge when its checks fail and a violet
  * check badge when the chat is ready to merge; then unread (a filled dot), done (a muted check) and idle (a hollow
- * dot). The slot has a fixed width, so the titles after it line up. It draws only what it is given: no timer, no
- * animation, nothing read. FX thread.
+ * dot). The slot has a fixed width, so the titles after it line up. It draws only what it is given: no timer and
+ * nothing read; the working dot's pulse is written by its list, from the window's one clock (P11). FX thread.
  */
 final class AdeRowIndicators extends StackPane {
 

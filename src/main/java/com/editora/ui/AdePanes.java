@@ -510,7 +510,12 @@ final class AdePanes implements AdeWindow.Panes {
     /** Adds the panes' commands to the window's registry: each acts on its pane when that pane shows. */
     void register(CommandRegistry registry) {
         this.registry = registry;
-        AdeDiffPane.register(registry, () -> shownPane() instanceof AdeDiffPane diff ? diff : null);
+        // While review mode shows, the Diff pane's commands act on its wide diff (P8).
+        AdeDiffPane.register(
+                registry,
+                () -> review instanceof AdeReviewMode mode
+                        ? mode.diff()
+                        : shownPane() instanceof AdeDiffPane diff ? diff : null);
         AdeRunTestPane.register(registry, () -> shownPane() instanceof AdeRunTestPane run ? run : null);
         AdePreviewPane.register(registry, () -> shownPane() instanceof AdePreviewPane preview ? preview : null);
         registry.register(Command.of(COPY_TASK, () -> {
@@ -658,6 +663,10 @@ final class AdePanes implements AdeWindow.Panes {
         if (now != null) {
             now.followChat(key);
         }
+        AdePane reviewing = review;
+        if (reviewing != null) {
+            reviewing.followChat(key);
+        }
         for (AdePane off : built.values()) {
             if (off != now) {
                 off.offScreenChat(key); // a pane that counts something counts the chat shown
@@ -686,6 +695,10 @@ final class AdePanes implements AdeWindow.Panes {
         if (!disposed && c != null && c.session() == session && now != null) {
             now.filesChanged();
         }
+        AdePane reviewing = review;
+        if (!disposed && c != null && c.session() == session && reviewing != null) {
+            reviewing.filesChanged();
+        }
     }
 
     /**
@@ -700,7 +713,32 @@ final class AdePanes implements AdeWindow.Panes {
         if (!disposed && r != null && r.id().equals(id) && now != null) {
             now.filesChanged();
         }
+        AdePane reviewing = review;
+        if (!disposed && r != null && r.id().equals(id) && reviewing != null) {
+            reviewing.filesChanged();
+        }
     }
+
+    /**
+     * Review mode (P8) shows {@code mode}, or closed (null): while it shows it follows the chat the panes follow and
+     * hears its file changes, as the pane on screen does; once closed it follows nothing, so it reads nothing.
+     */
+    void setReview(@Nullable AdePane mode) {
+        AdePane was = review;
+        if (was == mode) {
+            return;
+        }
+        review = mode;
+        if (was != null) {
+            was.followChat(null);
+        }
+        if (mode != null && !disposed) {
+            mode.followChat(chat);
+        }
+    }
+
+    /** Review mode's pane while it shows (P8), or null. */
+    private @Nullable AdePane review;
 
     /** A chat was made, archived or deleted: a terminal no live chat works in ends (docs/ade-side-panes.md). */
     void chatsChanged() {
@@ -742,10 +780,13 @@ final class AdePanes implements AdeWindow.Panes {
 
     /**
      * Selects {@code file}'s row in the Diff pane once it shows: a turn footer's file chip, after the turn's Review
-     * opened the pane on that turn (P2). Nothing when the Diff pane is not shown.
+     * opened the pane on that turn (P2), or review mode's diff since the turn's Review opens review mode (P8). Nothing
+     * when neither shows.
      */
     void selectFile(Path file) {
-        if (shownPane() instanceof AdeDiffPane diff) {
+        // Review mode's diff while it shows: the turn's Review opened it, not the Diff pane (P8).
+        AdePane target = review instanceof AdeReviewMode mode ? mode.diff() : shownPane();
+        if (target instanceof AdeDiffPane diff) {
             diff.selectFile(file);
         }
     }
@@ -780,6 +821,11 @@ final class AdePanes implements AdeWindow.Panes {
             badges.follow(null);
         }
         CloseSteps steps = new CloseSteps(); // one pane that throws leaves the others' terminals running (K4)
+        AdePane reviewing = review;
+        review = null;
+        if (reviewing != null) {
+            steps.run(reviewing::dispose); // review mode lets go of its transcript too (P8)
+        }
         for (AdePane pane : built.values()) {
             steps.run(pane::dispose);
         }

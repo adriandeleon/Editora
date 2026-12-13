@@ -83,7 +83,7 @@ None of these is fixed in this pull request.
 | KBD-15 | MUST | Tab through the window. Show IDE window is out of the Tab order on purpose: `ade.showIde`, its menu row and the palette reach it (`AdeController.java:614-617`). Since P9 the session header's title is a Tab stop (F2, Enter or Space renames in place) and its breadcrumb, Review and ⋯ are buttons in the Tab order (`AdeSessionHeader`). The composer is a `TextArea`, so Tab inserts a tab there and Ctrl+Tab leaves it: check that Send is reachable. Not recorded. |
 | MENU-08 | MUST | Open a session row's menu, press Esc, type: the keys reach the list. Not recorded. |
 | ACC-05 | SHOULD | Each session state has its own glyph and shape (working spinner, `!` in a circle, ✓, ⊗: `AdeSessionList.glyph`, `app.css` `.ade-status-*`); the echo area's red and amber always carry words. Not recorded. |
-| ACC-04 | SHOULD | The transcript's busy spinner under reduced motion. Not recorded. |
+| ACC-04 | SHOULD | Under reduced motion (the system's, or Settings' **Reduce motion in the ADE**) the transcript's ticker shows a still ring for its spinner, and the P11 pulse, flashes and fades are off (`AdeMotion`, `AdeLivenessFxTest`); the rail's busy badge still turns. Not recorded. |
 | MENU-17 | SHOULD | F10 opens the ADE's first menu in each keymap. Not recorded. |
 
 ## Exceptions
