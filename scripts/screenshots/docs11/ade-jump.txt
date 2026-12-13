@@ -1,0 +1,32 @@
+# The ADE's Jump To… (P10 of docs/ade-redesign-proposals-2026-12-12.md): Ctrl+K over three sessions played by the
+# stand-in agent from fixtures/ade-agent.jsonl, one of them archived (its pull request merged). The first picture is
+# the empty query (sessions, projects, commands); the second, words found in the transcripts. Taken for
+# docs/ade-ui-design.md, "Jump".
+#@ trust ..
+#@ timeout 360
+set spellCheck false
+set updateCheck false
+set lspSupport false
+set lspInstallPrompts false
+set keymap "cua"
+fakeagent ${fixtures}/fixtures/ade-agent.jsonl
+adefakepr
+size 1280 760
+start
+ade ${workspace}
+adestart ${workspace}|no||Trim the spaces around item names and quantities in the shelf sample
+adewait DONE ^Trim
+adestart ${workspace}|no||Explain how Local History stores its snapshots
+adewait DONE ^Explain
+adestart ${workspace}/samples/web|no||Why does widget.css lose its dark colours?
+adewait DONE ^Why
+adepr MERGED 7 pass ^Why
+adeopen ^Explain
+wait 600
+aderun ade.jump
+wait 600
+shot ${out}/p10-jump${suffix}.png
+type parsequantity
+waittext ^Transcript$
+wait 600
+shot ${out}/p10-text${suffix}.png
