@@ -53,8 +53,11 @@ It is one row of about 44 px:
 | Review | Review with a badge counting the files changed against the base | Opens the Diff pane's review. The `+N −M` counts are in its tooltip and in the header's accessible text. |
 | ⋯ | every action the header has | Rename Session, Review, the Branch submenu, the Chapters submenu, the parent and the side sessions, Add Folder…, Tools and MCP Servers…. Each row runs the command the Session menu and the palette run, with its chord. |
 
-A narrow header (a split view's side) gives way from the right: the merged note, the usage ring, the side sessions and
-the parent, then Review (still in ⋯). The title and the breadcrumb shrink; the state pill and ⋯ always stay.
+The title wins the width: it keeps 40 % of the row (its whole text, when that is shorter) before the breadcrumb gets
+any. The breadcrumb shrinks first: its branch is cut in the middle (`agent/fi…ar-wait`), then `← base` goes, then the
+project; its tooltip and accessible text keep it whole. Narrower still (a split view's side), the header gives way: the
+merged note, the usage ring, the side sessions and the parent, then Review (still in ⋯). The state pill and ⋯ always
+stay.
 
 ### Status of a session
 

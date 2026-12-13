@@ -293,10 +293,13 @@ to the menu bar (`MainMenuBar.setMoreReasons`). A grayed Session row chosen anyw
 area instead of running; the command run another way says the reason itself. On the macOS system menu bar the rows
 are only disabled.
 
-When the header is narrow (a split view's side, a small window) its parts give way in this order: the merged note,
-the usage ring, the side sessions and the parent, then Review (still in ⋯). The title and the breadcrumb shrink to an
-ellipsis; the state pill and ⋯ always stay, and the header's minimum width keeps them, so a narrow side never clips
-them. The counts take no focus: the header's accessible text says them after where the session works.
+The title wins the width (review of #2380): it keeps `TITLE_SHARE` (40 %) of the row, or its whole text when that is
+shorter, before the breadcrumb gets any. The breadcrumb's text is cut to what is left (`AdeSessionHeader.crumbFits`):
+the branch cut in the middle down to 12 characters, then without `← base`, then the branch alone. The layout pass sizes
+the chip to that text and gives the title the rest, so the box never shrinks the parts alike (which cut the chip to
+"…"). When the header is narrower still (a split view's side, a small window) its parts give way in this order: the
+merged note, the usage ring, the side sessions and the parent, then Review (still in ⋯). The state pill and ⋯ always
+stay, and the header's minimum width keeps them, so a narrow side never clips them. The counts take no focus: the header's accessible text says them after where the session works.
 
 The counts are read off the FX thread through the folder's project services, never per event:
 

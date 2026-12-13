@@ -238,6 +238,108 @@ class AdeOneHeaderFxTest {
         });
     }
 
+    /**
+     * Review of #2380: at 1280 px the title was cut to "Make the Find…" while the chip kept "Editora ·
+     * agent/findbar-wait ← master" whole. The title wins the width: it keeps 40 % of the row (its whole text, when
+     * shorter), and the chip shrinks first — the branch cut in the middle, then "← base" gone, then the project.
+     */
+    @Test
+    void theTitleWinsTheWidthAndTheBreadcrumbShrinksFirst() throws Exception {
+        String longTitle = "Make the FindBar test wait for the highlight pass, not a fixed time";
+        String branch = "agent/findbar-wait-for-the-highlight-pass";
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionHeader header = new AdeSessionHeader(new FakeHost());
+            header.show(
+                    SessionRecord.create("claude", "/p/Editora", longTitle, 1L)
+                            .withWorktree("/p/Editora-agent", branch, "master")
+                            .withStatus(SessionRecord.Status.DONE),
+                    Path.of("/p/Editora-agent"));
+            String whole = "Editora · " + branch + " ← master";
+            List<Integer> levels = new ArrayList<>();
+            int givenWay = 0;
+            for (int width = 1600; width >= 520; width -= 20) {
+                laidOut(header, width);
+                double room = header.getWidth() - header.snappedLeftInset() - header.snappedRightInset();
+                double due = Math.min(wholeWidth(header.titleLabel()), room * AdeSessionHeader.TITLE_SHARE);
+                assertTrue(
+                        header.titleLabel().getWidth() >= due - 1,
+                        "at " + width + " the title keeps its due (" + due + "), not "
+                                + header.titleLabel().getWidth() + "; the chip says "
+                                + header.crumb().getText());
+                String crumb = header.crumb().getText();
+                assertTrue(
+                        header.crumb().getWidth() >= header.crumb().prefWidth(-1) - 1,
+                        "at " + width + " the chip shows its text whole, not cut to \"…\" by the row: "
+                                + header.crumb().getWidth() + " < "
+                                + header.crumb().prefWidth(-1));
+                int level;
+                if (crumb.equals(whole)) {
+                    level = 0;
+                } else if (crumb.startsWith("Editora · ") && crumb.endsWith(" ← master") && crumb.contains("…")) {
+                    level = 1; // the branch cut in the middle
+                } else if (crumb.startsWith("Editora · ") && !crumb.contains("←")) {
+                    level = 2; // without its base
+                } else if (!crumb.contains("Editora") && !crumb.contains("←")) {
+                    level = 3; // the branch alone
+                } else {
+                    throw new AssertionError("at " + width + " an unexpected chip: " + crumb);
+                }
+                if (level > 0) {
+                    String cut = level == 3
+                            ? crumb
+                            : crumb.substring("Editora · ".length()).replace(" ← master", "");
+                    assertTrue(
+                            cut.startsWith(branch.substring(0, 3))
+                                    && cut.endsWith(branch.substring(branch.length() - 3)),
+                            "the branch is cut in the middle, keeping both ends: " + cut);
+                }
+                // Narrower, the chip only gets shorter, until a part gives way (Review, at the last) and leaves it
+                // more room again.
+                assertTrue(
+                        levels.isEmpty() || level >= levels.getLast() || header.givenWay() > givenWay,
+                        "narrower, the chip only gets shorter: " + levels + " then " + level + " at " + width);
+                if (header.givenWay() > 0 && givenWay == 0) {
+                    assertEquals(3, levels.getLast(), "the chip was at its shortest before Review gave way");
+                }
+                givenWay = header.givenWay();
+                levels.add(level);
+                assertTrue(header.statePill().isVisible() && header.menu().isVisible(), "the state and ⋯ stay");
+                assertTrue(
+                        header.menu().getBoundsInParent().getMaxX() <= header.getWidth() + 0.5,
+                        "⋯ inside the row at " + width);
+            }
+            assertEquals(List.of(0, 1, 2, 3), levels.stream().distinct().toList(), "every step, in order");
+            header.dispose();
+        });
+    }
+
+    /** The width {@code label} needs for its whole text: the text in its font, and its padding. */
+    private static double wholeWidth(javafx.scene.control.Labeled label) {
+        javafx.scene.text.Text text = new javafx.scene.text.Text(label.getText());
+        text.setFont(label.getFont());
+        return Math.floor(text.getLayoutBounds().getWidth() + label.snappedLeftInset() + label.snappedRightInset());
+    }
+
+    @Test
+    void theBreadcrumbsTextIsCutBranchFirstThenBaseThenProject() {
+        java.util.function.ToDoubleFunction<String> w = t -> t.length() * 10.0;
+        String branch = "agent/findbar-wait";
+        assertEquals(
+                "Editora · agent/findbar-wait ← master",
+                AdeSessionHeader.crumbFits("Editora", branch, "master", 1000, w));
+        String cut = AdeSessionHeader.crumbFits("Editora", branch, "master", 330, w);
+        assertEquals("Editora · agent/f…r-wait ← master", cut, "the branch cut in the middle first");
+        assertEquals(
+                "Editora · agent/f…ar-wait",
+                AdeSessionHeader.crumbFits("Editora", branch, "master", 250, w),
+                "then ← base");
+        assertEquals(
+                "agent/f…ar-wait", AdeSessionHeader.crumbFits("Editora", branch, "master", 150, w), "then the project");
+        assertEquals("agent/findbar-wait", AdeSessionHeader.crumbFits("Editora", branch, "", 180, w));
+        assertEquals("Editora", AdeSessionHeader.crumbFits("Editora", "", "", 10, w), "no branch: the project");
+        assertEquals("ab…yz", AdeSessionHeader.middle("abcdwxyz", 4));
+    }
+
     @Test
     void theStatePillReflectsTheSessionAndItsClockAdvances() throws Exception {
         AtomicLong now = new AtomicLong(1_000_000L);

@@ -22,6 +22,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.util.Duration;
 
 import com.editora.agent.AcpAgentRegistry;
@@ -57,17 +58,21 @@ import static com.editora.i18n.Messages.tr;
  * left out, so what a squash or cherry-pick took back is not counted again ({@link #countedFrom}). Review's badge is
  * their number of files; the +N −M are in Review's tooltip and the header's accessible text.
  *
- * <p>When the header is narrow (a split view's side, a small window) it gives way in {@link #giveWay} order — the
- * merged note, the usage ring, the side sessions, Review (still in ⋯) — then the title and the chip shrink; the state
- * pill and ⋯ always stay. FX thread.
+ * <p>The title wins the width: it keeps {@link #TITLE_SHARE} of the row (its whole text, when that is shorter) before
+ * the breadcrumb gets any. The breadcrumb shrinks first ({@link #crumbFits}): its branch is cut in the middle, then
+ * "← base" goes, then the project. When the header is narrower still it gives way in {@link #giveWay} order — the
+ * merged note, the usage ring, the side sessions, Review (still in ⋯); the state pill and ⋯ always stay. FX thread.
  */
 final class AdeSessionHeader extends HBox {
 
     /** How long {@link #changedSoon} waits for more changes before it reads the counts again. */
     static final Duration QUIET = Duration.millis(800);
 
-    /** The narrowest the title gets before the parts beside it give way, in unzoomed pixels. */
-    static final double TITLE_ROOM = 120;
+    /** The share of the row the title keeps (or its whole text, when shorter) before the breadcrumb gets any. */
+    static final double TITLE_SHARE = 0.4;
+
+    /** The fewest characters of a branch the breadcrumb keeps when it cuts it in the middle. */
+    static final int BRANCH_KEPT = 12;
 
     /** What the header needs from the window. */
     interface Host {
@@ -183,6 +188,10 @@ final class AdeSessionHeader extends HBox {
     private int givenWay;
     /** Layout passes of the header itself (tests: the state pill's clock lays out none). */
     private int layouts;
+    /** The breadcrumb's text as the last layout pass cut it; null until then. */
+    private @Nullable String crumbShown;
+    /** Measures a text in the chip's font ({@link #crumbWidth}). */
+    private final javafx.scene.text.Text measure = new javafx.scene.text.Text();
 
     private @Nullable SessionRecord record;
     private @Nullable Path folder;
@@ -204,9 +213,8 @@ final class AdeSessionHeader extends HBox {
 
         title.getStyleClass().add("ade-header-title");
         title.setMinWidth(0);
-        // Asks for little and grows into what is left: the chips beside it keep their whole text first, and a long
-        // title ends in "…" (its tooltip and accessible text keep it whole).
-        title.setPrefWidth(UiZoom.px(TITLE_ROOM));
+        // Asks for its whole text and keeps TITLE_SHARE of the row before the breadcrumb gets any (layoutChildren); a
+        // title longer than that ends in "…" (its tooltip and accessible text keep it whole).
         title.setMaxWidth(Double.MAX_VALUE);
         title.setMnemonicParsing(false);
         // A Tab stop: the keyboard's way to rename. Click, Enter and Space press it; F2 too, as in the sessions list.
@@ -224,7 +232,7 @@ final class AdeSessionHeader extends HBox {
         titleField.setVisible(false);
         titleField.setManaged(false);
         HBox.setHgrow(titleField, Priority.ALWAYS);
-        titleField.setPrefWidth(UiZoom.px(TITLE_ROOM));
+        titleField.setPrefColumnCount(12);
         titleField.setMaxWidth(Double.MAX_VALUE);
         // A filter: the field's own Enter would fire the default button; Esc must not reach the window's keys.
         titleField.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
@@ -743,7 +751,9 @@ final class AdeSessionHeader extends HBox {
         if (shown == null) {
             return;
         }
+        crumbShown = null; // the next layout pass cuts it to its room again
         crumb.setText(crumbText(projectName, wantBranch ? branchName : "", wantBase ? baseName : ""));
+        requestLayout();
         String place;
         if (inWorktree(shown)) {
             place = wantBranch && wantBase
@@ -755,6 +765,57 @@ final class AdeSessionHeader extends HBox {
         String tip = place + "\n" + AdeSessionFolders.projectTip(shown) + "\n" + tr("ade.header.more.tip");
         ControlNames.tip(crumb, tip);
         crumb.setAccessibleText(AdeSessionList.joined(where(), tr("ade.header.more.tip")));
+    }
+
+    /**
+     * The breadcrumb's text for {@code room} pixels of text, by {@code width} (a text's width in its font): the whole
+     * of it if it fits; else the branch cut in the middle ("agent/fin…bar-wait"), down to {@link #BRANCH_KEPT}
+     * characters; then without "← base", the branch whole and then cut; then the branch alone, whole and then cut. If
+     * even that does not fit, the shortest, which the chip itself ends in "…". Pure.
+     */
+    static String crumbFits(
+            String project,
+            String branch,
+            String base,
+            double room,
+            java.util.function.ToDoubleFunction<String> width) {
+        String whole = crumbText(project, branch, base);
+        if (branch.isEmpty() || width.applyAsDouble(whole) <= room) {
+            return whole;
+        }
+        List<java.util.function.IntFunction<String>> levels = List.of(
+                kept -> crumbText(project, middle(branch, kept), base),
+                kept -> crumbText(project, middle(branch, kept), ""),
+                kept -> middle(branch, kept));
+        String last = whole;
+        for (java.util.function.IntFunction<String> level : levels) {
+            int most = branch.length();
+            int least = Math.min(BRANCH_KEPT, most);
+            if (width.applyAsDouble(level.apply(least)) > room) {
+                last = level.apply(least);
+                continue; // not even at its shortest: the next level
+            }
+            while (least < most) { // the most characters that fit
+                int mid = (least + most + 1) / 2;
+                if (width.applyAsDouble(level.apply(mid)) <= room) {
+                    least = mid;
+                } else {
+                    most = mid - 1;
+                }
+            }
+            return level.apply(least);
+        }
+        return last;
+    }
+
+    /** {@code text} cut to {@code kept} characters and an ellipsis in the middle ("agent/fi…ar-wait"). Pure. */
+    static String middle(String text, int kept) {
+        if (kept >= text.length()) {
+            return text;
+        }
+        int head = (kept + 1) / 2;
+        int tail = kept - head;
+        return text.substring(0, head) + "…" + text.substring(text.length() - tail);
     }
 
     /** "project · branch ← base", leaving out what is empty. Pure. */
@@ -823,7 +884,7 @@ final class AdeSessionHeader extends HBox {
         List<List<Node>> order = giveWay();
         double room = width - snappedLeftInset() - snappedRightInset();
         int drop = 0;
-        while (drop < order.size() && needs(order, drop) > room) {
+        while (drop < order.size() && needs(order, drop, room) > room) {
             drop++;
         }
         return drop;
@@ -831,9 +892,9 @@ final class AdeSessionHeader extends HBox {
 
     /**
      * The width the parts the header wants take, all but the first {@code drop} groups of {@code order}: those, the
-     * title at {@link #TITLE_ROOM} (or less, when shorter), the whole chip, the state pill and ⋯.
+     * title's due ({@link #titleDue}), the chip at its shortest (the branch alone, cut), the state pill and ⋯.
      */
-    private double needs(List<List<Node>> order, int drop) {
+    private double needs(List<List<Node>> order, int drop, double room) {
         double sum = 0;
         int parts = 0;
         for (int i = drop; i < order.size(); i++) {
@@ -844,9 +905,7 @@ final class AdeSessionHeader extends HBox {
                 }
             }
         }
-        Node shownTitle = editing() ? titleField : title;
-        sum += Math.min(UiZoom.px(TITLE_ROOM), shownTitle.prefWidth(-1));
-        sum += crumb.prefWidth(-1) + more.prefWidth(-1);
+        sum += titleDue(room) + crumbShortest() + more.prefWidth(-1);
         parts += 3;
         if (state.isManaged()) {
             sum += state.prefWidth(-1);
@@ -867,7 +926,81 @@ final class AdeSessionHeader extends HBox {
             givenWay = drop;
             apply();
         }
+        fitCrumb(getWidth() - snappedLeftInset() - snappedRightInset());
         super.layoutChildren();
+    }
+
+    /**
+     * The title's due in a row of {@code room}: {@link #TITLE_SHARE} of it, or the title's whole text when that is
+     * shorter. The breadcrumb gets only what is left after it and the parts beside them.
+     */
+    private double titleDue(double room) {
+        double share = Math.max(0, room) * TITLE_SHARE;
+        return editing() ? share : Math.min(share, titleWhole());
+    }
+
+    /** The width the title needs for its whole text: the text in its font, and its padding. */
+    private double titleWhole() {
+        measure.setFont(title.getFont());
+        measure.setText(title.getText() == null ? "" : title.getText());
+        return Math.ceil(measure.getLayoutBounds().getWidth() + title.snappedLeftInset() + title.snappedRightInset());
+    }
+
+    /**
+     * Cuts the breadcrumb's text to what the title's due leaves it ({@link #crumbFits}), sizes the chip to that text,
+     * and gives the title the rest of the row as its width, so the row's parts add up to its width and nothing is
+     * shrunk by the box (which would take from every part alike, the chip to "…" too). Sets a value only when it
+     * changes: a pass that changes nothing lays out nothing more.
+     */
+    private void fitCrumb(double room) {
+        double others = 0;
+        int parts = 2; // the title and the chip
+        for (Node n : getManagedChildren()) {
+            if (n != title && n != titleField && n != crumb) {
+                others += n.prefWidth(-1);
+                parts++;
+            }
+        }
+        double chip = room - others - getSpacing() * (parts - 1) - titleDue(room);
+        double chrome = crumbChrome();
+        String text = crumbFits(
+                projectName, wantBranch ? branchName : "", wantBase ? baseName : "", chip - chrome, this::crumbWidth);
+        if (!text.equals(crumbShown) || !text.equals(crumb.getText())) {
+            crumbShown = text;
+            crumb.setText(text);
+        }
+        double chipWidth = Math.max(crumb.minWidth(-1), Math.min(chip, chrome + crumbWidth(text)));
+        if (Math.abs(crumb.getMaxWidth() - chipWidth) > 0.5) {
+            crumb.setMaxWidth(chipWidth);
+        }
+        double titleWidth = Math.max(0, chip + titleDue(room) - chipWidth);
+        Region shownTitle = editing() ? titleField : title;
+        if (Math.abs(shownTitle.getPrefWidth() - titleWidth) > 0.5) {
+            shownTitle.setPrefWidth(titleWidth);
+        }
+    }
+
+    /** The chip at its shortest: the branch alone, cut to {@link #BRANCH_KEPT} characters (the project, if no branch). */
+    private double crumbShortest() {
+        String shortest = wantBranch && !branchName.isEmpty() ? middle(branchName, BRANCH_KEPT) : projectName;
+        String full = crumbText(projectName, wantBranch ? branchName : "", wantBase ? baseName : "");
+        double chrome = crumbChrome();
+        return chrome + Math.min(crumbWidth(full), crumbWidth(shortest));
+    }
+
+    /** What the chip takes beside its text: its padding and the room of its hidden arrow. */
+    private double crumbChrome() {
+        String now = crumb.getText() == null ? "" : crumb.getText();
+        return Math.max(0, crumb.prefWidth(-1) - crumbWidth(now));
+    }
+
+    /** The width of {@code text} in the chip's font (its label's, when its skin has one). */
+    private double crumbWidth(String text) {
+        javafx.scene.text.Font font =
+                crumb.lookup(".label") instanceof javafx.scene.control.Labeled l ? l.getFont() : crumb.getFont();
+        measure.setFont(font);
+        measure.setText(text);
+        return Math.ceil(measure.getLayoutBounds().getWidth());
     }
 
     @Override
