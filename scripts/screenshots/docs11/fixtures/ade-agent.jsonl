@@ -16,7 +16,7 @@
 {"update": {"sessionUpdate": "tool_call", "toolCallId": "r1", "title": "Read AdeFilesPane.java", "kind": "read", "status": "completed"}}
 {"update": {"sessionUpdate": "tool_call", "toolCallId": "r2", "title": "Search \"files.refresh\"", "kind": "search", "status": "completed"}}
 {"update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "The pane's context menu is built in `AdeFilesPane.menu()`. I'll add the item there and run the pane's tests."}}}
-{"ask": {"toolCall": {"toolCallId": "x1", "title": "./mvnw -q test -Dtest=AdeFilesPane*", "kind": "execute"}, "options": [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}, {"optionId": "always", "name": "Always allow", "kind": "allow_always"}, {"optionId": "reject", "name": "Reject", "kind": "reject_once"}]}}
+{"ask": {"toolCall": {"toolCallId": "x1", "title": "./mvnw -q test -Dtest=AdeFilesPane*", "kind": "execute", "rawInput": {"command": "./mvnw -q test -Dtest=AdeFilesPane*"}}, "options": [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}, {"optionId": "always", "name": "Always allow", "kind": "allow_always"}, {"optionId": "reject", "name": "Reject", "kind": "reject_once"}]}}
 
 {"turn": "Explain how Local History"}
 {"update": {"sessionUpdate": "tool_call", "toolCallId": "r1", "title": "Read docs/subsystems/local-history.md", "kind": "read", "status": "completed"}}

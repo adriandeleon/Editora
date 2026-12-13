@@ -29,7 +29,7 @@ Agent panel is the first one, through `AgentPanelView`. Both can show one chat a
 | `ToolLine`, `Line` | A muted line; a tool line gets the ⚙ glyph. | own |
 | `Failure` | "The turn failed", the message, and Retry when the turn can be sent again. Retry works once. | own (`.agent-error`) |
 | `Permission`, `PermissionSettled` of a question request | The question card ([Questions](#questions)): the agent's questions with their options, folded once answered to what was chosen. It waits on you as a permission does. | `AgentPermissionCard` with `AgentQuestionForm` |
-| `Permission`, `PermissionSettled` | The permission card. The first answer from any view wins. A plan request also makes the task list's plan wait. While the user reads further up, a new card does not scroll the view: "↓ Latest" turns amber, "↓ Waiting on you". | `AgentPermissionCard` |
+| `Permission`, `PermissionSettled` | One line (`AdeDecisionRecord`): "! Waiting: …", then how and when it was answered. The card itself waits in the decision dock over the composer (`AdeDecisionDock`, [ade-ui-design.md](ade-ui-design.md#decision-dock), P3). The first answer from any view wins. A plan request also makes the task list's plan wait. While the user reads further up, a new card does not scroll the view: "↓ Latest" turns amber, "↓ Waiting on you". | `AdeDecisionRecord`, `AdeDecisionDock`, `AgentPermissionCard` |
 | `TurnSummary`, `TurnFiles` | One line of history: "✎ 2 files changed", the lines added and removed, and a link per file: the first `AgentTurnSummary.LINKS` (8), then "+N more", which shows the rest in place. While the wrap-up card shows the turn's files, the line leaves its links out (`AdeTurnCards.wrapUpSummaryId`). The turn's recap and buttons are the wrap-up card's. | own (`.ade-wrapup-line`) |
 | `Plan` | The pinned task list's live plan: "Tasks · 2 of 4", a progress bar, and one row per task (☐ ◐ ☑). | `AdeTurnCards` |
 | `Busy` | A spinner and "Working · 1 min 12 s" under the last entry, counted from the turn's prompt and ticked once a second while the view is attached; "Waiting on you" while a permission or a plan waits. When the turn ends, the reply and thought close, unfinished calls show stopped, the task list folds to its line, and the wrap-up card ends the transcript. | own |
@@ -331,8 +331,8 @@ It replaced the plan actions on the task list and the permission card that showe
 
 - **Where.** A plan request's `Permission` entry builds an `AdePlanCard` instead of an `AgentPermissionCard`. A plan
   mode's `PlanWait` entry builds one under the reply ("The plan is the agent's reply above"), so the plan is not shown
-  twice. Both come from `AdeTurnCards.planCard(id, …)`: the live card, which holds the actions, while that plan
-  waits; else a read-only card that says how it was answered. The entry stays `live()` while unanswered, so the cache
+  twice. Both come from `AdeTurnCards.planCard(id, …)`: the live card while that plan waits (its actions wait in
+  the decision dock, `AdeTurnCards.planActionsView`, P3); else a read-only card that says how it was answered. The entry stays `live()` while unanswered, so the cache
   never evicts the card with the buttons.
 - **The plan.** A request's plan text is rendered as Markdown off the FX thread (`OffFx`, site
   `AdePlanCard.parse`), the plain text showing until then. Past 20 lines (`FOLD_LINES`) it shows its head and **Show
@@ -425,7 +425,7 @@ opens ("Opens Commit…: you see the files and the message, and nothing is commi
 - The task list is a region of its own in the window's region cycle (`window.other`, Alt+PgDn / Alt+PgUp, `C-x o`):
   sidebar → transcript → task list → side pane, while it shows (`AdeWindow.Content.taskCard`, ACC-06). The cycle
   focuses its head. It sits inside the transcript column, so the column's own stop skips it.
-- The wrap-up card is in the transcript's flow: Tab reaches its head and buttons as it reaches a permission card's.
+- The wrap-up card is in the transcript's flow: Tab reaches its head and buttons.
   With no files to fold, its head is text (`AccessibleRole.TEXT`), not a Tab stop that does nothing (T10).
 - Each head is a button named by its title. Its help is "Press to fold", "Press to show the tasks" or "Press to show
   the files". The cards are named "Task list" and "Turn recap". Implement,
@@ -564,7 +564,7 @@ Entries still changing are never let go:
 - a reply still streaming;
 - a thought still going;
 - a call still running;
-- a permission card still waiting.
+- a request still waiting (its line changes once it is answered).
 
 The view stays inside the model's own bounds (`TranscriptModel.MAX_ENTRIES`, 20,000, and `MAX_CHARS`, 1 M
 characters). Past them, the oldest entries go in one list change, and the first line says "Earlier turns are not shown
@@ -677,7 +677,7 @@ Tests: `AgentQuestionCardFxTest` (render, keys, both views, fold, waiting, Alt+�
 The transcript is a focus stop. Page Up and Page Down scroll it. Ctrl+Home goes to the start and Ctrl+End to the end
 (Cmd on macOS). After the user scrolls up, the transcript stops following its end. It follows again when they scroll
 back to the end, press Ctrl+End, or send a prompt. The cards keep their own keys: a tool row's head and a thought
-open with Enter or Space, and the permission card's buttons are in the Tab order.
+open with Enter or Space. A waiting request's buttons are in the decision dock, over the composer.
 
 Alt+↑ and Alt+↓ move a keyboard place over the cards that have a menu (T11): from the screen's last or first card,
 then card to card, scrolling each into view and marking it (`:cursor`); the scroll pane's accessible help reads the

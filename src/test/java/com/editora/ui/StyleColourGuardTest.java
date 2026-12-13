@@ -84,6 +84,8 @@ class StyleColourGuardTest {
                         // the AI Agent waits on the user (a permission request, a key to set up), or a prompt
                         // waits to be sent: blocked or not sent yet
                         + "|agent-permission|needs-you|agent-setup|queued"
+                        // the ADE's decision dock and a request's line while it waits (P3): the same wait
+                        + "|ade-dock|decision-record:waiting"
                         // an agent change you have not reviewed yet
                         + "|agent-change"));
         MEANINGS.put(

@@ -113,7 +113,11 @@ class AdeCssTest {
         assertEquals(List.of(), off, "off the 4/8 px grid");
     }
 
-    /** Radii are 8 px; 4 px only for a key cap (the Go to Session digit, a chord chip); pills are 1em. */
+    /**
+     * Radii are 8 px; 4 px only for a key cap (the Go to Session digit, a chord chip); pills are 1em. Two surfaces drawn
+     * joined (the decision dock on the composer's field, P3) round their outer corners by 8 px and square the ones where
+     * they meet.
+     */
     @Test
     void radiiAreEightPixels() throws IOException {
         List<String> off = new ArrayList<>();
@@ -122,6 +126,9 @@ class AdeCssTest {
                 for (String value : values(r.body(), property)) {
                     if (value.endsWith("em") || value.equals("0") || value.equals("8")) {
                         continue;
+                    }
+                    if (value.matches("[08](\\s+[08]){3}")) {
+                        continue; // two surfaces joined (the decision dock on the composer's field): 8 px or square
                     }
                     boolean keyCap =
                             r.selector().contains("digit") || r.selector().contains("chord-chip");
