@@ -282,4 +282,28 @@ class TerminalKeysTest {
         assertTrue(TerminalKeys.kept("C-x", "ade.x", List.of(" -ade.x ")));
         assertFalse(TerminalKeys.kept("C-x", "ade.x", List.of("-")), "a lone - keeps nothing");
     }
+
+    /**
+     * On macOS every Cmd chord reaches Editora, but a {@code -} entry still keeps one with the shell: it was checked
+     * after the Cmd rule, so {@code -agent.newSession} let ⇧⌘U open New Session from the ADE's Terminal pane (CI's
+     * macOS lane, 2026-12-13).
+     */
+    @Test
+    void aMinusEntryKeepsACmdChordWithTheShellOnMacOs() {
+        List<String> ade = List.of("tool.ade*", "ade.*", "agent.*");
+        assertTrue(TerminalKeys.reachesEditora("Cmd-S-u", "agent.newSession", DEFAULTS, ade, true), "Cmd passes");
+        assertTrue(TerminalKeys.reachesEditora("Cmd-k", null, DEFAULTS, true), "an unbound Cmd chord too");
+
+        List<String> keep = new java.util.ArrayList<>(DEFAULTS);
+        keep.add("-agent.newSession");
+        assertFalse(TerminalKeys.reachesEditora("Cmd-S-u", "agent.newSession", keep, ade, true), "kept by its id");
+        assertTrue(TerminalKeys.reachesEditora("Cmd-S-o", "agent.other", keep, ade, true), "another still passes");
+        keep.add("-Cmd-S-o");
+        assertFalse(TerminalKeys.reachesEditora("Cmd-S-o", "agent.other", keep, ade, true), "kept by its chord");
+        assertFalse(TerminalKeys.reachesEditora("Cmd-S-o", null, keep, true), "an unbound one by its chord too");
+        keep.add("-tool.terminal");
+        assertTrue(
+                TerminalKeys.reachesEditora("Cmd-S-t", "tool.terminal", keep, ade, true),
+                "the way out of the terminal is never kept");
+    }
 }

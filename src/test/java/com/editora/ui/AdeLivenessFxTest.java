@@ -395,9 +395,10 @@ class AdeLivenessFxTest {
             assertTrue(AdeMotion.appearsStarted() > before, "following the end: the new prompt fades in");
         });
 
-        // The user goes to the top (Ctrl+Home): the transcript no longer follows its end.
+        // The user goes to the top (Ctrl+Home, ⌘Home on macOS): the transcript no longer follows its end.
+        boolean mac = com.editora.command.KeymapManager.isMac();
         FxTestSupport.runOnFx(() -> Event.fireEvent(
-                view.flow(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.HOME, false, true, false, false)));
+                view.flow(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.HOME, false, !mac, false, mac)));
         OnFx.pulses(2);
         double[] at = new double[2];
         FxTestSupport.runOnFx(() -> {

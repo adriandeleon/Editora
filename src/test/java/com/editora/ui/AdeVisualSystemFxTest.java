@@ -197,8 +197,11 @@ class AdeVisualSystemFxTest {
             assertNotNull(showIde.getGraphic(), "its IDE window glyph");
             assertEquals(
                     showIde.getAccessibleText(), com.editora.editor.ControlNames.tipText(showIde), "its tooltip too");
+            // The shared chord that shows the IDE, as the platform writes it: Ctrl+Alt+A, or ⌥⌘A on macOS.
+            String chord = fx.windowManager.chordOf(AdeController.OPEN_ADE);
+            assertEquals(com.editora.command.KeymapManager.isMac() ? "⌥⌘A" : "Ctrl+Alt+A", chord);
             assertTrue(
-                    showIde.getAccessibleText().contains("Ctrl+Alt+A"),
+                    showIde.getAccessibleText().contains(chord),
                     "its name says the chord: " + showIde.getAccessibleText());
         });
     }

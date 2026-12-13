@@ -349,8 +349,14 @@ class AdeSubagentCardFxTest {
             while (view.cursor() != runEntry() && view.moveCursor(false)) {
                 // up to the card
             }
+            // Control and Command are both modifiers on every OS: on macOS ⌃↩ opened the card, as Control is not the
+            // shortcut there, and Meta+Enter did on Windows and Linux (CI's macOS lane, 2026-12-13).
             KeyEvent ctrlEnter = new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, true, false, false);
             Event.fireEvent(scroll, ctrlEnter);
+            assertFalse(runEntry().open, "Ctrl+Enter does not open it");
+            KeyEvent metaEnter = new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, true);
+            Event.fireEvent(scroll, metaEnter);
+            assertFalse(runEntry().open, "Meta+Enter does not open it");
             press(scroll, KeyCode.TAB);
             assertFalse(runEntry().open, "neither opens it");
             press(scroll, KeyCode.LEFT); // folded already: Left is the card's, and does nothing

@@ -10,12 +10,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import javafx.css.PseudoClass;
+import javafx.event.Event;
 import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.CornerRadii;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -340,6 +343,36 @@ class AdeTurnsFxTest {
             assertFalse(work.open);
             assertFalse(view.shownEntries().contains(tool), "folded again");
             assertTrue(work.chosen, "the user's choice: the setting leaves it as it is");
+        });
+    }
+
+    /**
+     * The work line the keyboard is on opens with Enter, and not with Control or Command held: on macOS ⌃↩ opened it, as
+     * Control is not the shortcut there, and Meta+Enter did on Windows and Linux (CI's macOS lane, 2026-12-13).
+     */
+    @Test
+    void aKeyWithAModifierIsNotTheWorkLines() throws Exception {
+        TranscriptModel model = model();
+        AdeTranscript view = shown(model, 900);
+        FxTestSupport.runOnFx(() -> finishedTurn(model));
+        OnFx.pulses(2);
+        FxTestSupport.runOnFx(() -> {
+            layout(view);
+            AdeTranscriptEntry.Work work = Objects.requireNonNull(view.currentWork());
+            while (view.cursor() != work && view.moveCursor(false)) {
+                // up to the work line
+            }
+            assertSame(work, view.cursor(), "the keyboard is on the work line");
+            Node scroll = Objects.requireNonNull(view.lookup(".ade-transcript-scroll"));
+            for (boolean control : new boolean[] {true, false}) {
+                Event.fireEvent(
+                        scroll,
+                        new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, control, false, !control));
+                assertFalse(work.open, (control ? "Ctrl" : "Meta") + "+Enter does not open it");
+            }
+            Event.fireEvent(
+                    scroll, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
+            assertTrue(work.open, "Enter alone does");
         });
     }
 

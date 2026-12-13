@@ -2614,11 +2614,19 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     }
 
     /**
+     * Whether a modifier is held. Control and Command both count on every OS: the shortcut key alone left ⌃↩ on macOS
+     * (Control is not the shortcut there) and Meta+Enter elsewhere to open a card.
+     */
+    private static boolean modified(KeyEvent e) {
+        return e.isControlDown() || e.isMetaDown() || e.isAltDown() || e.isShiftDown();
+    }
+
+    /**
      * A key on the subagent card the keyboard is on (Alt+↑ and Alt+↓ move it there): Enter or Space opens or folds it,
      * Right opens it, Left folds it, as on a sidebar heading. False for any other key.
      */
     private boolean runKey(AdeTranscriptEntry.Run run, KeyEvent e) {
-        if (e.isShortcutDown() || e.isAltDown() || e.isShiftDown()) {
+        if (modified(e)) {
             return false;
         }
         boolean toggle = switch (e.getCode()) {
@@ -2641,7 +2649,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
      * turn's work, Right opens it, Left folds it, as on a subagent card. False for any other key.
      */
     private boolean workKey(AdeTranscriptEntry.Work w, KeyEvent e) {
-        if (e.isShortcutDown() || e.isAltDown() || e.isShiftDown()) {
+        if (modified(e)) {
             return false;
         }
         boolean toggle = switch (e.getCode()) {
