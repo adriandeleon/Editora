@@ -60,6 +60,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     (Working with the turn's time, Needs you, Done, Failed, Idle); a small ring of the Claude plan's usage; **Review**
     with the number of files changed; and **⋯** with every other action of the header, each with its command and keys
     ([docs/ade-ui-design.md](docs/ade-ui-design.md#the-session-header)).
+  - **Sidebar rows that carry the state (redesign P6).** Each session's row starts with one glyph for its most
+    important state (waiting on you, failed, working, checks failing, ready to merge, the pull request, unread, done,
+    idle), then its title on up to two lines and a line that follows the state: the branch, `+N −M` and how long the
+    turn has run while it works, "PR #12 · checks passing" once it has a pull request, the branch and age otherwise.
+    The agent is named only when the listed sessions use more than one. Pin, Rename, Archive and "…" show over the
+    row under the pointer or on the keyboard's row; the menu and keys are as before. Active/Archived is a segmented
+    switch at the top, and each project's heading has a colour dot that stays the same for its folder
+    ([docs/ade-ui-design.md](docs/ade-ui-design.md#the-sidebars-rows)).
   - **Decisions dock on the composer (redesign P3).** A permission request, an agent's question and a plan waiting
     for approval no longer show as a card in the transcript: they dock on top of the composer until answered, one
     amber row with **Allow once** (Enter in the empty composer), **Allow…** (for this session, always in this

@@ -155,22 +155,23 @@ class AdeSidebarTrapsFxTest {
     }
 
     /**
-     * W12: "Pinned · ⎇ branch · 3 minutes ago · Claude Code" put the age after a long branch, past the "…". The age
-     * comes first, and a long branch is cut in the middle, its start and end kept.
+     * W12, then P6: "Pinned · ⎇ branch · 3 minutes ago · Claude Code" put the age after a long branch, past the "…". A
+     * long branch is cut in the middle, its start and end kept, so the age after it shows; pinned is a mark, and the
+     * agent is named only while the rows use more than one.
      */
     @Test
-    void theAgeLeadsTheSecondLineAndALongBranchIsCutInTheMiddle() {
+    void aLongBranchIsCutInTheMiddleSoTheAgeAfterItShows() {
         String branch = "agent/trim-the-spaces-in-the-cart-totals-and-taxes";
         SessionRecord r = chat("/src/alpha", "t", 3).withPinned(true).withWorktree("/w/a", branch, "main");
         String line = AdeSessionList.detail(r, NOW);
         String age = AgentCoordinator.relativeTimeLabel((NOW - 3 * 60_000L) / 1000, NOW / 1000);
-        assertTrue(line.startsWith(age + " · "), "the age first: " + line);
-        assertTrue(line.contains(tr("ade.session.pinned")), line);
+        assertTrue(line.endsWith(" · " + age), "the age after the branch: " + line);
+        assertFalse(line.contains(tr("ade.session.pinned")), line);
         assertFalse(line.contains(branch), "the whole branch is in the tooltip, not the line: " + line);
-        assertTrue(line.contains("⎇ agent/trim-t"), "its start: " + line);
+        assertTrue(line.startsWith("agent/trim-t"), "its start: " + line);
         assertTrue(line.contains("-and-taxes"), "its end: " + line);
         assertTrue(line.contains("…"), line);
-        assertTrue(line.endsWith(AcpAgentRegistry.AgentDef.CLAUDE.displayName()), line);
+        assertFalse(line.contains(AcpAgentRegistry.AgentDef.CLAUDE.displayName()), line);
     }
 
     /**
