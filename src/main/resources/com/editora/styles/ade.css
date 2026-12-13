@@ -1101,6 +1101,10 @@
 .ade-composer { -fx-padding: 4 16 12 16; }
 .ade-compact .ade-sessions .list-cell { -fx-padding: 2 8 2 8; }
 .ade-compact .ade-sessions .ade-session-group-cell { -fx-padding: 8 8 2 8; }
+/* The generic rule above outranks the base indents (same specificity, later), so each keeps its own here. */
+.ade-compact .ade-sessions .ade-session-heading-cell { -fx-padding: 4 8 2 2; }
+.ade-compact .ade-sessions .ade-session-heading-cell.ade-session-nested { -fx-padding: 2 8 2 16; }
+.ade-compact .ade-sessions .list-cell.ade-session-child { -fx-padding: 2 8 2 24; }
 .ade-compact .ade-transcript .ade-entry { -fx-padding: 2 16 2 16; }
 .ade-compact .ade-transcript .ade-prompt { -fx-padding: 4 12 4 12; }
 .ade-compact .ade-transcript .ade-reply .markdown-preview { -fx-spacing: 4; }

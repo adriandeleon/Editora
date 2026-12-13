@@ -1,0 +1,33 @@
+# The ADE's density (P12 of docs/ade-redesign-proposals-2026-12-12.md): one window with four sessions, shown in
+# Comfortable and then, after View ▸ Toggle Compact Density, in Compact, the same session open. Played by the stand-in
+# agent from fixtures/ade-agent.jsonl. Taken for docs/ade-ui-design.md, "Density and reading width".
+#@ trust ..
+#@ timeout 360
+set spellCheck false
+set updateCheck false
+set lspSupport false
+set lspInstallPrompts false
+set keymap "cua"
+fakeagent ${fixtures}/fixtures/ade-agent.jsonl
+size 1280 800
+start
+ade ${workspace}
+adestart ${workspace}|yes|shelf-trim|Trim the spaces around item names and quantities in the shelf sample
+adewait DONE ^Trim
+adestart ${workspace}|no||Why does widget.css ignore the dark theme
+adewait DONE ^Why
+adestart ${workspace}|no||Explain where Local History keeps its snapshots
+adewait DONE ^Explain
+adestart ${workspace}|yes|findbar-wait|Make the FindBar test wait for the highlight pass, not a fixed time
+adewait WORKING ^Make
+adeopen ^Trim
+retext ^Worked 0 s$ => Worked 41 s
+retext ^0 s$ => 41 s
+retext ^Thought for 0\.0 s$ => Thought for 4.1 s
+shot ${out}/p12-comfortable${suffix}.png
+
+aderun ade.toggleDensity
+wait 400
+retext ^Worked 0 s$ => Worked 41 s
+retext ^0 s$ => 41 s
+shot ${out}/p12-compact${suffix}.png

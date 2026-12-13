@@ -169,9 +169,13 @@ class AdeReadingWidthFxTest {
             double narrow = node(view, AdeTranscriptEntry.Reply.class).getWidth();
             view.setReadingWidth(Settings.adeReadingColumn(Settings.ADE_READING_WIDE));
             layout(view);
-            double wide = node(view, AdeTranscriptEntry.Reply.class).getWidth();
+            Region reply = node(view, AdeTranscriptEntry.Reply.class);
+            double wide = reply.getWidth();
             assertEquals(600, narrow, 0.5);
             assertEquals(960, wide, 0.5);
+            // The text itself, not only its row: the Markdown renderer's own 860 px cap does not hold it back.
+            Region text = assertInstanceOf(Region.class, reply.lookup(".markdown-preview"), "the rendered answer");
+            assertTrue(text.getWidth() > 900, "the answer's text takes the Wide column: " + text.getWidth());
         });
     }
 

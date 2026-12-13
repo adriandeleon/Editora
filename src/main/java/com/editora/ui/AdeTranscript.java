@@ -2495,7 +2495,12 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             rendered = fallback;
         }
         if (rendered instanceof StackPane wrap && wrap.getChildren().size() == 1) {
-            StackPane.setAlignment(wrap.getChildren().getFirst(), Pos.TOP_LEFT);
+            Node column = wrap.getChildren().getFirst();
+            StackPane.setAlignment(column, Pos.TOP_LEFT);
+            if (column instanceof VBox blocks) {
+                // The renderer caps its column at the panel's 860 px; here the entry's reading width does (P12).
+                blocks.setMaxWidth(Double.MAX_VALUE);
+            }
         }
         return rendered;
     }

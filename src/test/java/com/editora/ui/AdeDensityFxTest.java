@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -164,6 +165,19 @@ class AdeDensityFxTest {
         });
     }
 
+    /** Each filled sidebar cell's left padding, top to bottom: its indent (a heading, a row, a side session's row). */
+    private List<Double> indents() throws Exception {
+        return FxTestSupport.callOnFx(() -> {
+            List<Double> out = new ArrayList<>();
+            for (Node n : adeScene().getRoot().lookupAll(".ade-sessions .list-cell")) {
+                if (n instanceof ListCell<?> cell && !cell.isEmpty() && cell.isVisible()) {
+                    out.add(cell.getPadding().getLeft());
+                }
+            }
+            return out;
+        });
+    }
+
     @Test
     void compactPutsOneClassOnTheRootAndTightensTheRowsAndComfortableComesBackWhole() throws Exception {
         AdeSessions sessions = openAde();
@@ -174,6 +188,7 @@ class AdeDensityFxTest {
             assertTrue(ade.windowRoot().getStyleClass().contains("ade-window"));
         });
         double[] comfortable = measure();
+        List<Double> indents = indents();
 
         FxTestSupport.runOnFx(() -> {
             AdeController ade = fx.ade();
@@ -188,6 +203,7 @@ class AdeDensityFxTest {
             }
         });
         double[] compact = measure();
+        assertEquals(indents, indents(), "Compact tightens rows, it keeps every indent");
         assertTrue(
                 compact[0] <= comfortable[0] - 4, "a sidebar row is tighter: " + compact[0] + " < " + comfortable[0]);
         assertTrue(compact[1] < comfortable[1] - 3, "the header too: " + compact[1] + " < " + comfortable[1]);
