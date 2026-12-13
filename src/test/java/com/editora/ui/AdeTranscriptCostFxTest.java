@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.management.ManagementFactory;
 import java.util.List;
 
 import javafx.scene.Node;
@@ -39,6 +40,13 @@ class AdeTranscriptCostFxTest {
      * each, within the cache, which is the bound.
      */
     static final int NODES_HELD_AFTER_JUMPS = AdeTranscript.NODE_CACHE;
+
+    /**
+     * Bytes the FX thread allocates for 25 reply chunks of 51 characters each, the render they ask for not counted
+     * (measured 30–60 KB, short reply or 51 KB one): the chunks' own text and the two builders that grow with the
+     * reply. A render run inside the chunk that asked for it was 35 MB here at 51 KB.
+     */
+    static final long CHUNKS_BYTES = 512 * 1024;
 
     @BeforeAll
     static void boot() throws Exception {
@@ -234,6 +242,75 @@ class AdeTranscriptCostFxTest {
                 assertTrue(view.entries().stream().noneMatch(e -> e instanceof AdeTranscriptEntry.RunRow));
             });
         } finally {
+            FxTestSupport.runOnFx(stage[0]::close);
+        }
+    }
+
+    /**
+     * A streamed chunk costs the transcript the same however long its reply (transcript streaming cost after the F4
+     * folds, 2026-12-11): a render due at once is posted, never run inside the chunk that asked for it. A paragraph
+     * that never settles is rendered whole each time, 35 MB at 51 KB; run inside the chunks, renders back to back
+     * charged each one that much and stretched every turn they ran in.
+     */
+    @Test
+    void aStreamedChunkCostsTheSameHoweverLongTheReply() throws Exception {
+        long[] shortReply = streamedChunks(1);
+        long[] longReply = streamedChunks(1_000);
+        print("chunks_25_bytes_short_reply", shortReply[0]);
+        print("chunks_25_bytes_long_reply", longReply[0]);
+        assertEquals(0, shortReply[1], "renders run inside the chunks, short reply");
+        assertEquals(0, longReply[1], "renders run inside the chunks, 51 KB reply");
+        assertTrue(shortReply[0] <= CHUNKS_BYTES, "bytes for 25 chunks, short reply: " + shortReply[0]);
+        assertTrue(longReply[0] <= CHUNKS_BYTES, "bytes for 25 chunks, 51 KB reply: " + longReply[0]);
+        assertTrue(longReply[2] > 0, "the posted render ran after them");
+    }
+
+    /**
+     * Streams a reply of {@code before} chunks into a shown transcript, lets its node be built, then 25 more chunks
+     * while a render is due at once (the throttle's first request; in a live stream, any chunk a render interval after
+     * the last render). Answers the bytes the FX thread allocated for the 25, the renders run inside them, and the
+     * renders run in the pulses after.
+     */
+    private static long[] streamedChunks(int before) throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        Stage[] stage = new Stage[1];
+        AdeTranscript view = FxTestSupport.callOnFx(() -> {
+            AdeTranscript t = new AdeTranscript(model, location -> {});
+            stage[0] = new Stage();
+            stage[0].setScene(new Scene(new StackPane(t), 900, 700));
+            stage[0].show();
+            t.attach();
+            return t;
+        });
+        String chunk = "Some words of the reply, with `code` and **bold**. ";
+        try {
+            OnFx.pulses(2);
+            FxTestSupport.runOnFx(() -> {
+                model.add(new TranscriptEvent.Busy(true));
+                model.add(new TranscriptEvent.UserPrompt("Go", null, false));
+                for (int i = 0; i < before; i++) { // its node is built at the next pulse: no render asked for yet
+                    model.add(new TranscriptEvent.AgentText(chunk));
+                }
+            });
+            OnFx.pulses(2);
+            long[] out = new long[3];
+            FxTestSupport.runOnFx(() -> {
+                com.sun.management.ThreadMXBean mx =
+                        (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+                int renders = view.renders();
+                long bytes = mx.getCurrentThreadAllocatedBytes();
+                for (int i = 0; i < 25; i++) {
+                    model.add(new TranscriptEvent.AgentText(chunk));
+                }
+                out[0] = mx.getCurrentThreadAllocatedBytes() - bytes;
+                out[1] = view.renders() - renders;
+                out[2] = view.renders();
+            });
+            OnFx.pulses(2);
+            out[2] = FxTestSupport.callOnFx(view::renders) - out[2];
+            return out;
+        } finally {
+            FxTestSupport.runOnFx(() -> model.add(new TranscriptEvent.Busy(false)));
             FxTestSupport.runOnFx(stage[0]::close);
         }
     }

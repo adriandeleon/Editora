@@ -5,6 +5,12 @@ made an empty ADE window. This half fills it with agent chats. A chat can be cre
 archived and deleted with only the ADE open. A chat that an IDE window runs is shown live in the ADE from that
 window's own session.
 
+**One word (decision 2, UI/UX review 2026-12-11, W2).** What the user reads in the ADE says *session*: the IDE's AI
+Agent panel says *chat* for the same thing, and the guide says once that a session is the ADE's name for an agent
+chat. The code and these notes keep *chat* where it names the catalog record or the IDE's list. `AdeCatalogToneTest`
+fails when an ADE-only key (`ade.*`, `command.ade.*`, `command.tool.ade*`) says chat in any of the 11 catalogs; a key
+the IDE shows too is worded for both windows.
+
 The design is in [ade-ui-design.md](ade-ui-design.md). The pieces are in `com.editora.ui`, because `AgentSession`
 and `AgentCoordinator` are package-private there.
 
@@ -62,7 +68,7 @@ Every catalog write, the IDE's and the ADE's, is a task on one ordered chain:
 The IDE adds its chats to the catalog too. `AgentOpsHost.rememberSession` runs one task on the chain that finds the
 catalog record with that ACP session id and touches it, or adds one. Two quick remembers of the same chat (a
 resume, then its first prompt) therefore leave one record. A chat remembered in another folder than its record's
-(Agent: Move Chat to Worktree) gets that folder as its worktree folder, so the worktree's window finds it. A chat in
+(Agent: Hand Off to Worktree…) gets that folder as its worktree folder, so the worktree's window finds it. A chat in
 a private folder is stored with an empty folder and shows under **No project**.
 
 ## The IDE's Chats list is the same catalog
@@ -283,6 +289,25 @@ UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-20
   the window. `AdeController` shows it as the header's amber **⚠ N waiting** pill (`.ade-needs-you-pill`, running
   `ade.nextWaiting`, its tooltip naming the chord) and leads the window title with *(N waiting)*
   (`ade.windowTitle.waiting`), so the taskbar says it with the window behind others. Nothing at none.
+- **The app icon's badge** (`badge.AppBadge`), as Claude Code Desktop shows it: the waiting count of every ADE
+  window together on the app's dock or taskbar icon. `AdeController.showWaiting` reports its window's count, and
+  `gone` takes it off when the window closes or the app quits. The OS is called only when the total changes, and the
+  calls are bound on the first count, so a run where nothing waits pays nothing.
+  - **Linux**: the `com.canonical.Unity.LauncherEntry.Update` signal (`count`, `count-visible`) for
+    `application://editora-Editora.desktop`, the installed package's entry, which the running window is bound to by
+    its `StartupWMClass` (`-Deditora.desktopId=` names another). Ubuntu's dock, Dash to Dock, KDE's task manager and
+    Plank draw it; plain GNOME Shell draws none. Sent through libsystemd's sd-bus with FFM (`LinuxLauncherEntry`), on
+    a connection opened once on the badge's own thread and kept: a dock files a badge under its sender's bus name and
+    drops it when that name goes (Dash to Dock's `launcherAPI.js`), so a one-off `gdbus emit` would never show, and
+    a kept connection takes the badge with it however the app ends.
+  - **macOS**: `[[NSApp dockTile] setBadgeLabel:]` through the Objective-C runtime with FFM (`MacDockBadge`), on the
+    FX thread, which is AppKit's main thread; "99+" past 99. AWT runs headless here, so `java.awt.Taskbar` cannot.
+    Not yet run on a Mac.
+  - **Windows** has no number on a taskbar button. When a window's count grows while it is not in front, its button
+    flashes until it is (`FlashWindowEx` with `FLASHW_TRAY | FLASHW_TIMERNOFG`, `WindowsTaskbarFlash`; the HWND is
+    Glass's, found by the window's title). The title's *(N waiting)* is the number there.
+  - A failed call never reaches the window: it is logged once at INFO, and the icon shows nothing. The tests run with
+    `editora.appBadge=off` (pom.xml), so no test badges the developer's dock; `AppBadgeTest` drives a fake OS.
 - **Notifications**: for the chats the ADE runs, a desktop notification when one starts waiting on you (once per
   wait), ends its turn, or fails. Each kind has its own setting (`adeNotifyNeedsYou`, `adeNotifyDone`,
   `adeNotifyFailed`): `off`, `notViewing` (the default: unless the ADE window has the focus and shows that chat, on

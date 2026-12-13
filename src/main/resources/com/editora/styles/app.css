@@ -6556,6 +6556,13 @@
 .ade-transcript .ade-side-note-failed .ade-box-glyph,
 .ade-transcript .ade-side-note-failed .ade-side-note-status { -fx-text-fill: -state-red; }
 .ade-transcript .ade-side-note-status { -fx-text-fill: -color-fg-muted; }
+/* A side session this chat started (docs/ade-side-sessions.md, "Linked side sessions"): its state now, words led by a
+   glyph (ACC-05). Waiting on you is amber and failed red, as in the sidebar; working takes the accent; the rest the
+   muted ink. */
+.ade-transcript .ade-side-link-status { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-side-link-working .ade-side-link-status { -fx-text-fill: -color-accent-fg; }
+.ade-transcript .ade-side-link-needs-you .ade-side-link-status { -fx-text-fill: -state-amber; }
+.ade-transcript .ade-side-link-failed .ade-side-link-status { -fx-text-fill: -state-red; }
 .ade-transcript .ade-side-note-quote { -fx-padding: 2 0 0 20; -fx-text-fill: -color-fg-default; }
 .ade-transcript .ade-side-note-detail { -fx-padding: 0 0 0 20; -fx-text-fill: -color-fg-muted; -fx-font-family: monospace; }
 .ade-transcript .ade-side-note-actions { -fx-padding: 2 0 0 20; }

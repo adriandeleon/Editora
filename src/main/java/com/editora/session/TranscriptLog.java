@@ -156,6 +156,11 @@ public final class TranscriptLog {
                     n.put("branch", note.branch());
                 }
             }
+            case TranscriptEvent.SideStarted started ->
+                n.put("type", "sideStarted")
+                        .put("child", started.childId())
+                        .put("title", redact.apply(started.title()))
+                        .put("at", started.at());
             default -> {
                 return null; // state, a settled permission, a clear: not entries of the log
             }
@@ -268,6 +273,14 @@ public final class TranscriptLog {
             case "rewound" ->
                 new TranscriptEvent.Rewound(n.path("from").asInt(), n.path("to").asInt(), s);
             case "sideNote" -> sideNote(n, s);
+            // An older build skips this line (default), so a log stays readable after a downgrade.
+            case "sideStarted" ->
+                n.hasNonNull("child") && !n.path("child").asText("").isBlank()
+                        ? new TranscriptEvent.SideStarted(
+                                n.path("child").asText(),
+                                n.path("title").asText(""),
+                                n.path("at").asLong())
+                        : null;
             default -> null;
         };
     }

@@ -62,6 +62,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     notifications (by default only for a session you are not looking at) and **Toggle Split View** (`Ctrl+Alt+\`, two
     sessions side by side) move you between them ([docs/ade-sessions.md](docs/ade-sessions.md),
     [docs/ade-projects.md](docs/ade-projects.md)).
+  - **The app icon's badge.** As in Claude Code Desktop, the number of sessions waiting on you shows on Editora's
+    dock icon: on macOS the dock tile's badge, on Linux a `LauncherEntry` count, which Ubuntu's dock, Dash to Dock,
+    KDE and Plank draw (plain GNOME Shell draws none). Windows has no number on a taskbar button, so there an ADE
+    window behind others flashes its button when a session in it starts waiting; its title already says
+    *(2 waiting)*. The badge goes when nothing waits, when the window closes, and with the app
+    ([docs/ade-sessions.md](docs/ade-sessions.md), "The app icon's badge").
   - **Sidebar, focus and split view (UI/UX review of 2026-12-11, F1).** After **Start** with a first prompt the
     keyboard is in the composer, also once a worktree is made; it stayed on the sidebar's New session button, so the
     next space opened the dialog again and Enter started a second session. Backspace in the sidebar edits the filter
@@ -76,6 +82,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Side sessions.** **Session → New Side Session…** starts a chat from the one you are in (its project, agent,
     model, mode, and a worktree cut from its branch), listed under its parent. When a side session's turn ends, the
     parent's transcript gets a note (its state, branch and lines changed; Open, Open Beside, Review Changes), and the
+    parent's transcript shows each side session where it started, as a card whose state (working, needs you, done,
+    failed, archived, deleted) follows the side session live, as Claude Code Desktop does; the
     parent's agent gets the notes with your next prompt, marked as reports. Archive and delete ask about the family.
     The agent can start one too, with Editora's `start_session` tool, after a card asks you (**Start**, **Start, and
     allow for this chat**, **Not now**): in the parent's mode or a less permissive one, at most four working or waiting
@@ -146,6 +154,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     the agent writes it) show in the Preview pane; Shift+Open and the row menu keep the system browser. Enter or a
     double-click on a console error opens its file at its line in the IDE, and **Pop Out** moves the page to a window
     of its own ([docs/ade-browser.md](docs/ade-browser.md#as-built-b5)).
+  - **One word for a session.** The ADE's menus, palette, messages and guide now say *session* for what the IDE's AI
+    Agent panel calls a chat, in all eleven languages. Claude's usage footer is **Claude usage**, with a **5-hour
+    limit** and a **weekly limit**, so it is not read as this session's. The pencil under a prompt says **Copy to the
+    composer**, archiving a session that keeps its worktree says so with the Undo, the IDE's command is **Agent: Hand
+    Off to Worktree…** as the ADE's is, the palette and the menus agree on the session commands' names (the task
+    lists' copy is **Plan: Copy Task List**, as they live in the Plan pane), and counts, badges and joined phrases
+    are now translated patterns
+    ([docs/ade-sessions.md](docs/ade-sessions.md#ade-sessions-sidebar-transcript-composer)).
   - **Worktrees and the ways back.** A line over the transcript shows where the chat works: base → branch and
     **+N −M**. Its **Branch** menu merges into the base (a merge commit or a squash), cherry-picks or pushes, each asked
     first, and refused while the agent works, while the base has uncommitted changes, or when it would conflict.
@@ -250,6 +266,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **A long streaming reply no longer slows the ADE down.** A reply written as one long paragraph is drawn whole at
+  each update while it streams. Once one update took longer than the pause between updates, the next started at once,
+  back to back, inside the agent's own messages. Each update now waits the full pause after the one before ends, and
+  never runs inside a message.
 - **JavaScript debugging leaves no js-debug server behind.** When Editora or a test run was killed, its js-debug
   servers kept running and listening on a port, for days. js-debug now ends when Editora's end of its input closes,
   however Editora ended.

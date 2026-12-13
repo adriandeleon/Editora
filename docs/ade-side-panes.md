@@ -120,13 +120,11 @@ The stripe sits at the window's right edge, outside the split, so it stays when 
 
 The names, chords and the column heading are built again when the keymap changes (`AdeController.settingsApplied`).
 
-Window ▸ Side Panes lists the same nine commands, each row titled with its pane's name (TBAR-08, MENU-01). The Command Palette is not in the ADE yet.
+Window ▸ Side Panes lists the same nine commands, each row titled with its pane's name (TBAR-08, MENU-01). The ADE's
+Command Palette lists them too, as **Side Pane: …** rows with their chords.
 
-**No default chords yet.** The design gives the panes Ctrl+Alt+1…8 (`C-M-1`…`C-M-8` in Emacs). Like the other
-ADE-only commands (`ade.*`, [ade-sessions.md](ade-sessions.md)), they get no keymap entry in this PR:
-`CommandSweepFxTest` requires every keymap chord to name a command an IDE window registers. Teaching the sweep about
-ADE-only commands is one follow-up for all of them. Until then the panes are reached through the menu, the stripe, and
-the region cycle.
+**Chords.** Every keymap gives the panes Ctrl+Alt+1…9 (`⌘⌥1`…`⌘⌥9` on a Mac, `C-M-1`…`C-M-9` in Emacs), with the
+other ADE commands in each keymap file. The panes are also reached through the menu, the stripe and the region cycle.
 
 ## Right-click menus and Copy
 
