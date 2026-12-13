@@ -7981,5 +7981,9 @@
     -ade-dot-working: -color-fg-muted;
     /* Auto-fix's wrench on the pull request's icon (docs/ade-autofix.md): amber, its own hue beside the PR's. */
     -ade-autofix: ladder(-color-bg-default, #e3b341 0%, #d29922 49%, #9a6700 50%);
+    /* The ADE's two surfaces (ade.css, "Visual system"): the paper of the transcript and the side pane, and the frame
+       around them (header, sidebar, stripe, status bar). Here, on .root, so a dialog or a pane shown alone has them. */
+    -ade-paper: -color-bg-default;
+    -ade-frame: -color-bg-subtle;
 }
 

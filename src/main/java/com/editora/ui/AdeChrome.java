@@ -9,6 +9,7 @@ import java.util.function.Supplier;
 
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuBar;
 import javafx.scene.layout.HeaderBar;
@@ -209,6 +210,27 @@ public final class AdeChrome {
             return all;
         };
     }
+
+    /**
+     * The header's Show IDE window: an icon button (the IDE window glyph), flat, out of the Tab order ({@code
+     * ade.showIde}, its menu row and the palette reach it, KBD-15), that runs {@code action}. The caller sets its tooltip
+     * and accessible name with the chord (TBAR-01, TBAR-03), and sets them again on a keymap change.
+     */
+    public static Button showIdeButton(Runnable action) {
+        Button b = Icons.button(
+                Icons.ideWindow(),
+                tr("ade.showIde.button"),
+                action,
+                "flat",
+                "button-icon",
+                ICON_BUTTON,
+                "ade-show-ide");
+        b.setFocusTraversable(false);
+        return b;
+    }
+
+    /** The style class of the ADE's icon buttons (ade.css draws them square, 8 px radius, the glyph muted). */
+    public static final String ICON_BUTTON = "ade-icon-button";
 
     /**
      * Whether a window built now draws its menu bar in its title bar: the setting is on (it starts on) and the OS is

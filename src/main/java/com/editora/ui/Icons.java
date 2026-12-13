@@ -952,6 +952,14 @@ final class Icons {
         return line("M8 3.4v9.2M3.4 8h9.2");
     }
 
+    /**
+     * UI Kit line "IDE window": a window with code brackets in it — the ADE's Show IDE window, the way back to the
+     * editor (docs/ade-ui-design.md, "Visual system").
+     */
+    static Node ideWindow() {
+        return line("M2.5 3.5h11v9h-11zM2.5 6h11M6.6 7.9L5 9.4l1.6 1.5M9.4 7.9L11 9.4l-1.6 1.5");
+    }
+
     /** Material "check" / done — "Resolve" note context-menu item. */
     static Node check() {
         return line("M3 8.6l3.2 3.2L13 4.6");
